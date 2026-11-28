@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { type CardFiles, cardOf, fileName, makeCharacter, rootAt, withPortrait } from "./fixtures";
+import { type CardFiles, cardOf, fileName, makeCharacter, PNG, rootAt, withPortrait } from "./fixtures";
 
 /** The home page's cards on a phone: what a card is about in a few words, all its first tags in a
  *  row that slides, a grid of two columns, and a page that loads only the pictures near the screen.
@@ -225,18 +225,18 @@ test("a screen reader hears the name, the text and the tags", async ({ page, req
   await expect(tile).toHaveAccessibleDescription(/Keeps the lamp lit.*Tags: sea, night/);
 });
 
-test("three hundred cards load only the pictures near the screen", async ({ page, request }) => {
-  test.slow();
-  const stamp = Date.now();
-  for (let i = 0; i < 300; i += 25) {
-    await Promise.all(Array.from({ length: Math.min(25, 300 - i) }, async (_, j) => {
-      const sown = await (await request.post(`${API}/api/characters`, {
-        data: { name: `Crowd ${stamp} ${i + j}`, kind: "character", tagline: "One of many" },
-      })).json();
-      made.push(sown.id);
-      await withPortrait(request, sown.id);
-    }));
-  }
+test("three hundred cards load only the pictures near the screen", async ({ page }) => {
+  // The light list of three hundred cards, made up rather than sown: what is measured is which
+  // pictures the page asks for. Each card has a picture of its own address, as each portrait does,
+  // or the browser would ask once for all of them.
+  const now = new Date().toISOString();
+  const crowd = Array.from({ length: 300 }, (_, i) => ({
+    id: `crowd-${i}`, kind: "character", name: `Crowd ${i}`, nickname: "", tagline: "One of many",
+    tags: [], excerpt: "", is_favorite: false, card_rules: 2, created_at: now, updated_at: now,
+    avatar_url: `/e2e-crowd/${i}.png`, avatar_thumb_url: `/e2e-crowd/${i}-480.png`,
+  }));
+  await page.route((url) => url.pathname.endsWith("/api/characters"), (route) => route.fulfill({ json: crowd }));
+  await page.route("**/e2e-crowd/**", (route) => route.fulfill({ contentType: "image/png", body: PNG }));
   const images: string[] = [];
   page.on("request", (r) => {
     if (r.resourceType() === "image") images.push(r.url());
