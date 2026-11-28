@@ -607,6 +607,62 @@ describe("the sweep", () => {
     expect(await server(store).has("meta/swept")).toBe(false);
   });
 
+  test("a store full as the start is noted is swept all the same, and nothing is noted", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    await (await windowOn(store)).sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    pass(25 * HOUR);
+    const orphans = [`media/${newId()}`, `f/${newId()}`];
+    await server(store).put(orphans[0], image());
+    await server(store).put(orphans[1], bareMemory());
+    age(store, orphans, 25);
+    const clock = await server(store).value("meta/clock");
+    const noted = await server(store).value("meta/swept");
+    const w = await windowOn(store);
+    // The clock is written, so the time is told; the storage is full when the start is noted.
+    w.before = (call, key) => {
+      if (call !== "set" || key !== "meta/swept") return;
+      w.before = null;
+      w.host.failNext("set", "quota_exceeded");
+    };
+    expect(await w.sweep.sweepIfDue()).toBe(2);
+    expect(await server(store).value("meta/clock")).not.toEqual(clock);
+    expect(await server(store).left()).toEqual([]);
+    expect(await server(store).value("meta/swept")).toEqual(noted);
+  });
+
+  test("everything is listed first, and the roots are read after", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    // A root of each kind to read: a card marked, a record with a page it does not name, a memory
+    // with a line it does not name, a card with a slice of an old set, and an image.
+    const marked = await w.data.characters.create(card());
+    await server(store).put(`char/${marked.id}`, { ...(await server(store).value(`char/${marked.id}`)), deleting: true });
+    const made = await w.data.characters.create({ ...card(), lore_entries: [entry(["k"], "x")] });
+    const c = await start(w, made.id);
+    await w.kv.idle();
+    await server(store).put(`m/${c.id}/0000-${newTag()}`, { messages: [] });
+    await server(store).put(`fs/${c.id}/00000000-${newTag()}`, { text: "x" });
+    await server(store).put(`lore/${made.id}/${newTag()}/00`, { entries: [] });
+    await server(store).put(`media/${newId()}`, image());
+    await ageAll(store, 25);
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await later.kv.idle();
+    await sweptToTheEnd(store);
+    const calls = later.calls;
+    const first = calls.findIndex((c) => c.call === "list" && c.key === "c/");
+    const last = calls.findIndex((c) => c.call === "list" && c.key === "media/");
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(last).toBeGreaterThan(first);
+    expect(calls.slice(first, last).filter((c) => c.call === "get")).toEqual([]);
+    // And every kind of root was read, after.
+    const read = calls.slice(last).filter((c) => c.call === "get").map((c) => c.key);
+    for (const key of [`char/${marked.id}`, `c/${c.id}`, `f/${c.id}`, `char/${made.id}`]) expect(read, key).toContain(key);
+  });
+
   test("a full store swept before can still be swept a day later", async () => {
     fakeClock();
     const store = new FakeStore();
