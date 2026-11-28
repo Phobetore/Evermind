@@ -110,6 +110,9 @@ const ADAPTERS: Record<string, Adapter> = {
   reply_reserve: via(["replyReserve"], (i) =>
     engine.replyReserve(i.model, i.family, i.anthropic, i.room, i.window, i.allowance),
   ),
+  outlook_without_ai: via(["outlookWithoutAi"], (i) =>
+    engine.outlookWithoutAi(i.story, i.conversation, { onlyCurrent: i.only_current, passages: i.passages, window: i.window }),
+  ),
 };
 
 // toStrictEqual tells two classes apart by their `.constructor`, and on an object with

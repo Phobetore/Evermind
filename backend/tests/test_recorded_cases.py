@@ -15,6 +15,7 @@ import pytest
 from app.prompting import defaults, engine, lorebook, macros, memory_changes, payloads, tokens, ways
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
 from app.services import ai_call, backdrop, card_assistant, card_text, chat_service, llm_json
+from app.services.outlook import reading
 
 CASES_DIR = Path(__file__).parent / "cases"
 
@@ -103,6 +104,13 @@ def cleared_backdrop():
     return backdrop.CLEARED
 
 
+def outlook_without_ai(story, conversation, only_current, passages, window):
+    # What a conversation with no AI reads, on the window given: the browser edition's, whose
+    # host brings the model.
+    return reading(story, conversation, None, [], only_current=only_current,
+                   passages=passages, window=window)
+
+
 FUNCTIONS = {f.__name__: f for f in (
     memory_reply, consolidation_reply, default_prompts,
     build_chat_payload,
@@ -121,6 +129,7 @@ FUNCTIONS = {f.__name__: f for f in (
     backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
+    outlook_without_ai,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

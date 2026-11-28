@@ -51,11 +51,13 @@ export {
   REMINDER_FIELDS,
 } from "./ways";
 export { replyReserve } from "./reserve";
+export { outlookWithoutAi } from "./outlook";
 export * from "./defaults";
 export { CONTINUE_INSTRUCTION, ROLE_REMINDER, autoTitle } from "./chat";
 export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEntry } from "./chat";
 export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";
 export type { ReserveModel } from "./reserve";
+export type { OutlookStory, OutlookConversation, Reading } from "./outlook";
 export type { Searched } from "./excerpt";
 export type { BackdropRow, BackdropFields, BackdropWrites } from "./backdrop";
