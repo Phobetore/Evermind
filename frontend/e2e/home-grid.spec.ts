@@ -279,8 +279,9 @@ test("a word found only in a description still finds its card", async ({ page, r
 });
 
 test("very large text leaves one column", async ({ page, request }) => {
-  await card(request, { name: `Large ${Date.now()}` });
-  await card(request, { name: `Larger ${Date.now()}` });
+  // Tagged, so that the rail of tags and a tile's chips are on the page whatever ran before.
+  await card(request, { name: `Large ${Date.now()}`, tags: ["Fantasy", " Mystery "] });
+  await card(request, { name: `Larger ${Date.now()}`, tags: ["slow burn", "dialogue-driven", "investigation"] });
   // The zoomed page first: the root of 32 pixels, once set for the tab, stays for every load after it.
   for (const screen of [{ width: 195, height: 400, root: 16 }, { width: 390, height: 844, root: 32 }]) {
     await page.setViewportSize({ width: screen.width, height: screen.height });
@@ -303,6 +304,8 @@ test("very large text leaves one column", async ({ page, request }) => {
         return {
           measured: all.length,
           outside: all.filter((el) => {
+            // The rail of tags scrolls sideways on purpose, as misfits() has it.
+            if (el.closest(".overflow-x-auto")) return false;
             const box = el.getBoundingClientRect();
             return box.left < 0 || box.right > innerWidth + 0.5;
           }).map((el) => el.textContent || el.outerHTML.slice(0, 60)),
