@@ -29,6 +29,7 @@ test("asking for a suggested message says the model did not answer", async ({ pa
   await expect(notice, "the notice vanished before it could be read").toBeVisible();
   // And not dressed as damage: not in the colour of an error.
   await expect(notice).not.toHaveCSS("color", await damageColour(page));
+  await expect(errorLine(page), "a model that is merely off was reported as a fault").toHaveCount(0);
 });
 
 test("a reply that never comes says so too", async ({ page, request }) => {

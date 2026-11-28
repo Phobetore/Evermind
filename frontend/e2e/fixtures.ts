@@ -371,6 +371,10 @@ export async function wordPieces(page: Page, within: string, word: string): Prom
 export const panelOpener = (page: Page, locale = "en") =>
   page.getByRole("button", { name: strings(locale).chat.header.memorySettingsAriaLabel, exact: true });
 
+/** The panel's own close button, named in the language of the page. */
+export const panelCloser = (page: Page, locale = "en") =>
+  page.getByRole("button", { name: strings(locale).chat.panel.closeAriaLabel, exact: true });
+
 /** The side panel, opened where it covers the conversation (a phone's); beside it, on a wide screen,
  *  it is there already. It is the one aside with text boxes in it; the other is navigation. */
 export async function openPanel(page: Page, locale?: string): Promise<Locator> {

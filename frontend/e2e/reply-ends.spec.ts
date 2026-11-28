@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { inflateSync } from "node:zlib";
 import { API } from "../playwright.config";
-import { addModel, chat, conversationWithReply, inLocale, makeConversation, misfits, MOCK, noSidewaysScroll, panelOpener, replyEnds, rootAt, stopTurn } from "./fixtures";
+import { addModel, chat, conversationWithReply, inLocale, makeConversation, misfits, MOCK, noSidewaysScroll, panelCloser, panelOpener, replyEnds, rootAt, stopTurn } from "./fixtures";
 
 /**
  * A reply that ends without what was asked for says why, as a person on a phone reads it
@@ -575,10 +575,12 @@ for (const locale of ["fr", "de"]) {
       expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
       const reply = page.locator("[data-message-id]").last();
       await expect(reply.locator("[data-cut-actions] button")).toHaveCount(2);
-      // Opened once, the panel stays open.
-      // The click waits for the button, so a name that finds nothing fails here and not below.
+      // Opened once, the panel stays open. It is closed first, so that the opener is seen by its name
+      // before its absence means anything.
       const panel = page.locator("aside:visible:has(textarea)");
-      if (!(await panel.isVisible())) await panelOpener(page, locale).click();
+      if (await panel.isVisible()) await panelCloser(page, locale).click();
+      await expect(panelOpener(page, locale), "no button of that name opens the panel").toBeVisible();
+      await panelOpener(page, locale).click();
       await expect(panel).toBeVisible();
       await expect(panelOpener(page, locale)).toHaveCount(0);
       const column = await page.locator("[data-story]").evaluate((story) => story.getBoundingClientRect().width);
