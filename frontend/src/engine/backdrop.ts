@@ -26,11 +26,13 @@ export interface BackdropFields {
 
 export type BackdropWrites = Partial<Pick<BackdropRow, "backdrop" | "backdrop_strength" | "wallpaper_opacity">>;
 
-/** A picture removed: the conversation goes back to the character's, at the device's strength. */
-export const CLEARED_BACKDROP: Readonly<{ backdrop: Backdrop; backdrop_strength: null }> = Object.freeze({
+/** A picture removed: the conversation goes back to the character's, at the device's strength.
+ *  A plain object, not a frozen one: a call to `Object.freeze` is kept by the bundler even where
+ *  nothing reads the constant. */
+export const CLEARED_BACKDROP: Readonly<{ backdrop: Backdrop; backdrop_strength: null }> = {
   backdrop: "auto",
   backdrop_strength: null,
-});
+};
 
 const has = (fields: BackdropFields, name: string) => Object.hasOwn(fields, name) && fields[name] !== undefined;
 
