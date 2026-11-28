@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page, type Rou
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { API } from "../playwright.config";
-import { makeCharacter, makeConversation, PNG, readOf } from "./fixtures";
+import { makeCharacter, makeConversation, openPanel, panelOpener, PNG, readOf } from "./fixtures";
 
 /**
  * The panel beside a conversation is a fixed 320px column (the whole screen on a phone), and what
@@ -53,6 +53,11 @@ const FACTS = [
   sentence("Dagny", 1900),
 ];
 
+const madePersonas: string[] = [];
+test.afterEach(async ({ request }) => {
+  for (const id of madePersonas.splice(0)) await request.delete(`${API}/api/personas/${id}`);
+});
+
 /** A conversation with everything in the panel switched on: long names, a
  *  two-digit number of facts, a summary, a directive, a backdrop. The panel
  *  only draws some of its controls when there is something for them to act on.
@@ -62,6 +67,8 @@ async function busyConversation(request: APIRequestContext) {
   const persona = await (await request.post(`${API}/api/personas`, {
     data: { name: "Xx_NightWalkerOfTheSilentHollowCrypt_xX", description: "A long name." },
   })).json();
+  // The first persona made is the one marked, and what is marked reaches the tests after this one.
+  madePersonas.push(persona.id);
   const character = await makeCharacter(request, {
     name: "xX_DarkLordSephirothOfTheNinthFlame_1999_Xx",
     scenario: "A fog-bound harbour town, the night before the ferry stops running for the winter."
@@ -102,11 +109,7 @@ async function panelFor(page: Page, request: APIRequestContext, locale: Locale) 
   // On a laptop the panel is already open beside the conversation; on a phone,
   // and on a window narrower than a tablet, it is behind this button.
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-
-  // The panel is the one aside with text boxes in it; the other is navigation.
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page, locale);
   await expect(panel).toBeVisible();
   await expect(panel).toContainText(`(${FACTS.length})`);
 
@@ -272,7 +275,7 @@ test("the panel beside the story closes when the screen narrows under it, and le
   await page.goto(`/#/chat/${convo.id}`);
   const panel = page.locator("aside:visible:has(textarea)");
   // Not open there on its own: beside the sidebar, it would leave the story too little room.
-  await page.locator("header button:has(svg.lucide-sliders-horizontal)").click();
+  await panelOpener(page).click();
   await expect(panel).toBeVisible();
   const box = page.getByPlaceholder(/^Write to /);
   await box.click();
@@ -280,7 +283,7 @@ test("the panel beside the story closes when the screen narrows under it, and le
 
   await page.setViewportSize({ width: 412, height: 915 });
   await expect(panel).toHaveCount(0);
-  await expect(page.locator("header button:has(svg.lucide-sliders-horizontal)")).toBeVisible();
+  await expect(panelOpener(page)).toBeVisible();
   await expect(box, "a phone's keyboard closed on a sentence being typed").toBeFocused();
 });
 
@@ -296,8 +299,6 @@ test("the scene anchor shows the scenario as the model reads it", async ({ page,
   made.push(convo.character_id);
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel.getByText("{{// x}} <USER> at {{random:dawn,dusk}}", { exact: true })).toBeVisible();
 });

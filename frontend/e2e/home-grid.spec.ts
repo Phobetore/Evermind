@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { makeCharacter, PNG } from "./fixtures";
+import { type CardFiles, cardOf, fileName, makeCharacter, PNG, rootAt, strings, t, withPortrait } from "./fixtures";
 
 /** The home page's cards on a phone: what a card is about in a few words, all its first tags in a
  *  row that slides, a grid of two columns, and a page that loads only the pictures near the screen.
@@ -15,26 +15,12 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-type Made = { id: string; name: string; avatar_url: string | null; avatar_thumb_url: string | null };
-
-async function card(request: APIRequestContext, fields: Record<string, unknown>): Promise<Made> {
+async function card(request: APIRequestContext, fields: Record<string, unknown>): Promise<CardFiles> {
   const character = await makeCharacter(request, fields);
   made.push(character.id);
   return character;
 }
 
-async function withPortrait(request: APIRequestContext, id: string): Promise<Made> {
-  const sent = await request.post(`${API}/api/characters/${id}/avatar`, {
-    multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
-  });
-  expect(sent.ok(), "the portrait was not taken").toBe(true);
-  return sent.json();
-}
-
-const cardOf = async (request: APIRequestContext, id: string): Promise<Made> =>
-  (await request.get(`${API}/api/characters/${id}`)).json();
-
-const fileName = (url: string | null) => url?.slice(url.lastIndexOf("/") + 1) ?? "";
 const tileOf = (page: Page, id: string) => page.locator(`main a[href$="/characters/${id}"]`);
 const searchOf = (page: Page) => page.getByPlaceholder("Search by name, mood…");
 const chipsOf = (tile: Locator) => tile.locator(".card-tags > span");
@@ -44,13 +30,6 @@ const isSearch = (url: URL) => url.pathname.endsWith("/api/characters/search");
 async function homeWith(page: Page, text: string) {
   await page.goto("/#/");
   await searchOf(page).fill(text);
-}
-
-/** A root size of the page's own, as Safari and Firefox set it for very large system text. */
-function rootAt(size: string) {
-  const set = () => document.documentElement.style.setProperty("font-size", size);
-  if (document.documentElement) set();
-  else document.addEventListener("DOMContentLoaded", set);
 }
 
 const linesOf = (target: Locator) => target.evaluate((el) => ({
@@ -102,7 +81,7 @@ test("a card with no tagline shows the first real sentence", async ({ page, requ
   await expect(text).toContainText(`${selene.name} ne laisse passer`);
 });
 
-test("the four layouts", async ({ page, request }) => {
+test("a tile without tags gives its text three lines, one without text shows its tags, and one with neither its name over its initial", async ({ page, request }) => {
   const stamp = Date.now();
   const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
   const untagged = await card(request, { name: `Untagged ${stamp}`, tagline: words, tags: [] });
@@ -196,7 +175,9 @@ test("on the narrowest phone each tab keeps its label on one line", async ({ pag
     await page.evaluate((chosen) => localStorage.setItem("evermind:locale", chosen), locale);
     await page.reload();
     await expect(page.locator("main .card-grid a").first()).toBeVisible();
-    const tabs = page.locator("main header + div > div:first-child > button");
+    // The three kinds' tabs, by their names in this language.
+    const names = Object.values(strings(locale).home.tabs as Record<string, string>);
+    const tabs = page.locator("main").getByRole("button", { name: new RegExp(`^(${names.join("|")})$`) });
     await expect(tabs).toHaveCount(3);
     const lines = await tabs.evaluateAll((buttons) => buttons.map((button) => {
       const range = document.createRange();
@@ -246,18 +227,18 @@ test("a screen reader hears the name, the text and the tags", async ({ page, req
   await expect(tile).toHaveAccessibleDescription(/Keeps the lamp lit.*Tags: sea, night/);
 });
 
-test("three hundred cards load only the pictures near the screen", async ({ page, request }) => {
-  test.slow();
-  const stamp = Date.now();
-  for (let i = 0; i < 300; i += 25) {
-    await Promise.all(Array.from({ length: Math.min(25, 300 - i) }, async (_, j) => {
-      const sown = await (await request.post(`${API}/api/characters`, {
-        data: { name: `Crowd ${stamp} ${i + j}`, kind: "character", tagline: "One of many" },
-      })).json();
-      made.push(sown.id);
-      await withPortrait(request, sown.id);
-    }));
-  }
+test("three hundred cards load only the pictures near the screen", async ({ page }) => {
+  // The light list of three hundred cards, made up rather than sown: what is measured is which
+  // pictures the page asks for. Each card has a picture of its own address, as each portrait does,
+  // or the browser would ask once for all of them.
+  const now = new Date().toISOString();
+  const crowd = Array.from({ length: 300 }, (_, i) => ({
+    id: `crowd-${i}`, kind: "character", name: `Crowd ${i}`, nickname: "", tagline: "One of many",
+    tags: [], excerpt: "", is_favorite: false, card_rules: 2, created_at: now, updated_at: now,
+    avatar_url: `/e2e-crowd/${i}.png`, avatar_thumb_url: `/e2e-crowd/${i}-480.png`,
+  }));
+  await page.route((url) => url.pathname.endsWith("/api/characters"), (route) => route.fulfill({ json: crowd }));
+  await page.route("**/e2e-crowd/**", (route) => route.fulfill({ contentType: "image/png", body: PNG }));
   const images: string[] = [];
   page.on("request", (r) => {
     if (r.resourceType() === "image") images.push(r.url());
@@ -293,13 +274,14 @@ test("a word found only in a description still finds its card", async ({ page, r
 
   await page.route(isSearch, (route) => route.fulfill({ status: 500, json: { detail: "Broken." } }));
   await homeWith(page, `Hidden ${stamp}`);
-  await expect(page.getByText("The descriptions could not be searched: only names and taglines were.")).toBeVisible();
+  await expect(page.getByText(t("home.searchFailed"))).toBeVisible();
   await expect(tile).toBeVisible();
 });
 
 test("very large text leaves one column", async ({ page, request }) => {
-  await card(request, { name: `Large ${Date.now()}` });
-  await card(request, { name: `Larger ${Date.now()}` });
+  // Tagged, so that the rail of tags and a tile's chips are on the page whatever ran before.
+  await card(request, { name: `Large ${Date.now()}`, tags: ["Fantasy", " Mystery "] });
+  await card(request, { name: `Larger ${Date.now()}`, tags: ["slow burn", "dialogue-driven", "investigation"] });
   // The zoomed page first: the root of 32 pixels, once set for the tab, stays for every load after it.
   for (const screen of [{ width: 195, height: 400, root: 16 }, { width: 390, height: 844, root: 32 }]) {
     await page.setViewportSize({ width: screen.width, height: screen.height });
@@ -317,12 +299,19 @@ test("very large text leaves one column", async ({ page, request }) => {
         .toBe(1);
       expect(await page.locator("#main").evaluate((el) => el.scrollWidth - el.clientWidth), `${where}: sideways`)
         .toBeLessThanOrEqual(0);
-      const outside = await page.evaluate(() => [
-        ...document.querySelectorAll("main h1, main input.field, main header + div :is(button, a)"),
-      ].filter((el) => {
-        const box = el.getBoundingClientRect();
-        return box.left < 0 || box.right > innerWidth + 0.5;
-      }).map((el) => el.textContent || el.outerHTML.slice(0, 60)));
+      const { measured, outside } = await page.evaluate(() => {
+        const all = [...document.querySelectorAll("main :is(h1, input, button, a)")];
+        return {
+          measured: all.length,
+          outside: all.filter((el) => {
+            // The rail of tags scrolls sideways on purpose, as misfits() has it.
+            if (el.closest(".overflow-x-auto")) return false;
+            const box = el.getBoundingClientRect();
+            return box.left < 0 || box.right > innerWidth + 0.5;
+          }).map((el) => el.textContent || el.outerHTML.slice(0, 60)),
+        };
+      });
+      expect(measured, `${where}: nothing was measured`).toBeGreaterThan(5);
       expect(outside, `${where}: out of the screen`).toEqual([]);
     }
   }
@@ -341,12 +330,12 @@ test("a search waiting on descriptions shows no empty page", async ({ page, requ
   });
   await homeWith(page, word);
   const held = await asked;
-  await expect(page.getByText("Also searching the descriptions…")).toBeVisible();
+  await expect(page.getByText(t("home.searchingDescriptions"))).toBeVisible();
   await expect(page.getByText("The stage is empty")).toHaveCount(0);
   await held.continue();
   release?.();
   await expect(tileOf(page, waited.id)).toBeVisible();
-  await expect(page.getByText("Also searching the descriptions…")).toHaveCount(0);
+  await expect(page.getByText(t("home.searchingDescriptions"))).toHaveCount(0);
 });
 
 test("an old card gets its copies once its tile is shown", async ({ page, request }) => {
@@ -404,7 +393,7 @@ test("the computer's home page keeps its tile @desktop", async ({ page, request 
   expect(height, "the excerpt runs past two lines").toBeLessThanOrEqual(line * 2.5);
 });
 
-test("a search with no answer ends in its failure line @desktop", async ({ page, request }) => {
+test("a search with no answer ends in its failure line", async ({ page, request }) => {
   const stamp = Date.now();
   const named = await card(request, { name: `Unanswered ${stamp}` });
   await page.clock.install();
@@ -417,6 +406,6 @@ test("a search with no answer ends in its failure line @desktop", async ({ page,
   await page.clock.runFor(300);
   await asked;
   await page.clock.runFor(10_000);
-  await expect(page.getByText("The descriptions could not be searched: only names and taglines were.")).toBeVisible();
+  await expect(page.getByText(t("home.searchFailed"))).toBeVisible();
   await expect(tileOf(page, named.id)).toBeVisible();
 });

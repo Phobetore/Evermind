@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { ERROR_LINE, errorLine } from "./fixtures";
 
 /**
  * What a phone going to sleep does to a reply being read: the request rejects part
@@ -109,13 +110,13 @@ export async function homeWifi() {
 
 /** Everything the page says in red from now on, however briefly. */
 export async function listen(page: Page) {
-  await page.evaluate(() => {
+  await page.evaluate((selector) => {
     const said: string[] = [];
     (window as unknown as { __said: string[] }).__said = said;
     new MutationObserver(() => {
-      for (const p of document.querySelectorAll("p.text-blood")) said.push(p.textContent ?? "");
+      for (const p of document.querySelectorAll(selector)) said.push(p.textContent ?? "");
     }).observe(document, { subtree: true, childList: true, characterData: true });
-  });
+  }, ERROR_LINE);
   return () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
 }
 
@@ -134,7 +135,7 @@ export async function goWithinThePage(page: Page, route: string) {
 
 export const stopButton = (page: Page) => page.locator('button[title="Stop generation"]');
 export const retryButton = (page: Page) => page.getByRole("button", { name: "Retry" });
-export const report = (page: Page) => page.locator("p.text-blood");
+export const report = (page: Page) => errorLine(page);
 /** The words of a reply outside the messages: arriving, or kept after being cut off. */
 export const looseWords = (page: Page) => page.locator("main .rp-prose:not([data-message-id] .rp-prose)");
 export const writing = (page: Page) => page.locator(".stream-caret");

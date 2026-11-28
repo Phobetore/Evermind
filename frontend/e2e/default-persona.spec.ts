@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { makeCharacter } from "./fixtures";
+import { makeCharacter, t } from "./fixtures";
 
 /**
  * The persona a conversation is played as is the one ticked on the Personas page,
@@ -46,7 +46,7 @@ test("a new conversation greets the persona ticked as the default, or User when 
     await page.goto("/#/personas");
     await card(page, name).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Use by default in new conversations").setChecked(checked);
+    await dialog.getByLabel(t("personas.useAsDefaultLabel")).setChecked(checked);
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toHaveCount(0);
   }
@@ -115,7 +115,7 @@ test("when the personas cannot be had, the start window says so and cannot start
   await page.getByRole("button", { name: "Start a conversation" }).click();
 
   // Not an empty list: a conversation started now would be played as Mara all the same.
-  await expect(page.getByRole("alert")).toContainText("Evermind is not answering. Is it still running?");
+  await expect(page.getByRole("alert")).toContainText(t("errors.unreachable"));
   await expect(page.getByRole("button", { name: "Enter the story" })).toBeDisabled();
   await expect(page.getByLabel("You are playing as")).toHaveCount(0);
 

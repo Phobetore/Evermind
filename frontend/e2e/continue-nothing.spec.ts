@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversationWithReply } from "./fixtures";
+import { conversationWithReply, t } from "./fixtures";
 
 /**
  * Continue on a reply that the model has nothing to add to. The reply comes back as
@@ -17,7 +17,7 @@ test("a Continue that adds nothing says the model had nothing to add", async ({ 
 
   await reply.locator('button[title="Continue the reply"]').click({ force: true });
 
-  await expect(page.getByText("The model had nothing to add to this reply.")).toBeVisible();
+  await expect(page.getByText(t("chat.errors.nothingAdded"))).toBeVisible();
   const read = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
   expect(read.messages.at(-1).variants).toEqual(before.variants);
 });

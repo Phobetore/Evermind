@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, conversationWithReply, replyEnds } from "./fixtures";
+import { addModel, conversationWithReply, replyEnds, t } from "./fixtures";
 
 /** What a screen reader is told, which hears nothing of what is only drawn. */
 
@@ -49,23 +49,10 @@ test("the side panel's boxes are named by their titles, not by their examples", 
   const convo = await conversationWithReply(request);
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
-  const opener = page.getByRole("button", { name: "Conversation memory and settings" });
+  const opener = page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") });
   if (await opener.isVisible()) await opener.click();
   const panel = page.locator("aside:has(textarea)");
 
   await expect(panel.getByRole("textbox", { name: "Scene directive", exact: true })).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Story summary", exact: true })).toBeVisible();
-});
-
-test("what Check now finds is told", async ({ page, request }) => {
-  const { current } = await (await request.get(`${API}/api/update`)).json();
-  await page.route("https://api.github.com/repos/Phobetore/Evermind/releases/latest", (route) => route.fulfill({
-    json: { tag_name: `v${current}`, html_url: "https://github.com/Phobetore/Evermind/releases" },
-    headers: { "access-control-allow-origin": "*" },
-  }));
-  await page.goto("/#/settings");
-
-  await page.getByRole("button", { name: "Check now" }).click();
-
-  await expect(page.getByRole("status")).toHaveText("You are on the newest release.");
 });

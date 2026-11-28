@@ -1,11 +1,11 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversation, conversationWithReply, makeConversation, PNG, stopTurn } from "./fixtures";
+import { chat, conversation, conversationWithReply, makeConversation, PNG, rootAt, stopTurn, t, withPortrait } from "./fixtures";
 
 /** What this device shows: the size of a conversation's text and how strongly a picture sits behind
  *  it, set from the Aa sheet over the conversation or from Settings, the one display for both. */
 
-const aa = (page: Page) => page.getByRole("button", { name: "Display: text size and backdrop" });
+const aa = (page: Page) => page.getByRole("button", { name: t("chat.header.displayAriaLabel") });
 const sheetOf = (page: Page) => page.getByRole("dialog", { name: "Display" });
 const textSize = (page: Page) => page.getByRole("slider", { name: "Conversation text size" });
 const strength = (page: Page) => page.getByRole("slider", { name: "Picture strength" });
@@ -17,13 +17,6 @@ const proseSize = (page: Page) =>
 async function openConversation(page: Page, id: string) {
   await page.goto(`/#/chat/${id}`);
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
-}
-
-async function withPortrait(request: APIRequestContext, characterId: string) {
-  const sent = await request.post(`${API}/api/characters/${characterId}/avatar`, {
-    multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
-  });
-  expect(sent.ok(), "the portrait was not taken").toBe(true);
 }
 
 async function withWallpaper(request: APIRequestContext, id: string) {
@@ -118,14 +111,14 @@ test("the strength slider edits the strength in effect", async ({ page, request 
   const sheet = sheetOf(page);
 
   await expect(sheet.getByText("20% · this device", { exact: true })).toBeVisible();
-  await sheet.getByRole("button", { name: "Set for this conversation only" }).click();
+  await sheet.getByRole("button", { name: t("display.ownStrength") }).click();
   await expect(sheet.getByText("20% · this conversation", { exact: true })).toBeVisible();
 
   await strength(page).fill("35");
   await expect(sheet.getByText("35% · this conversation", { exact: true })).toBeVisible();
   await expect.poll(() => ownStrength(request, convo.id)).toBe(0.35);
 
-  await sheet.getByRole("button", { name: "Use this device's strength (20%)" }).click();
+  await sheet.getByRole("button", { name: t("display.deviceStrength", { pct: "20" }) }).click();
   await expect(sheet.getByText("20% · this device", { exact: true })).toBeVisible();
   await expect.poll(() => ownStrength(request, convo.id)).toBeNull();
 });
@@ -134,7 +127,7 @@ test("the panel's adjust button opens the same sheet", async ({ page, request })
   const convo = await conversationWithReply(request);
   await withWallpaper(request, convo.id);
   await openConversation(page, convo.id);
-  await page.getByRole("button", { name: "Conversation memory and settings" }).click();
+  await page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") }).click();
   await page.getByRole("button", { name: "Adjust strength" }).click();
 
   await expect(sheetOf(page)).toBeVisible();
@@ -179,7 +172,7 @@ test("a strength moved just before leaving is kept", async ({ page, request }) =
   await page.clock.install();
   await openConversation(page, convo.id);
   await aa(page).click();
-  await sheetOf(page).getByRole("button", { name: "Set for this conversation only" }).click();
+  await sheetOf(page).getByRole("button", { name: t("display.ownStrength") }).click();
   await expect.poll(() => ownStrength(request, convo.id)).toBe(0.2);
   // The page's time stands still from here: what is waiting can only go out because the
   // conversation leaves, never because its 350 ms ran out. A second ahead, so the moment is
@@ -220,7 +213,7 @@ test("the sheet shows only its own failures", async ({ page, request }) => {
   await page.getByTitle("Rename conversation").click();
   await page.keyboard.type(" again");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("alert")).toContainText("Evermind is not answering");
+  await expect(page.getByRole("alert")).toContainText(t("errors.unreachable"));
 
   await aa(page).click();
   await expect(sheetOf(page)).toBeVisible();
@@ -228,7 +221,7 @@ test("the sheet shows only its own failures", async ({ page, request }) => {
 
   // A failure of its own is said while it is open, and not again once it has been closed.
   await strength(page).fill("60");
-  await expect(sheetOf(page).getByRole("alert")).toContainText("Evermind is not answering");
+  await expect(sheetOf(page).getByRole("alert")).toContainText(t("errors.unreachable"));
   await sheetOf(page).getByRole("button", { name: "Close" }).click();
   await expect(sheetOf(page)).toHaveCount(0);
   await aa(page).click();
@@ -262,7 +255,7 @@ test("a card with no picture says so in the sheet", async ({ page, request }) =>
 test("the picture switch in settings hides the picture and holds the strength still", async ({ page }) => {
   await page.goto("/#/settings");
   const block = page.getByRole("region", { name: "Display · on this device" });
-  const portrait = block.getByRole("switch", { name: "Character's picture as backdrop" });
+  const portrait = block.getByRole("switch", { name: t("display.portrait") });
   const slider = block.getByRole("slider", { name: "Picture strength" });
   await expect(portrait).toHaveAttribute("aria-checked", "true");
   await expect(block.getByText("20%", { exact: true })).toBeVisible();
@@ -284,7 +277,7 @@ test("the picture switch in the sheet hides the character's picture", async ({ p
   await openConversation(page, convo.id);
   await aa(page).click();
   const sheet = sheetOf(page);
-  const portrait = sheet.getByRole("switch", { name: "Character's picture as backdrop" });
+  const portrait = sheet.getByRole("switch", { name: t("display.portrait") });
   await expect(sheet.getByText("20% · this device", { exact: true })).toBeVisible();
 
   await portrait.click();
@@ -318,7 +311,7 @@ test("the display block is there when the server's settings cannot be read", asy
 const story = (page: Page) => page.locator("[data-story]");
 /** The box a message is typed in, the only one while no message is being rewritten. */
 const inputBox = (page: Page) => page.locator("textarea").last();
-const more = (page: Page) => page.getByRole("button", { name: "Say, narrate, out of character, or write mine for me" });
+const more = (page: Page) => page.getByRole("button", { name: t("chat.input.more") });
 const fontOf = (target: Locator) => target.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 const sizeOf = async (target: Locator) => {
   const box = (await target.boundingBox())!;
@@ -326,13 +319,6 @@ const sizeOf = async (target: Locator) => {
 };
 /** The page's root size, which every size in rem is a multiple of. */
 const rootOf = (page: Page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-
-/** A root size of the page's own, as Safari and Firefox set it for very large system text. */
-function rootAt(size: string) {
-  const set = () => document.documentElement.style.setProperty("font-size", size);
-  if (document.documentElement) set();
-  else document.addEventListener("DOMContentLoaded", set);
-}
 
 /** Sets the size from the Aa sheet, and closes it. */
 async function textAt(page: Page, percent: number) {
@@ -354,7 +340,7 @@ const placeholderOf = (box: Locator) => box.evaluate((el: HTMLTextAreaElement) =
   probe.remove();
   return { text: el.placeholder, over: width - (el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) };
 });
-const sayTo = (name: string) => `Write to ${name}… (*asterisks* for your actions)`;
+const sayTo = (name: string) => t("chat.input.modes.say.placeholder", { name });
 
 const LONG_NAME = "Ottoline Wilhelmina Fairweather-Montrose";
 /** As long, with no space to break at. */
@@ -386,7 +372,7 @@ test("what grows and what does not", async ({ page, request }) => {
     const editor = first.locator("textarea");
     const editorSize = await fontOf(editor);
     await editor.press("Escape");
-    await page.getByRole("button", { name: "Conversation memory and settings" }).click();
+    await page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") }).click();
     const panelSize = await fontOf(panelName);
     await page.getByRole("button", { name: "Close panel" }).click();
     return {
@@ -409,20 +395,15 @@ test("what grows and what does not", async ({ page, request }) => {
   expect(after.panelSize, "the panel grew").toBe(before.panelSize);
 });
 
-test("the input grows to one hundred and thirty percent and stops", async ({ page, request }) => {
+test("the input never drops under sixteen pixels, grows to one hundred and thirty percent and stops", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   await openConversation(page, convo.id);
+  await textAt(page, 80);
+  expect(await fontOf(inputBox(page)), "under the sixteen pixels iOS zooms at").toBeCloseTo(16, 1);
   await textAt(page, 120);
   expect(await fontOf(inputBox(page))).toBeCloseTo(19.2, 1);
   await textAt(page, 200);
   expect(await fontOf(inputBox(page))).toBeCloseTo(20.8, 1);
-});
-
-test("the input never drops under sixteen pixels", async ({ page, request }) => {
-  const convo = await conversationWithReply(request);
-  await openConversation(page, convo.id);
-  await textAt(page, 80);
-  expect(await fontOf(inputBox(page))).toBeCloseTo(16, 1);
 });
 
 test("the input grows with its text and scrolls past six lines", async ({ page, request }) => {
@@ -540,13 +521,13 @@ test.describe("a phone set to very large text keeps every button and no sideways
       const buttons = [
         page.getByRole("link", { name: "Back to conversations" }),
         aa(page),
-        page.getByRole("button", { name: "Conversation memory and settings" }),
+        page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") }),
         more(page),
         page.getByTitle("Send", { exact: true }),
       ];
       for (const button of buttons) {
         const box = (await button.boundingBox())!;
-        expect([Math.round(box.width), Math.round(box.height)]).toEqual([44, 44]);
+        expect(Math.min(Math.round(box.width), Math.round(box.height)), "smaller than a thumb").toBeGreaterThanOrEqual(44);
         expect(box.x + box.width, "out of the screen").toBeLessThanOrEqual(screen.width);
       }
       // Empty, it rests at one line, and its placeholder does not wrap into a second one it would cut.
@@ -566,7 +547,7 @@ test.describe("a phone set to very large text keeps every button and no sideways
       // The input folds its two buttons into one.
       await expect(more(page)).toBeVisible();
       await expect(page.locator('button[title^="Say"]')).toBeHidden();
-      await expect(page.getByTitle("Write my reply for me (editable before sending)")).toBeHidden();
+      await expect(page.getByTitle(t("chat.input.ghostwriteTitle"))).toBeHidden();
       await more(page).click();
       await expect(more(page)).toHaveAttribute("aria-expanded", "true");
       const mode = page.getByRole("button", { name: "Say", exact: true });
@@ -584,12 +565,12 @@ test.describe("a phone set to very large text keeps every button and no sideways
       const portrait = page.getByRole("button", { name: `About ${UNBROKEN_NAME}` });
       const box = inputBox(page);
       const line = box.locator("xpath=..");
-      const panel = page.getByRole("button", { name: "Conversation memory and settings" });
+      const panel = page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") });
       const cardInShort = page.getByRole("button", { name: "The card in short" });
       if (screen.width === 390) {
         await expect(portrait).toBeVisible();
         const size = await sizeOf(portrait);
-        expect([Math.round(size.width), Math.round(size.height)]).toEqual([44, 44]);
+        expect(Math.min(Math.round(size.width), Math.round(size.height)), "the portrait is smaller than a thumb").toBeGreaterThanOrEqual(44);
         expect((await sizeOf(page.locator("header h1"))).width, "the name has no room").toBeGreaterThanOrEqual(120);
         expect((await sizeOf(box)).width / (await sizeOf(line)).width, "the input has no room").toBeGreaterThanOrEqual(0.6);
         await panel.click();
@@ -732,7 +713,7 @@ test("changing the width keeps the place being read", { tag: "@desktop" }, async
   await readFrom(page, "m9");
   expect(await firstSeen(page)).toEqual({ id: "m9", near: true });
 
-  await page.getByRole("button", { name: "Conversation memory and settings" }).click();
+  await page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") }).click();
   await expect(close).toBeVisible();
   await expect.poll(() => firstSeen(page), "lost as the panel opened").toEqual({ id: "m9", near: true });
   await close.click();

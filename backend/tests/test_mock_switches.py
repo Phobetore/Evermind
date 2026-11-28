@@ -129,6 +129,19 @@ def test_a_slow_memory_alone_is_slow_and_leaves_the_replies_be(mock):
     assert an_ordinary_reply(reply) and reply["took"] < SLOW
 
 
+def test_a_held_memory_has_the_slow_shape_and_waits_the_seconds_it_names(mock):
+    quick = ask(mock, EXTRACT, "MOCK_MEMORY_HELD_0")
+    assert quick["took"] < SLOW
+    assert facts_of(quick) == ["Turn 3 happened (MOCK_SLOW_MEMORY)."]
+    held = ask(mock, EXTRACT, "MOCK_MEMORY_HELD_1")
+    assert held["took"] >= 1 and facts_of(held) == ["Turn 3 happened (MOCK_SLOW_MEMORY)."]
+    # The facts it writes say MOCK_SLOW_MEMORY: their merge is slow, unless it names a hold too.
+    named = ask(mock, CONSOLIDATE, "Turn 3 happened (MOCK_SLOW_MEMORY). MOCK_MEMORY_HELD_0")
+    assert named["took"] < SLOW and facts_of(named) == ["The whole story so far, in one line."]
+    reply = ask(mock, CHAT, "MOCK_MEMORY_HELD_1")
+    assert an_ordinary_reply(reply) and reply["took"] < SLOW
+
+
 def test_a_slow_memory_that_forgets_is_refused_after_its_wait(mock):
     refused = ask(mock, EXTRACT, "MOCK_SLOW_MEMORY MOCK_FORGETS")
     assert (refused["status"], refused["took"] >= SLOW) == (500, True)

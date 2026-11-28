@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt } from "./fixtures";
+import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
 import { answerSpending, dayBefore, inWords, month, nothing, year } from "./spending.fixture";
 
 /**
@@ -178,7 +178,7 @@ test("a period with nothing says only that", async ({ page }) => {
   await page.goto("/#/spending");
   await expect(total(page)).toHaveText("$0");
   await expect(page.getByText(/^Evermind has been counting since /)).toBeVisible();
-  await expect(page.getByText("Nothing noted for this period.")).toBeVisible();
+  await expect(page.getByText(t("spending.nothing"))).toBeVisible();
   await expect(page.locator("[data-bars]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "By AI" })).toHaveCount(0);
 });
@@ -436,7 +436,7 @@ test("clearing needs a choice and says what goes", async ({ page }) => {
   await expect(clear).toBeEnabled();
   const summaries = asked.summary.length;
   await clear.click();
-  await expect(page.getByRole("status").filter({ hasText: "History cleared: 1,214 calls." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: t("spending.cleared", { count: "1,214" }) })).toBeVisible();
   await expect(sheet).toHaveCount(0);
   expect(asked.clear.at(-1)!.searchParams.get("dry_run")).toBeNull();
   await expect.poll(() => asked.summary.length).toBe(summaries + 1);
@@ -826,7 +826,7 @@ test("how it is counted says where the amount comes from", async ({ page }) => {
   await expect(total(page)).toBeVisible();
   const how = page.locator("details");
   await how.locator("summary").click();
-  await expect(how.getByRole("heading", { name: "Where the amount comes from" })).toBeVisible();
+  await expect(how.getByRole("heading", { name: t("spending.detail.sources") })).toBeVisible();
   // Each share that is not zero, as the detail of an AI says them.
   await expect(how.locator("li")).toHaveText([
     "billed by the service: $1.44", "computed with the service's price: less than $0.01", "estimated: $0.02",
@@ -840,12 +840,12 @@ test("where the amount comes from is not drawn when no share is above zero", asy
   const how = page.locator("details");
   await how.locator("summary").click();
   await expect(how.locator("p").first()).toBeVisible();
-  await expect(how.getByRole("heading", { name: "Where the amount comes from" })).toHaveCount(0);
+  await expect(how.getByRole("heading", { name: t("spending.detail.sources") })).toHaveCount(0);
   // Nor in the detail of an AI with no price, whose calls are all in the period.
   await page.goto("/#/spending?cut=model&key=ai-gateway");
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "What it read and wrote" })).toBeVisible();
-  await expect(sheet.getByRole("heading", { name: "Where the amount comes from" })).toHaveCount(0);
+  await expect(sheet.getByRole("heading", { name: t("spending.detail.sources") })).toHaveCount(0);
 });
 
 test("a line with no price at all says its tokens, in every cut", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversationWithReply, replyEnds } from "./fixtures";
+import { chat, conversationWithReply, replyEnds, t } from "./fixtures";
 
 /**
  * A model whose connection breaks after four words (see scripts/mock_llm.py). What had
@@ -17,7 +17,7 @@ const WHOLE = "endalpha";
 
 const reply = (page: Page) => page.locator("[data-message-id]", { hasText: WORDS });
 const failure = (page: Page) =>
-  page.getByText("The model took too long to answer, or the connection to its server broke.");
+  page.getByText(t("errors.modelNetworkError"));
 
 /** The conversation, with the model told to break, and a message sent from the box. */
 async function failedMidway(page: Page, request: APIRequestContext) {
@@ -81,7 +81,7 @@ test("Retry adds a whole reply, without the label that stays on the one cut shor
 
   await page.getByRole("button", { name: "Previous variant" }).click();
   await expect(reply(page)).toContainText("interrupted");
-  await page.getByRole("button", { name: "Next variant or regenerate" }).click();
+  await page.getByRole("button", { name: t("chat.message.nextVariantAriaLabel") }).click();
   await expect(message).toBeVisible();
   await expect(message).not.toContainText("interrupted");
 });

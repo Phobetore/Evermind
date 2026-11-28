@@ -173,10 +173,12 @@ class Handler(BaseHTTPRequestHandler):
 
         memory = "memory-keeper" in system
         # A slow memory: its pass reads the words in the story, and its consolidation in the facts,
-        # which the pass writes with the words in them.
-        slow_memory = memory and "MOCK_SLOW_MEMORY" in json.dumps(payload)
+        # which the pass writes with the words in them. MOCK_MEMORY_HELD_<n> gives the same answers
+        # held n seconds instead: a test that only needs facts to merge need not wait for them.
+        held = re.search(r"MOCK_MEMORY_HELD_(\d+)", said) if memory else None
+        slow_memory = memory and (held is not None or "MOCK_SLOW_MEMORY" in said)
         if slow_memory:
-            time.sleep(SLOW_MEMORY_FOR)
+            time.sleep(int(held.group(1)) if held else SLOW_MEMORY_FOR)
         # A conversation that says MOCK_FORGETS gets its replies, but every memory pass that reads
         # those words is refused: the memory stops growing while the story goes on.
         if memory and "MOCK_FORGETS" in json.dumps(payload):

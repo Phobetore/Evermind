@@ -1,6 +1,36 @@
-import { expect, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { crc32 } from "node:zlib";
 import { API } from "../playwright.config";
+
+/** The words of the interface in a language. */
+export const strings = (locale: string) =>
+  JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "src", "i18n", "locales", `${locale}.json`), "utf8"));
+
+const wording = new Map<string, unknown>();
+
+/** One sentence of the interface, by its key, in a language: `t("chat.ai.chip", { name })`. The
+ *  {words} are filled as the product fills them, and a number is written plainly; a figure the
+ *  test is there to check (a grouped number, a price) is passed typed, as the page shows it. A
+ *  `count` picks the plural form the page picks. A key that is not in the file throws with its name,
+ *  so that no test can pass on an empty string. */
+export function t(key: string, vars?: Record<string, string | number>, locale = "en"): string {
+  if (!wording.has(locale)) wording.set(locale, strings(locale));
+  const find = (name: string): unknown =>
+    name.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], wording.get(locale));
+  const count = vars?.count;
+  const plural = count === undefined ? undefined : Number(String(count).replace(/[^\d.]/g, ""));
+  const form = plural === undefined ? undefined : find(`${key}_${new Intl.PluralRules(locale).select(plural)}`);
+  const sentence = form ?? find(key);
+  if (typeof sentence !== "string") throw new Error(`no sentence "${key}" in the ${locale} language file`);
+  return sentence.replace(/\{(\w+)(:\w+)?\}/g, (whole, name: string, modifier?: string) => {
+    const value = vars?.[name];
+    if (value === undefined) return whole;
+    if (typeof value === "number" && modifier) throw new Error(`"${key}" formats {${name}}: pass it typed, as the page shows it`);
+    return String(value);
+  });
+}
 
 export const MOCK = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 5699}/v1`;
 
@@ -359,3 +389,120 @@ export async function wordPieces(page: Page, within: string, word: string): Prom
     throw new Error(`no ${wanted} in ${selector}`);
   }, [within, word] as const);
 }
+
+/** The button that opens the conversation's side panel, by the name a person hears for it: the icon
+ *  on it is the page's to change. `locale` is for a page in another language than English. */
+export const panelOpener = (page: Page, locale = "en") =>
+  page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel", undefined, locale), exact: true });
+
+/** The panel's own close button, named in the language of the page. */
+export const panelCloser = (page: Page, locale = "en") =>
+  page.getByRole("button", { name: t("chat.panel.closeAriaLabel", undefined, locale), exact: true });
+
+/** The side panel, opened where it covers the conversation (a phone's); beside it, on a wide screen,
+ *  it is there already. It is the one aside with text boxes in it; the other is navigation. */
+export async function openPanel(page: Page, locale?: string): Promise<Locator> {
+  const opener = panelOpener(page, locale);
+  if (await opener.isVisible()) await opener.click();
+  return page.locator("aside:visible:has(textarea)");
+}
+
+/** The selector of a line the page says in red, written here and nowhere else. */
+export const ERROR_LINE = "p.text-blood";
+
+/** What the page says in red, within `scope`. */
+export const errorLine = (scope: Page | Locator) => scope.locator(ERROR_LINE);
+
+/** The colour of the theme's red, as the page draws it: for a test whose rule is the colour itself,
+ *  that a line is in it or is not. Read through an element the page's own style resolves, so that a
+ *  token renamed fails the test that looks for it (it would read as the text's own colour). */
+export const damageColour = (page: Page): Promise<string> => page.evaluate(() => {
+  const probe = document.createElement("span");
+  probe.style.color = "var(--color-blood)";
+  document.body.append(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+});
+
+/** A portrait sent for a character, as the server then holds the character. */
+export async function withPortrait(request: APIRequestContext, id: string): Promise<CardFiles> {
+  const sent = await request.post(`${API}/api/characters/${id}/avatar`, {
+    multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
+  });
+  expect(sent.ok(), "the portrait was not taken").toBe(true);
+  return sent.json();
+}
+
+/** A character's pictures, as the server names them. */
+export type CardFiles = {
+  id: string;
+  name: string;
+  avatar_url: string | null;
+  avatar_thumb_url: string | null;
+  avatar_backdrop_url: string | null;
+};
+
+/** The character as the server holds it now. */
+export async function cardOf(request: APIRequestContext, id: string): Promise<CardFiles> {
+  return (await request.get(`${API}/api/characters/${id}`)).json();
+}
+
+/** The name of a picture's file, whatever folder or size it is served from. */
+export const fileName = (url: string | null) => url?.slice(url.lastIndexOf("/") + 1) ?? "";
+
+/** How far the page slides sideways: nothing, on a page that fits. */
+export const sideways = (page: Page) =>
+  page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
+
+/** The page does not slide sideways. Only that: `misfits` looks at the controls too. */
+export async function noSidewaysScroll(page: Page) {
+  expect(await sideways(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
+}
+
+/** The ways back as the server starts them: the built-in ones at their own figures, none of a
+ *  person's own, Balanced offered. A way of a person's own that the update brought over from the
+ *  settings of before ("mine") stays: it is the database's, not a test's. */
+export async function waysAsStarted(request: APIRequestContext) {
+  const ways: { ways: { id: string; built_in: boolean; overridden: boolean }[] } =
+    await (await request.get(`${API}/api/ways`)).json();
+  for (const way of ways.ways) {
+    if (way.built_in && way.overridden) await request.post(`${API}/api/ways/${way.id}/reset`);
+    if (!way.built_in && way.id !== "mine") await request.delete(`${API}/api/ways/${way.id}`);
+  }
+  await request.put(`${API}/api/ways/default`, { data: { id: "balanced" } });
+}
+
+/** What Evermind does with the request, before its answer is lost on the way back. */
+export const answerLost = async (route: Route) => {
+  await route.fetch();
+  await route.abort("connectionreset");
+};
+
+/** A conversation of its own in the list, under a title of its own that begins with `prefix`. */
+export async function listed(page: Page, request: APIRequestContext, prefix: string) {
+  const convo = await makeConversation(request);
+  const title = `${prefix} ${Date.now()}`;
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { title } });
+  await page.goto("/#/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  await expect(row).toContainText(title);
+  return { id: convo.id as string, title, row, remove: row.getByRole("button", { name: "Delete" }), said: row.getByRole("alert") };
+}
+
+/** What a proxy in front of Evermind answers when Evermind is down. */
+export const badGateway = { status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" };
+
+/** A name no other test's has. */
+export const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+/** Settles once the page's animations have ended: a box measured while it rises is not where the
+ *  picture, taken with them ended, shows it. One that loops never ends, and moves nothing here.
+ *  One that is cut short (an element going away) has still stopped: with `lenient` it is let be,
+ *  without it that is the test's failure. */
+export const settled = (page: Page, lenient = false) =>
+  page.evaluate((lenient) => Promise.all(
+    document.getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+      .map((animation) => (lenient ? animation.finished.catch(() => undefined) : animation.finished)),
+  ), lenient);

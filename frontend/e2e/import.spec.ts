@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { crc32, deflateRawSync, constants } from "node:zlib";
 import { API } from "../playwright.config";
-import { cardPortrait, makeCharacter, PNG } from "./fixtures";
+import { cardPortrait, makeCharacter, PNG, t } from "./fixtures";
 
 test("Import explains itself before asking for a file", async ({ page, request }) => {
   await makeCharacter(request);
@@ -80,7 +80,7 @@ test("a PNG whose card inflates without end is refused, and the page still answe
   const started = Date.now();
   await input.setInputFiles({ name: "bomb.png", mimeType: "image/png", buffer: bomb });
   await expect(dialog.locator("li", { hasText: "bomb.png" }))
-    .toContainText("This card is too large to be read here", { timeout: 5_000 });
+    .toContainText(t("errors.cardTooLarge"), { timeout: 5_000 });
   expect(Date.now() - started, "the chunk was inflated far past the bound").toBeLessThan(5_000);
   const given = await page.evaluate(() => (window as unknown as { inflaterGiven: number }).inflaterGiven);
   expect(given, "the doubling of DecompressionStream saw nothing, so the count below proves nothing").toBeGreaterThan(0);
@@ -88,7 +88,7 @@ test("a PNG whose card inflates without end is refused, and the page still answe
 
   const card = JSON.stringify({ spec: "chara_card_v2", spec_version: "2.0", data: { name: "After the bomb" } });
   await input.setInputFiles({ name: "after.json", mimeType: "application/json", buffer: Buffer.from(card) });
-  await expect(dialog.locator("li", { hasText: "after.json" }).locator("svg.lucide-check")).toBeVisible();
+  await expect(dialog.locator("li", { hasText: "after.json" }).filter({ hasText: t("cards.report.kindQuestion") })).toBeVisible();
 
   const listed: { id: string; name: string }[] = await (await request.get(`${API}/api/characters`)).json();
   for (const made of listed.filter((c) => c.name === "After the bomb")) {
@@ -148,7 +148,7 @@ test("an imported card says what was used and what was only kept", async ({ page
     await expect(row).toContainText("always on");
     // What is only kept is folded away until asked for.
     await expect(row.getByText("zz_other_tool")).toBeHidden();
-    await row.getByText("Kept in the card, not used").click();
+    await row.getByText(t("cards.report.kept")).click();
     await expect(row.getByText("zz_other_tool")).toBeVisible();
   } finally {
     // Removed even when the test fails, so that a retry starts from the same data.

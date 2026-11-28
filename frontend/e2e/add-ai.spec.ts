@@ -7,7 +7,7 @@ import { cheapestKey } from "../src/lib/estimate";
 import { offeredWay } from "../src/lib/ways";
 import type { ProbeModel, WayFields, Ways } from "../src/types";
 import {
-  MOCK, MOCK_ROOT, addModel, forgetServices, inLocale, makeConversation, misfits, rootAt, routeServiceTo,
+  MOCK, MOCK_ROOT, addModel, forgetServices, inLocale, makeConversation, misfits, rootAt, routeServiceTo, t,
 } from "./fixtures";
 
 /**
@@ -113,7 +113,7 @@ test.describe("adding AIs", () => {
     expect(await aisOn(request, "/many/")).toHaveLength(2);
   });
 
-  test("every model can be found and ticked on a phone", async ({ page, request }) => {
+  test("every model of a long list can be found, sorted, filtered and ticked on a phone, in a dialog that keeps its height, and is added once", async ({ page, request }) => {
     test.setTimeout(120_000);
     await forgetServices(request, "/many/");
     const rows = await relayed(request);
@@ -245,19 +245,19 @@ test.describe("adding AIs", () => {
 
       // A word of three letters has no typo allowed: nothing, and the name it was near.
       await search.fill("aurore lrg");
-      await expect(box.getByText('No model matches "aurore lrg".')).toBeVisible();
-      await box.getByRole("button", { name: "Did you mean Aurore Large?" }).click();
+      await expect(box.getByText(t("ai.list.none", { query: "aurore lrg" }))).toBeVisible();
+      await box.getByRole("button", { name: t("ai.list.didYouMean", { name: "Aurore Large" }) }).click();
       await expect(search).toHaveValue("Aurore Large");
 
       await search.fill("zz-absent");
-      await expect(box.getByText('No model matches "zz-absent".')).toBeVisible();
+      await expect(box.getByText(t("ai.list.none", { query: "zz-absent" }))).toBeVisible();
       await box.getByRole("button", { name: 'Use "zz-absent" as it is' }).click();
       await expect(row(page, "zz-absent").getByText("typed by hand")).toBeVisible();
       await expect(row(page, "zz-absent").getByRole("checkbox")).toBeChecked();
 
       // The copies at batch price are not offered at all.
       await search.fill("batch");
-      await expect(box.getByText('No model matches "batch".')).toBeVisible();
+      await expect(box.getByText(t("ai.list.none", { query: "batch" }))).toBeVisible();
 
       // Two touches in one frame, before the button is drawn disabled, send one request.
       await box.getByRole("button", { name: "Add 3 AIs" }).evaluate((button: HTMLElement) => {
@@ -451,7 +451,7 @@ test.describe("adding AIs", () => {
     });
     const box = dialog(page);
     const back = () => box.getByRole("button", { name: "Back", exact: true }).click();
-    const byHand = box.getByRole("button", { name: "Type the model's name by hand" });
+    const byHand = box.getByRole("button", { name: t("ai.add.byHand") });
 
     await openAdd(page);
     await otherAddress(page, `${MOCK_ROOT}/broken/v1`);
@@ -464,20 +464,20 @@ test.describe("adding AIs", () => {
     await back();
 
     await otherAddress(page, `${MOCK_ROOT}/empty/v1`);
-    await expect(box.getByText("The server answers, but offers no model.")).toBeVisible();
+    await expect(box.getByText(t("ai.add.empty", { service: "The server" }))).toBeVisible();
     await expect(byHand).toBeVisible();
     await back();
 
     await routeServiceTo(page, OPENROUTER, LOCKED);
     await chip(page, "OpenRouter");
     await withKey(page, "sk-e2e-bad");
-    await expect(box.getByText("OpenRouter refuses this key. Check it, then try again.")).toBeVisible();
+    await expect(box.getByText(t("ai.add.keyRefused", { service: "OpenRouter" }))).toBeVisible();
     await expect(byHand).toHaveCount(0);
     await expect(box.getByRole("button", { name: "Change the key" })).toHaveCount(0);
     await back();
 
     await otherAddress(page, "http://127.0.0.1:1/v1");
-    await expect(box.getByText("The server does not answer at http://127.0.0.1:1/v1.")).toBeVisible();
+    await expect(box.getByText(t("ai.add.unreachableOther", { service: "The server", address: "http://127.0.0.1:1/v1" }))).toBeVisible();
     await back();
 
     // A saved service whose key is refused can be given another.
@@ -488,7 +488,7 @@ test.describe("adding AIs", () => {
 
     // Cancel gives up on a list that is slow to come, and says nothing failed.
     await otherAddress(page, `${MOCK_ROOT}/slow/api/v1`);
-    await expect(box.getByText("Evermind is asking the server…")).toBeVisible();
+    await expect(box.getByText(t("ai.add.readingServer"))).toBeVisible();
     await box.getByRole("button", { name: "Cancel" }).click();
     await expect(box.getByLabel("Server address")).toBeVisible();
     await expect(box.getByRole("alert")).toHaveCount(0);
@@ -497,7 +497,7 @@ test.describe("adding AIs", () => {
     // A server with no list still takes a model named by hand.
     await otherAddress(page, `${MOCK_ROOT}/broken/v1`);
     await byHand.click();
-    await expect(box.getByText("Type the exact name of the model, as the service writes it.")).toBeVisible();
+    await expect(box.getByText(t("ai.add.byHandHint"))).toBeVisible();
     await box.getByRole("searchbox").fill("hand-made");
     await box.getByRole("button", { name: 'Use "hand-made" as it is' }).click();
     await box.getByRole("button", { name: "Add 1 AI" }).click();
@@ -554,16 +554,16 @@ test.describe("adding AIs", () => {
     await expect(box.getByRole("radio")).toHaveCount(0);
     await row(page, "evermind-demo").getByRole("checkbox").check();
     const ticked = row(page, "evermind-demo");
-    await expect(ticked.getByRole("group", { name: "How much can it read at once?" })).toBeVisible();
+    await expect(ticked.getByRole("group", { name: t("ai.list.sizeQuestion") })).toBeVisible();
     await expect(ticked.getByRole("radio")).toHaveCount(4);
     await expect(ticked.getByRole("radio", { name: "I don't know" })).toBeChecked();
     await expect(ticked.getByText(
-      "Evermind then counts 16,384 tokens (≈ 33 pages), as today, and tells you if the AI actually reads only part of it.",
+      t("ai.list.sizeUnknownHint", { tokens: "16,384", count: "33" }),
     )).toBeVisible();
     await ticked.getByRole("radio", { name: /^Medium/ }).check();
-    await expect(ticked.getByText("Noted. Can be changed at any time on the AI's page.")).toBeVisible();
-    await expect(ticked.getByText("Its price, if you know it ($ per million tokens)")).toBeVisible();
-    await expect(ticked.getByText("As on Groq's pricing page. Optional.")).toBeVisible();
+    await expect(ticked.getByText(t("ai.list.sizeNoted"))).toBeVisible();
+    await expect(ticked.getByText(t("ai.list.priceTitle"))).toBeVisible();
+    await expect(ticked.getByText(t("ai.list.priceHint", { service: "Groq" }))).toBeVisible();
     await ticked.getByLabel("Read", { exact: true }).fill("0,5");
     await ticked.getByLabel("Written", { exact: true }).fill("1.5");
     // Only under the ticked row.
@@ -584,19 +584,19 @@ test.describe("adding AIs", () => {
     // Each at an address of its own, as two servers at home are.
     await routeServiceTo(page, "http://localhost:11434/v1", `${MOCK_ROOT}/home-ollama/v1`);
     await chip(page, "Ollama");
-    await expect(row(page, "evermind-demo").getByText("Size read when it is added.")).toBeVisible();
+    await expect(row(page, "evermind-demo").getByText(t("ai.list.sizeAtAdd"))).toBeVisible();
     await box.getByRole("button", { name: "Back", exact: true }).click();
 
     await page.unrouteAll();
     await routeServiceTo(page, "http://localhost:8080/v1", `${MOCK_ROOT}/home-llama/v1`);
     await chip(page, "llama.cpp");
     await expect(row(page, "evermind-demo").getByText(
-      "This server does not say the size it loads: Evermind counts 4,096. Can be changed on the AI's page.",
+      t("ai.list.sizeUntold", { size: "4,096" }),
     )).toBeVisible();
     // A server at home asks neither a size nor a price.
     await row(page, "evermind-demo").getByRole("checkbox").check();
     await expect(box.getByRole("radio")).toHaveCount(0);
-    await expect(box.getByText("Its price, if you know it ($ per million tokens)")).toHaveCount(0);
+    await expect(box.getByText(t("ai.list.priceTitle"))).toHaveCount(0);
   });
 
   test("a service with no ai can be removed, and a refusal is said on its row", async ({ page, request }) => {
@@ -618,16 +618,16 @@ test.describe("adding AIs", () => {
     const entry = (fragment: string) => box.locator("li").filter({ hasText: fragment });
 
     await openAdd(page);
-    await expect(entry("/emptied/").getByText("Already connected · no AI in your list")).toBeVisible();
+    await expect(entry("/emptied/").getByText(t("ai.add.savedNone"))).toBeVisible();
     await entry("/emptied/").getByRole("button", { name: "Remove" }).click();
-    const sure = page.getByRole("alertdialog", { name: "Remove Empty one? Its key will be forgotten." });
+    const sure = page.getByRole("alertdialog", { name: t("ai.add.removeConfirm", { service: "Empty one" }) });
     await sure.getByRole("button", { name: "Remove" }).press("Enter");
     await expect(entry("/emptied/")).toHaveCount(0);
 
     await entry("/plain/").getByRole("button", { name: "Remove" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).press("Enter");
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await expect(entry("/plain/").getByRole("alert")).toContainText("This service now holds AIs: it was not removed.");
+    await expect(entry("/plain/").getByRole("alert")).toContainText(t("errors.serviceInUse"));
     expect(await aisOn(request, "/plain/")).toHaveLength(1);
   });
 

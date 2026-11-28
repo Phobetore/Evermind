@@ -2,27 +2,24 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { readFile } from "node:fs/promises";
 import { crc32, deflateSync } from "node:zlib";
 import { API } from "../playwright.config";
-import { makeCharacter, PNG } from "./fixtures";
+import { badGateway, makeCharacter, t, withPortrait } from "./fixtures";
 
-const EXPORT_FAILED = "The card could not be exported.";
+const EXPORT_FAILED = t("characters.form.exportError");
 
 /** A card whose portrait the server will be made to refuse to hand back. */
-async function withPortrait(request: APIRequestContext) {
+async function cardWithPortrait(request: APIRequestContext) {
   const card = await makeCharacter(request);
-  await request.post(`${API}/api/characters/${card.id}/avatar`, {
-    multipart: { file: { name: "face.png", mimeType: "image/png", buffer: PNG } },
-  });
+  await withPortrait(request, card.id);
   return card;
 }
 
-const badGateway = { status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" };
 const refusePortraits = (page: Page) => page.route("**/api/media/**", (route) => route.fulfill(badGateway));
 
 /** Exporting is a click that starts a download. When the file cannot be made, the
  *  page has to say so: a click that does nothing, and says nothing, looks like a
  *  button that is broken. */
 test("a card that cannot be exported says so, where the buttons are", async ({ page, request }) => {
-  const card = await withPortrait(request);
+  const card = await cardWithPortrait(request);
   await page.goto(`/#/characters/${card.id}/edit`);
   await refusePortraits(page);
 
@@ -45,7 +42,7 @@ test("a card that cannot be exported says so, where the buttons are", async ({ p
 });
 
 test("a failed export leaves a save error alone", async ({ page, request }) => {
-  const card = await withPortrait(request);
+  const card = await cardWithPortrait(request);
   await page.goto(`/#/characters/${card.id}/edit`);
 
   // The save fails for lack of a name, and says so at the bottom of the form.
@@ -81,6 +78,9 @@ function cardIn(chunks: { type: string; data: Buffer }[], keyword: string) {
 }
 
 const NAME = "The Elmswood Vigil";
+/** What a card that came in shows under its name: the import's report, which asks what the card is. A
+ *  card that did not come in shows its error instead. */
+const IMPORT_REPORT = t("cards.report.kindQuestion");
 
 async function installed(request: APIRequestContext): Promise<{ id: string; avatar_url: string }[]> {
   const all = await (await request.get(`${API}/api/characters`)).json();
@@ -88,7 +88,7 @@ async function installed(request: APIRequestContext): Promise<{ id: string; avat
 }
 
 /** A library card's portrait is a JPEG; a portrait that does not go leaves no card behind. */
-test("a library card exported as a PNG keeps its portrait and its lorebook, and comes back with them", { tag: "@desktop" }, async ({ page, request }) => {
+test("a library card exported as a PNG keeps its portrait and its lorebook, and comes back with them", async ({ page, request }) => {
   for (const card of await installed(request)) await request.delete(`${API}/api/characters/${card.id}`);
   await page.goto("/#/");
   await page.getByTitle("Starter library").click();
@@ -127,7 +127,7 @@ test("a library card exported as a PNG keeps its portrait and its lorebook, and 
   expect(await installed(request)).toHaveLength(1);
   await page.unroute("**/api/characters/*/avatar");
   await importing.locator('input[type="file"]').setInputFiles(vigil);
-  await expect(importing.locator("li", { hasText: "vigil.png" }).locator("svg.lucide-check")).toBeVisible();
+  await expect(importing.locator("li", { hasText: "vigil.png" }).filter({ hasText: IMPORT_REPORT })).toBeVisible();
 
   const copy = (await installed(request)).find((c) => c.id !== card.id)!;
   const read = await (await request.get(`${API}/api/characters/${copy.id}`)).json();
@@ -165,7 +165,7 @@ function greyPng(width: number, height: number, ...extra: Buffer[]) {
 
 /** A portrait is not drawn again: wider than the 1536 the canvas would bring it down to, and with a
  *  chunk of another application, it comes back as it went in. */
-test("a PNG card comes back with its own image bytes and every chunk it had", { tag: "@desktop" }, async ({ page, request }) => {
+test("a PNG card comes back with its own image bytes and every chunk it had", async ({ page, request }) => {
   const name = "The Wide Portrait";
   const card = { spec: "chara_card_v2", spec_version: "2.0", data: { name, description: "A long, thin picture." } };
   const own = chunk("evMd", Buffer.from("a chunk Evermind does not know", "latin1"));
@@ -176,7 +176,7 @@ test("a PNG card comes back with its own image bytes and every chunk it had", { 
   await page.getByTitle(/^import a card/i).click();
   const importing = page.getByRole("dialog");
   await importing.locator('input[type="file"]').setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: png });
-  await expect(importing.locator("li", { hasText: "wide.png" }).locator("svg.lucide-check")).toBeVisible();
+  await expect(importing.locator("li", { hasText: "wide.png" }).filter({ hasText: IMPORT_REPORT })).toBeVisible();
   const all: { id: string; name: string }[] = await (await request.get(`${API}/api/characters`)).json();
   const made = all.filter((c) => c.name === name);
   try {

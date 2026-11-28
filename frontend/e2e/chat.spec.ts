@@ -16,7 +16,7 @@ test("sending a message shows the reply arriving", async ({ page, request }) => 
   await expect(page.getByText("And then?")).toBeVisible();
   // Something has to say the character is answering, or a slow model looks
   // like a broken one.
-  await expect(page.locator(".animate-pulse-soft, svg.lucide-square").first()).toBeVisible();
+  await expect(page.getByTitle("Stop generation")).toBeVisible();
 
   // And then the words. The looking is done, so stopped here rather than left
   // writing into the tests that come next.
@@ -29,7 +29,7 @@ test("a reply that ends while the story is scrolled up leaves it where it is bei
   const convo = await makeConversation(request, { greeting: opening });
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "SLOWLY MOCK_SAYS_back" } });
   await page.goto(`/#/chat/${convo.id}`);
-  const story = page.locator("div.overflow-y-auto:has(> div > [data-message-id])");
+  const story = page.locator("[data-story]");
   await page.locator("textarea").first().fill("Go on.");
   const send = page.getByTitle("Send", { exact: true });
   const ends = replyEnds(page, convo.id);
@@ -56,7 +56,7 @@ test("a new conversation is named after its first message, as the server names i
   await page.locator("textarea").first().fill("*smiles* hello");
   await page.locator('button[title="Send"]').click();
 
-  const title = page.locator("header button.touch-target");
+  const title = page.getByTitle("Rename conversation", { exact: true });
   await expect(title).toHaveText("hello");
   await stopTurn(request, convo.id);
 });

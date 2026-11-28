@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversation, conversationWithReply, makeCharacter, makeConversation, PNG, replyEnds } from "./fixtures";
+import { conversation, conversationWithReply, makeCharacter, makeConversation, PNG, replyEnds, t } from "./fixtures";
 
 /** From the keyboard: each press leaves the focus on what the next is for, never on the page itself. */
 
-const panelButton = (page: Page) => page.getByRole("button", { name: "Conversation memory and settings" });
+const panelButton = (page: Page) => page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") });
 
 const panelOf = (page: Page) => page.locator("aside:has(textarea)");
 
@@ -152,12 +152,12 @@ test("an arrow that its swipe disables hands the focus to the other", { tag: "@d
   const opening = page.locator(`[data-message-id="${convo.messages[0].id}"]`);
   await page.goto(`/#/chat/${convo.id}`);
 
-  await pressOn(opening.getByRole("button", { name: "Next variant or regenerate" }));
+  await pressOn(opening.getByRole("button", { name: t("chat.message.nextVariantAriaLabel") }));
   await expect(opening).toContainText("2/2");
   await expect(opening.getByRole("button", { name: "Previous variant" }), `the focus is on ${await focusIn(page)}`).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(opening).toContainText("1/2");
-  await expect(opening.getByRole("button", { name: "Next variant or regenerate" }), `the focus is on ${await focusIn(page)}`).toBeFocused();
+  await expect(opening.getByRole("button", { name: t("chat.message.nextVariantAriaLabel") }), `the focus is on ${await focusIn(page)}`).toBeFocused();
 });
 
 test("a message's rewrite is left with Escape or saved with Ctrl+Enter, and the focus goes back to Edit", { tag: "@desktop" }, async ({ page, request }) => {

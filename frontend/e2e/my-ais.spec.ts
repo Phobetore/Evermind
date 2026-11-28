@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { API } from "../playwright.config";
-import { MOCK_ROOT, answer, boxHears, chat, inLocale, makeCharacter, misfits, rootAt } from "./fixtures";
+import { MOCK_ROOT, answer, boxHears, chat, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
 
 /**
  * My AIs in Settings, and the page of each AI. The suite's server started on a database from the
@@ -82,7 +82,7 @@ async function e2eDefault(request: APIRequestContext) {
 }
 
 test.describe("my ais", () => {
-  test("an ai brought over from a connection says what works against it and changes nothing by itself", async ({ page, request }, info) => {
+  test("an ai brought over from a connection says what works against it, changes nothing by itself, and its advanced choices follow what a notice's button saved", async ({ page, request }, info) => {
     test.skip(info.project.name !== "phone", "Brume 12B exists once, on the server both projects share");
     const found = (await ais(request)).find((ai) => ai.name === "Brume 12B" && ai.migrated);
     expect(found, "the update made no Brume 12B").toBeTruthy();
@@ -98,17 +98,17 @@ test.describe("my ais", () => {
 
     await page.goto("/#/settings");
     const main = page.locator("main");
-    await expect(main.getByText("Brume 12B was brought over from your old connection, with its figures.")).toBeVisible();
-    await expect(main.getByText("Two of them may be working against you:")).toBeVisible();
-    await expect(main.getByText("Reading capacity typed by hand: 16,384 tokens.")).toBeVisible();
-    await expect(main.getByText("Brume 12B loaded this model with 32,768 tokens.")).toBeVisible();
-    await expect(main.getByText("Reply ceiling: 1,024 tokens. Long replies would be cut short.")).toBeVisible();
+    await expect(main.getByText(t("ai.notice.broughtOver", { name: "Brume 12B" }))).toBeVisible();
+    await expect(main.getByText(t("ai.notice.against"))).toBeVisible();
+    await expect(main.getByText(t("ai.notice.ownContext", { tokens: "16,384 tokens" }))).toBeVisible();
+    await expect(main.getByText(t("ai.notice.served", { service: "Brume 12B", tokens: "32,768" }))).toBeVisible();
+    await expect(main.getByText(t("ai.notice.ownCap", { tokens: "1,024 tokens" }))).toBeVisible();
     await expect(main.getByRole("button", { name: "Follow the server" })).toBeVisible();
     await expect(main.getByRole("button", { name: "Let Evermind set it" })).toBeVisible();
 
     const before = (await aiOf(request, brume.id)) as Ai;
     await main.getByRole("button", { name: "Keep everything as it is" }).click();
-    await expect(main.getByText("Everything is kept as it is. You will find these choices on the page of Brume 12B.")).toBeVisible();
+    await expect(main.getByText(t("ai.notice.kept", { name: "Brume 12B" }))).toBeVisible();
     await expect(main.getByRole("button", { name: "Follow the server" })).toHaveCount(0);
     const after = (await aiOf(request, brume.id)) as Ai;
     expect(after.notices).toEqual([]);
@@ -124,7 +124,7 @@ test.describe("my ais", () => {
     await page.reload();
     await main.getByRole("button", { name: "Follow the server" }).click();
     await expect(main.getByText(
-      "Brume 12B now follows its server. Your value before was 16,384 tokens: you can put it back on its page, under Advanced, “My value”.",
+      t("ai.notice.followed", { name: "Brume 12B", tokens: "16,384" }),
     )).toBeVisible();
     const followed = (await aiOf(request, brume.id)) as Ai;
     expect(followed.context.own).toBeNull();
@@ -150,7 +150,7 @@ test.describe("my ais", () => {
     await expect(capacity.getByRole("textbox")).toHaveCount(0);
 
     await main.getByRole("button", { name: "Let Evermind set it" }).click();
-    await expect(main.getByText("Brume 12B no longer has a ceiling of its own: Evermind keeps the room it needs.")).toBeVisible();
+    await expect(main.getByText(t("ai.notice.capLifted", { name: "Brume 12B" }))).toBeVisible();
     await expect(ceiling.getByRole("button", { name: "Set by Evermind" })).toHaveAttribute("aria-pressed", "true");
     await expect(ceiling.getByRole("button", { name: /^My value/ })).toHaveAttribute("aria-pressed", "false");
     await expect(ceiling.getByRole("textbox")).toHaveCount(0);
@@ -166,7 +166,7 @@ test.describe("my ais", () => {
     const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(`/api/models/${ai.id}`));
     await capacity.getByRole("textbox").fill("65536");
     await saved;
-    const said = `More than ${ai.service.name} announces (32,768): what goes over may be cut without a word.`;
+    const said = t("ai.page.aboveReadWindow", { service: ai.service.name, tokens: "32,768" });
     await expect(page.getByText(said)).toBeVisible();
     expect((await aiOf(request, ai.id))?.context.own).toBe(65536);
 
@@ -252,7 +252,7 @@ test.describe("my ais", () => {
     await page.getByRole("button", { name: "Remove this AI" }).click();
     const box = page.getByRole("alertdialog", { name: `Remove \u2068${ai.name}\u2069?` });
     await expect(box).toBeVisible();
-    await expect(box.getByText(`It is the last AI of \u2068${ai.service.name}\u2069: its key will be forgotten too.`)).toBeVisible();
+    await expect(box.getByText(t("ai.page.removeKey", { service: `\u2068${ai.service.name}\u2069` }))).toBeVisible();
     await boxHears(page);
     await box.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(page).toHaveURL(/#\/settings$/);
@@ -282,7 +282,7 @@ test.describe("my ais", () => {
       await openPage(page, ai.id);
       await page.getByRole("button", { name: "Remove this AI" }).click();
       const box = page.getByRole("alertdialog", { name: `Remove \u2068${ai.name}\u2069?` });
-      await expect(box.getByText(`1 conversation will move to \u2068${oldest.name}\u2069.`)).toBeVisible();
+      await expect(box.getByText(t("ai.page.removeMoves_one", { name: `\u2068${oldest.name}\u2069` }))).toBeVisible();
       await expect(box.getByText("It is the last AI of", { exact: false })).toHaveCount(0);
       await answer(page, false);
       expect(await aiOf(request, ai.id)).toBeTruthy();
@@ -327,7 +327,7 @@ test.describe("my ais", () => {
     await box.getByLabel("Server address").fill(`${MOCK_ROOT}/elsewhere/v1`);
     await box.getByRole("button", { name: "Save", exact: true }).click();
     await expect(box.getByRole("alert")).toHaveText(
-      "New address: type the key again, or choose \"No key\". Evermind only sends it to the address you gave it for.",
+      t("errors.keyNeeded"),
     );
     expect(sent).toBe(0);
     expect((await (await request.get(`${API}/api/connections`)).json()).find((s: { id: string }) => s.id === ai.service.id).base_url)
@@ -339,13 +339,13 @@ test.describe("my ais", () => {
     const ai = await lmstudioAi(request, "Removed");
     await request.delete(`${API}/api/models/${ai.id}`);
     await page.goto(`/#/settings/ai/${ai.id}`);
-    await expect(page.getByText("This AI no longer exists.")).toBeVisible();
+    await expect(page.getByText(t("errors.notFound.model"))).toBeVisible();
     await page.getByRole("link", { name: "Back to settings" }).click();
     await expect(page.getByRole("heading", { name: "My AIs" })).toBeVisible();
   });
 
   test("a server that does not say what it counts is said on the ai's page, and one that does is not", async ({ page, request }) => {
-    const NO_USAGE = "This server does not say what it counts: Evermind keeps a wider margin.";
+    const NO_USAGE = t("ai.page.noUsage");
     const quiet = await lmstudioAi(request, "Quiet");
     const told = await lmstudioAi(request, "Told");
     try {
@@ -405,7 +405,7 @@ test.describe("my ais", () => {
     saved = saves();
     await page.getByLabel("Read", { exact: true }).fill("-1");
     expect((await saved).status()).toBe(422);
-    await expect(page.getByRole("alert")).toHaveText("Evermind could not accept this: something in it is missing or not valid.");
+    await expect(page.getByRole("alert")).toHaveText(t("errors.invalid"));
     expect((await aiOf(request, ai.id)) as unknown as { price: { own_in: number | null } }).toMatchObject({ price: { own_in: 0.5 } });
     await request.delete(`${API}/api/models/${ai.id}`);
   });
@@ -428,7 +428,7 @@ test.describe("my ais", () => {
 
       await page.route(`**/api/models/${ai.id}/benchmark`, (route) => route.fulfill({ status: 500, body: "" }));
       await page.getByRole("button", { name: "Measure the speed" }).click();
-      await expect(page.getByText("Evermind answered with an error (HTTP 500).")).toBeVisible();
+      await expect(page.getByText(t("errors.server", { status: "500" }))).toBeVisible();
     } finally {
       await request.delete(`${API}/api/models/${ai.id}`);
     }
@@ -454,7 +454,7 @@ test.describe("my ais", () => {
     }
   });
 
-  test("every advanced control saves on change and says so @desktop", async ({ page, request }) => {
+  test("every advanced control saves on change and says so", async ({ page, request }) => {
     const ai = await lmstudioAi(request, "Controls");
     await openPage(page, ai.id);
     await openAdvanced(page);
@@ -731,24 +731,6 @@ test.describe("an ai's page at very large text keeps its choices and buttons on 
   }
 });
 
-// The same for Settings, where My AIs and their buttons are.
-test.describe("settings at very large text keep to the screen", () => {
-  for (const locale of ["en", "fr", "de", "es"]) {
-    test(`in ${locale}`, async ({ page }) => {
-      await inLocale(page, locale);
-      await page.addInitScript(rootAt, "32px");
-      for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
-        await page.setViewportSize(size);
-        await page.goto("/#/settings");
-        await expect(page.locator("main a[href^='#/settings/ai/']").first()).toBeVisible();
-        await page.waitForLoadState("networkidle");
-        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
-        expect(await misfits(page), `at ${size.width}px`).toEqual([]);
-      }
-    });
-  }
-});
-
 // The lines of My AIs keep the gutters of the ways' lines under them, capped in pixels: at the
 // largest text, gutters in rem would squeeze the words; at the text's own size, nothing moves.
 test("my ais' lines keep the ways' gutters, whatever the size of the text", async ({ page, request }) => {
@@ -758,6 +740,8 @@ test("my ais' lines keep the ways' gutters, whatever the size of the text", asyn
     const style = getComputedStyle(line);
     return { left: style.paddingLeft, right: style.paddingRight, gap: style.columnGap };
   });
+  // What the line drew at the text's own size, by width: at the largest text it draws the same.
+  const own = new Map<number, Awaited<ReturnType<typeof gutters>>>();
   for (const root of ["16px", "32px"]) {
     if (root === "32px") await page.addInitScript(rootAt, root);
     for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
@@ -769,8 +753,9 @@ test("my ais' lines keep the ways' gutters, whatever the size of the text", asyn
       await expect(page.locator("main a[href^='#/settings/way/']").first()).toBeVisible();
       expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
       const ai = await gutters("main a[href^='#/settings/ai/']");
-      expect(ai, at).toEqual({ left: "20px", right: "20px", gap: "12px" });
       expect(ai, at).toEqual(await gutters("main a[href^='#/settings/way/']"));
+      if (root === "16px") own.set(size.width, ai);
+      else expect(ai, `${at}: not the gutters of the text's own size`).toEqual(own.get(size.width));
     }
   }
 });

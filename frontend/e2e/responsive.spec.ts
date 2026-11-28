@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { API, GATE_PASSWORD, GATED } from "../playwright.config";
-import { MOCK, addModel, cardPortrait, chat, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits } from "./fixtures";
+import { addModel, cardPortrait, chat, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, MOCK, sideways } from "./fixtures";
 
 /** What runs off the right edge of a page this wide: elements past it, the page's width, how far <main> slides. */
 function pastTheEdge(page: Page, width: number) {
@@ -222,10 +222,6 @@ test("a card's long tagline and tags widen neither the home page, the library no
   const untagged = await makeCharacter(request, { name: `${name} untagged`, tagline, tags: [] });
   madeWide.push(card.id, untagged.id);
   const title = "L".repeat(2_000);
-  const sideways = (target: Page) => target.evaluate(() => {
-    const root = document.scrollingElement!;
-    return root.scrollWidth - root.clientWidth;
-  });
 
   const home = async () => {
     await page.goto("/");
@@ -250,8 +246,8 @@ test("a card's long tagline and tags widen neither the home page, the library no
       }));
       expect(height, what).toBeLessThanOrEqual(line * (lines + 0.5));
     };
-    await cut(tile.locator("p.italic"), 2, "the tile's tagline is cut at two lines");
-    await cut(page.locator(`a[href$="/characters/${untagged.id}"] p.italic`), narrow ? 3 : 2,
+    await cut(tile.getByText(/^W{10,}$/), 2, "the tile's tagline is cut at two lines");
+    await cut(page.locator(`a[href$="/characters/${untagged.id}"]`).getByText(/^W{10,}$/), narrow ? 3 : 2,
       `the tagline of a tile without tags is cut at ${narrow ? "three" : "two"} lines`);
     const tileChip = tile.locator("span", { has: page.locator(`[title="${title}"]`) }).last();
     await expect(tileChip).toBeVisible();
@@ -278,7 +274,7 @@ test("a card's long tagline and tags widen neither the home page, the library no
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), "the library slides sideways").toBeLessThanOrEqual(0);
     await expect(row.getByRole("button", { name: "Show the 12 other tags" })).toBeVisible();
     expect(await row.locator("span[title]").count(), "eight tags at first").toBe(8);
-    const { height, line } = await row.locator("p.italic").evaluate((el) => ({
+    const { height, line } = await row.getByText(/^W{10,}$/).evaluate((el) => ({
       height: el.getBoundingClientRect().height,
       line: parseFloat(getComputedStyle(el).lineHeight),
     }));
