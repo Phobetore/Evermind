@@ -2,13 +2,20 @@ import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { CharacterGreetings } from "@/components/cards/CharacterGreetings";
+import { CharacterNotes } from "@/components/cards/CharacterNotes";
+import { whenLayout } from "@/components/cards/Presentation";
 import { StartChatModal } from "@/components/cards/StartChatModal";
+import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
 import { ModelSilent } from "@/components/chat/ModelSilent";
 import { AccessProvider } from "@/components/layout/Access";
 import { ReadingCard } from "@/components/ways/ReadingCard";
+import { data } from "@/data";
 import { BUILT_IN } from "@/engine";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { translatorFor } from "@/i18n/variant";
+import { installCard, readCardBytes } from "@/lib/cards";
+import { withCards } from "@/lib/cards/png";
 import { SettingsPage } from "@/pages/SettingsPage";
 import type { Character, WayFields } from "@/types";
 
@@ -16,6 +23,9 @@ import type { Character, WayFields } from "@/types";
 // `selfHosted` puts back what the self-hosted edition has, so that each test is seen to tell the two
 // apart rather than pass on a screen that never draws the thing at all.
 const edition = vi.hoisted(() => ({ selfHosted: false }));
+
+// Under node there is no canvas to draw a portrait with.
+vi.mock("./media", async (real) => ({ ...(await real<object>()), prepare: (await import("./fake/media")).fakePrepare }));
 
 vi.mock("@/data", async (real) => {
   const actual = await real<typeof import("@/data")>();
@@ -26,6 +36,7 @@ vi.mock("@/data", async (real) => {
   const none = async () => [];
   const selfHosted = {
     ...anna,
+    remoteImages: true,
     connections: { models: { list: none }, services: { list: none } },
   };
   return { ...actual, data: new Proxy(anna, { get: (_, key) => Reflect.get(edition.selfHosted ? selfHosted : anna, key) }) };
@@ -90,5 +101,74 @@ describe("nothing of my ais where the host provides the model", () => {
     expect(html).not.toContain(t("ways.card.noAi"));
     expect(html).not.toContain("<select");
     expect(card([])).toContain(t("ways.card.noAi"));
+  });
+});
+
+// A PNG of one pixel, without any card.
+const PIXEL = Uint8Array.from(
+  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="),
+  (c) => c.charCodeAt(0),
+);
+
+const FAR = "https://example.com/far.png";
+
+const LYSANDRE = {
+  name: "Lysandre",
+  description: "An archivist of the drowned city.",
+  personality: "calm",
+  scenario: "The library under the sea.",
+  first_mes: "Welcome, {{user}}.",
+  mes_example: "",
+  creator_notes: `## Presentation\n\nShe keeps the lamp.\n\n![lamp](${FAR})\n`,
+  system_prompt: "",
+  post_history_instructions: "",
+  alternate_greetings: [],
+  tags: ["sea"],
+  creator: "Ada",
+  character_version: "1",
+  extensions: {},
+};
+
+describe("the page of a card this edition keeps, imported from a png", () => {
+  async function imported() {
+    const png = withCards(
+      PIXEL,
+      { spec: "chara_card_v2", spec_version: "2.0", data: LYSANDRE },
+      { spec: "chara_card_v3", spec_version: "3.0", data: { ...LYSANDRE, group_only_greetings: [] } },
+    );
+    const { read, portrait } = await readCardBytes(new Uint8Array(await png.arrayBuffer()), "lysandre.png");
+    const made = await installCard(read, portrait);
+    return data.characters.get(made.id);
+  }
+
+  test("is kept with its card, its fields and its portrait", async () => {
+    const character = await imported();
+    expect(character).toMatchObject({
+      name: "Lysandre", has_card: true, creator: "Ada", character_version: "1", tags: ["sea"],
+      description: LYSANDRE.description, scenario: LYSANDRE.scenario, greeting: LYSANDRE.first_mes,
+    });
+    expect(character.avatar_url).not.toBeNull();
+    expect(await data.characters.card(character.id)).toMatchObject({ format: "png" });
+  });
+
+  test("shows its presentation, the images of other sites refused and said so", async () => {
+    const character = await imported();
+    // The layout comes on its own, as on the page.
+    await new Promise<void>((done) => whenLayout(() => done(), () => done()));
+    const html = drawn(createElement(CharacterNotes, { character, you: "You" }));
+    expect(html).toContain("She keeps the lamp.");
+    expect(html).toContain(t("characters.presentation.noRemoteImages"));
+    expect(html).not.toContain(t("characters.presentation.showImages"));
+    expect(html).not.toContain(`src="${FAR}"`);
+    edition.selfHosted = true;
+    expect(drawn(createElement(CharacterNotes, { character, you: "You" }))).toContain(t("characters.presentation.showImages"));
+  });
+
+  test("offers what the model reads of it, and gives its greeting with the player's name", async () => {
+    const character = await imported();
+    // Drawn only when the model reads something of it; its texts are laid out once it is opened.
+    expect(drawn(createElement(WhatTheModelReads, { character, lore: 0, you: "Ada" })))
+      .toContain(t("characters.detail.modelReads"));
+    expect(drawn(createElement(CharacterGreetings, { character, you: "Ada" }))).toContain("Welcome, Ada.");
   });
 });
