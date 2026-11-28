@@ -36,14 +36,14 @@ type Kind =
   | "createChar" | "charField" | "saveLore" | "reread" | "notes" | "deleteChar"
   | "createConv" | "append" | "edit" | "cut" | "branch" | "deleteConv" | "title"
   | "createPersona" | "markPersona" | "deletePersona" | "fact" | "summary" | "setting" | "pass" | "sweep"
-  | "tiles" | "way" | "backdrop";
+  | "tiles" | "oldCard" | "way" | "backdrop";
 
 /** How often each operation is drawn: adding messages most of all, as a conversation does. */
 const TABLE: [Kind, number][] = [
   ["createChar", 6], ["charField", 5], ["saveLore", 5], ["reread", 2], ["notes", 2], ["deleteChar", 2],
   ["createConv", 8], ["append", 30], ["edit", 8], ["cut", 5], ["branch", 4], ["deleteConv", 2], ["title", 3],
   ["createPersona", 3], ["markPersona", 2], ["deletePersona", 2], ["fact", 4], ["summary", 2], ["setting", 2],
-  ["pass", 4], ["sweep", 3], ["tiles", 3], ["way", 4], ["backdrop", 4],
+  ["pass", 4], ["sweep", 3], ["tiles", 5], ["oldCard", 4], ["way", 4], ["backdrop", 5],
 ];
 
 const BUILT_INS = Object.keys(BUILT_IN);
@@ -321,6 +321,20 @@ export async function storm(seed: number, steps: number): Promise<Result> {
     store.apply("set", { key: `f/${id}`, value: { ...memory, summary: `P${rec.id}`, position: at, rows: [...rows, { p: at, t: 0, k }] } });
   };
 
+  /** A card as it was kept before excerpts were: written straight into the server without one, for
+   *  the next home page to work it out. */
+  const oldCard = (rec: Op) => {
+    const id = pick(raw.cards());
+    if (!id) return;
+    rec.char = id;
+    const root = raw.value(`char/${id}`);
+    if (!root || !("excerpt_rule" in root)) return;
+    const { excerpt, excerpt_rule, ...before } = root;
+    void excerpt;
+    void excerpt_rule;
+    store.apply("set", { key: `char/${id}`, value: before });
+  };
+
   async function runOp(slot: Slot, rec: Op): Promise<void> {
     const w = slot.w;
     const { data } = w;
@@ -344,7 +358,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
         const id = pick(raw.cards());
         if (!id) return;
         rec.char = id;
-        await data.characters.update(id, rng() < 0.5 ? { tagline: `v${rec.id}` } : { description: `v${rec.id}` });
+        await data.characters.update(id, rng() < 0.25 ? { tagline: `v${rec.id}` } : { description: `v${rec.id}` });
         return;
       }
       case "saveLore": {
@@ -515,6 +529,9 @@ export async function storm(seed: number, steps: number): Promise<Result> {
         // window may be changing the description it was made from.
         await data.characters.tiles();
         return;
+      case "oldCard":
+        oldCard(rec);
+        return;
       case "way": {
         const x = rng();
         if (x < 0.35) {
@@ -543,10 +560,11 @@ export async function storm(seed: number, steps: number): Promise<Result> {
         const id = pick(raw.conversations());
         if (!id) return;
         rec.conv = id;
+        // Its own picture asked for most of all, which another window may be taking away.
         const x = rng();
-        if (x < 0.35) await data.conversations.setWallpaper(id, new File(["png"], "b.png", { type: "image/png" }));
-        else if (x < 0.55) await data.conversations.clearWallpaper(id);
-        else if (x < 0.8) await data.conversations.update(id, { backdrop: pick(["auto", "none", "image"] as const) });
+        if (x < 0.3) await data.conversations.setWallpaper(id, new File(["png"], "b.png", { type: "image/png" }));
+        else if (x < 0.5) await data.conversations.clearWallpaper(id);
+        else if (x < 0.9) await data.conversations.update(id, { backdrop: rng() < 0.75 ? "image" : pick(["auto", "none"] as const) });
         else await data.conversations.update(id, { wallpaper_opacity: Math.floor(rng() * 101) / 100 });
         return;
       }
