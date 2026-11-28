@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { CharacterGreetings } from "@/components/cards/CharacterGreetings";
 import { CharacterNotes } from "@/components/cards/CharacterNotes";
 import { whenLayout } from "@/components/cards/Presentation";
-import { StartChatModal } from "@/components/cards/StartChatModal";
+import { NoAiWarning, StartChatModal } from "@/components/cards/StartChatModal";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
 import { ModelSilent } from "@/components/chat/ModelSilent";
 import { AccessProvider } from "@/components/layout/Access";
@@ -75,10 +75,14 @@ describe("nothing of my ais where the host provides the model", () => {
     const html = drawn(createElement(StartChatModal, { character, onClose: () => {} }));
     expect(html).toContain(t("ways.sheet.title"));
     expect(html).not.toContain(`>${t("cards.startChatModal.aiLabel")}<`);
-    expect(html).not.toContain(t("cards.startChatModal.noConnectionWarning"));
+    // The lists come in an effect, which a drawing on the server never runs: the warning is drawn
+    // as it is once they have come, with no ai in them.
+    const warning = () => drawn(createElement(NoAiWarning, { loaded: true, ais: [] }));
+    expect(warning()).not.toContain(t("cards.startChatModal.noConnectionWarning"));
     edition.selfHosted = true;
     expect(drawn(createElement(StartChatModal, { character, onClose: () => {} })))
       .toContain(`>${t("cards.startChatModal.aiLabel")}<`);
+    expect(warning()).toContain(t("cards.startChatModal.noConnectionWarning"));
   });
 
   test("settings have no my ais, and no way to add one", () => {
