@@ -37,9 +37,10 @@ export const library: DataSource["library"] = {
 
 /** An image as a file: a portrait kept here is a data: address, a starter one a file of the package.
  *  A starter card with no portrait is not found as an illustration, as the HTTP source says it. */
-export const file: DataSource["file"] = (url: string) => {
+export const file: DataSource["file"] = (url, asking) => {
+  if (asking?.signal?.aborted) return Promise.reject(asking.signal.reason);
   if (url.startsWith("library/") && url.endsWith(NO_PORTRAIT)) {
     return Promise.reject(new DataError("No illustration for this card.", { kind: "not_found", resource: "illustration", status: 404 }));
   }
-  return asFile(url);
+  return asFile(url, asking);
 };

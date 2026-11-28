@@ -114,16 +114,37 @@ export async function whole(media: string, asking?: Asking): Promise<string | nu
 
 /** A file from an address: a data: one is decoded here (the platform refuses `fetch` on it), one
  *  of the package is fetched. */
-export async function asFile(url: string): Promise<File> {
+export async function asFile(url: string, asking?: Asking): Promise<File> {
+  const signal = asking?.signal;
+  signal?.throwIfAborted();
   if (url.startsWith("data:")) {
     const { type, bytes } = fromDataUrl(url);
     const extension = type.split("/")[1] ?? "bin";
     return new File([bytes as BlobPart], `image.${extension}`, { type });
   }
-  const response = await fetch(url);
-  if (!response.ok) throw new DataError("File not found.", { kind: "not_found", resource: "file", status: response.status });
-  const blob = await response.blob();
-  return new File([blob], url.split("/").pop() || "image", { type: blob.type });
+  // A file of the package, given up as the HTTP source gives one up: with the signal, which cuts
+  // the reading of the body too, or as unanswered when nothing has begun within `within`.
+  const stop = new AbortController();
+  const cut = () => stop.abort(signal?.reason);
+  signal?.addEventListener("abort", cut, { once: true });
+  let late = false;
+  const timer = asking?.within === undefined ? undefined : setTimeout(() => {
+    late = true;
+    stop.abort();
+  }, asking.within);
+  try {
+    const response = await fetch(url, { signal: stop.signal });
+    clearTimeout(timer);
+    if (!response.ok) throw new DataError("File not found.", { kind: "not_found", resource: "file", status: response.status });
+    const blob = await response.blob();
+    return new File([blob], url.split("/").pop() || "image", { type: blob.type });
+  } catch (error) {
+    if (late) throw new DataError("No answer in time.", { kind: "network" });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cut);
+  }
 }
 
 // What follows needs a browser: the pixels are drawn in a canvas. It is proved in a real one.
