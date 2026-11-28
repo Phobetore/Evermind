@@ -4,15 +4,17 @@ import { chat, conversation, errorLine, makeConversation, openPanel, replyEnds }
 
 /** A Remember or a Condense goes on when its page is left, as a reply does, while another
  *  conversation is answered; coming back shows it running, then what it did. The fake model takes
- *  twelve seconds over a memory request in a conversation that says MOCK_SLOW_MEMORY. */
+ *  twelve seconds over a memory request in a conversation that says MOCK_SLOW_MEMORY, and n seconds
+ *  over one that says MOCK_MEMORY_HELD_n: each test holds it only as long as its rule needs. */
 
 const MARK = "This conversation's memory could not be updated";
 
-/** A story of five exchanges, under the eight replies that would bring the automatic pass. */
-async function slowStory(request: APIRequestContext, also = "") {
+/** A story of five exchanges, under the eight replies that would bring the automatic pass; each
+ *  says `memory`, which sets how long the fake model holds a pass over it. */
+async function slowStory(request: APIRequestContext, memory = "MOCK_SLOW_MEMORY") {
   const convo = await makeConversation(request);
   for (let n = 1; n <= 5; n++) {
-    const content = `Turn ${n}. MOCK_SLOW_MEMORY ${also}`.trim();
+    const content = `Turn ${n}. ${memory}`;
     expect((await chat(request, { conversation_id: convo.id, mode: "send", content })).ok()).toBe(true);
   }
   return convo.id as string;
@@ -43,17 +45,21 @@ async function elsewhere(page: Page, request: APIRequestContext, id: string) {
   expect(await running(request, id), "the first conversation's memory is no longer being worked on").toBe(true);
 }
 
-for (const { name, button, before, after } of [
+for (const { name, button, story, before, after } of [
   {
     name: "Remember",
     button: "Remember",
+    // The pass asked from the page is held twelve seconds: it outlasts a whole other reply.
+    story: "MOCK_SLOW_MEMORY",
     before: async () => {},
     after: "Turn 5 happened (MOCK_SLOW_MEMORY).",
   },
   {
     name: "Condense",
     button: "Condense",
-    // Ten facts, one a turn, enough to merge.
+    // Ten facts, one a turn, enough to merge, drawn at once: they say MOCK_SLOW_MEMORY, so the
+    // merge asked from the page is the one held twelve seconds.
+    story: "MOCK_MEMORY_HELD_0",
     before: async (request: APIRequestContext, id: string) => {
       expect((await request.post(`${API}/api/conversations/${id}/memories/extract`)).ok()).toBe(true);
     },
@@ -61,7 +67,7 @@ for (const { name, button, before, after } of [
   },
 ]) {
   test(`a ${name} goes on while its page is left and another conversation is answered`, { tag: "@desktop" }, async ({ page, request }) => {
-    const id = await slowStory(request);
+    const id = await slowStory(request, story);
     await before(request, id);
     let panel = await panelOf(page, id);
     await panel.getByRole("button", { name: button, exact: true }).click();
@@ -85,12 +91,14 @@ for (const { name, button, before, after } of [
 }
 
 test("a Remember that fails after its page was left is told on the header and in the panel", { tag: "@desktop" }, async ({ page, request }) => {
-  const id = await slowStory(request, "MOCK_FORGETS");
+  // Held four seconds, then refused: long enough to be left for the home page while it runs.
+  const id = await slowStory(request, "MOCK_MEMORY_HELD_4 MOCK_FORGETS");
   let panel = await panelOf(page, id);
   await panel.getByRole("button", { name: "Remember", exact: true }).click();
   await expect.poll(() => running(request, id)).toBe(true);
   await page.goto("/#/");
   await expect(page.locator("main h1")).toBeVisible();
+  expect(await running(request, id), "the Remember ended before its page was left").toBe(true);
   await expect.poll(async () => (await conversation(request, id)).memory_error?.error ?? null, { timeout: 20_000 })
     .toBe("The mock was told to forget.");
 
@@ -129,19 +137,25 @@ test("two conversations are answered at the same time", { tag: "@desktop" }, asy
   }
 });
 
-/** Ten facts, one a turn, enough to merge: twelve seconds of the slow model. */
-async function tenFacts(request: APIRequestContext) {
-  const id = await slowStory(request);
+/** Ten facts, one a turn, enough to merge, drawn at once. A merge reads the facts and the
+ *  character's name, not the story: the name says how long the fake model holds it. */
+async function tenFacts(request: APIRequestContext, mergeHeld: number) {
+  const id = await slowStory(request, "MOCK_MEMORY_HELD_0");
   expect((await request.post(`${API}/api/conversations/${id}/memories/extract`)).ok()).toBe(true);
+  const { character_id } = await conversation(request, id);
+  const name = `Vane MOCK_MEMORY_HELD_${mergeHeld}`;
+  expect((await request.put(`${API}/api/characters/${character_id}`, { data: { name } })).ok()).toBe(true);
   return id;
 }
 
 test("Try again under a failed Condense condenses, and the line and the mark go when it does", { tag: "@desktop" }, async ({ page, request }) => {
   test.setTimeout(120_000);
-  const id = await tenFacts(request);
+  // Neither merge is held: the page stays while they run.
+  const id = await tenFacts(request, 0);
   // A Condense that fails, its asker gone: the fake model refuses a merge that names MOCK_FORGETS.
   const { character_id } = await conversation(request, id);
-  const rename = (name: string) => request.put(`${API}/api/characters/${character_id}`, { data: { name } });
+  const rename = (name: string) =>
+    request.put(`${API}/api/characters/${character_id}`, { data: { name: `${name} MOCK_MEMORY_HELD_0` } });
   expect((await rename("Vane MOCK_FORGETS")).ok()).toBe(true);
   expect((await request.post(`${API}/api/conversations/${id}/memories/consolidate`)).status()).toBe(502);
   expect((await conversation(request, id)).memory_error?.operation).toBe("consolidate");
@@ -164,7 +178,8 @@ test("Try again under a failed Condense condenses, and the line and the mark go 
 });
 
 test("a panel left open elsewhere meets a Condense under way when it asks, follows it, and shows what it merged", { tag: "@desktop" }, async ({ page, request }) => {
-  const id = await tenFacts(request);
+  // The other device's merge is held four seconds: it outlasts the poll, the click and the spinner.
+  const id = await tenFacts(request, 4);
   const panel = await panelOf(page, id);
   await expect(panel.getByText("Turn 5 happened (MOCK_SLOW_MEMORY).")).toBeVisible();
 
