@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { answer, makeCard, makeConversation, open, picture, seed } from "./fixtures";
+import { answer, makeCard, makeConversation, open, picture, seed, storedKeys } from "./fixtures";
 
 /** Cards kept by the edition itself: their portraits, their place in the list, and what goes
  *  with them. */
@@ -82,4 +82,7 @@ test("a card deleted takes its conversations off the list at once", async ({ pag
   await expect(page.locator(`main a[href$="/chat/${convo.id}"]`)).toHaveCount(0);
   expect(await seed(page, ({ data }) => data.conversations.list().then((all) => all.map((c) => c.id))))
     .toEqual([other.id]);
+  // The list leaves out a dead card's conversations on its own: their stories must be gone too.
+  await expect.poll(async () => (await storedKeys(page)).filter((key) => key.startsWith(`c/${convo.id}`))).toEqual([]);
+  expect(await storedKeys(page)).toContain(`c/${other.id}`);
 });
