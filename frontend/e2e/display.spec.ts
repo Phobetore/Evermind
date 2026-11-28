@@ -395,20 +395,15 @@ test("what grows and what does not", async ({ page, request }) => {
   expect(after.panelSize, "the panel grew").toBe(before.panelSize);
 });
 
-test("the input grows to one hundred and thirty percent and stops", async ({ page, request }) => {
+test("the input never drops under sixteen pixels, grows to one hundred and thirty percent and stops", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   await openConversation(page, convo.id);
+  await textAt(page, 80);
+  expect(await fontOf(inputBox(page)), "under the sixteen pixels iOS zooms at").toBeCloseTo(16, 1);
   await textAt(page, 120);
   expect(await fontOf(inputBox(page))).toBeCloseTo(19.2, 1);
   await textAt(page, 200);
   expect(await fontOf(inputBox(page))).toBeCloseTo(20.8, 1);
-});
-
-test("the input never drops under sixteen pixels", async ({ page, request }) => {
-  const convo = await conversationWithReply(request);
-  await openConversation(page, convo.id);
-  await textAt(page, 80);
-  expect(await fontOf(inputBox(page))).toBeCloseTo(16, 1);
 });
 
 test("the input grows with its text and scrolls past six lines", async ({ page, request }) => {
