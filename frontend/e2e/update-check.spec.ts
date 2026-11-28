@@ -75,7 +75,8 @@ test("with the check off nothing is asked until the button is, which says what c
     await expect(page.getByRole("checkbox", { name: /ask GitHub/i })).not.toBeChecked();
 
     await page.getByRole("button", { name: "Check now" }).click();
-    await expect(page.getByText("You are on the newest release.")).toBeVisible();
+    // Told as a status, which a screen reader hears without moving to it.
+    await expect(page.getByRole("status")).toHaveText("You are on the newest release.");
     expect(asked, "GitHub was asked before the button was pressed").toHaveLength(1);
 
     await github(page, null);

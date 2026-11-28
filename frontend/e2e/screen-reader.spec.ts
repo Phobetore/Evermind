@@ -56,16 +56,3 @@ test("the side panel's boxes are named by their titles, not by their examples", 
   await expect(panel.getByRole("textbox", { name: "Scene directive", exact: true })).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Story summary", exact: true })).toBeVisible();
 });
-
-test("what Check now finds is told", async ({ page, request }) => {
-  const { current } = await (await request.get(`${API}/api/update`)).json();
-  await page.route("https://api.github.com/repos/Phobetore/Evermind/releases/latest", (route) => route.fulfill({
-    json: { tag_name: `v${current}`, html_url: "https://github.com/Phobetore/Evermind/releases" },
-    headers: { "access-control-allow-origin": "*" },
-  }));
-  await page.goto("/#/settings");
-
-  await page.getByRole("button", { name: "Check now" }).click();
-
-  await expect(page.getByRole("status")).toHaveText("You are on the newest release.");
-});
