@@ -99,7 +99,13 @@ async function listing(): Promise<Ways> {
   };
 }
 
-const listed = async (id: string): Promise<WayListed> => (await listing()).ways.find((way) => way.id === id)!;
+/** The way as listed after a change: another window may have removed it since, and then it is not
+ *  found, as the server would answer a request made after that removal. */
+async function listed(id: string): Promise<WayListed> {
+  const way = (await listing()).ways.find((one) => one.id === id);
+  if (!way) throw missing();
+  return way;
+}
 
 /** A name as `StringConstraints(strip_whitespace=True, min_length=1, max_length=60)` takes it. */
 function wayName(value: unknown): string {

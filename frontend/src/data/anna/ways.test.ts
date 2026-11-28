@@ -129,6 +129,27 @@ describe("the ways of playing, kept by the host", () => {
     expect((await listedWay(one, "immersive"))!.history_limit).toBe(80);
   });
 
+  test("a way removed in another window just after it is copied or changed is not found, never nothing", async () => {
+    const store = new FakeStore();
+    const one = await windowOn(store);
+    const kept = await one.data.ways.copy("light", "Kept");
+    // Right after this window writes the settings, another takes the way out of them.
+    const removedAfterWrite = (name: string) => {
+      one.host.afterCall = async (call, key) => {
+        if (call !== "set" || key !== "set/app") return;
+        one.host.afterCall = null;
+        await handWritten(store, (values) => {
+          const styles = values.play_styles as { custom: { name: string }[] };
+          styles.custom = styles.custom.filter((way) => way.name !== name);
+        });
+      };
+    };
+    removedAfterWrite("Made");
+    await expect(one.data.ways.copy("light", "Made")).rejects.toMatchObject(missing);
+    removedAfterWrite("Kept");
+    await expect(one.data.ways.update(kept.id, { history_limit: 12 })).rejects.toMatchObject(missing);
+  });
+
   test("reset brings back the original values, and a change back to one is not kept", async () => {
     const store = new FakeStore();
     const w = await windowOn(store);
