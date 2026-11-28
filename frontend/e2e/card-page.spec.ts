@@ -4,7 +4,7 @@ import path from "node:path";
 import { API } from "../playwright.config";
 import { LAYOUT_BOUND, PLAIN_PART } from "../src/lib/presentation/bounds";
 import { largestLaidOut } from "../src/lib/presentation/costliest";
-import { makeCharacter, makeConversation, policyViolations, watchPolicy } from "./fixtures";
+import { makeCharacter, makeConversation, openPanel, policyViolations, settled, sideways, t, watchPolicy } from "./fixtures";
 import { expectWithin, pageFactor } from "./pace";
 
 /** A card's page: the author's presentation first, then the openings, then what the model reads,
@@ -96,9 +96,6 @@ async function composerAnswers(page: Page) {
 /** The height of an element in lines of its own computed line height. */
 const lines = (locator: Locator) =>
   locator.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
-
-const sideways = (page: Page) =>
-  page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
 
 /** A table of eight worded columns, wider than a phone: its last cell is what a frame that hides
  *  what overflows it would cut off. */
@@ -199,7 +196,7 @@ test("the presentation is shown in the interface's language, and another can be 
   const frame = region.locator(".card-presentation");
   await expect(frame).toContainText("Bonjour");
 
-  const select = page.getByLabel("Langue de la présentation");
+  const select = page.getByLabel(t("characters.detail.notesLanguage", undefined, "fr"));
   await expect(select.locator("option:checked")).toHaveText("français");
   await expect(select.locator("option")).toHaveText(["Texte principal", "français", "coréen", "Autre version 4"]);
   await expect(select.locator("option", { hasText: "Supprimer la fiche" })).toHaveCount(0);
@@ -234,7 +231,8 @@ test("a long author name and many languages keep the page in reach on a phone", 
   expect(await sideways(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
   const by = page.getByText(/^by a+$/);
   const version = page.getByText(/^version a+$/);
-  const tagline = page.locator("p.italic", { hasText: /^a+$/ });
+  // The same word is the first tag too, and a tag carries its text as its title: the tagline is the one that does not.
+  const tagline = page.getByText(/^a{100,}$/).and(page.locator(":not([title])"));
   expect(await lines(by), "the author's line").toBeLessThanOrEqual(2.5);
   expect(await lines(version), "the version's line").toBeLessThanOrEqual(2.5);
   expect(await lines(tagline), "the tagline").toBeLessThanOrEqual(3.5);
@@ -304,9 +302,7 @@ test("fifteen megabytes of greeting and presentation leave the page and the conv
   await composerAnswers(page);
 
   // The scene anchor of the panel, as side-panel.spec.ts opens it.
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel.getByText(`Part 1 of ${parts}`)).toBeVisible({ timeout: 30_000 });
   const typed = await timed(async () => {
     const box = panel.locator("textarea").first();
@@ -455,19 +451,6 @@ test("a greeting of nested quotes leaves the page and its conversation answering
 // A letter, then marks that climb (U+0301) and marks that sink (U+0316), stacked on it.
 const STACKED = "a" + "\u0301".repeat(450) + "\u0316".repeat(450) + " b";
 
-/** Settles once the page's animations have ended: a box measured while it rises is not where the
- *  picture, taken with them ended, shows it. */
-const settled = (page: Page) =>
-  page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        // One that loops never ends.
-        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-        .map((animation) => animation.finished),
-    ),
-  );
-
 /** The band of 300 px above a box and the one below it, bounded to the page, as pictures. Each
  *  starts a pixel off the box: its edge falls between the phone's device pixels, and the row they
  *  share would show what the box itself paints. */
@@ -598,14 +581,14 @@ test("what the model reads puts in the default rules and counts only active lore
   const newRules = await card(request, { card_rules: 2, post_history_instructions: "{{original}} Keep it short." });
   await openPage(page, newRules.id);
   details = await openModelReads(page);
-  const last = field(details, "End-of-context instructions");
+  const last = field(details, t("characters.form.postHistoryLabel"));
   await expect(last).toContainText("Stay in character as Ilse. Write only Ilse's next turn. Keep it short.");
   await expect(last).not.toContainText("{{original}}");
 
   const oldRules = await card(request, { card_rules: 1, post_history_instructions: "{{original}} Keep it short." });
   await openPage(page, oldRules.id);
   details = await openModelReads(page);
-  await expect(field(details, "End-of-context instructions")).toContainText("{{original}} Keep it short.");
+  await expect(field(details, t("characters.form.postHistoryLabel"))).toContainText("{{original}} Keep it short.");
 
   const blank = await card(request, {
     card_rules: 2,
@@ -617,7 +600,7 @@ test("what the model reads puts in the default rules and counts only active lore
   details = await openModelReads(page);
   await expect(field(details, "Description")).toContainText("A keeper.");
   await expect(details.getByRole("heading", { name: "Custom system prompt" })).toHaveCount(0);
-  await expect(details.getByRole("heading", { name: "End-of-context instructions" })).toHaveCount(0);
+  await expect(details.getByRole("heading", { name: t("characters.form.postHistoryLabel") })).toHaveCount(0);
 });
 
 test("what the model reads shows that it opens, and opens into view on a phone", async ({ page, request }) => {
@@ -667,7 +650,7 @@ test("what the model reads opens at once, however much its fields hold", async (
   });
   await openPage(page, ilse.id);
   const summary = page.locator("summary", { hasText: "What the model reads" });
-  const labels = ["Description", "Personality", "Starting situation", "Example dialogues", "Custom system prompt", "End-of-context instructions"];
+  const labels = ["Description", "Personality", "Starting situation", "Example dialogues", "Custom system prompt", t("characters.form.postHistoryLabel")];
   const allLaidOut = async () => {
     for (const label of labels)
       await expect(field(modelReads(page), label).locator("strong")).toHaveCount(300, { timeout: 15_000 });
@@ -702,7 +685,11 @@ test("the opening and what the model reads name the player as the conversation w
     return text;
   };
 
-  // No persona marked: the server names the player "User", never a word of the interface.
+  // No persona marked: the server names the player "User", never a word of the interface. The server
+  // is shared and the first persona made is marked, so a test that ran before may have left one.
+  for (const left of (await (await request.get(`${API}/api/personas`)).json()) as Array<{ id: string }>) {
+    await request.delete(`${API}/api/personas/${left.id}`);
+  }
   const personas = (await (await request.get(`${API}/api/personas`)).json()) as Array<{ is_default: boolean }>;
   expect(personas.some((persona) => persona.is_default), "a persona is marked before the test").toBe(false);
   await openPage(page, ilse.id);
@@ -739,8 +726,8 @@ test("what the model reads of a card on the old rules is shown as written", asyn
   await expect(field(details, "Description")).toContainText("User meets Ilse at dawn / dusk");
 
   for (const [depth, line] of [
-    [1, "Character's note, placed before the last message"],
-    [0, "Character's note, placed after the last message"],
+    [1, t("characters.detail.characterNote_one")],
+    [0, t("characters.detail.characterNoteAtEnd")],
   ] as const) {
     const noted = await card(request, { card_rules: 2, character_note: "Mind the lamp.", character_note_depth: depth });
     await openPage(page, noted.id);
@@ -1051,7 +1038,7 @@ test("the controls of the page can be reached on a phone", async ({ page, reques
   await openPage(page, ilse.id);
   await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
   const controls = [
-    page.getByLabel("Language of the presentation"),
+    page.getByLabel(t("characters.detail.notesLanguage")),
     opening(page).getByRole("button", { name: "Previous opening" }),
     opening(page).getByRole("button", { name: "Next opening" }),
     author(page).getByRole("button", { name: "Read more" }),

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, inLocale, makeCharacter, misfits, rootAt } from "./fixtures";
+import { chat, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
 
 /**
  * The pages that did not fit a small phone at a very large text size: 320 by 640, with a root of
@@ -48,7 +48,7 @@ for (const locale of [...LOCALES, "es"] as const) {
     await at32(page);
     const row = page.locator(`main a[href="#/chat/${convo.id}"]`);
     await row.scrollIntoViewIfNeeded();
-    await row.locator("button").last().click();
+    await row.getByRole("button", { name: t("common.delete", undefined, locale), exact: true }).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
     expect(await misfits(page)).toEqual([]);
   });
@@ -58,7 +58,7 @@ for (const locale of [...LOCALES, "es"] as const) {
     await large(page, locale);
     await page.goto(`/#/characters/${card.id}/edit`);
     await at32(page);
-    await page.locator("main button.btn-danger, main button:has(svg.lucide-trash-2)").first().click();
+    await page.locator("main").getByRole("button", { name: t("common.delete", undefined, locale), exact: true }).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
     expect(await misfits(page)).toEqual([]);
   });

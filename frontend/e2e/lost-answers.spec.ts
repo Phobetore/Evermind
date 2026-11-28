@@ -1,6 +1,6 @@
-import { expect, test, type APIRequestContext, type Locator, type Page, type Request, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Request } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, chat, conversation, conversationWithReply, makeCharacter, readOf } from "./fixtures";
+import { answer, answerLost, chat, conversation, conversationWithReply, errorLine, makeCharacter, openPanel, readOf, t } from "./fixtures";
 
 /** An answer lost or late on a phone's Wi-Fi: the page ends with what the server holds, and makes nothing twice. */
 
@@ -11,12 +11,6 @@ import { answer, chat, conversation, conversationWithReply, makeCharacter, readO
 test.beforeEach(async ({ page }) => {
   await page.route("**/asked-of-nobody", (route) => route.fallback());
 });
-
-/** What Evermind does with the request, before its answer is lost on the way back. */
-const answerLost = async (route: Route) => {
-  await route.fetch();
-  await route.abort("connectionreset");
-};
 
 /** A promise and what settles it: for a route to say its answer is lost. What the page says of a
  *  lost answer can only come from there, and how long the server takes first is the machine's, so
@@ -167,7 +161,7 @@ test("Branch shows that it is under way, and a second tap makes no second branch
   await expect(reply).toBeVisible();
 
   const letGo = await held(page, "**/api/messages/*/branch", "POST");
-  const branch = reply.getByTitle("Branch the story from here");
+  const branch = reply.getByTitle(t("chat.message.branchTitle"));
   await branch.click();
   await answer(page, true);
   await expect(branch, "nothing shows the branch is being made").toBeDisabled();
@@ -190,11 +184,11 @@ test("Branch whose answer was lost, tried again, makes one branch", async ({ pag
     await answerLost(route);
     lost.done();
   }, { times: 1 });
-  await reply.getByTitle("Branch the story from here").click();
+  await reply.getByTitle(t("chat.message.branchTitle")).click();
   await answer(page, true);
   await lost.given;
   await expect(page.getByRole("alert")).toContainText("Evermind is not answering");
-  await reply.getByTitle("Branch the story from here").click();
+  await reply.getByTitle(t("chat.message.branchTitle")).click();
   await answer(page, true);
 
   await expect(page).not.toHaveURL(new RegExp(convo.id));
@@ -233,9 +227,7 @@ async function withThePanel(page: Page, request: APIRequestContext) {
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { summary: "Old summary from last week." } });
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel.getByPlaceholder(SUMMARY)).toHaveValue("Old summary from last week.");
   return { convo, panel };
 }
@@ -247,7 +239,7 @@ async function expectWhatThePassWrote(panel: Locator, request: APIRequestContext
   expect(summary, "no pass was made").not.toBe("Old summary from last week.");
   await expect(panel.getByPlaceholder(SUMMARY)).toHaveValue(summary);
   await expect(panel).toContainText(`(${facts.length})`);
-  await expect(panel.locator(".text-blood"), "a pass that worked said to have failed").toHaveCount(0);
+  await expect(errorLine(panel), "a pass that worked said to have failed").toHaveCount(0);
 }
 
 test("Remember whose answer was lost ends with what the pass wrote, and says nothing once Evermind answers", async ({ page, request }) => {
@@ -276,6 +268,8 @@ test("Remember on a phone that went offline ends, once it is back, with what the
   await panel.getByRole("button", { name: "Remember" }).click();
   await lost.given;
   await expect(panel).toContainText("This device is offline.");
+  // The line that said it is the one `expectWhatThePassWrote` looks for once the pass is done.
+  await expect(errorLine(panel)).toContainText("This device is offline.");
   await page.context().setOffline(false);
 
   await expectWhatThePassWrote(panel, request, convo.id);

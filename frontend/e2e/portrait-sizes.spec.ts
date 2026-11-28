@@ -1,19 +1,12 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { cardPortrait, conversationWithReply, makeConversation, PNG, turnRunning } from "./fixtures";
+import { type CardFiles, cardOf, cardPortrait, conversationWithReply, fileName, makeConversation, PNG, turnRunning } from "./fixtures";
 
 /** The smaller copies of a portrait, made by the browser and kept by the server: one 480 px wide
  *  for the grid, one 960 px wide for the backdrop. */
 
 const SKIP = "evermind:sizes:skip";
 
-type Card = { id: string; avatar_url: string | null; avatar_thumb_url: string | null; avatar_backdrop_url: string | null };
-
-async function cardOf(request: APIRequestContext, id: string): Promise<Card> {
-  return (await request.get(`${API}/api/characters/${id}`)).json();
-}
-
-const fileName = (url: string | null) => url?.slice(url.lastIndexOf("/") + 1) ?? "";
 
 /** A picture drawn by a canvas of the page: a gradient, or a bright red centre on transparency. */
 async function picture(page: Page, width: number, height: number, type: string, redCentre = false): Promise<Buffer> {
@@ -48,7 +41,7 @@ async function cardWithPortrait(page: Page, file: { name: string; mimeType: stri
 }
 
 /** Waits until the copies of this card are kept, and gives the card then. */
-async function copiesOf(request: APIRequestContext, id: string): Promise<Card> {
+async function copiesOf(request: APIRequestContext, id: string): Promise<CardFiles> {
   await expect.poll(async () => (await cardOf(request, id)).avatar_backdrop_url, { timeout: 30_000 }).toBeTruthy();
   return cardOf(request, id);
 }
@@ -89,7 +82,7 @@ function sizesSent(page: Page): () => number {
   return () => sent;
 }
 
-test("a new portrait gets its two copies", { tag: "@desktop" }, async ({ page, request }) => {
+test("a new portrait gets its two copies", async ({ page, request }) => {
   await page.goto("/");
   const buffer = await picture(page, 2000, 3000, "image/jpeg");
   const id = await cardWithPortrait(page, { name: "tall.jpg", mimeType: "image/jpeg", buffer });
@@ -99,7 +92,7 @@ test("a new portrait gets its two copies", { tag: "@desktop" }, async ({ page, r
   expect(await widthOf(page, card.avatar_backdrop_url!)).toBe(960);
 });
 
-test("an old card makes its copies when one of its conversations opens", { tag: "@desktop" }, async ({ page, request }) => {
+test("an old card makes its copies when one of its conversations opens", async ({ page, request }) => {
   const convo = await makeConversation(request);
   const sent = await request.post(`${API}/api/characters/${convo.character_id}/avatar`, {
     multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
@@ -112,7 +105,7 @@ test("an old card makes its copies when one of its conversations opens", { tag: 
   expect(card.avatar_thumb_url).toBeTruthy();
 });
 
-test("an imported card gets the copies of its portrait", { tag: "@desktop" }, async ({ page, request }) => {
+test("an imported card gets the copies of its portrait", async ({ page, request }) => {
   const name = `Imported ${Date.now()}`;
   await page.goto("/");
   await page.waitForLoadState("networkidle");
@@ -134,9 +127,9 @@ test("an imported card gets the copies of its portrait", { tag: "@desktop" }, as
   }
 });
 
-test("copies wait for the end of a reply being written", { tag: "@desktop" }, async ({ page, request }) => {
-  test.setTimeout(120_000); // the slow reply alone takes about twenty seconds
-  const convo = await conversationWithReply(request, { slowly: true });
+test("copies wait for the end of a reply being written", async ({ page, request }) => {
+  // A short slow reply, about seven seconds: still being written when the page opens.
+  const convo = await conversationWithReply(request, { slowly: true, says: "short" });
   const portrait = await request.post(`${API}/api/characters/${convo.character_id}/avatar`, {
     multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
   });
@@ -166,7 +159,7 @@ test("copies wait for the end of a reply being written", { tag: "@desktop" }, as
   expect(posted[0], "copies were sent while the reply was being written").toBeGreaterThanOrEqual(ended);
 });
 
-test("a picture this browser cannot decode leaves the card as it was", { tag: "@desktop" }, async ({ page, request }) => {
+test("a picture this browser cannot decode leaves the card as it was", async ({ page, request }) => {
   const failures: Error[] = [];
   page.on("pageerror", (error) => failures.push(error));
   const sent = sizesSent(page);
@@ -183,7 +176,7 @@ test("a picture this browser cannot decode leaves the card as it was", { tag: "@
   expect(failures).toEqual([]);
 });
 
-test("a picture over the pixel bound is never decoded", { tag: "@desktop" }, async ({ page, request }) => {
+test("a picture over the pixel bound is never decoded", async ({ page, request }) => {
   await page.addInitScript(() => {
     const original = globalThis.createImageBitmap;
     (globalThis as { decoded?: number }).decoded = 0;
@@ -214,7 +207,7 @@ test("a picture over the pixel bound is never decoded", { tag: "@desktop" }, asy
   expect(after.avatar_thumb_url).toBeNull();
 });
 
-test("a WebP this browser cannot write becomes a JPEG that still shows the portrait", { tag: "@desktop" }, async ({ page, request }) => {
+test("a WebP this browser cannot write becomes a JPEG that still shows the portrait", async ({ page, request }) => {
   // What Safari does: asked for a WebP, it writes a PNG.
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.toBlob;
@@ -246,7 +239,7 @@ test("a WebP this browser cannot write becomes a JPEG that still shows the portr
   [15, 13, 18].forEach((channel, i) => expect(Math.abs(corner[i] - channel), `corner ${corner}`).toBeLessThanOrEqual(12));
 });
 
-test("a browser that does not know from-image still makes the copies", { tag: "@desktop" }, async ({ page, request }) => {
+test("a browser that does not know from-image still makes the copies", async ({ page, request }) => {
   // What Safari before 16 and Firefox before 111 do with that value: refuse the whole call.
   await page.addInitScript(() => {
     const original = globalThis.createImageBitmap;
@@ -264,7 +257,7 @@ test("a browser that does not know from-image still makes the copies", { tag: "@
   expect(await skipped(page)).not.toContain(fileName(card.avatar_url));
 });
 
-test("copies come out at their width even if the browser ignores resizeWidth", { tag: "@desktop" }, async ({ page, request }) => {
+test("copies come out at their width even if the browser ignores resizeWidth", async ({ page, request }) => {
   await page.addInitScript(() => {
     const original = globalThis.createImageBitmap;
     globalThis.createImageBitmap = ((source: ImageBitmapSource, ...rest: unknown[]) => {

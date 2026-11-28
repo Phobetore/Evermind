@@ -1,12 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversation, makeConversation } from "./fixtures";
+import { chat, conversation, errorLine, makeConversation, t } from "./fixtures";
 
 /** A memory that stopped growing is told on the conversation's header, where a person on a phone
  *  looks, and not only in the panel that says why, which they rarely open. */
 
-const MARK = "This conversation's memory could not be updated";
-const OPENER = "Conversation memory and settings";
+const MARK = t("memoryMark.label");
+const OPENER = t("chat.header.memorySettingsAriaLabel");
+/** What the server says of a pass the fake model refused. */
+const FAILED = { error: "The mock was told to forget.", kind: "model_error", operation: "pass" };
 
 /** A conversation whose automatic memory pass has failed: the first message holds the words that make
  *  the fake model refuse every memory pass that reads them, and the pass comes after eight replies. */
@@ -49,7 +51,7 @@ test("a memory pass that failed marks the header's button, the panel says why an
 
   await opener.click();
   const panel = page.locator("aside:visible:has(textarea)");
-  await expect(panel.locator("p.text-blood")).toHaveText("The model reported an error: The mock was told to forget.");
+  await expect(errorLine(panel)).toHaveText(t("errors.modelError", { message: "The mock was told to forget." }));
   const again = panel.getByRole("button", { name: "Try again", exact: true });
   await expect(again).toBeVisible();
 
@@ -57,7 +59,7 @@ test("a memory pass that failed marks the header's button, the panel says why an
   const passed = page.waitForResponse((r) => r.url().endsWith("/memories/extract"));
   await again.click();
   expect((await passed).ok()).toBe(true);
-  await expect(panel.locator("p.text-blood")).toHaveCount(0);
+  await expect(errorLine(panel)).toHaveCount(0);
   await expect(again).toHaveCount(0);
 
   await panel.getByRole("button", { name: "Close panel" }).click();
@@ -74,7 +76,13 @@ test("a memory pass that failed marks the header's button, the panel says why an
 
 test("at 320px the mark neither grows nor wraps the header", { tag: "@desktop" }, async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  const id = await forgetting(request);
+  // The failure as the server tells it: what is measured is the header, and the first test holds
+  // the path by which a pass that fails comes to be told.
+  const { id } = await makeConversation(request);
+  await page.route(`**/api/conversations/${id}`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), memory_error: FAILED } });
+  });
   await openClosed(page, id);
   const mark = page.getByRole("img", { name: MARK });
   await expect(mark).toBeVisible();

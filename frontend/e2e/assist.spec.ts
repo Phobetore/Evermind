@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, cardEnds, makeCharacter, MOCK } from "./fixtures";
+import { addModel, cardEnds, makeCharacter, MOCK, t } from "./fixtures";
 import { expectWithin, pageFactor } from "./pace";
 
 /**
@@ -35,7 +35,7 @@ async function ask(page: Page, request: Parameters<typeof makeCharacter>[0], wor
     ? await addModel(request, { base_url: MOCK, model: `assist-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
     : null;
   await page.goto("/#/characters/new");
-  if (own) await page.getByLabel("Model used to write the card").selectOption(own.id);
+  if (own) await page.getByLabel(t("characters.assist.connectionSelectTitle")).selectOption(own.id);
   await brief(page).fill(words);
   await generate(page).click();
 }
@@ -46,7 +46,7 @@ test.afterEach(async ({ page, request }) => {
   if (kept) await request.delete(`${API}/api/characters/assist/${JSON.parse(kept).id}`);
 });
 
-test("a card is written under the eyes of the person, and fills the form", { tag: "@desktop" }, async ({ page, request }) => {
+test("a card is written under the eyes of the person, and fills the form", async ({ page, request }) => {
   const ended = cardEnds(page);
   await ask(page, request, "A seller of maps");
 

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { MOCK, addModel, chat, conversationWithReply, makeConversation, replyEnds, stopTurn } from "./fixtures";
+import { addModel, chat, conversationWithReply, makeConversation, MOCK, replyEnds, stamp, stopTurn } from "./fixtures";
 
 /**
  * A reply on a phone, over a slow link: the end of the turn carries what the way's chip shows next
@@ -8,7 +8,6 @@ import { MOCK, addModel, chat, conversationWithReply, makeConversation, replyEnd
  * open sheet still reads the whole, as nothing else reads its rows while it stays open.
  */
 
-const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 const chipOf = (page: Page) => page.locator("[data-status-row]").getByRole("button", { name: /^Way to play:/ });
 const sheetOf = (page: Page) => page.getByRole("dialog", { name: "Way to play" });
 

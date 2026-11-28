@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { conversationWithReply } from "./fixtures";
+import { conversationWithReply, t } from "./fixtures";
 
 /**
  * The suite's servers listen on this computer's address on the network, so the
@@ -16,12 +16,12 @@ test.describe("on a page that is not a secure context", () => {
   test("a lorebook entry can still be added to a new card", async ({ page }) => {
     await page.goto("/#/characters/new");
 
-    const box = page.locator("div.border-dashed").last();
-    await box.scrollIntoViewIfNeeded();
-    await box.locator("input").first().click();
+    const keys = page.getByPlaceholder(t("lorebook.keysPlaceholder"));
+    await keys.scrollIntoViewIfNeeded();
+    await keys.click();
     await page.keyboard.type("obsidian throne");
     await page.keyboard.press("Enter");
-    await box.locator("textarea").fill("The throne burns anyone not of the bloodline.");
+    await page.getByPlaceholder(t("lorebook.contentPlaceholder")).fill("The throne burns anyone not of the bloodline.");
     await page.getByRole("button", { name: /add entry/i }).click();
 
     // Building the entry needed an identifier, and asking for one is what threw.
@@ -38,9 +38,9 @@ test.describe("on a page that is not a secure context", () => {
     // asking for one there hangs.
     await page.locator('button[title="Copy"]').first().click({ force: true });
 
-    // The tick only appears if the copy came back true, so it stands in for
+    // The button only says "Copied!" if the copy came back true, so it stands in for
     // the fallback having run rather than the call having thrown.
-    await expect(page.locator("svg.lucide-check").first()).toBeVisible();
+    await expect(page.locator("[data-message-id]").first().getByTitle("Copied!", { exact: true })).toBeVisible();
   });
 
   // The clipboard cannot be read from such a page: the phone's own long press is the way to paste a key.
@@ -51,7 +51,7 @@ test.describe("on a page that is not a secure context", () => {
     await box.getByRole("button", { name: "OpenRouter", exact: true }).click();
     await expect(box.getByPlaceholder("Paste the key here")).toBeVisible();
     await expect(box.getByRole("button", { name: "Paste", exact: true })).toHaveCount(0);
-    await expect(box.getByText('Long press in the field, then "Paste".')).toBeVisible();
+    await expect(box.getByText(t("ai.add.longPress"))).toBeVisible();
   });
 
   // Copying selects a box of its own. Left there, the focus fell to the page: the row, shown

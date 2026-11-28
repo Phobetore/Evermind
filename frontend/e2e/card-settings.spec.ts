@@ -138,7 +138,7 @@ test("the character's note and nickname are saved", async ({ page, request }) =>
   });
 });
 
-test("a card on the old rules shows none of this", { tag: "@desktop" }, async ({ page, request }) => {
+test("a card on the old rules shows none of this", async ({ page, request }) => {
   const card = await seed(request, { card_rules: 1 });
   await page.goto(`/#/characters/${card.id}/edit`);
   await expect(entry(page, "harbour")).toBeVisible();

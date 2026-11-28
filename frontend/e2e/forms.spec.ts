@@ -1,11 +1,10 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { makeCharacter, PNG } from "./fixtures";
+import { badGateway, makeCharacter, PNG, t } from "./fixtures";
 
 /** What a press of Save writes: all of the form, and once, even pressed again after
  *  part of it failed. */
 
-const badGateway = { status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" };
 
 const personas = async (request: APIRequestContext) =>
   (await request.get(`${API}/api/personas`)).json() as Promise<{ id: string; name: string; is_default: boolean }[]>;
@@ -51,9 +50,9 @@ test("a new card whose portrait did not go is made once, with its lorebook as it
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.locator('input[type="file"]').setInputFiles({ name: "face.png", mimeType: "image/png", buffer: PNG });
   for (const [key, content] of Object.entries(lore)) {
-    await page.getByPlaceholder("Trigger keywords, then Enter").fill(key);
-    await page.getByPlaceholder("Trigger keywords, then Enter").press("Enter");
-    await page.getByPlaceholder("What the model should know when these words appear…").fill(content);
+    await page.getByPlaceholder(t("lorebook.keysPlaceholder")).fill(key);
+    await page.getByPlaceholder(t("lorebook.keysPlaceholder")).press("Enter");
+    await page.getByPlaceholder(t("lorebook.contentPlaceholder")).fill(content);
     await page.getByRole("button", { name: "Add entry" }).click();
   }
   await page.route("**/api/characters/*/avatar", (route) => route.fulfill(badGateway));
@@ -96,7 +95,7 @@ test("an edit page that cannot read its card says so, and offers no form to save
   const card = await makeCharacter(request, { lore_entries: [{ keys: ["gate"], content: lore.gate }] });
   await page.route(`**/api/characters/${card.id}`, (route) => route.abort("internetdisconnected"));
   await page.goto(`/#/characters/${card.id}/edit`);
-  await expect(page.getByText("Evermind is not answering")).toBeVisible();
+  await expect(page.getByText(t("errors.unreachable"))).toBeVisible();
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   expect(await loreOf(request, card.id)).toEqual([lore.gate]);
 });
