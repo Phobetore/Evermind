@@ -1,0 +1,62 @@
+/** The settings, in `set/app.values`: only what was set, the rest read at its default. */
+import type { Settings } from "@/types";
+import type { DataSource } from "../contract";
+import { DataError } from "../errors";
+import { flagField, textField } from "./characters";
+import { checkWritable } from "./input";
+import * as kv from "./kv";
+import { keys } from "./schema";
+
+type App = { values: Record<string, unknown>; default_persona: string | null };
+
+/** The server's `DEFAULTS` (backend/app/repositories/settings.py), but for the ways of playing,
+ *  which are kept apart. */
+const DEFAULTS: Settings = {
+  global_instructions: "",
+  auto_memory: true,
+  update_check: true,
+};
+
+/** Each setting checked as `SettingsIn` checks it. */
+const CHECKS: { [K in keyof Settings]: (value: unknown) => Settings[K] } = {
+  global_instructions: textField,
+  auto_memory: flagField,
+  update_check: flagField,
+};
+
+/** As for a card: room under a value for the list of writes `kv` adds. */
+const MAX_SETTINGS = 250_000;
+
+const known = (key: string): key is keyof Settings => Object.hasOwn(DEFAULTS, key);
+
+/** The defaults, with what was set over them; a key this version does not know is ignored. */
+function merged(values: Record<string, unknown>): Settings {
+  const out: Record<string, unknown> = { ...DEFAULTS };
+  for (const [key, value] of Object.entries(values)) if (known(key) && value !== undefined) out[key] = value;
+  return out as unknown as Settings;
+}
+
+async function get(): Promise<Settings> {
+  return merged((await kv.read<App>(keys.settings))?.value.values ?? {});
+}
+
+/** Unknown keys and nulls say nothing; one value refused refuses them all, before anything is written. */
+async function update(input: Partial<Settings>): Promise<Settings> {
+  checkWritable(input);
+  const changes: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (known(key) && value !== undefined && value !== null) changes[key] = CHECKS[key](value);
+  }
+  const done = await kv.update<App>(keys.settings, (app) => {
+    if (!app) return undefined;
+    const next = { ...app, values: { ...app.values, ...changes } };
+    // Measured here, on the fresh value: left to the storage, the refusal would name nothing.
+    if (kv.sizeOf(next) > MAX_SETTINGS) {
+      throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "settings" });
+    }
+    return next;
+  });
+  return merged((done.after ?? done.before)?.values ?? {});
+}
+
+export const settings: DataSource["settings"] = { get, update };

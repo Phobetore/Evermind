@@ -1,0 +1,532 @@
+/** A conversation as this edition keeps it. `c/{id}` is its root: its fields and its story, the
+ *  newest messages in `tail`, the older ones named by `pages`. A closed page,
+ *  `m/{id}/{nnnn}-{12 hex}`, holds `{ messages }` and never changes: what would change it writes a
+ *  new page instead, and the root names the new one in the same write. Every change of a
+ *  conversation is that one conditional write of its root. */
+import type { Message } from "@/types";
+import { DataError } from "../errors";
+import type { Asking } from "../types";
+import type { Meta } from "./host";
+import { checkWritable } from "./input";
+import * as kv from "./kv";
+import { placed as placedImage, type Prepared, type Stored } from "./media";
+import { keys } from "./schema";
+
+/** A message as it is kept: without the text it shows, which a reader works out again. */
+export type StoredMessage = Omit<Message, "content" | "conversation_id">;
+/** A closed page: its name, its first and last positions, and the created_at of its last message. */
+export type PageRef = { n: string; f: number; l: number; at: string };
+export type Fields = {
+  character_id: string; persona_id: string | null; title: string; author_note: string;
+  model: string | null; client_id: string | null; forked_from: string | null;
+  wallpaper: Stored | null; wallpaper_opacity: number; created_at: string; updated_at: string;
+};
+export type Story = { id: string } & Fields &
+  { pages: PageRef[]; tail: StoredMessage[]; last_position: number; recent: { k: string; p: number }[] };
+/** The line of the list, written in the metadata of c/{id} with every write of the root. */
+export type Line = Pick<Fields, "character_id" | "persona_id" | "title" | "model" | "client_id" | "forked_from"
+  | "created_at" | "updated_at"> & { wallpaper: string | null; message_count: number; last_message_at: string | null };
+
+/** In bytes, as `kv.sizeOf` counts them. A page is closed at PAGE_MAX; the tail is spilled into
+ *  pages once it passes TAIL_SOFT, until it holds TAIL_AFTER or only its newest message. */
+export const PAGE_MAX = 200_000, TAIL_SOFT = 150_000, TAIL_AFTER = 60_000, MESSAGE_MAX = 200_000,
+  FIELDS_MAX = 20_000, RECENT = 64;
+
+/** What `update` adds to a root (its list of writes), kept out of what the story may fill. */
+const OPS_ROOM = 1_000;
+
+const tooLarge = (resource: string) =>
+  new DataError("Too large to be kept.", { kind: "value_too_large", resource });
+const notWellFormed = (id: string) =>
+  new DataError(`c/${id} does not have the shape this edition reads.`, { kind: "schema" });
+const notFound = (resource: "conversation" | "message") =>
+  new DataError(resource === "message" ? "Message not found." : "Conversation not found.", {
+    kind: "not_found", resource, status: 404,
+  });
+
+// ---- Pure: the only ones that go from one shape to the other, and that measure.
+
+export function stored(message: Omit<Message, "position"> | Message): StoredMessage {
+  const { content, conversation_id, ...rest } = message;
+  void content;
+  void conversation_id;
+  return rest as StoredMessage;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A message as the server's `message_to_out` gives it: every key a row always carries, never
+ *  null in its place. A list of variants that cannot be read is [""]; an index out of the list is
+ *  told as the last. A greeting mark is `true` or not there. */
+export function shown(message: StoredMessage, conversationId: string): Message {
+  const raw = message as Partial<StoredMessage>;
+  const variants = Array.isArray(raw.variants) && raw.variants.length ? [...raw.variants] : [""];
+  let index = Number.isInteger(raw.active_index) ? (raw.active_index as number) : 0;
+  if (index < 0 || index >= variants.length) index = variants.length - 1;
+  const meta = isObject(raw.meta) ? { ...raw.meta } : {};
+  if (meta.greeting !== true) delete meta.greeting;
+  const content = variants[index];
+  return {
+    ...message,
+    conversation_id: conversationId,
+    variants,
+    active_index: index,
+    position: Number.isInteger(raw.position) ? (raw.position as number) : 0,
+    meta,
+    content: typeof content === "string" ? content : "",
+  };
+}
+
+export function line(story: Story): Line {
+  const last = story.tail.length ? story.tail[story.tail.length - 1].created_at
+    : story.pages.length ? story.pages[story.pages.length - 1].at : null;
+  return {
+    character_id: story.character_id, persona_id: story.persona_id, title: story.title, model: story.model,
+    client_id: story.client_id, forked_from: story.forked_from, created_at: story.created_at,
+    updated_at: story.updated_at, wallpaper: story.wallpaper ? story.wallpaper.media : null,
+    message_count: story.last_position + 1, last_message_at: last ?? null,
+  };
+}
+
+/** What a page of these messages weighs: `{"messages":[a,b]}`, counted from each message's own size. */
+const pageSize = (sizes: number[]) =>
+  '{"messages":[]}'.length + sizes.reduce((sum, size) => sum + size, 0) + Math.max(0, sizes.length - 1);
+
+/** The messages in pages filled in order up to PAGE_MAX; a message alone in its page goes there
+ *  whatever its size. */
+function fill(messages: StoredMessage[]): StoredMessage[][] {
+  const pages: StoredMessage[][] = [];
+  let sizes: number[] = [];
+  for (const message of messages) {
+    const size = kv.sizeOf(message);
+    if (pages.length && pageSize([...sizes, size]) <= PAGE_MAX) {
+      pages[pages.length - 1].push(message);
+      sizes.push(size);
+    } else {
+      pages.push([message]);
+      sizes = [size];
+    }
+  }
+  return pages;
+}
+
+/** Puts the oldest messages in pages filled in order up to PAGE_MAX (a message alone in its page
+ *  goes there whatever its size), until `tail` holds within TAIL_AFTER or keeps only its newest
+ *  message. */
+export function spill(tail: StoredMessage[]): { pages: StoredMessage[][]; tail: StoredMessage[] } {
+  let left = kv.sizeOf(tail);
+  let out = 0;
+  while (tail.length - out > 1 && left > TAIL_AFTER) {
+    // One message less in the list: its bytes, and a comma.
+    left -= kv.sizeOf(tail[out]) + 1;
+    out++;
+  }
+  return { pages: fill(tail.slice(0, out)), tail: tail.slice(out) };
+}
+
+/** Whether one more text would still fit in this message (plan 3d: asked before a turn starts). */
+export function fits(message: StoredMessage, extra: string): boolean {
+  return kv.sizeOf(message) + kv.sizeOf(extra) <= MESSAGE_MAX;
+}
+
+/** The FNV-1a hash, on 32 bits, of an etag. */
+export function revisionOf(etag: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < etag.length; i++) hash = Math.imul(hash ^ etag.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+// ---- On the storage.
+
+/** Closed pages this page has read, by key: they never change, so a second read costs nothing. */
+const pageCache = new Map<string, readonly StoredMessage[]>();
+/** Where each message read or added here is: by conversation, its messages and their positions. */
+const located = new Map<string, Map<string, number>>();
+
+const ref = (name: string, messages: StoredMessage[]): PageRef => ({
+  n: name, f: messages[0].position, l: messages[messages.length - 1].position,
+  at: messages[messages.length - 1].created_at,
+});
+
+const pageName = (n: number) => `${String(n).padStart(4, "0")}-${kv.unique()}`;
+
+/** What `wellFormed` does not look into: the messages of the tail, the page refs and the keys of
+ *  `recent`, and a tail that holds more messages than there are positions. A root written by hand
+ *  or broken is told as such, never read into a blank page or into positions that are not numbers. */
+function sound(root: Story): Story {
+  const ok = root.tail.every(isObject) && root.recent.every(isObject) &&
+    root.pages.every((p) => isObject(p) && typeof p.n === "string" && Number.isInteger(p.f) && Number.isInteger(p.l)) &&
+    root.tail.length <= root.last_position + 1;
+  if (!ok) throw notWellFormed(root.id);
+  return root;
+}
+
+/** Several leaves at once, each one settled before the change goes on: a change that threw while
+ *  another leaf was still going out would leave it unawaited, and `update` would tell a fault of
+ *  the code instead of the refusal (a full storage, a lost answer). */
+async function leaves(writes: (() => Promise<void>)[]): Promise<void> {
+  for (let i = 0; i < writes.length; i += 40) {
+    const settled = await Promise.allSettled(writes.slice(i, i + 40).map((write) => write()));
+    const refused = settled.find((r) => r.status === "rejected");
+    if (refused) throw refused.reason;
+  }
+}
+
+/** The positions run from 0 to last_position with no gap, so a message's place says its position,
+ *  whatever a message written by hand says of it. */
+const tailStart = (story: Story) => story.last_position - story.tail.length + 1;
+
+const placed = (messages: readonly StoredMessage[], first: number): StoredMessage[] =>
+  messages.map((message, i) => (message.position === first + i ? message : { ...message, position: first + i }));
+
+/** A closed page, from this page's memory or from the storage; null when it is not there. */
+async function page(key: string, asking?: Asking): Promise<readonly StoredMessage[] | null> {
+  const known = pageCache.get(key);
+  if (known) return known;
+  const got = await kv.read<{ messages: StoredMessage[] }>(key, asking);
+  // A page whose messages cannot be read is told as one that is not there: the story says so.
+  if (!got || !Array.isArray(got.value.messages) || !got.value.messages.every(isObject)) return null;
+  pageCache.set(key, got.value.messages);
+  return got.value.messages;
+}
+
+/** The last step of every change here: a tail grown past TAIL_SOFT goes into new pages, written
+ *  by `leaf`; then the fields, and the root as a whole, must stay within what one value holds. */
+async function tidy(id: string, story: Story, leaf: kv.Leaf): Promise<Story> {
+  let out = story;
+  if (kv.sizeOf(story.tail) > TAIL_SOFT) {
+    const spilled = spill(story.tail);
+    const refs: PageRef[] = [];
+    await leaves(spilled.pages.map((messages, i) => {
+      const name = pageName(story.pages.length + i);
+      refs.push(ref(name, messages));
+      return () => leaf(keys.page(id, name), { messages });
+    }));
+    out = { ...story, pages: [...story.pages, ...refs], tail: spilled.tail };
+  }
+  const { pages, tail, recent, ...fields } = out;
+  void pages;
+  void tail;
+  void recent;
+  if (kv.sizeOf(fields) > FIELDS_MAX) throw tooLarge("conversation");
+  if (kv.sizeOf(out) > kv.MAX_VALUE - OPS_ROOM) throw tooLarge("story");
+  return out;
+}
+
+/** After a success: the pages the root named before and names no more. One that cannot be deleted
+ *  now is the sweep's to take. */
+async function dropPages(id: string, before: Story | null, after: Story | null): Promise<void> {
+  if (!before || !after || before === after) return;
+  const kept = new Set(after.pages.map((p) => p.n));
+  const gone = before.pages.filter((p) => !kept.has(p.n));
+  await kv.inBatches(gone.map((p) => async () => {
+    try {
+      await kv.remove(keys.page(id, p.n));
+    } catch {
+      // For the sweep.
+    }
+  }));
+}
+
+const story = (id: string) => keys.story(id);
+const withLine = { meta: (value: Story) => line(value) as Meta };
+
+/** Creates it with `create`; changes nothing if it is already there. `messages`: none, the greeting,
+ *  or the whole story of a branch, put in pages by `tidy`, the pages written by `leaf`. `backdrop`:
+ *  an image to keep as its backdrop, placed by `leaf` in this same update (a branch's copy of its
+ *  source's), in place of `fields.wallpaper`. `guard`, called in the change right before the write,
+ *  may throw to stop everything (task 7); it only throws, writing and deleting nothing: the caller
+ *  undoes what it must once `create` rejected. */
+export async function create(
+  id: string, fields: Fields, messages: StoredMessage[], guard?: () => void, backdrop?: Prepared | null,
+): Promise<Story> {
+  const done = await kv.update<Story>(story(id), async (now, leaf) => {
+    if (now) return undefined;
+    const tail = placed(messages, 0);
+    const wallpaper = backdrop ? await placedImage(backdrop, leaf) : fields.wallpaper;
+    const made = await tidy(id, {
+      id, ...fields, wallpaper, pages: [], tail, last_position: tail.length - 1, recent: [],
+    }, leaf);
+    guard?.();
+    return made;
+  }, { create: true, ...withLine });
+  return (done.after ?? done.before) as Story;
+}
+
+/** By a listing: no value is read, unless a root was written without its line. */
+export async function lines(): Promise<({ id: string } & Line)[]> {
+  const items = await kv.listKeys("c/");
+  const got = await kv.inBatches(items.map((item) => async () => {
+    const id = item.key.slice(2);
+    if (Object.keys(item.metadata).length) return { id, ...(item.metadata as Line) };
+    const read = await kv.read<Story>(item.key);
+    return read ? { id, ...line(sound(read.value)) } : null;
+  }));
+  return got.filter((entry) => entry !== null);
+}
+
+/** The root alone. */
+export async function head(id: string, asking?: Asking): Promise<{ story: Story; revision: number } | null> {
+  const got = await kv.read<Story>(story(id), asking);
+  return got ? { story: sound(got.value), revision: revisionOf(got.etag) } : null;
+}
+
+/** The root, then its pages. A page that is not there has the root read again, once: if it is
+ *  still missing, the other messages are given with `incomplete: true`, and its name stays. */
+export async function read(id: string, asking?: Asking): Promise<{
+  story: Story; messages: Message[]; revision: number; incomplete: boolean;
+} | null> {
+  let got = await kv.read<Story>(story(id), asking);
+  for (let pass = 0; got; pass++) {
+    const root = sound(got.value);
+    const pages = await kv.inBatches(root.pages.map((p) => () => page(keys.page(id, p.n), asking)));
+    const incomplete = pages.some((p) => p === null);
+    if (!incomplete || pass === 1) {
+      const all: StoredMessage[] = [];
+      root.pages.forEach((p, i) => {
+        const messages = pages[i];
+        if (messages) all.push(...placed(messages, p.f));
+      });
+      all.push(...placed(root.tail, tailStart(root)));
+      // Replaced whole: a line another window has cut away goes with this read.
+      located.set(id, new Map(all.map((m) => [m.id, m.position])));
+      return { story: root, messages: all.map((m) => shown(m, id)), revision: revisionOf(got.etag), incomplete };
+    }
+    got = await kv.read<Story>(story(id), asking);
+  }
+  return null;
+}
+
+/** The FNV-1a hash of the etag of c/{id}, from its listing; null when it is not there. */
+export async function revision(id: string, asking?: Asking): Promise<number | null> {
+  const item = await kv.listed(story(id), asking);
+  return item ? revisionOf(item.etag) : null;
+}
+
+const fieldsOf = (root: Story): Fields => {
+  const { id, pages, tail, last_position, recent, ...fields } = root;
+  void id;
+  void pages;
+  void tail;
+  void last_position;
+  void recent;
+  return fields;
+};
+
+/** `change` gets the fields and the `leaf` of the update, for an image it keeps (a backdrop): it is
+ *  only called on a conversation that is there, so nothing is written for one that is gone. */
+export async function patch(
+  id: string, change: (fields: Fields, leaf: kv.Leaf) => Fields | Promise<Fields>,
+): Promise<Story> {
+  const done = await kv.update<Story>(story(id), async (now, leaf) => {
+    if (!now) throw notFound("conversation");
+    sound(now);
+    return tidy(id, { ...now, ...(await change(fieldsOf(now), leaf)) }, leaf);
+  }, withLine);
+  await dropPages(id, done.before, done.after);
+  return done.after as Story;
+}
+
+const keyed = (once: string) => (m: StoredMessage) =>
+  m.id === once || (isObject(m.meta) && m.meta.client_id === once);
+
+/** `once`: the key of the adding (the message's id, or its client_id). Already there: nothing is
+ *  added, and the message of then is given back. */
+export async function append(id: string, message: Omit<StoredMessage, "position">, once: string): Promise<Message> {
+  checkWritable(message);
+  checkWritable(once);
+  if (kv.sizeOf(message) > MESSAGE_MAX) throw tooLarge("message");
+  const got: { made: StoredMessage | null } = { made: null };
+  const done = await kv.update<Story>(story(id), async (now, leaf) => {
+    if (!now) throw notFound("conversation");
+    sound(now);
+    if (now.recent.some((r) => r.k === once) || now.tail.some(keyed(once))) return undefined;
+    const position = now.last_position + 1;
+    const made = { ...message, position } as StoredMessage;
+    if (kv.sizeOf(made) > MESSAGE_MAX) throw tooLarge("message");
+    got.made = made;
+    return tidy(id, {
+      ...now, tail: [...now.tail, made], last_position: position,
+      recent: [...now.recent, { k: once, p: position }].slice(-RECENT),
+    }, leaf);
+  }, withLine);
+  await dropPages(id, done.before, done.after);
+  if (done.changed && got.made) {
+    if (!located.has(id)) located.set(id, new Map());
+    located.get(id)!.set(got.made.id, got.made.position);
+    return shown(got.made, id);
+  }
+  // Asked before: the message of then, in the tail or in a page, the newest first.
+  const root = done.after as Story;
+  const inTail = placed(root.tail, tailStart(root)).find(keyed(once));
+  if (inTail) return shown(inTail, id);
+  for (let i = root.pages.length - 1; i >= 0; i--) {
+    const messages = await page(keys.page(id, root.pages[i].n));
+    const found = messages && placed(messages, root.pages[i].f).find(keyed(once));
+    if (found) return shown(found, id);
+  }
+  throw notFound("message");
+}
+
+/** The message at `position` on a fresh root, which must be `messageId`: another window may have
+ *  cut, then added, and that position may now hold another message. In the tail, or in its page. */
+async function find(id: string, root: Story, messageId: string, position: number) {
+  const start = tailStart(root);
+  if (position >= start && position <= root.last_position) {
+    const message = root.tail[position - start];
+    if (message?.id !== messageId) throw notFound("message");
+    return { where: "tail" as const, index: position - start };
+  }
+  const at = root.pages.findIndex((p) => p.f <= position && position <= p.l);
+  if (at < 0) throw notFound("message");
+  const messages = await page(keys.page(id, root.pages[at].n));
+  // Read fresh, it may be there; `update` throws this back if it is still missing.
+  if (!messages) throw new kv.Missing();
+  const all = placed(messages, root.pages[at].f);
+  const index = all.findIndex((m) => m.position === position);
+  if (index < 0 || all[index].id !== messageId) throw notFound("message");
+  return { where: "page" as const, at, all, index };
+}
+
+/** A page still missing on a fresh root: the message it held cannot be found. */
+const gone = (error: unknown): never => {
+  throw error instanceof kv.Missing ? notFound("message") : error;
+};
+
+/** What the first try of `aimed` answers when it is asked for a page: no page is missing, a fresh
+ *  read is wanted. */
+class Fresh extends kv.Missing {}
+
+/** The update of an edit or a cut, which aim at a message by its position. `update` starts from
+ *  what this page last saw, where the message may still sit at a position another window has since
+ *  given to another: the root would be refused, but a page written for it would have gone out
+ *  first. So the first try sends no page. Asking for one there asks for a fresh read instead, and
+ *  the message is looked for again on it before anything leaves. A first try that was already on a
+ *  fresh read reads once more: nothing here tells the two apart.
+ *
+ *  On such a first try, the asking takes the one fresh read `update` gives to a page that is
+ *  missing. A page another window replaces right after, between the read of the root and the read
+ *  of the page, would be told as gone without the read it is owed: it gets it from a second
+ *  update, which again sends no page at its first try. */
+async function aimed(id: string, change: (now: Story, leaf: kv.Leaf) => Promise<Story | undefined>) {
+  let missing = 0;
+  const update = () => {
+    let tries = 0;
+    return kv.update<Story>(story(id), async (now, leaf) => {
+      const first = ++tries === 1;
+      if (!now) throw notFound("conversation");
+      try {
+        return await change(sound(now), first ? () => Promise.reject(new Fresh()) : leaf);
+      } catch (error) {
+        if (error instanceof kv.Missing && !(error instanceof Fresh)) missing++;
+        throw error;
+      }
+    }, withLine);
+  };
+  try {
+    return await update();
+  } catch (error) {
+    // Stopped by the first page found missing: the asking had taken the fresh read. Otherwise that
+    // page had it, and only a second one missing stops the update.
+    if (!(error instanceof kv.Missing && missing === 1)) gone(error);
+  }
+  return update().catch(gone);
+}
+
+/** A copy with every object's keys sorted, to compare two values whatever their order. */
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (isObject(value)) return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
+  return value;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+/** `position` is only a hint: the message there must be `messageId`, or `not_found`. */
+export async function edit(
+  id: string, messageId: string, position: number, change: (message: StoredMessage) => StoredMessage,
+): Promise<Message> {
+  const got: { out: StoredMessage | null } = { out: null };
+  const done = await aimed(id, async (now, leaf) => {
+    const spot = await find(id, now, messageId, position);
+    const before = spot.where === "tail" ? placed(now.tail, tailStart(now))[spot.index] : spot.all[spot.index];
+    const after: StoredMessage = { ...change(before), id: messageId, position };
+    if (kv.sizeOf(after) > MESSAGE_MAX) throw tooLarge("message");
+    got.out = after;
+    if (same(after, before)) return undefined;
+    if (spot.where === "tail") {
+      const tail = [...now.tail];
+      tail[spot.index] = after;
+      return tidy(id, { ...now, tail }, leaf);
+    }
+    // A closed page never changes: its messages go into new pages, as many as they now need.
+    const messages = [...spot.all];
+    messages[spot.index] = after;
+    const refs: PageRef[] = [];
+    await leaves(fill(messages).map((part, i) => {
+      const name = pageName(spot.at + i);
+      refs.push(ref(name, part));
+      return () => leaf(keys.page(id, name), { messages: part });
+    }));
+    const pages = [...now.pages];
+    pages.splice(spot.at, 1, ...refs);
+    return tidy(id, { ...now, pages }, leaf);
+  });
+  await dropPages(id, done.before, done.after);
+  return shown(got.out as StoredMessage, id);
+}
+
+/** Takes away the message `messageId`, at `from`, and everything after it. */
+export async function cut(id: string, messageId: string, from: number): Promise<void> {
+  const done = await aimed(id, async (now, leaf) => {
+    if (now.last_position < from) throw notFound("message");
+    const spot = await find(id, now, messageId, from);
+    const pages: PageRef[] = [];
+    for (const [i, p] of now.pages.entries()) {
+      if (p.l < from) pages.push(p);
+      else if (spot.where === "page" && i === spot.at && spot.index > 0) {
+        // What came before it, in a new page: a closed page never changes.
+        const kept = spot.all.slice(0, spot.index);
+        const name = pageName(pages.length);
+        await leaf(keys.page(id, name), { messages: kept });
+        pages.push(ref(name, kept));
+      }
+      // The pages after it go, whether they are still there or not.
+    }
+    const tail = spot.where === "tail" ? now.tail.slice(0, spot.index) : [];
+    return tidy(id, {
+      ...now, pages, tail: placed(tail, tailStart(now)), last_position: from - 1,
+      recent: now.recent.filter((r) => r.p < from),
+    }, leaf);
+  });
+  await dropPages(id, done.before, done.after);
+}
+
+/** Where a message read or added in this page is. The interface always reads a conversation
+ *  before it acts on one of its messages. */
+export async function locate(messageId: string): Promise<{ conversationId: string; position: number }> {
+  for (const [conversationId, messages] of located) {
+    const position = messages.get(messageId);
+    if (position !== undefined) return { conversationId, position };
+  }
+  throw notFound("message");
+}
+
+/** Deletes the root (that is the moment of the deletion) and gives the hand back; the rest goes
+ *  by `kv.later`. */
+export async function removeStory(id: string): Promise<boolean> {
+  // The backdrop is named by the line of the list; a root written without one leaves it to the sweep.
+  const listed = await kv.listed(story(id));
+  const wallpaper = (listed?.metadata as Partial<Line> | undefined)?.wallpaper ?? null;
+  const removed = await kv.remove(story(id));
+  located.delete(id);
+  kv.later(async () => {
+    await kv.remove(keys.turn(id));
+    await kv.remove(keys.memory(id));
+    const under = [...(await kv.listKeys(`m/${id}/`)), ...(await kv.listKeys(`fs/${id}/`))];
+    await kv.inBatches(under.map((entry) => () => kv.remove(entry.key)));
+    if (wallpaper) await kv.remove(keys.media(wallpaper));
+  });
+  return removed;
+}

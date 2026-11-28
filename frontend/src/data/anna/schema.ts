@@ -1,0 +1,114 @@
+import { DataError } from "../errors";
+import { readBeforeOpening, updateBeforeOpening } from "./kv";
+
+/** The version of the way this edition keeps things. A store written by a later one is left alone. */
+export const SCHEMA = 1;
+
+/** Where each thing is kept. A root is changed by one conditional update; everything under it is
+ *  written once, under a name no other write uses. Numbers are padded so that keys sort in order. */
+export const keys = {
+  schema: "meta/schema",
+  clock: "meta/clock",
+  swept: "meta/swept",
+  settings: "set/app",
+  device: "dev/all",
+  character: (id: string) => `char/${id}`,
+  persona: (id: string) => `per/${id}`,
+  lore: (id: string, set: string, n: number) => `lore/${id}/${set}/${String(n).padStart(2, "0")}`,
+  card: (id: string, set: string, n: number) => `card/${id}/${set}/${String(n).padStart(2, "0")}`,
+  notes: (id: string, set: string, n: number) => `notes/${id}/${set}/${String(n).padStart(2, "0")}`,
+  media: (id: string) => `media/${id}`,
+  story: (id: string) => `c/${id}`,
+  page: (id: string, name: string) => `m/${id}/${name}`,
+  memory: (id: string) => `f/${id}`,
+  summary: (id: string, position: number, tag: string) =>
+    `fs/${id}/${String(position).padStart(8, "0")}-${tag}`,
+  turn: (id: string) => `t/${id}`,
+};
+
+/** What is written once, under a name of its own, and never changed: a slice, an image, a page of
+ *  a story, a summary. No page keeps one once it has read it. */
+export const isLeaf = (key: string): boolean => /^(lore|card|notes|media|m|fs)\//.test(key);
+
+type Device = Record<string, { v: string; t: number }>;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isString = (value: unknown) => typeof value === "string";
+const isInteger = (value: unknown) => typeof value === "number" && Number.isInteger(value);
+const isList = (value: unknown) => Array.isArray(value);
+
+/** The least each root must hold to be read at all, by its key. Nothing more is checked here: what
+ *  a reader needs beyond it, it checks itself. */
+const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unknown>) => boolean][] = [
+  [(key) => key === keys.schema, (v) => typeof v.version === "number"],
+  [(key) => key === keys.clock, (v) => isString(v.n)],
+  [(key) => key === keys.swept, (v) => (v.last === undefined || isString(v.last)) && (v.started === undefined || isString(v.started))],
+  [(key) => key === keys.settings, (v) => isObject(v.values) && (v.default_persona === null || isString(v.default_persona))],
+  [(key) => key === keys.device, (v) => Object.values(v).every((d) => isObject(d) && isString(d.v) && typeof d.t === "number")],
+  [(key) => /^char\/[^/]+$/.test(key), (v) => v.deleting === true || (isString(v.id) && isString(v.name))],
+  [(key) => /^per\/[^/]+$/.test(key), (v) => isString(v.id) && isString(v.name)],
+  [
+    (key) => /^c\/[^/]+$/.test(key),
+    (v) => isString(v.id) && isString(v.character_id) && isList(v.pages) && isList(v.tail) &&
+      isInteger(v.last_position) && isList(v.recent),
+  ],
+  [(key) => /^f\/[^/]+$/.test(key), (v) => isList(v.facts) && isList(v.rows) && isInteger(v.position) && isString(v.summary)],
+];
+
+/** The least shape of what a key holds, seen without `_ops`. A key outside the table (a leaf, or
+ *  `t/…`) is well formed when it is an object. */
+export function wellFormed(key: string, value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const root = ROOTS.find(([match]) => match(key));
+  return root ? root[1](value) : true;
+}
+
+let opening: Promise<Device> | null = null;
+
+/** Reads the three keys of the opening at once; a version this edition does not know stops
+ *  everything before anything is written. Then creates those that are missing, the version last:
+ *  an opening stopped half way is finished by the next one, which still finds no version. */
+function open(): Promise<Device> {
+  if (opening) return opening;
+  const started = (async () => {
+    const [schema, settings, device] = await Promise.all([
+      readBeforeOpening<{ version: number }>(keys.schema),
+      readBeforeOpening(keys.settings),
+      readBeforeOpening<Device>(keys.device),
+    ]);
+    if (schema && schema.value.version !== SCHEMA) {
+      throw new DataError(`This storage was written by schema ${schema.value.version}.`, { kind: "schema" });
+    }
+    if (!settings) {
+      await updateBeforeOpening(keys.settings, (now) => (now ? undefined : { values: {}, default_persona: null }), {
+        create: true,
+      });
+    }
+    let kept = device?.value ?? null;
+    if (!device) {
+      const made = await updateBeforeOpening<Device>(keys.device, (now) => (now ? undefined : {}), { create: true });
+      kept = made.after ?? made.before;
+    }
+    if (!schema) {
+      await updateBeforeOpening(keys.schema, (now) => (now ? undefined : { version: SCHEMA }), { create: true });
+    }
+    return kept ?? {};
+  })();
+  // A failure is not kept: the next call tries again, and a version still unknown stops it again.
+  started.catch(() => {
+    if (opening === started) opening = null;
+  });
+  opening = started;
+  return started;
+}
+
+/** Settled once the storage is known to be this edition's, and its opening keys exist. */
+export async function opened(): Promise<void> {
+  await open();
+}
+
+/** `dev/all` as the opening read or created it, so that the device asks for nothing more. */
+export function openedDevice(): Promise<Device> {
+  return open();
+}
