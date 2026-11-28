@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { openingGreetings, type GreetingCard } from "@/engine";
 import type { CharacterInput, ConversationPatch, OriginalCard } from "../types";
 import { fakePrepare } from "./fake/media";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -171,6 +173,30 @@ describe("conversations, as the server treats them", () => {
     const blank = await aCard({ greeting: " ", alternate_greetings: ["\t"] });
     expect((await start(blank.w, blank.id)).messages).toEqual([]);
   });
+
+  // The server's answers (backend/tests/cases/greetings.json), played through the page's own
+  // creation: a card made with the case's fields, opened under a persona of the case's name.
+  const greetingCases = (JSON.parse(readFileSync(new URL("../../../../backend/tests/cases/greetings.json", import.meta.url), "utf8")) as {
+    cases: { name: string; input: { character: GreetingCard; persona_name: string | null; convo_id: string }; expected: string[] }[];
+  }).cases;
+
+  for (const c of greetingCases) {
+    test(`a new conversation opens on the greetings the server would give it: ${c.name}`, async () => {
+      const { character, persona_name: personaName } = c.input;
+      const { w, id } = await aCard({
+        name: character.name ?? "", nickname: character.nickname ?? "", greeting: character.greeting ?? "",
+        alternate_greetings: character.alternate_greetings ?? [], card_rules: character.card_rules ?? 1,
+      });
+      // A persona needs a name: one asked with none is the same as no persona.
+      const persona = personaName ? await w.data.personas.create({ name: personaName, description: "", is_default: false }) : null;
+      const made = await start(w, id, { persona_id: persona?.id ?? null });
+      const shown = made.messages!.flatMap((m) => m.variants);
+      // A choice is drawn from the conversation's own id, as the server draws it, so a case that
+      // draws one is compared with what that id gives; the others with what the server answered.
+      expect(shown).toEqual(openingGreetings(character, personaName, made.id));
+      if (!/\{\{\s*(random|pick|roll)/.test(JSON.stringify(character))) expect(shown).toEqual(c.expected);
+    });
+  }
 
   test("a conversation starts with an empty title, summary and author note", async () => {
     const { w, id } = await aCard();

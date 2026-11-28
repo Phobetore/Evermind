@@ -4,8 +4,7 @@
 import type { Conversation, Message, Outlook, PlayOverrides } from "@/types";
 import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
-import { substitute } from "@/engine/macros";
-import { pyStrip } from "@/engine/text";
+import { openingGreetings } from "@/engine/chat";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
@@ -226,20 +225,21 @@ async function personaFor(given: string | null): Promise<{ id: string; name: str
   return personaOf(app?.value.default_persona ?? null);
 }
 
-/** The greeting and its alternates, those blank as Python strips them left out, the names put in:
- *  one message at position 0, or none. A message over what one holds loses its last variants until
- *  it fits; the marks and the nickname of the card's rules come with plan 3d. */
-function greetingOf(card: CardRoot, userName: string, now: string): story.StoredMessage[] {
-  const alternates = Array.isArray(card.alternate_greetings) ? card.alternate_greetings : [];
-  const greetings = [card.greeting, ...alternates]
-    .filter((text): text is string => typeof text === "string" && pyStrip(text) !== "");
-  if (!greetings.length) return [];
-  const name = textOf(card.name);
+/** The first message of conversation `convoId`, as the server makes it (`openingGreetings`): one
+ *  message at position 0, or none. A message over what one holds loses its last variants until it
+ *  fits. */
+function greetingOf(card: CardRoot, personaName: string | null, now: string, convoId: string): story.StoredMessage[] {
+  const texts = (value: unknown) => (Array.isArray(value) ? value.filter((text) => typeof text === "string") : []);
+  const greeting = typeof card.greeting === "string" ? card.greeting : null;
+  let variants = openingGreetings({
+    name: textOf(card.name), nickname: textOf(card.nickname), card_rules: card.card_rules === 2 ? 2 : 1,
+    greeting, alternate_greetings: texts(card.alternate_greetings),
+  }, personaName, convoId);
+  if (!variants.length) return [];
   const id = kv.id32();
   const made = (variants: string[]): story.StoredMessage => ({
     id, role: "assistant", variants, active_index: 0, position: 0, meta: { greeting: true }, created_at: now,
   });
-  let variants = greetings.map((text) => substitute(text, name, userName));
   while (variants.length > 1 && kv.sizeOf(made(variants)) > story.MESSAGE_MAX) variants = variants.slice(0, -1);
   if (kv.sizeOf(made(variants)) > story.MESSAGE_MAX) {
     throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "greetings" });
@@ -325,10 +325,10 @@ async function create(input: ConversationInput): Promise<Conversation> {
       backdrop: "auto", backdrop_strength: null, play_style: playStyle, play_overrides: null,
       created_at: now, updated_at: now,
     };
-    const messages = greetingOf(card, persona?.name || "User", now);
     const id = await born(
       async () => ({ memory: empty(), texts: new Map() }),
-      (id, guard) => story.create(id, fields, messages, guard),
+      // Made once its id is drawn: the server draws the greeting's choices from it.
+      (id, guard) => story.create(id, fields, greetingOf(card, persona?.name ?? null, now, id), guard),
       "memory",
     );
     // Deleted while it was made: it does not outlive its card.
