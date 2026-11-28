@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type Request } from "@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { API } from "../playwright.config";
-import { answer, chat, damageColour, errorLine, makeConversation, openPanel, panelOpener, readOf, remembered, replyEnds, turnRunning } from "./fixtures";
+import { answer, chat, damageColour, errorLine, makeConversation, openPanel, panelOpener, readOf, remembered, replyEnds, t, turnRunning } from "./fixtures";
 
 /**
  * Taking the story back from a message takes what was remembered of it back too: the facts
@@ -870,6 +870,6 @@ test("a fact that is gone says so when it is pinned, and leaves the list", async
   await request.delete(`${API}/api/memories/${fact.id}`);
   await panel.getByTitle("Pin (always injected)").click();
 
-  await expect(panel).toContainText("This fact no longer exists.");
+  await expect(panel).toContainText(t("errors.notFound.fact"));
   await expect(panel).not.toContainText("She keeps the key.");
 });

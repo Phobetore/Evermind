@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversation, conversationWithReply, errorLine, makeConversation } from "./fixtures";
+import { conversation, conversationWithReply, errorLine, makeConversation, t } from "./fixtures";
 
 /** A half-written message is kept in the browser, per conversation, and comes
  *  back when the page does: the phone's browser reloads a tab it had to free
@@ -63,7 +63,7 @@ test("the pen writes under a message whose answer was lost, which alone leaves t
   await expect(errorLine(page).first()).toBeVisible({ timeout: 20_000 });
   await expect(box, "there is no telling yet, so it is kept").toHaveValue("Passe donc.");
 
-  const pen = page.getByTitle("Write my reply for me (editable before sending)");
+  const pen = page.getByTitle(t("chat.input.ghostwriteTitle"));
   for (let press = 1; press <= 2; press++) {
     const answered = page.waitForResponse((r) => r.url().endsWith("/impersonate"));
     await pen.click();
@@ -86,7 +86,7 @@ test("a suggestion sent as it was and refused is the person's message, which the
   const { text: suggestion } = await (await request.post(`${API}/api/conversations/${convo.id}/impersonate`)).json();
   await page.goto(`/#/chat/${convo.id}`);
   const box = page.locator("textarea").first();
-  const pen = page.getByTitle("Write my reply for me (editable before sending)");
+  const pen = page.getByTitle(t("chat.input.ghostwriteTitle"));
   await pen.click();
   await expect(box).toHaveValue(suggestion);
   await page.route("**/api/chat", (route) =>

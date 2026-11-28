@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Request, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, badGateway, listed, makeCharacter, makeConversation, PNG } from "./fixtures";
+import { answer, badGateway, listed, makeCharacter, makeConversation, PNG, t } from "./fixtures";
 
 /** What does not go through is said where it was asked for, and what is shown is what
  *  the server holds. */
@@ -28,7 +28,7 @@ test("the home page that cannot read its cards says so, and reads them again whe
   const list = (url: URL) => url.pathname.endsWith("/api/characters");
   await page.route(list, offline);
   await page.goto("/#/");
-  await expect(page.locator("main").getByText("Evermind is not answering")).toBeVisible();
+  await expect(page.locator("main").getByText(t("errors.unreachable"))).toBeVisible();
   await expect(page.locator("main .animate-pulse-soft"), "cards pulsing for ever").toHaveCount(0);
 
   await page.unroute(list, offline);
@@ -47,7 +47,7 @@ test("a favourite that is not saved says so on its card, whose star is what the 
 
   await failing(page, "PUT", `/api/characters/${card.id}`, offline);
   await star("Add to favorites").click();
-  await expect(said).toContainText("Evermind is not answering");
+  await expect(said).toContainText(t("errors.unreachable"));
   await expect(said).toBeInViewport();
   await expect(star("Add to favorites")).toBeVisible();
   expect(await favourite(request, card.id)).toBe(false);
@@ -111,7 +111,7 @@ test("a rename that does not go through says so on its row, which shows the titl
   await page.route("**/api/**", offline);
   const readAgain = page.waitForEvent("requestfailed", { predicate: readingTheList, timeout: 10_000 });
   await rename("Never sent");
-  await expect(said).toContainText("Evermind is not answering");
+  await expect(said).toContainText(t("errors.unreachable"));
   await expect(said).toBeInViewport();
   await readAgain;
   await expect(row, "the list went with the failure").toContainText(title);
@@ -135,7 +135,7 @@ test("a removal that does not go through says so on its row, which goes only if 
   await page.route("**/api/**", offline);
   const readAgain = page.waitForEvent("requestfailed", { predicate: readingTheList, timeout: 10_000 });
   await remove();
-  await expect(said).toContainText("Evermind is not answering");
+  await expect(said).toContainText(t("errors.unreachable"));
   await expect(said).toBeInViewport();
   await readAgain;
   await expect(row, "the conversation went with the failure").toBeVisible();
@@ -181,7 +181,7 @@ test("a card that is not removed says so on its form, and stays", async ({ page,
   await failing(page, "DELETE", `/api/characters/${card.id}`, offline);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await answer(page, true);
-  await expect(page.getByText("Evermind is not answering")).toBeInViewport();
+  await expect(page.getByText(t("errors.unreachable"))).toBeInViewport();
   await expect(page).toHaveURL(new RegExp(`#/characters/${card.id}/edit$`));
   expect((await request.get(`${API}/api/characters/${card.id}`)).ok()).toBe(true);
 });
@@ -194,7 +194,7 @@ test("a card's conversations that cannot be read are said to be so, not shown as
   await page.route(theirs, offline);
   await page.goto(`/#/characters/${convo.character_id}`);
   const failure = page.locator("main").getByRole("alert");
-  await expect(failure).toContainText("Evermind is not answering");
+  await expect(failure).toContainText(t("errors.unreachable"));
 
   await page.unroute(theirs, offline);
   await failure.getByRole("button", { name: "Reload" }).click();
@@ -209,7 +209,7 @@ test("a favourite that is not saved on a card's page says so by its button, whic
 
   await failing(page, "PUT", `/api/characters/${card.id}`, offline);
   await page.getByRole("button", { name: "Add to favorites" }).click();
-  await expect(said).toContainText("Evermind is not answering");
+  await expect(said).toContainText(t("errors.unreachable"));
   await expect(said).toBeInViewport();
   await expect(page.getByRole("button", { name: "Add to favorites" })).toBeVisible();
   expect(await favourite(request, card.id)).toBe(false);
@@ -233,7 +233,7 @@ test("a backdrop's strength that is not saved says so in the sheet, and its slid
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
   await page.goto(`/#/chat/${convo.id}`);
   // Beside the conversation on a wide screen; behind this button on a phone.
-  const opener = page.getByRole("button", { name: "Conversation memory and settings" });
+  const opener = page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") });
   const adjust = page.getByRole("button", { name: "Adjust strength" });
   await expect(opener.or(adjust).first()).toBeVisible();
   if (await opener.isVisible()) await opener.click();
@@ -245,7 +245,7 @@ test("a backdrop's strength that is not saved says so in the sheet, and its slid
 
   await failing(page, "PATCH", `/api/conversations/${convo.id}`, offline);
   await strength.fill("60");
-  await expect(said).toContainText("Evermind is not answering");
+  await expect(said).toContainText(t("errors.unreachable"));
   // However far the body is scrolled, the alert stays in sight.
   const scrolledBack = await strength.evaluate((slider) => {
     let body = slider.parentElement;

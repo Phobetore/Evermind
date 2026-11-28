@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { inflateSync } from "node:zlib";
 import { API } from "../playwright.config";
-import { addModel, chat, conversationWithReply, inLocale, makeConversation, misfits, MOCK, noSidewaysScroll, panelCloser, panelOpener, replyEnds, rootAt, stopTurn } from "./fixtures";
+import { addModel, chat, conversationWithReply, inLocale, makeConversation, misfits, MOCK, noSidewaysScroll, panelCloser, panelOpener, replyEnds, rootAt, stopTurn, t } from "./fixtures";
 
 /**
  * A reply that ends without what was asked for says why, as a person on a phone reads it
@@ -48,7 +48,7 @@ test("a model that only reasoned says so, with what to change", { tag: "@desktop
 
   const said = page.getByRole("alert");
   await expect(said).toHaveText(
-    "The model spent its whole answer thinking and wrote nothing. Try again: Evermind now knows it thinks first and leaves it room, unless its reply ceiling is set by hand (My AIs, under Advanced). If it happens again, use an AI that does not think as long.",
+    t("errors.modelOnlyThought"),
   );
   await expect(page.getByText("The model returned an empty reply.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
@@ -60,7 +60,7 @@ test("an answer its server withheld quotes the server's word", { tag: "@desktop"
   await sendFromTheBox(page, convo.id);
 
   await expect(page.getByRole("alert")).toHaveText(
-    'The model\'s server withheld the answer ("content_filter"). Try again, or change the model or the provider.',
+    t("errors.modelWithheld", { reason: "content_filter" }),
   );
   await noSidewaysScroll(page);
 });
@@ -72,7 +72,7 @@ test("a reply cut by the max tokens says why under it, and Continue carries it t
   const reply = page.locator("[data-message-id]").last();
   const line = reply.locator("[data-ceiling]");
   await expect(line).toHaveText(
-    "Cut short: this reply reached this AI's reply ceiling of 1,024 tokens, and its thinking counts toward it. Continue the reply to carry on.",
+    t("chat.message.cutAtCeiling", { tokens: "1,024" }),
   );
   // Said once as the reply comes in, with the reply; not a failure, and not "interrupted".
   await expect(page.getByRole("status")).toContainText("reached this AI's reply ceiling of 1,024 tokens");
@@ -172,7 +172,7 @@ test("a reply cut where its ai sends no ceiling offers nothing to lift", async (
 
   const reply = page.locator("[data-message-id]").last();
   await expect(reply.locator("[data-ceiling]")).toHaveText(
-    "Cut short: this reply reached the most the model's server lets it write, and the model's thinking counts toward it. Continue the reply to carry on.",
+    t("chat.message.cutAtCeilingUnset"),
   );
   await expect(reply.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
 });
@@ -187,7 +187,7 @@ test("a reply cut with no ceiling sent offers nothing to lift once its ai keeps 
 
   const reply = page.locator("[data-message-id]").last();
   await expect(reply.locator("[data-ceiling]")).toHaveText(
-    "Cut short: this reply reached the most the model's server lets it write, and the model's thinking counts toward it. Continue the reply to carry on.",
+    t("chat.message.cutAtCeilingUnset"),
   );
   await expect(reply.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
 });
@@ -221,9 +221,9 @@ test("the pen's advice on what to change stays until the next try", { tag: "@des
   await chat(request, { conversation_id: convo.id, mode: "send", content: "MOCK_REASONS_ONLY" });
   await page.goto(`/#/chat/${convo.id}`);
 
-  await page.locator('button[title="Write my reply for me (editable before sending)"]').click();
+  await page.locator(`button[title="${t("chat.input.ghostwriteTitle")}"]`).click();
   const hint = page.locator("[data-input-hint]");
-  const advice = "The model spent its whole answer thinking and wrote nothing.";
+  const advice = t("errors.modelOnlyThought");
   await expect(hint).toContainText(advice);
   // Long past the four seconds a passing note stays.
   await page.waitForTimeout(5_000);
@@ -238,9 +238,9 @@ test("the pen's advice is gone once a reply is asked for another way", async ({ 
   await chat(request, { conversation_id: convo.id, mode: "send", content: "MOCK_REASONS_ONLY" });
   await page.goto(`/#/chat/${convo.id}`);
 
-  await page.locator('button[title="Write my reply for me (editable before sending)"]').click();
+  await page.locator(`button[title="${t("chat.input.ghostwriteTitle")}"]`).click();
   const hint = page.locator("[data-input-hint]");
-  const advice = "The model spent its whole answer thinking and wrote nothing.";
+  const advice = t("errors.modelOnlyThought");
   await expect(hint).toContainText(advice);
 
   // The message is reworded so the model answers; the conversation's own Retry asks again, not the box.
@@ -271,13 +271,13 @@ test("a reply cut by its room offers long replies here", async ({ page, request 
   await sendFromTheBox(page, convo.id);
 
   const reply = page.locator("[data-message-id]").last();
-  await expect(reply.locator("[data-ceiling]")).toHaveText("Reply cut: it filled the room kept for a medium reply.");
+  await expect(reply.locator("[data-ceiling]")).toHaveText(t("chat.message.cutRoom.medium"));
   await expect(reply.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
   await expect(reply.locator("[data-cut-actions]")).not.toContainText("$");
   await noSidewaysScroll(page);
 
   await reply.getByRole("button", { name: "Long replies here" }).click();
-  await expect(page.locator("[data-chat-toast]")).toContainText("Long replies in this conversation.");
+  await expect(page.locator("[data-chat-toast]")).toContainText(t("chat.message.longHereDone"));
   const read = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
   expect(read.play_overrides.reply_length).toBe("long");
   await expect(statusChip(page)).toContainText("· adjusted");
@@ -318,7 +318,7 @@ test("a story read only from its end says so and shrinks", async ({ page, reques
 
   const line = page.locator("[data-truncated]");
   await expect(line).toContainText(
-    `${name} only read the end of the story. It reads less than expected: ≈ 4,090 tokens, not 16,384.`,
+    t("chat.truncated.text", { name, read: "4,090", window: "16,384" }),
   );
   // Over the input, out of the story that scrolls.
   expect(await line.evaluate((el) => el.closest("[data-story]") === null)).toBe(true);
@@ -393,7 +393,7 @@ test("a story read from its end is said under the version that was, not another"
   await reply.getByRole("button", { name: "Previous variant" }).click();
   await expect(reply).toContainText("1/2");
   await expect(line).toHaveCount(0);
-  await reply.getByRole("button", { name: "Next variant or regenerate" }).click();
+  await reply.getByRole("button", { name: t("chat.message.nextVariantAriaLabel") }).click();
   await expect(reply).toContainText("2/2");
   await expect(line).toBeVisible();
 });
@@ -409,7 +409,7 @@ test("too long is said with its button", { tag: "@desktop" }, async ({ page, req
   await sendFromTheBox(page, convo.id);
 
   const said = page.getByRole("alert");
-  await expect(said).toHaveText(`${name} says this is too long for it.`);
+  await expect(said).toHaveText(t("chat.tooLong", { name }));
   const button = page.getByRole("button", { name: "Shrink and try again" });
   await expect(button).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
@@ -486,7 +486,7 @@ test("neither line stays while the reply is written again", async ({ page, reque
   }
 });
 
-const SHRINK: Record<string, string> = { en: "Shrink and try again", de: "Verkleinern und erneut versuchen" };
+const SHRINK: Record<string, string> = { en: "Shrink and try again", de: t("chat.truncated.button", undefined, "de") };
 
 /** How light a screenshot is, its channels averaged: the PNG's own rows, unfiltered. */
 function lightness(png: Buffer): number {
@@ -545,7 +545,7 @@ test("the keyboard's sentence stays beside the line over the input where there i
   await page.goto(`/#/chat/${convo.id}`);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("16px");
   await expect(page.locator("[data-truncated]")).toBeVisible();
-  const hint = page.locator("[data-status-row]").getByText("Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply");
+  const hint = page.locator("[data-status-row]").getByText(t("chat.input.hintDefault"));
   // A keyboard's: a touch screen has none, line or not.
   if (test.info().project.name === "desktop") await expect(hint).toBeVisible();
   else await expect(hint).toHaveCount(0);

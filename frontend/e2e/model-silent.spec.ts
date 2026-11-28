@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, conversationWithReply, damageColour, errorLine, replyEnds } from "./fixtures";
+import { addModel, conversationWithReply, damageColour, errorLine, replyEnds, t } from "./fixtures";
 
 /** A conversation with something already in it, then pointed at an address
  *  where nothing is listening — which is what a stopped AI server looks like.
@@ -20,7 +20,7 @@ test("asking for a suggested message says the model did not answer", async ({ pa
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
 
-  await page.locator('button[title="Write my reply for me (editable before sending)"]').click();
+  await page.locator(`button[title="${t("chat.input.ghostwriteTitle")}"]`).click();
 
   const notice = page.getByText(/no answer from the model/i);
   await expect(notice, "nothing said the model had not answered").toBeVisible({ timeout: 20_000 });

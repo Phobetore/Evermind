@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { inLocale, makeCharacter, rootAt } from "./fixtures";
+import { inLocale, makeCharacter, rootAt, t } from "./fixtures";
 
 test("the skip link focuses the content without changing the route", async ({ page }) => {
   // Not the home page: an address the router cannot make sense of falls back
@@ -58,7 +58,7 @@ test("what cannot be read is said, and read again when asked", async ({ page, re
     await page.route(unreachable, (route) => route.abort("internetdisconnected"));
     await page.getByRole("link", { name, exact: true }).click();
     const failure = page.locator("main").getByRole("alert");
-    await expect(failure, `on ${name}`).toContainText("Evermind is not answering");
+    await expect(failure, `on ${name}`).toContainText(t("errors.unreachable"));
     await expect(page.locator("main").getByText("Loading…"), `on ${name}`).toHaveCount(0);
     await page.unroute(unreachable);
     await failure.getByRole("button", { name: "Reload" }).click();
@@ -69,7 +69,7 @@ test("what cannot be read is said, and read again when asked", async ({ page, re
   await page.route("**/api/library", (route) => route.abort("internetdisconnected"));
   await page.getByTitle("Starter library").click();
   const library = page.getByRole("dialog");
-  await expect(library.getByRole("alert")).toContainText("Evermind is not answering");
+  await expect(library.getByRole("alert")).toContainText(t("errors.unreachable"));
   await expect(library, "said to be empty").not.toContainText("The library is empty");
   await page.unroute("**/api/library");
   await library.getByRole("button", { name: "Reload" }).click();

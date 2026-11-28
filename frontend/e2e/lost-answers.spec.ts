@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Request } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, answerLost, chat, conversation, conversationWithReply, errorLine, makeCharacter, openPanel, readOf } from "./fixtures";
+import { answer, answerLost, chat, conversation, conversationWithReply, errorLine, makeCharacter, openPanel, readOf, t } from "./fixtures";
 
 /** An answer lost or late on a phone's Wi-Fi: the page ends with what the server holds, and makes nothing twice. */
 
@@ -161,7 +161,7 @@ test("Branch shows that it is under way, and a second tap makes no second branch
   await expect(reply).toBeVisible();
 
   const letGo = await held(page, "**/api/messages/*/branch", "POST");
-  const branch = reply.getByTitle("Branch the story from here");
+  const branch = reply.getByTitle(t("chat.message.branchTitle"));
   await branch.click();
   await answer(page, true);
   await expect(branch, "nothing shows the branch is being made").toBeDisabled();
@@ -184,11 +184,11 @@ test("Branch whose answer was lost, tried again, makes one branch", async ({ pag
     await answerLost(route);
     lost.done();
   }, { times: 1 });
-  await reply.getByTitle("Branch the story from here").click();
+  await reply.getByTitle(t("chat.message.branchTitle")).click();
   await answer(page, true);
   await lost.given;
   await expect(page.getByRole("alert")).toContainText("Evermind is not answering");
-  await reply.getByTitle("Branch the story from here").click();
+  await reply.getByTitle(t("chat.message.branchTitle")).click();
   await answer(page, true);
 
   await expect(page).not.toHaveURL(new RegExp(convo.id));

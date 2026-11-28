@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversation, conversationWithReply, makeConversation, PNG, replyEnds, stopTurn, withPortrait } from "./fixtures";
+import { conversation, conversationWithReply, makeConversation, PNG, replyEnds, stopTurn, t, withPortrait } from "./fixtures";
 
 /** The picture behind a conversation: the character's portrait by default, a picture of the
  *  conversation's own, or nothing; and the plate of the page's colour under the text, which keeps
@@ -9,8 +9,8 @@ import { conversation, conversationWithReply, makeConversation, PNG, replyEnds, 
 const story = (page: Page) => page.locator("[data-story]");
 const drawn = (page: Page) => page.locator("[data-backdrop] img");
 const sheetOf = (page: Page) => page.getByRole("dialog", { name: "Display" });
-const aa = (page: Page) => page.getByRole("button", { name: "Display: text size and backdrop" });
-const portraitSwitch = (page: Page) => sheetOf(page).getByRole("switch", { name: "Character's picture as backdrop" });
+const aa = (page: Page) => page.getByRole("button", { name: t("chat.header.displayAriaLabel") });
+const portraitSwitch = (page: Page) => sheetOf(page).getByRole("switch", { name: t("display.portrait") });
 const choice = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
 const PORTRAIT = "The character's picture";
 const OTHER = "Another picture";
@@ -30,7 +30,7 @@ async function openConversation(page: Page, id: string) {
 
 /** The side panel, opened if it is not already beside the conversation. */
 async function openPanel(page: Page) {
-  const opener = page.getByRole("button", { name: "Conversation memory and settings" });
+  const opener = page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") });
   const close = page.getByRole("button", { name: "Close panel" });
   await expect(opener.or(close).first()).toBeVisible();
   if (await opener.isVisible()) await opener.click();

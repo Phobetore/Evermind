@@ -1,12 +1,12 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversation, errorLine, makeConversation } from "./fixtures";
+import { chat, conversation, errorLine, makeConversation, t } from "./fixtures";
 
 /** A memory that stopped growing is told on the conversation's header, where a person on a phone
  *  looks, and not only in the panel that says why, which they rarely open. */
 
-const MARK = "This conversation's memory could not be updated";
-const OPENER = "Conversation memory and settings";
+const MARK = t("memoryMark.label");
+const OPENER = t("chat.header.memorySettingsAriaLabel");
 /** What the server says of a pass the fake model refused. */
 const FAILED = { error: "The mock was told to forget.", kind: "model_error", operation: "pass" };
 
@@ -51,7 +51,7 @@ test("a memory pass that failed marks the header's button, the panel says why an
 
   await opener.click();
   const panel = page.locator("aside:visible:has(textarea)");
-  await expect(errorLine(panel)).toHaveText("The model reported an error: The mock was told to forget.");
+  await expect(errorLine(panel)).toHaveText(t("errors.modelError", { message: "The mock was told to forget." }));
   const again = panel.getByRole("button", { name: "Try again", exact: true });
   await expect(again).toBeVisible();
 
