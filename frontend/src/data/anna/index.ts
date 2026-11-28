@@ -12,7 +12,8 @@ import { device } from "./device";
 import { turns } from "./turns";
 import { ways } from "./ways";
 
-// The page says which edition it is, for the browser tests; a test window has no page.
+// Meant to ship: the page says which edition it is, so that a style or a test can tell. A unit
+// test's window has no page.
 if (typeof document !== "undefined") document.documentElement.dataset.edition = EDITION_MARK;
 
 /** Everything the interface asks of Anna. No connections, password or update check: the
