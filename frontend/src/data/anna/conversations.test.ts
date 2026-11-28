@@ -506,6 +506,28 @@ describe("what a conversation does not keep yet", () => {
     expect((await w.data.conversations.get(made.id)).title).toBe("");
   });
 
+  // The host provides the model: nothing of an AI is kept, and every read says none.
+  test("a conversation from anna has no ai of its own", async () => {
+    const { store, w, id } = await aCard();
+    const made = await start(w, id);
+    const reads = [
+      made,
+      await w.data.conversations.get(made.id),
+      (await w.data.conversations.list({ character_id: id }))[0],
+      await w.data.conversations.update(made.id, { title: "Night" }),
+    ];
+    for (const read of reads) {
+      expect(read).toMatchObject({ model_id: null, model_lost: null });
+      expect(read).not.toHaveProperty("connection_id");
+    }
+    const before = await w.data.conversations.get(made.id);
+    await expect(w.data.conversations.update(made.id, { model_id: "e".repeat(32) })).rejects.toMatchObject(notYet);
+    expect(await w.data.conversations.get(made.id)).toEqual(before);
+    for (const key of await server(store).keys("")) {
+      expect(JSON.stringify(await server(store).value(key)), key).not.toMatch(/"(connection_id|model_id|model_lost)"/);
+    }
+  });
+
   test("a conversation asked for with an AI or a way is refused as unavailable, and nothing is written", async () => {
     const { w, id } = await aCard();
     await w.kv.idle();
