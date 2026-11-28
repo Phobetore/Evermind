@@ -160,6 +160,34 @@ storm. Each run ends by saying how many conversations had a memory pass land
 between the two writes of a cut: there the memory is checked after the next
 opening has mended it.
 
+## The browser edition
+
+The same interface, built for the Anna platform: its "server" lives in the page
+(`frontend/src/data/anna/`) and keeps everything in the platform's key-value
+storage, at most 262,144 bytes per value. It has no server of its own, and no
+services, keys, access password, update check or spending: the platform brings
+its own models and accounts, and updates the app itself. Which edition a build
+is gets chosen once, in `vite.config.ts`, and the other one's code never reaches
+the bundle.
+
+```bash
+cd frontend && npm run build:anna               # into frontend/dist-anna
+cd frontend && npm run test:e2e:anna            # a real browser, no server
+```
+
+`npm run test:e2e:anna` builds the edition into `frontend/dist-anna-e2e`, then a
+fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`)
+at the address the page imports it from, and serves the folder with
+`vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
+the page's `localStorage`, so a reload finds it, and every test has a browser
+context, so a store, of its own: the files run side by side, in about a minute.
+A test sets up its data through the edition's own store, in `seed.html` on the
+same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
+suite as "Anna edition".
+
+It does not write a reply yet: Send, the pen, the card assistant and the
+automatic memory wait for the plan that brings the platform's models.
+
 ## Main API surface
 
 - `POST /api/chat`: modes `send` / `regenerate` / `continue`, answered once the message is saved;
