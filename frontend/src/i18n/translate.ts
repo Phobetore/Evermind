@@ -51,6 +51,11 @@ function interpolate(locale: Locale, str: string, vars?: Record<string, string |
   });
 }
 
+/** Whether a language says this key itself, without falling back on English. */
+export function says(locale: Locale, key: string): boolean {
+  return lookup(DICTS[locale], key) !== undefined;
+}
+
 /** A key's sentence with its {words} filled in, in the form its count takes where there is one: `<key>_one`. */
 export function translate(locale: Locale, key: string, vars?: Record<string, string | number>): string {
   const count = vars?.count;
