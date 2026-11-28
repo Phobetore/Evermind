@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { DataSource } from "../contract";
+import { LOCALE_STORAGE_KEY } from "@/i18n/config";
+import { displayKey } from "@/lib/display";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 
 const SENDING = "evermind:sending:";
@@ -425,4 +427,30 @@ test("a draft typed before the storage was read wins over the one it held", asyn
   await later(2_000);
   expect(device.get(`${DRAFT}c1`)).toBe("new");
   expect(await kept(store)).toEqual({ [`${DRAFT}c1`]: "new" });
+});
+
+test("the display keys are kept like the language", async () => {
+  const store = new FakeStore();
+  const first = await windowOn(store);
+  await first.device.ready;
+  // One store serves every device of the person: the display is kept per kind of screen.
+  expect(first.device.sharedAcrossDevices).toBe(true);
+  const touch = displayKey(first.device, true);
+  const desk = displayKey(first.device, false);
+  expect([touch, desk]).toEqual(["evermind:display:touch", "evermind:display:desk"]);
+  first.device.set(LOCALE_STORAGE_KEY, "fr");
+  first.device.set(touch, '{"text":1.3}');
+  first.device.set(desk, '{"text":0.9}');
+  // Drafts that leave no room give way; the language and the display never do.
+  for (let i = 0; i < 20; i++) first.device.set(`${DRAFT}${i}`, "d".repeat(12_000));
+  await later(2_000);
+  const root = await kept(store);
+  expect(root).toMatchObject({ [LOCALE_STORAGE_KEY]: "fr", [touch]: '{"text":1.3}', [desk]: '{"text":0.9}' });
+  expect(Object.keys(root).filter((name) => name.startsWith(DRAFT)).length).toBeLessThan(20);
+
+  const next = await windowOn(store);
+  await next.device.ready;
+  expect(next.device.get(LOCALE_STORAGE_KEY)).toBe("fr");
+  expect(next.device.get(touch)).toBe('{"text":1.3}');
+  expect(next.device.get(desk)).toBe('{"text":0.9}');
 });

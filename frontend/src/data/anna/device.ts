@@ -5,7 +5,7 @@ import { sizeOf, update } from "./kv";
 import { keys, openedDevice } from "./schema";
 
 // What the person finds again from one device to the next: drafts, a message on its way, the chosen
-// language. It all lives in one root, `dev/all`, which this file alone changes, one write at a time.
+// language, and the display of each kind of screen. It all lives in one root, `dev/all`, which this file alone changes, one write at a time.
 // The page reads from memory; the storage is only written to, and read once, when it opens.
 
 type Entry = { v: string; t: number };
@@ -216,6 +216,8 @@ function makeDevice(): DeviceStore {
     get suggestedLocale() {
       return host?.locale ?? null;
     },
+    // The person's phone and computer read the same root: what fits one screen is kept per kind.
+    sharedAcrossDevices: true,
     get: (name) => memory.get(name) ?? null,
     set: (name, value) => change(name, value),
     remove: (name) => change(name, null),
