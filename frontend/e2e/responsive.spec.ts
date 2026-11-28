@@ -246,8 +246,8 @@ test("a card's long tagline and tags widen neither the home page, the library no
       }));
       expect(height, what).toBeLessThanOrEqual(line * (lines + 0.5));
     };
-    await cut(tile.locator("p.italic"), 2, "the tile's tagline is cut at two lines");
-    await cut(page.locator(`a[href$="/characters/${untagged.id}"] p.italic`), narrow ? 3 : 2,
+    await cut(tile.getByText(/^W{10,}$/), 2, "the tile's tagline is cut at two lines");
+    await cut(page.locator(`a[href$="/characters/${untagged.id}"]`).getByText(/^W{10,}$/), narrow ? 3 : 2,
       `the tagline of a tile without tags is cut at ${narrow ? "three" : "two"} lines`);
     const tileChip = tile.locator("span", { has: page.locator(`[title="${title}"]`) }).last();
     await expect(tileChip).toBeVisible();
@@ -274,7 +274,7 @@ test("a card's long tagline and tags widen neither the home page, the library no
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), "the library slides sideways").toBeLessThanOrEqual(0);
     await expect(row.getByRole("button", { name: "Show the 12 other tags" })).toBeVisible();
     expect(await row.locator("span[title]").count(), "eight tags at first").toBe(8);
-    const { height, line } = await row.locator("p.italic").evaluate((el) => ({
+    const { height, line } = await row.getByText(/^W{10,}$/).evaluate((el) => ({
       height: el.getBoundingClientRect().height,
       line: parseFloat(getComputedStyle(el).lineHeight),
     }));

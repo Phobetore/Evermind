@@ -231,7 +231,8 @@ test("a long author name and many languages keep the page in reach on a phone", 
   expect(await sideways(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
   const by = page.getByText(/^by a+$/);
   const version = page.getByText(/^version a+$/);
-  const tagline = page.locator("p.italic", { hasText: /^a+$/ });
+  // The same word is the first tag too, and a tag carries its text as its title: the tagline is the one that does not.
+  const tagline = page.getByText(/^a{100,}$/).and(page.locator(":not([title])"));
   expect(await lines(by), "the author's line").toBeLessThanOrEqual(2.5);
   expect(await lines(version), "the version's line").toBeLessThanOrEqual(2.5);
   expect(await lines(tagline), "the tagline").toBeLessThanOrEqual(3.5);

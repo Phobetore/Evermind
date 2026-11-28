@@ -198,7 +198,8 @@ test("the summary keeps its button in reach on a phone", async ({ page, request 
   ).toBeLessThanOrEqual(0);
   const panel = summary.locator(".panel");
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth), "the summary scrolls sideways").toBeLessThanOrEqual(0);
-  const tagline = summary.locator("p.italic");
+  // The same word is the first tag too, and a tag carries its text as its title: the tagline is the one that does not.
+  const tagline = summary.getByText(/^a{100,}$/).and(page.locator(":not([title])"));
   expect(
     await tagline.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
   ).toBeLessThanOrEqual(3.5);
