@@ -740,6 +740,7 @@
   "display": {
     "title": "Pantalla",
     "settingsTitle": "Pantalla · en este dispositivo",
+    "settingsTitle@anna": "Pantalla · según el tipo de pantalla",
     "sheetHint": "La conversación de arriba cambia mientras usted ajusta.",
     "textSize": "Tamaño del texto de las conversaciones",
     "scale": "{pct} %",
@@ -760,6 +761,7 @@
     "deviceStrength": "Usar la intensidad del dispositivo ({pct} %)",
     "softened": "Bajo el texto, la imagen siempre se atenúa: se lee con cualquier intensidad.",
     "perDevice": "Estos ajustes se quedan en este dispositivo: su teléfono y su PC guardan cada uno los suyos.",
+    "perDevice@anna": "Sus pantallas táctiles comparten estos ajustes; sus pantallas con ratón tienen los suyos.",
     "sheetFoot": "Bajo el texto, la imagen siempre se atenúa. Para cambiar o quitar la imagen aquí: el botón de ajustes, «Fondo».",
     "sample": "*La linterna se balancea al final de su brazo.* Llega tarde. **Tres inviernos** tarde, para ser exacta."
   },

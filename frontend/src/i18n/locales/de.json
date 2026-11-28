@@ -740,6 +740,7 @@
   "display": {
     "title": "Anzeige",
     "settingsTitle": "Anzeige · auf diesem Gerät",
+    "settingsTitle@anna": "Anzeige · nach Art des Bildschirms",
     "sheetHint": "Die Unterhaltung darüber ändert sich, während Sie einstellen.",
     "textSize": "Textgröße der Unterhaltungen",
     "scale": "{pct} %",
@@ -760,6 +761,7 @@
     "deviceStrength": "Stärke dieses Geräts übernehmen ({pct} %)",
     "softened": "Unter dem Text ist das Bild immer abgeschwächt: Der Text bleibt bei jeder Stärke lesbar.",
     "perDevice": "Diese Einstellungen bleiben auf diesem Gerät: Ihr Handy und Ihr PC behalten jeweils ihre eigenen.",
+    "perDevice@anna": "Ihre Touchscreens teilen sich diese Einstellungen; Ihre Bildschirme mit Maus haben ihre eigenen.",
     "sheetFoot": "Unter dem Text ist das Bild immer abgeschwächt. Das Bild hier ändern oder entfernen: Einstellungsknopf, „Hintergrund“.",
     "sample": "*Die Laterne schwingt am Ende ihres Arms.* Sie kommen zu spät. **Drei Winter** zu spät, um genau zu sein."
   },
