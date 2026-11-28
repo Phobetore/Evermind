@@ -1,10 +1,9 @@
 import { data } from "@/data";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { LOCALE_STORAGE_KEY, type Locale } from "./config";
-import { says, translate } from "./translate";
-import { variantOf } from "./variant";
+import { translatorFor, type Translate } from "./variant";
 
-export type Translate = (key: string, vars?: Record<string, string | number>) => string;
+export type { Translate };
 type Ctx = { locale: Locale; setLocale: (l: Locale) => void; t: Translate };
 
 const I18nContext = createContext<Ctx | null>(null);
@@ -25,11 +24,8 @@ export function I18nProvider({
     document.documentElement.lang = next;
   }, []);
 
-  const t = useCallback<Translate>(
-    // The edition's own wording, where it has one: a variant is in every language or in none.
-    (key, vars) => translate(locale, variantOf(key, data.edition, (own) => says(locale, own)), vars),
-    [locale],
-  );
+  // The edition's own wording, where it has one.
+  const t = useMemo(() => translatorFor(locale, data.edition), [locale]);
 
   const value = useMemo(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

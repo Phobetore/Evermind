@@ -8,8 +8,7 @@ import { ConfirmProvider } from "@/components/ui/Confirm";
 import { data } from "@/data";
 import { initialLocale } from "@/i18n/config";
 import { I18nProvider, type Translate } from "@/i18n/I18nProvider";
-import { says, translate } from "@/i18n/translate";
-import { variantOf } from "@/i18n/variant";
+import { translatorFor } from "@/i18n/variant";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
@@ -38,7 +37,7 @@ function render() {
 function renderFailure(error: unknown) {
   const locale = initialLocale();
   // In the edition's own words, as the provider says them.
-  const t: Translate = (key, vars) => translate(locale, variantOf(key, data.edition, (own) => says(locale, own)), vars);
+  const t: Translate = translatorFor(locale, data.edition);
   document.documentElement.lang = locale;
   root.render(
     <StrictMode>
