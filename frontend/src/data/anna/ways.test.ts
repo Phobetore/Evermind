@@ -400,7 +400,7 @@ describe("the way of a conversation", () => {
 
 // Two cases recorded from the server (backend/tests/cases/outlook.json), kept here as they were
 // recorded: the same story told to the host, then read back in the page.
-type Case = { name: string; input: { story: Record<string, any>; conversation: Record<string, any>; only_current: boolean }; expected: unknown }; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Case = { name: string; input: { story: Record<string, any>; conversation: Record<string, any>; only_current: boolean; passages: boolean; window: number }; expected: unknown }; // eslint-disable-line @typescript-eslint/no-explicit-any
 const recorded = (JSON.parse(readFileSync(new URL("../../../../backend/tests/cases/outlook.json", import.meta.url), "utf8")) as { cases: Case[] })
   .cases;
 
