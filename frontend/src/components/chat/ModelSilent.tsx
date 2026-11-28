@@ -1,3 +1,4 @@
+import { data } from "@/data";
 import { useT } from "@/i18n/useT";
 import { Unplug } from "lucide-react";
 import { Link } from "react-router";
@@ -12,10 +13,16 @@ export function ModelSilent({ onRetry }: { onRetry?: () => void }) {
       <Unplug className="mt-0.5 h-4 w-4 shrink-0 text-ember-400" />
       <p role="alert" className="min-w-0 flex-1 leading-relaxed text-parchment-dim">
         {t("chat.modelSilent.title")}{" "}
-        <span className="text-mist">{t("chat.modelSilent.hint")}</span>{" "}
-        <Link to="/settings" className="whitespace-nowrap text-ember-400 hover:text-ember-300">
-          {t("chat.modelSilent.settingsLink")}
-        </Link>
+        <span className="text-mist">{t("chat.modelSilent.hint")}</span>
+        {/* Where the host provides the model, there is nothing of it to set up: no My AIs to go to. */}
+        {data.connections && (
+          <>
+            {" "}
+            <Link to="/settings" className="whitespace-nowrap text-ember-400 hover:text-ember-300">
+              {t("chat.modelSilent.settingsLink")}
+            </Link>
+          </>
+        )}
       </p>
       {onRetry && (
         <button

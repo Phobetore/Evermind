@@ -22,6 +22,9 @@
       "vite/client"
     ],
     "paths": {
+      "@/data/edition": [
+        "./src/data/http/index.ts"
+      ],
       "@/*": [
         "./src/*"
       ]

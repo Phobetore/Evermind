@@ -8,15 +8,14 @@ from fastapi import APIRouter, Depends, UploadFile
 from ..db import get_db
 from ..errors import AppError, NotFoundError
 from ..models.schemas import BranchIn, ConversationIn, ConversationPatch, MessagePatch
-from ..prompting.engine import on_card_rules, speaking_name
-from ..prompting.macros import expand_macros, substitute
+from ..prompting.engine import opening_greetings
 from ..repositories import calls as calls_repo
 from ..repositories import characters as characters_repo
 from ..repositories import conversations as repo
 from ..repositories import models as models_repo
 from ..repositories import personas as personas_repo
 from ..repositories import ways as ways_repo
-from ..services import media, memory_service, outlook, turns
+from ..services import backdrop, media, memory_service, outlook, turns
 
 router = APIRouter(prefix="/api", tags=["conversations"])
 
@@ -77,22 +76,9 @@ async def _create_conversation(db: aiosqlite.Connection, payload: ConversationIn
 
     convo = await repo.create(db, fields)
 
-    greetings = [g for g in [character.get("greeting"), *character.get("alternate_greetings", [])]
-                 if g and g.strip()]
-    if greetings:
-        user_name = (persona or {}).get("name") or "User"
-        char_name = speaking_name(character)
-        # On the rules of community cards a greeting's markers are resolved once, here, with the
-        # conversation's id as the engine draws them: the story then shows what the model reads.
-        # A greeting its markers leave blank, one that is only a comment, is dropped as an empty
-        # one is: the story would otherwise open on a turn that says nothing.
-        if on_card_rules(character):
-            variants = [v for v in (expand_macros(g, char_name, user_name, convo["id"]) for g in greetings)
-                        if v.strip()]
-        else:
-            variants = [substitute(g, char_name=char_name, user_name=user_name) for g in greetings]
-        if variants:
-            await repo.add_message(db, convo["id"], "assistant", variants, meta={"greeting": True})
+    variants = opening_greetings(character, (persona or {}).get("name"), convo["id"])
+    if variants:
+        await repo.add_message(db, convo["id"], "assistant", variants, meta={"greeting": True})
     return await repo.get(db, convo["id"])
 
 
@@ -141,11 +127,8 @@ async def upload_wallpaper(convo_id: str, file: UploadFile,
     convo = await repo.get(db, convo_id, with_messages=False)
     if not convo:
         raise NotFoundError("Conversation not found.", "conversation")
-    fields = {"wallpaper_path": media.save(data, extension)}
-    # A new file is a new picture, shown low, whatever was shown before it; one that replaces
-    # the picture already shown keeps its strength.
-    if convo["backdrop"] != "image":
-        fields |= {"backdrop": "image", "backdrop_strength": 0.25, "wallpaper_opacity": 0.25}
+    fields = {"wallpaper_path": media.save(data, extension),
+              **backdrop.new_picture(convo["backdrop"])}
     return await repo.update(db, convo_id, fields)
 
 
@@ -154,8 +137,7 @@ async def clear_wallpaper(convo_id: str, db: aiosqlite.Connection = Depends(get_
     """Empty string rather than null: the column has no nulls, and the update
     below skips a None as "leave this alone". The conversation goes back to the
     character's picture, at the device's strength."""
-    updated = await repo.update(db, convo_id, {"wallpaper_path": "", "backdrop": "auto",
-                                               "backdrop_strength": None})
+    updated = await repo.update(db, convo_id, {"wallpaper_path": "", **backdrop.CLEARED})
     if not updated:
         raise NotFoundError("Conversation not found.", "conversation")
     return updated

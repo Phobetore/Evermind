@@ -143,6 +143,52 @@ message's button with `force` waits for the page to settle first
 (`page.waitForLoadState("networkidle")`): the persona's name is drawn late, and
 can move the buttons from under the click.
 
+The browser edition's store has a storm (`frontend/src/data/anna/storm.test.ts`):
+three windows on one fake host, operations drawn from a seed, answers lost,
+windows stopped dead, and what must hold checked at the end. `npm test` plays 200
+seeds, in under a minute. Before a change to the store is merged, play 5,000:
+
+```bash
+cd frontend && STORM_SEEDS=5000 npx vitest run src/data/anna/storm.test.ts
+```
+
+That takes about ten minutes here, twenty at most: past twenty it stops and says
+how many seeds it played. `STORM_FROM` names the first seed, to play them in
+parts (`STORM_FROM=2501 STORM_SEEDS=2500`). A seed that fails is played again
+alone with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
+storm. Each run ends by saying how many conversations had a memory pass land
+between the two writes of a cut: there the memory is checked after the next
+opening has mended it.
+
+## The browser edition
+
+The same interface, built for the Anna platform: its "server" lives in the page
+(`frontend/src/data/anna/`) and keeps everything in the platform's key-value
+storage, at most 262,144 bytes per value. It has no server of its own, and no
+services, keys, access password, update check or spending: the platform brings
+its own models and accounts, and updates the app itself. Which edition a build
+is gets chosen once, in `vite.config.ts`, and the other one's code never reaches
+the bundle. Its sentences do: the language files are shared, so the self-hosted
+bundle carries the browser edition's `@anna` sentences too, about 11 kB.
+
+```bash
+cd frontend && npm run build:anna               # into frontend/dist-anna
+cd frontend && npm run test:e2e:anna            # a real browser, no server
+```
+
+`npm run test:e2e:anna` builds the edition into `frontend/dist-anna-e2e`, then a
+fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`)
+at the address the page imports it from, and serves the folder with
+`vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
+the page's `localStorage`, so a reload finds it, and every test has a browser
+context, so a store, of its own: the files run side by side, in well under a minute.
+A test sets up its data through the edition's own store, in `seed.html` on the
+same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
+suite as "Anna edition".
+
+It does not write a reply yet: Send, the pen, the card assistant and the
+automatic memory wait for the plan that brings the platform's models.
+
 ## Main API surface
 
 - `POST /api/chat`: modes `send` / `regenerate` / `continue`, answered once the message is saved;

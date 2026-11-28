@@ -59,6 +59,7 @@ const ADAPTERS: Record<string, Adapter> = {
   is_out_of_character: via(["isOutOfCharacter"], (i) => engine.isOutOfCharacter(i.message)),
   split_examples: via(["splitExamples"], (i) => engine.splitExamples(i.text)),
   speaking_name: via(["speakingName"], (i) => engine.speakingName(i.character)),
+  opening_greetings: via(["openingGreetings"], (i) => engine.openingGreetings(i.character, i.persona_name, i.convo_id)),
 
   substitute: via(["substitute"], (i) => engine.substitute(i.text, i.char_name, i.user_name)),
   substitute_original: via(["substituteOriginal"], (i) => engine.substituteOriginal(i.text, i.original)),
@@ -90,6 +91,12 @@ const ADAPTERS: Record<string, Adapter> = {
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
+  cards_found: via(["cardsFound"], (i) => engine.cardsFound(i.words, i.cards)),
+  backdrop_request: via(["noWallpaper", "backdropWrites"], (i) =>
+    engine.noWallpaper(i.row, i.fields) ? { refused: "no_wallpaper" } : { writes: engine.backdropWrites(i.row, i.fields) },
+  ),
+  new_picture: via(["newPicture"], (i) => engine.newPicture(i.backdrop)),
+  cleared_backdrop: via([], () => engine.CLEARED_BACKDROP),
 
   way_of: via(["wayOf"], (i) => engine.wayOf(i.play_styles, i.way_id, i.default_id)),
   applied: via(["applied"], (i) => engine.applied(i.way, i.overrides)),
@@ -103,6 +110,9 @@ const ADAPTERS: Record<string, Adapter> = {
   stand_in_passages: via(["standInPassages"], (i) => engine.standInPassages(i.tokens)),
   reply_reserve: via(["replyReserve"], (i) =>
     engine.replyReserve(i.model, i.family, i.anthropic, i.room, i.window, i.allowance),
+  ),
+  outlook_without_ai: via(["outlookWithoutAi"], (i) =>
+    engine.outlookWithoutAi(i.story, i.conversation, { onlyCurrent: i.only_current, passages: i.passages, window: i.window }),
   ),
 };
 
@@ -119,9 +129,13 @@ expect.addEqualityTesters([
   },
 ]);
 
+// What the server's models refuse and how its lists are ordered: the browser edition's own code
+// answers those, in src/data/anna/cases.test.ts, which names the same two files.
+const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json"];
+
 const dir = new URL("../../../backend/tests/cases/", import.meta.url);
 const files = readdirSync(fileURLToPath(dir))
-  .filter((name) => name.endsWith(".json"))
+  .filter((name) => name.endsWith(".json") && !PLAYED_BY_THE_PAGE.includes(name))
   .sort();
 const loaded = files.map((name) => ({
   name,

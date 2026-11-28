@@ -13,6 +13,7 @@
     "personas": "Personas",
     "settings": "Einstellungen",
     "tagline": "Ihre Charaktere, Ihre Modelle, Ihre Regeln.",
+    "tagline@anna": "Ihre Charaktere, Ihre Geschichten, Ihre Regeln.",
     "language": "Sprache",
     "skipToContent": "Zum Inhalt springen"
   },
@@ -24,7 +25,8 @@
     },
     "hero": {
       "title": "Wählen Sie Ihre Geschichte",
-      "subtitle": "Charaktere zum Kennenlernen, Welten zum Entdecken – zum Leben erweckt vom KI-Modell Ihrer Wahl, direkt bei Ihnen zu Hause."
+      "subtitle": "Charaktere zum Kennenlernen, Welten zum Entdecken – zum Leben erweckt vom KI-Modell Ihrer Wahl, direkt bei Ihnen zu Hause.",
+      "subtitle@anna": "Charaktere zum Kennenlernen, Welten zum Entdecken – zum Leben erweckt von den Modellen, die Anna bereitstellt."
     },
     "searchPlaceholder": "Nach Name, Stimmung suchen…",
     "favoritesOnlyTitle": "Nur Favoriten anzeigen",
@@ -50,6 +52,7 @@
       "dropTitle": "Karte hier ablegen",
       "dropHint": "oder klicken, um eine auszuwählen. Mehrere auf einmal geht auch.",
       "sizeNote": "Höchstens 15 MB pro Datei. Nichts wird irgendwohin hochgeladen: Die Datei liest Ihr eigenes Evermind.",
+      "sizeNote@anna": "Höchstens 15 MB pro Datei. Die Datei wird in Ihrem Browser gelesen und dann in Ihrem Anna-Speicher abgelegt.",
       "maybeMade": "Eine Kopie dieser Karte ist vielleicht schon auf der Startseite: Sehen Sie dort nach, bevor Sie sie erneut importieren."
     },
     "card": {
@@ -96,6 +99,7 @@
   },
   "settings": {
     "subtitle": "Ihre Modelle, Ihre Regeln: Evermind verbindet sich mit der KI Ihrer Wahl.",
+    "subtitle@anna": "Ihre Regeln für alle Unterhaltungen, abgelegt in Ihrem Anna-Speicher.",
     "defaultConnectionLabel": "Standard-KI",
     "autoMemoryTitle": "Automatisches Gedächtnis",
     "autoMemoryHint": {
@@ -159,6 +163,7 @@
     },
     "errors": {
       "connectionFailed": "Fehler bei der Serververbindung.",
+      "connectionFailed@anna": "Der Speicher von Anna ist nicht erreichbar.",
       "noReply": "Die Antwort ist nicht angekommen.",
       "nothingAdded": "Das Modell hatte dieser Antwort nichts hinzuzufügen.",
       "retryButton": "Erneut versuchen"
@@ -319,6 +324,7 @@
     "modelSilent": {
       "title": "Keine Antwort vom Modell.",
       "hint": "Der KI-Server hinter dieser Unterhaltung läuft vielleicht nicht.",
+      "hint@anna": "Es ist vielleicht gerade nicht erreichbar. Versuchen Sie es gleich noch einmal.",
       "settingsLink": "Meine KIs",
       "retry": "Nochmal"
     }
@@ -632,6 +638,28 @@
     "unexpected": "Etwas ist schiefgelaufen.",
     "server": "Evermind hat mit einem Fehler geantwortet (HTTP {status}).",
     "unreachable": "Evermind antwortet nicht. Läuft es noch?",
+    "unreachable@anna": "Der Speicher von Anna antwortet nicht. Versuchen Sie es in einem Moment noch einmal.",
+    "incomplete": "Ein Teil davon konnte nicht gelesen werden. Der Rest ist unversehrt.",
+    "valueTooLarge": "Das ist zu groß, um gespeichert zu werden. Kürzen Sie es und versuchen Sie es dann noch einmal.",
+    "tooLargeToKeep": {
+      "card": "Diese Karte ist zu groß, um gespeichert zu werden. Kürzen Sie ihre längsten Felder, etwa die Beschreibung oder das Szenario.",
+      "greetings": "Die Eröffnungen dieser Karte sind zusammen zu lang, um gespeichert zu werden. Kürzen Sie einige davon, oder entfernen Sie ein paar.",
+      "portrait": "Dieses Bild ist zu groß, um gespeichert zu werden. Wählen Sie ein kleineres.",
+      "lore_entry": "Ein Lorebook-Eintrag ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
+      "lore_entry_keywords": "Der Lorebook-Eintrag mit den Auslösewörtern „{keywords}“ ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
+      "lore_entry_place": "Eintrag {place} des Lorebooks ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
+      "message": "Diese Nachricht ist zu lang, um gespeichert zu werden. Kürzen Sie sie.",
+      "memory": "Das Gedächtnis dieser Unterhaltung ist zu groß, um gespeichert zu werden. Kürzen Sie die Zusammenfassung, oder entfernen Sie einige Fakten.",
+      "conversation": "Der Titel oder die Autorennotiz dieser Unterhaltung ist zu lang, um gespeichert zu werden. Kürzen Sie ihn.",
+      "story": "Diese Unterhaltung ist zu lang geworden, um gespeichert zu werden. Setzen Sie sie in einer neuen Unterhaltung mit dieser Karte fort.",
+      "persona": "Diese Persona ist zu groß, um gespeichert zu werden. Kürzen Sie ihre Beschreibung.",
+      "settings": "Ihre Einstellungen sind zu groß, um gespeichert zu werden. Kürzen Sie die allgemeinen Rollenspiel-Anweisungen."
+    },
+    "storageFull": "Ihr Speicher ist voll. Löschen Sie Karten oder Unterhaltungen, die Sie nicht mehr brauchen, und versuchen Sie es dann noch einmal.",
+    "storageBusy": "Ihr Speicher ist gerade ausgelastet. Warten Sie einen Moment und versuchen Sie es dann noch einmal.",
+    "conflict": "Das wurde gleichzeitig an anderer Stelle geändert. Nichts wurde gespeichert. Versuchen Sie es noch einmal.",
+    "schema": "Was hier gespeichert ist, wurde von einer anderen Version von Evermind geschrieben oder kann nicht gelesen werden. Nichts wurde geändert.",
+    "unavailable": "Das ist in dieser Ausgabe noch nicht verfügbar.",
     "offline": "Dieses Gerät ist offline.",
     "notSent": "Diese Nachricht wurde nicht gesendet. Drücken Sie auf Senden, um sie noch einmal zu schicken.",
     "invalid": "Evermind konnte diese Anfrage nicht verarbeiten: Es fehlen Angaben, oder sie sind ungültig.",
@@ -712,6 +740,7 @@
   "display": {
     "title": "Anzeige",
     "settingsTitle": "Anzeige · auf diesem Gerät",
+    "settingsTitle@anna": "Anzeige · nach Art des Bildschirms",
     "sheetHint": "Die Unterhaltung darüber ändert sich, während Sie einstellen.",
     "textSize": "Textgröße der Unterhaltungen",
     "scale": "{pct} %",
@@ -732,6 +761,7 @@
     "deviceStrength": "Stärke dieses Geräts übernehmen ({pct} %)",
     "softened": "Unter dem Text ist das Bild immer abgeschwächt: Der Text bleibt bei jeder Stärke lesbar.",
     "perDevice": "Diese Einstellungen bleiben auf diesem Gerät: Ihr Handy und Ihr PC behalten jeweils ihre eigenen.",
+    "perDevice@anna": "Ihre Touchscreens teilen sich diese Einstellungen; Ihre Bildschirme mit Maus haben ihre eigenen.",
     "sheetFoot": "Unter dem Text ist das Bild immer abgeschwächt. Das Bild hier ändern oder entfernen: Einstellungsknopf, „Hintergrund“.",
     "sample": "*Die Laterne schwingt am Ende ihres Arms.* Sie kommen zu spät. **Drei Winter** zu spät, um genau zu sein."
   },
@@ -1159,6 +1189,7 @@
     "reminders": {
       "label": "Erinnerungen an Welt und Geschehenes",
       "hint": "Was Evermind der KI zusätzlich mitgibt: die gemerkten Fakten, die Seiten der Welt und alte Passagen der Geschichte.",
+      "hint@anna": "Was Evermind der KI zusätzlich mitgibt: die gemerkten Fakten und die Seiten der Welt.",
       "essential": "Das Wesentliche",
       "normal": "Normal",
       "rich": "Reichhaltig",

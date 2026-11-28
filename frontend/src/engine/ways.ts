@@ -205,6 +205,30 @@ export function wayOf(
   return (found(styles, wayId) ?? found(styles, defaultId) ?? found(styles, "balanced")) as Way;
 }
 
+/** What settings.play_styles holds, as lists and objects even when written by hand as something
+ *  else: `_styles` of backend/app/repositories/ways.py. */
+export function stylesOf(settings: { play_styles?: unknown }): { overrides: Record<string, unknown>; custom: Record<string, unknown>[] } {
+  const stored = isRecord(settings.play_styles) ? settings.play_styles : {};
+  const overrides = stored.overrides;
+  const custom = stored.custom;
+  return {
+    overrides: isRecord(overrides) ? { ...overrides } : {},
+    custom: Array.isArray(custom) ? (custom as unknown[]).filter(isRecord) : [],
+  };
+}
+
+/** The four built in first in their order, then the person's own by creation: `_ids`. */
+export function wayIds(styles: ReturnType<typeof stylesOf>): string[] {
+  const own = styles.custom.map((c) => c.id).filter((id): id is string => typeof id === "string" && id !== "");
+  return [...Object.keys(BUILT_IN), ...own];
+}
+
+/** Every way as the listing gives it, without its conversations: `every`. */
+export function everyWay(settings: { play_styles?: unknown }): Way[] {
+  const styles = stylesOf(settings);
+  return wayIds(styles).map((id) => wayOf(styles as PlayStyles, id, null));
+}
+
 /** The level whose six fields all equal these, else null. */
 export function levelOf(fields: Partial<ReminderFields>): Level | null {
   for (const [level, values] of Object.entries(LEVELS) as [Level, ReminderFields][]) {

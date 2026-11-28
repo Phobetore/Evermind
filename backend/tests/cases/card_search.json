@@ -1,0 +1,284 @@
+{
+ "cases": [
+  {
+   "fn": "cards_found",
+   "name": "the words are found as one piece",
+   "input": {
+    "words": "elfe brume",
+    "cards": [
+     {
+      "id": "une",
+      "name": "Une",
+      "tagline": "",
+      "description": "C'est une elfe brume-née du nord."
+     },
+     {
+      "id": "deux",
+      "name": "Deux",
+      "tagline": "",
+      "description": "Une brume épaisse, puis plus loin une elfe."
+     }
+    ]
+   },
+   "expected": [
+    "une"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a word of the description, whatever its case",
+   "input": {
+    "words": "BRUMELUNE",
+    "cards": [
+     {
+      "id": "a",
+      "name": "Serana",
+      "tagline": "",
+      "description": "Elle suit la brumelune chaque nuit."
+     },
+     {
+      "id": "b",
+      "name": "Other",
+      "tagline": "",
+      "description": "Rien à voir."
+     }
+    ]
+   },
+   "expected": [
+    "a"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "an empty text finds nothing",
+   "input": {
+    "words": "",
+    "cards": [
+     {
+      "id": "a",
+      "name": "Serana",
+      "tagline": "",
+      "description": "Elle suit la brumelune chaque nuit."
+     }
+    ]
+   },
+   "expected": []
+  },
+  {
+   "fn": "cards_found",
+   "name": "the name and the tagline are read too",
+   "input": {
+    "words": "zéphyrine",
+    "cards": [
+     {
+      "id": "name",
+      "name": "Zéphyrine",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "tagline",
+      "name": "Other",
+      "tagline": "La voix de Zéphyrine",
+      "description": ""
+     },
+     {
+      "id": "none",
+      "name": "Third",
+      "tagline": "",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "name",
+    "tagline"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "the cards keep the order they were given in",
+   "input": {
+    "words": "gué",
+    "cards": [
+     {
+      "id": "first",
+      "name": "A",
+      "tagline": "",
+      "description": "Le gué."
+     },
+     {
+      "id": "second",
+      "name": "B",
+      "tagline": "Au gué",
+      "description": ""
+     },
+     {
+      "id": "third",
+      "name": "Gué",
+      "tagline": "",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "first",
+    "second",
+    "third"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "spaces alone are a text",
+   "input": {
+    "words": "  ",
+    "cards": [
+     {
+      "id": "two",
+      "name": "A",
+      "tagline": "",
+      "description": "deux  espaces"
+     },
+     {
+      "id": "one",
+      "name": "B",
+      "tagline": "",
+      "description": "un espace"
+     }
+    ]
+   },
+   "expected": [
+    "two"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a capital with a dot above is lowered as Python lowers it",
+   "input": {
+    "words": "İSTANBUL",
+    "cards": [
+     {
+      "id": "dotted",
+      "name": "A",
+      "tagline": "",
+      "description": "i\u0307stanbul"
+     },
+     {
+      "id": "plain",
+      "name": "B",
+      "tagline": "",
+      "description": "istanbul"
+     }
+    ]
+   },
+   "expected": [
+    "dotted"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a capital added in Unicode 16 is kept as Python 3.13 keeps it",
+   "input": {
+    "words": "ƛ",
+    "cards": [
+     {
+      "id": "capital",
+      "name": "A",
+      "tagline": "",
+      "description": "Ƛ"
+     },
+     {
+      "id": "small",
+      "name": "B",
+      "tagline": "",
+      "description": "ƛ"
+     }
+    ]
+   },
+   "expected": [
+    "small"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a capital added in Unicode 16 is searched as Python 3.13 keeps it",
+   "input": {
+    "words": "Ƛ",
+    "cards": [
+     {
+      "id": "capital",
+      "name": "A",
+      "tagline": "",
+      "description": "Ƛ"
+     },
+     {
+      "id": "small",
+      "name": "B",
+      "tagline": "",
+      "description": "ƛ"
+     }
+    ]
+   },
+   "expected": [
+    "capital"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a final sigma is lowered as Python lowers it",
+   "input": {
+    "words": "ΟΔΟΣ",
+    "cards": [
+     {
+      "id": "final",
+      "name": "A",
+      "tagline": "",
+      "description": "μια οδος"
+     },
+     {
+      "id": "middle",
+      "name": "B",
+      "tagline": "",
+      "description": "οδοσ"
+     }
+    ]
+   },
+   "expected": [
+    "final"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a sharp s is not folded into two",
+   "input": {
+    "words": "STRASSE",
+    "cards": [
+     {
+      "id": "sharp",
+      "name": "A",
+      "tagline": "",
+      "description": "Straße"
+     },
+     {
+      "id": "double",
+      "name": "B",
+      "tagline": "",
+      "description": "Strasse"
+     }
+    ]
+   },
+   "expected": [
+    "double"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "no card, nothing found",
+   "input": {
+    "words": "elfe",
+    "cards": []
+   },
+   "expected": []
+  }
+ ]
+}

@@ -38,6 +38,8 @@ export interface Character {
   is_favorite: boolean;
   created_at: string;
   updated_at: string;
+  /** Part of it could not be read back. Only the Anna edition ever sets it. */
+  incomplete?: boolean;
 }
 
 /** What the home page draws of a card: none of the long fields, which make the full list megabytes. */
@@ -216,6 +218,8 @@ export interface Conversation {
   messages?: Message[];
   message_count?: number;
   last_message_at?: string | null;
+  /** Part of it could not be read back. Only the Anna edition ever sets it. */
+  incomplete?: boolean;
 }
 
 export interface ContextStats {

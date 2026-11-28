@@ -105,7 +105,7 @@ describe("who a sentence speaks to", () => {
     ],
     es: [
       /(?<!\p{L})(tú|tu|tus|te|ti|contigo|puedes|quieres|tienes|necesitas|estás|eres|debes)(?!\p{L})/iu,
-      /(?:^|[.:!?…] )(Detén|Mantén|Pon|Haz|Inténtalo|Acórtalo|Ábrelo|Compruébal[ao]s?|Revísal[ao]s?|Instálal[ao]s?)(?!\p{L})/u,
+      /(?:^|[.:!?…] )(Detén|Mantén|Pon|Haz|Inténtalo|Vuelve|Espera|Borra|Acórtalo|Ábrelo|Compruébal[ao]s?|Revísal[ao]s?|Instálal[ao]s?)(?!\p{L})/u,
     ],
   };
 
@@ -142,5 +142,57 @@ describe("the words that spoke of a connection", () => {
   it("leave nothing of the old form behind", () => {
     const left = flatten(en).map(([k]) => k).filter((k) => /^connections\.(benchmarkResult|temperatureHint)$|^settings\.(connectionsTitle|emptyState)/.test(k));
     expect(left).toEqual([]);
+  });
+});
+
+describe("an edition's own wording", () => {
+  const MARK = "@anna";
+  const languages = { en, fr, de, es };
+
+  it("an edition variant exists in every language or in none, and beside its common key", () => {
+    const variants = (locale: object) =>
+      flatten(locale).map(([key]) => key).filter((key) => key.endsWith(MARK));
+    const wanted = variants(en);
+    expect(wanted.length).toBeGreaterThan(0);
+    for (const [name, locale] of Object.entries(languages)) {
+      expect(variants(locale).sort(), name).toEqual([...wanted].sort());
+      const keys = new Set(flatten(locale).map(([key]) => key));
+      const alone = wanted.filter((key) => !keys.has(key.slice(0, -MARK.length)));
+      expect(alone, name).toEqual([]);
+    }
+  });
+
+  // What the browser edition alone says: its own variants, and what its storage refuses.
+  const own = (locale: object) => flatten(locale).filter(([key]) =>
+    key.endsWith(MARK) || /^errors\.(incomplete|valueTooLarge|tooLargeToKeep\..+|storageFull|storageBusy|conflict|schema|unavailable)$/.test(key));
+
+  // This edition has no server of its own, no services, no keys and no prices in dollars.
+  const elsewhere = {
+    en: /(?<!\p{L})(servers?|services?|keys?|dollars?)(?!\p{L})|\$/iu,
+    fr: /(?<!\p{L})(serveurs?|services?|clés?|clefs?|dollars?)(?!\p{L})|\$/iu,
+    de: /(?<!\p{L})(server|dienst|dienste|diensten|schlüssel|dollar)(?!\p{L})|\$/iu,
+    es: /(?<!\p{L})(servidor|servidores|servicios?|claves?|dólar|dólares)(?!\p{L})|\$/iu,
+  };
+
+  it.each(Object.entries(languages))("speaks of no server, service, key or dollar, in %s", (name, locale) => {
+    const said = own(locale);
+    expect(said.length).toBeGreaterThan(0);
+    const pattern = elsewhere[name as keyof typeof elsewhere];
+    expect(said.filter(([, v]) => pattern.test(String(v))).map(([k]) => k)).toEqual([]);
+  });
+
+  it.each(Object.entries(languages))("calls a card's greetings what the card's page calls them, in %s", (_name, locale) => {
+    const entries = new Map(flatten(locale));
+    const word = String(entries.get("characters.detail.openingHeading")).toLowerCase();
+    expect(String(entries.get("errors.tooLargeToKeep.greetings")).toLowerCase()).toContain(word);
+  });
+
+  it("says vous in French", () => {
+    const familiar = [
+      /(?<!\p{L})((tu|te|toi|ton|ta|tes)(?!\p{L})|t['’](?=\p{L}))/iu,
+      /(?:^|[.:!?…] )(Réessaie|Essaie|Recommence|Supprime|Retire|Efface|Raccourcis|Choisis|Vérifie|Patiente|Attends|Poursuis|Garde|Ouvre)(?!\p{L})/u,
+    ];
+    const said = own(fr).filter(([, v]) => familiar.some((word) => word.test(String(v))));
+    expect(said.map(([k]) => k)).toEqual([]);
   });
 });

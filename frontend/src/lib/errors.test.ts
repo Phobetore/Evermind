@@ -76,6 +76,76 @@ describe("an error the server named", () => {
   });
 });
 
+describe("what the storage of the Anna edition refuses", () => {
+  test.each([
+    ["value_too_large", "errors.valueTooLarge"],
+    ["storage_full", "errors.storageFull"],
+    ["conflict", "errors.conflict"],
+    ["schema", "errors.schema"],
+    ["unavailable", "errors.unavailable"],
+  ])("%s is said as %s, in every language", (kind, key) => {
+    expect(describeError(new DataError("English words", { kind }), t)).toBe(`${key} {"message":"English words"}`);
+    const name = key.slice("errors.".length) as "valueTooLarge" | "storageFull" | "conflict" | "schema" | "unavailable";
+    for (const locale of [en, fr, de, es]) expect(locale.errors[name]).toEqual(expect.any(String));
+  });
+
+  test.each([
+    "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona", "settings",
+  ] as const)(
+    "a refusal for size says what is too large, in every language: %s",
+    (resource) => {
+      const error = new DataError("English words", { kind: "value_too_large", resource });
+      expect(describeError(error, t)).toBe(`errors.tooLargeToKeep.${resource}`);
+      for (const locale of [en, fr, de, es]) {
+        const said = locale.errors.tooLargeToKeep[resource];
+        expect(said).toEqual(expect.any(String));
+        expect(said).not.toBe(locale.errors.valueTooLarge);
+        // Each says its own thing, not another's.
+        const others = Object.entries(locale.errors.tooLargeToKeep).filter(([name]) => name !== resource);
+        expect(others.map(([, other]) => other)).not.toContain(said);
+      }
+    },
+  );
+
+  test("a lorebook entry too large is named by its keywords, or by its place when it has none", () => {
+    const keyed = new DataError("English words", { kind: "value_too_large", resource: "lore_entry", params: { keywords: "dragon, wyrm", place: 2 } });
+    const placed = new DataError("English words", { kind: "value_too_large", resource: "lore_entry", params: { place: 3 } });
+    expect(describeError(keyed, t)).toBe('errors.tooLargeToKeep.lore_entry_keywords {"keywords":"dragon, wyrm","place":2}');
+    expect(describeError(placed, t)).toBe('errors.tooLargeToKeep.lore_entry_place {"place":3}');
+    for (const [locale, keys, place] of [
+      ["en", "“dragon, wyrm”", "Entry 3 "], ["fr", "« dragon, wyrm »", "L'entrée 3 "],
+      ["de", "„dragon, wyrm“", "Eintrag 3 "], ["es", "«dragon, wyrm»", "La entrada 3 "],
+    ] as const) {
+      const say = (k: string, vars?: Record<string, string | number>) => translate(locale, k, vars);
+      expect(describeError(keyed, say), locale).toContain(keys);
+      expect(describeError(placed, say), locale).toContain(place);
+    }
+  });
+
+  test.each(["something_new", "constructor", undefined])("a refusal for size about %s is the sentence for any", (resource) => {
+    const error = new DataError("English words", { kind: "value_too_large", resource });
+    expect(describeError(error, t)).toBe('errors.valueTooLarge {"message":"English words"}');
+  });
+
+  test("the storage asking to slow down has its own sentence, in every language: nobody made too many attempts", () => {
+    const error = new DataError("The storage asked to slow down.", { kind: "rate_limited", resource: "storage" });
+    expect(describeError(error, t)).toBe("errors.storageBusy");
+    for (const locale of [en, fr, de, es]) {
+      expect(locale.errors.storageBusy).toEqual(expect.any(String));
+      expect(locale.errors.storageBusy).not.toContain("{minutes}");
+    }
+  });
+
+  test("the password's refusal for size keeps its own sentence", () => {
+    expect(describeError(new DataError("Too large.", { kind: "too_large", status: 413 }), t)).toBe(
+      'errors.tooLarge {"message":"Too large."}',
+    );
+    expect(en.errors.tooLarge).toBe(
+      "Too long to be the password, or a reverse proxy passed it on without saying its length.",
+    );
+  });
+});
+
 describe("a missing thing", () => {
   test.each([
     ["character", "errors.notFound.character"],
@@ -215,6 +285,16 @@ describe("an error nobody named", () => {
   });
 });
 
+describe("a kind or a resource named like something every object has", () => {
+  test.each(["constructor", "toString", "hasOwnProperty", "__proto__"])("the kind %s is one this version does not know", (kind) => {
+    expect(describeError(new DataError("The server's words.", { kind, status: 400 }), t)).toBe("The server's words.");
+  });
+
+  test.each(["constructor", "toString", "__proto__"])("a missing %s has the sentence for any missing thing", (resource) => {
+    expect(describeError(new DataError("English words", { kind: "not_found", resource }), t)).toBe("errors.notFound.other");
+  });
+});
+
 describe("anything else that was thrown", () => {
   test.each([
     ["a TypeError", new TypeError("x is undefined")],
@@ -276,7 +356,11 @@ describe("the sentences exist", () => {
     "model_empty", "model_unreadable", "model_only_thought", "empty_message", "nothing_to_regenerate",
     "nothing_to_continue", "turn_running", "internal", "http_error", "network", "offline", "not_sent",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
-    "context_too_small",
+    "context_too_small", "value_too_large", "storage_full", "conflict", "schema", "unavailable",
+  ];
+  const tooLarge = [
+    "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",
+    "settings", "unknown",
   ];
   const resources = [
     "character", "conversation", "message", "persona", "connection", "fact", "illustration", "file",
@@ -287,6 +371,10 @@ describe("the sentences exist", () => {
     for (const resource of resources) {
       describeError(new DataError("words", { kind: "not_found", resource }), record);
     }
+    for (const resource of tooLarge) {
+      describeError(new DataError("words", { kind: "value_too_large", resource }), record);
+    }
+    describeError(new DataError("words", { kind: "rate_limited", resource: "storage" }), record);
     describeError(new DataError("words", { status: 422 }), record);
     describeError(new DataError("words", { status: 404 }), record);
     describeError(new DataError("words", { status: 500 }), record);

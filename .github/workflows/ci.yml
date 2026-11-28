@@ -120,6 +120,21 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Build the Anna edition
+        working-directory: frontend
+        run: npm run build:anna
+
+      # Each build holds its own edition and nothing of the other, and the Anna page leaves the
+      # viewport to the shell around it. Tested with `if`: a `!` before a command is ignored by `set -e`.
+      - name: Check the two editions apart
+        working-directory: frontend
+        run: |
+          if grep -q 'name="viewport"' dist-anna/index.html; then echo "dist-anna sets a viewport"; exit 1; fi
+          if ! grep -q evermind-anna-edition dist-anna/assets/*.js; then echo "dist-anna is not the Anna edition"; exit 1; fi
+          if grep -q api/characters dist-anna/assets/*.js; then echo "dist-anna holds the HTTP source"; exit 1; fi
+          if grep -q evermind-anna-edition dist/assets/*.js; then echo "dist holds the Anna edition"; exit 1; fi
+          if ! grep -q api/characters dist/assets/*.js; then echo "dist is not the HTTP edition"; exit 1; fi
+
   # Everything above this runs without a browser: types, lint, unit tests, a
   # build. Not one of them can see a button that falls off the side of a phone,
   # an API the browser withholds outside a secure context, or a message that
@@ -193,6 +208,41 @@ jobs:
     steps:
       - name: Every part passed
         run: test "${{ needs.e2e.result }}" = "success"
+
+  # The browser edition in a real browser, against a fake of the platform's SDK that keeps its
+  # store in the page: no server, no model. One part: the suite takes well under a minute. Not among the
+  # checks that guard main unless the owner makes it one.
+  e2e-anna:
+    name: Anna edition
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run
+        working-directory: frontend
+        run: npm run test:e2e:anna
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-trace-anna
+          path: frontend/test-results/
+          retention-days: 7
 
   # The image was only ever built when cutting a release, so a broken COPY or a
   # stale base image stayed invisible behind a green CI until publishing failed.

@@ -8,11 +8,26 @@ export interface Failure {
   status?: number;
   retryAfter?: number;
   message?: string;
-  /** The numbers the sentence for the kind is made of: a bound and a length. */
-  params?: Record<string, number>;
+  /** What the sentence for the kind is made of: a bound and a length, or the words that name it. */
+  params?: Record<string, number | string>;
   /** A model server's own word for why it withheld an answer, shown as it wrote it. */
   reason?: string;
 }
+
+/** What a refusal for size of the Anna edition's storage is about, each with what to shorten.
+ *  Read before `KIND_KEYS`: a resource this version does not know gets `errors.valueTooLarge`. */
+const TOO_LARGE_KEYS: Record<string, string> = {
+  card: "errors.tooLargeToKeep.card",
+  greetings: "errors.tooLargeToKeep.greetings",
+  portrait: "errors.tooLargeToKeep.portrait",
+  lore_entry: "errors.tooLargeToKeep.lore_entry",
+  message: "errors.tooLargeToKeep.message",
+  memory: "errors.tooLargeToKeep.memory",
+  conversation: "errors.tooLargeToKeep.conversation",
+  story: "errors.tooLargeToKeep.story",
+  persona: "errors.tooLargeToKeep.persona",
+  settings: "errors.tooLargeToKeep.settings",
+};
 
 /** The sentence for each kind the server names, in `errors.*`. One with `{message}` in it quotes
  *  the server's words: Evermind cannot translate what a model's server wrote, only frame it. */
@@ -79,6 +94,14 @@ const KIND_KEYS: Record<string, string> = {
   offline: "errors.offline",
   // The page's own: a message that got no answer, and that the server, answering since, does not have.
   not_sent: "errors.notSent",
+  // The Anna edition's storage: a value over what it keeps (its resource unknown), a full storage,
+  // a change made elsewhere at the same time, a store this version cannot read, and what this
+  // edition does not do yet.
+  value_too_large: "errors.valueTooLarge",
+  storage_full: "errors.storageFull",
+  conflict: "errors.conflict",
+  schema: "errors.schema",
+  unavailable: "errors.unavailable",
 };
 
 /** What a "not_found" did not find. A resource this version has never heard of
@@ -97,7 +120,15 @@ const NOT_FOUND_KEYS: Record<string, string> = {
 /** The sentence to show for a failure, in the person's language. */
 export function describeFailure(failure: Failure, t: Translate): string {
   const { kind, resource, status, message, params, reason } = failure;
-  const known = kind ? KIND_KEYS[kind] : undefined;
+  // A lorebook entry is named, so that the person finds which: by its keywords, else by its place.
+  if (kind === "value_too_large" && resource === "lore_entry" && params) {
+    if (typeof params.keywords === "string") return t("errors.tooLargeToKeep.lore_entry_keywords", params);
+    if (typeof params.place === "number") return t("errors.tooLargeToKeep.lore_entry_place", params);
+  }
+  if (kind === "value_too_large" && resource && Object.hasOwn(TOO_LARGE_KEYS, resource)) return t(TOO_LARGE_KEYS[resource]);
+  // Read as the table for sizes is: a kind or a resource named like something every object has
+  // (`constructor`) is not in the table.
+  const known = kind && Object.hasOwn(KIND_KEYS, kind) ? KIND_KEYS[kind] : undefined;
   if (known) {
     // "At least 1 characters": the sentence for a bound too short takes the form its bound takes.
     const vars: Record<string, string | number> = { message: message ?? "", ...params };
@@ -106,8 +137,11 @@ export function describeFailure(failure: Failure, t: Translate): string {
     return t(known, vars);
   }
   if (kind === "not_found") {
-    return t((resource && NOT_FOUND_KEYS[resource]) || "errors.notFound.other");
+    return t(resource && Object.hasOwn(NOT_FOUND_KEYS, resource) ? NOT_FOUND_KEYS[resource] : "errors.notFound.other");
   }
+  // The Anna edition's storage asking to slow down: nobody made too many attempts, and nobody
+  // measured a minute.
+  if (kind === "rate_limited" && resource === "storage") return t("errors.storageBusy");
   if (kind === "rate_limited") {
     // The server counts seconds; a minute is what people read.
     const minutes = Math.max(1, Math.ceil((failure.retryAfter ?? 60) / 60));

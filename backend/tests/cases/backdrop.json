@@ -1,0 +1,520 @@
+{
+ "cases": [
+  {
+   "fn": "backdrop_request",
+   "name": "a new conversation given a strength of its own, on the character's picture",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": null,
+     "wallpaper_path": "",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "backdrop_strength": 0.4
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop_strength": 0.4
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "choosing nothing behind the text resets the strength",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": 0.4,
+     "wallpaper_path": "",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "backdrop": "none"
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop": "none",
+     "backdrop_strength": null
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "the portrait's own strength is not the one the chosen picture is shown at",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": null,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.8
+    },
+    "fields": {
+     "backdrop_strength": 0.35
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop_strength": 0.35
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "the chosen picture comes back at the strength it was left at",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": 0.35,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.8
+    },
+    "fields": {
+     "backdrop": "image"
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop": "image",
+     "backdrop_strength": 0.8
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "choosing what is already chosen changes nothing",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.7,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "backdrop": "image"
+    }
+   },
+   "expected": {
+    "writes": {}
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a choice and a strength sent together",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.7,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "backdrop": "none",
+     "backdrop_strength": 0.6
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop": "none",
+     "backdrop_strength": 0.6
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "the same choice again leaves a strength apart from the picture's as it is",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": null,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "backdrop": "image"
+    }
+   },
+   "expected": {
+    "writes": {}
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "the same choice again, with a strength of its own",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": 0.6,
+     "wallpaper_path": "",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "backdrop": "auto",
+     "backdrop_strength": 0.35
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop_strength": 0.35
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a strength of null follows the device again",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": 0.35,
+     "wallpaper_path": "",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "backdrop_strength": null
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop_strength": null
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a strength of null on the chosen picture leaves the picture's as it is",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.7,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "backdrop_strength": null
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop_strength": null
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a page from before sets the strength it sees",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.25,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "wallpaper_opacity": 0.5
+    }
+   },
+   "expected": {
+    "writes": {
+     "wallpaper_opacity": 0.5,
+     "backdrop_strength": 0.5
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a page from before, on a conversation that shows the character's picture",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": null,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "wallpaper_opacity": 0.5
+    }
+   },
+   "expected": {
+    "writes": {
+     "wallpaper_opacity": 0.5,
+     "backdrop_strength": 0.5
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a strength is also written where the previous version reads it",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.25,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "backdrop_strength": 0.3
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop_strength": 0.3,
+     "wallpaper_opacity": 0.3
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a request with both strengths writes each as sent",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.25,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "backdrop_strength": 0.9,
+     "wallpaper_opacity": 0.3
+    }
+   },
+   "expected": {
+    "writes": {
+     "wallpaper_opacity": 0.3,
+     "backdrop_strength": 0.9
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a picture chosen with a strength of its own",
+   "input": {
+    "row": {
+     "backdrop": "none",
+     "backdrop_strength": null,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.8
+    },
+    "fields": {
+     "backdrop": "image",
+     "backdrop_strength": 0.5
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop": "image",
+     "backdrop_strength": 0.5,
+     "wallpaper_opacity": 0.5
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a picture chosen with a null opacity takes that null",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": null,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.8
+    },
+    "fields": {
+     "backdrop": "image",
+     "wallpaper_opacity": null
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop": "image",
+     "backdrop_strength": null
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "an image backdrop needs a wallpaper, and nothing else of the request is written",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": 0.4,
+     "wallpaper_path": "",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "backdrop": "image",
+     "summary": "Kept?"
+    }
+   },
+   "expected": {
+    "refused": "no_wallpaper"
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "an image backdrop asked for as the picture is taken away",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.7,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "backdrop": "image",
+     "wallpaper_path": ""
+    }
+   },
+   "expected": {
+    "refused": "no_wallpaper"
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a first picture, with what a new file sends",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": null,
+     "wallpaper_path": "",
+     "wallpaper_opacity": 0.25
+    },
+    "fields": {
+     "wallpaper_path": "bg.png",
+     "backdrop": "image",
+     "backdrop_strength": 0.25,
+     "wallpaper_opacity": 0.25
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop": "image",
+     "backdrop_strength": 0.25,
+     "wallpaper_opacity": 0.25
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a new file in place of the picture shown",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.7,
+     "wallpaper_path": "a.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "wallpaper_path": "b.png"
+    }
+   },
+   "expected": {
+    "writes": {}
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "the picture removed",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.7,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "wallpaper_path": "",
+     "backdrop": "auto",
+     "backdrop_strength": null
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop": "auto",
+     "backdrop_strength": null
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "the picture removed while the portrait is shown at its own strength",
+   "input": {
+    "row": {
+     "backdrop": "auto",
+     "backdrop_strength": 0.35,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.8
+    },
+    "fields": {
+     "wallpaper_path": "",
+     "backdrop": "auto",
+     "backdrop_strength": null
+    }
+   },
+   "expected": {
+    "writes": {
+     "backdrop_strength": null
+    }
+   }
+  },
+  {
+   "fn": "backdrop_request",
+   "name": "a request with nothing of the backdrop",
+   "input": {
+    "row": {
+     "backdrop": "image",
+     "backdrop_strength": 0.7,
+     "wallpaper_path": "bg.png",
+     "wallpaper_opacity": 0.7
+    },
+    "fields": {
+     "title": "Night"
+    }
+   },
+   "expected": {
+    "writes": {}
+   }
+  },
+  {
+   "fn": "new_picture",
+   "name": "a first picture is shown low",
+   "input": {
+    "backdrop": "auto"
+   },
+   "expected": {
+    "backdrop": "image",
+    "backdrop_strength": 0.25,
+    "wallpaper_opacity": 0.25
+   }
+  },
+  {
+   "fn": "new_picture",
+   "name": "a picture where nothing was shown is shown low",
+   "input": {
+    "backdrop": "none"
+   },
+   "expected": {
+    "backdrop": "image",
+    "backdrop_strength": 0.25,
+    "wallpaper_opacity": 0.25
+   }
+  },
+  {
+   "fn": "new_picture",
+   "name": "a picture in place of the one shown keeps its strength",
+   "input": {
+    "backdrop": "image"
+   },
+   "expected": {}
+  },
+  {
+   "fn": "cleared_backdrop",
+   "name": "what removing the picture sends",
+   "input": {},
+   "expected": {
+    "backdrop": "auto",
+    "backdrop_strength": null
+   }
+  }
+ ]
+}

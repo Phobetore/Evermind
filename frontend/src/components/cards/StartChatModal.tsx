@@ -10,6 +10,18 @@ import type { Ai, Character, Persona, Ways } from "@/types";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
+/** Said once the lists have come with no AI in them. Only where AIs are added here: where the
+ *  host provides the model, there is none to add. */
+export function NoAiWarning({ loaded, ais }: { loaded: boolean; ais: Ai[] }) {
+  const t = useT();
+  if (!loaded || !data.connections || ais.length > 0) return null;
+  return (
+    <p className="rounded-lg border border-ember-600/40 bg-ember-glow px-4 py-2.5 text-sm text-ember-300">
+      {t("cards.startChatModal.noConnectionWarning")}
+    </p>
+  );
+}
+
 export function StartChatModal({
   character,
   onClose,
@@ -151,11 +163,7 @@ export function StartChatModal({
               </select>
             </Field>
 
-            {personas !== null && data.connections && ais.length === 0 && (
-              <p className="rounded-lg border border-ember-600/40 bg-ember-glow px-4 py-2.5 text-sm text-ember-300">
-                {t("cards.startChatModal.noConnectionWarning")}
-              </p>
-            )}
+            <NoAiWarning loaded={personas !== null} ais={ais} />
           </>
         )}
         {error && (

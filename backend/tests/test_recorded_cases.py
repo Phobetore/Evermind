@@ -4,17 +4,31 @@ From backend/, ``python -m tests.test_recorded_cases`` rewrites every ``expected
 code returns now. Read the diff: it is the change in behaviour.
 """
 
+import asyncio
 import json
 import math
+import tempfile
 import unicodedata
 from dataclasses import asdict
 from pathlib import Path
+from unittest.mock import patch
 
+import aiosqlite
 import pytest
+from pydantic import ValidationError
 
+from app.db import MIGRATIONS_DIR
+from app.errors import _length_refusal
+from app.models import schemas
 from app.prompting import defaults, engine, lorebook, macros, memory_changes, payloads, tokens, ways
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
-from app.services import ai_call, card_assistant, card_text, chat_service, llm_json
+from app.repositories import characters as characters_repo
+from app.repositories import conversations as conversations_repo
+from app.repositories import memories as memories_repo
+from app.repositories import personas as personas_repo
+from app.routers import library as library_router
+from app.services import ai_call, backdrop, card_assistant, card_text, chat_service, llm_json
+from app.services.outlook import reading
 
 CASES_DIR = Path(__file__).parent / "cases"
 
@@ -92,11 +106,104 @@ def reply_reserve(model, family, anthropic, room, window, allowance):
                            allowance=allowance).reserve
 
 
+def backdrop_request(row, fields):
+    # The request is refused whole when it asks for a picture there is none of.
+    if backdrop.no_wallpaper(row, fields):
+        return {"refused": "no_wallpaper"}
+    return {"writes": backdrop.backdrop_writes(row, fields)}
+
+
+def cleared_backdrop():
+    return backdrop.CLEARED
+
+
+def outlook_without_ai(story, conversation, only_current, passages, window):
+    # What a conversation with no AI reads, on the window given: the browser edition's, whose
+    # host brings the model.
+    return reading(story, conversation, None, [], only_current=only_current,
+                   passages=passages, window=window)
+
+
+# What the browser edition checks and sorts itself, with no server to do it: the real models and
+# queries answer here, the page's own code in frontend/src/data/anna/cases.test.ts.
+
+def input_refusal(model, body):
+    """Whether a request's body is refused, and what the interface reads of the refusal."""
+    try:
+        getattr(schemas, model).model_validate(body)
+    except ValidationError as refusal:
+        return {"refused": True, **_length_refusal(refusal.errors())}
+    return {"refused": False}
+
+
+def _in_a_database(fill, read):
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            db.row_factory = aiosqlite.Row
+            await db.executescript("".join(f"{p.read_text(encoding='utf-8')}\n;\n"
+                                           for p in sorted(MIGRATIONS_DIR.glob("*.sql"))))
+            await fill(db)
+            await db.commit()
+            return [row["id"] for row in await read(db)]
+    return asyncio.run(run_it())
+
+
+def cards_order(cards):
+    async def fill(db):
+        for c in cards:
+            await db.execute("INSERT INTO characters (id, name, is_favorite, created_at, updated_at)"
+                             " VALUES (?, 'C', ?, ?, ?)",
+                             (c["id"], c["is_favorite"], c["updated_at"], c["updated_at"]))
+    return _in_a_database(fill, characters_repo.list_tiles)
+
+
+def conversations_order(conversations):
+    async def fill(db):
+        await db.execute("INSERT INTO characters (id, name, created_at, updated_at) VALUES ('c', 'C', '', '')")
+        for c in conversations:
+            await db.execute("INSERT INTO conversations (id, character_id, created_at, updated_at)"
+                             " VALUES (?, 'c', ?, ?)", (c["id"], c["created_at"], c["updated_at"]))
+            if c["last_message_at"] is not None:
+                await db.execute("INSERT INTO messages (id, conversation_id, role, position, created_at)"
+                                 " VALUES (?, ?, 'user', 0, ?)",
+                                 (f"m-{c['id']}", c["id"], c["last_message_at"]))
+    return _in_a_database(fill, conversations_repo.list_all)
+
+
+def facts_order(facts):
+    async def fill(db):
+        await db.execute("INSERT INTO characters (id, name, created_at, updated_at) VALUES ('c', 'C', '', '')")
+        await db.execute("INSERT INTO conversations (id, character_id, created_at, updated_at)"
+                         " VALUES ('v', 'c', '', '')")
+        for f in facts:
+            await db.execute("INSERT INTO memories (id, conversation_id, content, is_pinned,"
+                             " source_position, created_at) VALUES (?, 'v', ?, ?, ?, ?)",
+                             (f["id"], f["id"], f["is_pinned"], f["source_position"], f["created_at"]))
+    return _in_a_database(fill, lambda db: memories_repo.list_for_conversation(db, "v"))
+
+
+def personas_order(personas):
+    async def fill(db):
+        for p in personas:
+            await db.execute("INSERT INTO personas (id, name, is_default, created_at, updated_at)"
+                             " VALUES (?, 'P', ?, ?, ?)",
+                             (p["id"], p["is_default"], p["created_at"], p["created_at"]))
+    return _in_a_database(fill, personas_repo.list_all)
+
+
+def library_order(filenames):
+    with tempfile.TemporaryDirectory() as folder:
+        for name in filenames:
+            (Path(folder) / name).write_text("{}", encoding="utf-8")
+        with patch.object(library_router, "library_dir", lambda: Path(folder)):
+            return [item["filename"] for item in asyncio.run(library_router.list_library())]
+
+
 FUNCTIONS = {f.__name__: f for f in (
     memory_reply, consolidation_reply, default_prompts,
     build_chat_payload,
     engine.match_lore, engine.select_facts, engine.active_content, engine.is_out_of_character,
-    engine.split_examples, engine.speaking_name,
+    engine.split_examples, engine.speaking_name, engine.opening_greetings,
     lorebook.key_matches, lorebook.strip_decorators,
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
@@ -106,9 +213,12 @@ FUNCTIONS = {f.__name__: f for f in (
     parse_llm_json, partial_json,
     card_assistant.clean_card_draft, with_room_for_a_card,
     continue_instruction, auto_title,
-    card_text.card_excerpt,
+    card_text.card_excerpt, card_text.cards_found,
+    backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
+    outlook_without_ai,
+    input_refusal, cards_order, conversations_order, facts_order, personas_order, library_order,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

@@ -3,9 +3,11 @@ import { data } from "@/data";
 import type { DataSource } from "@/data";
 
 test("an edition may come without connections, a password, an update check or spending", () => {
-  const { characters, personas, conversations, messages, memories, turns, library, settings, ways, file, device } = data;
+  const {
+    edition, characters, personas, conversations, messages, memories, turns, library, settings, ways, file, device,
+  } = data;
   const bare: DataSource = {
-    characters, personas, conversations, messages, memories, turns, library, settings, ways, file, device,
+    edition, characters, personas, conversations, messages, memories, turns, library, settings, ways, file, device,
     remoteImages: false,
   };
   expect(bare.connections).toBeUndefined();

@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 
 // The repository's .env is where people set their ports, and the configuration
 // takes only those from it. What Vite itself hands to the page is VITE_ names
@@ -10,15 +10,32 @@ import { defineConfig, loadEnv } from "vite";
 // access password included, can end up in the built interface.
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
+const src = (path = "") => fileURLToPath(new URL("./src" + path, import.meta.url));
+
+/** Anna's shell sets the viewport and the colours of the page around the app, and describes the
+ *  app itself: the page's own tags would fight it. */
+const withoutShellTags: Plugin = {
+  name: "evermind-without-shell-tags",
+  transformIndexHtml: (html) =>
+    html.replace(/[ \t]*<meta\s+name="(?:viewport|theme-color|description)"[^>]*>\r?\n?/g, ""),
+};
+
 export default defineConfig(({ mode }) => {
   const { PORT, EVERMIND_BACKEND_PORT } = loadEnv(mode, repoRoot, "");
+  // Two editions from one source: where the data lives is chosen here, once, and the other
+  // edition's code never reaches the bundle.
+  const anna = mode === "anna";
   return {
     // Relative asset paths: the same build works at the root of the server
     // and under a path prefix, such as a reverse proxy's /evermind/.
     base: "./",
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), ...(anna ? [withoutShellTags] : [])],
     resolve: {
-      alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+      // The precise entry first: "@" would otherwise claim it.
+      alias: [
+        { find: "@/data/edition", replacement: src(anna ? "/data/anna/index.ts" : "/data/http/index.ts") },
+        { find: "@", replacement: src() },
+      ],
     },
     // The app is one file, but for what draws a card's presentation, fetched when one is shown:
     // nothing else can go missing on a weak link, or after an update while a page is still open.

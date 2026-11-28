@@ -20,22 +20,22 @@ from . import ai_call, chat_service
 _NO_AI = {"reply_cap_mode": "auto"}
 
 
-def _connection(ai: tuple[dict, dict] | None, room: int | None) -> dict:
+def _connection(ai: tuple[dict, dict] | None, room: int | None, window: int) -> dict:
     """What the engine is given for this AI under a way's room, as the turn gives it; with no AI,
-    the window Evermind assumes and the room the way asks."""
+    the window given (the one Evermind assumes) and the room the way asks."""
     if ai is not None:
         model, service = ai
         return ai_call.for_engine(ai_call.call_for(model, service, room=room))
-    window = ai_call.ASSUMED_WINDOW
     reserve = ai_call.ceiling(_NO_AI, anthropic=False, family="generic", room=room,
                               window=window).reserve
     return {"context_size": window, "max_tokens": reserve,
             "margin": ai_call.margin_for({}, window), "token_ratio": None}
 
 
-def _entry(story: dict, convo: dict, ai: tuple[dict, dict] | None, way: dict) -> dict:
+def _entry(story: dict, convo: dict, ai: tuple[dict, dict] | None, way: dict, *, passages: bool,
+           window: int) -> dict:
     reminders = {key: way[key] for key in ways.REMINDER_FIELDS}
-    connection = _connection(ai, way["reply_room"])
+    connection = _connection(ai, way["reply_room"], window)
     settings = story["settings"]
 
     def build(passages=None):
@@ -48,7 +48,7 @@ def _entry(story: dict, convo: dict, ai: tuple[dict, dict] | None, way: dict) ->
             relevance_scores=None, retrieved_passages=passages, reminders=reminders)
 
     stats = build().stats
-    if stats["messages_included"] < stats["messages_total"] and embeddings.installed():
+    if stats["messages_included"] < stats["messages_total"] and passages:
         # The turn would look for passages of what is no longer read: counted at their budget.
         budget = ways.passage_budget(reminders, stats["budget"])
         if budget > 0:
@@ -74,6 +74,26 @@ def _entry(story: dict, convo: dict, ai: tuple[dict, dict] | None, way: dict) ->
     }
 
 
+def reading(story: dict, convo: dict, ai: tuple[dict, dict] | None, every_ai: list, *,
+            only_current: bool, passages: bool, window: int = ai_call.ASSUMED_WINDOW) -> dict:
+    """What `outlook` answers, from what it read: `story` as chat_service.prepare gives it, the
+    conversation's AI or None, and every AI. `passages`: whether past passages can be found;
+    `window`: what a conversation with no AI is counted to read. Pure, so that a page with no
+    server of its own works it out as the server does (the recorded cases hold the two)."""
+    settings = story["settings"]
+    way = ways.way_for(convo, settings)
+    figures = {"passages": passages, "window": window}
+    current = {**_entry(story, convo, ai, way, **figures), "way": way}
+    if only_current:
+        return {"current": current, "models": [], "ways": []}
+    return {
+        "current": current,
+        "models": [_entry(story, convo, other, way, **figures) for other in every_ai],
+        "ways": [{**_entry(story, convo, ai, other, **figures), "way": other}
+                 for other in ways_repo.every(settings)],
+    }
+
+
 async def outlook(db: aiosqlite.Connection, convo_id: str, *, only_current: bool) -> dict:
     """{"current": the conversation's AI under its way, overrides applied, "models": every AI
     under that way, "ways": every way with that AI}; the two lists empty when only the current
@@ -82,16 +102,7 @@ async def outlook(db: aiosqlite.Connection, convo_id: str, *, only_current: bool
     if not convo:
         raise NotFoundError("Conversation not found.", "conversation")
     story = await chat_service.prepare(db, convo)
-    settings = story["settings"]
-    way = ways.way_for(convo, settings)
     ai = await models_repo.resolve(db, convo.get("model_id"))
-    current = {**_entry(story, convo, ai, way), "way": way}
-    if only_current:
-        return {"current": current, "models": [], "ways": []}
-    every_ai = await models_repo.every_row(db) if ai is not None else []
-    return {
-        "current": current,
-        "models": [_entry(story, convo, other, way) for other in every_ai],
-        "ways": [{**_entry(story, convo, ai, other), "way": other}
-                 for other in ways_repo.every(settings)],
-    }
+    every_ai = await models_repo.every_row(db) if ai is not None and not only_current else []
+    return reading(story, convo, ai, every_ai, only_current=only_current,
+                   passages=embeddings.installed())

@@ -28,7 +28,12 @@ export default defineConfig({
     ],
   },
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    // The self-hosted edition, as tsconfig.json says: the Anna edition's tests open its windows
+    // themselves. The precise entry first: "@" would otherwise claim it.
+    alias: [
+      { find: "@/data/edition", replacement: fileURLToPath(new URL("./src/data/http/index.ts", import.meta.url)) },
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+    ],
   },
   plugins: [
     {

@@ -235,6 +235,29 @@ export function speakingName(character: PromptCharacter): string {
   return character.name || "Character";
 }
 
+/** What opens a story: the card's names and rules, its greeting and its alternates. */
+export interface GreetingCard extends PromptCharacter {
+  greeting?: string | null;
+  alternate_greetings?: string[];
+}
+
+/** The variants of a new conversation's first message, from the card's greeting and its
+ *  alternates, the blank ones left out; none when nothing is left. */
+export function openingGreetings(character: GreetingCard, personaName: string | null, convoId: string): string[] {
+  const greetings = [character.greeting, ...(character.alternate_greetings ?? [])]
+    .filter((g): g is string => !!g && pyStrip(g) !== "");
+  if (!greetings.length) return [];
+  const userName = personaName || "User";
+  const charName = speakingName(character);
+  // On the rules of community cards the markers are resolved once, with the conversation's id as
+  // the turns draw them, and a greeting they leave blank is dropped: the story would otherwise
+  // open on a turn that says nothing.
+  if (onCardRules(character)) {
+    return greetings.map((g) => expandMacros(g, charName, userName, convoId)).filter((v) => pyStrip(v) !== "");
+  }
+  return greetings.map((g) => substitute(g, charName, userName));
+}
+
 /** The example dialogues as blocks, as SillyTavern reads them: split on <START> whatever its
  *  case, the text before the first one a block too, each stripped, the empty ones left out. */
 export function splitExamples(text: string): string[] {

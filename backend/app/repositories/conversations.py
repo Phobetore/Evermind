@@ -4,6 +4,7 @@ from ..db import write_transaction
 from ..errors import AppError
 from ..prompting import ways
 from ..prompting.memory_changes import MAX_TURNS_PER_RUN
+from ..services import backdrop
 from . import characters as characters_repo
 from . import ways as ways_repo
 from .base import dumps, loads, new_id, now_iso
@@ -95,39 +96,11 @@ _BACKDROP = ("SELECT backdrop, backdrop_strength, wallpaper_path, wallpaper_opac
              " FROM conversations WHERE id = ?")
 
 
-def _no_wallpaper(row, fields: dict) -> bool:
-    return fields.get("backdrop") == "image" and not fields.get("wallpaper_path",
-                                                                 row["wallpaper_path"])
-
-
-def _backdrop_writes(row, fields: dict) -> dict:
-    """What a request writes of a conversation's backdrop. ``backdrop_strength`` given as None
-    is written: it is the device's strength followed again, not a value left out."""
-    writes = {}
-    backdrop = fields.get("backdrop")
-    after = backdrop or row["backdrop"]
-    if backdrop is not None and backdrop != row["backdrop"]:
-        writes["backdrop"] = backdrop
-        # A picture comes back at the strength it was left at; anything else follows the device.
-        writes["backdrop_strength"] = (fields.get("wallpaper_opacity", row["wallpaper_opacity"])
-                                       if backdrop == "image" else None)
-    if fields.get("wallpaper_opacity") is not None:
-        writes["wallpaper_opacity"] = fields["wallpaper_opacity"]
-        # A page from before backdrops sets the one strength it knows.
-        writes["backdrop_strength"] = fields["wallpaper_opacity"]
-    if "backdrop_strength" in fields:
-        strength = writes["backdrop_strength"] = fields["backdrop_strength"]
-        # The version before shows only the chosen picture: at the strength it was last given.
-        if strength is not None and after == "image" and fields.get("wallpaper_opacity") is None:
-            writes["wallpaper_opacity"] = strength
-    return writes
-
-
 async def update(db: aiosqlite.Connection, convo_id: str, fields: dict) -> dict | None:
     row = await (await db.execute(_BACKDROP, (convo_id,))).fetchone()
     if not row:
         return None
-    if _no_wallpaper(row, fields):  # before anything else in the request is written
+    if backdrop.no_wallpaper(row, fields):  # before anything else in the request is written
         raise AppError("No wallpaper to show.", 409, kind="no_wallpaper")
     if fields.get("summary") is not None:
         await _type_summary(db, convo_id, fields["summary"], fields.get("summary_was"))
@@ -145,9 +118,9 @@ async def update(db: aiosqlite.Connection, convo_id: str, fields: dict) -> dict 
         row = await (await db.execute(_BACKDROP, (convo_id,))).fetchone()
         if not row:
             return None
-        if _no_wallpaper(row, fields):
+        if backdrop.no_wallpaper(row, fields):
             raise AppError("No wallpaper to show.", 409, kind="no_wallpaper")
-        for key, value in _backdrop_writes(row, fields).items():
+        for key, value in backdrop.backdrop_writes(row, fields).items():
             sets.append(f"{key} = ?")
             params.append(value)
         # Read where it is written, so that a way removed meanwhile is not chosen.

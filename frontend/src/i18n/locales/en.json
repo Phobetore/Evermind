@@ -13,6 +13,7 @@
     "personas": "Personas",
     "settings": "Settings",
     "tagline": "Your characters, your models, your rules.",
+    "tagline@anna": "Your characters, your stories, your rules.",
     "language": "Language",
     "skipToContent": "Skip to content"
   },
@@ -24,7 +25,8 @@
     },
     "hero": {
       "title": "Choose your story",
-      "subtitle": "Characters to meet, worlds to explore, brought to life by the AI model of your choice, all running at home."
+      "subtitle": "Characters to meet, worlds to explore, brought to life by the AI model of your choice, all running at home.",
+      "subtitle@anna": "Characters to meet, worlds to explore, brought to life by the models Anna provides."
     },
     "searchPlaceholder": "Search by name, mood…",
     "favoritesOnlyTitle": "Show favorites only",
@@ -50,6 +52,7 @@
       "dropTitle": "Drop a card here",
       "dropHint": "or click to choose one. Several at once is fine.",
       "sizeNote": "Up to 15 MB per file. Nothing is uploaded anywhere: the file is read by your own copy of Evermind.",
+      "sizeNote@anna": "Up to 15 MB per file. The file is read in your browser, then kept in your Anna storage.",
       "maybeMade": "A copy of this card may be on the home page already: look there before importing it again."
     },
     "card": {
@@ -96,6 +99,7 @@
   },
   "settings": {
     "subtitle": "Your models, your rules: Evermind connects to the AI you choose.",
+    "subtitle@anna": "Your rules for every conversation, kept in your Anna storage.",
     "defaultConnectionLabel": "Default AI",
     "autoMemoryTitle": "Automatic memory",
     "autoMemoryHint": {
@@ -159,6 +163,7 @@
     },
     "errors": {
       "connectionFailed": "Server connection error.",
+      "connectionFailed@anna": "Could not reach Anna's storage.",
       "noReply": "The reply did not arrive.",
       "nothingAdded": "The model had nothing to add to this reply.",
       "retryButton": "Retry"
@@ -319,6 +324,7 @@
     "modelSilent": {
       "title": "No answer from the model.",
       "hint": "The AI server behind this conversation may not be running.",
+      "hint@anna": "It may be unavailable for the moment. Try again shortly.",
       "settingsLink": "My AIs",
       "retry": "Try again"
     }
@@ -632,6 +638,28 @@
     "unexpected": "Something went wrong.",
     "server": "Evermind answered with an error (HTTP {status}).",
     "unreachable": "Evermind is not answering. Is it still running?",
+    "unreachable@anna": "Anna's storage is not answering. Try again in a moment.",
+    "incomplete": "Part of this could not be read. The rest is intact.",
+    "valueTooLarge": "This is too large to be kept. Shorten it, then try again.",
+    "tooLargeToKeep": {
+      "card": "This card is too large to be kept. Shorten its longest fields, such as the description or the scenario.",
+      "greetings": "The openings of this card are too long to be kept together. Shorten some of them, or remove a few.",
+      "portrait": "This image is too large to be kept. Choose a smaller one.",
+      "lore_entry": "A lorebook entry is too long to be kept. Shorten its text.",
+      "lore_entry_keywords": "The lorebook entry with the keywords “{keywords}” is too long to be kept. Shorten its text.",
+      "lore_entry_place": "Entry {place} of the lorebook is too long to be kept. Shorten its text.",
+      "message": "This message is too long to be kept. Shorten it.",
+      "memory": "The memory of this conversation is too large to be kept. Shorten its summary, or remove some facts.",
+      "conversation": "The title or the author's note of this conversation is too long to be kept. Shorten it.",
+      "story": "This conversation has grown too long to be kept. Go on in a new conversation with this card.",
+      "persona": "This persona is too large to be kept. Shorten its description.",
+      "settings": "Your settings are too large to be kept. Shorten the general roleplay instructions."
+    },
+    "storageFull": "Your storage is full. Delete cards or conversations you no longer need, then try again.",
+    "storageBusy": "Your storage is busy. Wait a moment, then try again.",
+    "conflict": "This was being changed somewhere else at the same time. Nothing was saved. Try again.",
+    "schema": "What is saved here was written by another version of Evermind, or cannot be read. Nothing was changed.",
+    "unavailable": "This is not available in this edition yet.",
     "offline": "This device is offline.",
     "notSent": "This message was not sent. Press Send to send it again.",
     "invalid": "Evermind could not accept this: something in it is missing or not valid.",
@@ -712,6 +740,7 @@
   "display": {
     "title": "Display",
     "settingsTitle": "Display · on this device",
+    "settingsTitle@anna": "Display · by kind of screen",
     "sheetHint": "The conversation above changes as you adjust.",
     "textSize": "Conversation text size",
     "scale": "{pct}%",
@@ -732,6 +761,7 @@
     "deviceStrength": "Use this device's strength ({pct}%)",
     "softened": "Under the text the picture is always softened: it reads at any strength.",
     "perDevice": "These settings stay on this device: your phone and your PC each keep their own.",
+    "perDevice@anna": "Your touch screens share these settings; your screens with a mouse have their own.",
     "sheetFoot": "Under the text the picture is always softened. To change or remove the picture here: the settings button, \"Backdrop\".",
     "sample": "*The lantern sways at the end of her arm.* You are late. **Three winters** late, to be exact."
   },
@@ -1159,6 +1189,7 @@
     "reminders": {
       "label": "Reminders of the world and of what happened",
       "hint": "What Evermind slips to the AI on top: the remembered facts, the pages of the world and old passages of the story.",
+      "hint@anna": "What Evermind slips to the AI on top: the remembered facts and the pages of the world.",
       "essential": "Essentials",
       "normal": "Normal",
       "rich": "Rich",

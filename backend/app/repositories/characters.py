@@ -150,15 +150,12 @@ async def list_tiles(db: aiosqlite.Connection) -> list[dict]:
 async def search(db: aiosqlite.Connection, words: str) -> list[str]:
     """The ids of the cards whose name, tagline or description holds `words` in one piece, as the
     home page searched the list it had. The descriptions no longer travel to it."""
-    needle = words.lower()
-    if not needle:
+    if not words:
         return []
     rows = await (await db.execute(
         "SELECT id, name, tagline, description FROM characters"
         " ORDER BY is_favorite DESC, updated_at DESC")).fetchall()
-    return [r["id"] for r in rows
-            if needle in r["name"].lower() or needle in r["tagline"].lower()
-            or needle in r["description"].lower()]
+    return card_text.cards_found(words, [dict(r) for r in rows])
 
 
 async def get_card(db: aiosqlite.Connection, char_id: str) -> dict | None:

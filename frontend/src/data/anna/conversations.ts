@@ -1,0 +1,569 @@
+/** Conversations as the interface asks for them. A conversation is its story (`c/{id}`, story.ts)
+ *  and its memory (`f/{id}`, memories.ts), always made together, the memory first so that a
+ *  conversation never lacks one, and read with its card, which it does not outlive. */
+import type { Conversation, Message, Outlook, PlayOverrides } from "@/types";
+import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
+import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
+import { openingGreetings } from "@/engine/chat";
+import type { DataSource } from "../contract";
+import { DataError } from "../errors";
+import type { Asking, ConversationInput, ConversationPatch } from "../types";
+import { alive, isId, oneOf, promptCard, shownCard, stamp, textField, type CardRoot } from "./characters";
+import { checkWritable, lengthWithin, refused, shareField } from "./input";
+import * as kv from "./kv";
+import * as media from "./media";
+import { branched, empty, factsOf, seed, settle, summarySaved, type StoredMemory } from "./memories";
+import { keys } from "./schema";
+import * as story from "./story";
+import { chosen, offered, overridesField, overridesKept, PASSAGES_AVAILABLE } from "./ways";
+
+const notFound = (resource: "conversation" | "character" | "message") =>
+  new DataError(
+    resource === "character" ? "Character not found." : resource === "message" ? "Message not found." : "Conversation not found.",
+    { kind: "not_found", resource, status: 404 },
+  );
+
+/** How late a record may follow the memory it goes with: the sweep takes nothing younger than a
+ *  day, so a record written within this never names leaves it has taken. */
+const TWENTY_MINUTES = 20 * 60_000;
+
+/** Thrown by the guard of a creation or a branch that took too long: nothing else throws it. */
+class TooSlow extends Error {}
+
+/** The card of each conversation this page has listed, so that opening one reads its card at the
+ *  same time as its record. */
+const cardOf = new Map<string, string>();
+
+/** The lines of the list, from a fresh listing, never from what this page last saw. */
+async function lines() {
+  const got = await story.lines();
+  for (const line of got) cardOf.set(line.id, line.character_id);
+  return got;
+}
+
+/** What is asked for again under a client_id it was already asked for under, while the first is
+ *  still on its way, is the first. */
+const inFlight = new Map<string, Promise<Conversation>>();
+
+function once(clientId: string | undefined, make: () => Promise<Conversation>): Promise<Conversation> {
+  if (clientId === undefined) return make();
+  const going = inFlight.get(clientId);
+  if (going) return going;
+  const started: Promise<Conversation> = make().finally(() => {
+    if (inFlight.get(clientId) === started) inFlight.delete(clientId);
+  });
+  inFlight.set(clientId, started);
+  return started;
+}
+
+/** The conversation made before under this client_id, from a fresh listing. */
+async function madeBefore(clientId: string | undefined): Promise<string | null> {
+  if (clientId === undefined) return null;
+  return (await lines()).find((line) => line.client_id === clientId)?.id ?? null;
+}
+
+/** The card, unless it is gone or marked for deletion. */
+async function liveCard(id: string, asking?: Asking): Promise<CardRoot | null> {
+  if (!isId(id)) return null;
+  const got = await kv.read<CardRoot>(keys.character(id), asking);
+  return got && alive(got.value) ? got.value : null;
+}
+
+const textOf = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** The settings root (settings.ts, ways.ts). */
+type App = { values: Record<string, unknown>; default_persona: string | null };
+
+/** What a conversation says of its AI until this edition keeps one: the host's model is not
+ *  chosen here. Provisional: the platform's models replace it, and refuse no more what
+ *  `notKept` refuses. */
+const notKeptYet = {
+  model_id: null,
+  model_lost: null,
+} as const;
+
+/** Asking to change what this edition does not keep yet is refused by name, never dropped. */
+function notKept(changes: object): void {
+  const asks = changes as Record<string, unknown>;
+  const given = (name: string) => asks[name] !== undefined && asks[name] !== null;
+  if (["model_id", "model_lost_seen"].some(given)) throw new DataError("Not in this build yet.", { kind: "unavailable" });
+}
+
+/** What the rules of the backdrop (`engine/backdrop.ts`) read of a conversation. */
+const rowOf = (fields: story.Fields): BackdropRow => ({
+  ...story.backdropOf(fields),
+  wallpaper_path: fields.wallpaper?.media ?? "",
+  wallpaper_opacity: fields.wallpaper_opacity,
+});
+
+const noPicture = () => new DataError("No wallpaper to show.", { kind: "no_wallpaper", status: 409 });
+
+/** The fields once a request has changed the backdrop. A root from before backdrops has the one it
+ *  is read with written out, so that every root written since holds both fields. */
+function withBackdrop(fields: story.Fields, asked: BackdropFields): story.Fields {
+  const row = rowOf(fields);
+  if (noWallpaper(row, asked)) throw noPicture();
+  const writes = backdropWrites(row, asked);
+  return {
+    ...fields,
+    backdrop: writes.backdrop ?? row.backdrop,
+    backdrop_strength: writes.backdrop_strength !== undefined ? writes.backdrop_strength : row.backdrop_strength,
+    // Written only as a number: the rule never writes a null opacity.
+    ...(typeof writes.wallpaper_opacity === "number" ? { wallpaper_opacity: writes.wallpaper_opacity } : {}),
+  };
+}
+
+/** The record, its memory and its card at once when this page knows which card it is; the card
+ *  as soon as the record says so otherwise. A card gone, or marked, is a conversation not there. */
+async function opened(id: string, withMessages: boolean, asking?: Asking): Promise<Conversation> {
+  if (!isId(id)) throw notFound("conversation");
+  const known = cardOf.get(id);
+  const [got, memory, early] = await Promise.all([
+    withMessages
+      ? story.read(id, asking)
+      : story.head(id, asking).then((head) => head && { ...head, messages: undefined, incomplete: false }),
+    kv.read<StoredMemory>(keys.memory(id), asking),
+    known ? liveCard(known, asking) : Promise.resolve(null),
+  ]);
+  if (!got) throw notFound("conversation");
+  const root = got.story;
+  cardOf.set(id, root.character_id);
+  const card = known === root.character_id ? early : await liveCard(root.character_id, asking);
+  if (!card) throw notFound("conversation");
+  const persona = root.persona_id;
+  // Under the same Asking as the first reads: a slow image keeps the call no longer than `within`.
+  const [character, wallpaperUrl, personaThere] = await Promise.all([
+    shownCard(card, { whole: true, asking }),
+    root.wallpaper ? media.whole(root.wallpaper.media, asking) : Promise.resolve(null),
+    persona !== null && isId(persona)
+      ? kv.listed(keys.persona(persona), asking).then((line) => line !== null)
+      : Promise.resolve(false),
+  ]);
+  // A memory that read past what a cut left, or one missing, is mended for the next reader.
+  kv.later(() => settle(id, root.last_position));
+  const remembered = memory?.value;
+  const opacity = typeof root.wallpaper_opacity === "number" ? root.wallpaper_opacity : 0.25;
+  const out: Conversation = {
+    id,
+    character_id: root.character_id,
+    // A persona deleted since leaves the conversation with none.
+    persona_id: personaThere ? persona : null,
+    ...notKeptYet,
+    ...story.wayOf(root),
+    ...story.backdropOf(root),
+    title: textOf(root.title),
+    summary: textOf(remembered?.summary),
+    author_note: textOf(root.author_note),
+    memory_running: Boolean(remembered?.running),
+    memory_error: remembered?.error ?? null,
+    wallpaper_url: wallpaperUrl,
+    wallpaper_opacity: opacity,
+    forked_from: root.forked_from ?? null,
+    revision: got.revision,
+    created_at: textOf(root.created_at),
+    updated_at: textOf(root.updated_at),
+    character,
+  };
+  if (got.messages) out.messages = got.messages;
+  if (got.incomplete) out.incomplete = true;
+  return out;
+}
+
+type Placed = Pick<Conversation, "created_at" | "updated_at" | "last_message_at">;
+
+/** Newest first, by the time of the last message, or of the last change when there is none, as
+ *  the server's ORDER BY: a change of its fields does not move up a conversation with messages. */
+const placedAt = (c: Placed) => {
+  const last = c.last_message_at ?? c.updated_at;
+  return last > c.created_at ? last : c.created_at;
+};
+
+export function conversationOrder(a: Placed, b: Placed): number {
+  const [x, y] = [placedAt(a), placedAt(b)];
+  return x < y ? 1 : x > y ? -1 : 0;
+}
+
+async function list(query?: { character_id?: string }): Promise<Conversation[]> {
+  const [rows, cards, personas] = await Promise.all([lines(), kv.readAll<CardRoot>("char/"), kv.listKeys("per/")]);
+  const live = new Map(cards.filter((item) => alive(item.value)).map((item) => [item.key.slice("char/".length), item.value]));
+  const there = new Set(personas.map((item) => item.key.slice("per/".length)));
+  const shown = new Map<string, Promise<Conversation["character"]>>();
+  const out = await Promise.all(rows
+    .filter((row) => live.has(row.character_id) && (!query?.character_id || row.character_id === query.character_id))
+    .map(async (row): Promise<Conversation> => {
+      if (!shown.has(row.character_id)) shown.set(row.character_id, shownCard(live.get(row.character_id)!, { whole: false }));
+      return {
+        id: row.id,
+        character_id: row.character_id,
+        persona_id: row.persona_id !== null && there.has(row.persona_id) ? row.persona_id : null,
+        ...notKeptYet,
+        ...story.wayOf(row),
+        backdrop: row.backdrop,
+        backdrop_strength: row.backdrop_strength,
+        title: textOf(row.title),
+        // Nobody reads the summary on a list: it would be one more read per conversation.
+        summary: "",
+        forked_from: row.forked_from ?? null,
+        created_at: textOf(row.created_at),
+        updated_at: textOf(row.updated_at),
+        message_count: row.message_count,
+        last_message_at: row.last_message_at ?? null,
+        character: await shown.get(row.character_id),
+      };
+    }));
+  return out.sort(conversationOrder);
+}
+
+/** The persona of that id as a prompt reads it, if it is there. */
+async function personaOf(id: string | null): Promise<{ id: string; name: string; description: string } | null> {
+  if (id === null || !isId(id)) return null;
+  const got = await kv.read<{ name?: unknown; description?: unknown }>(keys.persona(id));
+  return got ? { id, name: textOf(got.value.name), description: textOf(got.value.description) } : null;
+}
+
+/** The persona given if it is there, else the default if it is there, else none. */
+async function personaFor(given: string | null): Promise<{ id: string; name: string } | null> {
+  const found = await personaOf(given);
+  if (found) return found;
+  const app = await kv.read<{ default_persona: string | null }>(keys.settings);
+  return personaOf(app?.value.default_persona ?? null);
+}
+
+/** The first message of conversation `convoId`, as the server makes it (`openingGreetings`): one
+ *  message at position 0, or none. A message over what one holds loses its last variants until it
+ *  fits. */
+function greetingOf(card: CardRoot, personaName: string | null, now: string, convoId: string): story.StoredMessage[] {
+  const texts = (value: unknown) => (Array.isArray(value) ? value.filter((text) => typeof text === "string") : []);
+  const greeting = typeof card.greeting === "string" ? card.greeting : null;
+  let variants = openingGreetings({
+    name: textOf(card.name), nickname: textOf(card.nickname), card_rules: card.card_rules === 2 ? 2 : 1,
+    greeting, alternate_greetings: texts(card.alternate_greetings),
+  }, personaName, convoId);
+  if (!variants.length) return [];
+  const id = kv.id32();
+  const made = (variants: string[]): story.StoredMessage => ({
+    id, role: "assistant", variants, active_index: 0, position: 0, meta: { greeting: true }, created_at: now,
+  });
+  while (variants.length > 1 && kv.sizeOf(made(variants)) > story.MESSAGE_MAX) variants = variants.slice(0, -1);
+  if (kv.sizeOf(made(variants)) > story.MESSAGE_MAX) {
+    throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "greetings" });
+  }
+  return [made(variants)];
+}
+
+/** A memory written for a record that did not follow it: nothing names it. One whose deletion
+ *  fails is the sweep's to take. */
+async function forget(id: string): Promise<void> {
+  try {
+    await kv.remove(keys.memory(id));
+    const under = await kv.listKeys(`fs/${id}/`);
+    await kv.inBatches(under.map((item) => () => kv.remove(item.key)));
+  } catch {
+    // For the sweep.
+  }
+}
+
+/** A new conversation, its memory first, then its record, under a new id. `since`: from
+ *  when its twenty minutes count, the start or the write of the memory. A record that would come
+ *  later than that is not written: the memory goes, and it starts again once under another id; the
+ *  second time, the link is too slow, and nothing is left. */
+async function born(
+  memoryOf: () => Promise<{ memory: StoredMemory; texts: Map<number, string> }>,
+  write: (id: string, guard: () => void) => Promise<unknown>,
+  since: "start" | "memory",
+): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    let from = Date.now();
+    const { memory, texts } = await memoryOf();
+    const id = kv.id32();
+    await seed(id, memory, texts);
+    if (since === "memory") from = Date.now();
+    const guard = () => {
+      const age = Date.now() - from;
+      // A clock set back makes nothing younger.
+      if (age > TWENTY_MINUTES || age < 0) throw new TooSlow();
+    };
+    try {
+      await write(id, guard);
+      return id;
+    } catch (error) {
+      if (error instanceof TooSlow) {
+        await forget(id);
+        if (attempt === 2) throw new DataError("The link is too slow to send this.", { kind: "network" });
+        continue;
+      }
+      // Refused for a known reason, the record was not written. With no answer, it may have been:
+      // the memory stays with it.
+      if (!(error instanceof DataError) || error.kind !== "network") await forget(id);
+      throw error;
+    }
+  }
+}
+
+/** `client_id` as `ConversationIn` and `BranchIn` take it (`Field(min_length=1, max_length=64)`):
+ *  an empty one would be a key shared by every call that sends one. */
+function checkClientId(clientId: string | undefined): void {
+  if (clientId === undefined) return;
+  lengthWithin(textField(clientId), 1, 64);
+}
+
+/** A new conversation's request, checked as `ConversationIn` checks it: a card, and a persona, a
+ *  way and a client_id that are texts when they are given. */
+export function checkedStart(input: unknown): ConversationInput {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw refused("Input should be a valid dictionary");
+  checkWritable(input);
+  notKept(input);
+  const asked = input as Record<string, unknown>;
+  // One left out is refused as no text, as a 422 all the same.
+  textField(asked.character_id);
+  for (const name of ["persona_id", "play_style"]) if (asked[name] !== undefined && asked[name] !== null) textField(asked[name]);
+  checkClientId((asked.client_id ?? undefined) as string | undefined);
+  return input as ConversationInput;
+}
+
+async function create(input: ConversationInput): Promise<Conversation> {
+  checkedStart(input);
+  const clientId = input.client_id ?? undefined;
+  return once(clientId, async () => {
+    const before = await madeBefore(clientId);
+    if (before) return opened(before, true);
+    const characterId = input.character_id;
+    const card = await liveCard(characterId);
+    if (!card) throw notFound("character");
+    const persona = await personaFor(input.persona_id ?? null);
+    // Kept for good: a way offered later does not change how this one plays.
+    const playStyle = await offered(input.play_style);
+    const now = stamp();
+    const fields: story.Fields = {
+      character_id: characterId, persona_id: persona?.id ?? null, title: "", author_note: "", model: null,
+      client_id: clientId ?? null, forked_from: null, wallpaper: null, wallpaper_opacity: 0.25,
+      backdrop: "auto", backdrop_strength: null, play_style: playStyle, play_overrides: null,
+      created_at: now, updated_at: now,
+    };
+    const id = await born(
+      async () => ({ memory: empty(), texts: new Map() }),
+      // Made once its id is drawn: the server draws the greeting's choices from it.
+      (id, guard) => story.create(id, fields, greetingOf(card, persona?.name ?? null, now, id), guard),
+      "memory",
+    );
+    // Deleted while it was made: it does not outlive its card.
+    if (!(await liveCard(characterId))) {
+      await story.removeStory(id);
+      throw notFound("character");
+    }
+    cardOf.set(id, characterId);
+    return opened(id, true);
+  });
+}
+
+/** Asked for again under the same client_id, it is the branch made the first time. */
+export async function branch(messageId: string, clientId?: string): Promise<Conversation> {
+  checkWritable(clientId ?? "");
+  checkClientId(clientId);
+  return once(clientId, async () => {
+    const before = await madeBefore(clientId);
+    if (before) return opened(before, true);
+    const { conversationId: source, position } = await story.locate(messageId);
+    // Read fresh: another window may have cut the story, and given the position to another message.
+    const got = await story.read(source);
+    const at = got?.messages.find((m) => m.position === position);
+    if (!got || at?.id !== messageId) throw notFound("message");
+    const upTo = got.messages.filter((m) => m.position <= position);
+    // A page missing under it: copied, the messages would take positions the memory does not know.
+    if (upTo.length !== position + 1) throw notFound("message");
+    const messages = upTo.map((m: Message): story.StoredMessage => {
+      const meta = { ...m.meta };
+      delete meta.unanswered;
+      delete meta.client_id;
+      return { ...story.stored(m), id: kv.id32(), meta } as story.StoredMessage;
+    });
+    const root = got.story;
+    // Its own copy of the backdrop: the source's goes with the source. Gone already, there is none.
+    const backdrop = root.wallpaper ? await media.copyOf(root.wallpaper) : null;
+    // The same scene carried on differently: what it shows behind its text, and how strongly. A
+    // picture that could not be copied leaves the branch on the character's, as one removed does.
+    const shown = story.backdropOf(root);
+    const now = stamp();
+    const fields: story.Fields = {
+      character_id: root.character_id, persona_id: root.persona_id, title: root.title, author_note: textOf(root.author_note),
+      model: root.model, client_id: clientId ?? null, forked_from: source, wallpaper: null,
+      wallpaper_opacity: root.wallpaper_opacity,
+      ...(shown.backdrop === "image" && !backdrop ? CLEARED_BACKDROP : shown),
+      // The same scene carried on the same way, with what it adjusted of it.
+      ...story.wayOf(root),
+      created_at: now, updated_at: now,
+    };
+    const id = await born(
+      () => branched(source, position),
+      (id, guard) => story.create(id, fields, messages, guard, backdrop),
+      "start",
+    );
+    // Deleted while it was made: it does not outlive its card.
+    if (!(await liveCard(root.character_id))) {
+      await story.removeStory(id);
+      throw notFound("message");
+    }
+    cardOf.set(id, root.character_id);
+    return opened(id, true);
+  });
+}
+
+/** `ConversationPatch`, checked as pydantic checks it: only what is given. A null says nothing of
+ *  a text or of the way; of the backdrop, and of the adjustments, it is kept as sent, since their
+ *  rules tell a null sent from a key left out, as the server's do. */
+function checked(changes: ConversationPatch): { patch: ConversationPatch; backdrop: BackdropFields; way: Way } {
+  const given = (value: unknown) => value !== undefined && value !== null;
+  const patch: ConversationPatch = {};
+  for (const name of ["title", "summary", "summary_was", "author_note"] as const) {
+    if (given(changes[name])) patch[name] = textField(changes[name]);
+  }
+  const backdrop: BackdropFields = {};
+  if (given(changes.backdrop)) backdrop.backdrop = oneOf(changes.backdrop, ["auto", "none", "image"] as const);
+  for (const name of ["backdrop_strength", "wallpaper_opacity"] as const) {
+    const value: unknown = changes[name];
+    if (value === null) backdrop[name] = null;
+    else if (value !== undefined) backdrop[name] = shareField(value);
+  }
+  const way: Way = {};
+  if (given(changes.play_style)) way.play_style = textField(changes.play_style);
+  if (changes.play_overrides !== undefined) way.play_overrides = overridesField(changes.play_overrides);
+  return { patch, backdrop, way };
+}
+
+/** What a patch asks of the way: another way, which starts from it whole, or adjustments. */
+type Way = { play_style?: string; play_overrides?: PlayOverrides | null };
+
+/** The way the fields play once the patch is applied, read where it is written, so that a way
+ *  removed meanwhile is not chosen; adjustments sent with another way apply to it. */
+async function withWay(fields: story.Fields, asked: Way): Promise<story.Fields> {
+  if (asked.play_style === undefined && asked.play_overrides === undefined) return fields;
+  const playStyle = asked.play_style === undefined ? story.wayOf(fields).play_style : (await chosen(asked.play_style)).id;
+  return { ...fields, play_style: playStyle, play_overrides: await overridesKept(asked.play_overrides ?? null, playStyle) };
+}
+
+/** A conversation's change, checked as `ConversationPatch` checks it. */
+export function checkedPatch(changes: unknown): ReturnType<typeof checked> {
+  checkWritable(changes);
+  notKept(changes as object);
+  return checked(changes as ConversationPatch);
+}
+
+async function update(id: string, changes: ConversationPatch): Promise<Conversation> {
+  if (!isId(id)) throw notFound("conversation");
+  const { patch, backdrop: asked, way } = checkedPatch(changes);
+  const others = Object.keys(patch).some((name) => name !== "summary" && name !== "summary_was")
+    || Object.keys(asked).length > 0 || Object.keys(way).length > 0;
+  // Before anything else in the request is written, as the server checks it; again where it writes.
+  if (asked.backdrop === "image") {
+    const head = await story.head(id);
+    if (!head) throw notFound("conversation");
+    if (noWallpaper(rowOf(head.story), asked)) throw noPicture();
+  }
+  let unsaved: unknown = null;
+  if (patch.summary !== undefined) {
+    try {
+      await summarySaved(id, { summary: patch.summary, summary_was: patch.summary_was ?? null });
+    } catch (error) {
+      // A summary not saved moves no date; the other fields go on, and the refusal is told after.
+      if (!others) throw error;
+      unsaved = error;
+    }
+  }
+  const now = stamp();
+  // The AI is the platform's to choose: it is not kept here. The date moves in every case.
+  await story.patch(id, async (fields) => ({
+    ...(await withWay(withBackdrop(fields, asked), way)),
+    ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(patch.author_note !== undefined ? { author_note: patch.author_note } : {}),
+    updated_at: now,
+  }));
+  if (unsaved !== null) throw unsaved;
+  return opened(id, false);
+}
+
+/** The root goes, which is the moment of the deletion; the rest goes after, by `kv.later`. */
+async function remove(id: string): Promise<void> {
+  if (!isId(id)) throw notFound("conversation");
+  // False only when it was not there: an attempt of this same call that deleted it says true.
+  if (!(await story.removeStory(id))) throw notFound("conversation");
+  cardOf.delete(id);
+}
+
+/** A new backdrop, or none: the image is kept by the update of the record, under a name drawn in
+ *  it, and the one it replaces goes once the update is done. */
+async function backdrop(id: string, image: media.Prepared | null): Promise<Conversation> {
+  if (!isId(id)) throw notFound("conversation");
+  // Read fresh first: started from what this page last read of a conversation deleted elsewhere
+  // since, the update would send the image before it learnt that the conversation is gone.
+  if (!(await story.head(id))) throw notFound("conversation");
+  const now = stamp();
+  let replaced: media.Stored | null = null;
+  const after = await story.patch(id, async (fields, leaf) => {
+    replaced = fields.wallpaper;
+    // What the server's routes send with the file, or with its removal (services/backdrop.py).
+    const asked: BackdropFields = image
+      ? { wallpaper_path: "new", ...newPicture(rowOf(fields).backdrop) }
+      : { wallpaper_path: "", ...CLEARED_BACKDROP };
+    const shown = withBackdrop(fields, asked);
+    return { ...shown, wallpaper: image ? await media.placed(image, leaf) : null, updated_at: now };
+  });
+  const old = (replaced as media.Stored | null)?.media;
+  if (old && old !== after.wallpaper?.media) kv.later(() => kv.remove(keys.media(old)));
+  return opened(id, false);
+}
+
+/** What the host's model is counted to read until the platform says it: the window the
+ *  server assumes of a model that says nothing of its own, the prudent one. */
+export const HOST_WINDOW = 16_384;
+
+/** What its next turn would read under its way and under every other, worked out here as the
+ *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the
+ *  model, so there is no other AI to count. Its story as a turn reads it: its messages, its
+ *  facts, its card and lorebook, its persona, or the one marked, and the settings. */
+async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
+  if (!isId(id)) throw notFound("conversation");
+  const [got, memory, app] = await Promise.all([
+    story.read(id), kv.read<StoredMemory>(keys.memory(id)), kv.read<App>(keys.settings),
+  ]);
+  if (!got) throw notFound("conversation");
+  const root = got.story;
+  const own = root.persona_id;
+  const [character, persona] = await Promise.all([
+    promptCard(root.character_id),
+    personaOf(own).then((found) => found ?? personaOf(app?.value.default_persona ?? null)),
+  ]);
+  // A card gone, or marked, is a conversation not there.
+  if (!character) throw notFound("conversation");
+  const values = app?.value.values ?? {};
+  const told: OutlookStory = {
+    character,
+    persona,
+    messages: got.messages,
+    memories: factsOf(id, memory?.value ?? null),
+    lore_entries: character.lore_entries,
+    settings: {
+      global_instructions: typeof values.global_instructions === "string" ? values.global_instructions : "",
+      play_styles: values.play_styles as OutlookStory["settings"]["play_styles"],
+      default_play_style: Object.hasOwn(values, "default_play_style") ? (values.default_play_style as string | null) : "balanced",
+    },
+  };
+  const conversation = { id, summary: textOf(memory?.value.summary), author_note: textOf(root.author_note), ...story.wayOf(root) };
+  return outlookWithoutAi(told, conversation, {
+    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: HOST_WINDOW,
+  });
+}
+
+export const conversations: DataSource["conversations"] = {
+  list,
+  get: (id, asking) => opened(id, true, asking),
+  withoutMessages: (id, asking) => opened(id, false, asking),
+  create,
+  update,
+  remove,
+  async setWallpaper(id, file) {
+    // The file is checked first, as the server checks it before it looks for the conversation.
+    return backdrop(id, await media.prepare(file, "backdrop"));
+  },
+  clearWallpaper: (id) => backdrop(id, null),
+  outlook,
+};

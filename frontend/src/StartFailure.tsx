@@ -1,10 +1,13 @@
-import type { Translate } from "@/i18n/I18nProvider";
+import type { Locale } from "@/i18n/config";
+import { pageTranslator } from "@/i18n/page";
 import { describeError } from "@/lib/errors";
 import { RotateCw } from "lucide-react";
 
 /** A page of its own, with nothing of the application around it: the application cannot be drawn,
- *  so it takes the words it needs as a plain function rather than from the language provider. */
-export function StartFailure({ error, t }: { error: unknown; t: Translate }) {
+ *  so it asks for the words it needs in its language rather than from the language provider, in
+ *  the edition's own wording as the provider would say them. */
+export function StartFailure({ error, locale }: { error: unknown; locale: Locale }) {
+  const t = pageTranslator(locale);
   return (
     <div role="alert" className="flex flex-col items-center gap-5 px-6 py-20 text-center">
       <p className="max-w-sm leading-relaxed text-mist">{describeError(error, t)}</p>

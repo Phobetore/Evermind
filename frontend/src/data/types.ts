@@ -13,7 +13,7 @@ export interface Asking {
 export type CharacterInput = Omit<
   Character,
   "id" | "avatar_url" | "avatar_thumb_url" | "avatar_backdrop_url" | "is_favorite" | "created_at"
-  | "updated_at" | "has_card"
+  | "updated_at" | "has_card" | "incomplete"
 >;
 
 /** Two smaller copies of a portrait, and the portrait they were made from (its avatar_url). */

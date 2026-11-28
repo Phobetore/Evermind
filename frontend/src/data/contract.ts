@@ -37,6 +37,9 @@ export interface DeviceStore {
  *  `connections`, `access` and `updates` are the three things an edition may not have: the
  *  interface asks before it draws any of them. */
 export interface DataSource {
+  /** Which edition this is: the self-hosted server, or the app on Anna. */
+  readonly edition: "http" | "anna";
+
   characters: {
     list(): Promise<Character[]>;
     /** Every card, as the home page draws it. */
