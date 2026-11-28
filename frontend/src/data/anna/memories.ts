@@ -11,7 +11,7 @@ import type { ConversationPatch } from "../types";
 import { flagField, textField } from "./characters";
 import { atMost, checkWritable, refused } from "./input";
 import * as kv from "./kv";
-import { memories as pending } from "./pending";
+import { unavailable } from "./pending";
 import { keys } from "./schema";
 
 /** A fact as the server's `memories` table holds it (map 05 §1.1), without its vector. */
@@ -492,6 +492,7 @@ export const memories: DataSource["memories"] = {
     owners.delete(id);
   },
 
-  extract: pending.extract,
-  consolidate: pending.consolidate,
+  // Provisional: a model writes these, and this edition has none yet.
+  extract: unavailable,
+  consolidate: unavailable,
 };
