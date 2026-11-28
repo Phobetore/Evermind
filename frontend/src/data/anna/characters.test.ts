@@ -1283,6 +1283,29 @@ describe("the home page's cards", () => {
     expect((await v.data.characters.tiles())[0].excerpt).toBe("brumelune, une toute nouvelle description pour la fiche.");
   });
 
+  test("an excerpt another window kept meanwhile is not written again", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ description: "Elle garde le gué depuis trois hivers." }));
+    const { excerpt, _ops, ...without } = await root(store, made.id);
+    void [excerpt, _ops];
+    await server(store).put(`char/${made.id}`, without);
+    const v = await windowOn(store);
+    const u = await windowOn(store);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // This window's keeping waits, on what it read, until the other one has kept the excerpt.
+    v.hook = (call, key) => (call === "set" && key === `char/${made.id}` ? held : undefined);
+    await v.data.characters.tiles();
+    await u.data.characters.tiles();
+    await u.kv.idle();
+    expect(await root(store, made.id)).toMatchObject({ excerpt_rule: EXCERPT_RULE });
+    release();
+    await v.kv.idle();
+    // Its one write, made on what it read before, was refused: it does not try again.
+    expect(count(v, "set", `char/${made.id}`)).toBe(1);
+  });
+
   test("tiles keep the order of the list", async () => {
     fakeClock();
     const w = await windowOn(new FakeStore());

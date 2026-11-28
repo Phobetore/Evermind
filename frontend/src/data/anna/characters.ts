@@ -593,13 +593,13 @@ const keptExcerpt = (root: CardRoot) =>
   root.excerpt_rule === EXCERPT_RULE && typeof root.excerpt === "string" ? root.excerpt : null;
 
 /** Excerpts worked out for roots that had none of today's rule, each kept only if the card's name
- *  and description are still what it was made from: one written since keeps what its write gave it. */
+ *  and description are still what it was made from: one written since keeps what its write gave it.
+ *  One another window kept meanwhile is this same excerpt, and `kv.update` writes nothing unchanged. */
 function keepExcerpts(made: { key: string; read: CardRoot; excerpt: string }[]): void {
   if (!made.length) return;
   kv.later(() => kv.inBatches(made.map(({ key, read, excerpt }) => () =>
     kv.update<CardRoot>(key, (current) => {
       if (!alive(current) || current.name !== read.name || current.description !== read.description) return undefined;
-      if (keptExcerpt(current) !== null) return undefined;
       // Working an excerpt out is no edit: the card keeps its date, and its place in the list.
       return { ...current, excerpt, excerpt_rule: EXCERPT_RULE };
     }))));
