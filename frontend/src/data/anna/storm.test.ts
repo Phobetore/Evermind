@@ -17,9 +17,10 @@ let first: number | null = null;
 let played = 0;
 let mended = 0;
 
+// Written straight out: the runner keeps quiet what a test that passes prints on the console.
 afterAll(() => {
-  if (played < SEEDS) console.log(`storm: ${played} of ${SEEDS} seeds played in twenty minutes`);
-  console.log(`storm: ${mended} conversations had a memory pass land inside a cut, read after their next opening`);
+  if (played < SEEDS) process.stdout.write(`storm: ${played} of ${SEEDS} seeds played in twenty minutes\n`);
+  process.stdout.write(`storm: ${mended} conversations had a memory pass land inside a cut, read after their next opening\n`);
 });
 
 it("the same seed plays the same storm", async () => {
