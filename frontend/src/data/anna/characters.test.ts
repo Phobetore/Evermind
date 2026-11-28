@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { EXCERPT_RULE } from "@/engine";
-import type { CharacterInput, LoreEntryInput, OriginalCard } from "../types";
+import type { CharacterInput, LoreEntryInput, OriginalCard, PortraitSizes } from "../types";
 import { NEW_LORE_ENTRY, newLoreEntry } from "@/lib/loreEntry";
 import { fakePrepare } from "./fake/media";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -1354,5 +1354,30 @@ describe("the home page's cards", () => {
     w.hook = (call) => (call === "list" ? held : undefined);
     await expect(w.data.characters.search("brume", { within: 20 })).rejects.toMatchObject({ name: "DataError", kind: "network" });
     release();
+  });
+});
+
+describe("a portrait's copies", () => {
+  test("a portrait there needs no copies", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card());
+    expect(made).toMatchObject({ avatar_url: null, avatar_thumb_url: null, avatar_backdrop_url: null });
+    const portrayed = await w.data.characters.uploadAvatar(made.id, PNG());
+    // The portrait kept here is already a copy the browser made: every size is that one.
+    expect(portrayed.avatar_thumb_url).toBe(portrayed.avatar_url);
+    expect(portrayed.avatar_backdrop_url).toBe(portrayed.avatar_url);
+    const [listed] = await w.data.characters.list();
+    expect([listed.avatar_thumb_url, listed.avatar_backdrop_url]).toEqual([listed.avatar_url, listed.avatar_url]);
+    const [tile] = await w.data.characters.tiles();
+    expect(tile.avatar_thumb_url).toBe(tile.avatar_url);
+    expect(tile.avatar_url).not.toBeNull();
+
+    await w.kv.idle();
+    w.calls.length = 0;
+    const sizes: PortraitSizes = { from: portrayed.avatar_url!, grid: new Blob(["g"]), backdrop: new Blob(["b"]) };
+    expect(await w.data.characters.saveSizes(made.id, sizes)).toMatchObject({ id: made.id, avatar_url: portrayed.avatar_url });
+    expect(w.calls.filter((c) => c.call === "set" || c.call === "delete")).toEqual([]);
+    await expect(w.data.characters.saveSizes("b".repeat(32), sizes)).rejects.toMatchObject({ kind: "not_found" });
   });
 });

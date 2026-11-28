@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { CharacterInput, PortraitSizes } from "../types";
+import type { CharacterInput } from "../types";
 import { FakeStore } from "./fake/store";
 import { openWindow } from "./fake/window";
 
@@ -28,21 +28,6 @@ async function aConversation() {
 }
 
 describe("what this edition does not keep yet", () => {
-  test("the portrait's copies are refused as not there yet", async () => {
-    const { data, characterId } = await aConversation();
-    const sizes: PortraitSizes = { from: "x", grid: new Blob(["g"]), backdrop: new Blob(["b"]) };
-    await expect(data.characters.saveSizes(characterId, sizes)).rejects.toMatchObject(unavailable);
-  });
-
-  test("a card says it has no copy of its portrait, rather than one that is not there", async () => {
-    const { data, characterId, conversation } = await aConversation();
-    const shown = await data.characters.get(characterId);
-    expect(shown).toMatchObject({ avatar_thumb_url: null, avatar_backdrop_url: null });
-    expect((await data.conversations.get(conversation.id)).character).toMatchObject({
-      avatar_thumb_url: null, avatar_backdrop_url: null,
-    });
-  });
-
   test("a conversation's outlook is refused as not there yet", async () => {
     const { data, conversation } = await aConversation();
     await expect(data.conversations.outlook(conversation.id)).rejects.toMatchObject(unavailable);

@@ -8,7 +8,7 @@ import { codePoints, pyStrip } from "@/engine/text";
 import { NEW_LORE_ENTRY } from "@/lib/loreEntry";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
-import type { Asking, LoreEntryInput, StoredCard } from "../types";
+import type { Asking, LoreEntryInput, PortraitSizes, StoredCard } from "../types";
 import { checkWritable, refused, wholeNumber } from "./input";
 import * as kv from "./kv";
 import { placed, prepare, unnamed, whole as wholeImage, type Prepared, type Stored } from "./media";
@@ -451,9 +451,10 @@ export async function shownCard(value: CardRoot, options: { whole: boolean; aski
     card_rules: value.card_rules === 2 ? 2 : 1,
     has_card: (value.card ?? null) !== null,
     avatar_url: avatarUrl,
-    // No copy is made in this edition yet: the page draws the portrait itself.
-    avatar_thumb_url: null,
-    avatar_backdrop_url: null,
+    // The portrait kept here is already a copy the browser made, 768 px at most: smaller ones
+    // would cost two values more each for nothing a phone could see.
+    avatar_thumb_url: avatarUrl,
+    avatar_backdrop_url: avatarUrl,
     is_favorite: value.is_favorite === true,
     created_at: textOf(value.created_at),
     updated_at: textOf(value.updated_at),
@@ -727,6 +728,16 @@ async function uploadAvatar(id: string, file: File): Promise<Character> {
   return written(id, done.after!, {});
 }
 
+/** The copies of a portrait: the portrait kept here is its own copy, so nothing is written, and the
+ *  card is handed back as it is. Asked of nothing: a card always has every size it needs. */
+async function saveSizes(id: string, sizes: PortraitSizes, asking?: Asking): Promise<Character> {
+  void sizes;
+  if (!isId(id)) throw notFound();
+  const root = await kv.read<CardRoot>(keys.character(id), asking);
+  if (!root || !alive(root.value)) throw notFound();
+  return shownCard(root.value, { whole: true, asking });
+}
+
 /** The card a character was read from, put back together from its slices. A slice still missing,
  *  or damaged, after a fresh read of the root reads as no card: the character stays readable, and
  *  its export starts from its fields rather than from a card cut short. */
@@ -813,7 +824,7 @@ export const characters: DataSource["characters"] = {
   card,
   remove,
   uploadAvatar,
-  saveSizes: unavailable,
+  saveSizes,
   // The card assistant asks a model, which this build does not reach yet.
   assist: { start: unavailable, state: unavailable, stop: unavailable },
 };
