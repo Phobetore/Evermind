@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, answer, chat, conversation, conversationWithReply, inLocale, makeConversation, misfits, MOCK, rootAt, waysAsStarted, wordPieces } from "./fixtures";
+import { addModel, answer, chat, conversation, conversationWithReply, inLocale, makeConversation, misfits, MOCK, rootAt, t, waysAsStarted, wordPieces } from "./fixtures";
 
 /**
  * The ways to play in Settings, and the page of each. The ways are the server's, shared by every
@@ -46,7 +46,7 @@ const choice = (page: Page, group: string, name: string) =>
 
 async function openWay(page: Page, id: string) {
   await page.goto(`/#/settings/way/${id}`);
-  await expect(page.getByRole("group", { name: "Messages reread before each reply" })).toBeVisible();
+  await expect(page.getByRole("group", { name: t("ways.history.label") })).toBeVisible();
 }
 
 test("settings lists the four ways with their sentence, the default and their conversations", async ({ page, request }) => {
@@ -54,10 +54,10 @@ test("settings lists the four ways with their sentence, the default and their co
   await page.goto("/#/settings");
   await expect(page.getByRole("heading", { name: "Ways to play" })).toBeVisible();
   const sentences: Record<string, string> = {
-    light: "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty: for a small AI or a tight budget.",
-    balanced: "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
-    immersive: "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-    maximum: "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
+    light: t("ways.summary.light"),
+    balanced: t("ways.summary.balanced"),
+    immersive: t("ways.summary.immersive"),
+    maximum: t("ways.summary.maximum"),
   };
   for (const id of BUILT_IN) {
     const line = page.locator(`main a[href="#/settings/way/${id}"]`);
@@ -79,7 +79,7 @@ test("a choice saves at a touch and the next turn plays it", async ({ page, requ
     await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${turn}.` });
   }
   await openWay(page, "balanced");
-  const reread = page.getByRole("group", { name: "Messages reread before each reply" });
+  const reread = page.getByRole("group", { name: t("ways.history.label") });
   await expect(reread.getByRole("button", { name: "24", exact: true })).toHaveAttribute("aria-pressed", "true");
   await reread.getByRole("button", { name: "16", exact: true }).click();
   await expect(reread.getByText("Saved.")).toBeVisible();
@@ -94,10 +94,10 @@ test("a choice saves at a touch and the next turn plays it", async ({ page, requ
 
 test("original values bring a built-in back", async ({ page, request }) => {
   await openWay(page, "balanced");
-  await choice(page, "Messages reread before each reply", "60").click();
+  await choice(page, t("ways.history.label"), "60").click();
   await expect.poll(async () => (await wayOf(request, "balanced"))?.overridden).toBe(true);
   await page.getByRole("button", { name: "Original values" }).click();
-  await expect(choice(page, "Messages reread before each reply", "24")).toHaveAttribute("aria-pressed", "true");
+  await expect(choice(page, t("ways.history.label"), "24")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => (await wayOf(request, "balanced"))?.overridden).toBe(false);
   await expect(page.getByRole("button", { name: "Original values" })).toHaveCount(0);
 });
@@ -116,15 +116,15 @@ test("a copy opens, is renamed, offered to new conversations, then deleted, its 
   await expect(page.locator("header").getByText("Saved.")).toBeVisible();
   await expect.poll(async () => (await wayOf(request, id))?.name).toBe("Night shift");
 
-  await page.getByRole("button", { name: "Offer Night shift to new conversations" }).click();
-  await expect(page.getByText("Offered to new conversations.")).toBeVisible();
+  await page.getByRole("button", { name: t("ways.makeDefault", { name: "Night shift" }) }).click();
+  await expect(page.getByText(t("ways.isDefault"))).toBeVisible();
   expect((await waysOf(request)).default).toBe(id);
 
   const convo = await makeConversation(request);
   expect(convo.play_style).toBe(id);
 
   await page.getByRole("button", { name: "Delete this way to play" }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("1 conversation will move to Balanced.");
+  await expect(page.getByRole("alertdialog")).toContainText(t("ways.removeConfirm_one", { name: "Balanced" }));
   await answer(page, true);
   await expect(page).toHaveURL(/#\/settings$/);
   const left = await waysOf(request);
@@ -135,9 +135,9 @@ test("a copy opens, is renamed, offered to new conversations, then deleted, its 
 
 test("a length keeps the room it needs, and reminders bring their whole level, each saved under its own choice", async ({ page, request }) => {
   await openWay(page, "balanced");
-  const reread = page.getByRole("group", { name: "Messages reread before each reply" });
+  const reread = page.getByRole("group", { name: t("ways.history.label") });
   const length = page.getByRole("group", { name: "Reply length to aim for" });
-  const reminders = page.getByRole("group", { name: "Reminders of the world and of what happened" });
+  const reminders = page.getByRole("group", { name: t("ways.reminders.label") });
 
   await length.getByRole("button", { name: "Long", exact: true }).click();
   await expect(length.getByText("Saved.")).toBeVisible();
@@ -160,18 +160,18 @@ test("a length keeps the room it needs, and reminders bring their whole level, e
 test("reminders of no level show custom, pressed and not to be chosen", async ({ page, request }) => {
   await request.put(`${API}/api/ways/balanced`, { data: { max_facts: 7 } });
   await openWay(page, "balanced");
-  const custom = choice(page, "Reminders of the world and of what happened", "Custom");
+  const custom = choice(page, t("ways.reminders.label"), "Custom");
   await expect(custom).toHaveAttribute("aria-pressed", "true");
   await expect(custom).toBeDisabled();
   for (const level of ["Essentials", "Normal", "Rich", "No cap"]) {
-    await expect(choice(page, "Reminders of the world and of what happened", level)).toHaveAttribute("aria-pressed", "false");
+    await expect(choice(page, t("ways.reminders.label"), level)).toHaveAttribute("aria-pressed", "false");
   }
 });
 
 test("a figure the server refuses is said under its field, which shows what is kept", async ({ page }) => {
   await openWay(page, "balanced");
-  await page.getByText("Advanced: the exact values").click();
-  const most = page.getByRole("textbox", { name: "Remembered facts: how many at most" });
+  await page.getByText(t("ways.advanced")).click();
+  const most = page.getByRole("textbox", { name: t("ways.exact.maxFacts") });
   await expect(most).toHaveValue("60");
   await most.fill("0");
   await most.press("Tab");
@@ -181,7 +181,7 @@ test("a figure the server refuses is said under its field, which shows what is k
 
 test("the history field emptied saves nothing and shows the figure kept", async ({ page, request }) => {
   await openWay(page, "balanced");
-  await page.getByText("Advanced: the exact values").click();
+  await page.getByText(t("ways.advanced")).click();
   const saved: string[] = [];
   page.on("request", (sent) => {
     if (sent.method() === "PUT" && new URL(sent.url()).pathname.startsWith("/api/ways/")) saved.push(sent.url());
@@ -201,9 +201,9 @@ test("a share is shown in whole per cent", async ({ page, request }) => {
   const copy = await (await request.post(`${API}/api/ways`, { data: { from: "balanced", name: "Seven" } })).json() as Way;
   await request.put(`${API}/api/ways/${copy.id}`, { data: { lore_share: 0.07 } });
   await openWay(page, copy.id);
-  await page.getByText("Advanced: the exact values").click();
-  const lore = page.getByRole("group", { name: "Pages of the world: at most (tokens)" });
-  await expect(lore.getByRole("textbox", { name: "or share of what it reads (%)" })).toHaveValue("7");
+  await page.getByText(t("ways.advanced")).click();
+  const lore = page.getByRole("group", { name: t("ways.exact.loreCap") });
+  await expect(lore.getByRole("textbox", { name: t("ways.exact.share") })).toHaveValue("7");
 });
 
 test("with a priced default ai, each way says what 100 messages cost, and the card names that ai first", async ({ page, request }) => {
@@ -273,11 +273,11 @@ test("old passages say when they cannot work", async ({ page }) => {
     await route.fulfill({ response: served, json: { ...(await served.json()), passages_available: false } });
   });
   await openWay(page, "balanced");
-  await page.getByText("Advanced: the exact values").click();
-  await expect(page.getByText("Not available on this install: the search-by-meaning module is not installed.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Old passages brought back" })).toHaveCount(0);
+  await page.getByText(t("ways.advanced")).click();
+  await expect(page.getByText(t("ways.unavailable"))).toBeVisible();
+  await expect(page.getByRole("textbox", { name: t("ways.exact.passages") })).toHaveCount(0);
   // The other figures are still there.
-  await expect(page.getByRole("textbox", { name: "Pages of the world: at most (tokens)" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: t("ways.exact.loreCap") })).toBeVisible();
 });
 
 test("an ai sent no ceiling, with immersive offered, is told on its page and lets evermind keep the room", async ({ page, request }) => {
@@ -289,11 +289,11 @@ test("an ai sent no ceiling, with immersive offered, is told on its page and let
     await page.goto(`/#/settings/ai/${open.id}`);
     const main = page.locator("main");
     const sentence = main.getByText(
-      "Open Harbour is sent no ceiling, and Evermind keeps it only 1,024 tokens: a long reply may not fit in what it reads.",
+      t("ways.longRoom.text", { name: "Open Harbour", tokens: "1,024" }),
     );
     await expect(sentence).toBeVisible();
-    await main.getByRole("button", { name: "Keep the room long replies need" }).click();
-    await expect(main.getByText("Open Harbour no longer has a ceiling of its own: Evermind keeps the room it needs.")).toBeVisible();
+    await main.getByRole("button", { name: t("ways.longRoom.button") }).click();
+    await expect(main.getByText(t("ai.notice.capLifted", { name: "Open Harbour" }))).toBeVisible();
     await expect(sentence).toHaveCount(0);
     const ais = await (await request.get(`${API}/api/models`)).json();
     const saved = ais.find((ai: { id: string }) => ai.id === open.id);
@@ -310,10 +310,10 @@ test("a number typed sets the cap and clears the share", async ({ page, request 
   expect(copy.lore_cap).not.toBeNull();
   expect(copy.lore_share).not.toBeNull();
   await openWay(page, copy.id);
-  await page.getByText("Advanced: the exact values").click();
-  const lore = page.getByRole("group", { name: "Pages of the world: at most (tokens)" });
-  const cap = lore.getByRole("textbox", { name: "Pages of the world: at most (tokens)" });
-  const share = lore.getByRole("textbox", { name: "or share of what it reads (%)" });
+  await page.getByText(t("ways.advanced")).click();
+  const lore = page.getByRole("group", { name: t("ways.exact.loreCap") });
+  const cap = lore.getByRole("textbox", { name: t("ways.exact.loreCap") });
+  const share = lore.getByRole("textbox", { name: t("ways.exact.share") });
   await expect(share).toHaveValue("6");
 
   await cap.fill("1200");
@@ -405,7 +405,7 @@ test("the box confirming a removal cuts a long german word between its syllables
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await page.getByRole("button", { name: "Diese Spielweise löschen" }).click();
   const box = page.getByRole("alertdialog");
-  await expect(box).toContainText("1 Unterhaltung wechselt zu Ausgewogen.");
+  await expect(box).toContainText(t("ways.removeConfirm_one", { name: "Ausgewogen" }, "de"));
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
   const pieces = await wordPieces(page, "[role=alertdialog] h2", "Ausgewogen");
   for (const at of cuts(pieces)) expect(SYLLABLES.Ausgewogen, `"Ausgewogen" drawn as ${pieces.join(" / ")}`).toContain(at);

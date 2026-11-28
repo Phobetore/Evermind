@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, chat, conversation, conversationWithReply, forgetServices, inLocale, makeConversation, misfits, MOCK, MOCK_ROOT, noSidewaysScroll, replyEnds, rootAt, stopTurn } from "./fixtures";
+import { addModel, chat, conversation, conversationWithReply, forgetServices, inLocale, makeConversation, misfits, MOCK, MOCK_ROOT, noSidewaysScroll, replyEnds, rootAt, stopTurn, t } from "./fixtures";
 
 /**
  * The AI that answers a conversation, under its input: the chip that names it, the sheet that
@@ -10,7 +10,7 @@ import { addModel, chat, conversation, conversationWithReply, forgetServices, in
  */
 
 const MANY = `${MOCK_ROOT}/many/api/v1`;
-const HINT_KEYBOARD = "Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply";
+const HINT_KEYBOARD = t("chat.input.hintDefault");
 const HINT_TOUCH = "Tap send when you are ready. The quill drafts your reply.";
 
 /** An AI of its own word, on the mock's plain address: added once, the same one after. */
@@ -58,12 +58,12 @@ test("switching ai is two taps and the new one answers the next turn", { tag: "@
   await expect(chip).toHaveAccessibleName("AI: e2e. Change.");
 
   const sheet = await openSheet(page);
-  await expect(sheet).toContainText("For this conversation only.");
+  await expect(sheet).toContainText(t("chat.ai.sheetHint"));
   await expect(sheet.getByRole("list").getByRole("button", { name: /^e2e/ })).toHaveAttribute("aria-current", "true");
   await sheet.getByRole("list").getByRole("button", { name: /^Sylve/ }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(chip).toHaveAccessibleName(`AI: ${other.name}. Change.`);
-  await expect(toastOf(page)).toContainText(`${other.name} answers from now on.`);
+  await expect(chip).toHaveAccessibleName(t("chat.ai.chip", { name: other.name }));
+  await expect(toastOf(page)).toContainText(t("chat.ai.switched", { name: other.name }));
   expect((await conversation(request, convo.id)).model_id).toBe(other.id);
 
   await page.locator("textarea").first().fill("And you?");
@@ -151,7 +151,7 @@ test("an ai can be chosen when what the ais would read cannot be", async ({ page
   const sheet = await openSheet(page);
   await sheet.getByRole("list").getByRole("button", { name: /^Sylve/ }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(chipOf(page)).toHaveAccessibleName(`AI: ${other.name}. Change.`);
+  await expect(chipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: other.name }));
   expect((await conversation(request, convo.id)).model_id).toBe(other.id);
 });
 
@@ -172,7 +172,7 @@ test("each row of the ai sheet keeps its price", async ({ page, request }) => {
 
   const sheet = await openSheet(page);
   await expect(sheet.getByRole("list").getByRole("button", { name: new RegExp(`^${priced.name}`) }))
-    .toContainText("$3 read, $15 written, per million tokens");
+    .toContainText(t("ai.priceKnown", { input: "3", output: "15" }));
   await expect(sheet.getByRole("list").getByRole("button", { name: new RegExp(`^${home.name}`) })).toContainText("LM Studio, on this PC");
   await expect(sheet.getByRole("list").getByRole("button", { name: new RegExp(`^${home.name}`) })).toContainText("free");
   await sheet.getByRole("button", { name: "Close" }).click();
@@ -190,12 +190,12 @@ test("redo the last reply with the new ai keeps the old one beside it", async ({
   const sheet = await openSheet(page);
   await sheet.getByRole("list").getByRole("button", { name: /^Sylve/ }).click();
   const toast = toastOf(page);
-  await expect(toast).toContainText(`${other.name} answers from now on.`);
+  await expect(toast).toContainText(t("chat.ai.switched", { name: other.name }));
   const ends = replyEnds(page, convo.id);
   await toast.getByRole("button", { name: "Redo the last reply" }).click();
   await ends;
 
-  await expect(toast).toContainText(`Last reply redone by ${other.name}. The old one stays beside it.`);
+  await expect(toast).toContainText(t("chat.ai.redone", { name: other.name }));
   const reply = page.locator("[data-message-id]").last();
   await expect(reply).toContainText("Sylve one two three");
   await expect(reply).toContainText("2/2");
@@ -215,7 +215,7 @@ test("no redo button when the last message is the person's or a reply is being w
   await page.goto(`/#/chat/${unanswered.id}`);
   let sheet = await openSheet(page);
   await sheet.getByRole("list").getByRole("button", { name: /^Sylve/ }).click();
-  await expect(toastOf(page)).toContainText("Sylve answers from now on.");
+  await expect(toastOf(page)).toContainText(t("chat.ai.switched", { name: "Sylve" }));
   await noButtonIn(toastOf(page));
 
   const slow = await conversationWithReply(request, { slowly: true });
@@ -226,7 +226,7 @@ test("no redo button when the last message is the person's or a reply is being w
   try {
     sheet = await openSheet(page);
     await sheet.getByRole("list").getByRole("button", { name: /^Sylve/ }).click();
-    await expect(toastOf(page)).toContainText("Sylve answers from now on.");
+    await expect(toastOf(page)).toContainText(t("chat.ai.switched", { name: "Sylve" }));
     await noButtonIn(toastOf(page));
   } finally {
     await stopTurn(request, slow.id);
@@ -248,7 +248,7 @@ test("the redo button goes as soon as a reply is being written", async ({ page, 
     await expect(page.locator('button[title="Stop generation"]')).toBeVisible();
     // At once, not when the toast's time runs out: the words stay, the button goes.
     await expect(redo).toHaveCount(0, { timeout: 1500 });
-    await expect(toastOf(page)).toContainText("Sylve answers from now on.");
+    await expect(toastOf(page)).toContainText(t("chat.ai.switched", { name: "Sylve" }));
   } finally {
     await stopTurn(request, slow.id);
   }
@@ -261,7 +261,7 @@ test("no redo button when the last message is the greeting", async ({ page, requ
   await page.goto(`/#/chat/${convo.id}`);
   const sheet = await openSheet(page);
   await sheet.getByRole("list").getByRole("button", { name: /^Sylve/ }).click();
-  await expect(toastOf(page)).toContainText("Sylve answers from now on.");
+  await expect(toastOf(page)).toContainText(t("chat.ai.switched", { name: "Sylve" }));
   await noButtonIn(toastOf(page));
 });
 
@@ -271,9 +271,9 @@ test("a toast is heard through the page's one status line", async ({ page, reque
   await page.goto(`/#/chat/${convo.id}`);
   const sheet = await openSheet(page);
   await sheet.getByRole("list").getByRole("button", { name: /^Sylve/ }).click();
-  await expect(toastOf(page)).toContainText("Sylve answers from now on.");
+  await expect(toastOf(page)).toContainText(t("chat.ai.switched", { name: "Sylve" }));
   expect(await page.getByRole("status").count(), "status elements while the toast shows").toBe(1);
-  await expect(page.getByRole("status")).toContainText("Sylve answers from now on.");
+  await expect(page.getByRole("status")).toContainText(t("chat.ai.switched", { name: "Sylve" }));
 });
 
 test("a capped ai is said in the sheet, and letting Evermind set it is confirmed in view", async ({ page, request }) => {
@@ -287,14 +287,14 @@ test("a capped ai is said in the sheet, and letting Evermind set it is confirmed
 
   const sheet = await openSheet(page);
   await expect(sheet).toContainText(
-    `${mine.name} keeps a ceiling of 1,024 tokens per reply, in all its conversations: long replies would be cut short.`,
+    t("chat.ai.capped", { name: mine.name, tokens: "1,024" }),
   );
   await expect(sheet.getByRole("list").getByRole("button", { name: new RegExp(`^${other.name}`) }))
-    .toContainText("Replies cut at 1,024 tokens as long as its ceiling is not lifted.");
+    .toContainText(t("chat.ai.cappedOther", { tokens: "1,024" }));
   await expect(sheet.getByRole("list").getByRole("button", { name: new RegExp(`^${mine.name}`) })).not.toContainText("Replies cut at");
 
   await sheet.getByRole("button", { name: "Let Evermind set it" }).click();
-  const said = `${mine.name} no longer has a ceiling of its own: Evermind keeps the room it needs.`;
+  const said = t("ai.notice.capLifted", { name: mine.name });
   await expect(toastOf(page)).toContainText(said);
   await expect(toastOf(page)).toBeInViewport();
   await expect(sheet).toHaveCount(0);
@@ -353,10 +353,10 @@ test("of several rows touched in a row, the last one counts", async ({ page, req
   await expect(sheet.getByRole("list").getByRole("button", { name: /^Sylve/ })).toHaveAttribute("aria-busy", "true");
   await sheet.getByRole("list").getByRole("button", { name: new RegExp(`^${bruine.name}`) }).click();
   await expect(sheet).toHaveCount(0);
-  await expect(chipOf(page)).toHaveAccessibleName(`AI: ${bruine.name}. Change.`);
+  await expect(chipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: bruine.name }));
   release();
   await firstAnswered;
-  await expect(chipOf(page)).toHaveAccessibleName(`AI: ${bruine.name}. Change.`);
+  await expect(chipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: bruine.name }));
   expect((await conversation(request, convo.id)).model_id).toBe(bruine.id);
 });
 
@@ -365,7 +365,7 @@ test("a pen that fails says so in passing", async ({ page, request }) => {
   await page.route("**/impersonate", (route) =>
     route.fulfill({ status: 500, contentType: "text/html", body: "<html>Server error</html>" }));
   await page.goto(`/#/chat/${convo.id}`);
-  await page.getByTitle("Write my reply for me (editable before sending)").click();
+  await page.getByTitle(t("chat.input.ghostwriteTitle")).click();
   await expect(toastOf(page)).toBeVisible();
   await expect(toastOf(page)).not.toBeEmpty();
   // Not advice, which keeps a line of its own under the box.
@@ -400,7 +400,7 @@ test("another model from the conversation is six taps and comes back with it cho
   await search.click(); // 4
   await search.pressSequentially("eclair");
   await box.locator("li").filter({ has: page.getByText(eclair.id, { exact: true }) }).getByRole("checkbox").check(); // 5
-  await box.getByRole("button", { name: "Add and answer with Eclair Mini" }).click(); // 6
+  await box.getByRole("button", { name: t("ai.add.addAndAnswer", { name: "Eclair Mini" }) }).click(); // 6
 
   await expect(box).toHaveCount(0);
   await expect(chipOf(page)).toHaveAccessibleName("AI: Eclair Mini. Change.");
@@ -417,7 +417,7 @@ test("a long name is cut in the middle and the row wraps rather than hide", asyn
     await page.setViewportSize({ width, height });
     await page.goto(`/#/chat/${convo.id}`);
     const chip = chipOf(page);
-    await expect(chip).toHaveAccessibleName(`AI: ${long.name}. Change.`);
+    await expect(chip).toHaveAccessibleName(t("chat.ai.chip", { name: long.name }));
     const end = chip.getByText("Instruct");
     await expect(end, `at ${width}px`).toBeVisible();
     const box = (await end.boundingBox())!;
@@ -439,7 +439,7 @@ test("an ai removed elsewhere is said once, and the default answers", async ({ p
   await page.goto(`/#/chat/${convo.id}`);
 
   const line = page.locator("[data-model-lost]");
-  await expect(line).toContainText(`${gone.name} was removed from your AIs: e2e answers in its place.`);
+  await expect(line).toContainText(t("chat.ai.lost", { lost: gone.name, name: "e2e" }));
   await expect(chipOf(page)).toHaveAccessibleName("AI: e2e. Change.");
   const seen = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith(`/api/conversations/${convo.id}`));
   await line.getByRole("button", { name: "Got it" }).click();
@@ -457,7 +457,7 @@ test("an ai removed elsewhere is said once, and the default answers", async ({ p
     await route.fulfill({ response: read, json: { ...(await read.json()), model_lost: "Gone one" } });
   });
   await page.reload();
-  await expect(line).toContainText("Gone one was removed from your AIs, and none is left.");
+  await expect(line).toContainText(t("chat.ai.lostNone", { lost: "Gone one" }));
   await expect(chipOf(page)).toHaveText("Add an AI");
 });
 
@@ -512,7 +512,7 @@ test("an ai removed on another device while the conversation is open is said at 
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { model_id: gone.id } });
   const reads = aiReads(page);
   await page.goto(`/#/chat/${convo.id}`);
-  await expect(chipOf(page)).toHaveAccessibleName(`AI: ${gone.name}. Change.`);
+  await expect(chipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: gone.name }));
   // Opening asks for the list once, and nothing reads it again on its own.
   await page.waitForTimeout(1500);
   expect(reads.n, "reads of the list as the page opens").toBe(1);
@@ -523,7 +523,7 @@ test("an ai removed on another device while the conversation is open is said at 
   const ends = replyEnds(page, convo.id);
   await page.locator('button[title="Send"]').click();
   await ends;
-  await expect(page.locator("[data-model-lost]")).toContainText(`${gone.name} was removed from your AIs: e2e answers in its place.`);
+  await expect(page.locator("[data-model-lost]")).toContainText(t("chat.ai.lost", { lost: gone.name, name: "e2e" }));
   await expect(chipOf(page)).toHaveAccessibleName("AI: e2e. Change.");
   const sheet = await openSheet(page);
   await expect(sheet.getByRole("list").getByRole("button", { name: new RegExp(`^${gone.name}`) })).toHaveCount(0);
@@ -541,7 +541,7 @@ test("an ai chosen on another device names itself at the next reply", async ({ p
   await page.locator('button[title="Send"]').click();
   await ends;
   await expect(page.locator("[data-message-id]").last()).toContainText("Elsewhere one two three");
-  await expect(chipOf(page)).toHaveAccessibleName(`AI: ${other.name}. Change.`);
+  await expect(chipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: other.name }));
 });
 
 test("the sheet shows the ais added and removed elsewhere since the page opened", async ({ page, request }) => {
@@ -576,7 +576,7 @@ test("an ai picked that no longer exists leaves the sheet, which says so", async
   await expect.poll(() => reads.n).toBe(2);
   serveStale = false;
   await row.click();
-  await expect(sheet.getByRole("alert")).toContainText("This AI no longer exists.");
+  await expect(sheet.getByRole("alert")).toContainText(t("errors.notFound.model"));
   await expect(row).toHaveCount(0);
   await expect.poll(() => reads.n).toBe(3);
   await expect(sheet).toBeVisible();
@@ -591,7 +591,7 @@ test("when the ais cannot be read the row says so and reads them again when touc
       ? route.fulfill({ status: 500, contentType: "text/html", body: "<html>Server error</html>" })
       : route.continue());
   await page.goto(`/#/chat/${convo.id}`);
-  const unread = page.locator("[data-status-row]").getByRole("button", { name: "Your AIs could not be read. Try again." });
+  const unread = page.locator("[data-status-row]").getByRole("button", { name: t("chat.ai.unread") });
   await expect(unread).toBeVisible();
   if (test.info().project.name === "desktop") {
     await expect(page.locator("[data-status-row]").getByText(HINT_KEYBOARD)).toBeVisible();
@@ -694,7 +694,7 @@ test("a read of the ais that answers after one was added from the sheet keeps th
   await search.click();
   await search.pressSequentially("eclair");
   await box.locator("li").filter({ has: page.getByText(eclair.id, { exact: true }) }).getByRole("checkbox").check();
-  await box.getByRole("button", { name: "Add and answer with Eclair Mini" }).click();
+  await box.getByRole("button", { name: t("ai.add.addAndAnswer", { name: "Eclair Mini" }) }).click();
   await expect(box).toHaveCount(0);
   await expect(chipOf(page)).toHaveAccessibleName("AI: Eclair Mini. Change.");
 
@@ -723,7 +723,7 @@ test("a conversation that names no ai follows a default changed elsewhere at the
     const ends = replyEnds(page, convo.id);
     await page.locator('button[title="Send"]').click();
     await ends;
-    await expect(chipOf(page)).toHaveAccessibleName(`AI: ${other.name}. Change.`);
+    await expect(chipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: other.name }));
   } finally {
     await request.put(`${API}/api/models/${e2e.id}`, { data: { is_default: true } });
   }
@@ -751,7 +751,7 @@ test("ais that could not be read as the page opened are read when a reply ends",
       ? route.fulfill({ status: 500, contentType: "text/html", body: "<html>Server error</html>" })
       : route.continue());
   await page.goto(`/#/chat/${convo.id}`);
-  const unread = page.locator("[data-status-row]").getByRole("button", { name: "Your AIs could not be read. Try again." });
+  const unread = page.locator("[data-status-row]").getByRole("button", { name: t("chat.ai.unread") });
   await expect(unread).toBeVisible();
 
   broken = false;

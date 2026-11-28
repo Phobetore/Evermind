@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, chat, conversation, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, MOCK, noSidewaysScroll, replyEnds, rootAt, stamp, stopTurn, waysAsStarted, wordPieces } from "./fixtures";
+import { addModel, chat, conversation, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, MOCK, noSidewaysScroll, replyEnds, rootAt, stamp, stopTurn, t, waysAsStarted, wordPieces } from "./fixtures";
 
 /**
  * The way a conversation plays, under its input beside the AI's chip: the chip that names it, the
@@ -53,14 +53,14 @@ async function story(request: APIRequestContext, aiId: string, way: string, turn
 test("switching the way is two taps and the next turn plays it @desktop", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   await page.goto(`/#/chat/${convo.id}`);
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Balanced. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Balanced" }));
 
   const sheet = await openSheet(page);
-  await expect(sheet).toContainText("For this conversation only.");
+  await expect(sheet).toContainText(t("ways.sheet.hint"));
   await expect(rowOf(page, "Balanced")).toHaveAttribute("aria-current", "true");
   await rowOf(page, "Light").click();
   await expect(sheet).toHaveCount(0);
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Light. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Light" }));
   expect((await conversation(request, convo.id)).play_style).toBe("light");
 
   await page.locator("textarea").first().fill("And now?");
@@ -76,22 +76,22 @@ test("adjusted for this conversation only", async ({ page, request }) => {
   const other = await makeConversation(request);
   await page.goto(`/#/chat/${convo.id}`);
   const sheet = await openSheet(page);
-  await sheet.getByText("Adjust for this conversation").click();
+  await sheet.getByText(t("ways.sheet.adjust")).click();
   await sheet.getByRole("group", { name: "Reply length to aim for" }).getByRole("button", { name: "Long", exact: true }).click();
   await expect(chipOf(page)).toHaveText("Balanced · adjusted");
   await expect.poll(async () => (await conversation(request, convo.id)).play_overrides).toEqual({ reply_length: "long" });
   await expect(sheet.getByRole("group", { name: "Reply length to aim for" }).getByRole("button", { name: "Long", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
 
-  await sheet.getByRole("button", { name: "Back to Balanced as it is" }).click();
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Balanced. Change.");
+  await sheet.getByRole("button", { name: t("ways.sheet.backTo", { name: "Balanced" }) }).click();
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Balanced" }));
   expect((await conversation(request, convo.id)).play_overrides).toBeNull();
 
   // Adjusted again, then another conversation: it stays as it was.
   await sheet.getByRole("group", { name: "Reply length to aim for" }).getByRole("button", { name: "Short", exact: true }).click();
   await expect(chipOf(page)).toHaveText("Balanced · adjusted");
   await page.goto(`/#/chat/${other.id}`);
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Balanced. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Balanced" }));
   expect((await conversation(request, other.id)).play_overrides).toBeNull();
 });
 
@@ -142,8 +142,8 @@ test("the link to change the way for every conversation is a thumb's height", as
   const convo = await makeConversation(request);
   await page.goto(`/#/chat/${convo.id}`);
   const sheet = await openSheet(page);
-  await sheet.getByText("Adjust for this conversation").click();
-  const link = sheet.getByRole("link", { name: "Change Balanced for every conversation…" });
+  await sheet.getByText(t("ways.sheet.adjust")).click();
+  const link = sheet.getByRole("link", { name: t("ways.sheet.editAll", { name: "Balanced" }) });
   await expect(link).toBeVisible();
   expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
@@ -152,10 +152,10 @@ test("an adjustment from another tab is kept when this one adjusts too", async (
   const convo = await makeConversation(request);
   await page.goto(`/#/chat/${convo.id}`);
   const sheet = await openSheet(page);
-  await sheet.getByText("Adjust for this conversation").click();
+  await sheet.getByText(t("ways.sheet.adjust")).click();
   // Another tab, which this one has not heard from, makes the replies long.
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { play_overrides: { reply_length: "long" } } });
-  await sheet.getByRole("group", { name: "Messages reread before each reply" }).getByRole("button", { name: "60", exact: true }).click();
+  await sheet.getByRole("group", { name: t("ways.history.label") }).getByRole("button", { name: "60", exact: true }).click();
   await expect(chipOf(page)).toHaveText("Balanced · adjusted");
   await expect.poll(async () => (await conversation(request, convo.id)).play_overrides)
     .toEqual({ reply_length: "long", history_limit: 60 });
@@ -179,7 +179,7 @@ test("a small ai under immersive says it rereads n of 60 on the chip and in the 
     await expect(sheet).toContainText("Its reading capacity is full");
     await sheet.getByText("Why", { exact: true }).click();
     await expect(sheet.getByText(/^In Light, it would reread \d+\.$/)).toBeVisible();
-    await expect(sheet).toContainText("That is the model's limit, not Evermind's");
+    await expect(sheet).toContainText(t("ways.reading.limit"));
     await expect(sheet).toContainText(/In tokens: card [\d,]+ · reminders [\d,]+ · messages reread [\d,]+ · room for the reply 2,048 · capacity 4,096/);
   } finally {
     await removeAi(request, small.id);
@@ -200,12 +200,12 @@ test("the current ai costs the same in both sheets", async ({ page, request }) =
     let sheet = await openSheet(page);
     // A story of its greeting alone: one message, said as one, and no "1 pages" anywhere.
     await expect(sheet).toContainText(`What ${priced.name} reads: ≈ `);
-    await expect(sheet).toContainText("rereads 1 message, all it was asked");
+    await expect(sheet).toContainText(t("ways.reading.rereadOne"));
     await expect(rowOf(page, "Balanced")).toContainText(/Rereads the only message · ≈ \d+ pages? sent/);
     expect(await sheet.innerText()).not.toMatch(/\b1 (messages|pages)\b/);
     const plain = await rowOf(page, "Balanced").locator("[data-estimate]").textContent();
     expect(plain).toContain("per 100 messages");
-    await sheet.getByText("Adjust for this conversation").click();
+    await sheet.getByText(t("ways.sheet.adjust")).click();
     await sheet.getByRole("group", { name: "Reply length to aim for" }).getByRole("button", { name: "Long", exact: true }).click();
     await expect(chipOf(page)).toHaveText("Balanced · adjusted");
     await expect(rowOf(page, "Balanced").locator("[data-estimate]")).not.toHaveText(plain!);
@@ -237,10 +237,10 @@ test("an ai whose capacity is not said is given no pages in either sheet", async
     const convo = await makeConversation(request);
     await request.patch(`${API}/api/conversations/${convo.id}`, { data: { model_id: untold.id } });
     await page.goto(`/#/chat/${convo.id}`);
-    await expect(aiChipOf(page)).toHaveAccessibleName(`AI: ${untold.name}. Change.`);
+    await expect(aiChipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: untold.name }));
 
     const sheet = await openSheet(page);
-    await expect(sheet).toContainText("Rereads 1 message, all it was asked");
+    await expect(sheet).toContainText(t("ways.reading.lineNoSizeOne"));
     expect(await sheet.innerText()).not.toMatch(/\b1 (messages|pages)\b/);
     await expect(sheet).not.toContainText(`What ${untold.name} reads`);
     await expect(sheet.locator("[data-reading-bar]")).toHaveCount(0);
@@ -254,7 +254,7 @@ test("an ai whose capacity is not said is given no pages in either sheet", async
     await aiChipOf(page).click();
     const aiRow = aiSheetOf(page).getByRole("list").locator("[aria-current=true]");
     await expect(aiRow).toContainText(untold.name);
-    await expect(aiRow).toContainText("reading capacity not given");
+    await expect(aiRow).toContainText(t("ai.readsUntold"));
     await expect(aiRow).toContainText("Rereads the only message");
     await expect(aiRow).not.toContainText("pages");
   } finally {
@@ -278,7 +278,7 @@ test("the notices under the list say only what holds", async ({ page, request })
       const sheet = await openSheet(page);
       await expect(sheet).not.toContainText("is sent no ceiling");
       await expect(sheet).not.toContainText("keeps a ceiling of");
-      await expect(sheet.getByRole("button", { name: "Keep the room long replies need" })).toHaveCount(0);
+      await expect(sheet.getByRole("button", { name: t("ways.longRoom.button") })).toHaveCount(0);
       await expect(sheet.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
     }
   } finally {
@@ -295,7 +295,7 @@ test("no price under the input, whatever the way and the ai", async ({ page, req
       await page.goto(`/#/chat/${convo.id}`);
       await page.reload();
       await expect(chipOf(page)).toContainText(name);
-      await expect(aiChipOf(page)).toHaveAccessibleName(`AI: ${priced.name}. Change.`);
+      await expect(aiChipOf(page)).toHaveAccessibleName(t("chat.ai.chip", { name: priced.name }));
       for (const word of ["$", "free", "per 100"]) {
         await expect(statusRow(page), `${word} under the input in ${name}`).not.toContainText(word);
       }
@@ -314,23 +314,23 @@ test("a way removed on another device leaves the chip on the default", async ({ 
   }
 
   await page.goto(`/#/chat/${turned.id}`);
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Harbour nights. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Harbour nights" }));
   await request.delete(`${API}/api/ways/${made.id}`);
   await page.locator("textarea").first().fill("Still there?");
   const ends = replyEnds(page, turned.id);
   await page.locator('button[title="Send"]').click();
   await ends;
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Balanced. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Balanced" }));
 
   const again = await (await request.post(`${API}/api/ways`, { data: { from: "balanced", name: "Harbour mornings" } })).json();
   await request.patch(`${API}/api/conversations/${reopened.id}`, { data: { play_style: again.id } });
   await page.goto(`/#/chat/${reopened.id}`);
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Harbour mornings. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Harbour mornings" }));
   await request.delete(`${API}/api/ways/${again.id}`);
   await chipOf(page).click();
   await expect(rowOf(page, "Balanced")).toHaveAttribute("aria-current", "true");
   await expect(sheetOf(page).getByRole("list").getByRole("button", { name: /^Harbour/ })).toHaveCount(0);
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Balanced. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Balanced" }));
 });
 
 test("a way changed elsewhere shows when the sheet opens again", async ({ page, request }) => {
@@ -340,13 +340,13 @@ test("a way changed elsewhere shows when the sheet opens again", async ({ page, 
   }
   await page.goto(`/#/chat/${convo.id}`);
   const sheet = await openSheet(page);
-  await expect(rowOf(page, "Balanced")).toContainText("Rereads 9 of the 9 messages");
+  await expect(rowOf(page, "Balanced")).toContainText(t("ways.sheet.rowNoSize", { read: "9", total: "9" }));
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
 
   expect((await request.put(`${API}/api/ways/balanced`, { data: { history_limit: 4 } })).ok()).toBe(true);
   await openSheet(page);
-  await expect(rowOf(page, "Balanced")).toContainText("Rereads 4 of the 9 messages");
+  await expect(rowOf(page, "Balanced")).toContainText(t("ways.sheet.rowNoSize", { read: "4", total: "9" }));
 });
 
 test("a turn that ends with the sheet open leaves it its rows, counted again", async ({ page, request }) => {
@@ -356,10 +356,10 @@ test("a turn that ends with the sheet open leaves it its rows, counted again", a
   await page.locator('button[title="Send"]').click();
   await expect(page.locator('button[title="Stop generation"]')).toBeVisible();
   await openSheet(page);
-  await expect(rowOf(page, "Balanced")).toContainText("Rereads 4 of the 4 messages");
+  await expect(rowOf(page, "Balanced")).toContainText(t("ways.sheet.rowNoSize", { read: "4", total: "4" }));
   // The reply ends while the sheet is open: the turn's end reads it all again.
   await stopTurn(request, convo.id);
-  await expect(rowOf(page, "Balanced")).toContainText("Rereads 5 of the 5 messages");
+  await expect(rowOf(page, "Balanced")).toContainText(t("ways.sheet.rowNoSize", { read: "5", total: "5" }));
   await expect(sheetOf(page).getByRole("listitem")).toHaveCount(4);
 });
 
@@ -371,9 +371,9 @@ test("a turn that ends with the ais' sheet open leaves its rows their figures, c
   await expect(page.locator('button[title="Stop generation"]')).toBeVisible();
   await aiChipOf(page).click();
   const row = aiSheetOf(page).getByRole("list").locator("[aria-current=true]");
-  await expect(row).toContainText("Rereads 4 of the 4 messages");
+  await expect(row).toContainText(t("ways.sheet.rowNoSize", { read: "4", total: "4" }));
   await stopTurn(request, convo.id);
-  await expect(row).toContainText("Rereads 5 of the 5 messages");
+  await expect(row).toContainText(t("ways.sheet.rowNoSize", { read: "5", total: "5" }));
 });
 
 test("the sheet answers the touch before anything it shows has come", async ({ page, request }) => {
@@ -390,7 +390,7 @@ test("the sheet answers the touch before anything it shows has come", async ({ p
   await chipOf(page).click();
   const sheet = sheetOf(page);
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText("For this conversation only.");
+  await expect(sheet).toContainText(t("ways.sheet.hint"));
   await expect(sheet.locator("[aria-busy=true]")).toHaveCount(1);
   expect(await misfits(page, "dialog")).toEqual([]);
   release();
@@ -412,7 +412,7 @@ test("a failed switch keeps the sheet open and the chip as it was", async ({ pag
   await expect(rowOf(page, "Light")).not.toHaveAttribute("aria-current", "true");
   await expect(rowOf(page, "Light")).not.toHaveAttribute("aria-busy", "true");
   await sheet.getByRole("button", { name: "Close" }).click();
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Balanced. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Balanced" }));
   expect((await conversation(request, convo.id)).play_style).toBe("balanced");
 });
 
@@ -424,13 +424,13 @@ test("the long room notice lets evermind set it", async ({ page, request }) => {
     await page.goto(`/#/chat/${convo.id}`);
     const sheet = await openSheet(page);
     const notice = sheet.getByText(
-      `${unsent.name} is sent no ceiling, and Evermind keeps it only 1,024 tokens: a long reply may not fit in what it reads.`,
+      t("ways.longRoom.text", { name: unsent.name, tokens: "1,024" }),
     );
     await expect(notice).toBeVisible();
     const list = (await sheet.getByRole("list").boundingBox())!;
     expect((await notice.boundingBox())!.y, "the notice is not under the list").toBeGreaterThan(list.y + list.height - 1);
 
-    await sheet.getByRole("button", { name: "Keep the room long replies need" }).click();
+    await sheet.getByRole("button", { name: t("ways.longRoom.button") }).click();
     await expect(sheet).toHaveCount(0);
     await expect(toastOf(page)).toContainText(`${unsent.name} no longer has a ceiling of its own`);
     const ais = await (await request.get(`${API}/api/models`)).json();
@@ -540,7 +540,7 @@ test("a new conversation is made with the way chosen", async ({ page, request })
   await expect(page).toHaveURL(/#\/chat\/[^/]+$/);
   const id = new URL(page.url()).hash.split("/").at(-1)!;
   expect((await conversation(request, id)).play_style).toBe("light");
-  await expect(chipOf(page)).toHaveAccessibleName("Way to play: Light. Change.");
+  await expect(chipOf(page)).toHaveAccessibleName(t("ways.chip.aria", { label: "Light" }));
 });
 
 test("the sheet's german title is cut between its syllables at 320 and a 32 px root", async ({ page, request }) => {
