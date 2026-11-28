@@ -54,6 +54,27 @@ describe("the starter library", () => {
     await expect(data.file("assets/portrait.jpg", { within: 20 })).rejects.toMatchObject({ name: "DataError", kind: "network" });
   });
 
+  test("a file whose answer has begun is read whole, however long its body takes past its time", async () => {
+    const { data } = await openWindow(new FakeStore());
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1]));
+          init.signal?.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")));
+          setTimeout(() => {
+            if (init.signal?.aborted) return;
+            controller.enqueue(new Uint8Array([2]));
+            controller.close();
+          }, 80);
+        },
+      });
+      return Promise.resolve(new Response(body, { headers: { "content-type": "image/jpeg" } }));
+    });
+    const file = await data.file("assets/portrait.jpg", { within: 20 });
+    expect(file.type).toBe("image/jpeg");
+    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([1, 2]);
+  });
+
   test("a file is read back from a data: address, as a portrait's whole image is given", async () => {
     const { data } = await openWindow(new FakeStore());
     const file = await data.file("data:image/webp;base64,AAEC");
