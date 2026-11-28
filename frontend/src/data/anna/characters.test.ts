@@ -1379,5 +1379,8 @@ describe("a portrait's copies", () => {
     expect(await w.data.characters.saveSizes(made.id, sizes)).toMatchObject({ id: made.id, avatar_url: portrayed.avatar_url });
     expect(w.calls.filter((c) => c.call === "set" || c.call === "delete")).toEqual([]);
     await expect(w.data.characters.saveSizes("b".repeat(32), sizes)).rejects.toMatchObject({ kind: "not_found" });
+    // A card being deleted is not there, as the server says of it.
+    await server(store).put(`char/${made.id}`, { ...(await server(store).value(`char/${made.id}`)), deleting: true });
+    await expect(w.data.characters.saveSizes(made.id, sizes)).rejects.toMatchObject({ kind: "not_found" });
   });
 });
