@@ -652,14 +652,20 @@ describe("the sweep", () => {
     await later.sweep.sweepIfDue();
     await later.kv.idle();
     await sweptToTheEnd(store);
-    const calls = later.calls;
-    const first = calls.findIndex((c) => c.call === "list" && c.key === "c/");
-    const last = calls.findIndex((c) => c.call === "list" && c.key === "media/");
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(last).toBeGreaterThan(first);
-    expect(calls.slice(first, last).filter((c) => c.call === "get")).toEqual([]);
+    // From the noting of its start: the window read the settings when it opened, before any sweep.
+    const begun = later.calls.findIndex((c) => c.call === "set" && c.key === "meta/swept");
+    expect(begun).toBeGreaterThanOrEqual(0);
+    const calls = later.calls.slice(begun);
+    // Every prefix listed before the first root is read; the clock's own calls under meta/ aside.
+    const firstRead = calls.findIndex((c) => c.call === "get" && !c.key.startsWith("meta/"));
+    expect(firstRead).toBeGreaterThanOrEqual(0);
+    for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "fs/", "lore/", "card/", "notes/", "media/"]) {
+      const listing = calls.findIndex((c) => c.call === "list" && c.key === prefix);
+      expect(listing, prefix).toBeGreaterThanOrEqual(0);
+      expect(listing, prefix).toBeLessThan(firstRead);
+    }
     // And every kind of root was read, after.
-    const read = calls.slice(last).filter((c) => c.call === "get").map((c) => c.key);
+    const read = calls.slice(firstRead).filter((c) => c.call === "get").map((c) => c.key);
     for (const key of [`char/${marked.id}`, `c/${c.id}`, `f/${c.id}`, `char/${made.id}`]) expect(read, key).toContain(key);
   });
 
