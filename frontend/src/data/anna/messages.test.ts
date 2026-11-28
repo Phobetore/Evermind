@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { FakeStore, type Call } from "./fake/store";
+import type { StoredMemory } from "./memories";
 import { openWindow } from "./fake/window";
 import type { Fields, StoredMessage } from "./story";
 
@@ -7,9 +8,10 @@ import type { Fields, StoredMessage } from "./story";
 async function windowOn(store: FakeStore) {
   const { host, data } = await openWindow(store);
   const story = await import("./story");
+  const kv = await import("./kv");
   const calls: { call: Call; key: string }[] = [];
   host.beforeCall = (call, key) => void calls.push({ call, key });
-  return { host, data, story, calls };
+  return { host, data, story, kv, calls };
 }
 
 type Win = Awaited<ReturnType<typeof windowOn>>;
@@ -91,6 +93,69 @@ describe("messages, as the server treats them", () => {
     void position;
     expect(await w.story.append(ID, next, next.id)).toMatchObject({ position: 2, content: "new" });
     expect(await shown(w)).toEqual([[0, "m0", 0], [1, "m1", 0], [2, "new", 0]]);
+  });
+
+  test("a memory pass that lands between the two writes of a cut is taken back at the next opening", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const card = await a.data.characters.create({
+      kind: "character", name: "Vane", tagline: "", description: "", personality: "", scenario: "", greeting: "",
+      alternate_greetings: [], example_dialogues: "", system_prompt: "", post_history_instructions: "", creator_notes: "",
+      tags: [], creator: "", character_version: "", nickname: "", character_note: "", character_note_depth: 4,
+      character_note_role: "system", creator_notes_multilingual: {}, card_rules: 2,
+    });
+    const { id } = await a.data.conversations.create({ character_id: card.id, persona_id: null, model_id: null });
+    for (const n of [0, 1, 2, 3]) {
+      const { position, ...next } = message(n, [`m${n}`]);
+      void position;
+      await a.story.append(id, next, next.id);
+    }
+    const raw = (key: string) => {
+      const got = store.apply("get", { key }) as { exists: boolean; value: unknown };
+      return got.exists ? got.value : null;
+    };
+    // A pass of the memory as plan 3d will make one, written straight into the server: it reads to
+    // the newest message, with one line and its text, and a fact of that turn.
+    const pass = (at: number) => {
+      const memory = raw(`f/${id}`) as StoredMemory;
+      const k = "e".repeat(12);
+      store.apply("set", { key: `fs/${id}/${String(at).padStart(8, "0")}-${k}`, value: { text: "Read to the end." } });
+      const fact = {
+        id: "d".repeat(32), content: "Seen at the end.", source_position: at, is_pinned: false, source: "auto",
+        created_at: "2026-11-12T10:00:00", previous_content: null, corrected_at: null,
+      };
+      store.apply("set", {
+        key: `f/${id}`,
+        value: { ...memory, summary: "Read to the end.", position: at, rows: [...memory.rows, { p: at, t: 0, k }], facts: [...memory.facts, fact] },
+      });
+    };
+    pass(3);
+
+    const w = await windowOn(store);
+    await w.data.conversations.get(id);
+    await w.kv.idle();
+    // The memory is taken back first, then the story is cut: the pass of another window lands in
+    // between, and reads to the end of the story as it was.
+    let rewound = false;
+    w.host.beforeCall = (call, key) => {
+      if (call === "set" && key === `f/${id}`) rewound = true;
+      if (call === "set" && key === `c/${id}` && rewound) {
+        w.host.beforeCall = null;
+        pass(3);
+      }
+    };
+    await w.data.messages.removeFrom(idOf(1));
+    expect((raw(`f/${id}`) as StoredMemory).position).toBe(3);
+
+    const next = await windowOn(store);
+    await next.data.conversations.get(id);
+    await next.kv.idle();
+    const last = (raw(`c/${id}`) as { last_position: number }).last_position;
+    expect(last).toBe(0);
+    const memory = raw(`f/${id}`) as StoredMemory;
+    expect(memory.position).toBeLessThanOrEqual(Math.max(last, 0));
+    expect(memory.rows.filter((row) => row.p > last)).toEqual([]);
+    expect(memory.facts.filter((fact) => fact.source_position > last)).toEqual([]);
   });
 
   test("a branch from a message never read in this page is not found", async () => {
