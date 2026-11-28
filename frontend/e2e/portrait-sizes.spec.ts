@@ -128,8 +128,8 @@ test("an imported card gets the copies of its portrait", { tag: "@desktop" }, as
 });
 
 test("copies wait for the end of a reply being written", { tag: "@desktop" }, async ({ page, request }) => {
-  test.setTimeout(120_000); // the slow reply alone takes about twenty seconds
-  const convo = await conversationWithReply(request, { slowly: true });
+  // A short slow reply, about seven seconds: still being written when the page opens.
+  const convo = await conversationWithReply(request, { slowly: true, says: "short" });
   const portrait = await request.post(`${API}/api/characters/${convo.character_id}/avatar`, {
     multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
   });
