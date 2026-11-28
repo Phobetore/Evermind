@@ -181,6 +181,12 @@ describe("an edition's own wording", () => {
     expect(said.filter(([, v]) => pattern.test(String(v))).map(([k]) => k)).toEqual([]);
   });
 
+  it.each(Object.entries(languages))("calls a card's greetings what the card's page calls them, in %s", (_name, locale) => {
+    const entries = new Map(flatten(locale));
+    const word = String(entries.get("characters.detail.openingHeading")).toLowerCase();
+    expect(String(entries.get("errors.tooLargeToKeep.greetings")).toLowerCase()).toContain(word);
+  });
+
   it("says vous in French", () => {
     const familiar = [
       /(?<!\p{L})((tu|te|toi|ton|ta|tes)(?!\p{L})|t['’](?=\p{L}))/iu,

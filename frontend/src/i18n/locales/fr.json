@@ -643,7 +643,7 @@
     "valueTooLarge": "C'est trop volumineux pour être enregistré. Raccourcissez, puis réessayez.",
     "tooLargeToKeep": {
       "card": "Cette fiche est trop volumineuse pour être enregistrée. Raccourcissez ses champs les plus longs, comme la description ou le scénario.",
-      "greetings": "Les salutations de cette fiche sont trop longues pour être enregistrées ensemble. Raccourcissez-en quelques-unes, ou retirez-en.",
+      "greetings": "Les ouvertures de cette fiche sont trop longues pour être enregistrées ensemble. Raccourcissez-en quelques-unes, ou retirez-en.",
       "portrait": "Cette image est trop volumineuse pour être enregistrée. Choisissez-en une plus petite.",
       "lore_entry": "Une entrée du lorebook est trop longue pour être enregistrée. Raccourcissez son texte.",
       "message": "Ce message est trop long pour être enregistré. Raccourcissez-le.",

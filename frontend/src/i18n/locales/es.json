@@ -643,7 +643,7 @@
     "valueTooLarge": "Es demasiado grande para guardarse. Acórtelo y vuelva a intentarlo.",
     "tooLargeToKeep": {
       "card": "Esta ficha es demasiado grande para guardarse. Acorte sus campos más largos, como la descripción o el escenario.",
-      "greetings": "Los saludos de esta ficha son demasiado largos para guardarse juntos. Acorte algunos, o quite unos cuantos.",
+      "greetings": "Las aperturas de esta ficha son demasiado largas para guardarse juntas. Acorte algunas, o quite unas cuantas.",
       "portrait": "Esta imagen es demasiado grande para guardarse. Elija una más pequeña.",
       "lore_entry": "Una entrada del lorebook es demasiado larga para guardarse. Acorte su texto.",
       "message": "Este mensaje es demasiado largo para guardarse. Acórtelo.",

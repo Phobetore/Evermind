@@ -643,7 +643,7 @@
     "valueTooLarge": "Das ist zu groß, um gespeichert zu werden. Kürzen Sie es und versuchen Sie es dann noch einmal.",
     "tooLargeToKeep": {
       "card": "Diese Karte ist zu groß, um gespeichert zu werden. Kürzen Sie ihre längsten Felder, etwa die Beschreibung oder das Szenario.",
-      "greetings": "Die Begrüßungen dieser Karte sind zusammen zu lang, um gespeichert zu werden. Kürzen Sie einige davon, oder entfernen Sie ein paar.",
+      "greetings": "Die Eröffnungen dieser Karte sind zusammen zu lang, um gespeichert zu werden. Kürzen Sie einige davon, oder entfernen Sie ein paar.",
       "portrait": "Dieses Bild ist zu groß, um gespeichert zu werden. Wählen Sie ein kleineres.",
       "lore_entry": "Ein Lorebook-Eintrag ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
       "message": "Diese Nachricht ist zu lang, um gespeichert zu werden. Kürzen Sie sie.",
