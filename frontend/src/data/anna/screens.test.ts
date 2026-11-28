@@ -155,13 +155,21 @@ describe("the page of a card this edition keeps, imported from a png", () => {
     const character = await imported();
     // The layout comes on its own, as on the page.
     await new Promise<void>((done) => whenLayout(() => done(), () => done()));
-    const html = drawn(createElement(CharacterNotes, { character, you: "You" }));
+    const notes = () => drawn(createElement(CharacterNotes, { character, you: "You" }));
+    // Neither all the images at once nor this one: a button here would load nothing.
+    const showThis = `aria-label="${t("characters.presentation.showFrom", { host: "example.com" })}"`;
+    const html = notes();
     expect(html).toContain("She keeps the lamp.");
     expect(html).toContain(t("characters.presentation.noRemoteImages"));
     expect(html).not.toContain(t("characters.presentation.showImages"));
+    expect(html).not.toContain(showThis);
+    expect(html).not.toContain(`>${t("characters.presentation.show")}<`);
     expect(html).not.toContain(`src="${FAR}"`);
     edition.selfHosted = true;
-    expect(drawn(createElement(CharacterNotes, { character, you: "You" }))).toContain(t("characters.presentation.showImages"));
+    const selfHosted = notes();
+    expect(selfHosted).toContain(t("characters.presentation.showImages"));
+    expect(selfHosted).toContain(showThis);
+    expect(selfHosted).toContain(`>${t("characters.presentation.show")}<`);
   });
 
   test("offers what the model reads of it, and gives its greeting with the player's name", async () => {
