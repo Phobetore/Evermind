@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { CharacterInput, OriginalCard } from "../types";
+import type { CharacterInput, ConversationPatch, OriginalCard } from "../types";
 import { fakePrepare } from "./fake/media";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
@@ -234,13 +234,13 @@ describe("conversations, as the server treats them", () => {
     await expect(w.data.conversations.withoutMessages("x/y")).rejects.toMatchObject(missing("conversation"));
   });
 
-  test("a patch changes the title, the author note and the opacity of the backdrop, ignores the connection, and always moves the date", async () => {
+  test("a patch changes the title, the author note and the opacity of the backdrop, and always moves the date", async () => {
     fakeClock();
     const { w, id } = await aCard();
     const made = await start(w, id);
     pass(5_000);
     const patched = await w.data.conversations.update(made.id, {
-      title: "  Night  ", author_note: "Rain.", wallpaper_opacity: 0.5, model_id: "e".repeat(32),
+      title: "  Night  ", author_note: "Rain.", wallpaper_opacity: 0.5,
     });
     expect(patched).toMatchObject({ title: "  Night  ", author_note: "Rain.", wallpaper_opacity: 0.5, model_id: null });
     expect(patched).not.toHaveProperty("connection_id");
@@ -482,6 +482,63 @@ describe("conversations, as the server treats them", () => {
   });
 });
 
+// Until this edition keeps them, what a conversation says of its AI, its backdrop and its way is
+// read from what is kept (provisional.test.ts), and asking to change it is refused by name.
+describe("what a conversation does not keep yet", () => {
+  const notYet = { name: "DataError", kind: "unavailable" };
+
+  test("a patch that changes the AI, the backdrop or the way is refused as unavailable, and nothing is written", async () => {
+    const { w, id } = await aCard();
+    const made = await start(w, id);
+    const asks: [string, ConversationPatch][] = [
+      ["model_id", { model_id: "e".repeat(32) }],
+      ["model_lost_seen", { model_lost_seen: true }],
+      ["backdrop", { backdrop: "none" }],
+      ["backdrop_strength", { backdrop_strength: 0.5 }],
+      ["backdrop_strength null", { backdrop_strength: null }],
+      ["play_style", { play_style: "slow" }],
+      ["play_overrides", { play_overrides: { reply_length: "long" } }],
+      ["play_overrides null", { play_overrides: null }],
+    ];
+    await w.kv.idle();
+    w.calls.length = 0;
+    for (const [label, ask] of asks) {
+      await expect(w.data.conversations.update(made.id, { title: "x", ...ask }), label).rejects.toMatchObject(notYet);
+    }
+    expect(writes(w)).toEqual([]);
+    expect((await w.data.conversations.get(made.id)).title).toBe("");
+  });
+
+  test("a conversation asked for with an AI or a way is refused as unavailable, and nothing is written", async () => {
+    const { w, id } = await aCard();
+    await w.kv.idle();
+    w.calls.length = 0;
+    await expect(w.data.conversations.create({ character_id: id, persona_id: null, model_id: "e".repeat(32) }))
+      .rejects.toMatchObject(notYet);
+    await expect(w.data.conversations.create({ character_id: id, persona_id: null, model_id: null, play_style: "slow" }))
+      .rejects.toMatchObject(notYet);
+    expect(writes(w)).toEqual([]);
+  });
+
+  test("a picture is shown at its opacity, a new one after none starts at 0.25, and without one the backdrop follows the device", async () => {
+    const { w, id } = await aCard();
+    const made = await start(w, id);
+    expect(made).toMatchObject({ backdrop: "auto", backdrop_strength: null });
+    const set = await w.data.conversations.setWallpaper(made.id, PNG());
+    expect(set).toMatchObject({ backdrop: "image", backdrop_strength: 0.25, wallpaper_opacity: 0.25 });
+    // A line carries no opacity: a listed picture says nothing of its strength (provisional).
+    expect((await w.data.conversations.list())[0]).toMatchObject({ backdrop: "image", backdrop_strength: null });
+    const dimmer = await w.data.conversations.update(made.id, { wallpaper_opacity: 0.6 });
+    expect(dimmer).toMatchObject({ backdrop: "image", backdrop_strength: 0.6 });
+    // A picture that replaces the one shown keeps its strength, as the server keeps it.
+    expect(await w.data.conversations.setWallpaper(made.id, PNG())).toMatchObject({ backdrop_strength: 0.6 });
+    const cleared = await w.data.conversations.clearWallpaper(made.id);
+    expect(cleared).toMatchObject({ backdrop: "auto", backdrop_strength: null });
+    expect(await w.data.conversations.setWallpaper(made.id, PNG()))
+      .toMatchObject({ backdrop: "image", backdrop_strength: 0.25, wallpaper_opacity: 0.25 });
+  });
+});
+
 describe("rule 8: what is gone reads as not there", () => {
   test("a conversation whose card is gone is neither listed nor opened", async () => {
     const { store, w, id } = await aCard();
@@ -612,10 +669,11 @@ describe("a branch", () => {
     const { w, id } = await aCard({ greeting: "Hello." });
     const ada = await w.data.personas.create({ name: "Ada", description: "", is_default: true });
     const source = await story(w, id, ["one", "two", "three"], { meta: { client_id: "k", unanswered: true, mode: "ooc" } });
+    // The picture first: a first picture is shown at 0.25, whatever opacity came before it.
+    await w.data.conversations.setWallpaper(source.id, PNG());
     await w.data.conversations.update(source.id, {
       title: "Night", author_note: "Rain.", wallpaper_opacity: 0.4, summary: "So far.",
     });
-    await w.data.conversations.setWallpaper(source.id, PNG());
     pass(5_000);
     const before = await w.data.conversations.get(source.id);
     const at2 = before.messages![2];

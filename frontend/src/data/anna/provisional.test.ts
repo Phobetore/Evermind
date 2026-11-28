@@ -61,15 +61,17 @@ describe("what this edition does not keep yet", () => {
     });
   });
 
-  test("a conversation plays the way offered to new ones, with no backdrop of its own", async () => {
+  // Provisional answers, each replaced by the task that keeps the field: the backdrop and its
+  // strength (task 2), the way and its adjustments (task 4), the AI (the platform's models, 3e).
+  test("a conversation has no AI of its own, plays balanced, the only way offered, and no backdrop of its own", async () => {
     const { data, conversation } = await aConversation();
-    expect(conversation).toMatchObject({
+    const provisional = {
+      model_id: null, model_lost: null,
       backdrop: "auto", backdrop_strength: null, play_style: "balanced", play_overrides: null,
-    });
+    };
+    expect(conversation).toMatchObject(provisional);
     const [listed] = await data.conversations.list();
-    expect(listed).toMatchObject({
-      backdrop: "auto", backdrop_strength: null, play_style: "balanced", play_overrides: null,
-    });
+    expect(listed).toMatchObject(provisional);
   });
 
   test("the edition says what it is, and that it shows no image of another site", async () => {

@@ -70,17 +70,29 @@ async function liveCard(id: string, asking?: Asking): Promise<CardRoot | null> {
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** What a conversation says of its AI, its backdrop and its way until this edition keeps them: the
- *  host's model is not chosen here, a chosen picture is drawn at the device's strength, and every
- *  conversation plays the way new ones are offered, as the server's columns read by default. */
-const notKeptYet = (wallpaper: unknown) => ({
+/** What a conversation says of its AI, its backdrop and its way until this edition keeps them,
+ *  read from what it does keep: the host's model is not chosen here; a picture is shown at its
+ *  opacity, which is what the server's strength is while nothing else can set it; and every
+ *  conversation plays balanced, the only way this edition offers while it keeps none. Provisional:
+ *  tasks 2 (the backdrop) and 4 (the ways) replace them, and refuse no more what `notKept` refuses. */
+const notKeptYet = (wallpaper: unknown, opacity: number | null) => ({
   model_id: null,
   model_lost: null,
   backdrop: wallpaper ? ("image" as const) : ("auto" as const),
-  backdrop_strength: null,
+  backdrop_strength: wallpaper ? opacity : null,
   play_style: "balanced",
   play_overrides: null,
 });
+
+/** Asking to change what this edition does not keep yet is refused by name, never dropped. A null
+ *  strength or set of adjustments says something (the device's, nothing adjusted), so it counts. */
+function notKept(changes: object): void {
+  const asks = changes as Record<string, unknown>;
+  const given = (name: string) => asks[name] !== undefined && asks[name] !== null;
+  const named = ["model_id", "model_lost_seen", "backdrop", "play_style"].some(given)
+    || ["backdrop_strength", "play_overrides"].some((name) => asks[name] !== undefined);
+  if (named) throw new DataError("Not in this build yet.", { kind: "unavailable" });
+}
 
 /** The record, its memory and its card at once when this page knows which card it is; the card
  *  as soon as the record says so otherwise. A card gone, or marked, is a conversation not there. */
@@ -111,19 +123,20 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
   // A memory that read past what a cut left, or one missing, is mended for the next reader.
   kv.later(() => settle(id, root.last_position));
   const remembered = memory?.value;
+  const opacity = typeof root.wallpaper_opacity === "number" ? root.wallpaper_opacity : 0.25;
   const out: Conversation = {
     id,
     character_id: root.character_id,
     // Rule 8: a persona deleted since leaves the conversation with none.
     persona_id: personaThere ? persona : null,
-    ...notKeptYet(root.wallpaper),
+    ...notKeptYet(root.wallpaper, opacity),
     title: textOf(root.title),
     summary: textOf(remembered?.summary),
     author_note: textOf(root.author_note),
     memory_running: Boolean(remembered?.running),
     memory_error: remembered?.error ?? null,
     wallpaper_url: wallpaperUrl,
-    wallpaper_opacity: typeof root.wallpaper_opacity === "number" ? root.wallpaper_opacity : 0.25,
+    wallpaper_opacity: opacity,
     forked_from: root.forked_from ?? null,
     revision: got.revision,
     created_at: textOf(root.created_at),
@@ -155,7 +168,8 @@ async function list(query?: { character_id?: string }): Promise<Conversation[]> 
         id: row.id,
         character_id: row.character_id,
         persona_id: row.persona_id !== null && there.has(row.persona_id) ? row.persona_id : null,
-        ...notKeptYet(row.wallpaper),
+        // A line does not carry the opacity, and no list shows a strength: until task 2 keeps it.
+        ...notKeptYet(row.wallpaper, null),
         title: textOf(row.title),
         // Nobody reads the summary on a list: it would be one more read per conversation.
         summary: "",
@@ -266,6 +280,7 @@ function checkClientId(clientId: string | undefined): void {
 
 async function create(input: ConversationInput): Promise<Conversation> {
   checkWritable(input);
+  notKept(input);
   const clientId = input.client_id ?? undefined;
   checkClientId(clientId);
   return once(clientId, async () => {
@@ -363,6 +378,7 @@ function checked(changes: ConversationPatch): ConversationPatch {
 async function update(id: string, changes: ConversationPatch): Promise<Conversation> {
   if (!isId(id)) throw notFound("conversation");
   checkWritable(changes);
+  notKept(changes);
   const patch = checked(changes);
   const others = Object.keys(patch).some((name) => name !== "summary" && name !== "summary_was");
   let unsaved: unknown = null;
@@ -407,7 +423,10 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
   let replaced: media.Stored | null = null;
   const after = await story.patch(id, async (fields, leaf) => {
     replaced = fields.wallpaper;
-    return { ...fields, wallpaper: image ? await media.placed(image, leaf) : null, updated_at: now };
+    // A new picture where there was none is shown low, as the server shows it; one that replaces
+    // the picture already shown keeps its opacity.
+    const low = image && !fields.wallpaper ? { wallpaper_opacity: 0.25 } : {};
+    return { ...fields, ...low, wallpaper: image ? await media.placed(image, leaf) : null, updated_at: now };
   });
   const old = (replaced as media.Stored | null)?.media;
   if (old && old !== after.wallpaper?.media) kv.later(() => kv.remove(keys.media(old)));
