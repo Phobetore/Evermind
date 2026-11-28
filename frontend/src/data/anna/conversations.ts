@@ -100,8 +100,8 @@ const rowOf = (fields: story.Fields): BackdropRow => ({
 
 const noPicture = () => new DataError("No wallpaper to show.", { kind: "no_wallpaper", status: 409 });
 
-/** The fields with the backdrop a request leaves, the one a root from before backdrops had written
- *  out, so that every root written since holds both. */
+/** The fields once a request has changed the backdrop. A root from before backdrops has the one it
+ *  is read with written out, so that every root written since holds both fields. */
 function withBackdrop(fields: story.Fields, asked: BackdropFields): story.Fields {
   const row = rowOf(fields);
   if (noWallpaper(row, asked)) throw noPicture();
