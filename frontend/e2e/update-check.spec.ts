@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { t } from "./fixtures";
 import { API } from "../playwright.config";
 
 /** Settings says when a newer release is out, which the page asks GitHub itself. */
@@ -57,7 +58,7 @@ for (const { title, kind, said } of [
     await page.goto("/#/settings");
 
     await expect(page.getByText("Evermind 99.0.0 is out.")).toBeVisible();
-    const steps = page.getByRole("link", { name: "the steps are in INSTALL.md" });
+    const steps = page.getByRole("link", { name: t("settings.about.zipHint.link") });
     await expect(steps).toHaveAttribute("href", "https://github.com/Phobetore/Evermind/blob/main/INSTALL.md#updating");
     await expect(page.locator("p", { has: steps })).toHaveText(said);
     await expect(page.locator("main code")).toHaveCount(0);
@@ -77,7 +78,7 @@ test("with the check off nothing is asked until the button is, which says what c
     await page.getByRole("button", { name: "Check now" }).click();
     // Told as a status, which a screen reader hears without moving to it.
     const told = page.getByRole("status");
-    await expect(told).toHaveText("You are on the newest release.");
+    await expect(told).toHaveText(t("settings.about.upToDate"));
     await expect(told).toBeVisible();
     expect(asked, "GitHub was asked before the button was pressed").toHaveLength(1);
 
@@ -101,6 +102,6 @@ test("switching the check off when that is not saved says so, and the box stays 
   // The label takes the tap, as it does for a finger.
   await page.locator("main label", { has: box }).click();
 
-  await expect(page.locator("main").getByRole("alert")).toHaveText("Evermind answered with an error (HTTP 500).");
+  await expect(page.locator("main").getByRole("alert")).toHaveText(t("errors.server", { status: "500" }));
   await expect(box).toBeChecked();
 });

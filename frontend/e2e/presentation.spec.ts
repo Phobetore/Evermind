@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Locator, type Page, type Reques
 import { crc32, deflateSync } from "node:zlib";
 import { API } from "../playwright.config";
 import { layoutRefusal } from "../src/lib/presentation/bounds";
-import { answer, makeCharacter, PNG, policyViolations, settled, watchPolicy } from "./fixtures";
+import { answer, makeCharacter, PNG, policyViolations, settled, t, watchPolicy } from "./fixtures";
 import { expectWithin, pageFactor } from "./pace";
 
 /** A card's presentation on its page: laid out through the allow-list, its images of other sites
@@ -241,7 +241,7 @@ test("an image far taller than wide stays within three screens", async ({ page }
   ].join("\n\n"));
   // Folded once the images are decoded, which makes the text taller.
   await page.getByRole("button", { name: "Read more" }).click();
-  await page.getByRole("button", { name: "Show the image from pictures.example" }).click();
+  await page.getByRole("button", { name: t("characters.presentation.showFrom", { host: "pictures.example" }) }).click();
 
   const screen = await page.evaluate(() => window.innerHeight);
   for (const alt of ["plain", "wide", "remote"]) {
@@ -308,7 +308,7 @@ test("the presentation is set apart from the page, a link stays a link, a pictur
     const pictured = links.nth(index);
     await expect(pictured).not.toHaveAttribute("href");
     await pictured.click();
-    const asking = page.getByRole("alertdialog", { name: "This link holds a picture. Open it?" });
+    const asking = page.getByRole("alertdialog", { name: t("characters.presentation.linkPicture") });
     await expect(asking).toBeVisible();
     await expect(asking.getByText("It leads to site.example")).toBeVisible();
     await expect(asking.locator("bdi", { hasText: "site.example" })).toBeVisible();
@@ -368,7 +368,7 @@ test("the deepest text stays inside the frame", async ({ page }) => {
     `${'<code style="display: block">'.repeat(60)}DENSECODE${"</code>".repeat(60)}`,
     { plain: true },
   );
-  await expect(page.getByText("Too dense to lay out: shown without its layout.")).toBeVisible();
+  await expect(page.getByText(t("characters.presentation.tooDense"))).toBeVisible();
   await expect(dense.locator("code")).toHaveCount(0);
   await unfold(page);
   await inFrame(dense, "DENSECODE");
@@ -431,7 +431,7 @@ test("a Show button stays the one that is tapped", async ({ page }) => {
 
   for (const [i, notes] of cards.entries()) {
     const box = await openCard(page, notes);
-    const show = box.getByRole("button", { name: "Show the image from pictures.example" });
+    const show = box.getByRole("button", { name: t("characters.presentation.showFrom", { host: "pictures.example" }) });
     // The page rises into place as it opens: measured while it moves, the button would no longer
     // be where it was looked for. A looping animation never ends, and moves nothing here.
     await settled(page);
@@ -481,13 +481,13 @@ test("no other site is contacted before a tap, and a tap sends no address of the
   await page.waitForTimeout(500);
   expect(toPictures(), "an image of another site was asked for before a tap").toEqual([]);
 
-  const contacts = page.getByText("Will contact: pictures.example");
+  const contacts = page.getByText(t("characters.presentation.contacts", { hosts: "pictures.example" }));
   const showAll = page.getByRole("button", { name: "Show images" });
   await expect(contacts).toBeVisible();
   await expect(showAll).toBeVisible();
-  await expect(box.getByText("Will contact: pictures.example")).toHaveCount(0);
+  await expect(box.getByText(t("characters.presentation.contacts", { hosts: "pictures.example" }))).toHaveCount(0);
   await expect(box.getByRole("button", { name: "Show images" })).toHaveCount(0);
-  const ownButtons = box.getByRole("button", { name: "Show the image from pictures.example" });
+  const ownButtons = box.getByRole("button", { name: t("characters.presentation.showFrom", { host: "pictures.example" }) });
   await expect(ownButtons).toHaveCount(2);
 
   await ownButtons.first().click();
@@ -511,8 +511,8 @@ test("no other site is contacted before a tap, and a tap sends no address of the
 
 test("an image that cannot be had says so", async ({ page }) => {
   const box = await openCard(page, "![gone](https://pictures.example/missing.png)");
-  await box.getByRole("button", { name: "Show the image from pictures.example" }).click();
-  await expect(box.getByText("Image unavailable (pictures.example)")).toBeVisible();
+  await box.getByRole("button", { name: t("characters.presentation.showFrom", { host: "pictures.example" }) }).click();
+  await expect(box.getByText(t("characters.presentation.imageUnavailable", { host: "pictures.example" }))).toBeVisible();
 });
 
 test("a table of thousands of spans is laid out in time", async ({ page }) => {
@@ -537,14 +537,14 @@ test("a table of thousands of spans is laid out in time", async ({ page }) => {
 
 test("an image over http says from where it would have come, and is never asked for", async ({ page }) => {
   const box = await openCard(page, "![plain](http://insecure.example/a.png)");
-  await expect(box.getByText("Image from insecure.example not shown: the address is not secure (http)")).toBeVisible();
+  await expect(box.getByText(t("characters.presentation.imageInsecure", { host: "insecure.example" }))).toBeVisible();
   await expect(box.locator("img")).toHaveCount(0);
   await expect(box.getByRole("button")).toHaveCount(0);
 });
 
 test("an image too large for a phone is not decoded", async ({ page }) => {
   let box = await openCard(page, `<img src="${pngHeader(20_000, 20_000)}" alt="huge">`);
-  await expect(box.getByText("Image too large to show (20000 × 20000 pixels)")).toBeVisible();
+  await expect(box.getByText(t("characters.presentation.imageTooLarge", { width: "20000", height: "20000" }))).toBeVisible();
   await expect(box.locator("img")).toHaveCount(0);
   await page.getByRole("button", { name: "Start a conversation" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -552,7 +552,7 @@ test("an image too large for a phone is not decoded", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   box = await openCard(page, Array.from({ length: 5 }, () => `<img src="${pngHeader(4_096, 4_096)}">`).join("\n\n"));
-  await expect(box.getByText("Image not shown: with the ones before it,")).toBeVisible();
+  await expect(box.getByText(t("characters.presentation.imageOverBudget"))).toBeVisible();
   await expect(box.locator("img")).toHaveCount(4);
   await expect(box.getByRole("button")).toHaveCount(0);
 });
@@ -616,14 +616,14 @@ test("a link that shows one site and leads to another asks first", async ({ page
 
   const elsewhere = links.nth(0);
   await expect(elsewhere).not.toHaveAttribute("href");
-  const question = "This link does not lead to the site its text shows. Open it?";
+  const question = t("characters.presentation.linkElsewhere");
   await elsewhere.click();
   const asking = page.getByRole("alertdialog", { name: question });
   await expect(asking).toBeVisible();
   expect(question).not.toContain("example");
   await expect(asking.locator("h2")).toHaveText(question);
   await expect(asking.getByText("It leads to site.example")).toBeVisible();
-  await expect(asking.getByText("Its text shows bank.example")).toBeVisible();
+  await expect(asking.getByText(t("characters.presentation.linkShows", { host: "bank.example" }))).toBeVisible();
   await expect(asking.locator("bdi", { hasText: /^site\.example$/ })).toBeVisible();
   await expect(asking.locator("bdi", { hasText: /^bank\.example$/ })).toBeVisible();
   await answer(page, false);
@@ -732,7 +732,7 @@ test("the text is shown plainly when the layout cannot be loaded, with a way to 
   const box = await openCard(page, "Some **bold** words.", { plain: true });
   await expect(box.getByText("Some bold words.")).toBeVisible();
   await expect(box.getByText("**bold**")).toHaveCount(0);
-  const missing = page.getByText("The layout could not be loaded.");
+  const missing = page.getByText(t("characters.presentation.layoutMissing"));
   await expect(missing).toBeVisible();
   const reload = page.getByRole("button", { name: "Reload" });
   await expect(reload).toBeVisible();
@@ -744,12 +744,12 @@ test("the text is shown plainly when the layout cannot be loaded, with a way to 
 test("the layout comes back with a reload once the link is back", async ({ page }) => {
   await page.route("**/assets/renderPresentation-*.js", (route) => route.abort());
   const box = await openCard(page, "Some **bold** words.", { plain: true });
-  await expect(page.getByText("The layout could not be loaded.")).toBeVisible();
+  await expect(page.getByText(t("characters.presentation.layoutMissing"))).toBeVisible();
   await expect(box.locator("strong")).toHaveCount(0);
   await page.unroute("**/assets/renderPresentation-*.js");
   await page.getByRole("button", { name: "Reload" }).click();
   await expect(box.locator("strong", { hasText: "bold" })).toBeVisible();
-  await expect(page.getByText("The layout could not be loaded.")).toHaveCount(0);
+  await expect(page.getByText(t("characters.presentation.layoutMissing"))).toHaveCount(0);
 });
 
 test("a long presentation folds, and opens on a tap", async ({ page }) => {
@@ -787,7 +787,7 @@ test("a folded presentation opens when the keyboard reaches what it hides, and e
   await expect(showAll).toBeFocused();
   await expect(folded).toHaveAttribute("aria-expanded", "false");
   await page.keyboard.press("Tab");
-  const shows = page.getByRole("button", { name: "Show the image from pictures.example" });
+  const shows = page.getByRole("button", { name: t("characters.presentation.showFrom", { host: "pictures.example" }) });
   await expect(shows.first()).toBeFocused();
   await expect(folded).toHaveAttribute("aria-expanded", "false");
 

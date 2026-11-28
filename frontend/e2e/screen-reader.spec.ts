@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, conversationWithReply, replyEnds } from "./fixtures";
+import { addModel, conversationWithReply, replyEnds, t } from "./fixtures";
 
 /** What a screen reader is told, which hears nothing of what is only drawn. */
 
@@ -49,7 +49,7 @@ test("the side panel's boxes are named by their titles, not by their examples", 
   const convo = await conversationWithReply(request);
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
-  const opener = page.getByRole("button", { name: "Conversation memory and settings" });
+  const opener = page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") });
   if (await opener.isVisible()) await opener.click();
   const panel = page.locator("aside:has(textarea)");
 

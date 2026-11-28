@@ -2,9 +2,9 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { readFile } from "node:fs/promises";
 import { crc32, deflateSync } from "node:zlib";
 import { API } from "../playwright.config";
-import { badGateway, makeCharacter, withPortrait } from "./fixtures";
+import { badGateway, makeCharacter, t, withPortrait } from "./fixtures";
 
-const EXPORT_FAILED = "The card could not be exported.";
+const EXPORT_FAILED = t("characters.form.exportError");
 
 /** A card whose portrait the server will be made to refuse to hand back. */
 async function cardWithPortrait(request: APIRequestContext) {
@@ -80,7 +80,7 @@ function cardIn(chunks: { type: string; data: Buffer }[], keyword: string) {
 const NAME = "The Elmswood Vigil";
 /** What a card that came in shows under its name: the import's report, which asks what the card is. A
  *  card that did not come in shows its error instead. */
-const IMPORT_REPORT = "Is it a character or a scenario?";
+const IMPORT_REPORT = t("cards.report.kindQuestion");
 
 async function installed(request: APIRequestContext): Promise<{ id: string; avatar_url: string }[]> {
   const all = await (await request.get(`${API}/api/characters`)).json();

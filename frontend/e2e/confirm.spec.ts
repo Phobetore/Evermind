@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, boxHears, chat, conversation, conversationWithReply, listed, makeConversation } from "./fixtures";
+import { answer, boxHears, chat, conversation, conversationWithReply, listed, makeConversation, t } from "./fixtures";
 
 /** What cannot be taken back is asked about in a box of our own: the browser's `confirm()` is not
  *  there to answer in a frame that forbids modals. */
@@ -140,7 +140,7 @@ test("Delete from here and Branch stay enabled while asked, and a No gives the f
   await page.goto(`/#/chat/${convo.id}`);
   await expect(reply).toBeVisible();
 
-  for (const title of ["Delete from here", "Branch the story from here"]) {
+  for (const title of ["Delete from here", t("chat.message.branchTitle")]) {
     const opener = reply.getByTitle(title);
     await opener.focus();
     await page.keyboard.press("Enter");

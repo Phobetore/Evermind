@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { type CardFiles, cardOf, fileName, makeCharacter, PNG, rootAt, strings, withPortrait } from "./fixtures";
+import { type CardFiles, cardOf, fileName, makeCharacter, PNG, rootAt, strings, t, withPortrait } from "./fixtures";
 
 /** The home page's cards on a phone: what a card is about in a few words, all its first tags in a
  *  row that slides, a grid of two columns, and a page that loads only the pictures near the screen.
@@ -274,7 +274,7 @@ test("a word found only in a description still finds its card", async ({ page, r
 
   await page.route(isSearch, (route) => route.fulfill({ status: 500, json: { detail: "Broken." } }));
   await homeWith(page, `Hidden ${stamp}`);
-  await expect(page.getByText("The descriptions could not be searched: only names and taglines were.")).toBeVisible();
+  await expect(page.getByText(t("home.searchFailed"))).toBeVisible();
   await expect(tile).toBeVisible();
 });
 
@@ -327,12 +327,12 @@ test("a search waiting on descriptions shows no empty page", async ({ page, requ
   });
   await homeWith(page, word);
   const held = await asked;
-  await expect(page.getByText("Also searching the descriptions…")).toBeVisible();
+  await expect(page.getByText(t("home.searchingDescriptions"))).toBeVisible();
   await expect(page.getByText("The stage is empty")).toHaveCount(0);
   await held.continue();
   release?.();
   await expect(tileOf(page, waited.id)).toBeVisible();
-  await expect(page.getByText("Also searching the descriptions…")).toHaveCount(0);
+  await expect(page.getByText(t("home.searchingDescriptions"))).toHaveCount(0);
 });
 
 test("an old card gets its copies once its tile is shown", async ({ page, request }) => {
@@ -403,6 +403,6 @@ test("a search with no answer ends in its failure line", async ({ page, request 
   await page.clock.runFor(300);
   await asked;
   await page.clock.runFor(10_000);
-  await expect(page.getByText("The descriptions could not be searched: only names and taglines were.")).toBeVisible();
+  await expect(page.getByText(t("home.searchFailed"))).toBeVisible();
   await expect(tileOf(page, named.id)).toBeVisible();
 });

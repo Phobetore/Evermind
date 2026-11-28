@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { cardPortrait, makeCharacter } from "./fixtures";
+import { cardPortrait, makeCharacter, t } from "./fixtures";
 
 /** A card made before Evermind kept cards whole: it keeps the rules it had until its owner asks,
  *  and a re-reading adds what the import of the time left out without undoing what was changed. */
@@ -46,7 +46,7 @@ async function read(request: APIRequestContext, id: string) {
   return (await request.get(`${API}/api/characters/${id}`)).json();
 }
 
-const BANNER = "This card was made before Evermind kept cards whole.";
+const BANNER = t("characters.reread.title");
 
 async function save(page: Page, id: string) {
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -59,10 +59,10 @@ test("nothing changes until the person asks", async ({ page, request }) => {
   expect(before.card_rules).toBe(1);
 
   await page.goto(`/#/characters/${id}`);
-  await page.getByRole("link", { name: "Can be re-read with the new rules" }).click();
+  await page.getByRole("link", { name: t("characters.detail.rereadable") }).click();
   await expect(page.getByText(BANNER)).toBeVisible();
   // What a re-reading would bring is said before anything is done.
-  await expect(page.getByText("Will be added or brought up to date:")).toBeVisible();
+  await expect(page.getByText(t("characters.reread.added"))).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page).toHaveURL(new RegExp(`#/characters/${id}$`));
 
@@ -72,11 +72,11 @@ test("nothing changes until the person asks", async ({ page, request }) => {
 test("re-reading fills the form and the save keeps it", async ({ page, request }) => {
   const { id } = await madeBefore(request);
   await page.goto(`/#/characters/${id}/edit`);
-  await page.getByRole("button", { name: "Re-read the card and switch to the new rules" }).focus();
+  await page.getByRole("button", { name: t("characters.reread.reread") }).focus();
   await page.keyboard.press("Enter");
   // What takes the button's place takes its focus: a keyboard is not sent to the top.
   await expect(page.getByRole("status")).toBeFocused();
-  await expect(page.getByRole("status")).toContainText("Save to keep this change.");
+  await expect(page.getByRole("status")).toContainText(t("characters.reread.saveToKeep"));
   // Nothing is written by the click itself.
   expect((await read(request, id)).card_rules).toBe(1);
   await save(page, id);
@@ -96,8 +96,8 @@ test("a description retouched before is kept", async ({ page, request }) => {
   const mine = "A keeper I wrote again myself.";
   const { id } = await madeBefore(request, { description: mine });
   await page.goto(`/#/characters/${id}/edit`);
-  await expect(page.getByText("Will stay as you left it:")).toBeVisible();
-  await page.getByRole("button", { name: "Re-read the card and switch to the new rules" }).click();
+  await expect(page.getByText(t("characters.reread.untouched"))).toBeVisible();
+  await page.getByRole("button", { name: t("characters.reread.reread") }).click();
   await save(page, id);
 
   expect(await read(request, id)).toMatchObject({ description: mine, card_rules: 2, character_note: NOTE });
@@ -106,8 +106,8 @@ test("a description retouched before is kept", async ({ page, request }) => {
 test("keeping the card only keeps the card", async ({ page, request }) => {
   const { id } = await madeBefore(request);
   await page.goto(`/#/characters/${id}/edit`);
-  await page.getByRole("button", { name: "Keep only the original card for the export" }).click();
-  await expect(page.getByText("Save to keep this change.")).toBeVisible();
+  await page.getByRole("button", { name: t("characters.reread.keep") }).click();
+  await expect(page.getByText(t("characters.reread.saveToKeep"))).toBeVisible();
   await save(page, id);
 
   const after = await read(request, id);
@@ -116,8 +116,8 @@ test("keeping the card only keeps the card", async ({ page, request }) => {
   // The new rules are still offered, and keeping the card no longer is: it is kept.
   await page.goto(`/#/characters/${id}/edit`);
   await expect(page.getByText(BANNER)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Re-read the card and switch to the new rules" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Keep only the original card for the export" })).toBeHidden();
+  await expect(page.getByRole("button", { name: t("characters.reread.reread") })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("characters.reread.keep") })).toBeHidden();
 });
 
 test("a card with nothing to re-read can still change its rules", async ({ page, request }) => {
@@ -147,7 +147,7 @@ test("keeping, then re-reading, leaves each entry its own settings", async ({ pa
     lore_entries: card.data.character_book.entries.map(({ keys, content }) => ({ keys, content })),
   }, card);
   await page.goto(`/#/characters/${id}/edit`);
-  await page.getByRole("button", { name: "Keep only the original card for the export" }).click();
+  await page.getByRole("button", { name: t("characters.reread.keep") }).click();
   await save(page, id);
 
   // Its owner deletes the lamp and writes an entry of their own, as many entries as before.
@@ -157,7 +157,7 @@ test("keeping, then re-reading, leaves each entry its own settings", async ({ pa
     data: { lore_entries: [...entries, { keys: ["keeper"], content: "Made here." }] },
   });
   await page.goto(`/#/characters/${id}/edit`);
-  await page.getByRole("button", { name: "Re-read the card and switch to the new rules" }).click();
+  await page.getByRole("button", { name: t("characters.reread.reread") }).click();
   await save(page, id);
 
   const after = await read(request, id);
@@ -180,13 +180,13 @@ test("a card that could not be looked for can be looked for again", async ({ pag
   });
   await page.goto(`/#/characters/${id}/edit`);
   await expect(page.getByRole("alert")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Re-read the card and switch to the new rules" })).toBeHidden();
+  await expect(page.getByRole("button", { name: t("characters.reread.reread") })).toBeHidden();
   await page.getByRole("button", { name: "Look for the card again" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Re-read the card and switch to the new rules" })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("characters.reread.reread") })).toBeVisible();
   // The focus stays in the banner, through the loading line that took the button's place.
   expect(await page.evaluate(() => document.activeElement?.closest("section")?.textContent ?? "")).toContain(BANNER);
-  await expect(page.getByRole("button", { name: "Keep only the original card for the export" })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("characters.reread.keep") })).toBeVisible();
 });
 
 test("a re-read says how many entries it left as they are", async ({ page, request }) => {
@@ -210,19 +210,19 @@ test("a re-read says how many entries it left as they are", async ({ page, reque
     ],
   }, card);
   await page.goto(`/#/characters/${id}/edit`);
-  await page.getByRole("button", { name: "Re-read the card and switch to the new rules" }).click();
-  await expect(page.getByText("Save to keep this change.")).toBeVisible();
+  await page.getByRole("button", { name: t("characters.reread.reread") }).click();
+  await expect(page.getByText(t("characters.reread.saveToKeep"))).toBeVisible();
   await expect(page.getByText("2 lorebook entries stay as they are", { exact: false })).toBeVisible();
   // Both lines sit in the one region that takes the focus, so a screen reader reads the entries left with the reminder.
   const status = page.getByRole("status").filter({ hasText: "2 lorebook entries stay as they are" });
   await expect(status).toBeFocused();
-  await expect(status).toContainText("Save to keep this change.");
+  await expect(status).toContainText(t("characters.reread.saveToKeep"));
 
   // A card whose entries all find their own says nothing of the kind.
   const whole = await madeBefore(request);
   await page.goto(`/#/characters/${whole.id}/edit`);
-  await page.getByRole("button", { name: "Re-read the card and switch to the new rules" }).click();
-  await expect(page.getByText("Save to keep this change.")).toBeVisible();
+  await page.getByRole("button", { name: t("characters.reread.reread") }).click();
+  await expect(page.getByText(t("characters.reread.saveToKeep"))).toBeVisible();
   await expect(page.getByText("stay as they are", { exact: false })).toBeHidden();
   await expect(page.getByText("stays as it is", { exact: false })).toBeHidden();
 });

@@ -2,7 +2,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { API, GATE_PASSWORD, GATED } from "../playwright.config";
 import {
   addModel, answer, conversationWithReply, makeCharacter, makeConversation, MOCK, MOCK_ROOT, PNG, policyViolations,
-  replyEnds, watchPolicy,
+  replyEnds, t, watchPolicy,
 } from "./fixtures";
 
 /** The policy the server sends with every page, and what the app itself does under it: a page that
@@ -89,8 +89,8 @@ test("no page of the app breaks the policy it is served with @desktop", async ({
     await expect(page.getByRole("heading", { level: 1, name: "Balanced" })).toBeVisible();
     await page.getByLabel("With", { exact: true }).selectOption(sized.id);
     await expect(page.getByText(/pages sent with each message$/)).toBeVisible();
-    await page.getByText("Advanced: the exact values").click();
-    await expect(page.getByRole("textbox", { name: "Room kept for the reply (tokens)" })).toBeVisible();
+    await page.getByText(t("ways.advanced")).click();
+    await expect(page.getByRole("textbox", { name: t("ways.exact.room") })).toBeVisible();
     await noViolations(page, "a way's page");
   } finally {
     await request.delete(`${API}/api/models/${sized.id}`);
@@ -133,7 +133,7 @@ test("the backdrop, the display sheet and the home page's pictures keep to the p
   await expect(page.locator("[data-backdrop] img")).toBeAttached();
   await noViolations(page, "a conversation behind its character's picture");
 
-  await page.getByRole("button", { name: "Display: text size and backdrop" }).click();
+  await page.getByRole("button", { name: t("chat.header.displayAriaLabel") }).click();
   await expect(page.getByRole("dialog", { name: "Display" })).toBeVisible();
   await noViolations(page, "the display sheet");
 

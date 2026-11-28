@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { conversationWithReply } from "./fixtures";
+import { conversationWithReply, t } from "./fixtures";
 
 /**
  * The suite's servers listen on this computer's address on the network, so the
@@ -16,12 +16,12 @@ test.describe("on a page that is not a secure context", () => {
   test("a lorebook entry can still be added to a new card", async ({ page }) => {
     await page.goto("/#/characters/new");
 
-    const keys = page.getByPlaceholder("Trigger keywords, then Enter");
+    const keys = page.getByPlaceholder(t("lorebook.keysPlaceholder"));
     await keys.scrollIntoViewIfNeeded();
     await keys.click();
     await page.keyboard.type("obsidian throne");
     await page.keyboard.press("Enter");
-    await page.getByPlaceholder("What the model should know when these words appear…").fill("The throne burns anyone not of the bloodline.");
+    await page.getByPlaceholder(t("lorebook.contentPlaceholder")).fill("The throne burns anyone not of the bloodline.");
     await page.getByRole("button", { name: /add entry/i }).click();
 
     // Building the entry needed an identifier, and asking for one is what threw.
@@ -51,7 +51,7 @@ test.describe("on a page that is not a secure context", () => {
     await box.getByRole("button", { name: "OpenRouter", exact: true }).click();
     await expect(box.getByPlaceholder("Paste the key here")).toBeVisible();
     await expect(box.getByRole("button", { name: "Paste", exact: true })).toHaveCount(0);
-    await expect(box.getByText('Long press in the field, then "Paste".')).toBeVisible();
+    await expect(box.getByText(t("ai.add.longPress"))).toBeVisible();
   });
 
   // Copying selects a box of its own. Left there, the focus fell to the page: the row, shown

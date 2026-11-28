@@ -4,7 +4,7 @@ import path from "node:path";
 import { API } from "../playwright.config";
 import { LAYOUT_BOUND, PLAIN_PART } from "../src/lib/presentation/bounds";
 import { largestLaidOut } from "../src/lib/presentation/costliest";
-import { makeCharacter, makeConversation, openPanel, policyViolations, settled, sideways, watchPolicy } from "./fixtures";
+import { makeCharacter, makeConversation, openPanel, policyViolations, settled, sideways, t, watchPolicy } from "./fixtures";
 import { expectWithin, pageFactor } from "./pace";
 
 /** A card's page: the author's presentation first, then the openings, then what the model reads,
@@ -196,7 +196,7 @@ test("the presentation is shown in the interface's language, and another can be 
   const frame = region.locator(".card-presentation");
   await expect(frame).toContainText("Bonjour");
 
-  const select = page.getByLabel("Langue de la présentation");
+  const select = page.getByLabel(t("characters.detail.notesLanguage", undefined, "fr"));
   await expect(select.locator("option:checked")).toHaveText("français");
   await expect(select.locator("option")).toHaveText(["Texte principal", "français", "coréen", "Autre version 4"]);
   await expect(select.locator("option", { hasText: "Supprimer la fiche" })).toHaveCount(0);
@@ -581,14 +581,14 @@ test("what the model reads puts in the default rules and counts only active lore
   const newRules = await card(request, { card_rules: 2, post_history_instructions: "{{original}} Keep it short." });
   await openPage(page, newRules.id);
   details = await openModelReads(page);
-  const last = field(details, "End-of-context instructions");
+  const last = field(details, t("characters.form.postHistoryLabel"));
   await expect(last).toContainText("Stay in character as Ilse. Write only Ilse's next turn. Keep it short.");
   await expect(last).not.toContainText("{{original}}");
 
   const oldRules = await card(request, { card_rules: 1, post_history_instructions: "{{original}} Keep it short." });
   await openPage(page, oldRules.id);
   details = await openModelReads(page);
-  await expect(field(details, "End-of-context instructions")).toContainText("{{original}} Keep it short.");
+  await expect(field(details, t("characters.form.postHistoryLabel"))).toContainText("{{original}} Keep it short.");
 
   const blank = await card(request, {
     card_rules: 2,
@@ -600,7 +600,7 @@ test("what the model reads puts in the default rules and counts only active lore
   details = await openModelReads(page);
   await expect(field(details, "Description")).toContainText("A keeper.");
   await expect(details.getByRole("heading", { name: "Custom system prompt" })).toHaveCount(0);
-  await expect(details.getByRole("heading", { name: "End-of-context instructions" })).toHaveCount(0);
+  await expect(details.getByRole("heading", { name: t("characters.form.postHistoryLabel") })).toHaveCount(0);
 });
 
 test("what the model reads shows that it opens, and opens into view on a phone", async ({ page, request }) => {
@@ -650,7 +650,7 @@ test("what the model reads opens at once, however much its fields hold", async (
   });
   await openPage(page, ilse.id);
   const summary = page.locator("summary", { hasText: "What the model reads" });
-  const labels = ["Description", "Personality", "Starting situation", "Example dialogues", "Custom system prompt", "End-of-context instructions"];
+  const labels = ["Description", "Personality", "Starting situation", "Example dialogues", "Custom system prompt", t("characters.form.postHistoryLabel")];
   const allLaidOut = async () => {
     for (const label of labels)
       await expect(field(modelReads(page), label).locator("strong")).toHaveCount(300, { timeout: 15_000 });
@@ -726,8 +726,8 @@ test("what the model reads of a card on the old rules is shown as written", asyn
   await expect(field(details, "Description")).toContainText("User meets Ilse at dawn / dusk");
 
   for (const [depth, line] of [
-    [1, "Character's note, placed before the last message"],
-    [0, "Character's note, placed after the last message"],
+    [1, t("characters.detail.characterNote_one")],
+    [0, t("characters.detail.characterNoteAtEnd")],
   ] as const) {
     const noted = await card(request, { card_rules: 2, character_note: "Mind the lamp.", character_note_depth: depth });
     await openPage(page, noted.id);
@@ -1038,7 +1038,7 @@ test("the controls of the page can be reached on a phone", async ({ page, reques
   await openPage(page, ilse.id);
   await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
   const controls = [
-    page.getByLabel("Language of the presentation"),
+    page.getByLabel(t("characters.detail.notesLanguage")),
     opening(page).getByRole("button", { name: "Previous opening" }),
     opening(page).getByRole("button", { name: "Next opening" }),
     author(page).getByRole("button", { name: "Read more" }),
