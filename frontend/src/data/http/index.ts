@@ -59,6 +59,8 @@ const upload = <T>(path: string, file: File) => {
 /** Everything the interface asks of its server. No address starts with a slash: each resolves against
  *  the page, always the root of the app (its routes live after the "#"), even under `/evermind/`. */
 export const data: DataSource = {
+  edition: "http",
+
   characters: {
     list: () => get<Character[]>("api/characters"),
     tiles: () => get<CharacterTile[]>("api/characters?fields=card"),
