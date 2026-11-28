@@ -398,18 +398,20 @@ export async function listKeys(prefix: string): Promise<Listed[]> {
 }
 
 /** Every value under the prefix: only those whose etag changed since this page last saw them are
- *  read again. What is no longer listed is no longer kept. */
-export async function readAll<T>(prefix: string): Promise<{ key: string; value: T; etag: string }[]> {
-  const items = await listKeys(prefix);
-  const there = new Set(items.map((item) => item.key));
-  for (const key of cache.keys()) if (key.startsWith(prefix) && !there.has(key)) cache.delete(key);
-  const got = await inBatches(items.map((item) => async () => {
-    const known = cache.get(item.key);
-    if (known && known.etag === item.etag) return { key: item.key, value: strip(known.value) as T, etag: known.etag };
-    const fresh = await rawRead(item.key);
-    return fresh ? { key: item.key, value: strip(fresh.value) as T, etag: fresh.etag } : null;
-  }));
-  return got.filter((entry) => entry !== null);
+ *  read again. What is no longer listed is no longer kept. `asking` bounds the whole of it. */
+export async function readAll<T>(prefix: string, asking?: Asking): Promise<{ key: string; value: T; etag: string }[]> {
+  return asked(async (gone) => {
+    const items = await listKeys(prefix);
+    const there = new Set(items.map((item) => item.key));
+    for (const key of cache.keys()) if (key.startsWith(prefix) && !there.has(key)) cache.delete(key);
+    const got = await inBatches(items.map((item) => async () => {
+      const known = cache.get(item.key);
+      if (known && known.etag === item.etag) return { key: item.key, value: strip(known.value) as T, etag: known.etag };
+      const fresh = await rawRead(item.key, gone);
+      return fresh ? { key: item.key, value: strip(fresh.value) as T, etag: fresh.etag } : null;
+    }));
+    return got.filter((entry) => entry !== null);
+  }, asking);
 }
 
 /** By batches of 40 at once: what Anna was measured to take without refusing any. */

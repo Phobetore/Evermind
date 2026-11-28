@@ -28,12 +28,19 @@ async function aConversation() {
 }
 
 describe("what this edition does not keep yet", () => {
-  test("the home page's cards, their search and the portrait's copies are refused as not there yet", async () => {
+  test("the portrait's copies are refused as not there yet", async () => {
     const { data, characterId } = await aConversation();
-    await expect(data.characters.tiles()).rejects.toMatchObject(unavailable);
-    await expect(data.characters.search("Vane")).rejects.toMatchObject(unavailable);
     const sizes: PortraitSizes = { from: "x", grid: new Blob(["g"]), backdrop: new Blob(["b"]) };
     await expect(data.characters.saveSizes(characterId, sizes)).rejects.toMatchObject(unavailable);
+  });
+
+  test("a card says it has no copy of its portrait, rather than one that is not there", async () => {
+    const { data, characterId, conversation } = await aConversation();
+    const shown = await data.characters.get(characterId);
+    expect(shown).toMatchObject({ avatar_thumb_url: null, avatar_backdrop_url: null });
+    expect((await data.conversations.get(conversation.id)).character).toMatchObject({
+      avatar_thumb_url: null, avatar_backdrop_url: null,
+    });
   });
 
   test("a conversation's outlook is refused as not there yet", async () => {
@@ -50,15 +57,6 @@ describe("what this edition does not keep yet", () => {
     await expect(data.ways.remove("mine")).rejects.toMatchObject(unavailable);
     await expect(data.ways.reset("balanced")).rejects.toMatchObject(unavailable);
     await expect(data.ways.setDefault("light")).rejects.toMatchObject(unavailable);
-  });
-
-  test("a card says it has no copy of its portrait, rather than one that is not there", async () => {
-    const { data, characterId, conversation } = await aConversation();
-    const shown = await data.characters.get(characterId);
-    expect(shown).toMatchObject({ avatar_thumb_url: null, avatar_backdrop_url: null });
-    expect((await data.conversations.get(conversation.id)).character).toMatchObject({
-      avatar_thumb_url: null, avatar_backdrop_url: null,
-    });
   });
 
   // Provisional answers, each replaced by the task that keeps the field: the way and its

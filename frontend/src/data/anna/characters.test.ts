@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { EXCERPT_RULE } from "@/engine";
 import type { CharacterInput, LoreEntryInput, OriginalCard } from "../types";
 import { NEW_LORE_ENTRY, newLoreEntry } from "@/lib/loreEntry";
 import { fakePrepare } from "./fake/media";
@@ -1172,5 +1174,185 @@ describe("what the engine is handed", () => {
       expect(e.origin).toBeNull();
       expect(e.secondary_keys).toEqual([]);
     }
+  });
+});
+
+// What backend/tests/test_character_tiles.py holds of the server, on the fake host: the excerpt is
+// kept in the card's root, with the rule that wrote it, and worked out again only when it must.
+describe("the home page's cards", () => {
+  const excerpts = JSON.parse(
+    readFileSync(new URL("../../../../backend/tests/cases/card_excerpt.json", import.meta.url), "utf8"),
+  ).cases as { name: string; input: { description: string; name: string }; expected: string }[];
+  const TILE_KEYS = ["id", "kind", "name", "nickname", "tagline", "tags", "excerpt", "avatar_url",
+    "avatar_thumb_url", "is_favorite", "card_rules", "created_at", "updated_at"].sort();
+  const root = (store: FakeStore, id: string) => server(store).value<Record<string, unknown>>(`char/${id}`);
+
+  test("a tile has its excerpt", async () => {
+    const sample = excerpts.find((c) => c.name.startsWith("the card of the mock-up"))!;
+    const w = await windowOn(new FakeStore());
+    const made = await w.data.characters.create(card({ tagline: "Gardienne du gué", ...sample.input }));
+    const [tile] = await w.data.characters.tiles();
+    expect(Object.keys(tile).sort()).toEqual(TILE_KEYS);
+    expect(tile.id).toBe(made.id);
+    expect(tile.excerpt).toBe(sample.expected);
+    expect(tile.tagline).toBe("Gardienne du gué");
+    expect(tile.avatar_url).toBeNull();
+    expect(tile.avatar_thumb_url).toBeNull();
+  });
+
+  test("the excerpt is kept in the card's root, with its rule, when the card is written", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ description: "Elle garde le gué depuis trois hivers et plus encore." }));
+    expect(await root(store, made.id)).toMatchObject({
+      excerpt: "Elle garde le gué depuis trois hivers et plus encore.", excerpt_rule: EXCERPT_RULE,
+    });
+    await w.data.characters.update(made.id, { description: "Il veille sur la tour grise depuis des années." });
+    expect((await root(store, made.id)).excerpt).toBe("Il veille sur la tour grise depuis des années.");
+    // The card read back carries no field of the tiles.
+    expect(await w.data.characters.get(made.id)).not.toHaveProperty("excerpt");
+    expect((await w.data.characters.list())[0]).not.toHaveProperty("excerpt_rule");
+  });
+
+  test("a new name works the excerpt out again", async () => {
+    const w = await windowOn(new FakeStore());
+    const made = await w.data.characters.create(card({ name: "Autre", description: "Brunehilde\nElle veille sur la tour grise." }));
+    expect((await w.data.characters.tiles())[0].excerpt.startsWith("Brunehilde")).toBe(true);
+    await w.data.characters.update(made.id, { name: "Brunehilde" });
+    expect((await w.data.characters.tiles())[0].excerpt).toBe("Elle veille sur la tour grise.");
+  });
+
+  test("a card kept without its excerpt, or with one of an older rule, has it worked out and kept, and is no edit", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const bare = await w.data.characters.create(card({ name: "Bare", description: "Elle garde le gué depuis trois hivers." }));
+    const old = await w.data.characters.create(card({ name: "Old", description: "Il veille sur la tour grise depuis des années." }));
+    const { excerpt, excerpt_rule, _ops, ...without } = await root(store, bare.id);
+    void [excerpt, excerpt_rule, _ops];
+    await server(store).put(`char/${bare.id}`, without);
+    const { _ops: ops, ...rest } = await root(store, old.id);
+    void ops;
+    await server(store).put(`char/${old.id}`, { ...rest, excerpt: "un extrait d'avant", excerpt_rule: EXCERPT_RULE - 1 });
+
+    pass(5_000);
+    const v = await windowOn(store);
+    const tiles = new Map((await v.data.characters.tiles()).map((t) => [t.id, t]));
+    expect(tiles.get(bare.id)!.excerpt).toBe("Elle garde le gué depuis trois hivers.");
+    expect(tiles.get(old.id)!.excerpt).toBe("Il veille sur la tour grise depuis des années.");
+    await v.kv.idle();
+    for (const [id, text] of [[bare.id, "Elle garde le gué depuis trois hivers."], [old.id, "Il veille sur la tour grise depuis des années."]]) {
+      expect(await root(store, id)).toMatchObject({ excerpt: text, excerpt_rule: EXCERPT_RULE, updated_at: tiles.get(id)!.updated_at });
+    }
+    expect((await v.data.characters.tiles()).map((t) => t.updated_at)).toEqual([...tiles.values()].map((t) => t.updated_at));
+  });
+
+  test("a second list works nothing out again and writes nothing", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    await w.data.characters.create(card({ description: "Elle garde le gué depuis trois hivers." }));
+    const first = await w.data.characters.tiles();
+    await w.kv.idle();
+    const v = await windowOn(store);
+    expect(await v.data.characters.tiles()).toEqual(first);
+    await v.kv.idle();
+    expect(v.calls.filter((c) => c.call === "set")).toEqual([]);
+  });
+
+  test("an edit during a list is not overwritten", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ description: "Une description d'avant, longue de quelques mots." }));
+    const { excerpt, _ops, ...without } = await root(store, made.id);
+    void [excerpt, _ops];
+    await server(store).put(`char/${made.id}`, without);
+    const v = await windowOn(store);
+    let edited = false;
+    v.hook = async (call, key) => {
+      // Another window writes the card between this one's reading and its keeping of the excerpt.
+      if (call === "set" && key === `char/${made.id}` && !edited) {
+        edited = true;
+        await server(store).put(`char/${made.id}`, { ...without, description: "brumelune, une toute nouvelle description pour la fiche." });
+      }
+    };
+    expect((await v.data.characters.tiles())[0].excerpt).toBe("Une description d'avant, longue de quelques mots.");
+    await v.kv.idle();
+    expect(edited).toBe(true);
+    expect(await root(store, made.id)).not.toHaveProperty("excerpt");
+    v.hook = null;
+    expect((await v.data.characters.tiles())[0].excerpt).toBe("brumelune, une toute nouvelle description pour la fiche.");
+  });
+
+  test("tiles keep the order of the list", async () => {
+    fakeClock();
+    const w = await windowOn(new FakeStore());
+    const favourite = await w.data.characters.create(card({ name: "Favourite" }));
+    pass(2_000);
+    await w.data.characters.create(card({ name: "Older" }));
+    pass(2_000);
+    await w.data.characters.create(card({ name: "Newer" }));
+    await w.data.characters.update(favourite.id, { is_favorite: true });
+    const names = (await w.data.characters.tiles()).map((t) => t.name);
+    expect(names).toEqual(["Favourite", "Newer", "Older"]);
+    expect(names).toEqual((await w.data.characters.list()).map((c) => c.name));
+  });
+
+  test("three hundred tiles read one listing and the roots, and carry no long field", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    for (let i = 0; i < 300; i++) {
+      await w.data.characters.create(card({ name: `Card ${i}`, description: "d".repeat(2_000), alternate_greetings: ["a".repeat(500)], tags: ["one", "two"] }));
+    }
+    const v = await windowOn(store);
+    const tiles = await v.data.characters.tiles();
+    expect(tiles).toHaveLength(300);
+    for (const tile of tiles) {
+      const { name, tagline, tags, excerpt, ...rest } = tile;
+      void [name, tagline, tags, excerpt];
+      expect(JSON.stringify(rest).length).toBeLessThan(400);
+    }
+    expect(count(v, "list", /^char\//)).toBe(1);
+    expect(count(v, "get", /^char\//)).toBe(300);
+    expect(count(v, "get", /^media\//)).toBe(0);
+  });
+
+  test("search takes the words as one piece", async () => {
+    const w = await windowOn(new FakeStore());
+    const yes = await w.data.characters.create(card({ name: "Une", description: "C'est une elfe brume-née du nord." }));
+    await w.data.characters.create(card({ name: "Deux", description: "Une brume épaisse, puis plus loin une elfe." }));
+    expect(await w.data.characters.search("elfe brume")).toEqual([yes.id]);
+  });
+
+  test("search finds a word of the description, whatever its case, and an empty text finds nothing", async () => {
+    const w = await windowOn(new FakeStore());
+    const made = await w.data.characters.create(card({ description: "Elle suit la brumelune chaque nuit." }));
+    await w.data.characters.create(card({ name: "Other", description: "Rien à voir." }));
+    expect(await w.data.characters.search("brumelune")).toEqual([made.id]);
+    expect(await w.data.characters.search("BRUMELUNE")).toEqual([made.id]);
+    w.calls.length = 0;
+    expect(await w.data.characters.search("")).toEqual([]);
+    expect(w.calls).toEqual([]);
+  });
+
+  test("search reads the name and the tagline, in the order of the list", async () => {
+    fakeClock();
+    const w = await windowOn(new FakeStore());
+    const byName = await w.data.characters.create(card({ name: "Zéphyrine" }));
+    pass(2_000);
+    const byTagline = await w.data.characters.create(card({ name: "Other", tagline: "La voix de Zéphyrine" }));
+    expect(await w.data.characters.search("zéphyrine")).toEqual([byTagline.id, byName.id]);
+  });
+
+  test("a search is given up with its signal, or as unanswered past its time", async () => {
+    const w = await windowOn(new FakeStore());
+    await w.data.characters.create(card({ description: "Elle suit la brumelune chaque nuit." }));
+    const gone = new AbortController();
+    gone.abort(new DOMException("Aborted", "AbortError"));
+    await expect(w.data.characters.search("brume", { signal: gone.signal })).rejects.toMatchObject({ name: "AbortError" });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    w.hook = (call) => (call === "list" ? held : undefined);
+    await expect(w.data.characters.search("brume", { within: 20 })).rejects.toMatchObject({ name: "DataError", kind: "network" });
+    release();
   });
 });

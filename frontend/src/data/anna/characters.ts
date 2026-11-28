@@ -2,7 +2,8 @@
  *  value goes in slices it names, written once by the update of the root: its lorebook
  *  (`lore/…`), the card it was read from (`card/…`) and, when they are large, its notes by
  *  language (`notes/…`). Its portrait is a leaf of its own (`media/…`). */
-import type { Character, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
+import type { Character, CharacterTile, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
+import { EXCERPT_RULE, cardExcerpt, cardsFound } from "@/engine/excerpt";
 import { codePoints, pyStrip } from "@/engine/text";
 import { NEW_LORE_ENTRY } from "@/lib/loreEntry";
 import type { DataSource } from "../contract";
@@ -30,6 +31,9 @@ export type CardRoot = {
   notes?: Pointer | null;
   avatar?: Stored | null;
   deleting?: boolean;
+  /** What the home page shows of the description, and the rule that wrote it (`EXCERPT_RULE`). */
+  excerpt?: string;
+  excerpt_rule?: number;
 };
 
 /** What one card's root may weigh, leaving room under the 262,144 bytes of a value for the list of
@@ -557,18 +561,80 @@ async function written(id: string, root: CardRoot, plan: Plan): Promise<Characte
   return notes.complete ? { ...shown, creator_notes_multilingual: notes.value } : { ...shown, incomplete: true };
 }
 
-async function list(): Promise<Character[]> {
-  const all = await kv.readAll<CardRoot>("char/");
+/** Every card's root that is there, in the order of the server's list: favourites first, then the
+ *  most recently changed. */
+async function roots(asking?: Asking): Promise<{ key: string; value: CardRoot }[]> {
+  const all = await kv.readAll<CardRoot>("char/", asking);
   // A deletion a window did not finish is finished by the next one that sees its mark.
   for (const item of all) {
     if (!alive(item.value)) kv.later(() => finishDeleting(item.key.slice("char/".length)));
   }
-  const roots = all.filter((item) => alive(item.value));
-  const shown = await Promise.all(roots.map((item) => shownCard(item.value, { whole: false })));
-  // Favourites first, then the most recently changed, as the server's ORDER BY.
-  return shown.sort((a, b) =>
-    Number(b.is_favorite) - Number(a.is_favorite) ||
-    (a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0));
+  const updatedAt = (root: CardRoot) => textOf(root.updated_at);
+  return all
+    .filter((item) => alive(item.value))
+    .sort((a, b) =>
+      Number(b.value.is_favorite === true) - Number(a.value.is_favorite === true) ||
+      (updatedAt(a.value) < updatedAt(b.value) ? 1 : updatedAt(a.value) > updatedAt(b.value) ? -1 : 0));
+}
+
+async function list(): Promise<Character[]> {
+  return Promise.all((await roots()).map((item) => shownCard(item.value, { whole: false })));
+}
+
+/** The excerpt of a card, worked out by today's rule. */
+const excerptOf = (root: CardRoot) => ({
+  excerpt: cardExcerpt(textOf(root.description), textOf(root.name)),
+  excerpt_rule: EXCERPT_RULE,
+});
+
+/** The excerpt a root keeps, when today's rule wrote it. */
+const keptExcerpt = (root: CardRoot) =>
+  root.excerpt_rule === EXCERPT_RULE && typeof root.excerpt === "string" ? root.excerpt : null;
+
+/** Excerpts worked out for roots that had none of today's rule, each kept only if the card's name
+ *  and description are still what it was made from: one written since keeps what its write gave it. */
+function keepExcerpts(made: { key: string; read: CardRoot; excerpt: string }[]): void {
+  if (!made.length) return;
+  kv.later(() => kv.inBatches(made.map(({ key, read, excerpt }) => () =>
+    kv.update<CardRoot>(key, (current) => {
+      if (!alive(current) || current.name !== read.name || current.description !== read.description) return undefined;
+      if (keptExcerpt(current) !== null) return undefined;
+      // Working an excerpt out is no edit: the card keeps its date, and its place in the list.
+      return { ...current, excerpt, excerpt_rule: EXCERPT_RULE };
+    }))));
+}
+
+/** Every card as the home page draws it. An excerpt is worked out here only for a root that does
+ *  not keep one of today's rule: once, after an update of the rule, not at every opening. */
+async function tiles(): Promise<CharacterTile[]> {
+  const made: { key: string; read: CardRoot; excerpt: string }[] = [];
+  const out = await Promise.all((await roots()).map(async ({ key, value }) => {
+    let excerpt = keptExcerpt(value);
+    if (excerpt === null) {
+      excerpt = excerptOf(value).excerpt;
+      made.push({ key, read: value, excerpt });
+    }
+    const shown = await shownCard(value, { whole: false });
+    return {
+      id: shown.id, kind: shown.kind, name: shown.name, nickname: shown.nickname, tagline: shown.tagline,
+      tags: shown.tags, excerpt, avatar_url: shown.avatar_url, avatar_thumb_url: shown.avatar_thumb_url,
+      is_favorite: shown.is_favorite, card_rules: shown.card_rules, created_at: shown.created_at,
+      updated_at: shown.updated_at,
+    };
+  }));
+  keepExcerpts(made);
+  return out;
+}
+
+/** The ids of the cards whose name, tagline or description holds the text in one piece, in the
+ *  order of the list, by the server's rule (`cardsFound`). The roots the home page has just read
+ *  are not read again: only those changed since. */
+async function search(text: string, asking?: Asking): Promise<string[]> {
+  if (!text) return [];
+  const all = await roots(asking);
+  return cardsFound(text, all.map(({ value }) => ({
+    id: value.id, name: textOf(value.name), tagline: textOf(value.tagline), description: textOf(value.description),
+  })));
 }
 
 /** A slice found missing is looked for once more on a fresh read of the root: another window may
@@ -611,6 +677,7 @@ async function create(input: Parameters<DataSource["characters"]["create"]>[0]):
     notes: null,
     avatar: null,
   };
+  Object.assign(base, excerptOf(base));
   const made = await kv.update<CardRoot>(
     keys.character(id),
     (current, leaf) => (current ? undefined : compose(id, null, base, plan, now, leaf, { resource: "card" })),
@@ -635,6 +702,8 @@ async function update(
   const done = await kv.update<CardRoot>(keys.character(id), (current, leaf) => {
     if (!alive(current)) throw notFound();
     const base: CardRoot = { ...current, ...columns };
+    // Worked out again from what is written, as the server's update empties it for its next list.
+    if (columns.name !== undefined || columns.description !== undefined) Object.assign(base, excerptOf(base));
     if (fields.is_favorite !== undefined) base.is_favorite = fields.is_favorite;
     if (edited) base.updated_at = now;
     return compose(id, current, base, plan, now, leaf, { resource: "card" });
@@ -736,9 +805,8 @@ export function finishDeleting(id: string): Promise<void> {
 
 export const characters: DataSource["characters"] = {
   list,
-  // What the home page and its search read, and the portrait's copies: not kept in this edition yet.
-  tiles: unavailable,
-  search: unavailable,
+  tiles,
+  search,
   get,
   create,
   update,
