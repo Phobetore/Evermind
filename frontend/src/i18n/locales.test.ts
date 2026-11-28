@@ -144,3 +144,21 @@ describe("the words that spoke of a connection", () => {
     expect(left).toEqual([]);
   });
 });
+
+describe("an edition's own wording", () => {
+  const MARK = "@anna";
+  const languages = { en, fr, de, es };
+
+  it("an edition variant exists in every language or in none, and beside its common key", () => {
+    const variants = (locale: object) =>
+      flatten(locale).map(([key]) => key).filter((key) => key.endsWith(MARK));
+    const wanted = variants(en);
+    expect(wanted.length).toBeGreaterThan(0);
+    for (const [name, locale] of Object.entries(languages)) {
+      expect(variants(locale).sort(), name).toEqual([...wanted].sort());
+      const keys = new Set(flatten(locale).map(([key]) => key));
+      const alone = wanted.filter((key) => !keys.has(key.slice(0, -MARK.length)));
+      expect(alone, name).toEqual([]);
+    }
+  });
+});

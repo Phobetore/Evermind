@@ -13,6 +13,7 @@
     "personas": "Personas",
     "settings": "Ajustes",
     "tagline": "Sus personajes, sus modelos, sus reglas.",
+    "tagline@anna": "Sus personajes, sus historias, sus reglas.",
     "language": "Idioma",
     "skipToContent": "Ir al contenido"
   },
@@ -24,7 +25,8 @@
     },
     "hero": {
       "title": "Elija su historia",
-      "subtitle": "Personajes que conocer, mundos que explorar, que cobran vida con el modelo de IA que elija, sin salir de casa."
+      "subtitle": "Personajes que conocer, mundos que explorar, que cobran vida con el modelo de IA que elija, sin salir de casa.",
+      "subtitle@anna": "Personajes que conocer, mundos que explorar, que cobran vida con los modelos que Anna pone a su disposición."
     },
     "searchPlaceholder": "Buscar por nombre, ambiente…",
     "favoritesOnlyTitle": "Mostrar solo favoritos",
@@ -50,6 +52,7 @@
       "dropTitle": "Suelte una ficha aquí",
       "dropHint": "o haga clic para elegir una. Varias a la vez también vale.",
       "sizeNote": "Hasta 15 MB por archivo. Nada se sube a ningún sitio: el archivo lo lee su propio Evermind.",
+      "sizeNote@anna": "Hasta 15 MB por archivo. El archivo se lee en su navegador y después se guarda en su almacenamiento de Anna.",
       "maybeMade": "Puede que ya haya una copia de esta ficha en la página de inicio: mire allí antes de volver a importarla."
     },
     "card": {
@@ -96,6 +99,7 @@
   },
   "settings": {
     "subtitle": "Sus modelos, sus reglas: Evermind se conecta a la IA que elija.",
+    "subtitle@anna": "Sus reglas para todas las conversaciones, guardadas en su almacenamiento de Anna.",
     "defaultConnectionLabel": "IA predeterminada",
     "autoMemoryTitle": "Memoria automática",
     "autoMemoryHint": {
@@ -159,6 +163,7 @@
     },
     "errors": {
       "connectionFailed": "Error de conexión con el servidor.",
+      "connectionFailed@anna": "No se ha podido contactar con el almacenamiento de Anna.",
       "noReply": "La respuesta no ha llegado.",
       "nothingAdded": "El modelo no tenía nada que añadir a esta respuesta.",
       "retryButton": "Reintentar"
@@ -319,6 +324,7 @@
     "modelSilent": {
       "title": "El modelo no ha respondido.",
       "hint": "Puede que el servidor de IA detrás de esta conversación no esté en marcha.",
+      "hint@anna": "Puede que no esté disponible en este momento. Vuelva a intentarlo enseguida.",
       "settingsLink": "Mis IA",
       "retry": "Reintentar"
     }
@@ -632,6 +638,26 @@
     "unexpected": "Algo ha salido mal.",
     "server": "Evermind ha respondido con un error (HTTP {status}).",
     "unreachable": "Evermind no responde. ¿Sigue en marcha?",
+    "unreachable@anna": "El almacenamiento de Anna no responde. Vuelva a intentarlo en un momento.",
+    "incomplete": "No se ha podido leer una parte. El resto está intacto.",
+    "valueTooLarge": "Es demasiado grande para guardarse. Acórtelo y vuelva a intentarlo.",
+    "tooLargeToKeep": {
+      "card": "Esta ficha es demasiado grande para guardarse. Acorte sus campos más largos, como la descripción o el escenario.",
+      "greetings": "Los saludos de esta ficha son demasiado largos para guardarse juntos. Acorte algunos, o quite unos cuantos.",
+      "portrait": "Esta imagen es demasiado grande para guardarse. Elija una más pequeña.",
+      "lore_entry": "Una entrada del lorebook es demasiado larga para guardarse. Acorte su texto.",
+      "message": "Este mensaje es demasiado largo para guardarse. Acórtelo.",
+      "memory": "La memoria de esta conversación es demasiado grande para guardarse. Acorte su resumen, o quite algunos hechos.",
+      "conversation": "El título o la nota de autor de esta conversación es demasiado largo para guardarse. Acórtelo.",
+      "story": "Esta conversación se ha vuelto demasiado larga para guardarse. Continúe en una conversación nueva con esta ficha.",
+      "persona": "Esta persona es demasiado grande para guardarse. Acorte su descripción.",
+      "settings": "Sus ajustes son demasiado grandes para guardarse. Acorte las instrucciones generales de rol."
+    },
+    "storageFull": "Su almacenamiento está lleno. Borre fichas o conversaciones que ya no necesite y vuelva a intentarlo.",
+    "storageBusy": "Su almacenamiento está saturado. Espere un momento y vuelva a intentarlo.",
+    "conflict": "Esto se estaba cambiando en otro lugar al mismo tiempo. No se ha guardado nada. Vuelva a intentarlo.",
+    "schema": "Lo que hay guardado aquí lo escribió otra versión de Evermind, o no se puede leer. No se ha cambiado nada.",
+    "unavailable": "Esto aún no está disponible en esta edición.",
     "offline": "Este dispositivo no tiene conexión.",
     "notSent": "Este mensaje no se ha enviado. Pulse Enviar para volver a enviarlo.",
     "invalid": "Evermind no ha podido procesar la petición: falta información o algún dato no es válido.",

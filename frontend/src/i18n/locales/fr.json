@@ -13,6 +13,7 @@
     "personas": "Personas",
     "settings": "Paramètres",
     "tagline": "Vos personnages, vos modèles, vos règles.",
+    "tagline@anna": "Vos personnages, vos histoires, vos règles.",
     "language": "Langue",
     "skipToContent": "Aller au contenu"
   },
@@ -24,7 +25,8 @@
     },
     "hero": {
       "title": "Choisissez votre histoire",
-      "subtitle": "Des personnages à rencontrer, des mondes à explorer, animés par le modèle d'IA de votre choix, chez vous."
+      "subtitle": "Des personnages à rencontrer, des mondes à explorer, animés par le modèle d'IA de votre choix, chez vous.",
+      "subtitle@anna": "Des personnages à rencontrer, des mondes à explorer, animés par les modèles qu'Anna met à votre disposition."
     },
     "searchPlaceholder": "Rechercher un nom, une ambiance…",
     "favoritesOnlyTitle": "Ne montrer que les favoris",
@@ -50,6 +52,7 @@
       "dropTitle": "Déposez une fiche ici",
       "dropHint": "ou cliquez pour en choisir une. Plusieurs à la fois, c'est possible.",
       "sizeNote": "15 Mo maximum par fichier. Rien n'est envoyé nulle part\u00a0: le fichier est lu par votre propre Evermind.",
+      "sizeNote@anna": "15 Mo maximum par fichier. Le fichier est lu dans votre navigateur, puis rangé dans votre stockage Anna.",
       "maybeMade": "Une copie de cette carte est peut-être déjà sur l'accueil\u00a0: regardez-y avant de l'importer à nouveau."
     },
     "card": {
@@ -96,6 +99,7 @@
   },
   "settings": {
     "subtitle": "Vos modèles, vos règles\u00a0: Evermind se branche sur l'IA que vous choisissez.",
+    "subtitle@anna": "Vos règles pour toutes les conversations, rangées dans votre stockage Anna.",
     "defaultConnectionLabel": "IA par défaut",
     "autoMemoryTitle": "Mémoire automatique",
     "autoMemoryHint": {
@@ -159,6 +163,7 @@
     },
     "errors": {
       "connectionFailed": "Erreur de connexion au serveur.",
+      "connectionFailed@anna": "Impossible de joindre le stockage d'Anna.",
       "noReply": "La réponse n'est pas arrivée.",
       "nothingAdded": "Le modèle n'avait rien à ajouter à cette réponse.",
       "retryButton": "Réessayer"
@@ -319,6 +324,7 @@
     "modelSilent": {
       "title": "Le modèle n'a pas répondu.",
       "hint": "Le serveur d'IA derrière cette conversation n'est peut-être pas lancé.",
+      "hint@anna": "Il est peut-être indisponible pour le moment. Réessayez dans un instant.",
       "settingsLink": "Mes IA",
       "retry": "Réessayer"
     }
@@ -632,6 +638,26 @@
     "unexpected": "Une erreur est survenue.",
     "server": "Evermind a répondu par une erreur (HTTP {status}).",
     "unreachable": "Evermind ne répond pas. Est-il toujours lancé\u202f?",
+    "unreachable@anna": "Le stockage d'Anna ne répond pas. Réessayez dans un instant.",
+    "incomplete": "Une partie n'a pas pu être relue. Le reste est intact.",
+    "valueTooLarge": "C'est trop volumineux pour être enregistré. Raccourcissez, puis réessayez.",
+    "tooLargeToKeep": {
+      "card": "Cette fiche est trop volumineuse pour être enregistrée. Raccourcissez ses champs les plus longs, comme la description ou le scénario.",
+      "greetings": "Les salutations de cette fiche sont trop longues pour être enregistrées ensemble. Raccourcissez-en quelques-unes, ou retirez-en.",
+      "portrait": "Cette image est trop volumineuse pour être enregistrée. Choisissez-en une plus petite.",
+      "lore_entry": "Une entrée du lorebook est trop longue pour être enregistrée. Raccourcissez son texte.",
+      "message": "Ce message est trop long pour être enregistré. Raccourcissez-le.",
+      "memory": "La mémoire de cette conversation est trop volumineuse pour être enregistrée. Raccourcissez son résumé, ou retirez des faits.",
+      "conversation": "Le titre ou la note d'auteur de cette conversation est trop long pour être enregistré. Raccourcissez-le.",
+      "story": "Cette conversation est devenue trop longue pour être enregistrée. Poursuivez dans une nouvelle conversation avec cette fiche.",
+      "persona": "Ce persona est trop volumineux pour être enregistré. Raccourcissez sa description.",
+      "settings": "Vos paramètres sont trop volumineux pour être enregistrés. Raccourcissez les consignes générales de roleplay."
+    },
+    "storageFull": "Votre espace de stockage est plein. Supprimez des fiches ou des conversations dont vous n'avez plus besoin, puis réessayez.",
+    "storageBusy": "Votre espace de stockage est très sollicité. Patientez un instant, puis réessayez.",
+    "conflict": "Ceci était modifié ailleurs au même moment. Rien n'a été enregistré. Réessayez.",
+    "schema": "Ce qui est enregistré ici a été écrit par une autre version d'Evermind, ou ne peut pas être lu. Rien n'a été modifié.",
+    "unavailable": "Ce n'est pas encore disponible dans cette édition.",
     "offline": "Cet appareil est hors ligne.",
     "notSent": "Ce message n'a pas été envoyé. Appuyez sur Envoyer pour l'envoyer à nouveau.",
     "invalid": "Evermind n'a pas pu traiter cette demande\u00a0: des informations manquent ou ne sont pas valides.",
