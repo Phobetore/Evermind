@@ -82,7 +82,7 @@ async function e2eDefault(request: APIRequestContext) {
 }
 
 test.describe("my ais", () => {
-  test("an ai brought over from a connection says what works against it and changes nothing by itself", async ({ page, request }, info) => {
+  test("an ai brought over from a connection says what works against it, changes nothing by itself, and its advanced choices follow what a notice's button saved", async ({ page, request }, info) => {
     test.skip(info.project.name !== "phone", "Brume 12B exists once, on the server both projects share");
     const found = (await ais(request)).find((ai) => ai.name === "Brume 12B" && ai.migrated);
     expect(found, "the update made no Brume 12B").toBeTruthy();

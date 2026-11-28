@@ -81,7 +81,7 @@ test("a card with no tagline shows the first real sentence", async ({ page, requ
   await expect(text).toContainText(`${selene.name} ne laisse passer`);
 });
 
-test("the four layouts", async ({ page, request }) => {
+test("a tile without tags gives its text three lines, one without text shows its tags, and one with neither its name over its initial", async ({ page, request }) => {
   const stamp = Date.now();
   const words = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
   const untagged = await card(request, { name: `Untagged ${stamp}`, tagline: words, tags: [] });

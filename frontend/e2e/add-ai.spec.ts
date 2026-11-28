@@ -113,7 +113,7 @@ test.describe("adding AIs", () => {
     expect(await aisOn(request, "/many/")).toHaveLength(2);
   });
 
-  test("every model can be found and ticked on a phone", async ({ page, request }) => {
+  test("every model of a long list can be found, sorted, filtered and ticked on a phone, in a dialog that keeps its height, and is added once", async ({ page, request }) => {
     test.setTimeout(120_000);
     await forgetServices(request, "/many/");
     const rows = await relayed(request);

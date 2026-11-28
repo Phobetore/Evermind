@@ -288,7 +288,7 @@ test("a hostile presentation runs nothing and covers nothing @desktop", async ({
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
-test("the presentation is set apart from the page, and a link stays a link", async ({ page }) => {
+test("the presentation is set apart from the page, a link stays a link, a picture that is a link asks first, and a summary keeps its triangle in the page's colours", async ({ page }) => {
   const box = await openCard(page, [
     '<a href="https://site.example/s" style="display: inline-block; background-color: #16a34a; color: white; padding: 12px; border-radius: 8px; text-decoration: none">Start a conversation</a>',
     '<a href="https://site.example/s"><span style="display: inline-block; background-color: #16a34a; padding: 12px">Start a conversation</span></a>',

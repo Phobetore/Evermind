@@ -406,7 +406,7 @@ test("deleting a character says its spending stays", async ({ page, request }) =
   expect(deletes.filter((url) => url.includes(`/api/characters/${card.id}?forget_name=1`))).toHaveLength(1);
 });
 
-test("the character page line", async ({ page, request }) => {
+test("a character's page says what was spent with it since the start, and leads to that spending", async ({ page, request }) => {
   const ai = await pricedAi(request, `Weaver ${stamp()}`);
   try {
     const { convo, card } = await conversationOn(request, ai, { costs: 1000000, card: { name: "Nyra" } });
