@@ -209,6 +209,41 @@ jobs:
       - name: Every part passed
         run: test "${{ needs.e2e.result }}" = "success"
 
+  # The browser edition in a real browser, against a fake of the platform's SDK that keeps its
+  # store in the page: no server, no model. One part: it takes a few minutes. Not among the
+  # checks that guard main unless the owner makes it one.
+  e2e-anna:
+    name: Anna edition
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run
+        working-directory: frontend
+        run: npm run test:e2e:anna
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-trace-anna
+          path: frontend/test-results/
+          retention-days: 7
+
   # The image was only ever built when cutting a release, so a broken COPY or a
   # stale base image stayed invisible behind a green CI until publishing failed.
   # Built and started here, never pushed: publishing stays the job of the Docker
