@@ -48,6 +48,11 @@ const TABLE: [Kind, number][] = [
 
 const BUILT_INS = Object.keys(BUILT_IN);
 
+/** What is drawn now and then while another window runs an operation, for the two to cross: a card's
+ *  description changed while a home page works out its excerpt, a backdrop changed while another
+ *  window changes the same one. Drawn from the table alone, they would rarely run at once. */
+const PARTNER: Partial<Record<Kind, Kind>> = { tiles: "charField", backdrop: "backdrop" };
+
 /** What a person may ask for again after it got no answer, under the same key (rule 4). */
 const RETRYABLE = new Set<Kind>(["append", "createConv", "branch", "fact", "deleteConv", "deleteChar"]);
 
@@ -201,10 +206,10 @@ function canonical(value: unknown): unknown {
 }
 const print = (value: unknown) => JSON.stringify(canonical(value));
 
-/** A card's fields, every one at its default but its name and greeting. */
-function cardInput(name: string, greeting: string): CharacterInput {
+/** A card's fields, every one at its default but its name, its description and its greeting. */
+function cardInput(name: string, greeting: string, description = ""): CharacterInput {
   return {
-    kind: "character", name, tagline: "", description: "", personality: "", scenario: "", greeting,
+    kind: "character", name, tagline: "", description, personality: "", scenario: "", greeting,
     alternate_greetings: [], example_dialogues: "", system_prompt: "", post_history_instructions: "",
     creator_notes: "", tags: [], creator: "", character_version: "", nickname: "", character_note: "",
     character_note_depth: 4, character_note_role: "system", creator_notes_multilingual: {}, card_rules: 2,
@@ -348,17 +353,23 @@ export async function storm(seed: number, steps: number): Promise<Result> {
         const card = rng() < 0.5 ? keptCard(rec.id) : null;
         if (card) rec.card = card.text;
         const greeting = rng() < 0.3 ? "" : text(rng() < 0.2 ? 100_000 : 300);
-        const made = await data.characters.create({ ...cardInput(name, greeting), lore_entries: entries, ...(card ? { card } : {}) });
+        // A description with a sentence long enough to make an excerpt, as each save below gives one.
+        const description = `The card ${name} keeps its own story, told plainly.`;
+        const made = await data.characters.create({ ...cardInput(name, greeting, description), lore_entries: entries, ...(card ? { card } : {}) });
         rec.char = made.id;
         if (card) cardsGiven.set(made.id, card);
         await data.characters.uploadAvatar(made.id, new File(["png"], "a.png", { type: "image/png" }));
         return;
       }
       case "charField": {
-        const id = pick(raw.cards());
+        // Most of the time a card kept without an excerpt, which the home page of another window
+        // may be working out from the description this changes.
+        const id = (rng() < 0.7 ? pick(raw.cards().filter((card) => raw.value(`char/${card}`)?.excerpt_rule === undefined)) : undefined)
+          ?? pick(raw.cards());
         if (!id) return;
         rec.char = id;
-        await data.characters.update(id, rng() < 0.25 ? { tagline: `v${rec.id}` } : { description: `v${rec.id}` });
+        await data.characters.update(id, rng() < 0.25 ? { tagline: `v${rec.id}` }
+          : { description: `This description was written by operation ${rec.id}, in plain words.` });
         return;
       }
       case "saveLore": {
@@ -557,14 +568,21 @@ export async function storm(seed: number, steps: number): Promise<Result> {
         return;
       }
       case "backdrop": {
-        const id = pick(raw.conversations());
+        // Most of the time the one another window is changing, and the other half of a pair that
+        // can cross: its picture asked for while another window takes it away, or the other way.
+        const other = pick(slots.filter((s) => s !== slot && s.op?.kind === "backdrop" && s.op.conv).map((s) => s.op!));
+        const crossing = other && rng() < 0.7 ? other : undefined;
+        const pictured = raw.conversations().filter((conv) => raw.value<{ wallpaper?: unknown }>(`c/${conv}`)?.wallpaper);
+        const id = crossing?.conv ?? (rng() < 0.5 ? pick(pictured) : undefined) ?? pick(raw.conversations());
         if (!id) return;
         rec.conv = id;
-        // Its own picture asked for most of all, which another window may be taking away.
         const x = rng();
-        if (x < 0.3) await data.conversations.setWallpaper(id, new File(["png"], "b.png", { type: "image/png" }));
-        else if (x < 0.5) await data.conversations.clearWallpaper(id);
-        else if (x < 0.9) await data.conversations.update(id, { backdrop: rng() < 0.75 ? "image" : pick(["auto", "none"] as const) });
+        const act = crossing ? (crossing.args.act === "image" ? "clear" : "image")
+          : x < 0.3 ? "set" : x < 0.5 ? "clear" : x < 0.9 ? "image" : "opacity";
+        a.act = act;
+        if (act === "set") await data.conversations.setWallpaper(id, new File(["png"], "b.png", { type: "image/png" }));
+        else if (act === "clear") await data.conversations.clearWallpaper(id);
+        else if (act === "image") await data.conversations.update(id, { backdrop: crossing || rng() < 0.75 ? "image" : pick(["auto", "none"] as const) });
         else await data.conversations.update(id, { wallpaper_opacity: Math.floor(rng() * 101) / 100 });
         return;
       }
@@ -578,7 +596,8 @@ export async function storm(seed: number, steps: number): Promise<Result> {
       const again = retries.shift()!;
       rec = { ...base, id: ops.length, kind: again.kind, args: again.args, retryOf: again.id };
     } else {
-      rec = { ...base, id: ops.length, kind: drawKind(), args: {}, retryOf: null };
+      const partner = pick(slots.flatMap((s) => (s.op && PARTNER[s.op.kind] ? [PARTNER[s.op.kind]!] : [])));
+      rec = { ...base, id: ops.length, kind: partner && rng() < 0.3 ? partner : drawKind(), args: {}, retryOf: null };
       started++;
     }
     ops.push(rec);
@@ -759,7 +778,10 @@ async function checkOnce(result: Result, label: string, mended: Set<string>, fai
     }
     if (l.message_count !== messages.length) say(`inv1 ${l.id.slice(0, 6)} is listed with ${l.message_count} messages, opens with ${messages.length}`);
     opened.set(l.id, ids);
-    // Its own picture is shown only where it has one, and the one it names is there.
+    // Its own picture is shown only where it has one, and the one it names is there. The check made
+    // where the backdrop is written, against a picture another window took away since the request
+    // looked, fails few seeds even with the pairs drawn to cross (2 under 1,000): its unit test in
+    // conversations.test.ts holds it first.
     const fields = value as { backdrop?: unknown; wallpaper?: { media?: unknown } | null } | null;
     const picture = fields?.wallpaper?.media;
     if (fields?.backdrop === "image" && typeof picture !== "string") say(`backdrop ${l.id.slice(0, 6)} shows its own picture, and has none`);
