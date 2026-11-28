@@ -573,6 +573,27 @@ describe("a conversation's own backdrop", () => {
     expect(await w.data.conversations.withoutMessages(convo)).toEqual(before);
   });
 
+  test("a wallpaper removed by another window while an image backdrop is asked for is checked again where it is written", async () => {
+    const { store, w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await upload(w, convo);
+    await patch(w, convo, { backdrop: "none" });
+    const v = await windowOn(store);
+    await w.kv.idle();
+    let cleared = false;
+    // Once the check made before anything is written has read the wallpaper, and before the write.
+    w.after = async (call, key) => {
+      if (call !== "get" || key !== `c/${convo}` || cleared) return;
+      cleared = true;
+      await v.data.conversations.clearWallpaper(convo);
+    };
+    await expect(patch(w, convo, { backdrop: "image" }))
+      .rejects.toMatchObject({ name: "DataError", kind: "no_wallpaper", status: 409 });
+    expect(cleared).toBe(true);
+    const root = await stored(store, convo);
+    expect([root.backdrop, root.wallpaper]).toEqual(["auto", null]);
+  });
+
   test("a strength of null follows the device again", async () => {
     const { store, w, id } = await aCard();
     const convo = (await start(w, id)).id;
