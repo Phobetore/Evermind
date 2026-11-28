@@ -135,6 +135,23 @@ rule, the port rule Evermind prints included. An Evermind started from the sourc
 runs as that same `python.exe`, so a phone could no longer reach it until those
 rules are deleted (`wf.msc`, Inbound Rules).
 
+The browser edition's store has a storm (`frontend/src/data/anna/storm.test.ts`):
+three windows on one fake host, operations drawn from a seed, answers lost,
+windows stopped dead, and what must hold checked at the end. `npm test` plays 200
+seeds, in under a minute. Before a change to the store is merged, play 5,000:
+
+```bash
+cd frontend && STORM_SEEDS=5000 npx vitest run src/data/anna/storm.test.ts --silent=false
+```
+
+That takes about ten minutes here, twenty at most: past twenty it stops and says
+how many seeds it played. `STORM_FROM` names the first seed, to play them in
+parts (`STORM_FROM=2501 STORM_SEEDS=2500`). A seed that fails is played again
+alone with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
+storm. `--silent=false` shows how many conversations had a memory pass land
+between the two writes of a cut: there the memory is checked after the next
+opening has mended it.
+
 Each test in `e2e/` is written against a fault that typecheck and build cannot
 see, such as a button off the side of a phone or an API the browser withholds
 outside a secure context, and should be checked to fail when that fault is put
