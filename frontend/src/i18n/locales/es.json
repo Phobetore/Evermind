@@ -1212,7 +1212,6 @@
       "noLimit": "Vacío: sin límite."
     },
     "unavailable": "No disponible en esta instalación: el módulo de búsqueda por significado no está instalado.",
-    "unavailable@anna": "No disponible en esta edición: aquí no se buscan pasajes antiguos.",
     "reset": "Valores originales",
     "copy": "Hacer una copia",
     "copyName": "{name} (copia)",

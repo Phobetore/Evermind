@@ -277,7 +277,7 @@ type Said = (at: string) => React.ReactNode;
 const percentOf = (share: number | null) => (share === null ? null : Math.round(share * 10_000) / 100);
 
 /** The way's figures, each saved as it is typed. Floors only: the server says what it refuses. */
-function ExactValues({ way, passages, save, said }: { way: WayListed; passages: boolean; save: Save; said: Said }) {
+export function ExactValues({ way, passages, save, said }: { way: WayListed; passages: boolean; save: Save; said: Said }) {
   const { t } = useI18n();
   const ids = useId();
   const figure = (at: string, label: string, value: number | null, onSave: (value: number | null) => void, hint?: string, required = false) => (
@@ -327,7 +327,9 @@ function ExactValues({ way, passages, save, said }: { way: WayListed; passages: 
       {pair("lore", t("ways.exact.loreCap"), "lore_cap", "lore_share")}
       {passages ? (
         pair("passages", t("ways.exact.passages"), "passage_cap", "passage_share", t("ways.exact.passagesHint"))
-      ) : (
+      ) : data.edition === "anna" ? null : (
+        // Self-hosted, the module of meaning can be installed: the row says why it does nothing yet.
+        // The browser edition never looks for old passages, so it has no row for them at all.
         <div className="flex flex-col gap-1.5">
           <span className="ui-label">{t("ways.exact.passages")}</span>
           <p className="text-sm text-mist">{t("ways.unavailable")}</p>

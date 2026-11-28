@@ -18,12 +18,13 @@ import { translatorFor } from "@/i18n/variant";
 import { installCard, readCardBytes } from "@/lib/cards";
 import { withCards } from "@/lib/cards/png";
 import { SettingsPage } from "@/pages/SettingsPage";
-import type { Character, WayFields } from "@/types";
+import { ExactValues } from "@/pages/WayPage";
+import type { Character, WayFields, WayListed } from "@/types";
 
 // The screens as this edition draws them: its own source behind `@/data`, on a host of the tests.
 // `selfHosted` puts back what the self-hosted edition has, so that each test is seen to tell the two
 // apart rather than pass on a screen that never draws the thing at all.
-const edition = vi.hoisted(() => ({ selfHosted: false }));
+const edition = vi.hoisted(() => ({ selfHosted: false, name: null as "http" | null }));
 
 // Under node there is no canvas to draw a portrait with.
 vi.mock("./media", async (real) => ({ ...(await real<object>()), prepare: (await import("./fake/media")).fakePrepare }));
@@ -40,11 +41,17 @@ vi.mock("@/data", async (real) => {
     remoteImages: true,
     connections: { models: { list: none }, services: { list: none } },
   };
-  return { ...actual, data: new Proxy(anna, { get: (_, key) => Reflect.get(edition.selfHosted ? selfHosted : anna, key) }) };
+  return {
+    ...actual,
+    data: new Proxy(anna, {
+      get: (_, key) => (key === "edition" && edition.name ? edition.name : Reflect.get(edition.selfHosted ? selfHosted : anna, key)),
+    }),
+  };
 });
 
 afterEach(() => {
   edition.selfHosted = false;
+  edition.name = null;
   vi.unstubAllGlobals();
 });
 
@@ -115,7 +122,19 @@ describe("no old passage where nothing looks for them", () => {
     const html = drawn(createElement(WayChoices, { fields: BUILT_IN.balanced as WayFields, onChange: () => {} }));
     expect(html).toContain(t("ways.reminders.hint"));
     expect(html).not.toContain(translatorFor("en", "http")("ways.reminders.hint"));
-    expect(t("ways.unavailable")).not.toBe(translatorFor("en", "http")("ways.unavailable"));
+  });
+
+  test("the exact values of a way have no row of old passages, rather than one that says why it is missing", () => {
+    const way = { ...BUILT_IN.balanced, name: null, built_in: true, overridden: false, conversations: 0 } as WayListed;
+    const values = () => drawn(createElement(ExactValues, { way, passages: false, save: async () => {}, said: () => null }));
+    const html = values();
+    expect(html).toContain(t("ways.exact.loreCap"));
+    expect(html).not.toContain(t("ways.exact.passages"));
+    // Self-hosted without the module of meaning, the row is there and says why it does nothing.
+    edition.name = "http";
+    const http = translatorFor("en", "http");
+    expect(values()).toContain(http("ways.exact.passages"));
+    expect(values()).toContain(http("ways.unavailable"));
   });
 });
 

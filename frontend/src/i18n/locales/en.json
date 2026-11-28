@@ -1212,7 +1212,6 @@
       "noLimit": "Empty: no limit."
     },
     "unavailable": "Not available on this install: the search-by-meaning module is not installed.",
-    "unavailable@anna": "Not available in this edition: old passages are not looked for here.",
     "reset": "Original values",
     "copy": "Make a copy",
     "copyName": "{name} (copy)",

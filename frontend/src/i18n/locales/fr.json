@@ -1212,7 +1212,6 @@
       "noLimit": "Vide\u00a0: pas de limite."
     },
     "unavailable": "Indisponible sur cette installation\u00a0: le module de recherche par le sens n'est pas installé.",
-    "unavailable@anna": "Indisponible dans cette édition : les anciens passages n'y sont pas recherchés.",
     "reset": "Valeurs d'origine",
     "copy": "En faire une copie",
     "copyName": "{name} (copie)",
