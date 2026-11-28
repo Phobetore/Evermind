@@ -7,8 +7,7 @@ import { AccessProvider } from "@/components/layout/Access";
 import { ConfirmProvider } from "@/components/ui/Confirm";
 import { data } from "@/data";
 import { initialLocale } from "@/i18n/config";
-import { I18nProvider, type Translate } from "@/i18n/I18nProvider";
-import { translatorFor } from "@/i18n/variant";
+import { I18nProvider } from "@/i18n/I18nProvider";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
@@ -36,12 +35,10 @@ function render() {
 
 function renderFailure(error: unknown) {
   const locale = initialLocale();
-  // In the edition's own words, as the provider says them.
-  const t: Translate = translatorFor(locale, data.edition);
   document.documentElement.lang = locale;
   root.render(
     <StrictMode>
-      <StartFailure error={error} t={t} />
+      <StartFailure error={error} locale={locale} />
     </StrictMode>,
   );
 }
