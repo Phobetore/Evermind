@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversationWithReply, makeConversation } from "./fixtures";
+import { chat, conversationWithReply, makeConversation, openPanel, panelOpener, settled } from "./fixtures";
 
 /**
  * Small controls on a touch screen, which has no hover to show them, and a thumb that misses a
@@ -85,17 +85,6 @@ function seen(control: Locator) {
   });
 }
 
-/** Everything that comes in with an animation (the panel rises, the messages
- *  fade in) has arrived, so that what is measured is where it stays. */
-function settled(page: Page) {
-  return page.evaluate(() => Promise.all(
-    document.getAnimations()
-      .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-      // One that is cut short (an element going away) has still stopped.
-      .map((a) => a.finished.catch(() => undefined)),
-  ));
-}
-
 /** No touch area stuck out of what it belongs to is not something a picture
  *  shows: a box wider than its parent paints over what is beside it. This is
  *  about the elements that carry an added area, and where they are. */
@@ -120,22 +109,20 @@ async function expectInsideTheirParents(scope: Locator, what: string) {
   expect(outside, `${what}: a box with a touch area is larger than the box it is in`).toEqual([]);
 }
 
-async function openPanel(page: Page, id: string) {
+async function panelOf(page: Page, id: string) {
   await page.goto(`/#/chat/${id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel).toBeVisible();
   await expect(panel.getByText(FACTS[0])).toBeVisible();
-  await settled(page);
+  await settled(page, true);
   return panel;
 }
 
 async function messagesIn(page: Page, id: string) {
   await page.goto(`/#/chat/${id}`);
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
-  await settled(page);
+  await settled(page, true);
 }
 
 test.describe("on a touch screen", () => {
@@ -143,7 +130,7 @@ test.describe("on a touch screen", () => {
 
   test("the side panel's small controls can be seen and hit", async ({ page, request }) => {
     const convo = await withFacts(request);
-    const panel = await openPanel(page, convo.id);
+    const panel = await panelOf(page, convo.id);
 
     const rows = panel.locator("div.group\\/fact");
     await expect(rows).toHaveCount(FACTS.length);
@@ -231,7 +218,7 @@ test.describe("on a touch screen", () => {
     await page.goto("/#/chat");
     const rename = page.getByRole("button", { name: "Rename" }).first();
     await expect(rename).toBeVisible();
-    await settled(page);
+    await settled(page, true);
     await expect.poll(() => seen(rename), "Rename is not visible without hover").toBeGreaterThan(0.5);
     await expectAllReachable(page.locator("a.group button"), "an action on a conversation in the list");
   });
@@ -255,7 +242,7 @@ test.describe("on a touch screen", () => {
 
       // And the button beside it opens what it says it opens, by a real touch
       // in the middle of it.
-      const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
+      const opener = panelOpener(page);
       await expectReachable(opener, "the memory and settings button");
       const box = (await opener.boundingBox())!;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -290,7 +277,7 @@ test.describe("with a mouse", () => {
 
   test("what shows on hover still shows on hover, and nothing has grown", async ({ page, request }) => {
     const convo = await withFacts(request);
-    const panel = await openPanel(page, convo.id);
+    const panel = await panelOf(page, convo.id);
 
     const rows = panel.locator("div.group\\/fact");
     const forget = rows.first().getByRole("button", { name: "Forget this fact" });

@@ -4,7 +4,7 @@ import {
   connectionDiesDuring, countingPosts, countingStreams, cutConnection, endingOf,
   expectPickedUp, looseWords, phoneComesBack, retryButton, stopButton, writing,
 } from "./connection";
-import { chat, conversation, conversationWithReply, stopTurn, turnRunning } from "./fixtures";
+import { chat, conversation, conversationWithReply, errorLine, stopTurn, turnRunning } from "./fixtures";
 
 /**
  * The server answers as soon as it has the message, and the reply is its own from
@@ -44,7 +44,7 @@ test("a stream cut short still ends with the reply on screen", async ({ page, re
 
   await expect(page.locator("[data-message-id]"),
     "the reply never reached the screen without a reload").toHaveCount(expected);
-  await expect(page.locator("p.text-blood"),
+  await expect(errorLine(page),
     "a reply that landed was reported as a failure").toHaveCount(0);
 });
 
@@ -59,7 +59,7 @@ test("a message that never reached Evermind is reported, and stays to be sent ag
   await page.locator("textarea").first().fill("Encore une fois.");
   await page.locator('button[title="Send"]').click();
 
-  const report = page.locator("p.text-blood").first();
+  const report = errorLine(page).first();
   await expect(report,
     "the message never got through and nothing said so").toBeVisible({ timeout: 20_000 });
   // In words that say what to do, not the browser's own "Failed to fetch": Evermind answers,
@@ -98,7 +98,7 @@ test("a connection lost in the middle of a reply is picked back up", async ({ pa
   await expect(page.locator(`[data-message-id="${reply.id}"]`),
     "the reply never reached the screen without a reload").toContainText(endingOf(reply.content));
   await expect(stopButton(page)).toBeHidden();
-  await expect(page.locator("p.text-blood"), "a reply that landed was reported as a failure").toHaveCount(0);
+  await expect(errorLine(page), "a reply that landed was reported as a failure").toHaveCount(0);
   await expect(page.locator("[data-message-id]")).toHaveCount(convo.messages.length + 2);
 });
 
@@ -131,7 +131,7 @@ test("a reply that landed while its stream was down is on screen when it returns
   await expect(page.locator(`[data-message-id="${reply.id}"]`),
     "the reply never reached the screen without a reload").toContainText(endingOf(reply.content));
   await expect(stopButton(page)).toBeHidden();
-  await expect(page.locator("p.text-blood"), "a reply that landed was reported as a failure").toHaveCount(0);
+  await expect(errorLine(page), "a reply that landed was reported as a failure").toHaveCount(0);
 });
 
 test("a regeneration whose stream is lost is picked back up, and can be stopped", async ({ page, request }) => {
@@ -177,7 +177,7 @@ test("a connection that stays dead is reported rather than left silent", async (
   await page.locator("textarea").first().fill("Personne.");
   await page.locator('button[title="Send"]').click();
 
-  const report = page.locator("p.text-blood").first();
+  const report = errorLine(page).first();
   await expect(report, "the connection died and nothing said so").toBeVisible({ timeout: 20_000 });
   await expect(report).toContainText("Evermind is not answering");
   await expect(stopButton(page), "a stop that cannot be said is offered").toBeHidden();
@@ -205,7 +205,7 @@ async function replyCutOff(page: Page, context: BrowserContext, convoId: string)
   await expect(writing(page)).toBeVisible();
   await context.setOffline(true);
   await cutConnection(page);
-  const report = page.locator("p.text-blood").first();
+  const report = errorLine(page).first();
   await expect(report).toContainText("This device is offline", { timeout: 20_000 });
   await expect(looseWords(page), "the words that had arrived vanished").not.toHaveText("");
   return { report, kept: (await looseWords(page).textContent()) ?? "" };
@@ -273,7 +273,7 @@ test("a reply that failed with no page open is reported on opening with its reas
 
   const posts = countingPosts(page);
   await page.goto(`/#/chat/${convo.id}`);
-  await expect(page.locator("p.text-blood").first()).toContainText("told to fail");
+  await expect(errorLine(page).first()).toContainText("told to fail");
   await expect(stopButton(page)).toBeHidden();
 
   await retryButton(page).click();
@@ -281,6 +281,6 @@ test("a reply that failed with no page open is reported on opening with its reas
   await expect.poll(async () => (await conversation(request, convo.id)).messages.length,
     { timeout: 30_000, message: "no reply was asked for" }).toBe(expected);
   await expect(page.locator("[data-message-id]")).toHaveCount(expected);
-  await expect(page.locator("p.text-blood")).toHaveCount(0);
+  await expect(errorLine(page)).toHaveCount(0);
   expect(posts()).toBe(1);
 });

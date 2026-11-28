@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type Request } from "@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { API } from "../playwright.config";
-import { answer, chat, makeConversation, readOf, remembered, replyEnds, turnRunning } from "./fixtures";
+import { answer, chat, damageColour, errorLine, makeConversation, openPanel, panelOpener, readOf, remembered, replyEnds, turnRunning } from "./fixtures";
 
 /**
  * Taking the story back from a message takes what was remembered of it back too: the facts
@@ -40,7 +40,7 @@ test("cutting the story back empties the summary and the facts of what went", as
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
   // On a laptop the panel is beside the conversation; on a phone it covers it.
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
+  const opener = panelOpener(page);
   const covers = await opener.isVisible();
   if (covers) await opener.click();
   const panel = page.locator("aside:visible:has(textarea)");
@@ -82,7 +82,7 @@ test("cutting the story back puts the summary it had back", async ({ page, reque
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
+  const opener = panelOpener(page);
   const covers = await opener.isVisible();
   if (covers) await opener.click();
   const panel = page.locator("aside:visible:has(textarea)");
@@ -129,7 +129,7 @@ test("the page's read of a cut, landing once a summary is saved in the panel, do
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
+  const opener = panelOpener(page);
   const panel = page.locator("aside:visible:has(textarea)");
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   // Closed, as on a phone, for the page to read the summary after the cut.
@@ -181,9 +181,7 @@ test("the summary box can be typed in while the memory reads the story", async (
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   const asked = page.waitForRequest((r) => r.url().endsWith("/memories/extract"));
   await panel.getByRole("button", { name: panelText.facts.extractButton, exact: true }).click();
@@ -212,9 +210,7 @@ test("a summary being typed is not replaced by one a pass wrote meanwhile", asyn
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   await summary.fill("Typed, not saved yet.");
 
@@ -241,9 +237,7 @@ test("a summary being typed stays through a Remember", async ({ page, request })
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   await summary.fill("Typed, not saved yet.");
 
@@ -270,9 +264,7 @@ test("a summary a pass wrote meanwhile shows when the person comes back to the w
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   await expect(summary).toHaveValue("");
 
@@ -290,9 +282,7 @@ test("the summary box shows what a pass wrote when it is entered", { tag: "@desk
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   await expect(summary).toHaveValue("");
   // The reads of the opening are done before the pass writes.
@@ -488,7 +478,7 @@ test("a reply asked for again with the panel closed reads the story once at its 
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
+  const opener = panelOpener(page);
   const panel = page.locator("aside:visible:has(textarea)");
   if (!(await opener.isVisible())) await panel.getByLabel(panelText.closeAriaLabel).click();
   await page.waitForLoadState("networkidle");
@@ -565,7 +555,7 @@ test("a swipe answered once the panel is closed brings it the summary the memory
   await expect.poll(() => reads.length, { message: "the summary read for the closed panel" }).toBe(1);
 
   reopened = true;
-  await page.locator("header button:has(svg.lucide-sliders-horizontal)").click();
+  await panelOpener(page).click();
   await expect(summary).toHaveValue(first.summary);
 });
 
@@ -577,9 +567,7 @@ test("a read sent with the directive's save does not put the old directive back"
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   const directive = panel.getByPlaceholder(panelText.directive.placeholder);
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   await expect(summary).toHaveValue("");
@@ -622,9 +610,7 @@ test("an older read, given up once a newer one is sent, does not put back the su
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   const summary = panel.getByPlaceholder(panelText.summary.placeholder);
   await expect(summary).toHaveValue("");
   await page.waitForLoadState("networkidle");
@@ -685,7 +671,7 @@ test("a phone waking reads the conversation once, and only for the panel it show
   expect(await wake(), "reads for a panel nobody sees").toBe(0);
 
   const opened = page.waitForResponse((r) => isRead(r.request()));
-  await page.locator("header button:has(svg.lucide-sliders-horizontal)").click();
+  await panelOpener(page).click();
   await opened;
   expect(await wake(), "reads for the panel over the conversation").toBe(1);
 });
@@ -713,10 +699,8 @@ test("a Remember that works takes away the error of a pass that failed before it
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
-  const error = panel.locator("p.text-blood");
+  const panel = await openPanel(page);
+  const error = errorLine(panel);
   await expect(error).toBeVisible();
 
   // Nothing in the story to read yet: it works, and writes no summary.
@@ -742,12 +726,10 @@ test("pinning or forgetting a fact takes away the error a failed Remember left",
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel).toContainText("She keeps the key.");
   const remember = panel.getByRole("button", { name: panelText.facts.extractButton, exact: true });
-  const error = panel.locator("p.text-blood");
+  const error = errorLine(panel);
 
   await remember.click();
   await expect(error).toBeVisible();
@@ -774,14 +756,13 @@ test("a memory pass that fails says so in the colour of an error, and keeps sayi
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
 
   await panel.getByRole("button", { name: panelText.facts.extractButton, exact: true }).click();
 
-  const error = panel.locator("p.text-blood");
+  const error = errorLine(panel);
   await expect(error).toBeVisible();
+  await expect(error, "not in the colour of an error").toHaveCSS("color", await damageColour(page));
   await page.waitForTimeout(4500);
   await expect(error).toBeVisible();
 });
@@ -800,9 +781,7 @@ test("a read of the facts that a pin overtook does not unpin it", async ({ page,
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel).toContainText("She keeps the key.");
 
   // The read that follows the failed Remember is answered as the facts were, and delivered after the pin.
@@ -836,13 +815,11 @@ test("a merge with too few facts says why, in the colour of an error", async ({ 
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
 
   await panel.getByRole("button", { name: panelText.facts.consolidateButton, exact: true }).click();
 
-  await expect(panel.locator("p.text-blood")).toHaveText(en.errors.tooFewFacts);
+  await expect(errorLine(panel)).toHaveText(en.errors.tooFewFacts);
   await expect(panel).toContainText("She keeps the key.");
 });
 
@@ -858,9 +835,7 @@ test("a fact written as the model holds it becomes the person's, and is listed o
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel).toContainText("(2)");
 
   const input = panel.getByPlaceholder(panelText.facts.addPlaceholder);
@@ -883,9 +858,7 @@ test("a fact that is gone says so when it is pinned, and leaves the list", async
   await page.addInitScript(() => localStorage.setItem("evermind:locale", "en"));
   await page.goto(`/#/chat/${convo.id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel).toContainText("She keeps the key.");
 
   // Taken out behind the panel's back, as a pass of the memory or a cut in the story can.

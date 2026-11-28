@@ -3,7 +3,7 @@ import { API } from "../playwright.config";
 import {
   goWithinThePage, homeWifi, listen, phoneComesBack, report, retryButton, stopButton, writing,
 } from "./connection";
-import { chat, conversation, conversationWithReply, readOf, stopTurn, turnRunning } from "./fixtures";
+import { chat, conversation, conversationWithReply, openPanel, readOf, stopTurn, turnRunning } from "./fixtures";
 
 /**
  * A phone on the home Wi-Fi, which can be slow, drop, or take seconds to come back after the
@@ -21,12 +21,6 @@ const said = async (request: APIRequestContext, id: string, text: string) =>
   (await conversation(request, id)).messages.filter((m: { content: string }) => m.content === text).length;
 const notSent = (page: Page) => report(page).filter({ hasText: "was not sent" });
 const notAnswering = (page: Page) => report(page).filter({ hasText: "Evermind is not answering" });
-/** The side panel: over the conversation on a phone, once asked for; beside it on a wide screen. */
-const openPanel = async (page: Page) => {
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-};
-
 /** The page's request for a turn waits until `release` is called, then goes on in the way given. */
 async function held(where: Page | BrowserContext, then: "continue" | "arrive and hang" = "continue") {
   let release = () => {};

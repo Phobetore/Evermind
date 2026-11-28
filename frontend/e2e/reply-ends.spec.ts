@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { inflateSync } from "node:zlib";
 import { API } from "../playwright.config";
-import { addModel, chat, conversationWithReply, inLocale, makeConversation, misfits, MOCK, replyEnds, rootAt, stopTurn } from "./fixtures";
+import { addModel, chat, conversationWithReply, inLocale, makeConversation, misfits, MOCK, noSidewaysScroll, panelOpener, replyEnds, rootAt, stopTurn } from "./fixtures";
 
 /**
  * A reply that ends without what was asked for says why, as a person on a phone reads it
@@ -40,11 +40,6 @@ async function sendFromTheBox(page: Page, id: string) {
   const ends = replyEnds(page, id);
   await page.locator('button[title="Send"]').click();
   await ends;
-}
-
-async function noSidewaysScroll(page: Page) {
-  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wider, "the page scrolls sideways").toBeLessThanOrEqual(0);
 }
 
 test("a model that only reasoned says so, with what to change", { tag: "@desktop" }, async ({ page, request }) => {
@@ -581,9 +576,11 @@ for (const locale of ["fr", "de"]) {
       const reply = page.locator("[data-message-id]").last();
       await expect(reply.locator("[data-cut-actions] button")).toHaveCount(2);
       // Opened once, the panel stays open.
-      const panel = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-      if (await panel.count()) await panel.click();
-      await expect(panel).toHaveCount(0);
+      // The click waits for the button, so a name that finds nothing fails here and not below.
+      const panel = page.locator("aside:visible:has(textarea)");
+      if (!(await panel.isVisible())) await panelOpener(page, locale).click();
+      await expect(panel).toBeVisible();
+      await expect(panelOpener(page, locale)).toHaveCount(0);
       const column = await page.locator("[data-story]").evaluate((story) => story.getBoundingClientRect().width);
       expect(column, "the column beside the panel").toBeLessThan(240);
       // Each button within the column, its words broken only where one is wider than the button.

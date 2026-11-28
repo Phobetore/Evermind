@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type Response } from "@playwright/test";
 import { API } from "../playwright.config";
-import { MOCK, MOCK_ROOT, answer, boxHears, chat, makeCharacter, misfits, remembered, replyEnds, rootAt, turnRunning } from "./fixtures";
+import { answer, boxHears, chat, makeCharacter, misfits, MOCK, MOCK_ROOT, openPanel, remembered, replyEnds, rootAt, stamp, turnRunning } from "./fixtures";
 
 /**
  * The lines that lead to Spending (Settings, an AI's page, a conversation's panel, a character's
@@ -11,7 +11,6 @@ import { MOCK, MOCK_ROOT, answer, boxHears, chat, makeCharacter, misfits, rememb
 const MANY = `${MOCK_ROOT}/many/api/v1`;
 const LMSTUDIO = `${MOCK_ROOT}/lmstudio/v1`;
 
-const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 type Made = { id: string; name: string; service: { id: string } };
 
@@ -43,11 +42,9 @@ async function conversationOn(request: APIRequestContext, ai: Made, options: { c
 }
 
 /** The panel of a conversation, opened from its button on a phone. */
-async function openPanel(page: Page) {
+async function panelReady(page: Page) {
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -172,7 +169,7 @@ test("the conversation panel reads once as it opens, follows each reply without 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/#/chat/${convo.id}`);
     const asked = spendingAsked(page);
-    let panel = await openPanel(page);
+    let panel = await panelReady(page);
     const lead = panel.locator('a[href^="#/spending"]');
     await expect(lead).toHaveText(/^This conversation: \$\d+\.\d\d since the start$/);
     await expect(lead).toHaveAttribute("href", `#/spending?cut=conversation&key=${convo.id}&per=all`);
@@ -180,7 +177,7 @@ test("the conversation panel reads once as it opens, follows each reply without 
     expect(asked).toHaveLength(1);
     // Each opening reads it: a pass may have run while it was closed.
     await closePanel(page, panel);
-    panel = await openPanel(page);
+    panel = await panelReady(page);
     await expect(lead).toHaveText(before);
     await expect.poll(() => asked.length).toBe(2);
 
@@ -226,7 +223,7 @@ test("a first read that lands after a turn's end does not bring back an older am
     await page.locator('button[title="Send"]').click();
     await expect.poll(() => turnRunning(request, convo.id)).toBe(true);
     const read = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/spending/total");
-    const panel = await openPanel(page);
+    const panel = await panelReady(page);
     // What the turn's end said the conversation has cost.
     const now: number = (await ((await ended) as Response).json()).spent.total;
     const lead = panel.locator('a[href^="#/spending"]');
@@ -249,7 +246,7 @@ test("a free conversation has no line", async ({ page, request }) => {
     await chat(request, { conversation_id: convo.id, mode: "send", content: "Tell me." });
     const read = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/spending/total");
     await page.goto(`/#/chat/${convo.id}`);
-    const panel = await openPanel(page);
+    const panel = await panelReady(page);
     expect((await (await read).json()).free).toBe(true);
     await expect(panel.locator('a[href^="#/spending"]')).toHaveCount(0);
     await expect(panel).not.toContainText("This conversation:");
@@ -315,7 +312,7 @@ test("no price under the input, ever", async ({ page, request }) => {
     }
 
     // The panel's line is the one place of the conversation with an amount.
-    const panel = await openPanel(page);
+    const panel = await panelReady(page);
     await expect(panel.locator('a[href^="#/spending"]')).toContainText("$");
     await closePanel(page, panel);
     await noPrice(page, "the panel closed");
@@ -443,7 +440,7 @@ test("each line fits a small phone at a 32 px root", async ({ page, request }) =
     }
     await page.goto("about:blank");
     await page.goto(`/#/chat/${convo.id}`);
-    const panel = await openPanel(page);
+    const panel = await panelReady(page);
     await lineFits(page, panel.locator('a[href^="#/spending"]'), "the panel");
     await fits(page, "the panel");
   } finally {

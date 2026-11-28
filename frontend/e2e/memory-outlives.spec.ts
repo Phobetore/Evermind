@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversation, makeConversation, replyEnds } from "./fixtures";
+import { chat, conversation, errorLine, makeConversation, openPanel, replyEnds } from "./fixtures";
 
 /** A Remember or a Condense goes on when its page is left, as a reply does, while another
  *  conversation is answered; coming back shows it running, then what it did. The fake model takes
@@ -25,9 +25,7 @@ const running = async (request: APIRequestContext, id: string): Promise<boolean>
 async function panelOf(page: Page, id: string) {
   await page.goto(`/#/chat/${id}`);
   await expect(page.locator("textarea").first()).toBeVisible();
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  return page.locator("aside:visible:has(textarea)");
+  return openPanel(page);
 }
 
 /** Away from the conversation: home, then another character's conversation, whose reply is read
@@ -81,7 +79,7 @@ for (const { name, button, before, after } of [
     await expect(asked).toBeEnabled({ timeout: 20_000 });
     // Not exact: a fact is drawn with the turn it was drawn from.
     await expect(panel.getByText(after)).toBeVisible();
-    await expect(panel.locator("p.text-blood")).toHaveCount(0);
+    await expect(errorLine(panel)).toHaveCount(0);
     expect(await running(request, id)).toBe(false);
   });
 }
@@ -103,7 +101,7 @@ test("a Remember that fails after its page was left is told on the header and in
   await expect(page.getByRole("img", { name: MARK })).toBeVisible();
 
   panel = await panelOf(page, id);
-  await expect(panel.locator("p.text-blood")).toHaveText("The model reported an error: The mock was told to forget.");
+  await expect(errorLine(panel)).toHaveText("The model reported an error: The mock was told to forget.");
   await expect(panel.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
 });
 
@@ -150,7 +148,7 @@ test("Try again under a failed Condense condenses, and the line and the mark go 
   expect((await rename("Vane")).ok()).toBe(true);
 
   const panel = await panelOf(page, id);
-  const line = panel.locator("p.text-blood");
+  const line = errorLine(panel);
   await expect(line).toHaveText("Consolidation failed: The model reported an error: The mock was told to forget.");
   const asked: string[] = [];
   page.on("request", (r) => r.method() === "POST" && r.url().includes("/memories/") && asked.push(r.url()));
@@ -180,6 +178,6 @@ test("a panel left open elsewhere meets a Condense under way when it asks, follo
   await expect(panel.getByText("The whole story so far, in one line.")).toBeVisible({ timeout: 20_000 });
   await expect(panel.getByText("Turn 5 happened (MOCK_SLOW_MEMORY).")).toHaveCount(0);
   await expect(condense).toBeEnabled();
-  await expect(panel.locator("p.text-blood")).toHaveCount(0);
+  await expect(errorLine(panel)).toHaveCount(0);
   expect((await other).ok()).toBe(true);
 });
