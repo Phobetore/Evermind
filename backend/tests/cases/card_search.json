@@ -389,32 +389,83 @@
   },
   {
    "fn": "cards_found",
-   "name": "a tag is lowered as Python lowers it",
+   "name": "a tag is lowered as Python lowers it: a capital newer than its Unicode stays one",
    "input": {
-    "words": "STRASSE",
+    "words": "ᲊ",
     "cards": [
      {
-      "id": "sharp",
+      "id": "newer",
       "name": "A",
       "tagline": "",
       "description": "",
       "tags": [
-       "Straße"
+       "Ᲊ tje"
       ]
      },
      {
-      "id": "double",
+      "id": "small",
       "name": "A",
       "tagline": "",
       "description": "",
       "tags": [
-       "Strasse des Rois"
+       "ᲊ tje"
       ]
      }
     ]
    },
    "expected": [
-    "double"
+    "small"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a tag is stripped as Python strips it: a unit separator before it goes",
+   "input": {
+    "words": "goth",
+    "cards": [
+     {
+      "id": "separated",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "\u001fGoth"
+      ]
+     }
+    ]
+   },
+   "expected": [
+    "separated"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a tag is stripped as Python strips it: a byte order mark before it stays",
+   "input": {
+    "words": "goth",
+    "cards": [
+     {
+      "id": "marked",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "\ufeffgoth"
+      ]
+     },
+     {
+      "id": "plain",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "goth"
+      ]
+     }
+    ]
+   },
+   "expected": [
+    "plain"
    ]
   },
   {
