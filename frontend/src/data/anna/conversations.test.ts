@@ -594,6 +594,16 @@ describe("a conversation's own backdrop", () => {
     expect([root.backdrop, root.wallpaper]).toEqual(["auto", null]);
   });
 
+  test("a summary not saved does not keep the backdrop sent with it from being written", async () => {
+    const { store, w, id } = await aCard();
+    const made = await start(w, id);
+    // A memory taken away by hand, as above: the summary cannot be saved.
+    await w.kv.idle();
+    await server(store).drop(`f/${made.id}`);
+    await expect(patch(w, made.id, { summary: "Other.", backdrop: "none" })).rejects.toMatchObject(missing("conversation"));
+    expect((await stored(store, made.id)).backdrop).toBe("none");
+  });
+
   test("a strength of null follows the device again", async () => {
     const { store, w, id } = await aCard();
     const convo = (await start(w, id)).id;
