@@ -22,6 +22,11 @@ const panelText = en.chat.panel as {
   };
 };
 
+/** The button that takes the story back from the person's second question: the fourth message,
+ *  after the greeting, the first question and its reply. Found by what it says, not by its place. */
+const fromSecondQuestion = (page: Page) =>
+  page.locator("[data-message-id]").filter({ hasText: "Second question." }).getByTitle("Delete from here");
+
 test("cutting the story back empties the summary and the facts of what went", async ({ page, request }) => {
   const convo = await makeConversation(request);
   for (const content of ["First question.", "Second question."]) {
@@ -50,7 +55,7 @@ test("cutting the story back empties the summary and the facts of what went", as
 
   // The greeting, the first question and its reply stay; the second question goes.
   if (covers) await panel.getByLabel(panelText.closeAriaLabel).click();
-  await page.getByTitle("Delete from here").nth(3).click();
+  await fromSecondQuestion(page).click();
   await answer(page, true);
   if (covers) await opener.click();
 
@@ -99,7 +104,7 @@ test("cutting the story back puts the summary it had back", async ({ page, reque
   // Read again after the cut by the panel beside the story, or by the page while the panel is closed.
   const cut = page.waitForResponse((r) => r.request().method() === "GET"
     && readOf(convo.id)(r.url()));
-  await page.getByTitle("Delete from here").nth(3).click();
+  await fromSecondQuestion(page).click();
   await answer(page, true);
   await cut;
   if (covers) {
@@ -149,7 +154,7 @@ test("the page's read of a cut, landing once a summary is saved in the panel, do
     await released;
     await route.fulfill({ response: old }).catch(() => {});
   });
-  await page.getByTitle("Delete from here").nth(3).click();
+  await fromSecondQuestion(page).click();
   await answer(page, true);
   await answered;
 
