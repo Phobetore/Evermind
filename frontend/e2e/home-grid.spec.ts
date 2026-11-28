@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { type CardFiles, cardOf, fileName, makeCharacter, PNG, rootAt, withPortrait } from "./fixtures";
+import { type CardFiles, cardOf, fileName, makeCharacter, PNG, rootAt, strings, withPortrait } from "./fixtures";
 
 /** The home page's cards on a phone: what a card is about in a few words, all its first tags in a
  *  row that slides, a grid of two columns, and a page that loads only the pictures near the screen.
@@ -175,7 +175,9 @@ test("on the narrowest phone each tab keeps its label on one line", async ({ pag
     await page.evaluate((chosen) => localStorage.setItem("evermind:locale", chosen), locale);
     await page.reload();
     await expect(page.locator("main .card-grid a").first()).toBeVisible();
-    const tabs = page.locator("main header + div > div:first-child > button");
+    // The three kinds' tabs, by their names in this language.
+    const names = Object.values(strings(locale).home.tabs as Record<string, string>);
+    const tabs = page.locator("main").getByRole("button", { name: new RegExp(`^(${names.join("|")})$`) });
     await expect(tabs).toHaveCount(3);
     const lines = await tabs.evaluateAll((buttons) => buttons.map((button) => {
       const range = document.createRange();
@@ -296,12 +298,17 @@ test("very large text leaves one column", async ({ page, request }) => {
         .toBe(1);
       expect(await page.locator("#main").evaluate((el) => el.scrollWidth - el.clientWidth), `${where}: sideways`)
         .toBeLessThanOrEqual(0);
-      const outside = await page.evaluate(() => [
-        ...document.querySelectorAll("main h1, main input.field, main header + div :is(button, a)"),
-      ].filter((el) => {
-        const box = el.getBoundingClientRect();
-        return box.left < 0 || box.right > innerWidth + 0.5;
-      }).map((el) => el.textContent || el.outerHTML.slice(0, 60)));
+      const { measured, outside } = await page.evaluate(() => {
+        const all = [...document.querySelectorAll("main :is(h1, input, button, a)")];
+        return {
+          measured: all.length,
+          outside: all.filter((el) => {
+            const box = el.getBoundingClientRect();
+            return box.left < 0 || box.right > innerWidth + 0.5;
+          }).map((el) => el.textContent || el.outerHTML.slice(0, 60)),
+        };
+      });
+      expect(measured, `${where}: nothing was measured`).toBeGreaterThan(5);
       expect(outside, `${where}: out of the screen`).toEqual([]);
     }
   }
