@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Locator, type Page, type Reques
 import { crc32, deflateSync } from "node:zlib";
 import { API } from "../playwright.config";
 import { layoutRefusal } from "../src/lib/presentation/bounds";
-import { answer, makeCharacter, PNG, policyViolations, watchPolicy } from "./fixtures";
+import { answer, makeCharacter, PNG, policyViolations, settled, watchPolicy } from "./fixtures";
 import { expectWithin, pageFactor } from "./pace";
 
 /** A card's presentation on its page: laid out through the allow-list, its images of other sites
@@ -434,14 +434,7 @@ test("a Show button stays the one that is tapped", async ({ page }) => {
     const show = box.getByRole("button", { name: "Show the image from pictures.example" });
     // The page rises into place as it opens: measured while it moves, the button would no longer
     // be where it was looked for. A looping animation never ends, and moves nothing here.
-    await page.evaluate(() =>
-      Promise.all(
-        document
-          .getAnimations()
-          .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-          .map((animation) => animation.finished),
-      ),
-    );
+    await settled(page);
     // elementFromPoint sees only what is on screen, and the phone's bottom bar covers its last
     // lines: brought to the middle.
     await show.evaluate((button) => button.scrollIntoView({ block: "center" }));

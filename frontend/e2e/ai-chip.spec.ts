@@ -1,9 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import {
-  MOCK, MOCK_ROOT, addModel, chat, conversation, conversationWithReply, forgetServices, inLocale, makeConversation, misfits,
-  replyEnds, rootAt, stopTurn,
-} from "./fixtures";
+import { addModel, chat, conversation, conversationWithReply, forgetServices, inLocale, makeConversation, misfits, MOCK, MOCK_ROOT, noSidewaysScroll, replyEnds, rootAt, stopTurn } from "./fixtures";
 
 /**
  * The AI that answers a conversation, under its input: the chip that names it, the sheet that
@@ -24,11 +21,6 @@ const chipOf = (page: Page) => page.locator("[data-status-row] [data-ai-chip]");
 const sheetOf = (page: Page) => page.getByRole("dialog", { name: "Which AI answers?" });
 const toastOf = (page: Page) => page.locator("[data-chat-toast]");
 const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add an AI" });
-
-async function noSidewaysScroll(page: Page) {
-  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wider, "the page scrolls sideways").toBeLessThanOrEqual(0);
-}
 
 /** An AI keeping a ceiling of 1,024 tokens of its own, under a name of its own. */
 const capped = (request: APIRequestContext, name: string) => addModel(request, {

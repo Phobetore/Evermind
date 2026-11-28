@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { MOCK, addModel, answer, chat, conversation, conversationWithReply, inLocale, makeConversation, misfits, rootAt, wordPieces } from "./fixtures";
+import { addModel, answer, chat, conversation, conversationWithReply, inLocale, makeConversation, misfits, MOCK, rootAt, waysAsStarted, wordPieces } from "./fixtures";
 
 /**
  * The ways to play in Settings, and the page of each. The ways are the server's, shared by every
@@ -35,17 +35,6 @@ async function waysOf(request: APIRequestContext): Promise<Ways> {
 
 async function wayOf(request: APIRequestContext, id: string): Promise<Way | undefined> {
   return (await waysOf(request)).ways.find((way) => way.id === id);
-}
-
-/** The ways back as the server starts them. A way of a person's own that the update brought over
- *  from the settings of before ("mine") stays: it is the database's, not a test's. */
-async function waysAsStarted(request: APIRequestContext) {
-  const ways = await waysOf(request);
-  for (const way of ways.ways) {
-    if (way.built_in && way.overridden) await request.post(`${API}/api/ways/${way.id}/reset`);
-    if (!way.built_in && way.id !== "mine") await request.delete(`${API}/api/ways/${way.id}`);
-  }
-  await request.put(`${API}/api/ways/default`, { data: { id: "balanced" } });
 }
 
 test.beforeEach(async ({ request }) => waysAsStarted(request));

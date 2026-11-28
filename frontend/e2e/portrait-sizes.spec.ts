@@ -1,19 +1,12 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { cardPortrait, conversationWithReply, makeConversation, PNG, turnRunning } from "./fixtures";
+import { type CardFiles, cardOf, cardPortrait, conversationWithReply, fileName, makeConversation, PNG, turnRunning } from "./fixtures";
 
 /** The smaller copies of a portrait, made by the browser and kept by the server: one 480 px wide
  *  for the grid, one 960 px wide for the backdrop. */
 
 const SKIP = "evermind:sizes:skip";
 
-type Card = { id: string; avatar_url: string | null; avatar_thumb_url: string | null; avatar_backdrop_url: string | null };
-
-async function cardOf(request: APIRequestContext, id: string): Promise<Card> {
-  return (await request.get(`${API}/api/characters/${id}`)).json();
-}
-
-const fileName = (url: string | null) => url?.slice(url.lastIndexOf("/") + 1) ?? "";
 
 /** A picture drawn by a canvas of the page: a gradient, or a bright red centre on transparency. */
 async function picture(page: Page, width: number, height: number, type: string, redCentre = false): Promise<Buffer> {
@@ -48,7 +41,7 @@ async function cardWithPortrait(page: Page, file: { name: string; mimeType: stri
 }
 
 /** Waits until the copies of this card are kept, and gives the card then. */
-async function copiesOf(request: APIRequestContext, id: string): Promise<Card> {
+async function copiesOf(request: APIRequestContext, id: string): Promise<CardFiles> {
   await expect.poll(async () => (await cardOf(request, id)).avatar_backdrop_url, { timeout: 30_000 }).toBeTruthy();
   return cardOf(request, id);
 }

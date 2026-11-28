@@ -4,7 +4,7 @@ import {
   connectionBack, connectionDiesDuring, countingPosts, countingStreams, expectPickedUp, goWithinThePage,
   phoneComesBack, report, retryButton, stopButton, writing,
 } from "./connection";
-import { chat, conversation, conversationWithReply, stopTurn, turnRunning } from "./fixtures";
+import { answerLost, chat, conversation, conversationWithReply, stopTurn, turnRunning } from "./fixtures";
 
 /**
  * What happens when two things meant for the same turn, or for two turns, arrive in
@@ -33,12 +33,6 @@ const narrating = (page: Page) => sayMode(page).click();
 const settled = (page: Page) => page.evaluate(async () => {
   await fetch("api/health");
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-});
-
-/** The server gets what the page asks for a turn, and the answer is lost on its way back. */
-const answerLost = (page: Page) => page.route("**/api/chat", async (route) => {
-  await route.fetch();
-  await route.abort("connectionreset");
 });
 
 /** A Regenerate that failed, reported, with the model working again. */
@@ -284,7 +278,8 @@ test.describe("what is asked of a connection that does not answer", () => {
 
   test("a Regenerate whose answer was lost is followed, and how it ended is said", async ({ page, request }) => {
     const convo = await conversationWithReply(request, { failing: true });
-    await answerLost(page);
+    // The server gets what the page asks for a turn, and the answer is lost on its way back.
+    await page.route("**/api/chat", answerLost);
     await page.goto(`/#/chat/${convo.id}`);
     await page.waitForLoadState("networkidle");
 
@@ -356,7 +351,8 @@ test.describe("a failure, once something else is written", () => {
 
   test("is not said again under the reply to a message whose answer was lost", async ({ page, request }) => {
     const convo = await regenerateFailed(page, request);
-    await answerLost(page);
+    // The server gets what the page asks for a turn, and the answer is lost on its way back.
+    await page.route("**/api/chat", answerLost);
 
     await send(page, "Arrivé.");
 

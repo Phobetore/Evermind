@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { makeCharacter, PNG } from "./fixtures";
+import { type CardFiles, cardOf, fileName, makeCharacter, rootAt, withPortrait } from "./fixtures";
 
 /** The home page's cards on a phone: what a card is about in a few words, all its first tags in a
  *  row that slides, a grid of two columns, and a page that loads only the pictures near the screen.
@@ -15,26 +15,12 @@ test.afterEach(async ({ request }) => {
   }
 });
 
-type Made = { id: string; name: string; avatar_url: string | null; avatar_thumb_url: string | null };
-
-async function card(request: APIRequestContext, fields: Record<string, unknown>): Promise<Made> {
+async function card(request: APIRequestContext, fields: Record<string, unknown>): Promise<CardFiles> {
   const character = await makeCharacter(request, fields);
   made.push(character.id);
   return character;
 }
 
-async function withPortrait(request: APIRequestContext, id: string): Promise<Made> {
-  const sent = await request.post(`${API}/api/characters/${id}/avatar`, {
-    multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
-  });
-  expect(sent.ok(), "the portrait was not taken").toBe(true);
-  return sent.json();
-}
-
-const cardOf = async (request: APIRequestContext, id: string): Promise<Made> =>
-  (await request.get(`${API}/api/characters/${id}`)).json();
-
-const fileName = (url: string | null) => url?.slice(url.lastIndexOf("/") + 1) ?? "";
 const tileOf = (page: Page, id: string) => page.locator(`main a[href$="/characters/${id}"]`);
 const searchOf = (page: Page) => page.getByPlaceholder("Search by name, mood…");
 const chipsOf = (tile: Locator) => tile.locator(".card-tags > span");
@@ -44,13 +30,6 @@ const isSearch = (url: URL) => url.pathname.endsWith("/api/characters/search");
 async function homeWith(page: Page, text: string) {
   await page.goto("/#/");
   await searchOf(page).fill(text);
-}
-
-/** A root size of the page's own, as Safari and Firefox set it for very large system text. */
-function rootAt(size: string) {
-  const set = () => document.documentElement.style.setProperty("font-size", size);
-  if (document.documentElement) set();
-  else document.addEventListener("DOMContentLoaded", set);
 }
 
 const linesOf = (target: Locator) => target.evaluate((el) => ({

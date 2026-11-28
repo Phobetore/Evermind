@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversation, conversationWithReply, makeConversation, PNG, replyEnds, stopTurn } from "./fixtures";
+import { conversation, conversationWithReply, makeConversation, PNG, replyEnds, stopTurn, withPortrait } from "./fixtures";
 
 /** The picture behind a conversation: the character's portrait by default, a picture of the
  *  conversation's own, or nothing; and the plate of the page's colour under the text, which keeps
@@ -15,13 +15,6 @@ const choice = (page: Page, name: string) => page.getByRole("radio", { name, exa
 const PORTRAIT = "The character's picture";
 const OTHER = "Another picture";
 const NONE = "No backdrop";
-
-async function withPortrait(request: APIRequestContext, characterId: string) {
-  const sent = await request.post(`${API}/api/characters/${characterId}/avatar`, {
-    multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
-  });
-  expect(sent.ok(), "the portrait was not taken").toBe(true);
-}
 
 /** A conversation with a reply, whose character has a portrait; as the server then holds it. */
 async function withAPortrait(request: APIRequestContext, options: Parameters<typeof conversationWithReply>[1] = {}) {

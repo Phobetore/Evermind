@@ -1,11 +1,10 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { makeCharacter, PNG } from "./fixtures";
+import { badGateway, makeCharacter, PNG } from "./fixtures";
 
 /** What a press of Save writes: all of the form, and once, even pressed again after
  *  part of it failed. */
 
-const badGateway = { status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" };
 
 const personas = async (request: APIRequestContext) =>
   (await request.get(`${API}/api/personas`)).json() as Promise<{ id: string; name: string; is_default: boolean }[]>;

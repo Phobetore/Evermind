@@ -1,9 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import {
-  MOCK, addModel, chat, conversation, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, replyEnds,
-  rootAt, stopTurn, wordPieces,
-} from "./fixtures";
+import { addModel, chat, conversation, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, MOCK, noSidewaysScroll, replyEnds, rootAt, stamp, stopTurn, waysAsStarted, wordPieces } from "./fixtures";
 
 /**
  * The way a conversation plays, under its input beside the AI's chip: the chip that names it, the
@@ -11,17 +8,6 @@ import {
  * conversation is made. The ways are the server's, shared by every test: each test leaves them as
  * the server starts them, the four built in at their own figures, Balanced offered.
  */
-
-interface Way { id: string; built_in: boolean; overridden: boolean }
-
-async function waysAsStarted(request: APIRequestContext) {
-  const ways: { ways: Way[] } = await (await request.get(`${API}/api/ways`)).json();
-  for (const way of ways.ways) {
-    if (way.built_in && way.overridden) await request.post(`${API}/api/ways/${way.id}/reset`);
-    if (!way.built_in && way.id !== "mine") await request.delete(`${API}/api/ways/${way.id}`);
-  }
-  await request.put(`${API}/api/ways/default`, { data: { id: "balanced" } });
-}
 
 test.beforeEach(async ({ request }) => waysAsStarted(request));
 test.afterEach(async ({ request }) => waysAsStarted(request));
@@ -44,8 +30,6 @@ async function openSheet(page: Page) {
   return sheetOf(page);
 }
 
-const stamp = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-
 /** An AI of its own, with what is saved on it. */
 const anAi = (request: APIRequestContext, name: string, changes: Record<string, unknown>) =>
   addModel(request, { base_url: MOCK, model: `way-chip-${stamp()}`, name, changes });
@@ -64,11 +48,6 @@ async function story(request: APIRequestContext, aiId: string, way: string, turn
     await chat(request, { conversation_id: convo.id, mode: "send", content: `${turn}. ${long}` });
   }
   return convo;
-}
-
-async function noSidewaysScroll(page: Page) {
-  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wider, "the page scrolls sideways").toBeLessThanOrEqual(0);
 }
 
 test("switching the way is two taps and the next turn plays it @desktop", async ({ page, request }) => {

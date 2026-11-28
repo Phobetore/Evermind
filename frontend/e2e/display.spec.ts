@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversation, conversationWithReply, makeConversation, PNG, stopTurn } from "./fixtures";
+import { chat, conversation, conversationWithReply, makeConversation, PNG, rootAt, stopTurn, withPortrait } from "./fixtures";
 
 /** What this device shows: the size of a conversation's text and how strongly a picture sits behind
  *  it, set from the Aa sheet over the conversation or from Settings, the one display for both. */
@@ -17,13 +17,6 @@ const proseSize = (page: Page) =>
 async function openConversation(page: Page, id: string) {
   await page.goto(`/#/chat/${id}`);
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
-}
-
-async function withPortrait(request: APIRequestContext, characterId: string) {
-  const sent = await request.post(`${API}/api/characters/${characterId}/avatar`, {
-    multipart: { file: { name: "portrait.png", mimeType: "image/png", buffer: PNG } },
-  });
-  expect(sent.ok(), "the portrait was not taken").toBe(true);
 }
 
 async function withWallpaper(request: APIRequestContext, id: string) {
@@ -326,13 +319,6 @@ const sizeOf = async (target: Locator) => {
 };
 /** The page's root size, which every size in rem is a multiple of. */
 const rootOf = (page: Page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-
-/** A root size of the page's own, as Safari and Firefox set it for very large system text. */
-function rootAt(size: string) {
-  const set = () => document.documentElement.style.setProperty("font-size", size);
-  if (document.documentElement) set();
-  else document.addEventListener("DOMContentLoaded", set);
-}
 
 /** Sets the size from the Aa sheet, and closes it. */
 async function textAt(page: Page, percent: number) {

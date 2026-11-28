@@ -2,27 +2,24 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { readFile } from "node:fs/promises";
 import { crc32, deflateSync } from "node:zlib";
 import { API } from "../playwright.config";
-import { makeCharacter, PNG } from "./fixtures";
+import { badGateway, makeCharacter, withPortrait } from "./fixtures";
 
 const EXPORT_FAILED = "The card could not be exported.";
 
 /** A card whose portrait the server will be made to refuse to hand back. */
-async function withPortrait(request: APIRequestContext) {
+async function cardWithPortrait(request: APIRequestContext) {
   const card = await makeCharacter(request);
-  await request.post(`${API}/api/characters/${card.id}/avatar`, {
-    multipart: { file: { name: "face.png", mimeType: "image/png", buffer: PNG } },
-  });
+  await withPortrait(request, card.id);
   return card;
 }
 
-const badGateway = { status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" };
 const refusePortraits = (page: Page) => page.route("**/api/media/**", (route) => route.fulfill(badGateway));
 
 /** Exporting is a click that starts a download. When the file cannot be made, the
  *  page has to say so: a click that does nothing, and says nothing, looks like a
  *  button that is broken. */
 test("a card that cannot be exported says so, where the buttons are", async ({ page, request }) => {
-  const card = await withPortrait(request);
+  const card = await cardWithPortrait(request);
   await page.goto(`/#/characters/${card.id}/edit`);
   await refusePortraits(page);
 
@@ -45,7 +42,7 @@ test("a card that cannot be exported says so, where the buttons are", async ({ p
 });
 
 test("a failed export leaves a save error alone", async ({ page, request }) => {
-  const card = await withPortrait(request);
+  const card = await cardWithPortrait(request);
   await page.goto(`/#/characters/${card.id}/edit`);
 
   // The save fails for lack of a name, and says so at the bottom of the form.

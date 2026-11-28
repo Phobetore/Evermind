@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { API, GATE_PASSWORD, GATED } from "../playwright.config";
-import { MOCK, addModel, cardPortrait, chat, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits } from "./fixtures";
+import { addModel, cardPortrait, chat, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, MOCK, sideways } from "./fixtures";
 
 /** What runs off the right edge of a page this wide: elements past it, the page's width, how far <main> slides. */
 function pastTheEdge(page: Page, width: number) {
@@ -222,10 +222,6 @@ test("a card's long tagline and tags widen neither the home page, the library no
   const untagged = await makeCharacter(request, { name: `${name} untagged`, tagline, tags: [] });
   madeWide.push(card.id, untagged.id);
   const title = "L".repeat(2_000);
-  const sideways = (target: Page) => target.evaluate(() => {
-    const root = document.scrollingElement!;
-    return root.scrollWidth - root.clientWidth;
-  });
 
   const home = async () => {
     await page.goto("/");
