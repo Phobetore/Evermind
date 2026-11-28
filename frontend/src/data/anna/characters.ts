@@ -4,12 +4,12 @@
  *  language (`notes/…`). Its portrait is a leaf of its own (`media/…`). */
 import type { Character, CharacterTile, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
 import { EXCERPT_RULE, cardExcerpt, cardsFound } from "@/engine/excerpt";
-import { codePoints, pyStrip } from "@/engine/text";
+import { pyStrip } from "@/engine/text";
 import { NEW_LORE_ENTRY } from "@/lib/loreEntry";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, LoreEntryInput, PortraitSizes, StoredCard } from "../types";
-import { checkWritable, refused, wholeNumber } from "./input";
+import { checkWritable, lengthWithin, refused, wholeNumber } from "./input";
 import * as kv from "./kv";
 import { placed, prepare, unnamed, whole as wholeImage, type Prepared, type Stored } from "./media";
 import { unavailable } from "./pending";
@@ -95,9 +95,7 @@ export function oneOf<T>(value: unknown, allowed: readonly T[]): T {
 /** A name as `Field(min_length=1, max_length=200)` counts it: by code points, as Python does. */
 export function nameField(value: unknown): string {
   const name = textField(value);
-  const length = codePoints(name);
-  if (length < 1) bad("String should have at least 1 character");
-  if (length > 200) bad("String should have at most 200 characters");
+  lengthWithin(name, 1, 200);
   return name;
 }
 
@@ -154,7 +152,7 @@ function cardField(value: unknown): CheckedCard {
   if (!isObject(value)) bad("Input should be a valid dictionary");
   if (value.text === undefined || value.format === undefined || value.read === undefined) bad("Field required");
   const text = textField(value.text);
-  if (codePoints(text) < 2) bad("String should have at least 2 characters");
+  lengthWithin(text, 2, Infinity);
   return {
     text,
     format: oneOf(value.format, ["png", "json"] as const),
@@ -186,6 +184,7 @@ function fieldsOf(input: unknown, partial: boolean): Fields {
   if (given("name")) out.name = nameField(input.name);
   else if (!partial) bad("Field required");
   for (const name of TEXTS) take(name, textField, "");
+  if (typeof out.nickname === "string") lengthWithin(out.nickname, 0, 200);
   for (const name of LISTS) take(name, textsField, []);
   // A page from before the rules leaves them out: its card keeps the old ones until it is re-read.
   take("card_rules", (v) => oneOf(v, [1, 2] as const), 1);
@@ -562,20 +561,20 @@ async function written(id: string, root: CardRoot, plan: Plan): Promise<Characte
   return notes.complete ? { ...shown, creator_notes_multilingual: notes.value } : { ...shown, incomplete: true };
 }
 
-/** Every card's root that is there, in the order of the server's list: favourites first, then the
- *  most recently changed. */
+/** The order of the server's list: favourites first, then the most recently changed. */
+export function cardOrder(a: CardRoot, b: CardRoot): number {
+  const [x, y] = [textOf(a.updated_at), textOf(b.updated_at)];
+  return Number(b.is_favorite === true) - Number(a.is_favorite === true) || (x < y ? 1 : x > y ? -1 : 0);
+}
+
+/** Every card's root that is there, in the order of the server's list. */
 async function roots(asking?: Asking): Promise<{ key: string; value: CardRoot }[]> {
   const all = await kv.readAll<CardRoot>("char/", asking);
   // A deletion a window did not finish is finished by the next one that sees its mark.
   for (const item of all) {
     if (!alive(item.value)) kv.later(() => finishDeleting(item.key.slice("char/".length)));
   }
-  const updatedAt = (root: CardRoot) => textOf(root.updated_at);
-  return all
-    .filter((item) => alive(item.value))
-    .sort((a, b) =>
-      Number(b.value.is_favorite === true) - Number(a.value.is_favorite === true) ||
-      (updatedAt(a.value) < updatedAt(b.value) ? 1 : updatedAt(a.value) > updatedAt(b.value) ? -1 : 0));
+  return all.filter((item) => alive(item.value)).sort((a, b) => cardOrder(a.value, b.value));
 }
 
 async function list(): Promise<Character[]> {
@@ -669,9 +668,14 @@ export async function promptCard(id: string): Promise<CharacterWithLore | null> 
   return { ...(await shownCard(root.value, { whole: false })), lore_entries: lore.entries };
 }
 
-async function create(input: Parameters<DataSource["characters"]["create"]>[0]): Promise<Character> {
+/** A new card's request, checked as `CharacterIn` checks it. */
+export function checkedCard(input: unknown): Fields {
   checkWritable(input);
-  const fields = fieldsOf(input, false);
+  return fieldsOf(input, false);
+}
+
+async function create(input: Parameters<DataSource["characters"]["create"]>[0]): Promise<Character> {
+  const fields = checkedCard(input);
   const plan = await planOf(fields);
   const id = kv.id32();
   const now = stamp();

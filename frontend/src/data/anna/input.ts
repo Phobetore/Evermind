@@ -31,14 +31,44 @@ export function checkWritable(value: unknown): void {
   }
 }
 
-/** Throws pydantic's refusal of `Field(max_length=max)` when `text` holds more than `max`
- *  characters, counted as Python counts them (code points, not UTF-16 units). */
-export function atMost(text: string, max: number): void {
+/** Characters as Python counts them: code points, not UTF-16 units. */
+const lengthOf = (text: string) => {
   let count = 0;
   for (const char of text) {
     void char;
-    if (++count > max) throw refused(`String should have at most ${max} characters`);
+    count++;
   }
+  return count;
+};
+
+/** A text refused for its length, as the server words it: its kind, the bound and the length of
+ *  the text as it was sent, so that the interface says the numbers. */
+export function tooLong(limit: number, sent: string): DataError {
+  const s = limit === 1 ? "" : "s";
+  return new DataError(`String should have at most ${limit} character${s}`, {
+    status: 422, kind: "text_too_long", params: { limit, length: lengthOf(sent) },
+  });
+}
+
+export function tooShort(limit: number, sent: string): DataError {
+  const s = limit === 1 ? "" : "s";
+  return new DataError(`String should have at least ${limit} character${s}`, {
+    status: 422, kind: "text_too_short", params: { limit, length: lengthOf(sent) },
+  });
+}
+
+/** `Field(min_length=least, max_length=most)` on `text`; `sent`, what the length is told of, is
+ *  the text before any stripping, as the server tells it. */
+export function lengthWithin(text: string, least: number, most: number, sent = text): void {
+  const length = lengthOf(text);
+  if (length < least) throw tooShort(least, sent);
+  if (length > most) throw tooLong(most, sent);
+}
+
+/** Throws pydantic's refusal of `Field(max_length=max)` when `text` holds more than `max`
+ *  characters. */
+export function atMost(text: string, max: number): void {
+  lengthWithin(text, 0, max);
 }
 
 /** The number as it is written: -0 becomes 0. A fraction is refused(NOT_WHOLE); NaN or an

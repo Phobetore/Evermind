@@ -1,0 +1,1109 @@
+{
+ "cases": [
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: nothing changed is let through",
+   "input": {
+    "model": "WayIn",
+    "body": {}
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: history_limit 0, the whole story",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "history_limit": 0
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: history_limit below 0",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "history_limit": -1
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: history_limit at the largest whole number",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "history_limit": 9007199254740991
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: history_limit past the largest whole number",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "history_limit": 9007199254740992
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: a fraction of a token",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "reply_room": 1.5
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: reply_room 0",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "reply_room": 0
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: reply_room null, left to the AI",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "reply_room": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: max_facts 0",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "max_facts": 0
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: a share over 1",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "lore_share": 1.01
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: a length that is none of the three",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "reply_length": "huge"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: history_limit null",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "history_limit": null
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: a name blank once stripped",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "name": "   "
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_short",
+    "params": {
+     "limit": 1,
+     "length": 3
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: a name of 60 characters between spaces",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "name": "  nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn "
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "WayIn: a name of 61 characters",
+   "input": {
+    "model": "WayIn",
+    "body": {
+     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_long",
+    "params": {
+     "limit": 60,
+     "length": 61
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: nothing adjusted is let through",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {}
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: history_limit 0",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "history_limit": 0
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: history_limit below 0",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "history_limit": -1
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: history_limit past the largest whole number",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "history_limit": 9007199254740992
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: a length",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "reply_length": "long"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: a length that is none of the three",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "reply_length": "longer"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: a level of reminders",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "reminders": "all"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: a level that is none of the four",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "reminders": "none"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: a null adjusts nothing",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "reminders": null,
+     "history_limit": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: a list",
+   "input": {
+    "model": "PlayOverrides",
+    "body": []
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PlayOverrides: a field it does not know",
+   "input": {
+    "model": "PlayOverrides",
+    "body": {
+     "colour": "red"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: a card is all it needs",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: no card",
+   "input": {
+    "model": "ConversationIn",
+    "body": {}
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: a card that is not a text",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": 5
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: nulls where they say none",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "persona_id": null,
+     "play_style": null,
+     "client_id": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: a persona that is not a text",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "persona_id": 3
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: a way that is not a text",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "play_style": 7
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: an empty client_id",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "client_id": ""
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_short",
+    "params": {
+     "limit": 1,
+     "length": 0
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: a client_id of 64 characters",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "client_id": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: a client_id of 65 characters",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "client_id": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_long",
+    "params": {
+     "limit": 64,
+     "length": 65
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: half of a character",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "persona_id": "p\ud800"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: nothing changed is let through",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {}
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a null title says nothing",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "title": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a title that is not a text",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "title": 5
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a backdrop of the three",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "backdrop": "image"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a backdrop that is none of the three",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "backdrop": "mist"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a strength of null, the device's",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "backdrop_strength": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a strength of 0",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "backdrop_strength": 0
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a strength over 1",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "backdrop_strength": 1.5
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: an opacity below 0",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "wallpaper_opacity": -0.1
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: no adjustments",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "play_overrides": null,
+     "play_style": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: an adjustment out of bounds",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "play_overrides": {
+      "history_limit": -1
+     }
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a summary and the one it was typed over",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "summary": "s",
+     "summary_was": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: a name is all it needs",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: no name",
+   "input": {
+    "model": "CharacterIn",
+    "body": {}
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: an empty name",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": ""
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_short",
+    "params": {
+     "limit": 1,
+     "length": 0
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: a name of 200 characters beyond the basic plane",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: a name of 201 characters beyond the basic plane",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_long",
+    "params": {
+     "limit": 200,
+     "length": 201
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: a nickname of 201 characters",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane",
+     "nickname": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_long",
+    "params": {
+     "limit": 200,
+     "length": 201
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: rules that are neither",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane",
+     "card_rules": 3
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: a note below depth 0",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane",
+     "character_note_depth": -1
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: greetings that are not a list",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane",
+     "alternate_greetings": "hi"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: an entry at a place there is not",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane",
+     "lore_entries": [
+      {
+       "keys": [
+        "a"
+       ],
+       "content": "b",
+       "position": 8
+      }
+     ]
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: two entries of the same entry of the card",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane",
+     "lore_entries": [
+      {
+       "keys": [
+        "a"
+       ],
+       "content": "b",
+       "origin": 1
+      },
+      {
+       "keys": [
+        "c"
+       ],
+       "content": "d",
+       "origin": 1
+      }
+     ]
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "CharacterIn: a scenario with its tags and notes",
+   "input": {
+    "model": "CharacterIn",
+    "body": {
+     "name": "Vane",
+     "kind": "scenario",
+     "tags": [
+      "a"
+     ],
+     "creator_notes_multilingual": {
+      "en": "n"
+     }
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: a fact is its text",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": "a fact"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: no text",
+   "input": {
+    "model": "MemoryIn",
+    "body": {}
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: a text that is not a text",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": 5
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: an empty text passes, refused after by the conversation",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": ""
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: 2000 characters beyond the basic plane",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: 2001 characters",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_long",
+    "params": {
+     "limit": 2000,
+     "length": 2001
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: pinned",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": "a",
+     "is_pinned": true
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: a pin that is not a yes or a no",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": "a",
+     "is_pinned": "maybe"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "MemoryIn: a null pin",
+   "input": {
+    "model": "MemoryIn",
+    "body": {
+     "content": "a",
+     "is_pinned": null
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: a name is all it needs",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": "Ada"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: no name",
+   "input": {
+    "model": "PersonaIn",
+    "body": {}
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: an empty name",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": ""
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_short",
+    "params": {
+     "limit": 1,
+     "length": 0
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: a name of 201 characters",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+    }
+   },
+   "expected": {
+    "refused": true,
+    "kind": "text_too_long",
+    "params": {
+     "limit": 200,
+     "length": 201
+    }
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: a description that is not a text",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": "Ada",
+     "description": 5
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: a null description",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": "Ada",
+     "description": null
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: a default that is not a yes or a no",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": "Ada",
+     "is_default": "maybe"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: a null default",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": "Ada",
+     "is_default": null
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "PersonaIn: half of a character",
+   "input": {
+    "model": "PersonaIn",
+    "body": {
+     "name": "Ada\ud800"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  }
+ ]
+}

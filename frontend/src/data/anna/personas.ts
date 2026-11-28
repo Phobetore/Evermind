@@ -35,10 +35,11 @@ function fits(root: PersonaRoot): PersonaRoot {
 
 /** `PersonaIn` when `partial` is false, `PersonaUpdate` when it is true: only what is given there,
  *  a null saying nothing. */
-function fieldsOf(input: unknown, partial: boolean): Partial<PersonaInput> {
+export function checkedPersona(input: unknown, partial: boolean): Partial<PersonaInput> {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw refused("Input should be a valid dictionary");
   }
+  checkWritable(input);
   const given = (name: keyof PersonaInput) => {
     const value = (input as Record<string, unknown>)[name];
     return value !== undefined && !(partial && value === null);
@@ -86,15 +87,16 @@ const unmark = (id: string) =>
 async function list(): Promise<Persona[]> {
   const [roots, isDefault] = await Promise.all([kv.readAll<PersonaRoot>("per/"), marked()]);
   const out = await Promise.all(roots.map(({ value }) => shown(value, value.id === isDefault, false)));
-  // The default first, then the oldest first, as the server's ORDER BY.
-  return out.sort((a, b) =>
-    Number(b.is_default) - Number(a.is_default) ||
-    (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  return out.sort(personaOrder);
+}
+
+/** The default first, then the oldest first, as the server's ORDER BY. */
+export function personaOrder(a: Pick<Persona, "is_default" | "created_at">, b: Pick<Persona, "is_default" | "created_at">): number {
+  return Number(b.is_default) - Number(a.is_default) || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
 }
 
 async function create(input: PersonaInput): Promise<Persona> {
-  checkWritable(input);
-  const fields = fieldsOf(input, false);
+  const fields = checkedPersona(input, false);
   const id = kv.id32();
   const now = stamp();
   // As the server: the first persona ever made is the default, counted before anything is written.
@@ -113,8 +115,7 @@ async function create(input: PersonaInput): Promise<Persona> {
 
 async function update(id: string, input: Partial<PersonaInput>): Promise<Persona> {
   if (!isId(id)) throw notFound();
-  checkWritable(input);
-  const fields = fieldsOf(input, true);
+  const fields = checkedPersona(input, true);
   const now = stamp();
   const done = await kv.update<PersonaRoot>(keys.persona(id), (current) => {
     if (!current) throw notFound();

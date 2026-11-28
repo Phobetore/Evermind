@@ -11,10 +11,12 @@ const portraits = import.meta.glob<string>("../../../../library/*.jpg", { eager:
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const stem = (name: string) => name.replace(/\.json$/, "");
 
-/** Sorted by file name, as the server sorts its folder. */
+/** By file name, as the server sorts its folder. */
+export const byFileName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 const shelf = Object.entries(cards)
   .map(([path, card]) => ({ filename: fileName(path), card }))
-  .sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0));
+  .sort((a, b) => byFileName(a.filename, b.filename));
 
 /** The end of the address given for a card with no portrait: it names no file of the package. */
 const NO_PORTRAIT = "/no-illustration";

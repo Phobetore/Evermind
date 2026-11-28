@@ -9,7 +9,7 @@ import type { PlayOverrides, Way, WayFields, WayListed, Ways } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import { isId, oneOf, textField, wholeField } from "./characters";
-import { checkWritable, refused, shareField } from "./input";
+import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import * as kv from "./kv";
 import { keys } from "./schema";
 import { checkSize } from "./settings";
@@ -109,10 +109,10 @@ async function listed(id: string): Promise<WayListed> {
 
 /** A name as `StringConstraints(strip_whitespace=True, min_length=1, max_length=60)` takes it. */
 function wayName(value: unknown): string {
-  const name = pyStrip(textField(value));
-  const length = [...name].length;
-  if (length < 1) throw refused("String should have at least 1 character");
-  if (length > 60) throw refused("String should have at most 60 characters");
+  const sent = textField(value);
+  const name = pyStrip(sent);
+  // Measured stripped, told as it was sent, as the server tells it.
+  lengthWithin(name, 1, 60, sent);
   return name;
 }
 
@@ -131,7 +131,7 @@ const CHECKS: Record<(typeof FIELDS)[number], (value: unknown) => unknown> = {
 
 /** `WayIn`, checked as the server checks it: only what is given, a null kept as "none" where the
  *  field has one; the three with no "none" refuse it. */
-function checked(changes: Record<string, unknown>): Record<string, unknown> {
+export function checkedWay(changes: Record<string, unknown>): Record<string, unknown> {
   checkWritable(changes);
   const out: Record<string, unknown> = {};
   for (const field of FIELDS) {
@@ -158,7 +158,7 @@ async function changed(change: (now: { styles: Styles; defaultId: string | null 
 }
 
 async function update(id: string, changes: Partial<WayFields> & { name?: string }): Promise<WayListed> {
-  const asked = checked(changes as Record<string, unknown>);
+  const asked = checkedWay(changes as Record<string, unknown>);
   await changed(({ styles }) => {
     if (isBuiltIn(id)) {
       if (Object.hasOwn(asked, "name")) throw builtIn("A built-in way keeps its name.");

@@ -129,9 +129,13 @@ expect.addEqualityTesters([
   },
 ]);
 
+// What the server's models refuse and how its lists are ordered: the browser edition's own code
+// answers those, in src/data/anna/cases.test.ts, which names the same two files.
+const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json"];
+
 const dir = new URL("../../../backend/tests/cases/", import.meta.url);
 const files = readdirSync(fileURLToPath(dir))
-  .filter((name) => name.endsWith(".json"))
+  .filter((name) => name.endsWith(".json") && !PLAYED_BY_THE_PAGE.includes(name))
   .sort();
 const loaded = files.map((name) => ({
   name,

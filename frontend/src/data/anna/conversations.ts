@@ -9,7 +9,7 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
 import { alive, isId, oneOf, promptCard, shownCard, stamp, textField, type CardRoot } from "./characters";
-import { atMost, checkWritable, refused, shareField } from "./input";
+import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import * as kv from "./kv";
 import * as media from "./media";
 import { branched, empty, factsOf, seed, settle, summarySaved, type StoredMemory } from "./memories";
@@ -169,12 +169,19 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
   return out;
 }
 
+type Placed = Pick<Conversation, "created_at" | "updated_at" | "last_message_at">;
+
 /** Newest first, by the time of the last message, or of the last change when there is none, as
  *  the server's ORDER BY: a change of its fields does not move up a conversation with messages. */
-const placedAt = (c: Conversation) => {
+const placedAt = (c: Placed) => {
   const last = c.last_message_at ?? c.updated_at;
   return last > c.created_at ? last : c.created_at;
 };
+
+export function conversationOrder(a: Placed, b: Placed): number {
+  const [x, y] = [placedAt(a), placedAt(b)];
+  return x < y ? 1 : x > y ? -1 : 0;
+}
 
 async function list(query?: { character_id?: string }): Promise<Conversation[]> {
   const [rows, cards, personas] = await Promise.all([lines(), kv.readAll<CardRoot>("char/"), kv.listKeys("per/")]);
@@ -204,10 +211,7 @@ async function list(query?: { character_id?: string }): Promise<Conversation[]> 
         character: await shown.get(row.character_id),
       };
     }));
-  return out.sort((a, b) => {
-    const [x, y] = [placedAt(a), placedAt(b)];
-    return x < y ? 1 : x > y ? -1 : 0;
-  });
+  return out.sort(conversationOrder);
 }
 
 /** The persona of that id as a prompt reads it, if it is there. */
@@ -300,15 +304,26 @@ async function born(
  *  an empty one would be a key shared by every call that sends one. */
 function checkClientId(clientId: string | undefined): void {
   if (clientId === undefined) return;
-  if (clientId === "") throw refused("String should have at least 1 character");
-  atMost(clientId, 64);
+  lengthWithin(textField(clientId), 1, 64);
+}
+
+/** A new conversation's request, checked as `ConversationIn` checks it: a card, and a persona, a
+ *  way and a client_id that are texts when they are given. */
+export function checkedStart(input: unknown): ConversationInput {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw refused("Input should be a valid dictionary");
+  checkWritable(input);
+  notKept(input);
+  const asked = input as Record<string, unknown>;
+  // One left out is refused as no text, as a 422 all the same.
+  textField(asked.character_id);
+  for (const name of ["persona_id", "play_style"]) if (asked[name] !== undefined && asked[name] !== null) textField(asked[name]);
+  checkClientId((asked.client_id ?? undefined) as string | undefined);
+  return input as ConversationInput;
 }
 
 async function create(input: ConversationInput): Promise<Conversation> {
-  checkWritable(input);
-  notKept(input);
+  checkedStart(input);
   const clientId = input.client_id ?? undefined;
-  checkClientId(clientId);
   return once(clientId, async () => {
     const before = await madeBefore(clientId);
     if (before) return opened(before, true);
@@ -426,11 +441,16 @@ async function withWay(fields: story.Fields, asked: Way): Promise<story.Fields> 
   return { ...fields, play_style: playStyle, play_overrides: await overridesKept(asked.play_overrides ?? null, playStyle) };
 }
 
+/** A conversation's change, checked as `ConversationPatch` checks it. */
+export function checkedPatch(changes: unknown): ReturnType<typeof checked> {
+  checkWritable(changes);
+  notKept(changes as object);
+  return checked(changes as ConversationPatch);
+}
+
 async function update(id: string, changes: ConversationPatch): Promise<Conversation> {
   if (!isId(id)) throw notFound("conversation");
-  checkWritable(changes);
-  notKept(changes);
-  const { patch, backdrop: asked, way } = checked(changes);
+  const { patch, backdrop: asked, way } = checkedPatch(changes);
   const others = Object.keys(patch).some((name) => name !== "summary" && name !== "summary_was")
     || Object.keys(asked).length > 0 || Object.keys(way).length > 0;
   // Before anything else in the request is written, as the server checks it; again where it writes.

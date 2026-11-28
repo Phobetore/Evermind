@@ -8,7 +8,8 @@ import type { Memory } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { ConversationPatch } from "../types";
-import { atMost, checkWritable } from "./input";
+import { flagField, textField } from "./characters";
+import { atMost, checkWritable, refused } from "./input";
 import * as kv from "./kv";
 import { memories as pending } from "./pending";
 import { keys } from "./schema";
@@ -392,19 +393,31 @@ function ownerOf(id: string): string {
   return conversationId;
 }
 
-/** The facts of a memory as it was read: pinned first, then by position and by date, in the order
- *  they were added. */
+type Ordered = Pick<StoredFact, "is_pinned" | "source_position" | "created_at">;
+
+/** Pinned first, then by position and by date; a stable sort keeps the order they were added in. */
+export function factOrder(a: Ordered, b: Ordered): number {
+  return Number(b.is_pinned) - Number(a.is_pinned) || a.source_position - b.source_position
+    || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
+}
+
+/** The facts of a memory as it was read, in the order of the server's list. */
 export function factsOf(conversationId: string, memory: StoredMemory | null): Memory[] {
   const facts = memory ? normalized(memory).facts : [];
   for (const f of facts) owners.set(f.id, conversationId);
-  const order = (f: StoredFact) => [f.is_pinned ? 0 : 1, f.source_position] as const;
-  return [...facts]
-    .sort((a, b) => {
-      const [pa, sa] = order(a);
-      const [pb, sb] = order(b);
-      return pa - pb || sa - sb || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
-    })
-    .map((f) => shown(f, conversationId));
+  return [...facts].sort(factOrder).map((f) => shown(f, conversationId));
+}
+
+/** A person's new fact, checked as `MemoryIn` checks it: a text of 2000 characters at most, and a
+ *  pin that is a yes or a no. An empty text is let through: the conversation refuses it after. */
+export function checkedFact(input: unknown): { content: string; is_pinned: boolean } {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw refused("Input should be a valid dictionary");
+  checkWritable(input);
+  const asked = input as Record<string, unknown>;
+  // One left out is refused as no text, as a 422 all the same.
+  const content = textField(asked.content);
+  atMost(content, FACT_MAX);
+  return { content, is_pinned: asked.is_pinned === undefined ? false : flagField(asked.is_pinned) };
 }
 
 export const memories: DataSource["memories"] = {
@@ -418,11 +431,10 @@ export const memories: DataSource["memories"] = {
 
   /** A person's fact. The same words held by a fact of the model's make that fact theirs. */
   async create(conversationId, input) {
-    checkWritable(input);
-    atMost(input.content ?? "", FACT_MAX);
+    const checked = checkedFact(input);
     // Python's strip(), as the server's: not the same white space as trim().
-    const content = pyStrip(input.content ?? "");
-    const pinned = input.is_pinned === true;
+    const content = pyStrip(checked.content);
+    const pinned = checked.is_pinned;
     const id = kv.id32();
     const after = await change(conversationId, async (now) => {
       if (!content) throw noText();

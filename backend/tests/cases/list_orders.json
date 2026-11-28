@@ -1,0 +1,326 @@
+{
+ "cases": [
+  {
+   "fn": "cards_order",
+   "name": "favourites first, then the most recently changed",
+   "input": {
+    "cards": [
+     {
+      "id": "plain-old",
+      "is_favorite": false,
+      "updated_at": "2026-11-12T10:00:01+00:00"
+     },
+     {
+      "id": "fav-old",
+      "is_favorite": true,
+      "updated_at": "2026-11-12T10:00:02+00:00"
+     },
+     {
+      "id": "plain-new",
+      "is_favorite": false,
+      "updated_at": "2026-11-12T10:00:05+00:00"
+     },
+     {
+      "id": "fav-new",
+      "is_favorite": true,
+      "updated_at": "2026-11-12T10:00:04+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "fav-new",
+    "fav-old",
+    "plain-new",
+    "plain-old"
+   ]
+  },
+  {
+   "fn": "cards_order",
+   "name": "a change moves a card up among the others",
+   "input": {
+    "cards": [
+     {
+      "id": "a",
+      "is_favorite": false,
+      "updated_at": "2026-11-12T10:00:03+00:00"
+     },
+     {
+      "id": "b",
+      "is_favorite": false,
+      "updated_at": "2026-11-12T10:00:09+00:00"
+     },
+     {
+      "id": "c",
+      "is_favorite": false,
+      "updated_at": "2026-11-12T10:00:06+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "b",
+    "c",
+    "a"
+   ]
+  },
+  {
+   "fn": "conversations_order",
+   "name": "newest first by the last message",
+   "input": {
+    "conversations": [
+     {
+      "id": "a",
+      "created_at": "2026-11-12T10:00:01+00:00",
+      "updated_at": "2026-11-12T10:00:01+00:00",
+      "last_message_at": "2026-11-12T10:00:08+00:00"
+     },
+     {
+      "id": "b",
+      "created_at": "2026-11-12T10:00:02+00:00",
+      "updated_at": "2026-11-12T10:00:02+00:00",
+      "last_message_at": "2026-11-12T10:00:05+00:00"
+     },
+     {
+      "id": "c",
+      "created_at": "2026-11-12T10:00:03+00:00",
+      "updated_at": "2026-11-12T10:00:03+00:00",
+      "last_message_at": "2026-11-12T10:00:09+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "c",
+    "a",
+    "b"
+   ]
+  },
+  {
+   "fn": "conversations_order",
+   "name": "a change of its fields does not move up a conversation with messages",
+   "input": {
+    "conversations": [
+     {
+      "id": "renamed",
+      "created_at": "2026-11-12T10:00:01+00:00",
+      "updated_at": "2026-11-12T10:00:30+00:00",
+      "last_message_at": "2026-11-12T10:00:04+00:00"
+     },
+     {
+      "id": "talked",
+      "created_at": "2026-11-12T10:00:02+00:00",
+      "updated_at": "2026-11-12T10:00:02+00:00",
+      "last_message_at": "2026-11-12T10:00:10+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "talked",
+    "renamed"
+   ]
+  },
+  {
+   "fn": "conversations_order",
+   "name": "one with no message is placed by its last change",
+   "input": {
+    "conversations": [
+     {
+      "id": "empty",
+      "created_at": "2026-11-12T10:00:01+00:00",
+      "updated_at": "2026-11-12T10:00:07+00:00",
+      "last_message_at": null
+     },
+     {
+      "id": "talked",
+      "created_at": "2026-11-12T10:00:02+00:00",
+      "updated_at": "2026-11-12T10:00:02+00:00",
+      "last_message_at": "2026-11-12T10:00:06+00:00"
+     },
+     {
+      "id": "new",
+      "created_at": "2026-11-12T10:00:08+00:00",
+      "updated_at": "2026-11-12T10:00:08+00:00",
+      "last_message_at": null
+     }
+    ]
+   },
+   "expected": [
+    "new",
+    "empty",
+    "talked"
+   ]
+  },
+  {
+   "fn": "conversations_order",
+   "name": "a branch, its copied messages older than it, is placed by when it was made",
+   "input": {
+    "conversations": [
+     {
+      "id": "other",
+      "created_at": "2026-11-12T10:00:01+00:00",
+      "updated_at": "2026-11-12T10:00:01+00:00",
+      "last_message_at": "2026-11-12T10:00:10+00:00"
+     },
+     {
+      "id": "branch",
+      "created_at": "2026-11-12T10:00:20+00:00",
+      "updated_at": "2026-11-12T10:00:20+00:00",
+      "last_message_at": "2026-11-12T10:00:03+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "branch",
+    "other"
+   ]
+  },
+  {
+   "fn": "facts_order",
+   "name": "pinned first, then by position, then by date",
+   "input": {
+    "facts": [
+     {
+      "id": "late",
+      "is_pinned": false,
+      "source_position": 9,
+      "created_at": "2026-11-12T10:00:01+00:00"
+     },
+     {
+      "id": "pinned-late",
+      "is_pinned": true,
+      "source_position": 7,
+      "created_at": "2026-11-12T10:00:02+00:00"
+     },
+     {
+      "id": "early",
+      "is_pinned": false,
+      "source_position": 2,
+      "created_at": "2026-11-12T10:00:05+00:00"
+     },
+     {
+      "id": "early-older",
+      "is_pinned": false,
+      "source_position": 2,
+      "created_at": "2026-11-12T10:00:03+00:00"
+     },
+     {
+      "id": "pinned-early",
+      "is_pinned": true,
+      "source_position": 1,
+      "created_at": "2026-11-12T10:00:09+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "pinned-early",
+    "pinned-late",
+    "early-older",
+    "early",
+    "late"
+   ]
+  },
+  {
+   "fn": "facts_order",
+   "name": "the same position and date keep the order they were added in",
+   "input": {
+    "facts": [
+     {
+      "id": "z",
+      "is_pinned": false,
+      "source_position": 4,
+      "created_at": "2026-11-12T10:00:04+00:00"
+     },
+     {
+      "id": "y",
+      "is_pinned": false,
+      "source_position": 4,
+      "created_at": "2026-11-12T10:00:04+00:00"
+     },
+     {
+      "id": "x",
+      "is_pinned": false,
+      "source_position": 4,
+      "created_at": "2026-11-12T10:00:04+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "z",
+    "y",
+    "x"
+   ]
+  },
+  {
+   "fn": "personas_order",
+   "name": "the default first, then the oldest",
+   "input": {
+    "personas": [
+     {
+      "id": "new",
+      "is_default": false,
+      "created_at": "2026-11-12T10:00:09+00:00"
+     },
+     {
+      "id": "old",
+      "is_default": false,
+      "created_at": "2026-11-12T10:00:01+00:00"
+     },
+     {
+      "id": "marked",
+      "is_default": true,
+      "created_at": "2026-11-12T10:00:05+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "marked",
+    "old",
+    "new"
+   ]
+  },
+  {
+   "fn": "personas_order",
+   "name": "with none marked, the oldest first",
+   "input": {
+    "personas": [
+     {
+      "id": "b",
+      "is_default": false,
+      "created_at": "2026-11-12T10:00:06+00:00"
+     },
+     {
+      "id": "a",
+      "is_default": false,
+      "created_at": "2026-11-12T10:00:02+00:00"
+     }
+    ]
+   },
+   "expected": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "fn": "library_order",
+   "name": "by file name, a hyphen before a dot and a digit before a letter",
+   "input": {
+    "filenames": [
+     "the-vigil.json",
+     "a.json",
+     "a-b.json",
+     "a0.json",
+     "ab.json",
+     "a_b.json",
+     "zed.json"
+    ]
+   },
+   "expected": [
+    "a-b.json",
+    "a.json",
+    "a0.json",
+    "a_b.json",
+    "ab.json",
+    "the-vigil.json",
+    "zed.json"
+   ]
+  }
+ ]
+}
