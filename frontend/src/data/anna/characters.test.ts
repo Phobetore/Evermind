@@ -1385,6 +1385,13 @@ describe("the home page's cards", () => {
     expect(await w.data.characters.search("zéphyrine")).toEqual([byTagline.id, byName.id]);
   });
 
+  test("search finds a card by the start of a tag", async () => {
+    const w = await windowOn(new FakeStore());
+    const tagged = await w.data.characters.create(card({ name: "Une", tags: ["Noir", "Gothic Horror"] }));
+    await w.data.characters.create(card({ name: "Deux", tags: ["Ghost"] }));
+    expect(await w.data.characters.search("GOTH")).toEqual([tagged.id]);
+  });
+
   test("a search is given up with its signal, or as unanswered past its time", async () => {
     const w = await windowOn(new FakeStore());
     await w.data.characters.create(card({ description: "Elle suit la brumelune chaque nuit." }));

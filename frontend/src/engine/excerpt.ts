@@ -400,15 +400,25 @@ export interface Searched {
   name: string;
   tagline: string;
   description: string;
+  tags?: readonly string[];
+}
+
+/** Whether `words` is, or begins, one of the tags, whatever the case and the spaces around
+ *  either: "goth" finds "Gothic Horror", "horror" does not. Spaces alone begin every tag: they
+ *  find none. */
+export function tagFound(words: string, tags: readonly string[]): boolean {
+  const start = pyStrip(pyLower(words));
+  return !!start && tags.some((tag) => pyStrip(pyLower(tag)).startsWith(start));
 }
 
 /** Python's `cards_found`: the ids of the cards, in their order, whose name, tagline or
- *  description holds `words` in one piece, whatever its case, lowered as Python lowers it. An
- *  empty text finds nothing. */
+ *  description holds `words` in one piece, whatever its case, lowered as Python lowers it, or
+ *  that have a tag it begins (`tagFound`). An empty text finds nothing. */
 export function cardsFound(words: string, cards: readonly Searched[]): string[] {
   const needle = pyLower(words);
   if (!needle) return [];
   return cards
-    .filter((card) => [card.name, card.tagline, card.description].some((text) => pyLower(text).includes(needle)))
+    .filter((card) => [card.name, card.tagline, card.description].some((text) => pyLower(text).includes(needle))
+      || tagFound(words, card.tags ?? []))
     .map((card) => card.id);
 }

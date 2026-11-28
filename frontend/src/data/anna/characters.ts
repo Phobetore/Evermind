@@ -641,14 +641,15 @@ async function tiles(): Promise<CharacterTile[]> {
   return out;
 }
 
-/** The ids of the cards whose name, tagline or description holds the text in one piece, in the
- *  order of the list, by the server's rule (`cardsFound`). The roots the home page has just read
- *  are not read again: only those changed since. */
+/** The ids of the cards whose name, tagline or description holds the text in one piece, or that
+ *  have a tag it begins, in the order of the list, by the server's rule (`cardsFound`). The roots
+ *  the home page has just read are not read again: only those changed since. */
 async function search(text: string, asking?: Asking): Promise<string[]> {
   if (!text) return [];
   const all = await roots(asking);
   return cardsFound(text, all.map(({ value }) => ({
     id: value.id, name: textOf(value.name), tagline: textOf(value.tagline), description: textOf(value.description),
+    tags: strings(value.tags),
   })));
 }
 
