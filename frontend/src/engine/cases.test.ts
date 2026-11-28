@@ -59,6 +59,7 @@ const ADAPTERS: Record<string, Adapter> = {
   is_out_of_character: via(["isOutOfCharacter"], (i) => engine.isOutOfCharacter(i.message)),
   split_examples: via(["splitExamples"], (i) => engine.splitExamples(i.text)),
   speaking_name: via(["speakingName"], (i) => engine.speakingName(i.character)),
+  opening_greetings: via(["openingGreetings"], (i) => engine.openingGreetings(i.character, i.persona_name, i.convo_id)),
 
   substitute: via(["substitute"], (i) => engine.substitute(i.text, i.char_name, i.user_name)),
   substitute_original: via(["substituteOriginal"], (i) => engine.substituteOriginal(i.text, i.original)),

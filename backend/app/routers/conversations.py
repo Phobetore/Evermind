@@ -8,8 +8,7 @@ from fastapi import APIRouter, Depends, UploadFile
 from ..db import get_db
 from ..errors import AppError, NotFoundError
 from ..models.schemas import BranchIn, ConversationIn, ConversationPatch, MessagePatch
-from ..prompting.engine import on_card_rules, speaking_name
-from ..prompting.macros import expand_macros, substitute
+from ..prompting.engine import opening_greetings
 from ..repositories import calls as calls_repo
 from ..repositories import characters as characters_repo
 from ..repositories import conversations as repo
@@ -77,22 +76,9 @@ async def _create_conversation(db: aiosqlite.Connection, payload: ConversationIn
 
     convo = await repo.create(db, fields)
 
-    greetings = [g for g in [character.get("greeting"), *character.get("alternate_greetings", [])]
-                 if g and g.strip()]
-    if greetings:
-        user_name = (persona or {}).get("name") or "User"
-        char_name = speaking_name(character)
-        # On the rules of community cards a greeting's markers are resolved once, here, with the
-        # conversation's id as the engine draws them: the story then shows what the model reads.
-        # A greeting its markers leave blank, one that is only a comment, is dropped as an empty
-        # one is: the story would otherwise open on a turn that says nothing.
-        if on_card_rules(character):
-            variants = [v for v in (expand_macros(g, char_name, user_name, convo["id"]) for g in greetings)
-                        if v.strip()]
-        else:
-            variants = [substitute(g, char_name=char_name, user_name=user_name) for g in greetings]
-        if variants:
-            await repo.add_message(db, convo["id"], "assistant", variants, meta={"greeting": True})
+    variants = opening_greetings(character, (persona or {}).get("name"), convo["id"])
+    if variants:
+        await repo.add_message(db, convo["id"], "assistant", variants, meta={"greeting": True})
     return await repo.get(db, convo["id"])
 
 

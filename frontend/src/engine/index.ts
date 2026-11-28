@@ -8,6 +8,7 @@ export {
   activeContent,
   isOutOfCharacter,
   speakingName,
+  openingGreetings,
   splitExamples,
   stripThought,
   trimReply,
@@ -54,7 +55,7 @@ export { replyReserve } from "./reserve";
 export { outlookWithoutAi } from "./outlook";
 export * from "./defaults";
 export { CONTINUE_INSTRUCTION, ROLE_REMINDER, autoTitle } from "./chat";
-export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEntry } from "./chat";
+export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEntry, GreetingCard } from "./chat";
 export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";
 export type { ReserveModel } from "./reserve";

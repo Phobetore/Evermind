@@ -89,6 +89,26 @@ def speaking_name(character: dict) -> str:
     return character.get("name") or "Character"
 
 
+def opening_greetings(character: dict, persona_name: str | None, convo_id: str) -> list[str]:
+    """The variants of a new conversation's first message, from the card's greeting and its
+    alternates, the blank ones left out; none when nothing is left. Pure, so that the browser
+    edition opens a story as the server does (the recorded cases hold the two)."""
+    greetings = [g for g in [character.get("greeting"), *character.get("alternate_greetings", [])]
+                 if g and g.strip()]
+    if not greetings:
+        return []
+    user_name = persona_name or "User"
+    char_name = speaking_name(character)
+    # On the rules of community cards a greeting's markers are resolved once, here, with the
+    # conversation's id as the engine draws them: the story then shows what the model reads.
+    # A greeting its markers leave blank, one that is only a comment, is dropped as an empty
+    # one is: the story would otherwise open on a turn that says nothing.
+    if on_card_rules(character):
+        return [v for v in (expand_macros(g, char_name, user_name, convo_id) for g in greetings)
+                if v.strip()]
+    return [substitute(g, char_name=char_name, user_name=user_name) for g in greetings]
+
+
 def split_examples(text: str) -> list[str]:
     """The example dialogues as blocks, as SillyTavern reads them: split on <START> whatever
     its case, the text before the first one a block too, each stripped, the empty ones left out."""

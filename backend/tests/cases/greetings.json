@@ -1,0 +1,250 @@
+{
+ "cases": [
+  {
+   "fn": "opening_greetings",
+   "name": "on evermind's rules the names are put in and nothing else",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 1,
+     "greeting": "{{char}} greets {{user}}. {{random::a::b}}{{// note}}",
+     "alternate_greetings": []
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "Serana greets Lyra. {{random::a::b}}{{// note}}"
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "a card that says no rules is on evermind's",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "greeting": "{{char}} waves.",
+     "alternate_greetings": []
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "Serana waves."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "on the card rules the nickname speaks",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "  Sera ",
+     "card_rules": 2,
+     "greeting": "{{char}} greets {{user}}.",
+     "alternate_greetings": []
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "Sera greets Lyra."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "on the card rules a blank nickname leaves the name",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "   ",
+     "card_rules": 2,
+     "greeting": "{{char}} greets {{user}}.",
+     "alternate_greetings": []
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "Serana greets Lyra."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "no persona is the user",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 2,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": []
+    },
+    "persona_name": null,
+    "convo_id": "c1"
+   },
+   "expected": [
+    "Hello User."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "a persona with an empty name is the user",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 1,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": []
+    },
+    "persona_name": "",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "Hello User."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "on the card rules a random choice is drawn from the conversation's id",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 2,
+     "greeting": "{{random::rain::snow::sun::fog::wind}} falls. {{roll:d20}}",
+     "alternate_greetings": [
+      "{{pick:left,right,up,down}}"
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "0123456789abcdef0123456789abcdef"
+   },
+   "expected": [
+    "rain falls. 10",
+    "left"
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "another conversation may draw another choice",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 2,
+     "greeting": "{{random::rain::snow::sun::fog::wind}} falls. {{roll:d20}}",
+     "alternate_greetings": [
+      "{{pick:left,right,up,down}}"
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "fedcba9876543210fedcba9876543210"
+   },
+   "expected": [
+    "snow falls. 6",
+    "left"
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "on the card rules a comment is taken out",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 2,
+     "greeting": "{{// for the author}}She looks up.",
+     "alternate_greetings": []
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "She looks up."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "on the card rules a greeting its markers leave blank is dropped",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 2,
+     "greeting": "{{// only a comment}}",
+     "alternate_greetings": [
+      "  {{// another}}  ",
+      "The second one."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "The second one."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "on evermind's rules a comment is not a marker and is kept",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 1,
+     "greeting": "{{// only a comment}}",
+     "alternate_greetings": []
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "{{// only a comment}}"
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "blank and empty greetings are left out, the alternates follow in their order",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 1,
+     "greeting": " \n\t",
+     "alternate_greetings": [
+      "",
+      "First {{char}}.",
+      "   ",
+      "Second {{user}}."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": [
+    "First Serana.",
+    "Second Lyra."
+   ]
+  },
+  {
+   "fn": "opening_greetings",
+   "name": "no greeting at all is none",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "",
+     "card_rules": 2,
+     "greeting": "",
+     "alternate_greetings": []
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1"
+   },
+   "expected": []
+  }
+ ]
+}
