@@ -1355,6 +1355,23 @@ describe("the home page's cards", () => {
     await expect(w.data.characters.search("brume", { within: 20 })).rejects.toMatchObject({ name: "DataError", kind: "network" });
     release();
   });
+
+  test("a search given up asks nothing more of the roots", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ description: "Elle suit la brumelune chaque nuit." }));
+    const v = await windowOn(store);
+    const asked = new AbortController();
+    // The read of the root goes unanswered, and the search is given up while it waits to ask again.
+    v.hook = (call, key) => {
+      if (call !== "get" || key !== `char/${made.id}` || asked.signal.aborted) return;
+      v.host.failNext("get", "transport");
+      asked.abort(new DOMException("Called off", "AbortError"));
+    };
+    await expect(v.data.characters.search("brume", { signal: asked.signal })).rejects.toMatchObject({ name: "AbortError" });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(count(v, "get", `char/${made.id}`)).toBe(1);
+  });
 });
 
 describe("a portrait's copies", () => {
