@@ -46,7 +46,7 @@ test.afterEach(async ({ page, request }) => {
   if (kept) await request.delete(`${API}/api/characters/assist/${JSON.parse(kept).id}`);
 });
 
-test("a card is written under the eyes of the person, and fills the form", { tag: "@desktop" }, async ({ page, request }) => {
+test("a card is written under the eyes of the person, and fills the form", async ({ page, request }) => {
   const ended = cardEnds(page);
   await ask(page, request, "A seller of maps");
 

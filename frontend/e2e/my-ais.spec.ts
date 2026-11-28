@@ -454,7 +454,7 @@ test.describe("my ais", () => {
     }
   });
 
-  test("every advanced control saves on change and says so @desktop", async ({ page, request }) => {
+  test("every advanced control saves on change and says so", async ({ page, request }) => {
     const ai = await lmstudioAi(request, "Controls");
     await openPage(page, ai.id);
     await openAdvanced(page);

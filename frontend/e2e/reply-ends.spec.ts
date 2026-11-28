@@ -65,7 +65,7 @@ test("an answer its server withheld quotes the server's word", { tag: "@desktop"
   await noSidewaysScroll(page);
 });
 
-test("a reply cut by the max tokens says why under it, and Continue carries it to its end", { tag: "@desktop" }, async ({ page, request }) => {
+test("a reply cut by the max tokens says why under it, and Continue carries it to its end", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "fixed", tokens: 1024 } });
   await sendFromTheBox(page, convo.id);
 
@@ -96,7 +96,7 @@ test("a reply cut by the max tokens says why under it, and Continue carries it t
   await noSidewaysScroll(page);
 });
 
-test("a reply cut at a ceiling of its ai's offers to let Evermind set it", { tag: "@desktop" }, async ({ page, request }) => {
+test("a reply cut at a ceiling of its ai's offers to let Evermind set it", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "fixed", tokens: 1024 } });
   const aiId = (await (await request.get(`${API}/api/conversations/${convo.id}`)).json()).model_id;
   await sendFromTheBox(page, convo.id);
@@ -123,7 +123,7 @@ test("a reply cut at a ceiling of its ai's offers to let Evermind set it", { tag
   await expect(reply.locator("[data-ceiling]")).toHaveCount(0);
 });
 
-test("letting Evermind set it lifts the ceiling of the ai that cut the reply, only while it answers", { tag: "@desktop" }, async ({ page, request }) => {
+test("letting Evermind set it lifts the ceiling of the ai that cut the reply, only while it answers", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "fixed", tokens: 300 } });
   const first = (await (await request.get(`${API}/api/conversations/${convo.id}`)).json()).model_id;
   await sendFromTheBox(page, convo.id);
@@ -152,7 +152,7 @@ test("letting Evermind set it lifts the ceiling of the ai that cut the reply, on
   expect(capOf(second.id)).toEqual({ mode: "fixed", tokens: 800 });
 });
 
-test("a reply cut at a ceiling its ai no longer keeps offers nothing to lift", { tag: "@desktop" }, async ({ page, request }) => {
+test("a reply cut at a ceiling its ai no longer keeps offers nothing to lift", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "fixed", tokens: 300 } });
   const aiId = (await (await request.get(`${API}/api/conversations/${convo.id}`)).json()).model_id;
   await sendFromTheBox(page, convo.id);
@@ -166,7 +166,7 @@ test("a reply cut at a ceiling its ai no longer keeps offers nothing to lift", {
   await expect(reply.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
 });
 
-test("a reply cut where its ai sends no ceiling offers nothing to lift", { tag: "@desktop" }, async ({ page, request }) => {
+test("a reply cut where its ai sends no ceiling offers nothing to lift", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "unsent" } });
   await sendFromTheBox(page, convo.id);
 
@@ -177,7 +177,7 @@ test("a reply cut where its ai sends no ceiling offers nothing to lift", { tag: 
   await expect(reply.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
 });
 
-test("a reply cut with no ceiling sent offers nothing to lift once its ai keeps one", { tag: "@desktop" }, async ({ page, request }) => {
+test("a reply cut with no ceiling sent offers nothing to lift once its ai keeps one", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "unsent" } });
   await sendFromTheBox(page, convo.id);
   // The AI then keeps a ceiling of its own: the reply on screen was not cut at it.
@@ -231,7 +231,7 @@ test("the pen's advice on what to change stays until the next try", { tag: "@des
   await noSidewaysScroll(page);
 });
 
-test("the pen's advice is gone once a reply is asked for another way", { tag: "@desktop" }, async ({ page, request }) => {
+test("the pen's advice is gone once a reply is asked for another way", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   await ownAi(request, convo.id);
   // A message the model answers with nothing but thought; the pen reads it too.
@@ -266,7 +266,7 @@ async function aiOfItsOwn(request: APIRequestContext, name: string, changes: Rec
   });
 }
 
-test("a reply cut by its room offers long replies here", { tag: "@desktop" }, async ({ page, request }) => {
+test("a reply cut by its room offers long replies here", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "auto" } });
   await sendFromTheBox(page, convo.id);
 
@@ -309,7 +309,7 @@ async function longStory(request: APIRequestContext, aiId: string, turns: number
   return convo;
 }
 
-test("a story read only from its end says so and shrinks", { tag: "@desktop" }, async ({ page, request }) => {
+test("a story read only from its end says so and shrinks", async ({ page, request }) => {
   const name = `Short reader ${Date.now()}`;
   const ai = await aiOfItsOwn(request, name, { context_own: 16384 });
   const convo = await longStory(request, ai.id, 8);
@@ -347,7 +347,7 @@ test("a story read only from its end says so and shrinks", { tag: "@desktop" }, 
   await expect(line).toHaveCount(0);
 });
 
-test("a story read from its end by a model its ai no longer runs is not said", { tag: "@desktop" }, async ({ page, request }) => {
+test("a story read from its end by a model its ai no longer runs is not said", async ({ page, request }) => {
   const name = `Changed reader ${Date.now()}`;
   const ai = await aiOfItsOwn(request, name, { context_own: 16384 });
   const convo = await longStory(request, ai.id, 8);
@@ -369,7 +369,7 @@ test("a story read from its end by a model its ai no longer runs is not said", {
   expect(observed).toEqual([]);
 });
 
-test("a story read from its end is said under the version that was, not another", { tag: "@desktop" }, async ({ page, request }) => {
+test("a story read from its end is said under the version that was, not another", async ({ page, request }) => {
   const name = `Swiped reader ${Date.now()}`;
   const ai = await aiOfItsOwn(request, name, { context_own: 16384 });
   // Its last reply read whole.

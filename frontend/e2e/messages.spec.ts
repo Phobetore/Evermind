@@ -68,7 +68,7 @@ test("the arrows of a greeting go through the others and stop at the last, and n
   await expect.poll(async () => (await conversation(request, convo.id)).messages[0].active_index).toBe(1);
 });
 
-test("a message whose reply was deleted can be given another", { tag: "@desktop" }, async ({ page, request }) => {
+test("a message whose reply was deleted can be given another", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   const [question, answer] = convo.messages.slice(-2);
   await page.goto(`/#/chat/${convo.id}`);

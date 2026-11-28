@@ -142,7 +142,7 @@ const hexToRgb = (hex: string) => {
   return `rgb(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)})`;
 };
 
-test("a presentation is laid out with its colours, table and links @desktop", async ({ page }) => {
+test("a presentation is laid out with its colours, table and links", async ({ page }) => {
   const colours = [
     "rebeccapurple", "#abc", "#abcd", "#aabbcc", "#aabbccdd", "rgb(10, 20, 30)", "rgb(10%, 20%, 30%)",
     "rgba(10, 20, 30, 0.5)", "rgb(10 20 30 / 0.5)", "rgb(10% 20% 30%)", "hsl(120, 50%, 50%)", "hsl(120 50% 50% / 0.5)",
@@ -184,7 +184,7 @@ test("a presentation is laid out with its colours, table and links @desktop", as
   expect(column.width).toBeCloseTo(300, 0);
 });
 
-test("headings, lists, paragraphs and tables keep their look @desktop", async ({ page }) => {
+test("headings, lists, paragraphs and tables keep their look", async ({ page }) => {
   const box = await openCard(page, [
     "# Title",
     "First paragraph.",

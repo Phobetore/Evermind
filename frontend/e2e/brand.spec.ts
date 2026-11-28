@@ -263,7 +263,7 @@ for (const place of [
   { name: "a character", words: "Loading…" },
   { name: "a character's form", words: "Loading…" },
 ]) {
-  test(`while ${place.name} is read, a turning mark says so above the words, and the page replaces it`, { tag: "@desktop" }, async ({ page, request }) => {
+  test(`while ${place.name} is read, a turning mark says so above the words, and the page replaces it`, async ({ page, request }) => {
     let address: string;
     let path: string;
     let arrived: RegExp;

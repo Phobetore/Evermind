@@ -49,7 +49,7 @@ async function openWay(page: Page, id: string) {
   await expect(page.getByRole("group", { name: "Messages reread before each reply" })).toBeVisible();
 }
 
-test("settings lists the four ways with their sentence, the default and their conversations @desktop", async ({ page, request }) => {
+test("settings lists the four ways with their sentence, the default and their conversations", async ({ page, request }) => {
   const ways = await waysOf(request);
   await page.goto("/#/settings");
   await expect(page.getByRole("heading", { name: "Ways to play" })).toBeVisible();

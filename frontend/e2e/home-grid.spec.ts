@@ -383,7 +383,7 @@ test("the computer's home page keeps its tile @desktop", async ({ page, request 
   expect(height, "the excerpt runs past two lines").toBeLessThanOrEqual(line * 2.5);
 });
 
-test("a search with no answer ends in its failure line @desktop", async ({ page, request }) => {
+test("a search with no answer ends in its failure line", async ({ page, request }) => {
   const stamp = Date.now();
   const named = await card(request, { name: `Unanswered ${stamp}` });
   await page.clock.install();

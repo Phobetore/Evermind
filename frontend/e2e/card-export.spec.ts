@@ -85,7 +85,7 @@ async function installed(request: APIRequestContext): Promise<{ id: string; avat
 }
 
 /** A library card's portrait is a JPEG; a portrait that does not go leaves no card behind. */
-test("a library card exported as a PNG keeps its portrait and its lorebook, and comes back with them", { tag: "@desktop" }, async ({ page, request }) => {
+test("a library card exported as a PNG keeps its portrait and its lorebook, and comes back with them", async ({ page, request }) => {
   for (const card of await installed(request)) await request.delete(`${API}/api/characters/${card.id}`);
   await page.goto("/#/");
   await page.getByTitle("Starter library").click();
@@ -162,7 +162,7 @@ function greyPng(width: number, height: number, ...extra: Buffer[]) {
 
 /** A portrait is not drawn again: wider than the 1536 the canvas would bring it down to, and with a
  *  chunk of another application, it comes back as it went in. */
-test("a PNG card comes back with its own image bytes and every chunk it had", { tag: "@desktop" }, async ({ page, request }) => {
+test("a PNG card comes back with its own image bytes and every chunk it had", async ({ page, request }) => {
   const name = "The Wide Portrait";
   const card = { spec: "chara_card_v2", spec_version: "2.0", data: { name, description: "A long, thin picture." } };
   const own = chunk("evMd", Buffer.from("a chunk Evermind does not know", "latin1"));

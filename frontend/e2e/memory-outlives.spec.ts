@@ -113,7 +113,7 @@ test("a Remember that fails after its page was left is told on the header and in
   await expect(panel.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
 });
 
-test("two conversations are answered at the same time", { tag: "@desktop" }, async ({ request }) => {
+test("two conversations are answered at the same time", async ({ request }) => {
   const [first, second] = [await makeConversation(request), await makeConversation(request)];
   for (const id of [first.id, second.id]) {
     await request.patch(`${API}/api/conversations/${id}`, { data: { author_note: "SLOWLY" } });
