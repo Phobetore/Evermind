@@ -177,6 +177,30 @@
   },
   {
    "fn": "cards_found",
+   "name": "a capital added in Unicode 16 is kept as Python 3.13 keeps it",
+   "input": {
+    "words": "ƛ",
+    "cards": [
+     {
+      "id": "capital",
+      "name": "A",
+      "tagline": "",
+      "description": "Ƛ"
+     },
+     {
+      "id": "small",
+      "name": "B",
+      "tagline": "",
+      "description": "ƛ"
+     }
+    ]
+   },
+   "expected": [
+    "small"
+   ]
+  },
+  {
+   "fn": "cards_found",
    "name": "a final sigma is lowered as Python lowers it",
    "input": {
     "words": "ΟΔΟΣ",
