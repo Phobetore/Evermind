@@ -37,3 +37,5 @@ frontend/playwright-report/
 .e2e-data/
 .e2e-data-gate/
 frontend/dist-e2e/
+# The Anna edition's build.
+frontend/dist-anna/

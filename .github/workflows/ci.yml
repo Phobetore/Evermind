@@ -120,6 +120,21 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Build the Anna edition
+        working-directory: frontend
+        run: npm run build:anna
+
+      # Each build holds its own edition and nothing of the other, and the Anna page leaves the
+      # viewport to the shell around it. Tested with `if`: a `!` before a command is ignored by `set -e`.
+      - name: Check the two editions apart
+        working-directory: frontend
+        run: |
+          if grep -q 'name="viewport"' dist-anna/index.html; then echo "dist-anna sets a viewport"; exit 1; fi
+          if ! grep -q evermind-anna-edition dist-anna/assets/*.js; then echo "dist-anna is not the Anna edition"; exit 1; fi
+          if grep -q api/characters dist-anna/assets/*.js; then echo "dist-anna holds the HTTP source"; exit 1; fi
+          if grep -q evermind-anna-edition dist/assets/*.js; then echo "dist holds the Anna edition"; exit 1; fi
+          if ! grep -q api/characters dist/assets/*.js; then echo "dist is not the HTTP edition"; exit 1; fi
+
   # Everything above this runs without a browser: types, lint, unit tests, a
   # build. Not one of them can see a button that falls off the side of a phone,
   # an API the browser withholds outside a secure context, or a message that

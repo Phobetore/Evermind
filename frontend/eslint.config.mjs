@@ -4,7 +4,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist/**", "dist-e2e/**", "test-results/**", "playwright-report/**"]),
+  globalIgnores(["dist/**", "dist-anna/**", "dist-e2e/**", "test-results/**", "playwright-report/**"]),
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   { languageOptions: { globals: globals.browser } },
