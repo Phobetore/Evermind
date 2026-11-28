@@ -5,7 +5,7 @@ import { crc32 } from "node:zlib";
 import { API } from "../playwright.config";
 
 /** The words of the interface in a language. */
-const strings = (locale: string) =>
+export const strings = (locale: string) =>
   JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "src", "i18n", "locales", `${locale}.json`), "utf8"));
 
 export const MOCK = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 5699}/v1`;
