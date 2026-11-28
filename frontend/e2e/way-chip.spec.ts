@@ -168,7 +168,8 @@ test("a small ai under immersive says it rereads n of 60 on the chip and in the 
   test.setTimeout(180_000);
   const small = await anAi(request, `Small ${stamp()}`, { context_own: 4096 });
   try {
-    const convo = await story(request, small.id, "immersive", 40);
+    // Thirty exchanges and the greeting: 61 messages, enough for all 60 the way asks.
+    const convo = await story(request, small.id, "immersive", 30);
     await page.goto(`/#/chat/${convo.id}`);
     await expect(chipOf(page)).toHaveText(/^Immersive · rereads \d+ of 60$/);
     await expect(chipOf(page)).toHaveAccessibleName(/^Way to play: Immersive\. Its reading capacity is full: it rereads \d+ messages? of 60\. Change\.$/);
@@ -450,18 +451,17 @@ test("the four ways are in sight on opening", async ({ page, request }) => {
     const cappedConvo = await makeConversation(request);
     await request.patch(`${API}/api/conversations/${cappedConvo.id}`, { data: { model_id: capped.id, play_style: "immersive" } });
     const fullConvo = await story(request, small.id, "immersive", 10);
-    for (const [width, height] of [[390, 667], [390, 844]]) {
-      await page.setViewportSize({ width, height });
-      for (const [convo, what] of [[roomyConvo, "roomy"], [cappedConvo, "capped"], [fullConvo, "full"]] as const) {
-        await page.goto(`/#/chat/${convo.id}`);
-        const sheet = await openSheet(page);
-        if (what === "capped") await expect(sheet).toContainText("keeps a ceiling of 1,024 tokens per reply");
-        if (what === "full") await expect(sheet).toContainText("Its reading capacity is full");
-        for (const name of WAYS) {
-          await expect(rowOf(page, name), `${name}, ${what}, at ${width}x${height}`).toBeInViewport({ ratio: 1 });
-        }
-        await sheet.getByRole("button", { name: "Close" }).click();
+    // The shorter of the common phones: a taller one of the same width has only more room.
+    await page.setViewportSize({ width: 390, height: 667 });
+    for (const [convo, what] of [[roomyConvo, "roomy"], [cappedConvo, "capped"], [fullConvo, "full"]] as const) {
+      await page.goto(`/#/chat/${convo.id}`);
+      const sheet = await openSheet(page);
+      if (what === "capped") await expect(sheet).toContainText("keeps a ceiling of 1,024 tokens per reply");
+      if (what === "full") await expect(sheet).toContainText("Its reading capacity is full");
+      for (const name of WAYS) {
+        await expect(rowOf(page, name), `${name}, ${what}, at 390x667`).toBeInViewport({ ratio: 1 });
       }
+      await sheet.getByRole("button", { name: "Close" }).click();
     }
   } finally {
     for (const ai of [roomy, capped, small]) await removeAi(request, ai.id);
