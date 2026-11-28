@@ -2,12 +2,13 @@
  *  and its memory (`f/{id}`, memories.ts), always made together, the memory first (rule 1), and
  *  read with its card, which it does not outlive (rule 8). */
 import type { Conversation, Message } from "@/types";
+import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
 import { substitute } from "@/engine/macros";
 import { pyStrip } from "@/engine/text";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
-import { alive, isId, shownCard, stamp, textField, type CardRoot } from "./characters";
+import { alive, isId, oneOf, shownCard, stamp, textField, type CardRoot } from "./characters";
 import { atMost, checkWritable, refused } from "./input";
 import * as kv from "./kv";
 import * as media from "./media";
@@ -70,35 +71,48 @@ async function liveCard(id: string, asking?: Asking): Promise<CardRoot | null> {
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** What a conversation says of its AI, its backdrop and its way until this edition keeps them,
- *  read from what it does keep: the host's model is not chosen here; a picture is shown at its
- *  opacity, and no picture follows the device; and every conversation plays balanced, the only
- *  way this edition offers while it keeps none. Provisional: tasks 2 (the backdrop) and 4 (the
- *  ways) replace them, and refuse no more what `notKept` refuses.
- *
- *  The strength is a guess from a reading of the server, not a rule recorded in its cases. The
- *  server keeps the strength apart and sets it on each change (`_backdrop_writes` in
- *  backend/app/repositories/conversations.py, and the picture's first strength in its router), so
- *  it can differ from this one: an opacity changed with no picture gives the server that strength
- *  and this edition none, and a list here gives none at all. Task 2 records those rules as cases
- *  and keeps the strength, rather than build on this. */
-const notKeptYet = (wallpaper: unknown, opacity: number | null) => ({
+/** What a conversation says of its AI and its way until this edition keeps them: the host's model
+ *  is not chosen here, and every conversation plays balanced, the only way this edition offers
+ *  while it keeps none. Provisional: task 4 (the ways) and the platform's models (3e) replace them,
+ *  and refuse no more what `notKept` refuses. */
+const notKeptYet = {
   model_id: null,
   model_lost: null,
-  backdrop: wallpaper ? ("image" as const) : ("auto" as const),
-  backdrop_strength: wallpaper ? opacity : null,
   play_style: "balanced",
   play_overrides: null,
-});
+} as const;
 
 /** Asking to change what this edition does not keep yet is refused by name, never dropped. A null
- *  strength or set of adjustments says something (the device's, nothing adjusted), so it counts. */
+ *  set of adjustments says something (nothing adjusted), so it counts. */
 function notKept(changes: object): void {
   const asks = changes as Record<string, unknown>;
   const given = (name: string) => asks[name] !== undefined && asks[name] !== null;
-  const named = ["model_id", "model_lost_seen", "backdrop", "play_style"].some(given)
-    || ["backdrop_strength", "play_overrides"].some((name) => asks[name] !== undefined);
+  const named = ["model_id", "model_lost_seen", "play_style"].some(given) || asks.play_overrides !== undefined;
   if (named) throw new DataError("Not in this build yet.", { kind: "unavailable" });
+}
+
+/** What the rules of the backdrop (`engine/backdrop.ts`) read of a conversation. */
+const rowOf = (fields: story.Fields): BackdropRow => ({
+  ...story.backdropOf(fields),
+  wallpaper_path: fields.wallpaper?.media ?? "",
+  wallpaper_opacity: fields.wallpaper_opacity,
+});
+
+const noPicture = () => new DataError("No wallpaper to show.", { kind: "no_wallpaper", status: 409 });
+
+/** The fields with the backdrop a request leaves, the one a root from before backdrops had written
+ *  out, so that every root written since holds both. */
+function withBackdrop(fields: story.Fields, asked: BackdropFields): story.Fields {
+  const row = rowOf(fields);
+  if (noWallpaper(row, asked)) throw noPicture();
+  const writes = backdropWrites(row, asked);
+  return {
+    ...fields,
+    backdrop: writes.backdrop ?? row.backdrop,
+    backdrop_strength: writes.backdrop_strength !== undefined ? writes.backdrop_strength : row.backdrop_strength,
+    // Written only as a number: the rule never writes a null opacity.
+    ...(typeof writes.wallpaper_opacity === "number" ? { wallpaper_opacity: writes.wallpaper_opacity } : {}),
+  };
 }
 
 /** The record, its memory and its card at once when this page knows which card it is; the card
@@ -136,7 +150,8 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
     character_id: root.character_id,
     // Rule 8: a persona deleted since leaves the conversation with none.
     persona_id: personaThere ? persona : null,
-    ...notKeptYet(root.wallpaper, opacity),
+    ...notKeptYet,
+    ...story.backdropOf(root),
     title: textOf(root.title),
     summary: textOf(remembered?.summary),
     author_note: textOf(root.author_note),
@@ -175,8 +190,9 @@ async function list(query?: { character_id?: string }): Promise<Conversation[]> 
         id: row.id,
         character_id: row.character_id,
         persona_id: row.persona_id !== null && there.has(row.persona_id) ? row.persona_id : null,
-        // A line does not carry the opacity, and no list shows a strength: until task 2 keeps it.
-        ...notKeptYet(row.wallpaper, null),
+        ...notKeptYet,
+        backdrop: row.backdrop,
+        backdrop_strength: row.backdrop_strength,
         title: textOf(row.title),
         // Nobody reads the summary on a list: it would be one more read per conversation.
         summary: "",
@@ -301,7 +317,7 @@ async function create(input: ConversationInput): Promise<Conversation> {
     const fields: story.Fields = {
       character_id: characterId, persona_id: persona?.id ?? null, title: "", author_note: "", model: null,
       client_id: clientId ?? null, forked_from: null, wallpaper: null, wallpaper_opacity: 0.25,
-      created_at: now, updated_at: now,
+      backdrop: "auto", backdrop_strength: null, created_at: now, updated_at: now,
     };
     const messages = greetingOf(card, persona?.name || "User", now);
     const id = await born(
@@ -343,11 +359,16 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
     const root = got.story;
     // Its own copy of the backdrop: the source's goes with the source. Gone already, there is none.
     const backdrop = root.wallpaper ? await media.copyOf(root.wallpaper) : null;
+    // The same scene carried on differently: what it shows behind its text, and how strongly. A
+    // picture that could not be copied leaves the branch on the character's, as one removed does.
+    const shown = story.backdropOf(root);
     const now = stamp();
     const fields: story.Fields = {
       character_id: root.character_id, persona_id: root.persona_id, title: root.title, author_note: textOf(root.author_note),
       model: root.model, client_id: clientId ?? null, forked_from: source, wallpaper: null,
-      wallpaper_opacity: root.wallpaper_opacity, created_at: now, updated_at: now,
+      wallpaper_opacity: root.wallpaper_opacity,
+      ...(shown.backdrop === "image" && !backdrop ? CLEARED_BACKDROP : shown),
+      created_at: now, updated_at: now,
     };
     const id = await born(
       () => branched(source, position),
@@ -364,30 +385,47 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
   });
 }
 
-/** `ConversationPatch`, checked as pydantic checks it: only what is given, a null saying nothing. */
-function checked(changes: ConversationPatch): ConversationPatch {
+/** `Field(ge=0, le=1)` on a float, as pydantic words its refusals. */
+function strengthField(value: unknown): number {
+  if (typeof value !== "number") throw refused("Input should be a valid number");
+  if (!Number.isFinite(value)) throw refused("Input should be a finite number");
+  if (value < 0) throw refused("Input should be greater than or equal to 0");
+  if (value > 1) throw refused("Input should be less than or equal to 1");
+  return value;
+}
+
+/** `ConversationPatch`, checked as pydantic checks it: only what is given. A null says nothing of
+ *  a text; of the backdrop it is kept as sent, since its rules tell a null sent from a key left
+ *  out, as the server's do. */
+function checked(changes: ConversationPatch): { patch: ConversationPatch; backdrop: BackdropFields } {
   const given = (value: unknown) => value !== undefined && value !== null;
-  const out: ConversationPatch = {};
+  const patch: ConversationPatch = {};
   for (const name of ["title", "summary", "summary_was", "author_note"] as const) {
-    if (given(changes[name])) out[name] = textField(changes[name]);
+    if (given(changes[name])) patch[name] = textField(changes[name]);
   }
-  const opacity: unknown = changes.wallpaper_opacity;
-  if (given(opacity)) {
-    if (typeof opacity !== "number") throw refused("Input should be a valid number");
-    if (!Number.isFinite(opacity)) throw refused("Input should be a finite number");
-    if (opacity < 0) throw refused("Input should be greater than or equal to 0");
-    if (opacity > 1) throw refused("Input should be less than or equal to 1");
-    out.wallpaper_opacity = opacity;
+  const backdrop: BackdropFields = {};
+  if (given(changes.backdrop)) backdrop.backdrop = oneOf(changes.backdrop, ["auto", "none", "image"] as const);
+  for (const name of ["backdrop_strength", "wallpaper_opacity"] as const) {
+    const value: unknown = changes[name];
+    if (value === null) backdrop[name] = null;
+    else if (value !== undefined) backdrop[name] = strengthField(value);
   }
-  return out;
+  return { patch, backdrop };
 }
 
 async function update(id: string, changes: ConversationPatch): Promise<Conversation> {
   if (!isId(id)) throw notFound("conversation");
   checkWritable(changes);
   notKept(changes);
-  const patch = checked(changes);
-  const others = Object.keys(patch).some((name) => name !== "summary" && name !== "summary_was");
+  const { patch, backdrop: asked } = checked(changes);
+  const others = Object.keys(patch).some((name) => name !== "summary" && name !== "summary_was")
+    || Object.keys(asked).length > 0;
+  // Before anything else in the request is written, as the server checks it; again where it writes.
+  if (asked.backdrop === "image") {
+    const head = await story.head(id);
+    if (!head) throw notFound("conversation");
+    if (noWallpaper(rowOf(head.story), asked)) throw noPicture();
+  }
   let unsaved: unknown = null;
   if (patch.summary !== undefined) {
     try {
@@ -401,10 +439,9 @@ async function update(id: string, changes: ConversationPatch): Promise<Conversat
   const now = stamp();
   // The AI is the platform's to choose: it is not kept here. The date moves in every case.
   await story.patch(id, (fields) => ({
-    ...fields,
+    ...withBackdrop(fields, asked),
     ...(patch.title !== undefined ? { title: patch.title } : {}),
     ...(patch.author_note !== undefined ? { author_note: patch.author_note } : {}),
-    ...(patch.wallpaper_opacity !== undefined ? { wallpaper_opacity: patch.wallpaper_opacity } : {}),
     updated_at: now,
   }));
   if (unsaved !== null) throw unsaved;
@@ -430,10 +467,12 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
   let replaced: media.Stored | null = null;
   const after = await story.patch(id, async (fields, leaf) => {
     replaced = fields.wallpaper;
-    // A new picture where there was none is shown low, and one that replaces the picture already
-    // shown keeps its opacity, as the server was read to do: provisional, see `notKeptYet`.
-    const low = image && !fields.wallpaper ? { wallpaper_opacity: 0.25 } : {};
-    return { ...fields, ...low, wallpaper: image ? await media.placed(image, leaf) : null, updated_at: now };
+    // What the server's routes send with the file, or with its removal (services/backdrop.py).
+    const asked: BackdropFields = image
+      ? { wallpaper_path: "new", ...newPicture(rowOf(fields).backdrop) }
+      : { wallpaper_path: "", ...CLEARED_BACKDROP };
+    const shown = withBackdrop(fields, asked);
+    return { ...shown, wallpaper: image ? await media.placed(image, leaf) : null, updated_at: now };
   });
   const old = (replaced as media.Stored | null)?.media;
   if (old && old !== after.wallpaper?.media) kv.later(() => kv.remove(keys.media(old)));

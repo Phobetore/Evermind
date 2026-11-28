@@ -487,15 +487,12 @@ describe("conversations, as the server treats them", () => {
 describe("what a conversation does not keep yet", () => {
   const notYet = { name: "DataError", kind: "unavailable" };
 
-  test("a patch that changes the AI, the backdrop or the way is refused as unavailable, and nothing is written", async () => {
+  test("a patch that changes the AI or the way is refused as unavailable, and nothing is written", async () => {
     const { w, id } = await aCard();
     const made = await start(w, id);
     const asks: [string, ConversationPatch][] = [
       ["model_id", { model_id: "e".repeat(32) }],
       ["model_lost_seen", { model_lost_seen: true }],
-      ["backdrop", { backdrop: "none" }],
-      ["backdrop_strength", { backdrop_strength: 0.5 }],
-      ["backdrop_strength null", { backdrop_strength: null }],
       ["play_style", { play_style: "slow" }],
       ["play_overrides", { play_overrides: { reply_length: "long" } }],
       ["play_overrides null", { play_overrides: null }],
@@ -519,23 +516,205 @@ describe("what a conversation does not keep yet", () => {
       .rejects.toMatchObject(notYet);
     expect(writes(w)).toEqual([]);
   });
+});
 
-  test("a picture is shown at its opacity, a new one after none starts at 0.25, and without one the backdrop follows the device", async () => {
+// The names and the values of backend/tests/test_backdrop.py, on the fake host.
+describe("a conversation's own backdrop", () => {
+  const patch = (w: Win, id: string, changes: ConversationPatch) => w.data.conversations.update(id, changes);
+  const upload = (w: Win, id: string) => w.data.conversations.setWallpaper(id, PNG());
+  const stored = async (store: FakeStore, id: string) => (await server(store).value<Story>(`c/${id}`))!;
+
+  test("a new conversation shows the character's picture", async () => {
     const { w, id } = await aCard();
-    const made = await start(w, id);
-    expect(made).toMatchObject({ backdrop: "auto", backdrop_strength: null });
-    const set = await w.data.conversations.setWallpaper(made.id, PNG());
-    expect(set).toMatchObject({ backdrop: "image", backdrop_strength: 0.25, wallpaper_opacity: 0.25 });
-    // A line carries no opacity: a listed picture says nothing of its strength (provisional).
-    expect((await w.data.conversations.list())[0]).toMatchObject({ backdrop: "image", backdrop_strength: null });
-    const dimmer = await w.data.conversations.update(made.id, { wallpaper_opacity: 0.6 });
-    expect(dimmer).toMatchObject({ backdrop: "image", backdrop_strength: 0.6 });
-    // A picture that replaces the one shown keeps its strength, as the server keeps it.
-    expect(await w.data.conversations.setWallpaper(made.id, PNG())).toMatchObject({ backdrop_strength: 0.6 });
-    const cleared = await w.data.conversations.clearWallpaper(made.id);
-    expect(cleared).toMatchObject({ backdrop: "auto", backdrop_strength: null });
-    expect(await w.data.conversations.setWallpaper(made.id, PNG()))
-      .toMatchObject({ backdrop: "image", backdrop_strength: 0.25, wallpaper_opacity: 0.25 });
+    const convo = await start(w, id);
+    expect(convo.backdrop).toBe("auto");
+    expect(convo.backdrop_strength).toBeNull();
+  });
+
+  test("choosing a backdrop resets its strength", async () => {
+    const { w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await patch(w, convo, { backdrop_strength: 0.4 });
+    const now = await patch(w, convo, { backdrop: "none" });
+    expect(now.backdrop_strength).toBeNull();
+    expect(now.wallpaper_opacity).toBe(0.25);
+
+    expect((await upload(w, convo)).backdrop_strength).toBe(0.25);
+    await patch(w, convo, { backdrop_strength: 0.8 });
+    expect((await patch(w, convo, { backdrop: "auto" })).backdrop_strength).toBeNull();
+    // The portrait's own strength is not the one the chosen picture is shown at.
+    expect((await patch(w, convo, { backdrop_strength: 0.35 })).wallpaper_opacity).toBe(0.8);
+    expect((await patch(w, convo, { backdrop: "image" })).backdrop_strength).toBe(0.8);
+
+    await patch(w, convo, { backdrop_strength: 0.7 });
+    // Choosing what is already chosen changes nothing.
+    expect((await patch(w, convo, { backdrop: "image" })).backdrop_strength).toBe(0.7);
+    expect((await patch(w, convo, { backdrop: "none", backdrop_strength: 0.6 })).backdrop_strength).toBe(0.6);
+
+    // The same choice again leaves a strength apart from the picture's as it is.
+    await patch(w, convo, { backdrop: "image" });
+    await patch(w, convo, { backdrop_strength: null });
+    expect((await patch(w, convo, { backdrop: "image" })).backdrop_strength).toBeNull();
+    await patch(w, convo, { backdrop: "auto", backdrop_strength: 0.35 });
+    expect((await patch(w, convo, { backdrop: "auto" })).backdrop_strength).toBe(0.35);
+  });
+
+  test("an image backdrop needs a wallpaper", async () => {
+    const { w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await patch(w, convo, { backdrop_strength: 0.4 });
+    const before = await w.data.conversations.withoutMessages(convo);
+    await w.kv.idle();
+    w.calls.length = 0;
+    // What else the request carries is not written either.
+    await expect(patch(w, convo, { backdrop: "image", summary: "Kept?" }))
+      .rejects.toMatchObject({ name: "DataError", kind: "no_wallpaper", status: 409 });
+    expect(writes(w)).toEqual([]);
+    expect(await w.data.conversations.withoutMessages(convo)).toEqual(before);
+  });
+
+  test("a strength of null follows the device again", async () => {
+    const { store, w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await patch(w, convo, { backdrop_strength: 0.35 });
+    expect((await stored(store, convo)).backdrop_strength).toBe(0.35);
+    expect((await patch(w, convo, { backdrop_strength: null })).backdrop_strength).toBeNull();
+    expect((await stored(store, convo)).backdrop_strength).toBeNull();
+  });
+
+  test("a page from before sets the strength it sees", async () => {
+    const { w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await upload(w, convo);
+    const now = await patch(w, convo, { wallpaper_opacity: 0.5 });
+    expect(now.backdrop_strength).toBe(0.5);
+    expect(now.wallpaper_opacity).toBe(0.5);
+  });
+
+  test("a strength is also written where the previous version reads it", async () => {
+    const { store, w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await upload(w, convo);
+    await patch(w, convo, { backdrop_strength: 0.3 });
+    expect((await stored(store, convo)).wallpaper_opacity).toBe(0.3);
+  });
+
+  test("a request with both strengths writes each as sent", async () => {
+    const { w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await upload(w, convo);
+    const now = await patch(w, convo, { backdrop_strength: 0.9, wallpaper_opacity: 0.3 });
+    expect([now.backdrop_strength, now.wallpaper_opacity]).toEqual([0.9, 0.3]);
+  });
+
+  test("uploading and removing a wallpaper", async () => {
+    const { w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    const sent = await upload(w, convo);
+    expect([sent.backdrop, sent.backdrop_strength]).toEqual(["image", 0.25]);
+
+    await patch(w, convo, { backdrop_strength: 0.7 });
+    const replaced = await upload(w, convo);
+    expect([replaced.backdrop, replaced.backdrop_strength]).toEqual(["image", 0.7]);
+
+    const removed = await w.data.conversations.clearWallpaper(convo);
+    expect([removed.backdrop, removed.backdrop_strength]).toEqual(["auto", null]);
+    expect(removed.wallpaper_url).toBeNull();
+
+    // A new file is a new picture: it starts low, whatever the one before was shown at.
+    await upload(w, convo);
+    await patch(w, convo, { backdrop_strength: 0.8 });
+    await w.data.conversations.clearWallpaper(convo);
+    const again = await upload(w, convo);
+    expect([again.backdrop_strength, again.wallpaper_opacity]).toEqual([0.25, 0.25]);
+
+    await patch(w, convo, { backdrop: "none", backdrop_strength: 0.6 });
+    const last = await upload(w, convo);
+    expect([last.backdrop, last.backdrop_strength]).toEqual(["image", 0.25]);
+
+    // Removed while the portrait is shown at its own strength: that strength goes too.
+    await patch(w, convo, { backdrop: "auto", backdrop_strength: 0.35 });
+    const gone = await w.data.conversations.clearWallpaper(convo);
+    expect([gone.backdrop, gone.backdrop_strength]).toEqual(["auto", null]);
+  });
+
+  test("a branch keeps its backdrop", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const convo = (await start(w, id)).id;
+    await patch(w, convo, { backdrop: "none", backdrop_strength: 0.4 });
+    const source = await w.data.conversations.get(convo);
+    const branch = await w.data.messages.branch(source.messages!.at(-1)!.id);
+    expect([branch.backdrop, branch.backdrop_strength]).toEqual(["none", 0.4]);
+  });
+
+  test("a branch whose source's picture is gone shows the character's", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const convo = (await start(w, id)).id;
+    await upload(w, convo);
+    await patch(w, convo, { backdrop_strength: 0.6 });
+    await server(store).drop(`media/${(await stored(store, convo)).wallpaper!.media}`);
+    const source = await w.data.conversations.get(convo);
+    const branch = await w.data.messages.branch(source.messages![0].id);
+    expect([branch.backdrop, branch.backdrop_strength, branch.wallpaper_url]).toEqual(["auto", null, null]);
+  });
+
+  test("a strength out of bounds is refused", async () => {
+    const { w, id } = await aCard();
+    const convo = (await start(w, id)).id;
+    await w.kv.idle();
+    w.calls.length = 0;
+    for (const value of [1.2, -0.1]) {
+      await expect(patch(w, convo, { backdrop_strength: value }), String(value)).rejects.toMatchObject({ status: 422 });
+    }
+    await expect(patch(w, convo, { backdrop: "sepia" as "none" })).rejects.toMatchObject({ status: 422 });
+    expect(writes(w)).toEqual([]);
+  });
+
+  test("the list says each conversation's backdrop and strength", async () => {
+    const { w, id } = await aCard();
+    const plain = (await start(w, id)).id;
+    const pictured = (await start(w, id)).id;
+    await upload(w, pictured);
+    await patch(w, pictured, { backdrop_strength: 0.6 });
+    await patch(w, plain, { backdrop: "none", backdrop_strength: 0.3 });
+    const listed = new Map((await w.data.conversations.list()).map((c) => [c.id, [c.backdrop, c.backdrop_strength]]));
+    expect(listed.get(pictured)).toEqual(["image", 0.6]);
+    expect(listed.get(plain)).toEqual(["none", 0.3]);
+  });
+
+  test("the update keeps every wallpaper and its strength", async () => {
+    // Conversations kept before backdrops: a root and a line without them, as that version wrote them.
+    const { store, w, id } = await aCard();
+    const made: Record<string, string> = {};
+    const sets = [["plain", false, 0.25], ["low", true, 0.25], ["high", true, 0.8], ["over", true, 1.5]] as const;
+    for (const [name, picture, opacity] of sets) {
+      const convo = (await start(w, id)).id;
+      if (picture) await upload(w, convo);
+      await w.kv.idle();
+      const { storage } = new FakeHost(store);
+      const listed = (await storage.list({ prefix: `c/${convo}` })).items[0];
+      const root: Record<string, unknown> = { ...(await stored(store, convo)), wallpaper_opacity: opacity };
+      delete root.backdrop;
+      delete root.backdrop_strength;
+      const line: Record<string, unknown> = { ...listed.metadata };
+      delete line.backdrop;
+      delete line.backdrop_strength;
+      await storage.set({ key: `c/${convo}`, value: root, metadata: line });
+      made[name] = convo;
+    }
+    const v = await windowOn(store);
+    const read = async (convo: string) => {
+      const got = await v.data.conversations.withoutMessages(convo);
+      return [got.backdrop, got.backdrop_strength, got.wallpaper_opacity];
+    };
+    expect(await read(made.high)).toEqual(["image", 0.8, 0.8]);
+    expect(await read(made.low)).toEqual(["image", 0.25, 0.25]);
+    // An opacity out of bounds must not stop the reading.
+    expect(await read(made.over)).toEqual(["image", 1, 1.5]);
+    expect(await read(made.plain)).toEqual(["auto", null, 0.25]);
+    const listed = new Map((await v.data.conversations.list()).map((c) => [c.id, [c.backdrop, c.backdrop_strength]]));
+    expect(listed.get(made.high)).toEqual(["image", 0.8]);
+    expect(listed.get(made.plain)).toEqual(["auto", null]);
   });
 });
 

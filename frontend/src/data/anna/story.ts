@@ -3,7 +3,7 @@
  *  `m/{id}/{nnnn}-{12 hex}`, holds `{ messages }` and never changes: what would change it writes a
  *  new page instead, and the root names the new one in the same write. Every change of a
  *  conversation is that one conditional write of its root. */
-import type { Message } from "@/types";
+import type { Backdrop, Message } from "@/types";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
 import type { Meta } from "./host";
@@ -20,12 +20,33 @@ export type Fields = {
   character_id: string; persona_id: string | null; title: string; author_note: string;
   model: string | null; client_id: string | null; forked_from: string | null;
   wallpaper: Stored | null; wallpaper_opacity: number; created_at: string; updated_at: string;
+  /** Written by every change since backdrops; a root from before has neither (`backdropOf`). */
+  backdrop?: Backdrop; backdrop_strength?: number | null;
 };
 export type Story = { id: string } & Fields &
   { pages: PageRef[]; tail: StoredMessage[]; last_position: number; recent: { k: string; p: number }[] };
 /** The line of the list, written in the metadata of c/{id} with every write of the root. */
 export type Line = Pick<Fields, "character_id" | "persona_id" | "title" | "model" | "client_id" | "forked_from"
-  | "created_at" | "updated_at"> & { wallpaper: string | null; message_count: number; last_message_at: string | null };
+  | "created_at" | "updated_at"> & { wallpaper: string | null; message_count: number; last_message_at: string | null }
+  & Shown;
+
+/** What a conversation shows behind its text, as the interface reads it. */
+export type Shown = { backdrop: Backdrop; backdrop_strength: number | null };
+
+const BACKDROPS: readonly unknown[] = ["auto", "none", "image"];
+const strengthOf = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : null;
+
+/** A root from before backdrops shows its own picture at the opacity it had, held within 0 and 1,
+ *  as the server's update (020_display.sql) left the conversations it kept. */
+export function backdropOf(fields: Pick<Fields, "wallpaper" | "wallpaper_opacity" | "backdrop" | "backdrop_strength">): Shown {
+  if (BACKDROPS.includes(fields.backdrop)) {
+    return { backdrop: fields.backdrop as Backdrop, backdrop_strength: strengthOf(fields.backdrop_strength) };
+  }
+  if (!fields.wallpaper) return { backdrop: "auto", backdrop_strength: null };
+  const opacity = typeof fields.wallpaper_opacity === "number" ? fields.wallpaper_opacity : 0.25;
+  return { backdrop: "image", backdrop_strength: strengthOf(opacity) };
+}
 
 /** In bytes, as `kv.sizeOf` counts them. A page is closed at PAGE_MAX; the tail is spilled into
  *  pages once it passes TAIL_SOFT, until it holds TAIL_AFTER or only its newest message. */
@@ -85,7 +106,7 @@ export function line(story: Story): Line {
     character_id: story.character_id, persona_id: story.persona_id, title: story.title, model: story.model,
     client_id: story.client_id, forked_from: story.forked_from, created_at: story.created_at,
     updated_at: story.updated_at, wallpaper: story.wallpaper ? story.wallpaper.media : null,
-    message_count: story.last_position + 1, last_message_at: last ?? null,
+    message_count: story.last_position + 1, last_message_at: last ?? null, ...backdropOf(story),
   };
 }
 
@@ -254,12 +275,13 @@ export async function create(
   return (done.after ?? done.before) as Story;
 }
 
-/** By a listing: no value is read, unless a root was written without its line. */
+/** By a listing: no value is read, unless a root was written without its line, or with a line from
+ *  before backdrops, which does not carry the opacity its backdrop is read from. */
 export async function lines(): Promise<({ id: string } & Line)[]> {
   const items = await kv.listKeys("c/");
   const got = await kv.inBatches(items.map((item) => async () => {
     const id = item.key.slice(2);
-    if (Object.keys(item.metadata).length) return { id, ...(item.metadata as Line) };
+    if ("backdrop" in item.metadata) return { id, ...(item.metadata as Line) };
     const read = await kv.read<Story>(item.key);
     return read ? { id, ...line(sound(read.value)) } : null;
   }));
