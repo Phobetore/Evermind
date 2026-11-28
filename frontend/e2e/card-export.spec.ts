@@ -78,6 +78,9 @@ function cardIn(chunks: { type: string; data: Buffer }[], keyword: string) {
 }
 
 const NAME = "The Elmswood Vigil";
+/** What a card that came in shows under its name: the import's report, which asks what the card is. A
+ *  card that did not come in shows its error instead. */
+const IMPORT_REPORT = "Is it a character or a scenario?";
 
 async function installed(request: APIRequestContext): Promise<{ id: string; avatar_url: string }[]> {
   const all = await (await request.get(`${API}/api/characters`)).json();
@@ -124,7 +127,7 @@ test("a library card exported as a PNG keeps its portrait and its lorebook, and 
   expect(await installed(request)).toHaveLength(1);
   await page.unroute("**/api/characters/*/avatar");
   await importing.locator('input[type="file"]').setInputFiles(vigil);
-  await expect(importing.locator("li", { hasText: "vigil.png" }).locator("svg.lucide-check")).toBeVisible();
+  await expect(importing.locator("li", { hasText: "vigil.png" }).filter({ hasText: IMPORT_REPORT })).toBeVisible();
 
   const copy = (await installed(request)).find((c) => c.id !== card.id)!;
   const read = await (await request.get(`${API}/api/characters/${copy.id}`)).json();
@@ -173,7 +176,7 @@ test("a PNG card comes back with its own image bytes and every chunk it had", as
   await page.getByTitle(/^import a card/i).click();
   const importing = page.getByRole("dialog");
   await importing.locator('input[type="file"]').setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: png });
-  await expect(importing.locator("li", { hasText: "wide.png" }).locator("svg.lucide-check")).toBeVisible();
+  await expect(importing.locator("li", { hasText: "wide.png" }).filter({ hasText: IMPORT_REPORT })).toBeVisible();
   const all: { id: string; name: string }[] = await (await request.get(`${API}/api/characters`)).json();
   const made = all.filter((c) => c.name === name);
   try {

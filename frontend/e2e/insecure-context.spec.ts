@@ -38,9 +38,9 @@ test.describe("on a page that is not a secure context", () => {
     // asking for one there hangs.
     await page.locator('button[title="Copy"]').first().click({ force: true });
 
-    // The tick only appears if the copy came back true, so it stands in for
+    // The button only says "Copied!" if the copy came back true, so it stands in for
     // the fallback having run rather than the call having thrown.
-    await expect(page.locator("svg.lucide-check").first()).toBeVisible();
+    await expect(page.locator("[data-message-id]").first().getByTitle("Copied!", { exact: true })).toBeVisible();
   });
 
   // The clipboard cannot be read from such a page: the phone's own long press is the way to paste a key.

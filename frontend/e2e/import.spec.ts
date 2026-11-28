@@ -88,7 +88,7 @@ test("a PNG whose card inflates without end is refused, and the page still answe
 
   const card = JSON.stringify({ spec: "chara_card_v2", spec_version: "2.0", data: { name: "After the bomb" } });
   await input.setInputFiles({ name: "after.json", mimeType: "application/json", buffer: Buffer.from(card) });
-  await expect(dialog.locator("li", { hasText: "after.json" }).locator("svg.lucide-check")).toBeVisible();
+  await expect(dialog.locator("li", { hasText: "after.json" }).filter({ hasText: "Is it a character or a scenario?" })).toBeVisible();
 
   const listed: { id: string; name: string }[] = await (await request.get(`${API}/api/characters`)).json();
   for (const made of listed.filter((c) => c.name === "After the bomb")) {
