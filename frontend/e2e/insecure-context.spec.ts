@@ -16,12 +16,12 @@ test.describe("on a page that is not a secure context", () => {
   test("a lorebook entry can still be added to a new card", async ({ page }) => {
     await page.goto("/#/characters/new");
 
-    const box = page.locator("div.border-dashed").last();
-    await box.scrollIntoViewIfNeeded();
-    await box.locator("input").first().click();
+    const keys = page.getByPlaceholder("Trigger keywords, then Enter");
+    await keys.scrollIntoViewIfNeeded();
+    await keys.click();
     await page.keyboard.type("obsidian throne");
     await page.keyboard.press("Enter");
-    await box.locator("textarea").fill("The throne burns anyone not of the bloodline.");
+    await page.getByPlaceholder("What the model should know when these words appear…").fill("The throne burns anyone not of the bloodline.");
     await page.getByRole("button", { name: /add entry/i }).click();
 
     // Building the entry needed an identifier, and asking for one is what threw.

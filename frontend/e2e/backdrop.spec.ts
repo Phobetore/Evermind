@@ -153,7 +153,9 @@ test("a card with no picture draws no backdrop", async ({ page, request }) => {
   const banner = page.locator(".chat-banner");
   await expect(banner).toContainText("The mock was told to fail.");
   // A tint: with a backdrop the banner is opaque instead (see the strength-one test).
-  expect(alphaOf(await banner.evaluate((el) => getComputedStyle(el).backgroundColor)), "the banner lost the tint it has with no backdrop").toBeLessThan(1);
+  const tint = alphaOf(await banner.evaluate((el) => getComputedStyle(el).backgroundColor));
+  expect(tint, "the banner lost the tint it has with no backdrop").toBeGreaterThan(0);
+  expect(tint, "the banner is opaque with no backdrop").toBeLessThan(1);
 });
 
 test("at full strength the picture weighs 12 % under every kind of message", async ({ page, request }) => {
