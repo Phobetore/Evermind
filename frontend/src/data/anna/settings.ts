@@ -40,7 +40,10 @@ async function get(): Promise<Settings> {
   return merged((await kv.read<App>(keys.settings))?.value.values ?? {});
 }
 
-/** Unknown keys and nulls say nothing; one value refused refuses them all, before anything is written. */
+/** Unknown keys and nulls say nothing; one value refused refuses them all, before anything is written.
+ *  `reply_length`, `history_limit` and `passage_budget` are unknown keys here, on purpose: the server
+ *  refuses them (410) to tell a page older than the ways to reload, but this edition's store ships
+ *  inside its page, so no older page ever writes to it, and nothing is left to tell. */
 async function update(input: Partial<Settings>): Promise<Settings> {
   checkWritable(input);
   const changes: Record<string, unknown> = {};

@@ -64,6 +64,8 @@ describe("settings", () => {
     expect(await server(store).value(w.keys.settings)).toEqual(before);
   });
 
+  // Unlike the server, which answers 410 to make a page from before the ways reload: no such page
+  // ever ran on this edition, whose store comes with its page (see `update` in settings.ts).
   test("the way of playing before ways existed is not a setting any more, and nothing of it is written", async () => {
     const store = new FakeStore();
     const w = await windowOn(store);
