@@ -655,7 +655,7 @@
     },
     "storageFull": "Votre espace de stockage est plein. Supprimez des fiches ou des conversations dont vous n'avez plus besoin, puis réessayez.",
     "storageBusy": "Votre espace de stockage est très sollicité. Patientez un instant, puis réessayez.",
-    "conflict": "Ceci était modifié ailleurs au même moment. Rien n'a été enregistré. Réessayez.",
+    "conflict": "Ceci a été modifié ailleurs au même moment. Rien n'a été enregistré. Réessayez.",
     "schema": "Ce qui est enregistré ici a été écrit par une autre version d'Evermind, ou ne peut pas être lu. Rien n'a été modifié.",
     "unavailable": "Ce n'est pas encore disponible dans cette édition.",
     "offline": "Cet appareil est hors ligne.",
@@ -1185,7 +1185,7 @@
     "reminders": {
       "label": "Rappels de l'univers et des souvenirs",
       "hint": "Ce qu'Evermind glisse en plus à l'IA\u00a0: les faits retenus, les pages de l'univers et d'anciens passages de l'histoire.",
-      "hint@anna": "Ce qu'Evermind glisse en plus à l'IA : les faits retenus et les pages de l'univers.",
+      "hint@anna": "Ce qu'Evermind glisse en plus à l'IA\u00a0: les faits retenus et les pages de l'univers.",
       "essential": "L'essentiel",
       "normal": "Normal",
       "rich": "Riche",
