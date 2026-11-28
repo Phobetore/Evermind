@@ -350,3 +350,16 @@ def _cut(text: str) -> str:
     if cut == 0:
         return ""
     return text[:cut].rstrip() + "…"
+
+
+def cards_found(words: str, cards: list[dict]) -> list[str]:
+    """The ids of the cards, in their order, whose name, tagline or description holds `words` in
+    one piece, whatever its case: "elfe brume" does not find the two words apart, and an empty
+    text finds nothing. The browser edition searches its own cards by the same rule
+    (frontend/src/engine/excerpt.ts), held to it by tests/cases/card_search.json."""
+    needle = words.lower()
+    if not needle:
+        return []
+    return [card["id"] for card in cards
+            if needle in card["name"].lower() or needle in card["tagline"].lower()
+            or needle in card["description"].lower()]

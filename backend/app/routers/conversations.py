@@ -16,7 +16,7 @@ from ..repositories import conversations as repo
 from ..repositories import models as models_repo
 from ..repositories import personas as personas_repo
 from ..repositories import ways as ways_repo
-from ..services import media, memory_service, outlook, turns
+from ..services import backdrop, media, memory_service, outlook, turns
 
 router = APIRouter(prefix="/api", tags=["conversations"])
 
@@ -141,11 +141,8 @@ async def upload_wallpaper(convo_id: str, file: UploadFile,
     convo = await repo.get(db, convo_id, with_messages=False)
     if not convo:
         raise NotFoundError("Conversation not found.", "conversation")
-    fields = {"wallpaper_path": media.save(data, extension)}
-    # A new file is a new picture, shown low, whatever was shown before it; one that replaces
-    # the picture already shown keeps its strength.
-    if convo["backdrop"] != "image":
-        fields |= {"backdrop": "image", "backdrop_strength": 0.25, "wallpaper_opacity": 0.25}
+    fields = {"wallpaper_path": media.save(data, extension),
+              **backdrop.new_picture(convo["backdrop"])}
     return await repo.update(db, convo_id, fields)
 
 
@@ -154,8 +151,7 @@ async def clear_wallpaper(convo_id: str, db: aiosqlite.Connection = Depends(get_
     """Empty string rather than null: the column has no nulls, and the update
     below skips a None as "leave this alone". The conversation goes back to the
     character's picture, at the device's strength."""
-    updated = await repo.update(db, convo_id, {"wallpaper_path": "", "backdrop": "auto",
-                                               "backdrop_strength": None})
+    updated = await repo.update(db, convo_id, {"wallpaper_path": "", **backdrop.CLEARED})
     if not updated:
         raise NotFoundError("Conversation not found.", "conversation")
     return updated

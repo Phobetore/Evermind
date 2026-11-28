@@ -33,7 +33,8 @@ export { parseLlmJson, partialJson } from "./llmJson";
 export { cleanCardDraft, withRoomForACard } from "./cardDraft";
 export { substitute, substituteOriginal, hasOriginalMacro, expandMacros } from "./macros";
 export { estimateTokens } from "./tokens";
-export { cardExcerpt, EXCERPT_RULE } from "./excerpt";
+export { cardExcerpt, cardsFound, EXCERPT_RULE } from "./excerpt";
+export { noWallpaper, backdropWrites, newPicture, CLEARED_BACKDROP } from "./backdrop";
 export {
   wayOf,
   applied,
@@ -56,3 +57,5 @@ export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEnt
 export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";
 export type { ReserveModel } from "./reserve";
+export type { Searched } from "./excerpt";
+export type { BackdropRow, BackdropFields, BackdropWrites } from "./backdrop";

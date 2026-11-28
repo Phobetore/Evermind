@@ -14,7 +14,7 @@ import pytest
 
 from app.prompting import defaults, engine, lorebook, macros, memory_changes, payloads, tokens, ways
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
-from app.services import ai_call, card_assistant, card_text, chat_service, llm_json
+from app.services import ai_call, backdrop, card_assistant, card_text, chat_service, llm_json
 
 CASES_DIR = Path(__file__).parent / "cases"
 
@@ -92,6 +92,17 @@ def reply_reserve(model, family, anthropic, room, window, allowance):
                            allowance=allowance).reserve
 
 
+def backdrop_request(row, fields):
+    # The request is refused whole when it asks for a picture there is none of.
+    if backdrop.no_wallpaper(row, fields):
+        return {"refused": "no_wallpaper"}
+    return {"writes": backdrop.backdrop_writes(row, fields)}
+
+
+def cleared_backdrop():
+    return backdrop.CLEARED
+
+
 FUNCTIONS = {f.__name__: f for f in (
     memory_reply, consolidation_reply, default_prompts,
     build_chat_payload,
@@ -106,7 +117,8 @@ FUNCTIONS = {f.__name__: f for f in (
     parse_llm_json, partial_json,
     card_assistant.clean_card_draft, with_room_for_a_card,
     continue_instruction, auto_title,
-    card_text.card_excerpt,
+    card_text.card_excerpt, card_text.cards_found,
+    backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
 )}

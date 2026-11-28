@@ -393,3 +393,22 @@ function isRegional(c: string): boolean {
   const point = c.codePointAt(0) as number;
   return point >= 0x1f1e6 && point <= 0x1f1ff;
 }
+
+/** A card as the search reads it. */
+export interface Searched {
+  id: string;
+  name: string;
+  tagline: string;
+  description: string;
+}
+
+/** Python's `cards_found`: the ids of the cards, in their order, whose name, tagline or
+ *  description holds `words` in one piece, whatever its case, lowered as Python lowers it. An
+ *  empty text finds nothing. */
+export function cardsFound(words: string, cards: readonly Searched[]): string[] {
+  const needle = pyLower(words);
+  if (!needle) return [];
+  return cards
+    .filter((card) => [card.name, card.tagline, card.description].some((text) => pyLower(text).includes(needle)))
+    .map((card) => card.id);
+}

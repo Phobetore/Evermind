@@ -90,6 +90,12 @@ const ADAPTERS: Record<string, Adapter> = {
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
+  cards_found: via(["cardsFound"], (i) => engine.cardsFound(i.words, i.cards)),
+  backdrop_request: via(["noWallpaper", "backdropWrites"], (i) =>
+    engine.noWallpaper(i.row, i.fields) ? { refused: "no_wallpaper" } : { writes: engine.backdropWrites(i.row, i.fields) },
+  ),
+  new_picture: via(["newPicture"], (i) => engine.newPicture(i.backdrop)),
+  cleared_backdrop: via([], () => engine.CLEARED_BACKDROP),
 
   way_of: via(["wayOf"], (i) => engine.wayOf(i.play_styles, i.way_id, i.default_id)),
   applied: via(["applied"], (i) => engine.applied(i.way, i.overrides)),
