@@ -937,6 +937,12 @@ function ChatView({ id }: { id: string }) {
             style={veiled ? ({ "--plate": plateAlpha(shown.strength) } as React.CSSProperties) : undefined}
           >
             <div className="mx-auto max-w-3xl px-4 py-6">
+              {/* A banner, as a failure below is: readable over a backdrop. */}
+              {conversation.incomplete && (
+                <p role="status" className="chat-banner mx-1 mb-3 rounded-xl border border-blood/40 px-4 py-3 text-sm text-blood">
+                  {t("errors.incomplete")}
+                </p>
+              )}
               {drawnMessages.length < visibleMessages.length && (
                 <div className="chat-surface mx-auto mb-2 w-fit">
                   <button className="btn btn-ghost block text-xs" onClick={showEarlier}>

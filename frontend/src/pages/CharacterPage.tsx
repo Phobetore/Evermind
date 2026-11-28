@@ -163,6 +163,11 @@ function CharacterDetail({ id }: { id: string }) {
               {t("characters.detail.rereadable")}
             </Link>
           )}
+          {character.incomplete && (
+            <p role="status" className="mt-3 rounded-lg border border-blood/40 bg-blood/10 px-4 py-2.5 text-sm text-blood">
+              {t("errors.incomplete")}
+            </p>
+          )}
           {favoriteFailure && (
             <p role="alert" className="mt-3 rounded-lg border border-blood/40 bg-blood/10 px-4 py-2.5 text-sm text-blood">
               {describeError(favoriteFailure.error, t)}
