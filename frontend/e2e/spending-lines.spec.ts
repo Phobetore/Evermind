@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type Response } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, boxHears, chat, makeCharacter, misfits, MOCK, MOCK_ROOT, openPanel, remembered, replyEnds, rootAt, stamp, turnRunning } from "./fixtures";
+import { answer, boxHears, chat, makeCharacter, misfits, MOCK, MOCK_ROOT, openPanel, remembered, replyEnds, rootAt, stamp, t, turnRunning } from "./fixtures";
 
 /**
  * The lines that lead to Spending (Settings, an AI's page, a conversation's panel, a character's
@@ -152,7 +152,7 @@ test("a price typed on an ai's page says the earlier calls it priced", async ({ 
     await read.fill("3");
     await page.getByLabel("Written", { exact: true }).fill("15");
     await page.getByLabel("Written", { exact: true }).press("Tab");
-    await expect(page.getByText("Also applied to your earlier call, which had no price.")).toBeVisible();
+    await expect(page.getByText(t("spending.repriced_one"))).toBeVisible();
     // The line is read again: the call has an amount now.
     await expect(lead).toHaveText(/^Spent with it: (less than \$0\.01|\$\d+\.\d\d) in the last 30 days$/);
   } finally {
@@ -368,10 +368,10 @@ test("deleting a conversation says its spending stays, and the tick forgets its 
       // The title, isolated in the question: one written right to left keeps it in its order.
       await expect(box).toContainText(`"\u2068${title}\u2069"`);
       await expect(box).toContainText("Its spending stays in Spending, under its name.");
-      const forget = box.getByRole("checkbox", { name: "Do not keep its name there" });
+      const forget = box.getByRole("checkbox", { name: t("spending.forgetTick") });
       await expect(forget).not.toBeChecked();
       // Its words are what a finger touches: the label takes the whole height of a thumb.
-      if (tick) await box.locator("label", { hasText: "Do not keep its name there" }).click();
+      if (tick) await box.locator("label", { hasText: t("spending.forgetTick") }).click();
       await expect(forget).toBeChecked({ checked: tick });
       await answer(page, true);
       await expect(row).toHaveCount(0);
@@ -398,8 +398,8 @@ test("deleting a character says its spending stays", async ({ page, request }) =
   await page.getByRole("button", { name: "Delete" }).click();
   const box = page.getByRole("alertdialog");
   await expect(box).toContainText("Its spending stays in Spending, under its name.");
-  await box.locator("label", { hasText: "Do not keep its name there" }).click();
-  await expect(box.getByRole("checkbox", { name: "Do not keep its name there" })).toBeChecked();
+  await box.locator("label", { hasText: t("spending.forgetTick") }).click();
+  await expect(box.getByRole("checkbox", { name: t("spending.forgetTick") })).toBeChecked();
   await boxHears(page);
   await box.getByRole("button").last().click();
   await expect(page).toHaveURL(/#\/$/);
