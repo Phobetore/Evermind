@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "node e2e/clean-data.mjs && vite build --outDir dist-e2e && playwright test",
-    "test:e2e:ui": "node e2e/clean-data.mjs && vite build --outDir dist-e2e && playwright test --ui"
+    "test:e2e:ui": "node e2e/clean-data.mjs && vite build --outDir dist-e2e && playwright test --ui",
+    "test:e2e:anna": "vite build --mode anna --outDir dist-anna-e2e && vite build -c vite.fake-sdk.config.ts && playwright test -c playwright.anna.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",
