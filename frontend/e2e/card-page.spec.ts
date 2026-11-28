@@ -4,7 +4,7 @@ import path from "node:path";
 import { API } from "../playwright.config";
 import { LAYOUT_BOUND, PLAIN_PART } from "../src/lib/presentation/bounds";
 import { largestLaidOut } from "../src/lib/presentation/costliest";
-import { makeCharacter, makeConversation, policyViolations, watchPolicy } from "./fixtures";
+import { makeCharacter, makeConversation, openPanel, policyViolations, settled, sideways, watchPolicy } from "./fixtures";
 import { expectWithin, pageFactor } from "./pace";
 
 /** A card's page: the author's presentation first, then the openings, then what the model reads,
@@ -96,9 +96,6 @@ async function composerAnswers(page: Page) {
 /** The height of an element in lines of its own computed line height. */
 const lines = (locator: Locator) =>
   locator.evaluate((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
-
-const sideways = (page: Page) =>
-  page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
 
 /** A table of eight worded columns, wider than a phone: its last cell is what a frame that hides
  *  what overflows it would cut off. */
@@ -304,9 +301,7 @@ test("fifteen megabytes of greeting and presentation leave the page and the conv
   await composerAnswers(page);
 
   // The scene anchor of the panel, as side-panel.spec.ts opens it.
-  const opener = page.locator("header button:has(svg.lucide-sliders-horizontal)");
-  if (await opener.isVisible()) await opener.click();
-  const panel = page.locator("aside:visible:has(textarea)");
+  const panel = await openPanel(page);
   await expect(panel.getByText(`Part 1 of ${parts}`)).toBeVisible({ timeout: 30_000 });
   const typed = await timed(async () => {
     const box = panel.locator("textarea").first();
@@ -454,19 +449,6 @@ test("a greeting of nested quotes leaves the page and its conversation answering
 
 // A letter, then marks that climb (U+0301) and marks that sink (U+0316), stacked on it.
 const STACKED = "a" + "\u0301".repeat(450) + "\u0316".repeat(450) + " b";
-
-/** Settles once the page's animations have ended: a box measured while it rises is not where the
- *  picture, taken with them ended, shows it. */
-const settled = (page: Page) =>
-  page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        // One that loops never ends.
-        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-        .map((animation) => animation.finished),
-    ),
-  );
 
 /** The band of 300 px above a box and the one below it, bounded to the page, as pictures. Each
  *  starts a pixel off the box: its edge falls between the phone's device pixels, and the row they
@@ -702,7 +684,11 @@ test("the opening and what the model reads name the player as the conversation w
     return text;
   };
 
-  // No persona marked: the server names the player "User", never a word of the interface.
+  // No persona marked: the server names the player "User", never a word of the interface. The server
+  // is shared and the first persona made is marked, so a test that ran before may have left one.
+  for (const left of (await (await request.get(`${API}/api/personas`)).json()) as Array<{ id: string }>) {
+    await request.delete(`${API}/api/personas/${left.id}`);
+  }
   const personas = (await (await request.get(`${API}/api/personas`)).json()) as Array<{ is_default: boolean }>;
   expect(personas.some((persona) => persona.is_default), "a persona is marked before the test").toBe(false);
   await openPage(page, ilse.id);

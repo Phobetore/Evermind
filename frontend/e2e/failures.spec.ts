@@ -1,12 +1,11 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Request, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, makeCharacter, makeConversation, PNG } from "./fixtures";
+import { answer, badGateway, listed, makeCharacter, makeConversation, PNG } from "./fixtures";
 
 /** What does not go through is said where it was asked for, and what is shown is what
  *  the server holds. */
 
 const offline = (route: Route) => route.abort("internetdisconnected");
-const badGateway = { status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" };
 const refused = (route: Route) => route.fulfill(badGateway);
 /** The server does it, and an error is what comes back. */
 const doneButFailed = async (route: Route) => {
@@ -97,22 +96,11 @@ test("at 320px, a favourite that is not saved is said over the name that comes u
   expect(await drawnOver(said), "drawn over the sentence").toEqual([]);
 });
 
-/** A conversation of its own in the list, under a title of its own. */
-async function listed(page: Page, request: APIRequestContext) {
-  const convo = await makeConversation(request);
-  const title = `Before ${Date.now()}`;
-  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { title } });
-  await page.goto("/#/chat");
-  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
-  await expect(row).toContainText(title);
-  return { id: convo.id as string, title, row, said: row.getByRole("alert") };
-}
-
 const stored = async (request: APIRequestContext, id: string) => request.get(`${API}/api/conversations/${id}`);
 const readingTheList = (r: Request) => r.method() === "GET" && r.url().endsWith("/api/conversations");
 
 test("a rename that does not go through says so on its row, which shows the title the server holds", { tag: "@desktop" }, async ({ page, request }) => {
-  const { id, title, row, said } = await listed(page, request);
+  const { id, title, row, said } = await listed(page, request, "Before");
   async function rename(to: string) {
     await row.getByRole("button", { name: "Rename" }).click();
     await row.locator("input").fill(to);
@@ -138,7 +126,7 @@ test("a rename that does not go through says so on its row, which shows the titl
 });
 
 test("a removal that does not go through says so on its row, which goes only if the server removed it", { tag: "@desktop" }, async ({ page, request }) => {
-  const { id, row, said } = await listed(page, request);
+  const { id, row, said } = await listed(page, request, "Before");
   const remove = async () => {
     await row.getByRole("button", { name: "Delete" }).click();
     await answer(page, true);
@@ -168,19 +156,22 @@ test("a removal that does not go through says so on its row, which goes only if 
 
 test("a persona that is not removed says so in its window, and stays", async ({ page, request }) => {
   const persona = await (await request.post(`${API}/api/personas`, { data: { name: `Kept ${Date.now()}` } })).json();
-  await page.goto("/#/personas");
-  await page.getByRole("button", { name: persona.name }).click();
-  const dialog = page.getByRole("dialog");
-  await page.route(`**/api/personas/${persona.id}`, refused);
-  await dialog.getByRole("button", { name: "Delete" }).click();
-  await answer(page, true);
-  await expect(dialog.getByText("HTTP 500")).toBeInViewport();
+  try {
+    await page.goto("/#/personas");
+    await page.getByRole("button", { name: persona.name }).click();
+    const dialog = page.getByRole("dialog");
+    await page.route(`**/api/personas/${persona.id}`, refused);
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    await answer(page, true);
+    await expect(dialog.getByText("HTTP 500")).toBeInViewport();
 
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await expect(page.getByRole("heading", { name: persona.name })).toBeVisible();
-  const kept = (await (await request.get(`${API}/api/personas`)).json()).filter((p: { id: string }) => p.id === persona.id);
-  expect(kept).toHaveLength(1);
-  await request.delete(`${API}/api/personas/${persona.id}`);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("heading", { name: persona.name })).toBeVisible();
+    const kept = (await (await request.get(`${API}/api/personas`)).json()).filter((p: { id: string }) => p.id === persona.id);
+    expect(kept).toHaveLength(1);
+  } finally {
+    await request.delete(`${API}/api/personas/${persona.id}`);
+  }
 });
 
 test("a card that is not removed says so on its form, and stays", async ({ page, request }) => {

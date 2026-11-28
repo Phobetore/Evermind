@@ -1,24 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, boxHears, chat, conversation, conversationWithReply, makeConversation } from "./fixtures";
+import { answer, boxHears, chat, conversation, conversationWithReply, listed, makeConversation } from "./fixtures";
 
 /** What cannot be taken back is asked about in a box of our own: the browser's `confirm()` is not
  *  there to answer in a frame that forbids modals. */
 
-async function listed(page: Page, request: APIRequestContext) {
-  const convo = await makeConversation(request);
-  const title = `Asked ${Date.now()}`;
-  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { title } });
-  await page.goto("/#/chat");
-  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
-  await expect(row).toContainText(title);
-  return { id: convo.id as string, row, remove: row.getByRole("button", { name: "Delete" }) };
-}
-
 const box = (page: Page) => page.getByRole("alertdialog", { name: /Delete the conversation/ });
 
 test("asked before a conversation is deleted, and Cancel keeps it", async ({ page, request }) => {
-  const { row, remove } = await listed(page, request);
+  const { row, remove } = await listed(page, request, "Asked");
   await remove.click();
   await expect(box(page)).toBeVisible();
 
@@ -27,7 +17,7 @@ test("asked before a conversation is deleted, and Cancel keeps it", async ({ pag
 });
 
 test("Escape keeps it and hands the focus back", { tag: "@desktop" }, async ({ page, request }) => {
-  const { row, remove } = await listed(page, request);
+  const { row, remove } = await listed(page, request, "Asked");
   await remove.click();
   await expect(box(page)).toBeVisible();
 
@@ -38,7 +28,7 @@ test("Escape keeps it and hands the focus back", { tag: "@desktop" }, async ({ p
 });
 
 test("Enter as it opens deletes nothing", { tag: "@desktop" }, async ({ page, request }) => {
-  const { row, remove } = await listed(page, request);
+  const { row, remove } = await listed(page, request, "Asked");
   await remove.click();
   await expect(box(page).getByRole("button", { name: "Cancel" })).toBeFocused();
 
@@ -48,7 +38,7 @@ test("Enter as it opens deletes nothing", { tag: "@desktop" }, async ({ page, re
 });
 
 test("a yes from the keyboard is heard at once", { tag: "@desktop" }, async ({ page, request }) => {
-  const { id, row, remove } = await listed(page, request);
+  const { id, row, remove } = await listed(page, request, "Asked");
   const deletes: string[] = [];
   page.on("request", (r) => r.method() === "DELETE" && deletes.push(r.url()));
   await remove.focus();
@@ -66,7 +56,7 @@ test("a yes from the keyboard is heard at once", { tag: "@desktop" }, async ({ p
 });
 
 test("confirming deletes it, once", async ({ page, request }) => {
-  const { id, row, remove } = await listed(page, request);
+  const { id, row, remove } = await listed(page, request, "Asked");
   const deletes: string[] = [];
   page.on("request", (r) => r.method() === "DELETE" && deletes.push(r.url()));
 
@@ -82,7 +72,7 @@ test("confirming deletes it, once", async ({ page, request }) => {
 });
 
 test("both buttons can be hit on a phone", async ({ page, request }) => {
-  const { remove } = await listed(page, request);
+  const { remove } = await listed(page, request, "Asked");
   await remove.click();
 
   for (const name of ["Cancel", "Delete"]) {
@@ -93,22 +83,25 @@ test("both buttons can be hit on a phone", async ({ page, request }) => {
 
 test("a confirmation over another dialog answers for itself", async ({ page, request }) => {
   const persona = await (await request.post(`${API}/api/personas`, { data: { name: `Asked ${Date.now()}` } })).json();
-  await page.goto("/#/personas");
-  await page.getByRole("button", { name: persona.name }).click();
-  const window = page.getByRole("dialog");
-  await window.getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByRole("alertdialog")).toBeVisible();
+  try {
+    await page.goto("/#/personas");
+    await page.getByRole("button", { name: persona.name }).click();
+    const window = page.getByRole("dialog");
+    await window.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
 
-  await answer(page, false);
-  await expect(window).toBeVisible();
-  await expect(window.getByRole("button", { name: "Delete" })).toBeFocused();
-  const kept = (await (await request.get(`${API}/api/personas`)).json()).filter((p: { id: string }) => p.id === persona.id);
-  expect(kept).toHaveLength(1);
-  await request.delete(`${API}/api/personas/${persona.id}`);
+    await answer(page, false);
+    await expect(window).toBeVisible();
+    await expect(window.getByRole("button", { name: "Delete" })).toBeFocused();
+    const kept = (await (await request.get(`${API}/api/personas`)).json()).filter((p: { id: string }) => p.id === persona.id);
+    expect(kept).toHaveLength(1);
+  } finally {
+    await request.delete(`${API}/api/personas/${persona.id}`);
+  }
 });
 
 test("a second question while one is open is a no, and the first still answers", async ({ page, request }) => {
-  const first = await listed(page, request);
+  const first = await listed(page, request, "Asked");
   const other = await makeConversation(request);
   const title = `Asked other ${Date.now()}`;
   await request.patch(`${API}/api/conversations/${other.id}`, { data: { title } });
@@ -131,7 +124,7 @@ test("a second question while one is open is a no, and the first still answers",
 });
 
 test("a question is dropped when the page it was about is left", async ({ page, request }) => {
-  const { row, remove } = await listed(page, request);
+  const { row, remove } = await listed(page, request, "Asked");
   await remove.click();
   await expect(box(page)).toBeVisible();
 
