@@ -18,7 +18,17 @@ test("nothing scrolls sideways at 320 px", async ({ page }) => {
     await expect(page.locator("main")).not.toBeEmpty();
     // What a page draws once its data has come.
     await page.waitForLoadState("networkidle");
-    const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(wider, `${route} scrolls sideways`).toBeLessThanOrEqual(0);
+    // The document never grows wider: the shell hides what overflows it, and a page scrolls inside
+    // `main` and the boxes made to scroll up and down. Those are what must not scroll sideways;
+    // the rows made to scroll sideways (tags, code) are not among them.
+    const { measured, wider } = await page.evaluate(() => {
+      const boxes = [document.scrollingElement!, ...document.querySelectorAll<HTMLElement>(".overflow-y-auto")];
+      return {
+        measured: boxes.map((box) => box.tagName.toLowerCase()),
+        wider: boxes.filter((box) => box.scrollWidth > box.clientWidth).map((box) => box.tagName.toLowerCase() + "." + box.className),
+      };
+    });
+    expect(measured, `${route} scrolls inside main`).toContain("main");
+    expect(wider, `${route} scrolls sideways`).toEqual([]);
   }
 });
