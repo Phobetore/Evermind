@@ -210,7 +210,7 @@ jobs:
         run: test "${{ needs.e2e.result }}" = "success"
 
   # The browser edition in a real browser, against a fake of the platform's SDK that keeps its
-  # store in the page: no server, no model. One part: it takes a few minutes. Not among the
+  # store in the page: no server, no model. One part: the suite takes well under a minute. Not among the
   # checks that guard main unless the owner makes it one.
   e2e-anna:
     name: Anna edition
