@@ -40,7 +40,7 @@ export type CardRoot = {
  *  writes `kv` adds to it. */
 const MAX_CARD = 250_000;
 /** For the greetings together: they become the variants of a conversation's first message, which
- *  has to fit in a page of the story. Until the variants are kept apart (plan 3d). */
+ *  has to fit in a page of the story, until the variants are kept apart. */
 const MAX_GREETINGS = 150_000;
 /** What one slice of a lorebook holds, entries whole; one entry alone may go a little past it. */
 const MAX_LORE_SLICE = 200_000;
@@ -491,7 +491,7 @@ function entryOf(raw: unknown, rank: number): LoreEntry {
 }
 
 /** The values of a set of slices, those that are missing as null. A slice the storage refuses to
- *  read as a value of this edition is missing too: the card opens without it (rule 7). */
+ *  read as a value of this edition is missing too: the card opens without it, said incomplete, rather than not at all. */
 const readSet = (count: number, name: (n: number) => string) =>
   kv.inBatches(range(count).map((n) => async (): Promise<unknown> => {
     try {
@@ -783,12 +783,12 @@ async function card(id: string): Promise<StoredCard | null> {
 }
 
 /** The card is marked, which is the moment of its deletion: from then on neither it nor its
- *  conversations are read (rule 8). The mark only shrinks the root, so it is written even on a full
+ *  conversations are read: what names a card marked or gone reads as if it were not there. The mark only shrinks the root, so it is written even on a full
  *  storage. What goes with the card goes after, by `finishDeleting`. */
 async function remove(id: string): Promise<void> {
   if (!isId(id)) throw notFound();
-  // Marked already, it is gone for every reader (rule 8): asked again by a new call, it is not
-  // found, as a second DELETE is by the server (rule 4). A replay of this call is kv.update's.
+  // Marked already, it is gone for every reader: asked again by a new call, it is not
+  // found, as a second DELETE is by the server. A replay of this call is kv.update's.
   const got = await kv.read<CardRoot>(keys.character(id));
   if (!got || !alive(got.value)) throw notFound();
   await kv.update<CardRoot>(keys.character(id), (current) => {

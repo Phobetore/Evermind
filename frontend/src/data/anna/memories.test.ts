@@ -11,8 +11,8 @@ import { stored as storedMessage, type Fields, type StoredMessage } from "./stor
 // server's is written here by hand, as `remember` and a pass's facts leave the memory: `pass`.
 //
 // Eight of them are ported up to the next pass only. Their originals end by running one (`extract`)
-// and reading what it was sent, the summary and the turns: that needs a model. Plan 3d ports those
-// last lines, under the names already here:
+// and reading what it was sent, the summary and the turns: that needs a model. They get those
+// last lines once replies are written here, under the names already here:
 //   removing a message removes the story from it on
 //   a long story cut back gets its summary back and not a rebuilt one
 //   a summary typed over an older one leaves the turns read since to the next pass
@@ -22,12 +22,12 @@ import { stored as storedMessage, type Fields, type StoredMessage } from "./stor
 //   a branch from before any pass it has starts with no summary
 //   a long story cut before all its passes keeps the oldest summary
 //
-// Two ported tests leave cases to plan 3d, because regenerating and continuing are turns: in "a
+// Two ported tests leave cases for later, because regenerating and continuing are turns: in "a
 // reply the memory read written again takes the memory back before it", the regenerated and the
 // continued cases (the swiped one is here); in "the memory stays when no reply it read shows other
 // words", "regenerated with nothing to show" and "a later reply regenerated" (the other four are here).
 //
-// Left out whole, for plan 3d to port:
+// Left out whole, to port once replies are written here:
 // - Each needs a pass, or a pass still in flight, which only a model gives:
 //     test_a_pass_that_read_only_the_first_message_has_read_nothing_as_far_as_a_position_says
 //     test_the_next_pass_reads_the_turns_that_came_after_a_removal
@@ -128,7 +128,7 @@ function on(store: FakeStore, first: Win) {
   const c = {
     store, s, w: first,
 
-    /** A conversation as task 7 makes one: its memory, then its story. */
+    /** A conversation as conversations.ts makes one: its memory, then its story. */
     async create(id: string, messages: StoredMessage[]) {
       await c.w.memories.seed(id, c.w.memories.empty(), new Map());
       await c.w.story.create(id, fields, messages);
@@ -236,7 +236,7 @@ function on(store: FakeStore, first: Win) {
       return (await c.w.data.memories.list(id)).find((f) => f.content === content)!;
     },
 
-    /** A branch at `position`, as task 7 makes one: the memory `branched` gives, seeded under a new
+    /** A branch at `position`, as conversations.ts makes one: the memory `branched` gives, seeded under a new
      *  id, then the story up to the message. */
     async branchAt(position: number, id = ID) {
       const made = await c.w.memories.branched(id, position);
@@ -841,7 +841,7 @@ describe("test_memory_rewind.py", () => {
     expect(await c.memory(branch)).toEqual([4, "To 4."]);
   });
 
-  // Regenerating and continuing are turns: plan 3d.
+  // Regenerating and continuing are turns, left for later.
   test("a reply the memory read written again takes the memory back before it (swiped)", async () => {
     const c = await rememberTheGuardDies();
 
@@ -897,7 +897,7 @@ describe("test_memory_rewind.py", () => {
     expect(await c.names()).toEqual(new Set(tops.map((top) => `Read at ${top}.`)));
   });
 
-  // Regenerating with nothing to show, and regenerating a later reply, are turns: plan 3d.
+  // Regenerating with nothing to show, and regenerating a later reply, are turns, left for later.
   test.each(["edited", "greeting swiped", "an older reply swiped", "swiped under a message unanswered"])(
     "the memory stays when no reply it read shows other words (%s)", async (change) => {
       const c = await rememberTheGuardDies({ 0: { variants: ["Hello.", "*She wakes.* Hello."], meta: { greeting: true } } });
@@ -1370,7 +1370,7 @@ describe("facts and summaries, kept", () => {
   });
 });
 
-describe("facts and summaries, kept: what a review found", () => {
+describe("facts and summaries, kept", () => {
   test("a swipe of the newest reply kept in a closed page takes the memory back", async () => {
     const big = (p: number): Shape => ({ variants: [`${"x".repeat(25_000)} ${p}`] });
     const shapes: Record<number, Shape> = Object.fromEntries(Array.from({ length: 9 }, (_, p) => [p, big(p)]));

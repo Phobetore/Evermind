@@ -4,7 +4,7 @@ import { revision } from "./story";
 
 // Provisional: this edition answers with no model yet, so nothing is ever being written. What
 // the interface still asks for is the revision of the story, which tells it when another device
-// has changed the conversation. The plan that brings the model replaces this file.
+// has changed the conversation. Replaced once replies are written here.
 
 export const turns: DataSource["turns"] = {
   start: unavailable,

@@ -161,7 +161,7 @@ export function spill(tail: StoredMessage[]): { pages: StoredMessage[][]; tail: 
   return { pages: fill(tail.slice(0, out)), tail: tail.slice(out) };
 }
 
-/** Whether one more text would still fit in this message (plan 3d: asked before a turn starts). */
+/** Whether one more text would still fit in this message (asked before a turn starts). */
 export function fits(message: StoredMessage, extra: string): boolean {
   return kv.sizeOf(message) + kv.sizeOf(extra) <= MESSAGE_MAX;
 }
@@ -272,7 +272,7 @@ const withLine = { meta: (value: Story) => line(value) as Meta };
  *  or the whole story of a branch, put in pages by `tidy`, the pages written by `leaf`. `backdrop`:
  *  an image to keep as its backdrop, placed by `leaf` in this same update (a branch's copy of its
  *  source's), in place of `fields.wallpaper`. `guard`, called in the change right before the write,
- *  may throw to stop everything (task 7); it only throws, writing and deleting nothing: the caller
+ *  may throw to stop everything; it only throws, writing and deleting nothing: the caller
  *  undoes what it must once `create` rejected. */
 export async function create(
   id: string, fields: Fields, messages: StoredMessage[], guard?: () => void, backdrop?: Prepared | null,

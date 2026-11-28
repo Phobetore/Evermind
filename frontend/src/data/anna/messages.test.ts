@@ -114,7 +114,7 @@ describe("messages, as the server treats them", () => {
       const got = store.apply("get", { key }) as { exists: boolean; value: unknown };
       return got.exists ? got.value : null;
     };
-    // A pass of the memory as plan 3d will make one, written straight into the server: it reads to
+    // A pass of the memory as the turns will make one, written straight into the server: it reads to
     // the newest message, with one line and its text, and a fact of that turn.
     const pass = (at: number) => {
       const memory = raw(`f/${id}`) as StoredMemory;

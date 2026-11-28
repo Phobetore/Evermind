@@ -1,6 +1,6 @@
 /** Conversations as the interface asks for them. A conversation is its story (`c/{id}`, story.ts)
- *  and its memory (`f/{id}`, memories.ts), always made together, the memory first (rule 1), and
- *  read with its card, which it does not outlive (rule 8). */
+ *  and its memory (`f/{id}`, memories.ts), always made together, the memory first so that a
+ *  conversation never lacks one, and read with its card, which it does not outlive. */
 import type { Conversation, Message, Outlook, PlayOverrides } from "@/types";
 import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
@@ -23,8 +23,8 @@ const notFound = (resource: "conversation" | "character" | "message") =>
     { kind: "not_found", resource, status: 404 },
   );
 
-/** Rule 6: a record written more than twenty minutes after the memory it goes with could name
- *  leaves the sweep has taken. */
+/** How late a record may follow the memory it goes with: the sweep takes nothing younger than a
+ *  day, so a record written within this never names leaves it has taken. */
 const TWENTY_MINUTES = 20 * 60_000;
 
 /** Thrown by the guard of a creation or a branch that took too long: nothing else throws it. */
@@ -75,7 +75,7 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 type App = { values: Record<string, unknown>; default_persona: string | null };
 
 /** What a conversation says of its AI until this edition keeps one: the host's model is not
- *  chosen here. Provisional: the platform's models (3e) replace it, and refuse no more what
+ *  chosen here. Provisional: the platform's models replace it, and refuse no more what
  *  `notKept` refuses. */
 const notKeptYet = {
   model_id: null,
@@ -146,7 +146,7 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
   const out: Conversation = {
     id,
     character_id: root.character_id,
-    // Rule 8: a persona deleted since leaves the conversation with none.
+    // A persona deleted since leaves the conversation with none.
     persona_id: personaThere ? persona : null,
     ...notKeptYet,
     ...story.wayOf(root),
@@ -263,10 +263,10 @@ async function forget(id: string): Promise<void> {
   }
 }
 
-/** A new conversation, its memory first (rule 1), then its record, under a new id. `since`: from
+/** A new conversation, its memory first, then its record, under a new id. `since`: from
  *  when its twenty minutes count, the start or the write of the memory. A record that would come
  *  later than that is not written: the memory goes, and it starts again once under another id; the
- *  second time, the link is too slow (rule 6), and nothing is left. */
+ *  second time, the link is too slow, and nothing is left. */
 async function born(
   memoryOf: () => Promise<{ memory: StoredMemory; texts: Map<number, string> }>,
   write: (id: string, guard: () => void) => Promise<unknown>,
@@ -512,7 +512,7 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
   return opened(id, false);
 }
 
-/** What the host's model is counted to read until the platform says it (plan 3e): the window the
+/** What the host's model is counted to read until the platform says it: the window the
  *  server assumes of a model that says nothing of its own, the prudent one. */
 export const HOST_WINDOW = 16_384;
 

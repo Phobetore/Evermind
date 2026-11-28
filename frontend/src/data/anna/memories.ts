@@ -3,6 +3,7 @@
  *  line per summary a pass or a person left at a position, as the server's `memory_summaries`. The
  *  text of a line is a leaf, `fs/{id}/{position on 8 digits}-{k}`, written once by `leaf` in the
  *  update that adds the line: the root stays small however long the summaries grow. */
+import { MAX_TURNS_PER_RUN } from "@/engine/memoryChanges";
 import { pyStrip } from "@/engine/text";
 import type { Memory } from "@/types";
 import type { DataSource } from "../contract";
@@ -14,7 +15,7 @@ import * as kv from "./kv";
 import { unavailable } from "./pending";
 import { keys } from "./schema";
 
-/** A fact as the server's `memories` table holds it (map 05 §1.1), without its vector. */
+/** A fact as the server's `memories` table holds it, without its vector. */
 export type StoredFact = {
   id: string; content: string; source_position: number; is_pinned: boolean; source: "auto" | "user";
   created_at: string; previous_content: string | null; corrected_at: number | null;
@@ -27,8 +28,8 @@ export type StoredMemory = {
   running: { since: string } | null; error: { error: string; kind?: string } | null; left: number;
 };
 
-/** The most turns a pass reads. Plan 3d checks it is the engine's. */
-export const MAX_TURNS_PER_RUN = 40;
+/** The most turns a pass reads: the engine's own bound, so the two never part. */
+export { MAX_TURNS_PER_RUN };
 
 /** In bytes, as `kv.sizeOf` counts them: what is left of a value once `update` adds its list of writes. */
 export const MEMORY_MAX = 250_000;
@@ -135,8 +136,8 @@ function placed(
   return [...others, { ...line, k: "" }].sort((a, b) => a.p - b.p);
 }
 
-/** The memory taken back to a story that now ends at `to`, by the rules of `_rewind_memory` (map 05
- *  §4): to the newest line at or before it whose text is there. `textOf` tells the text of a line,
+/** The memory taken back to a story that now ends at `to`, by the rules of `_rewind_memory`:
+ *  to the newest line at or before it whose text is there. `textOf` tells the text of a line,
  *  or `undefined` when its leaf is gone or was not read; a line with no text is passed over. In
  *  `texts`, the text of each line to write, by position. */
 export function rewound(
@@ -290,7 +291,7 @@ async function change(
   return normalized(done.after as StoredMemory);
 }
 
-/** The memory of a conversation being created, written with it and before it (rule 1): the only
+/** The memory of a conversation being created, written with it and before it, so that it never lacks one: the only
  *  write of `f/` that does not need the conversation to be there. The text of each line of
  *  `memory.rows` is in `texts`, by position, and is written under a name of this memory's own. */
 export async function seed(conversationId: string, memory: StoredMemory, texts: Map<number, string>): Promise<void> {
@@ -339,7 +340,7 @@ export async function branched(sourceId: string, to: number): Promise<{ memory: 
 }
 
 /** A memory that has read past the last message goes back to it. A conversation without its
- *  memory, which rule 1 does not allow, gets an empty one. */
+ *  memory, which its creation never leaves, gets an empty one. */
 export async function settle(conversationId: string, lastPosition: number): Promise<void> {
   const got = await kv.read<StoredMemory>(keys.memory(conversationId));
   if (!got) {

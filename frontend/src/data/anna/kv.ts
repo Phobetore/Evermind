@@ -492,7 +492,7 @@ export function updateBeforeOpening<T>(key: string, change: Change<T>, options: 
   return inTurn(key, () => attempts(key, change, options));
 }
 
-/** The algorithm of the plan, step by step: the numbers in the comments are its steps. While an
+/** The update, step by step: the numbers in the comments are its steps. While an
  *  attempt of the call is unanswered, its write may land a moment after any later exit: every exit
  *  but « done » then says `network`, the one word that does not say what nobody knows. A fault of
  *  the code goes out as it is: it says nothing of the storage. */

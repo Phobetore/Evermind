@@ -502,7 +502,7 @@ describe("conversations, as the server treats them", () => {
     expect(got.summary).toBe("");
     const [listed] = await v.data.conversations.list();
     expect(listed.summary).toBe("");
-    // Rule 1 mends what a reader found missing.
+    // A conversation always has its memory: one a reader found missing is mended.
     await v.kv.idle();
     expect(await server(store).value(`f/${made.id}`)).not.toBeNull();
   });
@@ -795,7 +795,7 @@ describe("a conversation's own backdrop", () => {
   });
 });
 
-describe("rule 8: what is gone reads as not there", () => {
+describe("what is gone reads as not there", () => {
   test("a conversation whose card is gone is neither listed nor opened", async () => {
     const { store, w, id } = await aCard();
     const other = await w.data.characters.create(card({ name: "Other" }));

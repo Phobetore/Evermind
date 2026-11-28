@@ -53,7 +53,7 @@ const BUILT_INS = Object.keys(BUILT_IN);
  *  window changes the same one. Drawn from the table alone, they would rarely run at once. */
 const PARTNER: Partial<Record<Kind, Kind>> = { tiles: "charField", backdrop: "backdrop" };
 
-/** What a person may ask for again after it got no answer, under the same key (rule 4). */
+/** What a person may ask for again after it got no answer, under the same key. */
 const RETRYABLE = new Set<Kind>(["append", "createConv", "branch", "fact", "deleteConv", "deleteChar"]);
 
 /** One operation as it was played: when it started and ended (in released calls), how it ended,
@@ -275,7 +275,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
   };
 
   // The storage opened once, before the storm: two windows opening an empty storage at once is a
-  // limit the plan accepts (rule 1).
+  // case this edition does not guard against.
   const first = await newWindow();
   await first.data.settings.get();
   store.hold = true;
@@ -308,7 +308,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
   const sizeDraw = () => (rng() < 0.9 ? 1_000 + Math.floor(rng() * 7_000) : 20_000 + Math.floor(rng() * 130_000));
   const charOfConv = (conv: string) => raw.value<{ character_id: string }>(`c/${conv}`)?.character_id;
 
-  /** A pass of the memory, as plan 3d will make it: the memory reads to the newest message, with one
+  /** A pass of the memory, as the turns will make it once replies are written here: the memory reads to the newest message, with one
    *  line and its text, written straight into the server. */
   const pass = (rec: Op) => {
     const id = pick(raw.conversations());
@@ -714,7 +714,7 @@ const kindOf = (error: unknown) => String((error as { kind?: unknown } | null)?.
 /** The conversations where a pass of the memory landed while a cut of theirs that was then
  *  confirmed was under way, between its start and its end. A cut writes twice, the memory taken
  *  back and then the story cut, and a pass of another window may land in between: the memory then
- *  reads past the cut until the next opening mends it (`settle`), which plan 3d closes for good.
+ *  reads past the cut until the next opening mends it (`settle`), which writing replies here will close for good.
  *  The storm keeps that interleaving rather than avoid it. */
 function mendedBy(result: Result): Set<string> {
   const out = new Set<string>();

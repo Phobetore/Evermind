@@ -26,8 +26,8 @@ async function aConversation() {
 }
 
 describe("what this edition does not keep yet", () => {
-  // Provisional answers, replaced by the task that keeps the field: the AI (the platform's
-  // models, 3e).
+  // Provisional answers, replaced once the field is kept: the AI, which the platform's
+  // models will bring.
   test("a conversation has no AI of its own", async () => {
     const { data, conversation } = await aConversation();
     const provisional = { model_id: null, model_lost: null };

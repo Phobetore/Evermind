@@ -1,6 +1,6 @@
 import { DataError } from "../errors";
 
-/** As the server: 15 MiB, with the same two kinds of refusal (relevé 02 §8). */
+/** As the server: 15 MiB, with the same two kinds of refusal. */
 export const MAX_UPLOAD = 15 * 1024 * 1024;
 
 const TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);

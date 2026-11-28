@@ -5,7 +5,7 @@ import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import type { Fields, StoredMessage } from "./story";
 
-// The leaves of a page go out through one line (task 2). Cards and messages now both take it, and
+// The leaves of a page go out through one line. Cards and messages now both take it, and
 // nothing else holds the two at once: a card's upload must not use up the twenty minutes of a
 // message that waited behind it, and the message must not slip in between the card's slices.
 

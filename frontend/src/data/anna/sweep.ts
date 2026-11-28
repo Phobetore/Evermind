@@ -1,7 +1,7 @@
 /** The sweep: what an interrupted write left behind, taken away. A leaf written by an attempt that
  *  never wrote its root, a slice a deletion did not reach, the memory of a conversation whose record
  *  went: nothing names them, and nothing else would ever delete them. A key goes only once it is
- *  more than a day old by the server's clock, which an attempt never is (rule 6: it gives up after
+ *  more than a day old by the server's clock, which an attempt never is (it gives up after
  *  twenty minutes), and only after the root that could name it was read, after the listing. */
 import { finishDeleting, type CardRoot } from "./characters";
 import * as kv from "./kv";
@@ -106,7 +106,7 @@ async function drop(key: string, count: Count, ifMatch?: string): Promise<void> 
   if (await kv.remove(key, ifMatch === undefined ? {} : { ifMatch })) count.n++;
 }
 
-/** The sweep itself, steps in the plan's order. Everything is listed first, and the roots are read
+/** The sweep itself, step by step. Everything is listed first, and the roots are read
  *  after: a leaf listed was written before the read of the root that would name it. The first
  *  error stops it all, the listings before anything is removed. */
 async function sweeping(now: string, count: Count): Promise<void> {
