@@ -327,6 +327,48 @@ describe("what a conversation reads, worked out in the page", () => {
     });
   }
 
+  // The page builds the story it hands to the engine: facts, lorebook, the persona marked when the
+  // conversation has none, the instructions for every conversation, and ways written by hand.
+  for (const name of ["a short story under ways changed and made, every way", "a full story, its way adjusted, every way, no passages"]) {
+    test(`the outlook computed in the page reads what the server reads: ${name}`, async () => {
+      const c = recorded.find((r) => r.name === name)!;
+      const { story: told, conversation } = c.input;
+      expect([c.input.passages, c.input.window]).toEqual([false, 16_384]);
+      const { store, w, id } = await aCard({
+        name: told.character.name, description: told.character.description, personality: told.character.personality,
+        scenario: told.character.scenario, example_dialogues: told.character.example_dialogues,
+        card_rules: told.character.card_rules, greeting: told.messages[0].variants[0], lore_entries: told.lore_entries,
+      } as Partial<CharacterInput>);
+      // Made before any persona: its own is none, and the one marked later is read in its place.
+      const convo = await start(w, id);
+      expect(convo.persona_id).toBeNull();
+      await w.data.personas.create({ ...told.persona, is_default: true });
+      await w.data.settings.update({ global_instructions: told.settings.global_instructions });
+      await handWritten(store, (values) => {
+        values.play_styles = told.settings.play_styles;
+        values.default_play_style = told.settings.default_play_style;
+      });
+      for (const message of told.messages.slice(1) as StoredMessage[]) {
+        const messageId = w.kv.id32();
+        await w.story.append(convo.id, { ...message, id: messageId, created_at: "2026-11-28T10:00:00+00:00" }, messageId);
+      }
+      const memory = (await server(store).value<{ facts: unknown[] }>(`f/${convo.id}`))!;
+      memory.facts = (told.memories as { id: string; content: string; is_pinned: boolean; source: string; source_position: number }[])
+        .map((fact, at) => ({
+          ...fact, id: w.kv.id32(), created_at: `2026-11-28T10:${String(at).padStart(2, "0")}:00+00:00`,
+          previous_content: null, corrected_at: null,
+        }));
+      await server(store).put(`f/${convo.id}`, memory);
+
+      const again = await windowOn(store);
+      await patch(again, convo.id, {
+        summary: conversation.summary, play_style: conversation.play_style, play_overrides: conversation.play_overrides,
+      });
+      expect(await again.data.conversations.outlook(convo.id, c.input.only_current ? { only: "current" } : undefined))
+        .toStrictEqual(c.expected);
+    });
+  }
+
   test("a conversation not there, or whose card is gone, has no outlook", async () => {
     const { w, id } = await aCard();
     const convo = await start(w, id);
