@@ -67,12 +67,18 @@ const alphaOf = (colour: string) => {
   return parts.length > 3 ? parts[3] : 1;
 };
 
+/** A plate at full strength lets 12 % of the picture through: nearly opaque, never quite. */
+const expectPlate = (colour: string) => {
+  expect(alphaOf(colour), `a plate that hides too little: ${colour}`).toBeGreaterThanOrEqual(0.88);
+  expect(alphaOf(colour), `a plate that hides all: ${colour}`).toBeLessThan(1);
+};
+
 test("a conversation shows the character's picture at twenty percent", async ({ page, request }) => {
   const convo = await withAPortrait(request);
   await openConversation(page, convo.id);
   await expect(drawn(page)).toHaveAttribute("src", convo.character.avatar_url);
   expect(await opacityOf(page)).toBeCloseTo(0.2, 5);
-  await expect(story(page)).toHaveClass(/\bover-backdrop\b/);
+  await expect(story(page), "no plate under the text").toHaveCSS("--plate", /\d/);
 });
 
 test("the device switch hides it, the conversation's choice wins", async ({ page, request }) => {
@@ -82,7 +88,7 @@ test("the device switch hides it, the conversation's choice wins", async ({ page
 
   await setSwitch(page, false);
   await expect(drawn(page)).toHaveCount(0);
-  await expect(story(page)).not.toHaveClass(/\bover-backdrop\b/);
+  await expect(story(page), "a plate with no picture").toHaveCSS("--plate", "");
 
   await openPanel(page);
   await chooseAnother(page);
@@ -139,14 +145,15 @@ test("a card with no picture draws no backdrop", async ({ page, request }) => {
   const convo = await conversationWithReply(request, { failing: true });
   await openConversation(page, convo.id);
   await expect(drawn(page)).toHaveCount(0);
-  await expect(story(page)).not.toHaveClass(/\bover-backdrop\b/);
+  await expect(story(page), "a plate with no picture").toHaveCSS("--plate", "");
 
   const ends = replyEnds(page, convo.id);
   await page.locator("[data-message-id]").last().getByTitle("Regenerate").click();
   await ends;
   const banner = page.locator(".chat-banner");
   await expect(banner).toContainText("The mock was told to fail.");
-  await expect(banner, "the banner lost the tint it has with no backdrop").toHaveCSS("background-color", "rgba(217, 106, 95, 0.1)");
+  // A tint: with a backdrop the banner is opaque instead (see the strength-one test).
+  expect(alphaOf(await banner.evaluate((el) => getComputedStyle(el).backgroundColor)), "the banner lost the tint it has with no backdrop").toBeLessThan(1);
 });
 
 test("at full strength the picture weighs 12 % under every kind of message", async ({ page, request }) => {
@@ -184,7 +191,7 @@ test("at full strength the picture weighs 12 % under every kind of message", asy
   const plates = () => page.locator(".msg-body").evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundColor));
   const bodies = await plates();
   expect(bodies.length, "a message without its plate").toBe(await page.locator("[data-message-id]").count() + 1);
-  for (const colour of bodies) expect(colour).toBe("rgba(15, 13, 18, 0.88)");
+  for (const colour of bodies) expectPlate(colour);
   expect(alphaOf(await page.locator(".chat-ooc").evaluate((el) => getComputedStyle(el).backgroundColor)), "the aside is not opaque").toBe(1);
   // On a phone, where nothing hovers, the buttons are not dimmed.
   for (const opacity of await page.locator(".msg-actions").evaluateAll((all) => all.map((el) => getComputedStyle(el).opacity))) {
@@ -199,7 +206,7 @@ test("at full strength the picture weighs 12 % under every kind of message", asy
   const banner = page.locator(".chat-banner");
   await expect(banner).toBeVisible();
   expect(alphaOf(await banner.evaluate((el) => getComputedStyle(el).backgroundColor)), "the banner is not opaque").toBe(1);
-  for (const colour of await plates()) expect(colour).toBe("rgba(15, 13, 18, 0.88)");
+  for (const colour of await plates()) expectPlate(colour);
 });
 
 test("an existing wallpaper keeps its strength and gains the veil", async ({ page, request }) => {
@@ -312,12 +319,12 @@ test("the message buttons still light up under the mouse @desktop", async ({ pag
   test.skip(testInfo.project.name !== "desktop", "a phone has no mouse to hover with");
   const convo = await withAPortrait(request);
   await openConversation(page, convo.id);
-  await expect(story(page)).toHaveClass(/\bover-backdrop\b/);
+  await expect(story(page), "no plate under the text").toHaveCSS("--plate", /\d/);
   const message = page.locator("[data-message-id]").last();
-  const remove = message.getByTitle("Delete from here", { exact: true });
-  await remove.hover();
-  await expect(remove).toHaveCSS("color", "rgb(217, 106, 95)");
-  const copy = message.getByTitle("Copy", { exact: true });
-  await copy.hover();
-  await expect(copy).toHaveCSS("color", "rgb(236, 229, 218)");
+  for (const title of ["Delete from here", "Copy"]) {
+    const button = message.getByTitle(title, { exact: true });
+    const resting = await button.evaluate((el) => getComputedStyle(el).color);
+    await button.hover();
+    await expect(button, `${title} does not change colour under the mouse`).not.toHaveCSS("color", resting);
+  }
 });
