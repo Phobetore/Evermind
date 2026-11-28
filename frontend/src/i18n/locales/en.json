@@ -59,7 +59,15 @@
       "tags": "Tags: {list}"
     },
     "searchingDescriptions": "Also searching the descriptions…",
-    "searchFailed": "The descriptions could not be searched: only names and taglines were."
+    "searchFailed": "The descriptions could not be searched: only names and taglines were.",
+    "noMatch": {
+      "words": "No card matches “{text}”.",
+      "tag": "No card here has the tag “{tag}”.",
+      "favorites": "No card here is among your favorites.",
+      "characters": "You have no character yet.",
+      "scenarios": "You have no scenario yet.",
+      "showAll": "Show all cards"
+    }
   },
   "chatList": {
     "subtitle": "Pick up your stories right where you left them.",

@@ -59,7 +59,15 @@
       "tags": "Etiquetas: {list}"
     },
     "searchingDescriptions": "Buscando también en las descripciones…",
-    "searchFailed": "No se pudo buscar en las descripciones: solo en los nombres y los lemas."
+    "searchFailed": "No se pudo buscar en las descripciones: solo en los nombres y los lemas.",
+    "noMatch": {
+      "words": "Ninguna ficha coincide con «{text}».",
+      "tag": "Ninguna ficha de aquí lleva la etiqueta «{tag}».",
+      "favorites": "Ninguna ficha de aquí está entre sus favoritos.",
+      "characters": "Todavía no tiene ningún personaje.",
+      "scenarios": "Todavía no tiene ningún escenario.",
+      "showAll": "Mostrar todas las fichas"
+    }
   },
   "chatList": {
     "subtitle": "Retome sus historias justo donde las dejó.",

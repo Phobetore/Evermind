@@ -59,7 +59,15 @@
       "tags": "Tags : {list}"
     },
     "searchingDescriptions": "Recherche aussi dans les descriptions…",
-    "searchFailed": "Les descriptions n'ont pas pu être fouillées : seuls les noms et les accroches l'ont été."
+    "searchFailed": "Les descriptions n'ont pas pu être fouillées : seuls les noms et les accroches l'ont été.",
+    "noMatch": {
+      "words": "Aucune fiche ne correspond à « {text} ».",
+      "tag": "Aucune fiche ici ne porte le tag « {tag} ».",
+      "favorites": "Aucune fiche ici ne fait partie de vos favoris.",
+      "characters": "Vous n'avez encore aucun personnage.",
+      "scenarios": "Vous n'avez encore aucun scénario.",
+      "showAll": "Montrer toutes les fiches"
+    }
   },
   "chatList": {
     "subtitle": "Reprenez vos histoires là où vous les avez laissées.",

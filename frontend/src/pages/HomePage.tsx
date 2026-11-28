@@ -5,13 +5,14 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { TagText } from "@/components/ui/Tag";
 import { data } from "@/data";
+import { tagFound } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { PATIENCE_MS } from "@/lib/useTurn";
 import type { Character, CharacterTile, Kind } from "@/types";
 import { clsx } from "clsx";
 import { FileUp, LibraryBig, Plus, Search, Sparkles, Star } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 /** These three lose their labels on a phone, and their side padding: at 53px each, Create would not fit at 320px. */
@@ -42,6 +43,7 @@ export function HomePage() {
   const [favoriteFailure, setFavoriteFailure] = useState<{ id: string; error: unknown } | null>(null);
   const [showLibrary, setShowLibrary] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const searchField = useRef<HTMLInputElement>(null);
 
   // The light list: what a tile draws, without the long fields that make the whole one megabytes.
   const load = () =>
@@ -70,7 +72,7 @@ export function HomePage() {
     }
   }
 
-  // The names and taglines are searched here, at once; the descriptions, which the light list does
+  // The names, taglines and tags are searched here, at once; the descriptions, which the light list does
   // not carry, by the server once the typing pauses. The previous question is dropped, and one left
   // unanswered (a phone changing networks) ends as a failure rather than a wait that never ends.
   const typed = query.trim();
@@ -98,10 +100,29 @@ export function HomePage() {
   // Found by the server or here, a card is then held to the tab, the tag and the favourites alike.
   const found = (characters ?? []).filter((c) => (tab === "all" || c.kind === tab)
     && ([c.name, c.tagline].some((text) => text.toLowerCase().includes(words))
+      || tagFound(typed, c.tags)
       || (!!answer && "ids" in answer && answer.ids.has(c.id))));
-  const allTags = [...new Set(found.flatMap((c) => c.tags))].slice(0, 12);
+  // A search that finds nothing leaves the tags of the tab in place rather than an empty row, and
+  // the chosen tag is always there to be let go of.
+  const inTab = (characters ?? []).filter((c) => tab === "all" || c.kind === tab);
+  const someTags = [...new Set((found.length ? found : inTab).flatMap((c) => c.tags))].slice(0, 12);
+  const allTags = activeTag && !someTags.includes(activeTag) ? [activeTag, ...someTags] : someTags;
   const shown = characters && found.filter((c) =>
     (!activeTag || c.tags.includes(activeTag)) && (!favoritesOnly || c.is_favorite));
+
+  // What left the page empty, the search first: it is what the person last did.
+  const missed = typed ? t("home.noMatch.words", { text: typed })
+    : activeTag ? t("home.noMatch.tag", { tag: activeTag })
+      : favoritesOnly ? t("home.noMatch.favorites")
+        : t(tab === "scenario" ? "home.noMatch.scenarios" : "home.noMatch.characters");
+  function showAll() {
+    setQuery("");
+    setActiveTag(null);
+    setFavoritesOnly(false);
+    setTab("all");
+    // The button leaves with the sentence: the focus goes where the next search is typed.
+    searchField.current?.focus();
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
@@ -139,6 +160,7 @@ export function HomePage() {
         <div className="relative sm:min-w-48 sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-dim" />
           <input
+            ref={searchField}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("home.searchPlaceholder")}
@@ -218,6 +240,13 @@ export function HomePage() {
       ) : shown.length === 0 && searching ? (
         // Not the empty page yet: the descriptions may still hold the text.
         <p role="status" className="text-sm text-mist-dim">{t("home.searchingDescriptions")}</p>
+      ) : shown.length === 0 && !!characters?.length ? (
+        // Cards exist: the newcomer's page would tell the person to install one.
+        <div className="flex animate-fade flex-col items-center gap-4 py-16 text-center">
+          <p role="status" className="max-w-full text-mist [overflow-wrap:anywhere] sm:max-w-sm">{missed}</p>
+          {/* Under very large text its label takes two lines rather than run past the screen. */}
+          <button className="btn btn-ghost max-w-full whitespace-normal" onClick={showAll}>{t("home.noMatch.showAll")}</button>
+        </div>
       ) : shown.length === 0 ? (
         <EmptyState icon={Sparkles} title={t("home.emptyState.title")}>
           <span className="block">
