@@ -4,6 +4,8 @@
  *  seed that fails is a case that can be played again. */
 import { createHash } from "node:crypto";
 import { vi } from "vitest";
+import { EXCERPT_RULE, cardExcerpt } from "@/engine/excerpt";
+import { BUILT_IN, stylesOf } from "@/engine/ways";
 import type { DataSource } from "../../contract";
 import type { CharacterInput, LoreEntryInput, OriginalCard } from "../../types";
 import { fakePrepare } from "./media";
@@ -33,15 +35,18 @@ const START = Date.UTC(2026, 10, 10, 20);
 type Kind =
   | "createChar" | "charField" | "saveLore" | "reread" | "notes" | "deleteChar"
   | "createConv" | "append" | "edit" | "cut" | "branch" | "deleteConv" | "title"
-  | "createPersona" | "markPersona" | "deletePersona" | "fact" | "summary" | "setting" | "pass" | "sweep";
+  | "createPersona" | "markPersona" | "deletePersona" | "fact" | "summary" | "setting" | "pass" | "sweep"
+  | "tiles" | "way" | "backdrop";
 
 /** How often each operation is drawn: adding messages most of all, as a conversation does. */
 const TABLE: [Kind, number][] = [
   ["createChar", 6], ["charField", 5], ["saveLore", 5], ["reread", 2], ["notes", 2], ["deleteChar", 2],
   ["createConv", 8], ["append", 30], ["edit", 8], ["cut", 5], ["branch", 4], ["deleteConv", 2], ["title", 3],
   ["createPersona", 3], ["markPersona", 2], ["deletePersona", 2], ["fact", 4], ["summary", 2], ["setting", 2],
-  ["pass", 4], ["sweep", 3],
+  ["pass", 4], ["sweep", 3], ["tiles", 3], ["way", 4], ["backdrop", 4],
 ];
+
+const BUILT_INS = Object.keys(BUILT_IN);
 
 /** What a person may ask for again after it got no answer, under the same key (rule 4). */
 const RETRYABLE = new Set<Kind>(["append", "createConv", "branch", "fact", "deleteConv", "deleteChar"]);
@@ -71,6 +76,14 @@ export type Op = {
   lore?: string;
   card?: string;
   notes?: string;
+  /** What it did to a way, the way's id, and the length of history it gave a built-in one. */
+  wayAct?: "copy" | "update" | "remove" | "default";
+  way?: string;
+  history?: number;
+  /** When a pass wrote its memory, and when an operation settled, in one count of events: a pass
+   *  that lands while a cut of its conversation is under way is told by it. */
+  landed?: number;
+  settled?: number;
   args: Record<string, unknown>;
 };
 
@@ -171,6 +184,9 @@ function server(store: FakeStore) {
       return items("c/").filter((item) => live.has(item.metadata.character_id as string)).map((item) => item.key.slice(2));
     },
     personas: () => keys("per/").map((key) => key.slice(4)),
+    /** The ways a window would list: the four built in, then the person's own. */
+    ways: () => [...BUILT_INS, ...stylesOf(value<{ values: Record<string, unknown> }>("set/app")?.values ?? {}).custom
+      .map((way) => way.id).filter((id): id is string => typeof id === "string")],
   };
 }
 
@@ -211,6 +227,13 @@ export type Result = {
   faults: string[];
 };
 
+/** What `check` found besides the invariants. */
+export type Checked = {
+  /** The conversations where a pass of the memory landed between the two writes of a cut that was
+   *  then confirmed: there, invariant 5 is read after the next opening has mended the memory. */
+  mended: number;
+};
+
 /** Plays `steps` operations on three windows of one FakeStore, in an order the seed decides. Gives
  *  back what was confirmed (settled without an error), what has an unknown outcome, and the server. */
 export async function storm(seed: number, steps: number): Promise<Result> {
@@ -227,6 +250,8 @@ export async function storm(seed: number, steps: number): Promise<Result> {
   const faults: string[] = [];
   /** Released calls, which date the start and the end of each operation. */
   let seq = 0;
+  /** Passes landed and operations settled, in the order they happened. */
+  let events = 0;
   let started = 0;
   let running = 0;
   // Odd seeds play slow links, even ones fast links: each regime as it is, on half the seeds.
@@ -289,6 +314,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
     if (!story || !memory || story.last_position < 1 || memory.position >= story.last_position) return;
     const at = story.last_position;
     const k = hex(12);
+    rec.landed = ++events;
     store.apply("set", { key: `fs/${id}/${String(at).padStart(8, "0")}-${k}`, value: { text: `P${rec.id}` } });
     // As the pass will: a person's summary at 0 that it reads past tells turns past its line too.
     const rows = memory.rows.filter((row) => row.p < at).map((row) => (row.p === 0 && row.t === 1 ? { ...row, t: 2 } : row));
@@ -368,8 +394,11 @@ export async function storm(seed: number, steps: number): Promise<Result> {
         if (typeof a.char !== "string") return;
         rec.char = a.char;
         a.clientId ??= hex(16);
+        // A third of them asks for a way, which another window may be removing.
+        if (a.way === undefined) a.way = rng() < 1 / 3 ? pick(raw.ways()) ?? null : null;
         const made = await data.conversations.create({
           character_id: a.char, persona_id: null, model_id: null, client_id: a.clientId as string,
+          ...(typeof a.way === "string" ? { play_style: a.way } : {}),
         });
         rec.conv = made.id;
         rec.msgs = (made.messages ?? []).map((m) => m.id);
@@ -481,6 +510,46 @@ export async function storm(seed: number, steps: number): Promise<Result> {
       case "sweep":
         await w.sweep.sweep(await w.sweep.serverNow());
         return;
+      case "tiles":
+        // The home page: an excerpt a card has none of is worked out, and kept later, while another
+        // window may be changing the description it was made from.
+        await data.characters.tiles();
+        return;
+      case "way": {
+        const x = rng();
+        if (x < 0.35) {
+          rec.wayAct = "copy";
+          const made = await data.ways.copy(pick(raw.ways())!, `W${rec.id}`);
+          rec.way = made.id;
+        } else if (x < 0.6) {
+          rec.wayAct = "update";
+          rec.way = pick(BUILT_INS)!;
+          rec.history = 1000 + rec.id;
+          await data.ways.update(rec.way, { history_limit: rec.history });
+        } else if (x < 0.8) {
+          const id = pick(raw.ways().filter((way) => !BUILT_INS.includes(way)));
+          if (!id) return;
+          rec.wayAct = "remove";
+          rec.way = id;
+          await data.ways.remove(id);
+        } else {
+          rec.wayAct = "default";
+          rec.way = pick(raw.ways())!;
+          await data.ways.setDefault(rec.way);
+        }
+        return;
+      }
+      case "backdrop": {
+        const id = pick(raw.conversations());
+        if (!id) return;
+        rec.conv = id;
+        const x = rng();
+        if (x < 0.35) await data.conversations.setWallpaper(id, new File(["png"], "b.png", { type: "image/png" }));
+        else if (x < 0.55) await data.conversations.clearWallpaper(id);
+        else if (x < 0.8) await data.conversations.update(id, { backdrop: pick(["auto", "none", "image"] as const) });
+        else await data.conversations.update(id, { wallpaper_opacity: Math.floor(rng() * 101) / 100 });
+        return;
+      }
     }
   }
 
@@ -516,6 +585,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
       },
     ).finally(() => {
       if (slot.op === rec) {
+        rec.settled = ++events;
         rec.end = seq;
         slot.op = null;
         running--;
@@ -532,6 +602,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
     if (rec) {
       rec.status = "unknown";
       rec.halted = true;
+      rec.settled = ++events;
       rec.end = seq;
       running--;
       slot.op = null;
@@ -603,8 +674,25 @@ export async function storm(seed: number, steps: number): Promise<Result> {
 
 const kindOf = (error: unknown) => String((error as { kind?: unknown } | null)?.kind ?? (error as Error)?.message ?? error);
 
-/** Invariants 1 to 5, 7 and 8, from a fresh window. */
-async function checkOnce(result: Result, label: string, fail: (s: string) => void): Promise<void> {
+/** The conversations where a pass of the memory landed while a cut of theirs that was then
+ *  confirmed was under way, between its start and its end. A cut writes twice, the memory taken
+ *  back and then the story cut, and a pass of another window may land in between: the memory then
+ *  reads past the cut until the next opening mends it (`settle`), which plan 3d closes for good.
+ *  The storm keeps that interleaving rather than avoid it. */
+function mendedBy(result: Result): Set<string> {
+  const out = new Set<string>();
+  for (const cut of result.confirmed) {
+    if (cut.kind !== "cut" || !cut.conv || cut.from === undefined) continue;
+    const within = (p: Op) => p.kind === "pass" && p.conv === cut.conv && p.landed !== undefined
+      && p.id > cut.id && p.landed < (cut.settled ?? Infinity);
+    if (result.ops.some(within)) out.add(cut.conv);
+  }
+  return out;
+}
+
+/** Invariants 1 to 5, 7 and 8, and those of the ways, the backdrops and the excerpts, from a fresh
+ *  window. */
+async function checkOnce(result: Result, label: string, mended: Set<string>, fail: (s: string) => void): Promise<void> {
   const { store } = result;
   const raw = server(store);
   const ops = [...result.confirmed, ...result.unknown].sort((x, y) => x.id - y.id);
@@ -612,14 +700,18 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
   const ended = (o: Op) => o.end ?? Infinity;
   const say = (s: string) => fail(`[${label}] ${s}`);
 
-  // 5, and the memory of 7: read in the server, before any read by the interface mends anything.
-  for (const o of result.confirmed) {
-    if (o.kind !== "cut" || !o.conv || o.from === undefined) continue;
-    const c = raw.value<{ last_position: number }>(`c/${o.conv}`);
-    const f = raw.value<{ position: number }>(`f/${o.conv}`);
+  // 5, and the memory of 7: read in the server, before any read by the interface mends anything,
+  // but where a pass landed inside a cut: there, after the next opening.
+  const pastTheCut = (id: string, how: string) => {
+    const c = raw.value<{ last_position: number }>(`c/${id}`);
+    const f = raw.value<{ position: number }>(`f/${id}`);
     if (c && f && f.position > Math.max(c.last_position, 0)) {
-      say(`inv5 ${o.conv.slice(0, 6)}: the memory reads to ${f.position}, past ${c.last_position}`);
+      say(`inv5 ${id.slice(0, 6)}${how}: the memory reads to ${f.position}, past ${c.last_position}`);
     }
+  };
+  for (const o of result.confirmed) {
+    if (o.kind !== "cut" || !o.conv || o.from === undefined || mended.has(o.conv)) continue;
+    pastTheCut(o.conv, "");
   }
   for (const id of raw.conversations()) if (!raw.has(`f/${id}`)) say(`inv7 ${id.slice(0, 6)} is listed without its memory`);
 
@@ -649,7 +741,17 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
     }
     if (l.message_count !== messages.length) say(`inv1 ${l.id.slice(0, 6)} is listed with ${l.message_count} messages, opens with ${messages.length}`);
     opened.set(l.id, ids);
+    // Its own picture is shown only where it has one, and the one it names is there.
+    const fields = value as { backdrop?: unknown; wallpaper?: { media?: unknown } | null } | null;
+    const picture = fields?.wallpaper?.media;
+    if (fields?.backdrop === "image" && typeof picture !== "string") say(`backdrop ${l.id.slice(0, 6)} shows its own picture, and has none`);
+    if (typeof picture === "string" && !raw.has(`media/${picture}`)) say(`backdrop ${l.id.slice(0, 6)}: its picture is gone`);
   }
+
+  // 5, where a pass landed inside a cut: the opening above mended the memory, once it is idle.
+  for (const id of mended) await data.conversations.get(id).catch(() => undefined);
+  await w.kv.idle();
+  for (const id of mended) pastTheCut(id, " (opened)");
 
   // 2.
   for (const o of ops) {
@@ -685,10 +787,35 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
     const lore = lorePrint(got.lore_entries);
     if (!allowed("lore", creation?.lore ?? lorePrint([])).includes(lore)) say(`inv3 card ${c.id.slice(0, 6)} holds a lorebook no single save gave it`);
     if (!allowed("notes", print({})).includes(print(got.creator_notes_multilingual))) say(`inv3 card ${c.id.slice(0, 6)} holds notes no single save gave it`);
+    // An excerpt kept is the one of the name and the description the card has now.
+    const root = raw.value<{ excerpt?: unknown; excerpt_rule?: unknown }>(`char/${c.id}`);
+    if (root?.excerpt_rule === EXCERPT_RULE && root.excerpt !== cardExcerpt(got.description, got.name)) {
+      say(`excerpt card ${c.id.slice(0, 6)} keeps an excerpt of another description`);
+    }
     if (got.has_card) {
       const kept = await data.characters.card(c.id).catch((error: unknown) => kindOf(error));
       if (typeof kept === "string" || kept === null) say(`inv3 card ${c.id.slice(0, 6)} has a card that does not read: ${kept}`);
       else if (!allowed("card", creation?.card).includes(kept.text)) say(`inv3 card ${c.id.slice(0, 6)} keeps a card no single read gave it`);
+    }
+  }
+
+  // The ways: two windows changing two of them keep both, and the one offered is there.
+  const ways = await data.ways.list().catch((error: unknown) => {
+    say(`ways do not list: ${kindOf(error)}`);
+    return null;
+  });
+  if (ways) {
+    const ids = ways.ways.map((way) => way.id);
+    if (!ids.includes(ways.default)) say(`ways: the one offered, ${ways.default.slice(0, 6)}, is not listed`);
+    for (const o of result.confirmed) {
+      if (o.wayAct !== "copy" || !o.way) continue;
+      const removed = result.ops.some((x) => x.wayAct === "remove" && x.way === o.way && ended(x) > o.start);
+      if (!removed && !ids.includes(o.way)) say(`ways op${o.id}: the way it made is lost`);
+    }
+    for (const id of BUILT_INS) {
+      const given = [BUILT_IN[id].history_limit, ...ops.filter((o) => o.wayAct === "update" && o.way === id).map((o) => o.history)];
+      const shown = ways.ways.find((way) => way.id === id)?.history_limit;
+      if (!given.includes(shown)) say(`ways: ${id} reads ${shown} turns, which no single change gave it`);
     }
   }
 
@@ -753,16 +880,18 @@ function leftovers(store: FakeStore, fail: (s: string) => void): void {
 }
 
 /** Throws an error that names the seed if an invariant does not hold: once everything is settled,
- *  then again after a day and a sweep. */
-export async function check(result: Result): Promise<void> {
+ *  then again after a day and a sweep. Says how many conversations had a pass land inside a cut. */
+export async function check(result: Result): Promise<Checked> {
   const errors: string[] = [...result.faults.map((f) => `[run] ${f}`)];
   const fail = (s: string) => errors.push(s);
-  await checkOnce(result, "first", fail);
+  const mended = mendedBy(result);
+  await checkOnce(result, "first", mended, fail);
   vi.setSystemTime(Date.now() + 25 * HOUR);
   const sweeper = await windowOn(result.store, "sweeper", 0);
   await sweeper.sweep.sweep(await sweeper.sweep.serverNow());
   await sweeper.kv.idle();
-  await checkOnce(result, "after", fail);
+  await checkOnce(result, "after", mended, fail);
   leftovers(result.store, fail);
   if (errors.length) throw new Error(`seed ${result.seed}:\n  ${errors.slice(0, 20).join("\n  ")}`);
+  return { mended: mended.size };
 }
