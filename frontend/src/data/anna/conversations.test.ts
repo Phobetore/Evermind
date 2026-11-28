@@ -743,7 +743,7 @@ describe("a conversation's own backdrop", () => {
     for (const value of [1.2, -0.1]) {
       await expect(patch(w, convo, { backdrop_strength: value }), String(value)).rejects.toMatchObject({ status: 422 });
     }
-    await expect(patch(w, convo, { backdrop: "sepia" as "none" })).rejects.toMatchObject({ status: 422 });
+    await expect(patch(w, convo, { backdrop: "mist" as "none" })).rejects.toMatchObject({ status: 422 });
     expect(writes(w)).toEqual([]);
   });
 
