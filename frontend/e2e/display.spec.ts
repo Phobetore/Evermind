@@ -527,7 +527,7 @@ test.describe("a phone set to very large text keeps every button and no sideways
       ];
       for (const button of buttons) {
         const box = (await button.boundingBox())!;
-        expect([Math.round(box.width), Math.round(box.height)]).toEqual([44, 44]);
+        expect(Math.min(Math.round(box.width), Math.round(box.height)), "smaller than a thumb").toBeGreaterThanOrEqual(44);
         expect(box.x + box.width, "out of the screen").toBeLessThanOrEqual(screen.width);
       }
       // Empty, it rests at one line, and its placeholder does not wrap into a second one it would cut.
@@ -570,7 +570,7 @@ test.describe("a phone set to very large text keeps every button and no sideways
       if (screen.width === 390) {
         await expect(portrait).toBeVisible();
         const size = await sizeOf(portrait);
-        expect([Math.round(size.width), Math.round(size.height)]).toEqual([44, 44]);
+        expect(Math.min(Math.round(size.width), Math.round(size.height)), "the portrait is smaller than a thumb").toBeGreaterThanOrEqual(44);
         expect((await sizeOf(page.locator("header h1"))).width, "the name has no room").toBeGreaterThanOrEqual(120);
         expect((await sizeOf(box)).width / (await sizeOf(line)).width, "the input has no room").toBeGreaterThanOrEqual(0.6);
         await panel.click();

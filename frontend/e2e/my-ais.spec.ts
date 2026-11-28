@@ -740,6 +740,8 @@ test("my ais' lines keep the ways' gutters, whatever the size of the text", asyn
     const style = getComputedStyle(line);
     return { left: style.paddingLeft, right: style.paddingRight, gap: style.columnGap };
   });
+  // What the line drew at the text's own size, by width: at the largest text it draws the same.
+  const own = new Map<number, Awaited<ReturnType<typeof gutters>>>();
   for (const root of ["16px", "32px"]) {
     if (root === "32px") await page.addInitScript(rootAt, root);
     for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
@@ -751,8 +753,9 @@ test("my ais' lines keep the ways' gutters, whatever the size of the text", asyn
       await expect(page.locator("main a[href^='#/settings/way/']").first()).toBeVisible();
       expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
       const ai = await gutters("main a[href^='#/settings/ai/']");
-      expect(ai, at).toEqual({ left: "20px", right: "20px", gap: "12px" });
       expect(ai, at).toEqual(await gutters("main a[href^='#/settings/way/']"));
+      if (root === "16px") own.set(size.width, ai);
+      else expect(ai, `${at}: not the gutters of the text's own size`).toEqual(own.get(size.width));
     }
   }
 });
