@@ -107,6 +107,21 @@ describe("what the storage of the Anna edition refuses", () => {
     },
   );
 
+  test("a lorebook entry too large is named by its keywords, or by its place when it has none", () => {
+    const keyed = new DataError("English words", { kind: "value_too_large", resource: "lore_entry", params: { keywords: "dragon, wyrm", place: 2 } });
+    const placed = new DataError("English words", { kind: "value_too_large", resource: "lore_entry", params: { place: 3 } });
+    expect(describeError(keyed, t)).toBe('errors.tooLargeToKeep.lore_entry_keywords {"keywords":"dragon, wyrm","place":2}');
+    expect(describeError(placed, t)).toBe('errors.tooLargeToKeep.lore_entry_place {"place":3}');
+    for (const [locale, keys, place] of [
+      ["en", "“dragon, wyrm”", "Entry 3 "], ["fr", "« dragon, wyrm »", "L'entrée 3 "],
+      ["de", "„dragon, wyrm“", "Eintrag 3 "], ["es", "«dragon, wyrm»", "La entrada 3 "],
+    ] as const) {
+      const say = (k: string, vars?: Record<string, string | number>) => translate(locale, k, vars);
+      expect(describeError(keyed, say), locale).toContain(keys);
+      expect(describeError(placed, say), locale).toContain(place);
+    }
+  });
+
   test.each(["something_new", "constructor", undefined])("a refusal for size about %s is the sentence for any", (resource) => {
     const error = new DataError("English words", { kind: "value_too_large", resource });
     expect(describeError(error, t)).toBe('errors.valueTooLarge {"message":"English words"}');

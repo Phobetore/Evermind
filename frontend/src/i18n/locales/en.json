@@ -646,6 +646,8 @@
       "greetings": "The openings of this card are too long to be kept together. Shorten some of them, or remove a few.",
       "portrait": "This image is too large to be kept. Choose a smaller one.",
       "lore_entry": "A lorebook entry is too long to be kept. Shorten its text.",
+      "lore_entry_keywords": "The lorebook entry with the keywords “{keywords}” is too long to be kept. Shorten its text.",
+      "lore_entry_place": "Entry {place} of the lorebook is too long to be kept. Shorten its text.",
       "message": "This message is too long to be kept. Shorten it.",
       "memory": "The memory of this conversation is too large to be kept. Shorten its summary, or remove some facts.",
       "conversation": "The title or the author's note of this conversation is too long to be kept. Shorten it.",

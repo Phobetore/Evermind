@@ -256,15 +256,28 @@ export function alive(value: unknown): value is CardRoot {
 
 type StoredEntry = LoreEntryInput & { id: string };
 
-/** The entries in slices of at most 200 Ko, in order. An entry over 200 Ko is refused before
- *  anything is written. */
-function loreSlices(entries: StoredEntry[]): StoredEntry[][] {
+/** The most of an entry's keywords a refusal quotes, so that a long list does not fill the line. */
+const KEYS_QUOTED = 80;
+
+/** An entry over what a slice holds, named so that the person finds it: by its keywords, or by its
+ *  place among the entries sent (from 1) when it has none. */
+function entryTooLarge(entry: LoreEntryInput, place: number): DataError {
+  const keys = entry.keys.join(", ");
+  const quoted = [...keys].length > KEYS_QUOTED ? `${[...keys].slice(0, KEYS_QUOTED).join("")}…` : keys;
+  return new DataError("Too large to be kept.", {
+    kind: "value_too_large", resource: "lore_entry", params: { place, ...(keys ? { keywords: quoted } : {}) },
+  });
+}
+
+/** The entries in slices of at most 200 Ko, in order; `places`, where each was among the entries
+ *  sent. An entry over 200 Ko is refused before anything is written. */
+function loreSlices(entries: StoredEntry[], places: number[]): StoredEntry[][] {
   const out: StoredEntry[][] = [];
   let current: StoredEntry[] | null = null;
   let size = 0;
-  for (const entry of entries) {
+  for (const [n, entry] of entries.entries()) {
     const weight = kv.sizeOf(entry);
-    if (weight > MAX_LORE_SLICE) throw tooLarge("lore_entry");
+    if (weight > MAX_LORE_SLICE) throw entryTooLarge(entry, places[n]);
     // `{"entries":[]}` is 14 bytes, and a comma goes between two entries.
     if (current && size + 1 + weight <= MAX_LORE_SLICE) {
       current.push(entry);
@@ -298,9 +311,11 @@ async function notesPlan(value: Record<string, string>): Promise<NotesPlan> {
 async function planOf(fields: Fields): Promise<Plan> {
   const plan: Plan = {};
   if (fields.lore_entries !== undefined) {
-    const entries = cleanLore(fields.lore_entries);
+    // Cleaned one at a time, as `cleanLore` cleans them, to know where each kept one was sent.
+    const kept = fields.lore_entries.flatMap((entry, n) => cleanLore([entry]).map((clean) => ({ clean, place: n + 1 })));
+    const entries = kept.map(({ clean }) => clean);
     plan.lore = {
-      slices: loreSlices(entries.map((entry) => ({ id: kv.id32(), ...entry }))),
+      slices: loreSlices(entries.map((entry) => ({ id: kv.id32(), ...entry })), kept.map(({ place }) => place)),
       hash: await lorePrint(entries),
     };
   }

@@ -8,8 +8,8 @@ export interface Failure {
   status?: number;
   retryAfter?: number;
   message?: string;
-  /** The numbers the sentence for the kind is made of: a bound and a length. */
-  params?: Record<string, number>;
+  /** What the sentence for the kind is made of: a bound and a length, or the words that name it. */
+  params?: Record<string, number | string>;
   /** A model server's own word for why it withheld an answer, shown as it wrote it. */
   reason?: string;
 }
@@ -120,6 +120,11 @@ const NOT_FOUND_KEYS: Record<string, string> = {
 /** The sentence to show for a failure, in the person's language. */
 export function describeFailure(failure: Failure, t: Translate): string {
   const { kind, resource, status, message, params, reason } = failure;
+  // A lorebook entry is named, so that the person finds which: by its keywords, else by its place.
+  if (kind === "value_too_large" && resource === "lore_entry" && params) {
+    if (typeof params.keywords === "string") return t("errors.tooLargeToKeep.lore_entry_keywords", params);
+    if (typeof params.place === "number") return t("errors.tooLargeToKeep.lore_entry_place", params);
+  }
   if (kind === "value_too_large" && resource && Object.hasOwn(TOO_LARGE_KEYS, resource)) return t(TOO_LARGE_KEYS[resource]);
   // Read as the table for sizes is: a kind or a resource named like something every object has
   // (`constructor`) is not in the table.

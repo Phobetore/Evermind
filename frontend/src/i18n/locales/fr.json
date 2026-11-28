@@ -646,6 +646,8 @@
       "greetings": "Les ouvertures de cette fiche sont trop longues pour être enregistrées ensemble. Raccourcissez-en quelques-unes, ou retirez-en.",
       "portrait": "Cette image est trop volumineuse pour être enregistrée. Choisissez-en une plus petite.",
       "lore_entry": "Une entrée du lorebook est trop longue pour être enregistrée. Raccourcissez son texte.",
+      "lore_entry_keywords": "L'entrée du lorebook aux mots déclencheurs «\u00a0{keywords}\u00a0» est trop longue pour être enregistrée. Raccourcissez son texte.",
+      "lore_entry_place": "L'entrée {place} du lorebook est trop longue pour être enregistrée. Raccourcissez son texte.",
       "message": "Ce message est trop long pour être enregistré. Raccourcissez-le.",
       "memory": "La mémoire de cette conversation est trop volumineuse pour être enregistrée. Raccourcissez son résumé, ou retirez des faits.",
       "conversation": "Le titre ou la note d'auteur de cette conversation est trop long pour être enregistré. Raccourcissez-le.",

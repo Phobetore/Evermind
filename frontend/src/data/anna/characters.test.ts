@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { EXCERPT_RULE } from "@/engine";
+import type { DataError } from "../errors";
 import type { CharacterInput, LoreEntryInput, OriginalCard, PortraitSizes } from "../types";
 import { NEW_LORE_ENTRY, newLoreEntry } from "@/lib/loreEntry";
 import { fakePrepare } from "./fake/media";
@@ -553,6 +554,24 @@ describe("the lorebook in slices", () => {
     expect(count(w, "set", /^lore\//)).toBe(0);
     expect(await server(store).keys("lore/")).toEqual([]);
     expect(await server(store).keys("char/")).toEqual([]);
+  });
+
+  test("an entry too large is named by its keywords, or by its place in the list when it has none", async () => {
+    const w = await windowOn(new FakeStore());
+    const big = "y".repeat(200_001);
+    const keyed = [entry(["a"], "small"), entry(["", " dragon ", "wyrm"], big), entry(["c"], "small")];
+    await expect(w.data.characters.create({ ...card(), lore_entries: keyed })).rejects.toMatchObject({
+      resource: "lore_entry", params: { keywords: "dragon, wyrm", place: 2 },
+    });
+    // Its place among the entries sent: one with no text before it, which is not kept, still counts.
+    const unkeyed = [entry(["a"], ""), entry(["b"], "small"), entry([], big, { constant: true })];
+    const refusal = await w.data.characters.create({ ...card(), lore_entries: unkeyed }).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ resource: "lore_entry", params: { place: 3 } });
+    expect((refusal as DataError).params).not.toHaveProperty("keywords");
+    // A long list is quoted in part: its first 80 characters, and an ellipsis.
+    const many = Array.from({ length: 30 }, (_, i) => `dragon${i}`);
+    const cut = await w.data.characters.create({ ...card(), lore_entries: [entry(many, big)] }).catch((error: unknown) => error);
+    expect((cut as DataError).params?.keywords).toBe(`${many.join(", ").slice(0, 80)}…`);
   });
 
   test("a card changed in two windows, on two different fields, keeps both changes", async () => {

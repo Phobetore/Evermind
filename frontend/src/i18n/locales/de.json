@@ -646,6 +646,8 @@
       "greetings": "Die Eröffnungen dieser Karte sind zusammen zu lang, um gespeichert zu werden. Kürzen Sie einige davon, oder entfernen Sie ein paar.",
       "portrait": "Dieses Bild ist zu groß, um gespeichert zu werden. Wählen Sie ein kleineres.",
       "lore_entry": "Ein Lorebook-Eintrag ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
+      "lore_entry_keywords": "Der Lorebook-Eintrag mit den Auslösewörtern „{keywords}“ ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
+      "lore_entry_place": "Eintrag {place} des Lorebooks ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
       "message": "Diese Nachricht ist zu lang, um gespeichert zu werden. Kürzen Sie sie.",
       "memory": "Das Gedächtnis dieser Unterhaltung ist zu groß, um gespeichert zu werden. Kürzen Sie die Zusammenfassung, oder entfernen Sie einige Fakten.",
       "conversation": "Der Titel oder die Autorennotiz dieser Unterhaltung ist zu lang, um gespeichert zu werden. Kürzen Sie ihn.",
