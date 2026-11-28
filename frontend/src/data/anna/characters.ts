@@ -659,6 +659,16 @@ async function get(id: string): Promise<CharacterWithLore> {
   }
 }
 
+/** The card and its lorebook as a prompt reads them: no portrait. Null when it is gone, or marked
+ *  for deletion. A lorebook read in part gives what was read. */
+export async function promptCard(id: string): Promise<CharacterWithLore | null> {
+  if (!isId(id)) return null;
+  const root = await kv.read<CardRoot>(keys.character(id));
+  if (!root || !alive(root.value)) return null;
+  const lore = await readLore(id, root.value.lore ?? null);
+  return { ...(await shownCard(root.value, { whole: false })), lore_entries: lore.entries };
+}
+
 async function create(input: Parameters<DataSource["characters"]["create"]>[0]): Promise<Character> {
   checkWritable(input);
   const fields = fieldsOf(input, false);

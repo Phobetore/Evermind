@@ -10,7 +10,7 @@ import { keys } from "./schema";
 type App = { values: Record<string, unknown>; default_persona: string | null };
 
 /** The server's `DEFAULTS` (backend/app/repositories/settings.py), but for the ways of playing,
- *  which are kept apart. */
+ *  kept in the same root by ways.ts and never read or written here. */
 const DEFAULTS: Settings = {
   global_instructions: "",
   auto_memory: true,
@@ -28,6 +28,15 @@ const CHECKS: { [K in keyof Settings]: (value: unknown) => Settings[K] } = {
 const MAX_SETTINGS = 250_000;
 
 const known = (key: string): key is keyof Settings => Object.hasOwn(DEFAULTS, key);
+
+/** The root as it will be written, refused when over what it may hold. Measured here, on the
+ *  fresh value: left to the storage, the refusal would name nothing. */
+export function checkSize<T>(next: T): T {
+  if (kv.sizeOf(next) > MAX_SETTINGS) {
+    throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "settings" });
+  }
+  return next;
+}
 
 /** The defaults, with what was set over them; a key this version does not know is ignored. */
 function merged(values: Record<string, unknown>): Settings {
@@ -52,12 +61,7 @@ async function update(input: Partial<Settings>): Promise<Settings> {
   }
   const done = await kv.update<App>(keys.settings, (app) => {
     if (!app) return undefined;
-    const next = { ...app, values: { ...app.values, ...changes } };
-    // Measured here, on the fresh value: left to the storage, the refusal would name nothing.
-    if (kv.sizeOf(next) > MAX_SETTINGS) {
-      throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "settings" });
-    }
-    return next;
+    return checkSize({ ...app, values: { ...app.values, ...changes } });
   });
   return merged((done.after ?? done.before)?.values ?? {});
 }

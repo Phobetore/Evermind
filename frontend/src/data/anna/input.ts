@@ -49,3 +49,13 @@ export function wholeNumber(value: number): number {
   if (!Number.isInteger(value)) throw refused(NOT_WHOLE);
   return value === 0 ? 0 : value;
 }
+
+/** `Field(ge=0, le=1)` on a float (a backdrop's strength, a way's share), as pydantic words its
+ *  refusals. */
+export function shareField(value: unknown): number {
+  if (typeof value !== "number") throw refused("Input should be a valid number");
+  if (!Number.isFinite(value)) throw refused(NOT_FINITE);
+  if (value < 0) throw refused("Input should be greater than or equal to 0");
+  if (value > 1) throw refused("Input should be less than or equal to 1");
+  return value;
+}

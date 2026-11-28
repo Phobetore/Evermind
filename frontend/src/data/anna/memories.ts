@@ -392,23 +392,28 @@ function ownerOf(id: string): string {
   return conversationId;
 }
 
+/** The facts of a memory as it was read: pinned first, then by position and by date, in the order
+ *  they were added. */
+export function factsOf(conversationId: string, memory: StoredMemory | null): Memory[] {
+  const facts = memory ? normalized(memory).facts : [];
+  for (const f of facts) owners.set(f.id, conversationId);
+  const order = (f: StoredFact) => [f.is_pinned ? 0 : 1, f.source_position] as const;
+  return [...facts]
+    .sort((a, b) => {
+      const [pa, sa] = order(a);
+      const [pb, sb] = order(b);
+      return pa - pb || sa - sb || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
+    })
+    .map((f) => shown(f, conversationId));
+}
+
 export const memories: DataSource["memories"] = {
-  /** Pinned first, then by position and by date, in the order they were added. */
   async list(conversationId) {
     const [got, story] = await Promise.all([
       kv.read<StoredMemory>(keys.memory(conversationId)), kv.exists(keys.story(conversationId)),
     ]);
     if (!story) throw notFound("conversation");
-    const facts = got ? normalized(got.value).facts : [];
-    for (const f of facts) owners.set(f.id, conversationId);
-    const order = (f: StoredFact) => [f.is_pinned ? 0 : 1, f.source_position] as const;
-    return [...facts]
-      .sort((a, b) => {
-        const [pa, sa] = order(a);
-        const [pb, sb] = order(b);
-        return pa - pb || sa - sb || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
-      })
-      .map((f) => shown(f, conversationId));
+    return factsOf(conversationId, got?.value ?? null);
   },
 
   /** A person's fact. The same words held by a fact of the model's make that fact theirs. */

@@ -3,7 +3,7 @@
  *  `m/{id}/{nnnn}-{12 hex}`, holds `{ messages }` and never changes: what would change it writes a
  *  new page instead, and the root names the new one in the same write. Every change of a
  *  conversation is that one conditional write of its root. */
-import type { Backdrop, Message } from "@/types";
+import type { Backdrop, Message, PlayOverrides } from "@/types";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
 import type { Meta } from "./host";
@@ -22,13 +22,18 @@ export type Fields = {
   wallpaper: Stored | null; wallpaper_opacity: number; created_at: string; updated_at: string;
   /** Written by every change since backdrops; a root from before has neither (`backdropOf`). */
   backdrop?: Backdrop; backdrop_strength?: number | null;
+  /** The way it plays and what it adjusted of it; a root from before ways has neither (`wayOf`). */
+  play_style?: string; play_overrides?: PlayOverrides | null;
 };
 export type Story = { id: string } & Fields &
   { pages: PageRef[]; tail: StoredMessage[]; last_position: number; recent: { k: string; p: number }[] };
 /** The line of the list, written in the metadata of c/{id} with every write of the root. */
 export type Line = Pick<Fields, "character_id" | "persona_id" | "title" | "model" | "client_id" | "forked_from"
   | "created_at" | "updated_at"> & { wallpaper: string | null; message_count: number; last_message_at: string | null }
-  & Shown;
+  & Shown & Played;
+
+/** The way a conversation plays, as the interface reads it. */
+export type Played = { play_style: string; play_overrides: PlayOverrides | null };
 
 /** What a conversation shows behind its text, as the interface reads it. */
 export type Shown = { backdrop: Backdrop; backdrop_strength: number | null };
@@ -46,6 +51,16 @@ export function backdropOf(fields: Pick<Fields, "wallpaper" | "wallpaper_opacity
   if (!fields.wallpaper) return { backdrop: "auto", backdrop_strength: null };
   const opacity = typeof fields.wallpaper_opacity === "number" ? fields.wallpaper_opacity : 0.25;
   return { backdrop: "image", backdrop_strength: strengthOf(opacity) };
+}
+
+/** A root from before ways plays balanced, as the server's update left the conversations it kept;
+ *  adjustments that are not an object with something in it adjust nothing. */
+export function wayOf(fields: Pick<Fields, "play_style" | "play_overrides">): Played {
+  const overrides = fields.play_overrides;
+  return {
+    play_style: typeof fields.play_style === "string" ? fields.play_style : "balanced",
+    play_overrides: isObject(overrides) && Object.keys(overrides).length ? (overrides as PlayOverrides) : null,
+  };
 }
 
 /** In bytes, as `kv.sizeOf` counts them. A page is closed at PAGE_MAX; the tail is spilled into
@@ -106,7 +121,7 @@ export function line(story: Story): Line {
     character_id: story.character_id, persona_id: story.persona_id, title: story.title, model: story.model,
     client_id: story.client_id, forked_from: story.forked_from, created_at: story.created_at,
     updated_at: story.updated_at, wallpaper: story.wallpaper ? story.wallpaper.media : null,
-    message_count: story.last_position + 1, last_message_at: last ?? null, ...backdropOf(story),
+    message_count: story.last_position + 1, last_message_at: last ?? null, ...backdropOf(story), ...wayOf(story),
   };
 }
 

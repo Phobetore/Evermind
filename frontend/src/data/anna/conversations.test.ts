@@ -482,20 +482,18 @@ describe("conversations, as the server treats them", () => {
   });
 });
 
-// Until this edition keeps them, what a conversation says of its AI, its backdrop and its way is
-// read from what is kept (provisional.test.ts), and asking to change it is refused by name.
+// Until this edition keeps one, what a conversation says of its AI is read from what is kept
+// (provisional.test.ts), and asking to change it is refused by name. Its way: ways.test.ts.
 describe("what a conversation does not keep yet", () => {
   const notYet = { name: "DataError", kind: "unavailable" };
 
-  test("a patch that changes the AI or the way is refused as unavailable, and nothing is written", async () => {
+  test("a patch that changes the AI is refused as unavailable, and nothing is written", async () => {
     const { w, id } = await aCard();
     const made = await start(w, id);
     const asks: [string, ConversationPatch][] = [
       ["model_id", { model_id: "e".repeat(32) }],
       ["model_lost_seen", { model_lost_seen: true }],
-      ["play_style", { play_style: "slow" }],
-      ["play_overrides", { play_overrides: { reply_length: "long" } }],
-      ["play_overrides null", { play_overrides: null }],
+      ["with a way", { model_id: "e".repeat(32), play_style: "light" }],
     ];
     await w.kv.idle();
     w.calls.length = 0;
@@ -528,13 +526,13 @@ describe("what a conversation does not keep yet", () => {
     }
   });
 
-  test("a conversation asked for with an AI or a way is refused as unavailable, and nothing is written", async () => {
+  test("a conversation asked for with an AI is refused as unavailable, and nothing is written", async () => {
     const { w, id } = await aCard();
     await w.kv.idle();
     w.calls.length = 0;
     await expect(w.data.conversations.create({ character_id: id, persona_id: null, model_id: "e".repeat(32) }))
       .rejects.toMatchObject(notYet);
-    await expect(w.data.conversations.create({ character_id: id, persona_id: null, model_id: null, play_style: "slow" }))
+    await expect(w.data.conversations.create({ character_id: id, persona_id: null, model_id: "e".repeat(32), play_style: "light" }))
       .rejects.toMatchObject(notYet);
     expect(writes(w)).toEqual([]);
   });

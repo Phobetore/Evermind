@@ -3,11 +3,9 @@ import type { CharacterInput } from "../types";
 import { FakeStore } from "./fake/store";
 import { openWindow } from "./fake/window";
 
-// What the contract asks for and this edition does not keep yet: each refused with the kind that
-// says so, never answered with something made up. And the options of the contract that ask for
-// nothing here: taken, and the call does what it does without them.
-
-const unavailable = { name: "DataError", kind: "unavailable" };
+// What the contract asks for and this edition does not keep yet: never answered with something
+// made up. And the options of the contract that ask for nothing here: taken, and the call does what
+// it does without them.
 
 function card(over: Partial<CharacterInput> = {}): CharacterInput {
   return {
@@ -28,27 +26,11 @@ async function aConversation() {
 }
 
 describe("what this edition does not keep yet", () => {
-  test("a conversation's outlook is refused as not there yet", async () => {
+  // Provisional answers, replaced by the task that keeps the field: the AI (the platform's
+  // models, 3e).
+  test("a conversation has no AI of its own", async () => {
     const { data, conversation } = await aConversation();
-    await expect(data.conversations.outlook(conversation.id)).rejects.toMatchObject(unavailable);
-    await expect(data.conversations.outlook(conversation.id, { only: "current" })).rejects.toMatchObject(unavailable);
-  });
-
-  test("the ways of playing are refused as not there yet", async () => {
-    const { data } = await openWindow(new FakeStore());
-    await expect(data.ways.list()).rejects.toMatchObject(unavailable);
-    await expect(data.ways.update("balanced", { history_limit: 10 })).rejects.toMatchObject(unavailable);
-    await expect(data.ways.copy("balanced", "Mine")).rejects.toMatchObject(unavailable);
-    await expect(data.ways.remove("mine")).rejects.toMatchObject(unavailable);
-    await expect(data.ways.reset("balanced")).rejects.toMatchObject(unavailable);
-    await expect(data.ways.setDefault("light")).rejects.toMatchObject(unavailable);
-  });
-
-  // Provisional answers, each replaced by the task that keeps the field: the way and its
-  // adjustments (task 4), the AI (the platform's models, 3e).
-  test("a conversation has no AI of its own, and plays balanced, the only way offered", async () => {
-    const { data, conversation } = await aConversation();
-    const provisional = { model_id: null, model_lost: null, play_style: "balanced", play_overrides: null };
+    const provisional = { model_id: null, model_lost: null };
     expect(conversation).toMatchObject(provisional);
     const [listed] = await data.conversations.list();
     expect(listed).toMatchObject(provisional);

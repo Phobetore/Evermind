@@ -1,21 +1,22 @@
 /** Conversations as the interface asks for them. A conversation is its story (`c/{id}`, story.ts)
  *  and its memory (`f/{id}`, memories.ts), always made together, the memory first (rule 1), and
  *  read with its card, which it does not outlive (rule 8). */
-import type { Conversation, Message } from "@/types";
+import type { Conversation, Message, Outlook, PlayOverrides } from "@/types";
+import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
 import { substitute } from "@/engine/macros";
 import { pyStrip } from "@/engine/text";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
-import { alive, isId, oneOf, shownCard, stamp, textField, type CardRoot } from "./characters";
-import { atMost, checkWritable, refused } from "./input";
+import { alive, isId, oneOf, promptCard, shownCard, stamp, textField, type CardRoot } from "./characters";
+import { atMost, checkWritable, refused, shareField } from "./input";
 import * as kv from "./kv";
 import * as media from "./media";
-import { unavailable } from "./pending";
-import { branched, empty, seed, settle, summarySaved, type StoredMemory } from "./memories";
+import { branched, empty, factsOf, seed, settle, summarySaved, type StoredMemory } from "./memories";
 import { keys } from "./schema";
 import * as story from "./story";
+import { chosen, offered, overridesField, overridesKept, PASSAGES_AVAILABLE } from "./ways";
 
 const notFound = (resource: "conversation" | "character" | "message") =>
   new DataError(
@@ -71,24 +72,22 @@ async function liveCard(id: string, asking?: Asking): Promise<CardRoot | null> {
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** What a conversation says of its AI and its way until this edition keeps them: the host's model
- *  is not chosen here, and every conversation plays balanced, the only way this edition offers
- *  while it keeps none. Provisional: task 4 (the ways) and the platform's models (3e) replace them,
- *  and refuse no more what `notKept` refuses. */
+/** The settings root (settings.ts, ways.ts). */
+type App = { values: Record<string, unknown>; default_persona: string | null };
+
+/** What a conversation says of its AI until this edition keeps one: the host's model is not
+ *  chosen here. Provisional: the platform's models (3e) replace it, and refuse no more what
+ *  `notKept` refuses. */
 const notKeptYet = {
   model_id: null,
   model_lost: null,
-  play_style: "balanced",
-  play_overrides: null,
 } as const;
 
-/** Asking to change what this edition does not keep yet is refused by name, never dropped. A null
- *  set of adjustments says something (nothing adjusted), so it counts. */
+/** Asking to change what this edition does not keep yet is refused by name, never dropped. */
 function notKept(changes: object): void {
   const asks = changes as Record<string, unknown>;
   const given = (name: string) => asks[name] !== undefined && asks[name] !== null;
-  const named = ["model_id", "model_lost_seen", "play_style"].some(given) || asks.play_overrides !== undefined;
-  if (named) throw new DataError("Not in this build yet.", { kind: "unavailable" });
+  if (["model_id", "model_lost_seen"].some(given)) throw new DataError("Not in this build yet.", { kind: "unavailable" });
 }
 
 /** What the rules of the backdrop (`engine/backdrop.ts`) read of a conversation. */
@@ -151,6 +150,7 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
     // Rule 8: a persona deleted since leaves the conversation with none.
     persona_id: personaThere ? persona : null,
     ...notKeptYet,
+    ...story.wayOf(root),
     ...story.backdropOf(root),
     title: textOf(root.title),
     summary: textOf(remembered?.summary),
@@ -191,6 +191,7 @@ async function list(query?: { character_id?: string }): Promise<Conversation[]> 
         character_id: row.character_id,
         persona_id: row.persona_id !== null && there.has(row.persona_id) ? row.persona_id : null,
         ...notKeptYet,
+        ...story.wayOf(row),
         backdrop: row.backdrop,
         backdrop_strength: row.backdrop_strength,
         title: textOf(row.title),
@@ -210,17 +211,19 @@ async function list(query?: { character_id?: string }): Promise<Conversation[]> 
   });
 }
 
+/** The persona of that id as a prompt reads it, if it is there. */
+async function personaOf(id: string | null): Promise<{ id: string; name: string; description: string } | null> {
+  if (id === null || !isId(id)) return null;
+  const got = await kv.read<{ name?: unknown; description?: unknown }>(keys.persona(id));
+  return got ? { id, name: textOf(got.value.name), description: textOf(got.value.description) } : null;
+}
+
 /** The persona given if it is there, else the default if it is there, else none. */
 async function personaFor(given: string | null): Promise<{ id: string; name: string } | null> {
-  const named = async (id: string | null) => {
-    if (id === null || !isId(id)) return null;
-    const got = await kv.read<{ name?: unknown }>(keys.persona(id));
-    return got ? { id, name: textOf(got.value.name) } : null;
-  };
-  const chosen = await named(given);
-  if (chosen) return chosen;
+  const found = await personaOf(given);
+  if (found) return found;
   const app = await kv.read<{ default_persona: string | null }>(keys.settings);
-  return named(app?.value.default_persona ?? null);
+  return personaOf(app?.value.default_persona ?? null);
 }
 
 /** The greeting and its alternates, those blank as Python strips them left out, the names put in:
@@ -313,11 +316,14 @@ async function create(input: ConversationInput): Promise<Conversation> {
     const card = await liveCard(characterId);
     if (!card) throw notFound("character");
     const persona = await personaFor(input.persona_id ?? null);
+    // Kept for good: a way offered later does not change how this one plays.
+    const playStyle = await offered(input.play_style);
     const now = stamp();
     const fields: story.Fields = {
       character_id: characterId, persona_id: persona?.id ?? null, title: "", author_note: "", model: null,
       client_id: clientId ?? null, forked_from: null, wallpaper: null, wallpaper_opacity: 0.25,
-      backdrop: "auto", backdrop_strength: null, created_at: now, updated_at: now,
+      backdrop: "auto", backdrop_strength: null, play_style: playStyle, play_overrides: null,
+      created_at: now, updated_at: now,
     };
     const messages = greetingOf(card, persona?.name || "User", now);
     const id = await born(
@@ -368,6 +374,8 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
       model: root.model, client_id: clientId ?? null, forked_from: source, wallpaper: null,
       wallpaper_opacity: root.wallpaper_opacity,
       ...(shown.backdrop === "image" && !backdrop ? CLEARED_BACKDROP : shown),
+      // The same scene carried on the same way, with what it adjusted of it.
+      ...story.wayOf(root),
       created_at: now, updated_at: now,
     };
     const id = await born(
@@ -385,19 +393,10 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
   });
 }
 
-/** `Field(ge=0, le=1)` on a float, as pydantic words its refusals. */
-function strengthField(value: unknown): number {
-  if (typeof value !== "number") throw refused("Input should be a valid number");
-  if (!Number.isFinite(value)) throw refused("Input should be a finite number");
-  if (value < 0) throw refused("Input should be greater than or equal to 0");
-  if (value > 1) throw refused("Input should be less than or equal to 1");
-  return value;
-}
-
 /** `ConversationPatch`, checked as pydantic checks it: only what is given. A null says nothing of
- *  a text; of the backdrop it is kept as sent, since its rules tell a null sent from a key left
- *  out, as the server's do. */
-function checked(changes: ConversationPatch): { patch: ConversationPatch; backdrop: BackdropFields } {
+ *  a text or of the way; of the backdrop, and of the adjustments, it is kept as sent, since their
+ *  rules tell a null sent from a key left out, as the server's do. */
+function checked(changes: ConversationPatch): { patch: ConversationPatch; backdrop: BackdropFields; way: Way } {
   const given = (value: unknown) => value !== undefined && value !== null;
   const patch: ConversationPatch = {};
   for (const name of ["title", "summary", "summary_was", "author_note"] as const) {
@@ -408,18 +407,32 @@ function checked(changes: ConversationPatch): { patch: ConversationPatch; backdr
   for (const name of ["backdrop_strength", "wallpaper_opacity"] as const) {
     const value: unknown = changes[name];
     if (value === null) backdrop[name] = null;
-    else if (value !== undefined) backdrop[name] = strengthField(value);
+    else if (value !== undefined) backdrop[name] = shareField(value);
   }
-  return { patch, backdrop };
+  const way: Way = {};
+  if (given(changes.play_style)) way.play_style = textField(changes.play_style);
+  if (changes.play_overrides !== undefined) way.play_overrides = overridesField(changes.play_overrides);
+  return { patch, backdrop, way };
+}
+
+/** What a patch asks of the way: another way, which starts from it whole, or adjustments. */
+type Way = { play_style?: string; play_overrides?: PlayOverrides | null };
+
+/** The way the fields play once the patch is applied, read where it is written, so that a way
+ *  removed meanwhile is not chosen; adjustments sent with another way apply to it. */
+async function withWay(fields: story.Fields, asked: Way): Promise<story.Fields> {
+  if (asked.play_style === undefined && asked.play_overrides === undefined) return fields;
+  const playStyle = asked.play_style === undefined ? story.wayOf(fields).play_style : (await chosen(asked.play_style)).id;
+  return { ...fields, play_style: playStyle, play_overrides: await overridesKept(asked.play_overrides ?? null, playStyle) };
 }
 
 async function update(id: string, changes: ConversationPatch): Promise<Conversation> {
   if (!isId(id)) throw notFound("conversation");
   checkWritable(changes);
   notKept(changes);
-  const { patch, backdrop: asked } = checked(changes);
+  const { patch, backdrop: asked, way } = checked(changes);
   const others = Object.keys(patch).some((name) => name !== "summary" && name !== "summary_was")
-    || Object.keys(asked).length > 0;
+    || Object.keys(asked).length > 0 || Object.keys(way).length > 0;
   // Before anything else in the request is written, as the server checks it; again where it writes.
   if (asked.backdrop === "image") {
     const head = await story.head(id);
@@ -438,8 +451,8 @@ async function update(id: string, changes: ConversationPatch): Promise<Conversat
   }
   const now = stamp();
   // The AI is the platform's to choose: it is not kept here. The date moves in every case.
-  await story.patch(id, (fields) => ({
-    ...withBackdrop(fields, asked),
+  await story.patch(id, async (fields) => ({
+    ...(await withWay(withBackdrop(fields, asked), way)),
     ...(patch.title !== undefined ? { title: patch.title } : {}),
     ...(patch.author_note !== undefined ? { author_note: patch.author_note } : {}),
     updated_at: now,
@@ -479,6 +492,47 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
   return opened(id, false);
 }
 
+/** What the host's model is counted to read until the platform says it (plan 3e): the window the
+ *  server assumes of a model that says nothing of its own, the prudent one. */
+export const HOST_WINDOW = 16_384;
+
+/** What its next turn would read under its way and under every other, worked out here as the
+ *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the
+ *  model, so there is no other AI to count. Its story as a turn reads it: its messages, its
+ *  facts, its card and lorebook, its persona, or the one marked, and the settings. */
+async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
+  if (!isId(id)) throw notFound("conversation");
+  const [got, memory, app] = await Promise.all([
+    story.read(id), kv.read<StoredMemory>(keys.memory(id)), kv.read<App>(keys.settings),
+  ]);
+  if (!got) throw notFound("conversation");
+  const root = got.story;
+  const own = root.persona_id;
+  const [character, persona] = await Promise.all([
+    promptCard(root.character_id),
+    personaOf(own).then((found) => found ?? personaOf(app?.value.default_persona ?? null)),
+  ]);
+  // A card gone, or marked, is a conversation not there.
+  if (!character) throw notFound("conversation");
+  const values = app?.value.values ?? {};
+  const told: OutlookStory = {
+    character,
+    persona,
+    messages: got.messages,
+    memories: factsOf(id, memory?.value ?? null),
+    lore_entries: character.lore_entries,
+    settings: {
+      global_instructions: typeof values.global_instructions === "string" ? values.global_instructions : "",
+      play_styles: values.play_styles as OutlookStory["settings"]["play_styles"],
+      default_play_style: Object.hasOwn(values, "default_play_style") ? (values.default_play_style as string | null) : "balanced",
+    },
+  };
+  const conversation = { id, summary: textOf(memory?.value.summary), author_note: textOf(root.author_note), ...story.wayOf(root) };
+  return outlookWithoutAi(told, conversation, {
+    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: HOST_WINDOW,
+  });
+}
+
 export const conversations: DataSource["conversations"] = {
   list,
   get: (id, asking) => opened(id, true, asking),
@@ -491,6 +545,5 @@ export const conversations: DataSource["conversations"] = {
     return backdrop(id, await media.prepare(file, "backdrop"));
   },
   clearWallpaper: (id) => backdrop(id, null),
-  // Worked out in the page once this edition keeps its ways.
-  outlook: unavailable,
+  outlook,
 };

@@ -10,7 +10,6 @@ import * as pending from "./pending";
 // removes only the line of its own name and leaves the empty line under it: removing both would
 // touch the line next to another track's name, and the merge of the two tracks would conflict.
 const TO_COME: string[] = [
-  "ways",
 
 
 

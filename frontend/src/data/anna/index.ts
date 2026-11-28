@@ -27,7 +27,7 @@ import { device } from "./device"; // task 10
 
 import { turns } from "./turns"; // task 11
 
-import { ways } from "./pending";
+import { ways } from "./ways";
 
 // The page says which edition it is, for the browser tests; a test window has no page.
 if (typeof document !== "undefined") document.documentElement.dataset.edition = EDITION_MARK;
