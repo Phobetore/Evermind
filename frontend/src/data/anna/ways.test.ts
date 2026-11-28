@@ -17,7 +17,7 @@ async function windowOn(store: FakeStore) {
   const story = await import("./story");
   const calls: { call: Call; key: string }[] = [];
   host.beforeCall = (call, key) => void calls.push({ call, key });
-  return { data, kv, story, calls };
+  return { data, kv, story, calls, host };
 }
 
 type Win = Awaited<ReturnType<typeof windowOn>>;
@@ -32,6 +32,7 @@ function server(store: FakeStore) {
       return got.exists ? (got.value as T) : null;
     },
     put: (key: string, value: unknown) => storage.set({ key, value }),
+    drop: (key: string) => storage.delete({ key }),
   };
 }
 
@@ -238,6 +239,105 @@ describe("the ways of playing, kept by the host", () => {
       .toMatchObject({ play_style: "balanced", history_limit: 24 });
     expect((await third.data.ways.list()).default).toBe("balanced");
     expect((await start(third, id)).play_style).toBe("balanced");
+  });
+});
+
+describe("the rules of the ways the server keeps", () => {
+  test("a built-in way changed back to every value of its own keeps no edit", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    await w.data.ways.update("light", { history_limit: 30, reply_length: "long" });
+    expect(await w.data.ways.update("light", { history_limit: 16, reply_length: "short" })).toMatchObject({ overridden: false });
+    expect((await server(store).value<App>("set/app"))!.values.play_styles).toEqual({ overrides: {}, custom: [] });
+  });
+
+  test("removing a way moves its conversations to the way offered, whichever it is", async () => {
+    const { w, id } = await aCard();
+    const mine = await w.data.ways.copy("balanced", "Mine");
+    const convo = await start(w, id, { play_style: mine.id });
+    await w.data.ways.setDefault("light");
+    expect(await w.data.ways.remove(mine.id)).toEqual({ moved: 1, to: "light" });
+    expect((await w.data.conversations.get(convo.id)).play_style).toBe("light");
+  });
+
+  test("during a remove, a conversation another window deletes or moves is left as it is, and not counted", async () => {
+    const { store, w, id } = await aCard();
+    const mine = await w.data.ways.copy("balanced", "Mine");
+    const [kept, gone, moved] = [
+      await start(w, id, { play_style: mine.id }), await start(w, id, { play_style: mine.id }), await start(w, id, { play_style: mine.id }),
+    ];
+    const other = await windowOn(store);
+    // Once the conversations to move are listed, and before any is moved.
+    let armed = true;
+    w.host.afterCall = async (call, key) => {
+      if (!armed || call !== "list" || key !== "c/") return;
+      armed = false;
+      await other.data.conversations.remove(gone.id);
+      await patch(other, moved.id, { play_style: "immersive" });
+    };
+
+    expect(await w.data.ways.remove(mine.id)).toEqual({ moved: 1, to: "balanced" });
+    expect(armed).toBe(false);
+    expect((await w.data.conversations.get(kept.id)).play_style).toBe("balanced");
+    expect((await w.data.conversations.get(moved.id)).play_style).toBe("immersive");
+    await expect(w.data.conversations.get(gone.id)).rejects.toMatchObject({ kind: "not_found" });
+  });
+
+  test("a conversation kept from before ways plays balanced, whatever way is offered", async () => {
+    const { store, w, id } = await aCard();
+    await w.data.ways.setDefault("light");
+    const convo = await start(w, id);
+    const root = (await server(store).value<Record<string, unknown>>(`c/${convo.id}`))!;
+    delete root.play_style;
+    delete root.play_overrides;
+    await server(store).put(`c/${convo.id}`, root);
+
+    const again = await windowOn(store);
+    expect((await again.data.conversations.get(convo.id)).play_style).toBe("balanced");
+    expect((await again.data.conversations.list()).find((c) => c.id === convo.id)!.play_style).toBe("balanced");
+    expect((await listedWay(again, "balanced"))!.conversations).toBe(1);
+  });
+
+  test("what is written by hand among the ways and is no way is left out", async () => {
+    const store = new FakeStore();
+    // Opened, so that the settings are there to be written over.
+    await (await windowOn(store)).data.ways.list();
+    await handWritten(store, (values) => void (values.play_styles = {
+      overrides: {},
+      custom: ["x", null, 3, { id: "", name: "Blank", history_limit: 5, reply_length: "short" },
+        { id: "own", name: "Own", history_limit: 5, reply_length: "short" }],
+    }));
+
+    const again = await windowOn(store);
+    expect((await again.data.ways.list()).ways.map((way) => way.id)).toEqual(["light", "balanced", "immersive", "maximum", "own"]);
+  });
+
+  test("a change of the ways that would make the settings too large is refused, and writes nothing", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    await w.data.ways.list();
+    // Thirty bytes under the settings' bound, and far under what the host takes.
+    await handWritten(store, (values) => void (values.global_instructions = ""));
+    const room = 249_970 - w.kv.sizeOf((await server(store).value<App>("set/app"))!);
+    await handWritten(store, (values) => void (values.global_instructions = "x".repeat(room)));
+    expect(w.kv.sizeOf((await server(store).value<App>("set/app"))!)).toBe(249_970);
+
+    const again = await windowOn(store);
+    again.calls.length = 0;
+    await expect(again.data.ways.copy("light", "One more")).rejects.toMatchObject({ kind: "value_too_large", resource: "settings" });
+    await expect(again.data.ways.update("balanced", { history_limit: 3 })).rejects.toMatchObject({ kind: "value_too_large" });
+    expect(writes(again)).toEqual([]);
+  });
+
+  test("a summary not saved does not keep the way sent with it from being written", async () => {
+    const { store, w, id } = await aCard();
+    const made = await start(w, id);
+    // A memory taken away by hand, which nothing of this edition does: the summary cannot be saved.
+    await w.kv.idle();
+    await server(store).drop(`f/${made.id}`);
+    await expect(patch(w, made.id, { summary: "Other.", play_style: "light" }))
+      .rejects.toMatchObject({ kind: "not_found", resource: "conversation" });
+    expect((await server(store).value<Record<string, unknown>>(`c/${made.id}`))!.play_style).toBe("light");
   });
 });
 

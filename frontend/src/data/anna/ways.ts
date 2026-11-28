@@ -213,8 +213,9 @@ async function remove(id: string): Promise<{ moved: number; to: string }> {
         return was ? { ...fields, play_style: to, play_overrides: null } : fields;
       });
     } catch (error) {
-      // Deleted meanwhile: nothing to move.
+      // Deleted meanwhile: nothing moved, whatever an attempt read before the deletion.
       if ((error as DataError).kind !== "not_found") throw error;
+      return false;
     }
     return was;
   }));
