@@ -1185,6 +1185,7 @@
     "reminders": {
       "label": "Recordatorios del mundo y de lo ocurrido",
       "hint": "Lo que Evermind le añade a la IA: los hechos recordados, las páginas del mundo y pasajes antiguos de la historia.",
+      "hint@anna": "Lo que Evermind le añade a la IA: los hechos recordados y las páginas del mundo.",
       "essential": "Lo esencial",
       "normal": "Normal",
       "rich": "Rico",
@@ -1211,6 +1212,7 @@
       "noLimit": "Vacío: sin límite."
     },
     "unavailable": "No disponible en esta instalación: el módulo de búsqueda por significado no está instalado.",
+    "unavailable@anna": "No disponible en esta edición: aquí no se buscan pasajes antiguos.",
     "reset": "Valores originales",
     "copy": "Hacer una copia",
     "copyName": "{name} (copia)",

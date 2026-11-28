@@ -1185,6 +1185,7 @@
     "reminders": {
       "label": "Reminders of the world and of what happened",
       "hint": "What Evermind slips to the AI on top: the remembered facts, the pages of the world and old passages of the story.",
+      "hint@anna": "What Evermind slips to the AI on top: the remembered facts and the pages of the world.",
       "essential": "Essentials",
       "normal": "Normal",
       "rich": "Rich",
@@ -1211,6 +1212,7 @@
       "noLimit": "Empty: no limit."
     },
     "unavailable": "Not available on this install: the search-by-meaning module is not installed.",
+    "unavailable@anna": "Not available in this edition: old passages are not looked for here.",
     "reset": "Original values",
     "copy": "Make a copy",
     "copyName": "{name} (copy)",

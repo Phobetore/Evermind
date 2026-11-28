@@ -1185,6 +1185,7 @@
     "reminders": {
       "label": "Erinnerungen an Welt und Geschehenes",
       "hint": "Was Evermind der KI zusätzlich mitgibt: die gemerkten Fakten, die Seiten der Welt und alte Passagen der Geschichte.",
+      "hint@anna": "Was Evermind der KI zusätzlich mitgibt: die gemerkten Fakten und die Seiten der Welt.",
       "essential": "Das Wesentliche",
       "normal": "Normal",
       "rich": "Reichhaltig",
@@ -1211,6 +1212,7 @@
       "noLimit": "Leer: keine Grenze."
     },
     "unavailable": "In dieser Installation nicht verfügbar: Das Modul für die Suche nach Bedeutung ist nicht installiert.",
+    "unavailable@anna": "In dieser Ausgabe nicht verfügbar: Alte Passagen werden hier nicht gesucht.",
     "reset": "Ursprüngliche Werte",
     "copy": "Kopie erstellen",
     "copyName": "{name} (Kopie)",

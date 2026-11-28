@@ -1185,6 +1185,7 @@
     "reminders": {
       "label": "Rappels de l'univers et des souvenirs",
       "hint": "Ce qu'Evermind glisse en plus à l'IA\u00a0: les faits retenus, les pages de l'univers et d'anciens passages de l'histoire.",
+      "hint@anna": "Ce qu'Evermind glisse en plus à l'IA : les faits retenus et les pages de l'univers.",
       "essential": "L'essentiel",
       "normal": "Normal",
       "rich": "Riche",
@@ -1211,6 +1212,7 @@
       "noLimit": "Vide\u00a0: pas de limite."
     },
     "unavailable": "Indisponible sur cette installation\u00a0: le module de recherche par le sens n'est pas installé.",
+    "unavailable@anna": "Indisponible dans cette édition : les anciens passages n'y sont pas recherchés.",
     "reset": "Valeurs d'origine",
     "copy": "En faire une copie",
     "copyName": "{name} (copie)",

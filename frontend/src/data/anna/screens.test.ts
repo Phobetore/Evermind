@@ -10,6 +10,7 @@ import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
 import { ModelSilent } from "@/components/chat/ModelSilent";
 import { AccessProvider } from "@/components/layout/Access";
 import { ReadingCard } from "@/components/ways/ReadingCard";
+import { WayChoices } from "@/components/ways/WayChoices";
 import { data } from "@/data";
 import { BUILT_IN } from "@/engine";
 import { I18nProvider } from "@/i18n/I18nProvider";
@@ -105,6 +106,16 @@ describe("nothing of my ais where the host provides the model", () => {
     expect(html).not.toContain(t("ways.card.noAi"));
     expect(html).not.toContain("<select");
     expect(card([])).toContain(t("ways.card.noAi"));
+  });
+});
+
+describe("no old passage where nothing looks for them", () => {
+  test("the reminders of a way speak of the facts and the pages of the world alone", async () => {
+    expect((await data.ways.list()).passages_available).toBe(false);
+    const html = drawn(createElement(WayChoices, { fields: BUILT_IN.balanced as WayFields, onChange: () => {} }));
+    expect(html).toContain(t("ways.reminders.hint"));
+    expect(html).not.toContain(translatorFor("en", "http")("ways.reminders.hint"));
+    expect(t("ways.unavailable")).not.toBe(translatorFor("en", "http")("ways.unavailable"));
   });
 });
 
