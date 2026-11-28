@@ -168,7 +168,8 @@ storage, at most 262,144 bytes per value. It has no server of its own, and no
 services, keys, access password, update check or spending: the platform brings
 its own models and accounts, and updates the app itself. Which edition a build
 is gets chosen once, in `vite.config.ts`, and the other one's code never reaches
-the bundle.
+the bundle. Its sentences do: the language files are shared, so the self-hosted
+bundle carries the browser edition's `@anna` sentences too, about 11 kB.
 
 ```bash
 cd frontend && npm run build:anna               # into frontend/dist-anna
