@@ -72,9 +72,16 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** What a conversation says of its AI, its backdrop and its way until this edition keeps them,
  *  read from what it does keep: the host's model is not chosen here; a picture is shown at its
- *  opacity, which is what the server's strength is while nothing else can set it; and every
- *  conversation plays balanced, the only way this edition offers while it keeps none. Provisional:
- *  tasks 2 (the backdrop) and 4 (the ways) replace them, and refuse no more what `notKept` refuses. */
+ *  opacity, and no picture follows the device; and every conversation plays balanced, the only
+ *  way this edition offers while it keeps none. Provisional: tasks 2 (the backdrop) and 4 (the
+ *  ways) replace them, and refuse no more what `notKept` refuses.
+ *
+ *  The strength is a guess from a reading of the server, not a rule recorded in its cases. The
+ *  server keeps the strength apart and sets it on each change (`_backdrop_writes` in
+ *  backend/app/repositories/conversations.py, and the picture's first strength in its router), so
+ *  it can differ from this one: an opacity changed with no picture gives the server that strength
+ *  and this edition none, and a list here gives none at all. Task 2 records those rules as cases
+ *  and keeps the strength, rather than build on this. */
 const notKeptYet = (wallpaper: unknown, opacity: number | null) => ({
   model_id: null,
   model_lost: null,
@@ -423,8 +430,8 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
   let replaced: media.Stored | null = null;
   const after = await story.patch(id, async (fields, leaf) => {
     replaced = fields.wallpaper;
-    // A new picture where there was none is shown low, as the server shows it; one that replaces
-    // the picture already shown keeps its opacity.
+    // A new picture where there was none is shown low, and one that replaces the picture already
+    // shown keeps its opacity, as the server was read to do: provisional, see `notKeptYet`.
     const low = image && !fields.wallpaper ? { wallpaper_opacity: 0.25 } : {};
     return { ...fields, ...low, wallpaper: image ? await media.placed(image, leaf) : null, updated_at: now };
   });
