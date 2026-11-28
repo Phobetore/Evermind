@@ -8,6 +8,30 @@ import { API } from "../playwright.config";
 export const strings = (locale: string) =>
   JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "src", "i18n", "locales", `${locale}.json`), "utf8"));
 
+const wording = new Map<string, unknown>();
+
+/** One sentence of the interface, by its key, in a language: `t("chat.ai.chip", { name })`. The
+ *  {words} are filled as the product fills them, and a number is written plainly; a figure the
+ *  test is there to check (a grouped number, a price) is passed typed, as the page shows it. A
+ *  `count` picks the plural form the page picks. A key that is not in the file throws with its name,
+ *  so that no test can pass on an empty string. */
+export function t(key: string, vars?: Record<string, string | number>, locale = "en"): string {
+  if (!wording.has(locale)) wording.set(locale, strings(locale));
+  const find = (name: string): unknown =>
+    name.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], wording.get(locale));
+  const count = vars?.count;
+  const plural = count === undefined ? undefined : Number(String(count).replace(/[^\d.]/g, ""));
+  const form = plural === undefined ? undefined : find(`${key}_${new Intl.PluralRules(locale).select(plural)}`);
+  const sentence = form ?? find(key);
+  if (typeof sentence !== "string") throw new Error(`no sentence "${key}" in the ${locale} language file`);
+  return sentence.replace(/\{(\w+)(:\w+)?\}/g, (whole, name: string, modifier?: string) => {
+    const value = vars?.[name];
+    if (value === undefined) return whole;
+    if (typeof value === "number" && modifier) throw new Error(`"${key}" formats {${name}}: pass it typed, as the page shows it`);
+    return String(value);
+  });
+}
+
 export const MOCK = `http://127.0.0.1:${process.env.E2E_MOCK_PORT ?? 5699}/v1`;
 
 /** Seeding goes through the API, never the interface. A test that had to click
@@ -369,11 +393,11 @@ export async function wordPieces(page: Page, within: string, word: string): Prom
 /** The button that opens the conversation's side panel, by the name a person hears for it: the icon
  *  on it is the page's to change. `locale` is for a page in another language than English. */
 export const panelOpener = (page: Page, locale = "en") =>
-  page.getByRole("button", { name: strings(locale).chat.header.memorySettingsAriaLabel, exact: true });
+  page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel", undefined, locale), exact: true });
 
 /** The panel's own close button, named in the language of the page. */
 export const panelCloser = (page: Page, locale = "en") =>
-  page.getByRole("button", { name: strings(locale).chat.panel.closeAriaLabel, exact: true });
+  page.getByRole("button", { name: t("chat.panel.closeAriaLabel", undefined, locale), exact: true });
 
 /** The side panel, opened where it covers the conversation (a phone's); beside it, on a wide screen,
  *  it is there already. It is the one aside with text boxes in it; the other is navigation. */
