@@ -125,11 +125,61 @@ describe("a reply written from the page", () => {
     expect(store.model.runs[0].cancelledAt).not.toBeNull();
   });
 
+  test("a model that says nothing to a story opening on its greeting is asked once more, the greeting folded into its prompt", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [] });
+    store.model.queue("run", { pieces: ["Good ", "morning."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect(store.model.runs).toHaveLength(2);
+    const [first, second] = store.model.runs;
+    expect(first.system).not.toContain("THE SCENE SO FAR");
+    expect(second.system).toContain("THE SCENE SO FAR");
+    expect(second.system).toContain("Ana: Welcome.");
+    expect(second.run_id).not.toBe(first.run_id);
+    expect(second.session).not.toBe(first.session);
+    const messages = await messagesOf(a, id);
+    expect(messages.map((m) => m.content)).toEqual(["Welcome.", "Hello?", "Good morning."]);
+    expect(messages[1].meta).toEqual({});
+    expect((await turnOf(store, id)).last).toBeNull();
+    await until(() => [...store.model.sessions.values()].every((s) => s.revoked));
+  });
+
+  test("a beat sent under the first run while the root moves to the second does not end the turn", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [] });
+    store.model.queue("run", { pieces: ["Good ", "morning."], firstAfter: 5 * SECOND });
+    let sessions = 0;
+    a.before = async (call, key) => {
+      if (call === "session") sessions++;
+      // Every write of the root slow from the second session on: beats queue behind the change.
+      if (sessions >= 2 && call === "set" && key === `t/${id}`) await new Promise((resolve) => setTimeout(resolve, 3 * SECOND));
+    };
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect(store.model.runs).toHaveLength(2);
+    expect(store.model.runs[1].cancelledAt).toBeNull();
+    expect((await messagesOf(a, id)).at(-1)!.content).toBe("Good morning.");
+  });
+
+  test("a stream that refuses a story opening on its greeting is asked once more, folded", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], fail: { code: "SOMETHING_ELSE", after: 0 } });
+    store.model.queue("run", { pieces: ["Here."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect(store.model.runs).toHaveLength(2);
+    expect((await messagesOf(a, id)).at(-1)!.content).toBe("Here.");
+  });
+
   test("a model that says nothing leaves the message waiting, and the end says why", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [] });
+    store.model.queue("run", { pieces: [] });
     await send(a, id, "Hello?");
     await until(() => ended(store, id));
+    // Asked twice, never a third time.
+    expect(store.model.runs).toHaveLength(2);
     const messages = await messagesOf(a, id);
     expect(messages).toHaveLength(2);
     expect(messages[1].meta.unanswered).toMatchObject({ kind: "model_empty" });

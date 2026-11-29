@@ -3,7 +3,7 @@
  *  person's message where the story was read, opens a session of the host for this prompt and
  *  keeps it in the root before the turn is sent, reads the reply as it comes, then writes it once
  *  and lets the turn go. A turn the host may have had is read back, never sent again. */
-import { joinsTurn, turnContext, turnOutcome, turnPerf, turnShape, type TurnMessage } from "@/engine/service";
+import { foldAgain, joinsTurn, turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type TurnMessage } from "@/engine/service";
 import { trimReply, type PromptStats } from "@/engine/chat";
 import type { Message, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
@@ -47,6 +47,13 @@ function deferred(): Deferred {
   return { promise, settle };
 }
 
+/** The one second ask, the greeting folded into its system prompt: built only when it is made. */
+type Refold = {
+  /** The role of the first message of the prompt first sent. */
+  firstRole: string | null;
+  build: () => { system: string; content: string; ceiling: number | null; stats: PromptStats };
+};
+
 /** How the reading of a turn ended. */
 type Result =
   | { kind: "done"; stop: string | null; usage: Usage; model: string | null }
@@ -71,6 +78,10 @@ type Leading = {
   /** Gone from the page: its end is written, or it was dropped. */
   done: boolean;
   sent: boolean;
+  /** Any word came from the model, even one the reply loses. */
+  wrote: boolean;
+  /** The run it is moving to, from the moment it asks the root for it. */
+  nextRun: string | null;
   session: string | null;
   streamId: string | null;
   /** The model served, as the host said it. */
@@ -195,16 +206,19 @@ async function beating(T: Leading): Promise<void> {
       : root.stopAsked(T.id, T.rec).then((yes) => {
         if (yes && !T.finished && !T.dropped) requestStop(T);
       });
+    const runId = T.rec.run_id;
     let out: Awaited<ReturnType<typeof root.beat>> | "failed";
     try {
-      out = await root.beat(T.id, T.rec.run_id, change);
+      out = await root.beat(T.id, runId, change);
     } catch {
       out = "failed";
     }
     if (asked) await asked;
     if (T.finished || T.dropped) return;
-    if (out === "kept") Object.assign(T.rec, change);
-    if (out === "gone" || out === "lost" || out === "ended") {
+    if (out === "kept" && runId === T.rec.run_id) Object.assign(T.rec, change);
+    // Beaten under the run before, once the root names this turn's next one: nothing ended.
+    const movedOn = out === "ended" && T.nextRun !== null && runId !== T.nextRun;
+    if (!movedOn && (out === "gone" || out === "lost" || out === "ended")) {
       // Nobody will read a run the root no longer names: it is stopped at best. One another page
       // leads now is that page's to read.
       const session = T.session;
@@ -361,8 +375,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   if (T.session) void closeSession(T.session);
 }
 
-/** The reply read as it comes, the run being sent once. */
-async function reading(T: Leading, system: string, content: string): Promise<void> {
+/** The reply read as it comes, the run being sent once. `again`: the prompt of the one second ask
+ *  the server makes, for a model that answered nothing to a story opening on its greeting. */
+async function reading(T: Leading, system: string, content: string, again: Refold | null): Promise<void> {
   if (T.dropped) return;
   if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
   const started = mono() / 1000;
@@ -384,6 +399,7 @@ async function reading(T: Leading, system: string, content: string): Promise<voi
           T.wake();
         }
       } else if (event.type === "delta" || event.type === "whole") {
+        if (event.text) T.wrote = true;
         if (firstAt === null && event.text) firstAt = mono() / 1000;
         if (take(T, event)) {
           // The model wrote the person's next line: the reply ends there, and the run is stopped.
@@ -399,15 +415,59 @@ async function reading(T: Leading, system: string, content: string): Promise<voi
     result = { kind: "error", error: error instanceof DataError ? error : new DataError("The model's answer stopped coming.", { kind: "model_connection_lost", cause: error }) };
   }
   if (T.dropped) return;
+  if (again && !T.stopped && result !== null && askAgain(T, result, again.firstRole)) return refold(T, again);
   await finish(T, T.stopped ? { kind: "stopped" } : result ?? { kind: "error", error: new DataError("The model's answer stopped coming.", { kind: "model_connection_lost" }) }, started, firstAt);
 }
 
+/** Whether the server would ask once more: nothing written, and the model silent without saying
+ *  why, or its stream refusing the prompt. */
+function askAgain(T: Leading, result: Result, firstRole: string | null): boolean {
+  const silent = result.kind === "done" && whyUnwritten("", result.usage.reasoning ?? 0, result.stop) === null;
+  const refused = result.kind === "error" && result.error.kind === "model_error" && !result.error.status;
+  return foldAgain(false, T.wrote, T.rec.mode === "continue", T.stopped, silent, refused, firstRole);
+}
+
+/** The second ask: a session for the folded prompt and a run of its own, kept in the root before
+ *  it goes, as the first was, so that a page taking it over reads back this one. */
+async function refold(T: Leading, again: Refold): Promise<void> {
+  const next = again.build();
+  const before = T.session;
+  const runId = kv.id32();
+  T.nextRun = runId;
+  let session: string | null;
+  try {
+    session = await openSession(next.system, keys.turn(T.id));
+  } catch (error) {
+    T.nextRun = null;
+    return finish(T, { kind: "error", error: asError(error) }, null, null);
+  }
+  if (T.dropped || T.finished) {
+    if (session) void closeSession(session);
+    return;
+  }
+  T.session = session;
+  T.streamId = null;
+  T.sent = false;
+  Object.assign(T, { ceiling: next.ceiling, stats: next.stats });
+  const out = await keepSession(T, session, { run_id: runId, stream_id: null });
+  if (before) void closeSession(before);
+  if (T.dropped || T.finished) return;
+  if (out === "kept") return reading(T, next.system, next.content, null);
+  T.nextRun = null;
+  if (out === "full") return finish(T, { kind: "error", error: new DataError("The storage is full.", { kind: "storage_full" }) }, null, null);
+  if (typeof out === "object") return finish(T, { kind: "error", error: asError(out.failed) }, null, null);
+  leave(T);
+  if (session) void closeSession(session);
+}
+
 /** The session kept in the root, with what the reply is written on: tried three times. */
-async function keepSession(T: Leading, session: string | null): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
+async function keepSession(
+  T: Leading, session: string | null, more: Pick<Parameters<typeof root.beat>[2], "run_id" | "stream_id"> = {},
+): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
   let error: unknown = null;
   for (let i = 0; i < 3; i++) {
     try {
-      const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at };
+      const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at, ...more };
       const out = await root.beat(T.id, T.rec.run_id, change);
       if (out === "kept") Object.assign(T.rec, change);
       return out;
@@ -467,6 +527,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
       partial: "", beat: 0, page: PAGE, window: WINDOW(),
     },
     raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
+    wrote: false, nextRun: null,
     session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
     given: 0, reader: new AbortController(), accepted: deferred(), failure: null, userMessage: null, readers: new Set(),
     wake: () => {}, unhold: root.hold(id, "turn"),
@@ -533,6 +594,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   let kept: Promise<Awaited<ReturnType<typeof keepSession>> | null> = Promise.resolve(null);
   let system = "";
   let turnContent = "";
+  let again: Refold | null = null;
   try {
     // Read once the turn is taken: nothing another page sends can come between.
     const inputs = await readInputs(id);
@@ -564,6 +626,13 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     T.rec.base = { ...T.rec.base, answering: answering.id, answering_at: answering.position };
     T.rec.names = who;
     T.rec.cut_at = prompt.payload.stop;
+    again = {
+      firstRole: prompt.payload.messages[0]?.role ?? null,
+      build: () => {
+        const folded = turnPrompt(inputs, history, true);
+        return { ...sessionPrompt(folded.payload, who), ceiling: folded.sent, stats: folded.payload.stats };
+      },
+    };
     // The session opened and kept in the root while the message is added: the turn goes only once
     // both are done, so that a page taking it over can always read it back.
     session = openSession(system, keys.turn(id));
@@ -608,7 +677,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     // The storage refuses the root its session: nothing is sent, as nobody could read it back.
     if (out === "full") return finish(T, { kind: "error", error: new DataError("The storage is full.", { kind: "storage_full" }) }, null, null);
     if (out !== null && typeof out === "object") return finish(T, { kind: "error", error: asError(out.failed) }, null, null);
-    await reading(T, system, turnContent);
+    await reading(T, system, turnContent, again);
   })();
   return { user_message: T.userMessage };
 }
