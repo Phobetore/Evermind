@@ -1,0 +1,451 @@
+import { SYSTEM_MAX, type Frame, type LlmFrame, type LlmRequest, type RunState, type TaskComplete } from "../host";
+
+/** What the host's models do in a test, as the platform was measured to do it: a turn runs by the
+ *  host's clock whether a window reads it or not, its frames can be read back for a while after
+ *  it ends, its history while its session lives, and a session dies some time after the window
+ *  that opened it was closed, never when it is reloaded. Shared by every window of a FakeStore. */
+
+/** The three kinds of call to a model, each with its own answers. */
+export type ModelCall = "run" | "complete" | "stream";
+
+/** What a model writes for one call. */
+export type Script = {
+  /** What it writes, piece by piece. A piece may end in the middle of an emoji. */
+  pieces: string[];
+  /** Ms before the first piece; 200 by default. */
+  firstAfter?: number;
+  /** Ms between two pieces; 50 by default. */
+  every?: number;
+  stop?: "endTurn" | "maxTokens" | "contentFilter";
+  /** A refusal at the start (`after: -1`), or a failure after `after` pieces. `queue_timeout` and
+   *  `task_cancelled` come as a frame of their own, any other code as an error frame, then the end.
+   *  `transport`: no code at all; in a turn, the window's link drops after `after` pieces while
+   *  the host writes on to the end. */
+  fail?: { code: string; message?: string; after: number };
+  usage?: { prompt: number; completion: number; reasoning?: number };
+  /** Pieces still written after a cancel; `cancelLag` by default. */
+  afterCancel?: number;
+  /** The model the host says it served; the hint asked for, or `SERVED`, by default. */
+  model?: string;
+};
+
+/** What a call asked, for `answer` to pick its script from. */
+export type Ask = { window: string; run_id?: string; content?: string; system?: string; request?: LlmRequest };
+
+export type RunRecord = {
+  /** The id of the window that sent it. */
+  window: string;
+  session: string;
+  run_id: string;
+  stream_id: string;
+  system: string;
+  content: string;
+  /** The model asked for, by its hint, or null. */
+  model: string | null;
+  maxTokens: number | null;
+  thinking: unknown;
+  /** The conversation whose turn root named this run when it came, and that root's reply; null
+   *  when none did. */
+  conv: string | null;
+  reply_id: string | null;
+  script: Required<Pick<Script, "pieces" | "firstAfter" | "every">> & Script;
+  at: number;
+  cancelledAt: number | null;
+  /** When its end frame comes, and what it wrote by then: kept up to date as it is read. */
+  until: number;
+  written: string;
+  status: RunState["status"];
+};
+
+export type LlmRecord = { window: string; mark: string | null; request: LlmRequest; at: number; until: number };
+
+type Session = { window: string; system: string; revoked: boolean; at: number };
+type Dated = { seq: number; t: number; payload: Frame; done: boolean };
+type Started = { id: string; at: number; script: RunRecord["script"]; served: string };
+
+/** The model a host serves when the call names none. */
+export const SERVED = "fake-default";
+/** Documented: past about 48 KB of text, the last frame of a stream leaves the text out. */
+const TEXT_OMITTED_PAST = 48 * 1024;
+const FRAMES_PER_PAGE = 500;
+const FRAME_CALLS_A_MINUTE = 30;
+const HISTORY_MOST = 200;
+const FORBIDDEN = ["<system>", "</system>", "<safety"];
+
+/** What the platform throws for a model call: an object with a code and a message. */
+export class ModelError extends Error {
+  code: string;
+  constructor(code: string, message = code) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** A failure with no code, as a lost connection would be. */
+export const lostLink = () => new Error("The connection to the host was lost.");
+
+const refusal = (code: string, message?: string) => (code === "transport" ? lostLink() : new ModelError(code, message));
+
+let counter = 0;
+const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}${(++counter).toString(36)}`;
+
+function filled(script: Script): RunRecord["script"] {
+  return { ...script, pieces: [...script.pieces], firstAfter: script.firstAfter ?? 200, every: script.every ?? 50 };
+}
+
+const hintOf = (preferences: unknown): string | null => {
+  const name = (preferences as { hints?: { name?: unknown }[] } | undefined)?.hints?.[0]?.name;
+  return typeof name === "string" && name ? name : null;
+};
+
+export class FakeModel {
+  /** Five minutes after a turn ends, its frames are gone: the bottom of what was measured. */
+  framesKeptMs = 5 * 60_000;
+  /** Fifteen minutes after its window closed, a session is revoked: the bottom of what was
+   *  measured. */
+  sessionsKeptMs = 15 * 60_000;
+  /** Pieces written after a cancel: the host stops at its next checkpoint. */
+  cancelLag = 15;
+  fallback: Script = { pieces: ["Hel", "lo."] };
+
+  /** Every turn sent: one sent twice is in it twice. */
+  runs: RunRecord[] = [];
+  completions: LlmRecord[] = [];
+  streams: LlmRecord[] = [];
+  sessions = new Map<string, Session>();
+
+  private closedAt = new Map<string, number>();
+  private queues: Record<ModelCall, Script[]> = { run: [], complete: [], stream: [] };
+  private answers: Partial<Record<ModelCall, (ask: Ask) => Script>> = {};
+  private frameCalls: number[] = [];
+  private change: { promise: Promise<void>; wake: () => void } | null = null;
+  private started = new Map<string, Started>();
+  private readonly now: () => number;
+  private readonly rootNaming: (runId: string) => { conv: string; reply_id: string | null } | null;
+
+  constructor(now: () => number, rootNaming: FakeModel["rootNaming"] = () => null) {
+    this.now = now;
+    this.rootNaming = rootNaming;
+  }
+
+  /** The answer of one kind of call, drawn from what it asks: calls that cross each other each
+   *  get their own, whatever the order they come in. */
+  answer(kind: ModelCall, fn: (ask: Ask) => Script): void {
+    this.answers[kind] = fn;
+  }
+
+  /** The next calls of this kind answer these scripts, in order; then `answer`, then `fallback`. */
+  queue(kind: ModelCall, ...scripts: Script[]): void {
+    this.queues[kind].push(...scripts);
+  }
+
+  /** The window `id` was closed at `at`: its sessions are revoked `sessionsKeptMs` later. */
+  closed(id: string, at: number): void {
+    if (!this.closedAt.has(id)) this.closedAt.set(id, at);
+  }
+
+  /** The same window opened again, as a reload does: its sessions still alive stay so. */
+  reopened(id: string): void {
+    const at = this.closedAt.get(id);
+    if (at === undefined) return;
+    if (this.now() > at + this.sessionsKeptMs) {
+      for (const session of this.sessions.values()) if (session.window === id) session.revoked = true;
+    }
+    this.closedAt.delete(id);
+  }
+
+  /** Settles at the next change of a turn's course, as a cancel makes: a live read waiting for
+   *  its next frame looks again. */
+  changed(): Promise<void> {
+    if (!this.change) {
+      let wake = () => {};
+      const promise = new Promise<void>((resolve) => (wake = resolve));
+      this.change = { promise, wake };
+    }
+    return this.change.promise;
+  }
+
+  private scriptFor(kind: ModelCall, ask: Ask): Script {
+    return this.queues[kind].shift() ?? this.answers[kind]?.(ask) ?? this.fallback;
+  }
+
+  private revoked(uuid: unknown): boolean {
+    const session = typeof uuid === "string" ? this.sessions.get(uuid) : undefined;
+    if (!session || session.revoked) return true;
+    const closed = this.closedAt.get(session.window);
+    return closed !== undefined && this.now() > closed + this.sessionsKeptMs;
+  }
+
+  /** A turn's frames, each dated by the host's clock, and its end. */
+  private timeline(run: RunRecord): Dated[] {
+    const s = run.script;
+    const out: Dated[] = [];
+    let seq = 1;
+    const ids = { run_id: run.run_id, stream_id: run.stream_id };
+    const served = s.model ?? run.model ?? SERVED;
+    out.push({
+      seq: seq++, t: run.at, done: false,
+      payload: {
+        event: "run_meta", ...ids, model: served, max_output_tokens: run.maxTokens ?? undefined,
+        thinking: { requested: run.thinking ?? null },
+      },
+    });
+    const n = s.pieces.length;
+    const first = run.at + s.firstAfter;
+    const at = (i: number) => first + s.every * i;
+    const stop = s.stop ?? "endTurn";
+    const complete = (status: string): Frame => {
+      const done: TaskComplete = {
+        status, model: served, provider: "fake", stop_reason: stop, truncated: stop === "maxTokens",
+        max_output_tokens: run.maxTokens ?? undefined,
+        token_usage: { total_prompt_tokens: s.usage?.prompt ?? 0, total_completion_tokens: s.usage?.completion ?? 0 },
+      };
+      return { event: "sse", ...ids, choices: [{ delta: { task_complete: done } }] };
+    };
+    let last = n;
+    let terminal: Frame = complete("completed");
+    let status: RunState["status"] = "completed";
+    const failure = s.fail && s.fail.code !== "transport" && s.fail.after >= 0 ? s.fail : null;
+    if (failure) {
+      last = Math.min(n, failure.after);
+      const own = failure.code === "queue_timeout" || failure.code === "task_cancelled";
+      terminal = own ? { event: failure.code, ...ids } : { event: "error", ...ids, code: failure.code, message: failure.message ?? failure.code };
+      status = failure.code === "task_cancelled" ? "cancelled" : "failed";
+    }
+    let end = last > 0 ? at(last - 1) : first;
+    if (run.cancelledAt !== null) {
+      if (run.cancelledAt < first) {
+        // Not started yet: dropped at once, as a turn still in line is.
+        last = 0;
+        end = run.cancelledAt;
+        terminal = { event: "task_cancelled", ...ids };
+        status = "cancelled";
+      } else {
+        const before = Math.min(n, Math.floor((run.cancelledAt - first) / s.every) + 1);
+        const upTo = Math.min(n, before + (s.afterCancel ?? this.cancelLag));
+        if (upTo < last || (upTo === last && status === "completed")) {
+          last = upTo;
+          end = at(last - 1);
+          terminal = { event: "task_cancelled", ...ids };
+          status = "cancelled";
+        }
+      }
+    }
+    for (let i = 0; i < last; i++) {
+      out.push({ seq: seq++, t: at(i), done: false, payload: { event: "sse", ...ids, choices: [{ delta: { content: s.pieces[i] } }] } });
+    }
+    out.push({ seq: seq++, t: end, done: false, payload: terminal });
+    out.push({ seq: seq++, t: end, done: true, payload: { event: "end", run_id: run.run_id } });
+    run.until = end;
+    run.written = s.pieces.slice(0, last).join("");
+    run.status = status;
+    return out;
+  }
+
+  private statusOf(run: RunRecord): RunState["status"] {
+    this.timeline(run);
+    return run.status;
+  }
+
+  private byStream(streamId: unknown): RunRecord | undefined {
+    return this.runs.findLast((run) => run.stream_id === streamId);
+  }
+
+  /** What the host does with a call, at once. A completion answers once its model is done. */
+  apply(call: string, args: Record<string, unknown>, window: string): unknown {
+    const now = this.now();
+    if (call === "session") {
+      const system = String(args.system_prompt ?? "");
+      const lower = system.toLowerCase();
+      if (FORBIDDEN.some((mark) => lower.includes(mark))) throw new ModelError("APP_INVALID_REQUEST", "forbidden token in the system prompt");
+      if (system.length > SYSTEM_MAX) throw new ModelError("APP_INVALID_REQUEST", "system prompt too long");
+      const uuid = uid("aps");
+      this.sessions.set(uuid, { window, system, revoked: false, at: now });
+      return { app_session_uuid: uuid };
+    }
+    if (call === "run") {
+      if (this.revoked(args.app_session_uuid)) throw new ModelError("APP_SESSION_REVOKED");
+      const content = typeof args.content === "string" ? args.content : "";
+      if (!content.trim()) throw new ModelError("APP_INVALID_REQUEST", "content must not be blank");
+      const max = args.maxTokens;
+      if (max !== undefined && !(Number.isInteger(max) && (max as number) >= 1 && (max as number) <= 65_536)) {
+        throw new ModelError("APP_INVALID_REQUEST", "maxTokens out of range");
+      }
+      const session = this.sessions.get(String(args.app_session_uuid))!;
+      const runId = String(args.run_id);
+      const script = filled(this.scriptFor("run", { window, run_id: runId, content, system: session.system }));
+      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message);
+      const root = this.rootNaming(runId);
+      const run: RunRecord = {
+        window, session: String(args.app_session_uuid), run_id: runId, stream_id: uid("strm"),
+        system: session.system, content, model: hintOf(args.modelPreferences),
+        maxTokens: typeof max === "number" ? max : null, thinking: args.thinking ?? null,
+        conv: root?.conv ?? null, reply_id: root?.reply_id ?? null,
+        script, at: now, cancelledAt: null, until: now, written: "", status: "queued",
+      };
+      this.timeline(run);
+      this.runs.push(run);
+      return { run_id: runId, stream_id: run.stream_id };
+    }
+    if (call === "cancel") {
+      const run = this.runs.findLast((r) => r.run_id === args.run_id && r.session === args.app_session_uuid);
+      if (run && run.cancelledAt === null && now < run.until) {
+        run.cancelledAt = now;
+        this.timeline(run);
+        this.change?.wake();
+        this.change = null;
+      }
+      return { cancelled: true };
+    }
+    if (call === "runStatus") {
+      if (this.revoked(args.app_session_uuid)) throw new ModelError("APP_SESSION_REVOKED");
+      const run = this.runs.findLast((r) => r.run_id === args.run_id && r.session === args.app_session_uuid);
+      if (!run) throw new ModelError("not_found");
+      const status = this.statusOf(run);
+      const shown = now < run.at + run.script.firstAfter && run.cancelledAt === null ? "queued" : now < run.until ? "running" : status;
+      return { status: shown, run_id: run.run_id, stream_id: run.stream_id, model: run.script.model ?? run.model ?? SERVED };
+    }
+    if (call === "frames") {
+      const run = this.byStream(args.stream_id);
+      // The archive goes with its session, or ends before it.
+      if (!run || this.revoked(run.session)) throw new ModelError("not_found");
+      const timeline = this.timeline(run);
+      if (now > run.until + this.framesKeptMs) throw new ModelError("not_found");
+      this.frameCalls = this.frameCalls.filter((t) => t > now - 60_000);
+      if (this.frameCalls.length >= FRAME_CALLS_A_MINUTE) throw new ModelError("rate_limited");
+      this.frameCalls.push(now);
+      const most = Math.min(Math.max(Number(args.limit) || FRAMES_PER_PAGE, 1), FRAMES_PER_PAGE);
+      const after = Number(args.after_seq) || 0;
+      const due = timeline.filter((f) => f.t <= now && f.seq > after);
+      const page = due.slice(0, most);
+      return {
+        frames: page.map(({ seq, payload, done }) => ({ seq, payload, done })),
+        complete: page.length > 0 && page[page.length - 1].done,
+      };
+    }
+    if (call === "history") {
+      if (this.revoked(args.app_session_uuid)) throw new ModelError("APP_SESSION_REVOKED");
+      const messages: { role: string; content: string }[] = [];
+      for (const run of this.runs.filter((r) => r.session === args.app_session_uuid)) {
+        messages.push({ role: "user", content: run.content });
+        this.timeline(run);
+        if (now >= run.until && run.written) messages.push({ role: "assistant", content: run.written });
+      }
+      const most = Math.min(Math.max(Number(args.limit) || 50, 1), HISTORY_MOST);
+      return { messages: messages.slice(-most) };
+    }
+    if (call === "remove") {
+      const session = this.sessions.get(String(args.app_session_uuid));
+      if (session) session.revoked = true;
+      return { deleted: true };
+    }
+    if (call === "complete" || call === "stream") {
+      const request = args.request as LlmRequest;
+      const script = filled(this.scriptFor(call, { window, request }));
+      if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message);
+      const until = now + script.firstAfter + script.every * Math.max(script.pieces.length - 1, 0);
+      const record = { window, mark: (args.mark as string | null) ?? null, request, at: now, until };
+      (call === "complete" ? this.completions : this.streams).push(record);
+      const id = uid(call === "complete" ? "cpl" : "str");
+      this.started.set(id, { id, at: now, script, served: script.model ?? hintOf(request.modelPreferences) ?? SERVED });
+      return { id, until };
+    }
+    throw new Error(`No model call ${call}.`);
+  }
+
+  /** The frames of a turn that have come by now, after `after`, and when the next one comes. */
+  live(streamId: string, after: number): { frames: Dated[]; next: number | null; dropAfter: number | null } {
+    const run = this.byStream(streamId);
+    if (!run) return { frames: [], next: null, dropAfter: null };
+    const timeline = this.timeline(run);
+    const now = this.now();
+    const coming = timeline.filter((f) => f.seq > after);
+    const fail = run.script.fail;
+    return {
+      frames: coming.filter((f) => f.t <= now),
+      next: coming.find((f) => f.t > now)?.t ?? null,
+      dropAfter: fail?.code === "transport" && fail.after >= 0 ? fail.after : null,
+    };
+  }
+
+  /** The answer of a completion, once its model is done: its text, or its failure. */
+  completed(id: string): { content: { type: "text"; text: string }; model: string; stopReason: string; usage: object } {
+    const started = this.started.get(id);
+    if (!started) throw new ModelError("not_found");
+    const s = started.script;
+    if (s.fail) throw refusal(s.fail.code, s.fail.message);
+    return {
+      content: { type: "text", text: s.pieces.join("") }, model: started.served, stopReason: s.stop ?? "endTurn",
+      usage: usageOf(s),
+    };
+  }
+
+  /** The frames of a stream that have come by now, after the `after` first, and when the next
+   *  one comes. */
+  streamed(id: string, after: number): { frames: LlmFrame[]; next: number | null } {
+    const started = this.started.get(id);
+    if (!started) return { frames: [], next: null };
+    const s = started.script;
+    const first = started.at + s.firstAfter;
+    const dated: { t: number; frame: LlmFrame }[] = [];
+    const failAt = s.fail && s.fail.after >= 0 ? Math.min(s.fail.after, s.pieces.length) : null;
+    const written = failAt ?? s.pieces.length;
+    for (let i = 0; i < written; i++) dated.push({ t: first + s.every * i, frame: { event: "model_token", text: s.pieces[i] } });
+    const end = written > 0 ? first + s.every * (written - 1) : first;
+    if (s.fail && failAt !== null) {
+      dated.push({ t: end, frame: { event: "error", code: s.fail.code, message: s.fail.message ?? s.fail.code } });
+    } else {
+      const text = s.pieces.join("");
+      const omitted = new TextEncoder().encode(text).length > TEXT_OMITTED_PAST;
+      dated.push({
+        t: end,
+        frame: {
+          event: "complete", model: started.served, stopReason: s.stop ?? "endTurn", usage: usageOf(s),
+          ...(omitted ? { _meta: { textOmitted: true, textLength: text.length } } : { content: { type: "text", text } }),
+        },
+      });
+    }
+    const now = this.now();
+    const coming = dated.slice(after);
+    return { frames: coming.filter((d) => d.t <= now).map((d) => d.frame), next: coming.find((d) => d.t > now)?.t ?? null };
+  }
+
+  /** To load it again, in a page of the browser tests. The answers drawn from functions stay out. */
+  dump(): ModelDump {
+    return {
+      framesKeptMs: this.framesKeptMs, sessionsKeptMs: this.sessionsKeptMs, cancelLag: this.cancelLag,
+      fallback: this.fallback, runs: this.runs, completions: this.completions, streams: this.streams,
+      sessions: [...this.sessions], closedAt: [...this.closedAt], queues: this.queues,
+      frameCalls: this.frameCalls, started: [...this.started],
+    };
+  }
+
+  load(d: ModelDump): void {
+    this.framesKeptMs = d.framesKeptMs;
+    this.sessionsKeptMs = d.sessionsKeptMs;
+    this.cancelLag = d.cancelLag;
+    this.fallback = d.fallback;
+    this.runs = d.runs;
+    this.completions = d.completions;
+    this.streams = d.streams;
+    this.sessions = new Map(d.sessions);
+    this.closedAt = new Map(d.closedAt);
+    this.queues = d.queues;
+    this.frameCalls = d.frameCalls;
+    this.started = new Map(d.started);
+  }
+}
+
+export type ModelDump = {
+  framesKeptMs: number; sessionsKeptMs: number; cancelLag: number; fallback: Script;
+  runs: RunRecord[]; completions: LlmRecord[]; streams: LlmRecord[];
+  sessions: [string, Session][]; closedAt: [string, number][]; queues: Record<ModelCall, Script[]>;
+  frameCalls: number[]; started: [string, Started][];
+};
+
+function usageOf(s: Script) {
+  return {
+    inputTokens: s.usage?.prompt ?? 0, outputTokens: s.usage?.completion ?? 0,
+    ...(s.usage?.reasoning !== undefined ? { reasoningTokens: s.usage.reasoning } : {}),
+  };
+}

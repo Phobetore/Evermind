@@ -1,0 +1,484 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { SYSTEM_MAX, type Frame, type LlmFrame, type RunStream } from "../host";
+import { FakeHost, FakeStore } from "./store";
+
+const MINUTE = 60_000;
+
+/** What a refused call carries: the platform's code, or none for a lost connection. */
+const failure = (promise: Promise<unknown>) =>
+  promise.then(() => { throw new Error("it was not refused"); }, (e: { code?: string }) => e);
+
+/** Every frame of a live turn, read while the clock runs. */
+async function readAll(stream: AsyncIterable<Frame>, ms = MINUTE): Promise<Frame[]> {
+  const frames: Frame[] = [];
+  const reading = (async () => {
+    for await (const frame of stream) frames.push(frame);
+  })();
+  await vi.advanceTimersByTimeAsync(ms);
+  await reading;
+  return frames;
+}
+
+/** Reads a live turn in the background: what it has read so far, and whether it ended. */
+function reader(stream: AsyncIterable<Frame | LlmFrame>) {
+  const state = { frames: [] as (Frame | LlmFrame)[], ended: false, error: null as unknown };
+  (async () => {
+    for await (const frame of stream) state.frames.push(frame);
+    state.ended = true;
+  })().catch((e: unknown) => {
+    state.error = e;
+    state.ended = true;
+  });
+  return state;
+}
+
+const text = (frames: Frame[]) => frames.map((f) => f.choices?.[0]?.delta?.content ?? "").join("");
+const events = (frames: Frame[]) => frames.map((f) => (f.choices?.[0]?.delta?.task_complete ? "task_complete" : f.event));
+
+/** A window with a session, and a turn sent in it. */
+async function turn(host: FakeHost, content = "Hi.", runId = "run-1"): Promise<{ session: string; stream: RunStream }> {
+  const { app_session_uuid: session } = await host.agent.create({ system_prompt: "You are Juno." });
+  return { session, stream: host.agent.run({ app_session_uuid: session, content, run_id: runId }, { firstFrameTimeoutMs: 60_000 }) };
+}
+
+/** Every frame `frames` has kept, page after page. */
+async function archived(host: FakeHost, streamId: string): Promise<{ seq: number; payload: Frame; done: boolean }[]> {
+  const out: { seq: number; payload: Frame; done: boolean }[] = [];
+  for (;;) {
+    const page = await host.agent.frames({ stream_id: streamId, after_seq: out.at(-1)?.seq ?? 0, limit: 500 });
+    out.push(...page.frames);
+    if (page.frames.length === 0 || page.frames.at(-1)!.done) return out;
+  }
+}
+
+beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 10, 29, 10) }));
+afterEach(() => vi.useRealTimers());
+
+describe("a turn, as the host was measured to run one", () => {
+  test("a run streams run_meta, its pieces, the task_complete and the end, in order", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["Hel", "lo", "."], usage: { prompt: 12, completion: 3 } });
+    const { stream } = await turn(new FakeHost(store));
+    const frames = await readAll(stream);
+    expect(events(frames)).toEqual(["run_meta", "sse", "sse", "sse", "task_complete", "end"]);
+    expect(text(frames)).toBe("Hello.");
+    expect(frames.at(-2)!.choices![0].delta!.task_complete).toMatchObject({
+      status: "completed", stop_reason: "endTurn", truncated: false,
+      token_usage: { total_prompt_tokens: 12, total_completion_tokens: 3 },
+    });
+    expect(stream.streamId).toBe(store.model.runs[0].stream_id);
+  });
+
+  test("a run_id sent twice is generated twice", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { session, stream } = await turn(host);
+    const again = host.agent.run({ app_session_uuid: session, content: "Hi.", run_id: "run-1" }, { firstFrameTimeoutMs: 60_000 });
+    await Promise.all([readAll(stream), readAll(again)]);
+    expect(store.model.runs.map((r) => r.run_id)).toEqual(["run-1", "run-1"]);
+    expect(again.streamId).not.toBe(stream.streamId);
+  });
+
+  test("the system prompt refuses <system>, </system> and <safety in any case, and past its length", async () => {
+    const host = new FakeHost(new FakeStore());
+    for (const prompt of ["a <system> b", "a </SYSTEM> b", "<Safety rules>", "x".repeat(SYSTEM_MAX + 1)]) {
+      expect(await failure(host.agent.create({ system_prompt: prompt })), prompt.slice(0, 20)).toMatchObject({ code: "APP_INVALID_REQUEST" });
+    }
+    for (const prompt of ["<|im_start|>system", "[INST] <assistant> <user>", "x".repeat(SYSTEM_MAX)]) {
+      await expect(host.agent.create({ system_prompt: prompt })).resolves.toHaveProperty("app_session_uuid");
+    }
+  });
+
+  test("an empty content is refused, and so is a ceiling out of range", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" });
+    const first = (stream: RunStream) => stream[Symbol.asyncIterator]().next();
+    expect(await failure(first(host.agent.run({ app_session_uuid, content: "  \n", run_id: "a" }, { firstFrameTimeoutMs: 1 }))))
+      .toMatchObject({ code: "APP_INVALID_REQUEST" });
+    expect(await failure(first(host.agent.run({ app_session_uuid, content: "Hi", run_id: "b", maxTokens: 0 }, { firstFrameTimeoutMs: 1 }))))
+      .toMatchObject({ code: "APP_INVALID_REQUEST" });
+    expect(store.model.runs).toHaveLength(0);
+  });
+
+  test("what a turn asks is noted as it came: its ceiling, its thinking, the model hinted", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" });
+    const stream = host.agent.run({
+      app_session_uuid, content: "Hi", run_id: "a", maxTokens: 700, thinking: { enabled: false },
+      modelPreferences: { hints: [{ name: "qwen3.8-flash" }] },
+    }, { firstFrameTimeoutMs: 1 });
+    const frames = await readAll(stream);
+    expect(store.model.runs[0]).toMatchObject({ maxTokens: 700, thinking: { enabled: false }, model: "qwen3.8-flash", system: "p" });
+    expect(frames[0]).toMatchObject({ event: "run_meta", model: "qwen3.8-flash", max_output_tokens: 700 });
+  });
+
+  test("a turn whose window is closed ends at the host and is read back by frames, then by history", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["One ", "two ", "three."], firstAfter: 1_000, every: 1_000 });
+    const first = new FakeHost(store);
+    const { session, stream } = await turn(first);
+    const live = reader(stream);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(text(live.frames as Frame[])).toBe("One ");
+    first.halt();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    // Nothing more reached the closed window, and the host wrote on.
+    expect(text(live.frames as Frame[])).toBe("One ");
+    expect(live.ended).toBe(false);
+
+    const next = new FakeHost(store);
+    const status = await next.agent.runStatus({ app_session_uuid: session, run_id: "run-1" });
+    expect(status).toMatchObject({ status: "completed", stream_id: store.model.runs[0].stream_id });
+    const frames = await archived(next, status.stream_id!);
+    expect(text(frames.map((f) => f.payload))).toBe("One two three.");
+    expect(frames.map((f) => f.seq)).toEqual(frames.map((_, i) => i + 1));
+
+    // Past the time its frames are kept, they are gone; the history still holds the whole reply.
+    await vi.advanceTimersByTimeAsync(store.model.framesKeptMs);
+    expect(await failure(next.agent.frames({ stream_id: status.stream_id!, after_seq: 0, limit: 500 }))).toMatchObject({ code: "not_found" });
+    expect((await next.agent.history({ app_session_uuid: session, limit: 50 })).messages).toEqual([
+      { role: "user", content: "Hi." }, { role: "assistant", content: "One two three." },
+    ]);
+
+    // Once the session is revoked, some time after its window closed, nothing is read any more.
+    await vi.advanceTimersByTimeAsync(store.model.sessionsKeptMs);
+    expect(await failure(next.agent.runStatus({ app_session_uuid: session, run_id: "run-1" }))).toMatchObject({ code: "APP_SESSION_REVOKED" });
+    expect(await failure(next.agent.history({ app_session_uuid: session, limit: 50 }))).toMatchObject({ code: "APP_SESSION_REVOKED" });
+    const sent = next.agent.run({ app_session_uuid: session, content: "Again", run_id: "run-2" }, { firstFrameTimeoutMs: 1 });
+    expect(await failure(sent[Symbol.asyncIterator]().next())).toMatchObject({ code: "APP_SESSION_REVOKED" });
+  });
+
+  test("the frames of a revoked session are gone with it", async () => {
+    const store = new FakeStore();
+    store.model.framesKeptMs = 60 * MINUTE;
+    const first = new FakeHost(store);
+    const { stream } = await turn(first);
+    await readAll(stream, 1_000);
+    first.halt();
+    await vi.advanceTimersByTimeAsync(store.model.sessionsKeptMs + 1);
+    expect(await failure(new FakeHost(store).agent.frames({ stream_id: stream.streamId!, after_seq: 0, limit: 500 })))
+      .toMatchObject({ code: "not_found" });
+  });
+
+  test("a window opened again under its id keeps its sessions", async () => {
+    const store = new FakeStore();
+    const first = new FakeHost(store);
+    const { session, stream } = await turn(first);
+    await readAll(stream, 1_000);
+    first.halt();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    const reloaded = new FakeHost(store, { window: first.id });
+    store.model.reopened(reloaded.id);
+    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    expect((await reloaded.agent.history({ app_session_uuid: session, limit: 50 })).messages).toHaveLength(2);
+    expect(reloaded.windowId).toBe(first.windowId);
+  });
+
+  test("frames come 500 to a page", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: Array.from({ length: 1_200 }, (_, i) => `${i} `), every: 1 });
+    const host = new FakeHost(store);
+    const { stream } = await turn(host);
+    await readAll(stream);
+    const page = await host.agent.frames({ stream_id: stream.streamId!, after_seq: 0, limit: 900 });
+    expect(page.frames).toHaveLength(500);
+    expect(page.complete).toBe(false);
+    const frames = await archived(host, stream.streamId!);
+    expect(frames).toHaveLength(1 + 1_200 + 2);
+    expect(frames.at(-1)!.done).toBe(true);
+  });
+
+  test("frames past thirty calls a minute are rate_limited", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { stream } = await turn(host);
+    await readAll(stream);
+    const ask = () => host.agent.frames({ stream_id: stream.streamId!, after_seq: 0, limit: 500 });
+    for (let i = 0; i < 30; i++) await ask();
+    expect(await failure(ask())).toMatchObject({ code: "rate_limited" });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await expect(ask()).resolves.toHaveProperty("frames");
+  });
+
+  test("a cancel lets the pieces still in flight through, then the end", async () => {
+    for (const [afterCancel, more] of [[10, 10], [undefined, 15]] as const) {
+      const store = new FakeStore();
+      store.model.queue("run", { pieces: Array.from({ length: 100 }, (_, i) => `${i} `), firstAfter: 100, every: 100, afterCancel });
+      const host = new FakeHost(store);
+      const { session, stream } = await turn(host);
+      const live = reader(stream);
+      await vi.advanceTimersByTimeAsync(450);
+      await expect(host.agent.cancel({ app_session_uuid: session, run_id: "run-1" })).resolves.toEqual({ cancelled: true });
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      const frames = live.frames as Frame[];
+      // Four pieces before the cancel, then the ones in flight.
+      expect(frames.filter((f) => f.choices?.[0]?.delta?.content !== undefined)).toHaveLength(4 + more);
+      expect(events(frames).slice(-2)).toEqual(["task_cancelled", "end"]);
+      expect(store.model.runs[0].cancelledAt).not.toBeNull();
+      expect((await host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).status).toBe("cancelled");
+    }
+  });
+
+  test("a cancel before the first piece ends the run at once", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["never"], firstAfter: 5_000 });
+    const host = new FakeHost(store);
+    const { session, stream } = await turn(host);
+    const live = reader(stream);
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).status).toBe("queued");
+    await host.agent.cancel({ app_session_uuid: session, run_id: "run-1" });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(events(live.frames as Frame[])).toEqual(["run_meta", "task_cancelled", "end"]);
+    expect(live.ended).toBe(true);
+  });
+
+  test("an error before the run rejects it, one in the stream comes as an error frame then the end, a queue timeout as its own", async () => {
+    const store = new FakeStore();
+    store.model.queue(
+      "run",
+      { pieces: ["x"], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } },
+      { pieces: ["a", "b", "c"], fail: { code: "APP_QUOTA_EXCEEDED", message: "no credits", after: 2 } },
+      { pieces: ["a"], fail: { code: "queue_timeout", after: 0 } },
+    );
+    const host = new FakeHost(store);
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" });
+    const run = (id: string) => host.agent.run({ app_session_uuid, content: "Hi", run_id: id }, { firstFrameTimeoutMs: 1 });
+    expect(await failure(run("a")[Symbol.asyncIterator]().next())).toMatchObject({ code: "APP_QUOTA_EXCEEDED" });
+    const failed = await readAll(run("b"));
+    expect(text(failed)).toBe("ab");
+    expect(failed.slice(-2)).toMatchObject([{ event: "error", code: "APP_QUOTA_EXCEEDED", message: "no credits" }, { event: "end" }]);
+    expect(events(await readAll(run("c")))).toEqual(["run_meta", "queue_timeout", "end"]);
+    expect((await host.agent.runStatus({ app_session_uuid, run_id: "b" })).status).toBe("failed");
+  });
+
+  test("a link that drops in the middle of a turn ends the live read with no code, and the host writes on", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["a", "b", "c", "d"], fail: { code: "transport", after: 2 } });
+    const host = new FakeHost(store);
+    const { session, stream } = await turn(host);
+    const live = reader(stream);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(text(live.frames as Frame[])).toBe("ab");
+    expect(live.error).toBeInstanceOf(Error);
+    expect((live.error as { code?: string }).code).toBeUndefined();
+    expect(text((await archived(host, stream.streamId!)).map((f) => f.payload))).toBe("abcd");
+    expect((await host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).status).toBe("completed");
+  });
+
+  test("a removed session takes no more turns", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { session, stream } = await turn(host);
+    await readAll(stream);
+    await host.agent.remove({ app_session_uuid: session });
+    expect(await failure(host.agent.history({ app_session_uuid: session, limit: 10 }))).toMatchObject({ code: "APP_SESSION_REVOKED" });
+  });
+
+  test("a run's record names the conversation whose root names it, or none", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    await host.storage.set({ key: "t/c1", value: { turn: { run_id: "run-1", reply_id: "m9" }, last: null } });
+    await host.storage.set({ key: "t/c2", value: { turn: null, last: null } });
+    const seen: string[] = [];
+    host.beforeCall = (call, key) => {
+      if (call === "run") seen.push(key);
+    };
+    await readAll((await turn(host, "Hi.", "run-1")).stream);
+    await readAll((await turn(host, "Hi.", "run-2")).stream);
+    expect(store.model.runs.map((r) => [r.conv, r.reply_id])).toEqual([["c1", "m9"], [null, null]]);
+    expect(seen).toEqual(["t/c1", ""]);
+  });
+});
+
+describe("whose answer a call gets", () => {
+  test("a run, a completion and a stream each take their own answer, whatever the order they come in", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["the turn"] });
+    store.model.queue("complete", { pieces: ["the ", "pass"] });
+    store.model.queue("stream", { pieces: ["the ", "pen"] });
+    const host = new FakeHost(store);
+    const asked = host.llm.complete({ messages: [{ role: "user", content: "remember" }] }, "f/c1");
+    const streamed = reader(host.llm.stream({ messages: [{ role: "user", content: "write" }] }, new AbortController().signal, null));
+    const { stream } = await turn(host);
+    const frames = await readAll(stream);
+    expect(text(frames)).toBe("the turn");
+    expect((await asked).content.text).toBe("the pass");
+    expect(streamed.frames.filter((f) => f.event === "model_token").map((f) => (f as { text: string }).text).join("")).toBe("the pen");
+  });
+
+  test("two windows asking at once each get the answer to their own request", async () => {
+    const store = new FakeStore();
+    store.model.answer("run", ({ content }) => ({ pieces: [`to ${content}`] }));
+    const [a, b] = [new FakeHost(store), new FakeHost(store)];
+    const [ta, tb] = await Promise.all([turn(a, "Ann", "r-a"), turn(b, "Bob", "r-b")]);
+    const [fa, fb] = await Promise.all([readAll(tb.stream), readAll(ta.stream)]);
+    expect([text(fb), text(fa)]).toEqual(["to Ann", "to Bob"]);
+    expect(store.model.runs.map((r) => r.window).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  test("past its fallback, the scripts run out to the fallback", async () => {
+    const store = new FakeStore();
+    store.model.fallback = { pieces: ["fallback"] };
+    expect(text(await readAll((await turn(new FakeHost(store))).stream))).toBe("fallback");
+  });
+});
+
+describe("completions and streams", () => {
+  test("a completion answers once its model is done, by the host's clock, and notes its mark", async () => {
+    const store = new FakeStore();
+    store.model.queue("complete", { pieces: ["a", "b", "c"], firstAfter: 1_000, every: 500, model: "qwen" });
+    const host = new FakeHost(store);
+    const keys: string[] = [];
+    host.beforeCall = (call, key) => {
+      keys.push(`${call}:${key}`);
+    };
+    let answer: unknown = null;
+    void host.llm.complete({ messages: [{ role: "user", content: "x" }] }, "f/c1").then((a) => (answer = a));
+    await vi.advanceTimersByTimeAsync(1_900);
+    expect(answer).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(answer).toMatchObject({ content: { type: "text", text: "abc" }, model: "qwen", stopReason: "endTurn" });
+    const second = host.llm.complete({ messages: [{ role: "user", content: "y" }] }, null);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await second;
+    expect(keys).toEqual(["complete:f/c1", "complete:"]);
+    expect(store.model.completions.map((c) => c.mark)).toEqual(["f/c1", null]);
+  });
+
+  test("a completion refused at the start rejects with its code, and is noted nowhere", async () => {
+    const store = new FakeStore();
+    store.model.queue("complete", { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
+    const host = new FakeHost(store);
+    expect(await failure(host.llm.complete({ messages: [{ role: "user", content: "x" }] }, null))).toMatchObject({ code: "APP_QUOTA_EXCEEDED" });
+    expect(store.model.completions).toHaveLength(0);
+  });
+
+  test("a stream over 48 KB ends without its text in the complete frame", async () => {
+    const store = new FakeStore();
+    store.model.queue("stream", { pieces: ["a".repeat(30_000), "b".repeat(30_000)] }, { pieces: ["short"] });
+    const host = new FakeHost(store);
+    const long = reader(host.llm.stream({ messages: [{ role: "user", content: "x" }] }, new AbortController().signal, null));
+    const short = reader(host.llm.stream({ messages: [{ role: "user", content: "x" }] }, new AbortController().signal, null));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(long.frames.at(-1)).toMatchObject({ event: "complete", _meta: { textOmitted: true, textLength: 60_000 } });
+    expect((long.frames.at(-1) as { content?: unknown }).content).toBeUndefined();
+    expect(short.frames.at(-1)).toMatchObject({ event: "complete", content: { text: "short" } });
+  });
+
+  test("a stream that fails in the middle says so in an error frame", async () => {
+    const store = new FakeStore();
+    store.model.queue("stream", { pieces: ["a", "b"], fail: { code: "APP_PROVIDER_ERROR", after: 1 } });
+    const s = reader(new FakeHost(store).llm.stream({ messages: [{ role: "user", content: "x" }] }, new AbortController().signal, null));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(s.frames).toEqual([{ event: "model_token", text: "a" }, { event: "error", code: "APP_PROVIDER_ERROR", message: "APP_PROVIDER_ERROR" }]);
+  });
+
+  test("an aborted stream gives nothing more", async () => {
+    const store = new FakeStore();
+    store.model.queue("stream", { pieces: ["a", "b", "c"], every: 1_000 });
+    const abort = new AbortController();
+    const s = reader(new FakeHost(store).llm.stream({ messages: [{ role: "user", content: "x" }] }, abort.signal, null));
+    await vi.advanceTimersByTimeAsync(500);
+    abort.abort();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(s.frames).toEqual([{ event: "model_token", text: "a" }]);
+    expect(s.ended).toBe(true);
+  });
+});
+
+describe("the window", () => {
+  test("a sleeping window's new calls wait for it to wake, one already sent is applied at once and answered at the wake, and its live stream stays silent", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["a", "b", "c"], every: 1_000 });
+    const phone = new FakeHost(store, { link: { rate: 1_000_000, base: 1_000 } });
+    const other = new FakeHost(store);
+    const { stream } = await (async () => {
+      const t = turn(phone);
+      await vi.advanceTimersByTimeAsync(3_000);
+      return t;
+    })();
+    const live = reader(stream);
+    await vi.advanceTimersByTimeAsync(1_000);
+    // On its way up: it reaches the server while the phone sleeps, and its answer waits.
+    let written = false;
+    void phone.storage.set({ key: "k", value: 1 }).then(() => (written = true));
+    phone.sleep();
+    await vi.advanceTimersByTimeAsync(600);
+    expect((await other.storage.get({ key: "k" })).value).toBe(1);
+    expect(written).toBe(false);
+    let read = false;
+    void phone.storage.get({ key: "k" }).then(() => (read = true));
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    expect(read).toBe(false);
+    expect(written).toBe(false);
+    const heard = live.frames.length;
+    phone.wake();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(written).toBe(true);
+    expect(read).toBe(true);
+    expect(live.frames.length).toBe(heard);
+    expect(live.ended).toBe(false);
+    // The turn itself went on at the host.
+    expect(store.model.runs[0].written).toBe("abc");
+  });
+
+  test("a slow link delays each call by its bytes, both ways, and other windows not at all", async () => {
+    const store = new FakeStore();
+    const slow = new FakeHost(store, { link: { rate: 2_000, base: 1_000 } });
+    const fast = new FakeHost(store);
+    const arrived: Record<string, number> = {};
+    for (const host of [slow, fast]) {
+      host.afterCall = (call, key) => {
+        arrived[`${call}:${key}`] = Date.now();
+      };
+    }
+    const start = Date.now();
+    let answered = 0;
+    void slow.storage.set({ key: "big", value: "x".repeat(149_998) }).then(() => (answered = Date.now()));
+    await vi.advanceTimersByTimeAsync(1_000);
+    await fast.storage.set({ key: "small", value: 1 });
+    expect(arrived["set:small"] - start).toBe(1_000);
+    await vi.advanceTimersByTimeAsync(80_000);
+    // 150,000 bytes at 2,000 a second, and half the base: 75.5 s up; a small answer back.
+    expect(arrived["set:big"] - start).toBe(75_500);
+    // Half the base, and some fifty bytes of answer.
+    expect(answered - arrived["set:big"]).toBeGreaterThanOrEqual(520);
+    expect(answered - arrived["set:big"]).toBeLessThan(560);
+
+    const prompt = "p".repeat(19_998);
+    const before = Date.now();
+    void slow.agent.create({ system_prompt: prompt });
+    await vi.advanceTimersByTimeAsync(30_000);
+    // 20,000 bytes of prompt: 10.5 s up.
+    expect(arrived["session:"] - before).toBe(10_500);
+  });
+
+  test("a store loaded from its dump in the middle of a turn reads the frames that came meanwhile", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["a", "b", "c", "d"], firstAfter: 500, every: 1_000 });
+    const { session, stream } = await turn(new FakeHost(store));
+    await vi.advanceTimersByTimeAsync(1_000);
+    const dump = store.dump();
+    void stream;
+    await vi.advanceTimersByTimeAsync(2_000);
+    const loaded = FakeStore.load(dump);
+    const host = new FakeHost(loaded);
+    const page = await host.agent.frames({ stream_id: loaded.model.runs[0].stream_id, after_seq: 0, limit: 500 });
+    expect(text(page.frames.map((f) => f.payload))).toBe("abc");
+    expect((await host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).status).toBe("running");
+  });
+
+  test("a device's clock may be ahead of the server's, which may itself be ahead of Date.now()", async () => {
+    const store = new FakeStore();
+    store.ahead = 5_000;
+    const host = new FakeHost(store, { skew: -7_200_000 });
+    expect(host.now()).toBe(Date.now() - 7_200_000);
+    expect(host.mono()).toBe(Date.now());
+    await host.storage.set({ key: "k", value: 1 });
+    const [item] = (await host.storage.list({ prefix: "k" })).items;
+    expect(item.updated_at).toBe(new Date(Date.now() + 5_000).toISOString().replace("Z", "") + "000");
+  });
+});

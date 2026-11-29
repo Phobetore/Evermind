@@ -1,7 +1,14 @@
-import type { AnnaHost, AnnaStorage, Meta } from "../host";
+import type {
+  AnnaAgent, AnnaHost, AnnaLlm, AnnaStorage, Frame, LlmAnswer, LlmFrame, LlmRequest, Meta, RunRequest, RunStream,
+} from "../host";
+import { FakeModel, lostLink, type ModelDump } from "./model";
 
 /** The four things a window asks of the storage. */
-export type Call = "get" | "set" | "delete" | "list";
+export type StorageCall = "get" | "set" | "delete" | "list";
+/** What a window asks of the host's models. */
+export type ModelCallName = "session" | "run" | "cancel" | "runStatus" | "frames" | "history" | "remove" | "complete" | "stream";
+export type Call = StorageCall | ModelCallName;
+const CALLS: Call[] = ["get", "set", "delete", "list", "session", "run", "cancel", "runStatus", "frames", "history", "remove", "complete", "stream"];
 /** A storage code, or "transport" for an error without one. `applied`: the call had its effect
  *  and only the answer was lost. */
 export type Fault = { code: string; applied?: boolean };
@@ -73,8 +80,8 @@ function digest(text: string): string {
 /** The etag says the value alone, whatever the order of its keys. */
 const etagOf = (value: unknown) => digest(JSON.stringify(sorted(value)));
 
-/** The server's time as the platform writes it: to the microsecond, with no zone. */
-const now = () => new Date(Date.now()).toISOString().replace("Z", "") + "000";
+/** A time as the platform writes it: to the microsecond, with no zone. */
+const written = (ms: number) => new Date(ms).toISOString().replace("Z", "") + "000";
 
 function checkKey(key: unknown): asserts key is string {
   if (typeof key !== "string" || key.length === 0 || key.length > MAX_KEY) throw new StorageError("invalid_path");
@@ -90,10 +97,15 @@ interface Held {
   run: (fault?: Fault) => void;
 }
 
-/** The server: what Anna keeps. Shared by every window of a test. Its clock is Date.now(). */
+/** The server: what Anna keeps, and its models. Shared by every window of a test. Its clock is
+ *  Date.now(), plus `ahead`. */
 export class FakeStore {
   private entries = new Map<string, Entry>();
   private held: Held[] = [];
+
+  /** Ms the server's clock is ahead of Date.now(); behind, when negative. */
+  ahead = 0;
+  readonly model: FakeModel = new FakeModel(() => this.now(), (runId) => this.rootNaming(runId));
 
   /** The total of bytes allowed, or null. Full: `quota_exceeded` for any write that would go past
    *  it; a write that does not make its value grow, and any delete, pass. */
@@ -113,16 +125,25 @@ export class FakeStore {
     held.run(fault);
   }
 
+  /** The server's time, in ms. */
+  now(): number {
+    return Date.now() + this.ahead;
+  }
+
   /** To load it again, in a page of the browser tests. */
   dump(): string {
-    return JSON.stringify({ quota: this.quota, entries: [...this.entries] });
+    return JSON.stringify({ quota: this.quota, ahead: this.ahead, entries: [...this.entries], model: this.model.dump() });
   }
 
   static load(dump: string): FakeStore {
-    const { quota, entries } = JSON.parse(dump) as { quota: number | null; entries: [string, Entry][] };
+    const { quota, ahead, entries, model } = JSON.parse(dump) as {
+      quota: number | null; ahead?: number; entries: [string, Entry][]; model?: ModelDump;
+    };
     const store = new FakeStore();
     store.quota = quota;
+    store.ahead = ahead ?? 0;
     store.entries = new Map(entries);
+    if (model) store.model.load(model);
     return store;
   }
 
@@ -138,8 +159,22 @@ export class FakeStore {
     this.held.push(held);
   }
 
-  /** @internal Does what the platform does with a call, at once. */
-  apply(call: Call, args: Record<string, unknown>): unknown {
+  /** @internal The conversation whose turn root names this run, and that root's reply. */
+  rootNaming(runId: string): { conv: string; reply_id: string | null } | null {
+    for (const [key, entry] of this.entries) {
+      if (!/^t\/[^/]+$/.test(key)) continue;
+      const turn = (entry.value as { turn?: { run_id?: unknown; reply_id?: unknown } | null } | null)?.turn;
+      if (turn && turn.run_id === runId) {
+        return { conv: key.slice(2), reply_id: typeof turn.reply_id === "string" ? turn.reply_id : null };
+      }
+    }
+    return null;
+  }
+
+  /** @internal Does what the platform does with a call, at once. `window`: the id of the window
+   *  that asks, for the models. */
+  apply(call: Call, args: Record<string, unknown>, window = ""): unknown {
+    if (call !== "get" && call !== "set" && call !== "delete" && call !== "list") return this.model.apply(call, args, window);
     if (call === "get") return this.get(args);
     if (call === "set") return this.set(args);
     if (call === "delete") return this.remove(args);
@@ -174,7 +209,7 @@ export class FakeStore {
       value: kept,
       etag,
       size,
-      updated_at: now(),
+      updated_at: written(this.now()),
       // Written with the value or not at all: a write that leaves them out wipes them.
       metadata: metadata == null ? {} : (sorted(copy(metadata)) as Meta),
     });
@@ -215,29 +250,82 @@ export class FakeStore {
   }
 }
 
+/** A window's link, counted in bytes both ways: `rate` bytes a second, and `base` ms a call. */
+export type Link = { rate: number; base: number };
+
+/** The smallest a call counts for, up or down. */
+const SMALL_UP = 200;
+const SMALL_DOWN = 50;
+
+let windows = 0;
+const newWindowId = () => `win_${Math.random().toString(36).slice(2, 10)}${(++windows).toString(36)}`;
+
 /** A window: its connection to the server. */
 export class FakeHost implements AnnaHost {
   readonly locale: string | undefined;
   readonly storage: AnnaStorage;
+  readonly agent: AnnaAgent;
+  readonly llm: AnnaLlm;
+  /** The window, as the host knows it: the same for a reload of it. */
+  readonly id: string;
+  readonly windowId: string | null;
 
-  /** Called before each call has its effect; a fault asked for in it is for that call. */
+  /** Ms this device's clock is ahead of the server's; behind, when negative. */
+  skew = 0;
+  /** What this device's monotonic clock did not count, as while it slept. */
+  monoLost = 0;
+  link: Link | null;
+
+  /** Called before each call has its effect; a fault asked for in it is for that call. `key`: the
+   *  storage key; for a model call, the key of its mark (the turn root naming a run, the mark
+   *  given to a completion or a stream), or the session or stream it names; "" for none. */
   beforeCall: ((call: Call, key: string) => void | Promise<void>) | null = null;
   /** Called once the effect took place, before the answer is given. */
   afterCall: ((call: Call, key: string) => void | Promise<void>) | null = null;
 
-  private faults: Record<Call, Fault[]> = { get: [], set: [], delete: [], list: [] };
+  private faults = Object.fromEntries(CALLS.map((call) => [call, [] as Fault[]])) as Record<Call, Fault[]>;
   private halted = false;
+  private asleep: { promise: Promise<void>; wake: () => void } | null = null;
+  /** How many times it slept: a stream read before the last sleep stays silent. */
+  private sleeps = 0;
   private readonly store: FakeStore;
 
-  constructor(store: FakeStore, options: { locale?: string } = {}) {
+  constructor(store: FakeStore, options: { locale?: string; window?: string | null; skew?: number; link?: Link | null } = {}) {
     this.store = store;
     this.locale = options.locale;
+    this.id = options.window ?? newWindowId();
+    this.windowId = options.window === null ? null : this.id;
+    this.skew = options.skew ?? 0;
+    this.link = options.link ?? null;
     this.storage = {
-      get: (a) => this.call("get", a) as ReturnType<AnnaStorage["get"]>,
-      set: (a) => this.call("set", a) as ReturnType<AnnaStorage["set"]>,
-      delete: (a) => this.call("delete", a),
-      list: (a) => this.call("list", a) as ReturnType<AnnaStorage["list"]>,
+      get: (a) => this.call("get", a, a.key) as ReturnType<AnnaStorage["get"]>,
+      set: (a) => this.call("set", a, a.key) as ReturnType<AnnaStorage["set"]>,
+      delete: (a) => this.call("delete", a, a.key),
+      list: (a) => this.call("list", a, a.prefix) as ReturnType<AnnaStorage["list"]>,
     };
+    this.agent = {
+      create: (a) => this.call("session", a, "") as ReturnType<AnnaAgent["create"]>,
+      run: (a) => this.run(a),
+      cancel: (a) => this.call("cancel", a, a.app_session_uuid) as ReturnType<AnnaAgent["cancel"]>,
+      runStatus: (a) => this.call("runStatus", a, a.app_session_uuid) as ReturnType<AnnaAgent["runStatus"]>,
+      frames: (a) => this.call("frames", a, a.stream_id) as ReturnType<AnnaAgent["frames"]>,
+      history: (a) => this.call("history", a, a.app_session_uuid) as ReturnType<AnnaAgent["history"]>,
+      remove: (a) => this.call("remove", a, a.app_session_uuid),
+    };
+    this.llm = {
+      complete: (a, mark) => this.complete(a, mark),
+      stream: (a, signal, mark) => this.stream(a, signal, mark),
+    };
+  }
+
+  /** This device's time. */
+  now(): number {
+    return Date.now() + this.skew;
+  }
+
+  /** This device's monotonic time: it does not follow `skew`, and loses what `monoLost` says. */
+  mono(): number {
+    return Date.now() - this.monoLost;
   }
 
   /** Each call adds a fault to the line of that kind of call. */
@@ -245,27 +333,64 @@ export class FakeHost implements AnnaHost {
     this.faults[call].push({ code, applied: options.applied });
   }
 
-  /** The window dies: no call under way or to come is ever settled. */
+  /** The window dies, as by its cross: no call under way or to come is ever settled, and the host
+   *  counts it closed from now. */
   halt(): void {
     this.halted = true;
+    this.store.model.closed(this.id, this.store.now());
   }
 
-  private async call(call: Call, args: object): Promise<unknown> {
+  /** The phone locks: its new calls wait for it to wake; one already sent has its effect, and its
+   *  answer waits; a stream it was reading says nothing more, not even its end. */
+  sleep(): void {
+    if (this.asleep) return;
+    let wake = () => {};
+    const promise = new Promise<void>((resolve) => (wake = resolve));
+    this.asleep = { promise, wake };
+    this.sleeps++;
+  }
+
+  wake(): void {
+    const asleep = this.asleep;
+    this.asleep = null;
+    asleep?.wake();
+  }
+
+  private async awake(): Promise<void> {
+    while (this.asleep) await this.asleep.promise;
+  }
+
+  /** The time the link takes to carry `bytes`, by the fake timers. */
+  private async carry(bytes: number): Promise<void> {
+    if (!this.link) return;
+    const ms = this.link.base / 2 + (this.link.rate > 0 ? (bytes * 1_000) / this.link.rate : 0);
+    if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private async call(call: Call, args: object, key: string): Promise<unknown> {
     // What was asked, as it left the window: changing the object afterwards changes nothing.
     const sent = copy(args) as Record<string, unknown>;
-    const key = String(sent.key ?? sent.prefix ?? "");
+    if (this.halted) return never();
+    await this.awake();
+    await this.carry(upOf(call, sent));
     if (this.halted) return never();
     await this.beforeCall?.(call, key);
     if (this.halted) return never();
     // Taken now, not when the call is let through: a fault asked for while this call waits is for
     // the next one.
     const queued = this.faults[call].shift();
-    if (!this.store.hold) return this.settle(call, key, sent, queued);
+    const answered = async (result: unknown) => {
+      await this.carry(Math.max(sizeOf(result ?? null), SMALL_DOWN));
+      await this.awake();
+      if (this.halted) return never();
+      return result;
+    };
+    if (!this.store.hold) return answered(await this.settle(call, key, sent, queued));
     return new Promise((resolve, reject) => {
       this.store.queue({
         window: this, call, key,
         run: (fault) => {
-          this.settle(call, key, sent, fault ?? queued).then(resolve, reject);
+          this.settle(call, key, sent, fault ?? queued).then(answered).then(resolve, reject);
         },
       });
     });
@@ -280,7 +405,7 @@ export class FakeHost implements AnnaHost {
     let result: unknown;
     let error: unknown = null;
     try {
-      result = this.store.apply(call, args);
+      result = this.store.apply(call, args, this.id);
     } catch (e) {
       error = e;
     }
@@ -290,6 +415,100 @@ export class FakeHost implements AnnaHost {
     if (fault) throw faultError(fault);
     return result;
   }
+
+  /** Waits until the server's clock reaches `at`. */
+  private async until(at: number): Promise<void> {
+    const ms = at - this.store.now();
+    await new Promise((resolve) => setTimeout(resolve, Math.max(ms, 1)));
+  }
+
+  /** A stream silent for good: the window died, or slept since it opened. */
+  private silenced(sleeps: number): boolean {
+    return this.halted || this.sleeps !== sleeps;
+  }
+
+  private run(a: RunRequest): RunStream {
+    const root = this.store.rootNaming(a.run_id);
+    const started = this.call("run", a, root ? `t/${root.conv}` : "") as Promise<{ run_id: string; stream_id: string }>;
+    // Read by the stream; a turn nobody reads is no unhandled failure.
+    started.catch(() => {});
+    const said = { streamId: null as string | null };
+    const sleeps = this.sleeps;
+    return {
+      runId: a.run_id,
+      get streamId() {
+        return said.streamId;
+      },
+      [Symbol.asyncIterator]: () => this.read(started, sleeps, said),
+    };
+  }
+
+  /** A turn's frames as they come, read live. */
+  private async *read(
+    started: Promise<{ stream_id: string }>, sleeps: number, said: { streamId: string | null },
+  ): AsyncGenerator<Frame> {
+    const { stream_id } = await started;
+    said.streamId = stream_id;
+    let after = 0;
+    let pieces = 0;
+    for (;;) {
+      if (this.silenced(sleeps)) await never();
+      const { frames, next, dropAfter } = this.store.model.live(stream_id, after);
+      for (const frame of frames) {
+        await this.carry(sizeOf(frame.payload));
+        if (this.silenced(sleeps)) await never();
+        const content = frame.payload.choices?.[0]?.delta?.content;
+        if (dropAfter !== null && pieces >= dropAfter && content !== undefined) throw lostLink();
+        after = frame.seq;
+        if (content !== undefined) pieces++;
+        yield frame.payload;
+        if (frame.done) return;
+      }
+      if (next === null) return;
+      await Promise.race([this.until(next), this.store.model.changed()]);
+    }
+  }
+
+  private async complete(request: LlmRequest, mark: string | null): Promise<LlmAnswer> {
+    const { id, until } = (await this.call("complete", { request, mark }, mark ?? "")) as { id: string; until: number };
+    await this.until(until);
+    await this.awake();
+    if (this.halted) return never();
+    const answer = this.store.model.completed(id);
+    await this.carry(sizeOf(answer));
+    return answer as LlmAnswer;
+  }
+
+  private async *stream(request: LlmRequest, signal: AbortSignal, mark: string | null): AsyncGenerator<LlmFrame> {
+    const sleeps = this.sleeps;
+    const { id } = (await this.call("stream", { request, mark }, mark ?? "")) as { id: string };
+    let after = 0;
+    for (;;) {
+      if (signal.aborted) return;
+      if (this.silenced(sleeps)) await never();
+      const { frames, next } = this.store.model.streamed(id, after);
+      for (const frame of frames) {
+        await this.carry(sizeOf(frame));
+        if (signal.aborted) return;
+        if (this.silenced(sleeps)) await never();
+        after++;
+        yield frame;
+        if (frame.event === "complete" || frame.event === "error") return;
+      }
+      if (next === null) return;
+      await this.until(next);
+    }
+  }
+}
+
+/** What a call sends: the value of a write, the prompt of a session or a turn, the request of a
+ *  completion; a small call otherwise. */
+function upOf(call: Call, args: Record<string, unknown>): number {
+  if (call === "set") return sizeOf(args.value ?? null);
+  if (call === "session") return Math.max(sizeOf(args.system_prompt ?? ""), SMALL_UP);
+  if (call === "run") return Math.max(sizeOf(args.content ?? ""), SMALL_UP);
+  if (call === "complete" || call === "stream") return Math.max(sizeOf(args.request ?? null), SMALL_UP);
+  return SMALL_UP;
 }
 
 /** An answer that never comes. */
