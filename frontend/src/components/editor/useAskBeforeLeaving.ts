@@ -11,10 +11,10 @@ export function useAskBeforeLeaving(changed: boolean): () => void {
   const confirm = useConfirm();
   const free = useRef(false);
 
-  // A replace is never asked about: it is how the lock sends the person to the login, and the lock
-  // takes the page away whatever the answer, leaving nothing on screen if the move were held.
-  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
-    changed && !free.current && historyAction !== "REPLACE" && currentLocation.pathname !== nextLocation.pathname);
+  // The lock's move to the login is never held: the gate takes the page, and this with it, away
+  // before it moves.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    changed && !free.current && currentLocation.pathname !== nextLocation.pathname);
 
   // A Back made while the box is open (the phone's way to put a box away) blocks again and gives a
   // new blocker: the box stays the one question, and its answer goes to the move held last, the

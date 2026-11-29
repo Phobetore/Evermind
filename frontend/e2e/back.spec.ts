@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { API } from "../playwright.config";
-import { boxHears, cardEnds, inLocale, makeCharacter, makeConversation, misfits, panelCloser, panelOpener, stamp, t } from "./fixtures";
+import { API, GATE_PASSWORD, GATED } from "../playwright.config";
+import { boxHears, cardEnds, inLocale, makeCharacter, makeConversation, misfits, panelCloser, panelOpener, PNG, stamp, t } from "./fixtures";
 
 /**
  * Back, a link or closing the tab never throws away a card's form that was changed without asking
@@ -101,6 +101,52 @@ test("a second Back while the question is open keeps the one question, and Leave
   await leave(page).click();
   await expect(page).toHaveURL(new RegExp(`#/characters/${id}$`));
   expect(thrown).toEqual([]);
+});
+
+test("a portrait chosen on a form left as it opened is a change, and Back asks", async ({ page, request }) => {
+  const { id } = await card(request);
+  await reach(page, `/characters/${id}`, `/characters/${id}/edit`);
+  await page.locator('input[type="file"]').setInputFiles({ name: "face.png", mimeType: "image/png", buffer: PNG });
+
+  await back(page);
+  await expect(leaveBox(page)).toBeVisible();
+  await stay(page).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${id}/edit$`));
+});
+
+test("a changed form whose card is deleted goes home without asking about the card that is gone @desktop", async ({ page, request }) => {
+  const { id } = await card(request);
+  await page.goto(`/#/characters/${id}/edit`);
+  await tagline(page).fill("Mine");
+  await page.getByRole("button", { name: t("common.delete"), exact: true }).click();
+  await boxHears(page);
+  await page.getByRole("alertdialog").getByRole("button", { name: t("common.delete"), exact: true }).click();
+  await expect(page).toHaveURL(HOME);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
+test.describe("behind a password", () => {
+  test.use({ baseURL: GATED });
+
+  test("the session ending over a changed form goes to the login without a question @desktop", async ({ page, context }) => {
+    const signIn = () => page.request.post(`${GATED}/api/gate`, { data: { password: GATE_PASSWORD } });
+    await signIn();
+    const fresh = await (await page.request.post(`${GATED}/api/characters`, {
+      data: { name: `Orme ${stamp()}`, kind: "character", greeting: "Hello." },
+    })).json();
+    await page.goto(`/#/characters/${fresh.id}/edit`);
+    await tagline(page).fill("Mine");
+
+    // The session ended meanwhile: the save is refused, and the lock moves to the login.
+    await context.clearCookies();
+    await page.getByRole("button", { name: t("common.save"), exact: true }).click();
+    await expect(page).toHaveURL(/#\/login\?from=/);
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(page.getByLabel(/password/i)).toBeEditable();
+
+    await signIn();
+    await page.request.delete(`${GATED}/api/characters/${fresh.id}`);
+  });
 });
 
 test("a form that was saved leaves without a question @desktop", async ({ page, request }) => {
