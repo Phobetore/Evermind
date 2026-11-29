@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { badGateway, makeCharacter, PNG, t } from "./fixtures";
+import { answer, badGateway, makeCharacter, PNG, t } from "./fixtures";
 
 /** What a press of Save writes: all of the form, and once, even pressed again after
  *  part of it failed. */
@@ -80,6 +80,8 @@ test("a card's lorebook changes when the card is saved, and not when it is left"
   await page.getByRole("link", { name: "Edit" }).click();
   await entry(page, "gate").getByRole("button", { name: "Delete entry" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
+  // A changed form asks before it is left.
+  await answer(page, true);
   await expect(page).toHaveURL(new RegExp(`#/characters/${card.id}$`));
   expect(await loreOf(request, card.id)).toEqual(Object.values(lore));
 

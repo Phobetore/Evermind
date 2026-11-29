@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+import { API } from "../playwright.config";
+import { boxHears, cardEnds, inLocale, makeCharacter, misfits, stamp, t } from "./fixtures";
+
+/** Back, a link or closing the tab never throws away a card's form that was changed without asking first. */
+
+const LOCALES = ["en", "fr", "de", "es"] as const;
+/** The home page, with its "#/" or without. */
+const HOME = /:\d+\/(#\/)?$/;
+
+const made: string[] = [];
+test.afterEach(async ({ page, request }) => {
+  // A job left running would go on writing into the tests that come next.
+  const kept = await page.evaluate(() => localStorage.getItem("evermind:assist:new")).catch(() => null);
+  if (kept) await request.delete(`${API}/api/characters/assist/${JSON.parse(kept).id}`);
+  for (const id of made.splice(0)) await request.delete(`${API}/api/characters/${id}`);
+});
+
+/** The phone's back gesture and the browser's button both come to this. */
+const back = (page: Page) => page.evaluate(() => history.back());
+
+/** `to` reached by a link of `from`, as a person gets there: an address typed in makes an entry
+ *  of the history the page did not make, and does not hold a move back to it. */
+async function reach(page: Page, from: string, to: string) {
+  await page.goto(`/#${from}`);
+  await page.locator(`a[href="#${to}"]`).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(new RegExp(`#${to}$`));
+}
+
+const leaveBox = (page: Page, locale = "en") =>
+  page.getByRole("alertdialog", { name: t("characters.form.leaveQuestion", undefined, locale) });
+const stay = (page: Page, locale = "en") =>
+  leaveBox(page, locale).getByRole("button", { name: t("characters.form.stay", undefined, locale), exact: true });
+const leave = (page: Page, locale = "en") =>
+  leaveBox(page, locale).getByRole("button", { name: t("characters.form.leave", undefined, locale), exact: true });
+const nameField = (page: Page, locale = "en") => page.getByRole("textbox", { name: t("personas.nameLabel", undefined, locale), exact: true });
+const tagline = (page: Page) => page.getByRole("textbox", { name: t("characters.form.taglineLabel") });
+
+async function card(request: Parameters<typeof makeCharacter>[0]) {
+  const fresh = await makeCharacter(request, { name: `Orme ${stamp()}` });
+  made.push(fresh.id);
+  return fresh as { id: string };
+}
+
+test("a changed card's form asks before Back leaves it, and Stay is the answer at hand @desktop", async ({ page, request }) => {
+  const { id } = await card(request);
+  await reach(page, `/characters/${id}`, `/characters/${id}/edit`);
+  await tagline(page).fill("Mine");
+
+  await back(page);
+  await expect(leaveBox(page)).toBeVisible();
+  await expect(stay(page)).toBeFocused();
+  await stay(page).click();
+  await expect(leaveBox(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/characters/${id}/edit$`));
+  await expect(tagline(page)).toHaveValue("Mine");
+  // Given back where it was taken from.
+  await expect(tagline(page)).toBeFocused();
+
+  await back(page);
+  await boxHears(page);
+  await leave(page).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${id}$`));
+  const kept = await (await request.get(`${API}/api/characters/${id}`)).json();
+  expect(kept.tagline).toBe("Made for a test");
+});
+
+test("a new card's form, changed, asks before a link of the page leaves it; left as it opened, it goes at once @desktop", async ({ page }) => {
+  await reach(page, "/", "/characters/new");
+  await back(page);
+  await expect(page).toHaveURL(HOME);
+  await expect(leaveBox(page)).toHaveCount(0);
+
+  await page.goto("/#/characters/new");
+  await nameField(page).fill("Nobody yet");
+  await page.getByRole("link", { name: t("nav.conversations"), exact: true }).filter({ visible: true }).click();
+  await expect(leaveBox(page)).toBeVisible();
+  await expect(page).toHaveURL(/#\/characters\/new$/);
+  await boxHears(page);
+  await leave(page).click();
+  await expect(page).toHaveURL(/#\/chat$/);
+});
+
+test("a form that was saved leaves without a question @desktop", async ({ page, request }) => {
+  const { id } = await card(request);
+  await page.goto(`/#/characters/${id}/edit`);
+  await tagline(page).fill("Saved");
+  await page.getByRole("button", { name: t("common.save"), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${id}$`));
+  await expect(leaveBox(page)).toHaveCount(0);
+});
+
+test("closing the tab over a changed form is asked by the browser, and over an unchanged one is not @desktop", async ({ page, context }) => {
+  await page.goto("/#/characters/new");
+  const quiet = await context.newPage();
+  await quiet.goto("/#/characters/new");
+  await nameField(quiet).click();
+  let quietAsked = false;
+  quiet.on("dialog", (dialog) => {
+    quietAsked = true;
+    void dialog.accept();
+  });
+  await quiet.close({ runBeforeUnload: true });
+  await expect.poll(() => quiet.isClosed()).toBe(true);
+  expect(quietAsked, "an unchanged form asked before the tab closed").toBe(false);
+
+  await nameField(page).fill("Nobody yet");
+  const asked = new Promise<string>((resolve) => page.once("dialog", (dialog) => {
+    resolve(dialog.type());
+    void dialog.dismiss();
+  }));
+  const closed = page.waitForEvent("close").then(() => "closed without a question");
+  await page.close({ runBeforeUnload: true });
+  expect(await Promise.race([asked, closed])).toBe("beforeunload");
+  await expect(nameField(page)).toHaveValue("Nobody yet");
+});
+
+test("a card the assistant is writing goes on being written while the question is asked", async ({ page, request }) => {
+  await makeCharacter(request).then((c) => made.push(c.id));
+  await reach(page, "/", "/characters/new");
+  await page.getByPlaceholder(/^Describe the character you want/).fill("A seller of maps SLOWLY");
+  await page.getByRole("button", { name: "Generate the card" }).click();
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toBeVisible();
+  await tagline(page).fill("Mine");
+
+  await back(page);
+  await expect(leaveBox(page)).toBeVisible();
+  await stay(page).click();
+  await expect(stop, "the question stopped the card being written").toBeVisible();
+  await expect(page.getByRole("list", { name: "Fields written" }).getByRole("listitem").filter({ hasText: /done$/ }).first()).toBeVisible();
+  const ended = cardEnds(page);
+  await stop.click();
+  await ended;
+  await expect(nameField(page)).toHaveValue("Nyra the Cartographer");
+  await expect(tagline(page)).toHaveValue("Mine");
+});
+
+for (const locale of LOCALES) {
+  test(`the question fits a phone, in ${locale}`, async ({ page }) => {
+    await inLocale(page, locale);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await reach(page, "/", "/characters/new");
+    await nameField(page, locale).fill("Nobody yet");
+    await back(page);
+    await expect(leaveBox(page, locale)).toBeVisible();
+    expect(await misfits(page, "dialog")).toEqual([]);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px"));
+    expect(await misfits(page, "dialog")).toEqual([]);
+  });
+}

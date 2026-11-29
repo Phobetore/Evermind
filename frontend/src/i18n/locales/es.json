@@ -456,7 +456,10 @@
       "savedElsewhere": "Esta ficha se ha modificado en otro lugar desde que usted la abrió.",
       "seeSaved": "Ver la versión guardada",
       "keepMine": "Guardar la mía",
-      "seeSavedQuestion": "¿Mostrar la versión guardada? Lo que ha escrito aquí se perderá."
+      "seeSavedQuestion": "¿Mostrar la versión guardada? Lo que ha escrito aquí se perderá.",
+      "leaveQuestion": "¿Salir sin guardar?",
+      "leave": "Salir",
+      "stay": "Quedarse"
     },
     "reread": {
       "title": "Esta ficha se creó antes de que Evermind guardara enteras las fichas originales.",

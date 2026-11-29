@@ -5,7 +5,8 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { useLocation } from "react-router";
 
 // details: shown under the question, which stays a string: it is the box's title and its name.
-type Options = { action: string; danger?: boolean; details?: React.ReactNode };
+// cancel: the word for the no, where "Cancel" would say the wrong thing.
+type Options = { action: string; danger?: boolean; details?: React.ReactNode; cancel?: string };
 type Ask = (question: string, options: Options) => Promise<boolean>;
 type Asked = AskedOf<Options>;
 
@@ -56,7 +57,7 @@ export function DropQuestionOnLeave() {
   return null;
 }
 
-function ConfirmBox({ question, action, danger, details, settle }: Asked) {
+function ConfirmBox({ question, action, danger, details, cancel: no, settle }: Asked) {
   const t = useT();
   const cancel = useRef<HTMLButtonElement>(null);
   // When the box was first drawn, on the clock of an event's own timeStamp; never, until it is.
@@ -80,7 +81,7 @@ function ConfirmBox({ question, action, danger, details, settle }: Asked) {
           the buttons go one under the other, then their words break, before either leaves the box. */}
       <div className="flex flex-wrap justify-end gap-2">
         <button ref={cancel} className="btn btn-ghost min-w-0 whitespace-normal break-words" onClick={() => settle(false)}>
-          {t("common.cancel")}
+          {no ?? t("common.cancel")}
         </button>
         <button
           className={`btn min-w-0 whitespace-normal break-words ${danger ? "btn-danger" : "btn-primary"}`}

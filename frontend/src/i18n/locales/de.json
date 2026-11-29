@@ -456,7 +456,10 @@
       "savedElsewhere": "Diese Karte wurde anderswo geändert, seit Sie sie geöffnet haben.",
       "seeSaved": "Gespeicherte Fassung ansehen",
       "keepMine": "Meine speichern",
-      "seeSavedQuestion": "Die gespeicherte Fassung anzeigen? Was Sie hier eingegeben haben, geht verloren."
+      "seeSavedQuestion": "Die gespeicherte Fassung anzeigen? Was Sie hier eingegeben haben, geht verloren.",
+      "leaveQuestion": "Ohne Speichern verlassen?",
+      "leave": "Verlassen",
+      "stay": "Bleiben"
     },
     "reread": {
       "title": "Diese Karte wurde erstellt, bevor Evermind Karten vollständig aufbewahrt hat.",

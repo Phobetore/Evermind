@@ -456,7 +456,10 @@
       "savedElsewhere": "This card was changed elsewhere since you opened it.",
       "seeSaved": "See the saved version",
       "keepMine": "Save mine",
-      "seeSavedQuestion": "Show the saved version? What you typed here will be lost."
+      "seeSavedQuestion": "Show the saved version? What you typed here will be lost.",
+      "leaveQuestion": "Leave without saving?",
+      "leave": "Leave",
+      "stay": "Stay"
     },
     "reread": {
       "title": "This card was made before Evermind kept cards whole.",

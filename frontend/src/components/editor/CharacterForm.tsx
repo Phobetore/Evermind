@@ -5,6 +5,7 @@ import { NumberField, ROLES } from "@/components/editor/LoreEntrySettings";
 import { RereadBanner } from "@/components/editor/RereadBanner";
 import { fieldLabelKey, KIND_COPY, labelKey } from "@/components/editor/fieldLabels";
 import { TagInput } from "@/components/editor/TagInput";
+import { useAskBeforeLeaving } from "@/components/editor/useAskBeforeLeaving";
 import { keptOnDelete } from "@/components/spending/keptOnDelete";
 import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
@@ -73,9 +74,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   // A job this page began and has not seen the end of: the person reloaded, came back from another
   // page, or unlocked a phone. Read once, as the form opens, so that it opens as it was left.
   const [remembered] = useState(() => rememberedJob(scope));
-  const [draft, setDraft] = useState<Draft>(
-    initial ?? (remembered ? { ...EMPTY, kind: remembered.kind } : EMPTY),
-  );
+  const [start] = useState<Draft>(() => initial ?? (remembered ? { ...EMPTY, kind: remembered.kind } : EMPTY));
+  const [draft, setDraft] = useState<Draft>(start);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(initial?.avatar_url ?? null);
   const [advanced, setAdvanced] = useState(false);
@@ -121,6 +121,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const [rereadChosen, setRereadChosen] = useState(false);
   // The entries the click left as they are: known only from the plan, which only the click makes.
   const [rereadLeft, setRereadLeft] = useState(0);
+  // The form as it opened: a form that still holds it loses nothing when it is left.
+  const [asOpened] = useState(() => JSON.stringify([edited(start), initial?.lore_entries ?? []]));
+  const typed = useMemo(() => JSON.stringify([edited(draft), loreEntries]), [draft, loreEntries]);
+  const letGo = useAskBeforeLeaving(typed !== asOpened || avatarFile !== null || pendingCard !== null);
   const fileInput = useRef<HTMLInputElement>(null);
   // A save whose portrait fails has made the new card already.
   const created = useRef("");
@@ -341,6 +345,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       if (avatarFile) {
         readAt.current = (await savePortrait(saved.id, avatarFile)).updated_at;
       }
+      letGo();
       navigate(`/characters/${saved.id}`);
     } catch (e) {
       setSaving(false);
@@ -356,6 +361,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     if (!(await confirm(t("characters.form.seeSavedQuestion"), asked))) return;
     if (!onReload) {
       // A card made here, saved elsewhere since: its own edit page reads it.
+      letGo();
       navigate(`/characters/${created.current}/edit`, { replace: true, state: { reloaded: true } });
       return;
     }
@@ -374,6 +380,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     const forgetName = kept?.forgetName() ?? false;
     try {
       await data.characters.remove(initial.id, { forgetName });
+      letGo();
       navigate("/");
     } catch (e) {
       setError(describeError(e, t));
