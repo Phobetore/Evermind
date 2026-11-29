@@ -49,8 +49,9 @@ export type FramesPage = { frames: { seq: number; payload: Frame; done: boolean 
 export type HistoryMessage = { role?: string; type?: string; content: unknown };
 
 export interface AnnaAgent {
-  /** A session for one prompt. Text only: no tool is ever granted to it. */
-  create(a: { system_prompt: string }): Promise<{ app_session_uuid: string }>;
+  /** A session for one prompt. Text only: no tool is ever granted to it. `mark`: the storage key
+   *  of the mark it is made under, as for a completion; the SDK never receives it. */
+  create(a: { system_prompt: string }, mark: string | null): Promise<{ app_session_uuid: string }>;
   /** `firstFrameTimeoutMs` is how long the page itself waits for a first frame. */
   run(a: RunRequest, options: { firstFrameTimeoutMs: number }): RunStream;
   /** At best: the host may write on for a while, and `cancelled` confirms nothing. */

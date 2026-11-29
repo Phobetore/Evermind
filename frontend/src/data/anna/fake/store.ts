@@ -112,6 +112,11 @@ export class FakeStore {
   quota: number | null = null;
   /** When set, each call waits for the test to let it through. */
   hold = false;
+  /** Where the store is kept when several pages share it, as the tabs of a browser test do: read
+   *  again before each call has its effect, written after each call that may have changed it. */
+  shared: { read(): string | null; write(dump: string): void } | null = null;
+  /** The text last read from `shared` or written to it. */
+  private synced: string | null = null;
 
   get waiting(): { window: FakeHost; call: Call; key: string }[] {
     return this.held.map(({ window, call, key }) => ({ window, call, key }));
@@ -136,15 +141,35 @@ export class FakeStore {
   }
 
   static load(dump: string): FakeStore {
+    const store = new FakeStore();
+    store.replaceFrom(dump);
+    return store;
+  }
+
+  /** Takes on what a dump holds, in place: the windows on this store and the calls held stay. */
+  replaceFrom(dump: string): void {
     const { quota, ahead, entries, model } = JSON.parse(dump) as {
       quota: number | null; ahead?: number; entries: [string, Entry][]; model?: ModelDump;
     };
-    const store = new FakeStore();
-    store.quota = quota;
-    store.ahead = ahead ?? 0;
-    store.entries = new Map(entries);
-    if (model) store.model.load(model);
-    return store;
+    this.quota = quota;
+    this.ahead = ahead ?? 0;
+    this.entries = new Map(entries);
+    if (model) this.model.load(model);
+  }
+
+  /** Takes on what another page wrote to `shared` since this one last read or wrote it. */
+  pull(): void {
+    const text = this.shared?.read() ?? null;
+    if (text === null || text === this.synced) return;
+    this.synced = text;
+    this.replaceFrom(text);
+  }
+
+  /** Writes the store to `shared`, for the other pages. */
+  push(): void {
+    if (!this.shared) return;
+    this.synced = this.dump();
+    this.shared.write(this.synced);
   }
 
   /** To age a key, or leave it without a date. */
@@ -159,21 +184,35 @@ export class FakeStore {
     this.held.push(held);
   }
 
-  /** @internal The conversation whose turn root names this run, and that root's reply. */
-  rootNaming(runId: string): { conv: string; reply_id: string | null } | null {
+  /** @internal The key of the turn root whose turn has `field` set to `id`, or null. */
+  rootWith(field: "run_id" | "session" | "stream_id", id: unknown): string | null {
+    if (typeof id !== "string" || !id) return null;
     for (const [key, entry] of this.entries) {
       if (!/^t\/[^/]+$/.test(key)) continue;
-      const turn = (entry.value as { turn?: { run_id?: unknown; reply_id?: unknown } | null } | null)?.turn;
-      if (turn && turn.run_id === runId) {
-        return { conv: key.slice(2), reply_id: typeof turn.reply_id === "string" ? turn.reply_id : null };
-      }
+      const turn = (entry.value as { turn?: Record<string, unknown> | null } | null)?.turn;
+      if (turn && turn[field] === id) return key;
     }
     return null;
+  }
+
+  /** @internal The conversation whose turn root names this run, and that root's reply. */
+  rootNaming(runId: string): { conv: string; reply_id: string | null } | null {
+    const key = this.rootWith("run_id", runId);
+    if (key === null) return null;
+    const reply = (this.entries.get(key)!.value as { turn: { reply_id?: unknown } }).turn.reply_id;
+    return { conv: key.slice(2), reply_id: typeof reply === "string" ? reply : null };
   }
 
   /** @internal Does what the platform does with a call, at once. `window`: the id of the window
    *  that asks, for the models. */
   apply(call: Call, args: Record<string, unknown>, window = ""): unknown {
+    this.pull();
+    const result = this.applied(call, args, window);
+    if (call !== "get" && call !== "list") this.push();
+    return result;
+  }
+
+  private applied(call: Call, args: Record<string, unknown>, window: string): unknown {
     if (call !== "get" && call !== "set" && call !== "delete" && call !== "list") return this.model.apply(call, args, window);
     if (call === "get") return this.get(args);
     if (call === "set") return this.set(args);
@@ -277,8 +316,9 @@ export class FakeHost implements AnnaHost {
   link: Link | null;
 
   /** Called before each call has its effect; a fault asked for in it is for that call. `key`: the
-   *  storage key; for a model call, the key of its mark (the turn root naming a run, the mark
-   *  given to a completion or a stream), or the session or stream it names; "" for none. */
+   *  storage key; for a model call, the key of its mark: the one it was given (a session, a
+   *  completion, a stream), or else the turn root naming its run, its session or its stream, or
+   *  else the session or stream it names; "" for none. */
   beforeCall: ((call: Call, key: string) => void | Promise<void>) | null = null;
   /** Called once the effect took place, before the answer is given. */
   afterCall: ((call: Call, key: string) => void | Promise<void>) | null = null;
@@ -304,18 +344,27 @@ export class FakeHost implements AnnaHost {
       list: (a) => this.call("list", a, a.prefix) as ReturnType<AnnaStorage["list"]>,
     };
     this.agent = {
-      create: (a) => this.call("session", a, "") as ReturnType<AnnaAgent["create"]>,
+      create: (a, mark) => this.call("session", a, mark ?? "") as ReturnType<AnnaAgent["create"]>,
       run: (a) => this.run(a),
-      cancel: (a) => this.call("cancel", a, a.app_session_uuid) as ReturnType<AnnaAgent["cancel"]>,
-      runStatus: (a) => this.call("runStatus", a, a.app_session_uuid) as ReturnType<AnnaAgent["runStatus"]>,
-      frames: (a) => this.call("frames", a, a.stream_id) as ReturnType<AnnaAgent["frames"]>,
-      history: (a) => this.call("history", a, a.app_session_uuid) as ReturnType<AnnaAgent["history"]>,
-      remove: (a) => this.call("remove", a, a.app_session_uuid),
+      cancel: (a) => this.call("cancel", a, this.markOf("run_id", a.run_id, a.app_session_uuid)) as ReturnType<AnnaAgent["cancel"]>,
+      runStatus: (a) =>
+        this.call("runStatus", a, this.markOf("run_id", a.run_id, a.app_session_uuid)) as ReturnType<AnnaAgent["runStatus"]>,
+      frames: (a) => this.call("frames", a, this.markOf("stream_id", a.stream_id, a.stream_id)) as ReturnType<AnnaAgent["frames"]>,
+      history: (a) =>
+        this.call("history", a, this.markOf("session", a.app_session_uuid, a.app_session_uuid)) as ReturnType<AnnaAgent["history"]>,
+      remove: (a) => this.call("remove", a, this.markOf("session", a.app_session_uuid, a.app_session_uuid)),
     };
     this.llm = {
       complete: (a, mark) => this.complete(a, mark),
       stream: (a, signal, mark) => this.stream(a, signal, mark),
     };
+  }
+
+  /** The turn root naming this call's run, session or stream, or else what the call names. Read
+   *  when the call is made: the page writes the root before it. */
+  private markOf(field: "run_id" | "session" | "stream_id", id: string, otherwise: string): string {
+    this.store.pull();
+    return this.store.rootWith(field, id) ?? otherwise;
   }
 
   /** This device's time. */
@@ -428,8 +477,8 @@ export class FakeHost implements AnnaHost {
   }
 
   private run(a: RunRequest): RunStream {
-    const root = this.store.rootNaming(a.run_id);
-    const started = this.call("run", a, root ? `t/${root.conv}` : "") as Promise<{ run_id: string; stream_id: string }>;
+    const key = this.markOf("run_id", a.run_id, a.app_session_uuid);
+    const started = this.call("run", a, key) as Promise<{ run_id: string; stream_id: string }>;
     // Read by the stream; a turn nobody reads is no unhandled failure.
     started.catch(() => {});
     const said = { streamId: null as string | null };

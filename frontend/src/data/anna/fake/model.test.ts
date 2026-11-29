@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SYSTEM_MAX, type Frame, type LlmFrame, type RunStream } from "../host";
 import { FakeHost, FakeStore } from "./store";
+import { openWindow } from "./window";
 
 const MINUTE = 60_000;
 
@@ -37,7 +38,7 @@ const events = (frames: Frame[]) => frames.map((f) => (f.choices?.[0]?.delta?.ta
 
 /** A window with a session, and a turn sent in it. */
 async function turn(host: FakeHost, content = "Hi.", runId = "run-1"): Promise<{ session: string; stream: RunStream }> {
-  const { app_session_uuid: session } = await host.agent.create({ system_prompt: "You are Juno." });
+  const { app_session_uuid: session } = await host.agent.create({ system_prompt: "You are Juno." }, null);
   return { session, stream: host.agent.run({ app_session_uuid: session, content, run_id: runId }, { firstFrameTimeoutMs: 60_000 }) };
 }
 
@@ -82,17 +83,17 @@ describe("a turn, as the host was measured to run one", () => {
   test("the system prompt refuses <system>, </system> and <safety in any case, and past its length", async () => {
     const host = new FakeHost(new FakeStore());
     for (const prompt of ["a <system> b", "a </SYSTEM> b", "<Safety rules>", "x".repeat(SYSTEM_MAX + 1)]) {
-      expect(await failure(host.agent.create({ system_prompt: prompt })), prompt.slice(0, 20)).toMatchObject({ code: "APP_INVALID_REQUEST" });
+      expect(await failure(host.agent.create({ system_prompt: prompt }, null)), prompt.slice(0, 20)).toMatchObject({ code: "APP_INVALID_REQUEST" });
     }
     for (const prompt of ["<|im_start|>system", "[INST] <assistant> <user>", "x".repeat(SYSTEM_MAX)]) {
-      await expect(host.agent.create({ system_prompt: prompt })).resolves.toHaveProperty("app_session_uuid");
+      await expect(host.agent.create({ system_prompt: prompt }, null)).resolves.toHaveProperty("app_session_uuid");
     }
   });
 
   test("an empty content is refused, and so is a ceiling out of range", async () => {
     const store = new FakeStore();
     const host = new FakeHost(store);
-    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" });
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" }, null);
     const first = (stream: RunStream) => stream[Symbol.asyncIterator]().next();
     expect(await failure(first(host.agent.run({ app_session_uuid, content: "  \n", run_id: "a" }, { firstFrameTimeoutMs: 1 }))))
       .toMatchObject({ code: "APP_INVALID_REQUEST" });
@@ -104,7 +105,7 @@ describe("a turn, as the host was measured to run one", () => {
   test("what a turn asks is noted as it came: its ceiling, its thinking, the model hinted", async () => {
     const store = new FakeStore();
     const host = new FakeHost(store);
-    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" });
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" }, null);
     const stream = host.agent.run({
       app_session_uuid, content: "Hi", run_id: "a", maxTokens: 700, thinking: { enabled: false },
       modelPreferences: { hints: [{ name: "qwen3.8-flash" }] },
@@ -171,9 +172,88 @@ describe("a turn, as the host was measured to run one", () => {
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
     const reloaded = new FakeHost(store, { window: first.id });
     store.model.reopened(reloaded.id);
-    await vi.advanceTimersByTimeAsync(40 * MINUTE);
+    await vi.advanceTimersByTimeAsync(store.model.sessionsKeptMs + MINUTE);
     expect((await reloaded.agent.history({ app_session_uuid: session, limit: 50 })).messages).toHaveLength(2);
     expect(reloaded.windowId).toBe(first.windowId);
+  });
+
+  test("a window opened again through openWindow keeps its sessions", async () => {
+    const store = new FakeStore();
+    const { host: first } = await openWindow(store);
+    const { session, stream } = await turn(first);
+    await readAll(stream, 1_000);
+    first.halt();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    const { host: again } = await openWindow(store, { window: first.id });
+    await vi.advanceTimersByTimeAsync(store.model.sessionsKeptMs + MINUTE);
+    expect((await again.agent.history({ app_session_uuid: session, limit: 50 })).messages).toHaveLength(2);
+  });
+
+  test("a session left idle for half an hour expires, its window open or not", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { session, stream } = await turn(host);
+    await readAll(stream, 1_000);
+    // Read now and then, it lives on.
+    await vi.advanceTimersByTimeAsync(25 * MINUTE);
+    await expect(host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).resolves.toHaveProperty("status", "completed");
+    await vi.advanceTimersByTimeAsync(25 * MINUTE);
+    expect((await host.agent.history({ app_session_uuid: session, limit: 50 })).messages).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(store.model.sessionIdleMs + 1);
+    for (const refused of [
+      host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" }),
+      host.agent.history({ app_session_uuid: session, limit: 50 }),
+      host.agent.cancel({ app_session_uuid: session, run_id: "run-1" }),
+      host.agent.run({ app_session_uuid: session, content: "Again", run_id: "run-2" }, { firstFrameTimeoutMs: 1 })[Symbol.asyncIterator]().next(),
+    ]) {
+      expect(await failure(refused)).toMatchObject({ code: "APP_SESSION_EXPIRED" });
+    }
+    expect(await failure(host.agent.frames({ stream_id: stream.streamId!, after_seq: 0, limit: 500 }))).toMatchObject({ code: "not_found" });
+  });
+
+  test("a turn under way keeps its session from idling", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: Array.from({ length: 41 }, (_, i) => `${i} `), firstAfter: 0, every: MINUTE });
+    const host = new FakeHost(store);
+    const { session } = await turn(host);
+    // Written for forty minutes, read by no one.
+    await vi.advanceTimersByTimeAsync(50 * MINUTE);
+    await expect(host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).resolves.toHaveProperty("status", "completed");
+    await vi.advanceTimersByTimeAsync(store.model.sessionIdleMs + 1);
+    expect(await failure(host.agent.history({ app_session_uuid: session, limit: 50 }))).toMatchObject({ code: "APP_SESSION_EXPIRED" });
+  });
+
+  test("a session ends a day after it was made, however often it is used", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { session, stream } = await turn(host);
+    await readAll(stream, 1_000);
+    for (let minutes = 20; minutes < 24 * 60; minutes += 20) {
+      await vi.advanceTimersByTimeAsync(20 * MINUTE);
+      await expect(host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" }), `${minutes} min`).resolves.toHaveProperty("status");
+    }
+    await vi.advanceTimersByTimeAsync(21 * MINUTE);
+    expect(await failure(host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" }))).toMatchObject({ code: "APP_SESSION_EXPIRED" });
+  });
+
+  test("a cancel in a session that is gone, or was never made, is refused", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { session, stream } = await turn(host);
+    await readAll(stream, 1_000);
+    expect(await failure(host.agent.cancel({ app_session_uuid: "aps_none", run_id: "run-1" }))).toMatchObject({ code: "APP_SESSION_REVOKED" });
+    await host.agent.remove({ app_session_uuid: session });
+    expect(await failure(host.agent.cancel({ app_session_uuid: session, run_id: "run-1" }))).toMatchObject({ code: "APP_SESSION_REVOKED" });
+  });
+
+  test("history during a turn holds the person's message alone", async () => {
+    const store = new FakeStore();
+    store.model.queue("run", { pieces: ["a", "b", "c"], firstAfter: 0, every: 1_000 });
+    const host = new FakeHost(store);
+    const { session } = await turn(host);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(store.model.runs[0].written).not.toBe("");
+    expect((await host.agent.history({ app_session_uuid: session, limit: 50 })).messages).toEqual([{ role: "user", content: "Hi." }]);
   });
 
   test("frames come 500 to a page", async () => {
@@ -203,7 +283,7 @@ describe("a turn, as the host was measured to run one", () => {
   });
 
   test("a cancel lets the pieces still in flight through, then the end", async () => {
-    for (const [afterCancel, more] of [[10, 10], [undefined, 15]] as const) {
+    for (const [afterCancel, more] of [[10, 10], [undefined, 30]] as const) {
       const store = new FakeStore();
       store.model.queue("run", { pieces: Array.from({ length: 100 }, (_, i) => `${i} `), firstAfter: 100, every: 100, afterCancel });
       const host = new FakeHost(store);
@@ -244,7 +324,7 @@ describe("a turn, as the host was measured to run one", () => {
       { pieces: ["a"], fail: { code: "queue_timeout", after: 0 } },
     );
     const host = new FakeHost(store);
-    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" });
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" }, null);
     const run = (id: string) => host.agent.run({ app_session_uuid, content: "Hi", run_id: id }, { firstFrameTimeoutMs: 1 });
     expect(await failure(run("a")[Symbol.asyncIterator]().next())).toMatchObject({ code: "APP_QUOTA_EXCEEDED" });
     const failed = await readAll(run("b"));
@@ -287,9 +367,80 @@ describe("a turn, as the host was measured to run one", () => {
       if (call === "run") seen.push(key);
     };
     await readAll((await turn(host, "Hi.", "run-1")).stream);
-    await readAll((await turn(host, "Hi.", "run-2")).stream);
+    const other = await turn(host, "Hi.", "run-2");
+    await readAll(other.stream);
     expect(store.model.runs.map((r) => [r.conv, r.reply_id])).toEqual([["c1", "m9"], [null, null]]);
-    expect(seen).toEqual(["t/c1", ""]);
+    expect(seen).toEqual(["t/c1", other.session]);
+  });
+
+  test("a model call is keyed by its mark: the one it is given, or the root naming its session, run or stream", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const keys: string[] = [];
+    host.beforeCall = (call, key) => {
+      if (!["get", "set", "delete", "list"].includes(call)) keys.push(`${call}:${key}`);
+    };
+    // A session made for a turn is held by its mark, before anything names it.
+    store.hold = true;
+    const made = host.agent.create({ system_prompt: "p" }, "t/c1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(store.waiting.map((w) => [w.call, w.key])).toEqual([["session", "t/c1"]]);
+    expect(store.model.sessions.size).toBe(0);
+    store.release(0);
+    store.hold = false;
+    const { app_session_uuid } = await made;
+    const root = (stream_id: string | null) => ({ turn: { run_id: "run-1", reply_id: "m1", session: app_session_uuid, stream_id }, last: null });
+    await host.storage.set({ key: "t/c1", value: root(null) });
+    const stream = host.agent.run({ app_session_uuid, content: "Hi", run_id: "run-1" }, { firstFrameTimeoutMs: 1 });
+    await readAll(stream, 1_000);
+    await host.storage.set({ key: "t/c1", value: root(stream.streamId) });
+    await host.agent.runStatus({ app_session_uuid, run_id: "run-1" });
+    await host.agent.cancel({ app_session_uuid, run_id: "run-1" });
+    await host.agent.frames({ stream_id: stream.streamId!, after_seq: 0, limit: 500 });
+    await host.agent.history({ app_session_uuid, limit: 10 });
+    await host.agent.remove({ app_session_uuid });
+    expect(keys).toEqual(["session:t/c1", "run:t/c1", "runStatus:t/c1", "cancel:t/c1", "frames:t/c1", "history:t/c1", "remove:t/c1"]);
+
+    // Named by no root, a call is keyed by what it names.
+    keys.length = 0;
+    const loose = await turn(host, "Hi.", "run-2");
+    await readAll(loose.stream, 1_000);
+    await host.agent.runStatus({ app_session_uuid: loose.session, run_id: "run-2" });
+    await host.agent.frames({ stream_id: loose.stream.streamId!, after_seq: 0, limit: 500 });
+    expect(keys).toEqual(["session:", `run:${loose.session}`, `runStatus:${loose.session}`, `frames:${loose.stream.streamId}`]);
+  });
+
+  test("a model call can fail as a storage call does: refused, or applied with its answer lost", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" }, null);
+    const first = (runId: string) =>
+      host.agent.run({ app_session_uuid, content: "Hi", run_id: runId }, { firstFrameTimeoutMs: 1 })[Symbol.asyncIterator]().next();
+    host.failNext("run", "APP_PROVIDER_ERROR");
+    expect(await failure(first("a"))).toMatchObject({ code: "APP_PROVIDER_ERROR" });
+    expect(store.model.runs).toHaveLength(0);
+    // The turn went out and is written at the host; the page only lost the answer.
+    host.failNext("run", "transport", { applied: true });
+    const lost = await failure(first("b"));
+    expect(lost).toBeInstanceOf(Error);
+    expect(lost.code).toBeUndefined();
+    expect(store.model.runs.map((r) => r.run_id)).toEqual(["b"]);
+  });
+
+  test("a held run reaches the host only once it is let through", async () => {
+    const store = new FakeStore();
+    const host = new FakeHost(store);
+    await host.storage.set({ key: "t/c1", value: { turn: { run_id: "run-1", reply_id: "m1" }, last: null } });
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" }, null);
+    store.hold = true;
+    const live = reader(host.agent.run({ app_session_uuid, content: "Hi", run_id: "run-1" }, { firstFrameTimeoutMs: 1 }));
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(store.waiting.map((w) => [w.call, w.key])).toEqual([["run", "t/c1"]]);
+    expect(store.model.runs).toHaveLength(0);
+    store.release(0);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(store.model.runs).toHaveLength(1);
+    expect(text(live.frames as Frame[])).toBe("Hello.");
   });
 });
 
@@ -317,6 +468,15 @@ describe("whose answer a call gets", () => {
     const [fa, fb] = await Promise.all([readAll(tb.stream), readAll(ta.stream)]);
     expect([text(fb), text(fa)]).toEqual(["to Ann", "to Bob"]);
     expect(store.model.runs.map((r) => r.window).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  test("a script queued is taken before the answer drawn from the request", async () => {
+    const store = new FakeStore();
+    store.model.answer("run", () => ({ pieces: ["answered"] }));
+    store.model.queue("run", { pieces: ["queued"] });
+    const host = new FakeHost(store);
+    expect(text(await readAll((await turn(host, "Hi.", "a")).stream))).toBe("queued");
+    expect(text(await readAll((await turn(host, "Hi.", "b")).stream))).toBe("answered");
   });
 
   test("past its fallback, the scripts run out to the fallback", async () => {
@@ -411,14 +571,18 @@ describe("the window", () => {
     expect(written).toBe(false);
     let read = false;
     void phone.storage.get({ key: "k" }).then(() => (read = true));
+    // Asked while it sleeps: it does not leave the phone.
+    void phone.storage.set({ key: "later", value: 2 });
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
     expect(read).toBe(false);
     expect(written).toBe(false);
+    expect((await other.storage.get({ key: "later" })).exists).toBe(false);
     const heard = live.frames.length;
     phone.wake();
     await vi.advanceTimersByTimeAsync(5_000);
     expect(written).toBe(true);
     expect(read).toBe(true);
+    expect((await other.storage.get({ key: "later" })).value).toBe(2);
     expect(live.frames.length).toBe(heard);
     expect(live.ended).toBe(false);
     // The turn itself went on at the host.
@@ -450,7 +614,7 @@ describe("the window", () => {
 
     const prompt = "p".repeat(19_998);
     const before = Date.now();
-    void slow.agent.create({ system_prompt: prompt });
+    void slow.agent.create({ system_prompt: prompt }, null);
     await vi.advanceTimersByTimeAsync(30_000);
     // 20,000 bytes of prompt: 10.5 s up.
     expect(arrived["session:"] - before).toBe(10_500);
@@ -469,6 +633,53 @@ describe("the window", () => {
     const page = await host.agent.frames({ stream_id: loaded.model.runs[0].stream_id, after_seq: 0, limit: 500 });
     expect(text(page.frames.map((f) => f.payload))).toBe("abc");
     expect((await host.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).status).toBe("running");
+  });
+
+  test("a dump keeps the server's clock and every length the host keeps things for", () => {
+    const store = new FakeStore();
+    store.ahead = 5_000;
+    Object.assign(store.model, { framesKeptMs: 1, sessionsKeptMs: 2, sessionIdleMs: 3, sessionMaxMs: 4, cancelLag: 5 });
+    const loaded = FakeStore.load(store.dump());
+    expect(loaded.ahead).toBe(5_000);
+    expect(loaded.model).toMatchObject({ framesKeptMs: 1, sessionsKeptMs: 2, sessionIdleMs: 3, sessionMaxMs: 4, cancelLag: 5 });
+  });
+
+  test("stores kept in one place are one server: what one writes or sends, the other reads", async () => {
+    let kept: string | null = null;
+    const place = { read: () => kept, write: (dump: string) => void (kept = dump) };
+    const [a, b] = [new FakeStore(), new FakeStore()];
+    a.shared = place;
+    b.shared = place;
+    const [ta, tb] = [new FakeHost(a), new FakeHost(b)];
+    await ta.storage.set({ key: "probe/a", value: 1 });
+    expect((await tb.storage.get({ key: "probe/a" })).value).toBe(1);
+    await tb.storage.set({ key: "probe/b", value: 2 });
+    // The first write is not lost to the second.
+    expect((await ta.storage.list({ prefix: "probe/" })).items.map((i) => i.key)).toEqual(["probe/a", "probe/b"]);
+    const { session, stream } = await turn(ta);
+    await readAll(stream, 1_000);
+    expect(await tb.agent.runStatus({ app_session_uuid: session, run_id: "run-1" })).toMatchObject({ status: "completed" });
+    expect(b.model.runs).toHaveLength(1);
+  });
+
+  test("a live read hears a cancel taken up from the place the store is kept", async () => {
+    let kept: string | null = null;
+    const place = { read: () => kept, write: (dump: string) => void (kept = dump) };
+    const [a, b] = [new FakeStore(), new FakeStore()];
+    a.shared = place;
+    b.shared = place;
+    a.model.queue("run", { pieces: ["never"], firstAfter: 10 * MINUTE });
+    const ta = new FakeHost(a);
+    const { session, stream } = await turn(ta);
+    const live = reader(stream);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await new FakeHost(b).agent.cancel({ app_session_uuid: session, run_id: "run-1" });
+    // As a page does on the event that says another page wrote: the read waiting for a first piece
+    // ten minutes away looks again at once.
+    a.pull();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(events(live.frames as Frame[])).toEqual(["run_meta", "task_cancelled", "end"]);
+    expect(live.ended).toBe(true);
   });
 
   test("a device's clock may be ahead of the server's, which may itself be ahead of Date.now()", async () => {

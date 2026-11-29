@@ -27,7 +27,7 @@ describe("the host over the platform's SDK", () => {
     store.model.queue("run", { pieces: ["Hi ", "there."] });
     const sdk = sdkOf(new FakeHost(store));
     const host = hostOf(sdk);
-    const { app_session_uuid } = await host.agent.create({ system_prompt: "You are Juno." });
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "You are Juno." }, null);
     const stream = host.agent.run({ app_session_uuid, content: "Hello", run_id: "r1", maxTokens: 700 }, { firstFrameTimeoutMs: 60_000 });
     const frames: Frame[] = [];
     const reading = (async () => {
@@ -53,7 +53,7 @@ describe("the host over the platform's SDK", () => {
     const store = new FakeStore();
     const sdk = sdkOf(new FakeHost(store));
     const host = hostOf(sdk);
-    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" });
+    const { app_session_uuid } = await host.agent.create({ system_prompt: "p" }, null);
     const stream = host.agent.run({ app_session_uuid, content: "Hello", run_id: "r1" }, { firstFrameTimeoutMs: 60_000 });
     const reading = (async () => {
       for await (const frame of stream) void frame;

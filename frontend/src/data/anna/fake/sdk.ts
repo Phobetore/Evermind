@@ -19,7 +19,7 @@ export function sdkOf(host: FakeHost): Runtime & { calls: { name: string; args: 
     storage: host.storage,
     agent: {
       session: {
-        create: noted("create", (a: { system_prompt: string }) => host.agent.create({ system_prompt: a.system_prompt })),
+        create: noted("create", (a: { system_prompt: string }) => host.agent.create({ system_prompt: a.system_prompt }, null)),
         run: noted("run", (a: RunRequest) => host.agent.run(a, { firstFrameTimeoutMs: 0 })),
         cancel: noted("cancel", (a: { app_session_uuid: string; run_id: string }) => host.agent.cancel(a)),
         runStatus: noted("runStatus", (a: { app_session_uuid: string; run_id: string }) => host.agent.runStatus(a)),

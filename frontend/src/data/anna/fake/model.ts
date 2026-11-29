@@ -59,7 +59,8 @@ export type RunRecord = {
 
 export type LlmRecord = { window: string; mark: string | null; request: LlmRequest; at: number; until: number };
 
-type Session = { window: string; system: string; revoked: boolean; at: number };
+/** `at`: when it was made; `last`: when a call last named it. */
+type Session = { window: string; system: string; revoked: boolean; at: number; last: number };
 type Dated = { seq: number; t: number; payload: Frame; done: boolean };
 type Started = { id: string; at: number; script: RunRecord["script"]; served: string };
 
@@ -68,7 +69,10 @@ export const SERVED = "fake-default";
 /** Documented: past about 48 KB of text, the last frame of a stream leaves the text out. */
 const TEXT_OMITTED_PAST = 48 * 1024;
 const FRAMES_PER_PAGE = 500;
+/** Documented, never measured: counted here for the whole store, which is one person's. */
 const FRAME_CALLS_A_MINUTE = 30;
+/** Never measured: the most `history` gives, and its shape (`{ role, content }`, the content a
+ *  plain string, newest last). */
 const HISTORY_MOST = 200;
 const FORBIDDEN = ["<system>", "</system>", "<safety"];
 
@@ -104,8 +108,15 @@ export class FakeModel {
   /** Fifteen minutes after its window closed, a session is revoked: the bottom of what was
    *  measured. */
   sessionsKeptMs = 15 * 60_000;
-  /** Pieces written after a cancel: the host stops at its next checkpoint. */
-  cancelLag = 15;
+  /** Documented: a session no call has named for thirty minutes expires, its window open or not.
+   *  Whether a read keeps it alive, and whether a turn being written does, was never measured:
+   *  both are taken to here. */
+  sessionIdleMs = 30 * 60_000;
+  /** Documented: a session ends a day after it was made, however much it is used. */
+  sessionMaxMs = 24 * 60 * 60_000;
+  /** Pieces written after a cancel: the host stops at its next checkpoint, documented as every
+   *  thirty events or so. The most, so that nothing counts on a cancel being quick. */
+  cancelLag = 30;
   fallback: Script = { pieces: ["Hel", "lo."] };
 
   /** Every turn sent: one sent twice is in it twice. */
@@ -169,11 +180,31 @@ export class FakeModel {
     return this.queues[kind].shift() ?? this.answers[kind]?.(ask) ?? this.fallback;
   }
 
-  private revoked(uuid: unknown): boolean {
+  /** Why a session takes no more calls, as the platform's code, or null while it lives. */
+  private ended(uuid: unknown): "APP_SESSION_REVOKED" | "APP_SESSION_EXPIRED" | null {
     const session = typeof uuid === "string" ? this.sessions.get(uuid) : undefined;
-    if (!session || session.revoked) return true;
+    if (!session || session.revoked) return "APP_SESSION_REVOKED";
+    const now = this.now();
     const closed = this.closedAt.get(session.window);
-    return closed !== undefined && this.now() > closed + this.sessionsKeptMs;
+    if (closed !== undefined && now > closed + this.sessionsKeptMs) return "APP_SESSION_REVOKED";
+    if (now > session.at + this.sessionMaxMs) return "APP_SESSION_EXPIRED";
+    let busy = session.last;
+    for (const run of this.runs) {
+      if (run.session !== uuid) continue;
+      this.timeline(run);
+      busy = Math.max(busy, run.until);
+    }
+    return now > busy + this.sessionIdleMs ? "APP_SESSION_EXPIRED" : null;
+  }
+
+  /** Refuses a call in a session that is gone; one that lives is named now, which keeps it from
+   *  idling. */
+  private named(uuid: unknown): Session {
+    const code = this.ended(uuid);
+    if (code) throw new ModelError(code);
+    const session = this.sessions.get(String(uuid))!;
+    session.last = this.now();
+    return session;
   }
 
   /** A turn's frames, each dated by the host's clock, and its end. */
@@ -260,18 +291,17 @@ export class FakeModel {
       if (FORBIDDEN.some((mark) => lower.includes(mark))) throw new ModelError("APP_INVALID_REQUEST", "forbidden token in the system prompt");
       if (system.length > SYSTEM_MAX) throw new ModelError("APP_INVALID_REQUEST", "system prompt too long");
       const uuid = uid("aps");
-      this.sessions.set(uuid, { window, system, revoked: false, at: now });
+      this.sessions.set(uuid, { window, system, revoked: false, at: now, last: now });
       return { app_session_uuid: uuid };
     }
     if (call === "run") {
-      if (this.revoked(args.app_session_uuid)) throw new ModelError("APP_SESSION_REVOKED");
+      const session = this.named(args.app_session_uuid);
       const content = typeof args.content === "string" ? args.content : "";
       if (!content.trim()) throw new ModelError("APP_INVALID_REQUEST", "content must not be blank");
       const max = args.maxTokens;
       if (max !== undefined && !(Number.isInteger(max) && (max as number) >= 1 && (max as number) <= 65_536)) {
         throw new ModelError("APP_INVALID_REQUEST", "maxTokens out of range");
       }
-      const session = this.sessions.get(String(args.app_session_uuid))!;
       const runId = String(args.run_id);
       const script = filled(this.scriptFor("run", { window, run_id: runId, content, system: session.system }));
       if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message);
@@ -288,6 +318,7 @@ export class FakeModel {
       return { run_id: runId, stream_id: run.stream_id };
     }
     if (call === "cancel") {
+      this.named(args.app_session_uuid);
       const run = this.runs.findLast((r) => r.run_id === args.run_id && r.session === args.app_session_uuid);
       if (run && run.cancelledAt === null && now < run.until) {
         run.cancelledAt = now;
@@ -298,7 +329,7 @@ export class FakeModel {
       return { cancelled: true };
     }
     if (call === "runStatus") {
-      if (this.revoked(args.app_session_uuid)) throw new ModelError("APP_SESSION_REVOKED");
+      this.named(args.app_session_uuid);
       const run = this.runs.findLast((r) => r.run_id === args.run_id && r.session === args.app_session_uuid);
       if (!run) throw new ModelError("not_found");
       const status = this.statusOf(run);
@@ -308,7 +339,7 @@ export class FakeModel {
     if (call === "frames") {
       const run = this.byStream(args.stream_id);
       // The archive goes with its session, or ends before it.
-      if (!run || this.revoked(run.session)) throw new ModelError("not_found");
+      if (!run || this.ended(run.session)) throw new ModelError("not_found");
       const timeline = this.timeline(run);
       if (now > run.until + this.framesKeptMs) throw new ModelError("not_found");
       this.frameCalls = this.frameCalls.filter((t) => t > now - 60_000);
@@ -324,7 +355,7 @@ export class FakeModel {
       };
     }
     if (call === "history") {
-      if (this.revoked(args.app_session_uuid)) throw new ModelError("APP_SESSION_REVOKED");
+      this.named(args.app_session_uuid);
       const messages: { role: string; content: string }[] = [];
       for (const run of this.runs.filter((r) => r.session === args.app_session_uuid)) {
         messages.push({ role: "user", content: run.content });
@@ -413,7 +444,8 @@ export class FakeModel {
   /** To load it again, in a page of the browser tests. The answers drawn from functions stay out. */
   dump(): ModelDump {
     return {
-      framesKeptMs: this.framesKeptMs, sessionsKeptMs: this.sessionsKeptMs, cancelLag: this.cancelLag,
+      framesKeptMs: this.framesKeptMs, sessionsKeptMs: this.sessionsKeptMs, sessionIdleMs: this.sessionIdleMs,
+      sessionMaxMs: this.sessionMaxMs, cancelLag: this.cancelLag,
       fallback: this.fallback, runs: this.runs, completions: this.completions, streams: this.streams,
       sessions: [...this.sessions], closedAt: [...this.closedAt], queues: this.queues,
       frameCalls: this.frameCalls, started: [...this.started],
@@ -423,6 +455,8 @@ export class FakeModel {
   load(d: ModelDump): void {
     this.framesKeptMs = d.framesKeptMs;
     this.sessionsKeptMs = d.sessionsKeptMs;
+    this.sessionIdleMs = d.sessionIdleMs;
+    this.sessionMaxMs = d.sessionMaxMs;
     this.cancelLag = d.cancelLag;
     this.fallback = d.fallback;
     this.runs = d.runs;
@@ -433,11 +467,15 @@ export class FakeModel {
     this.queues = d.queues;
     this.frameCalls = d.frameCalls;
     this.started = new Map(d.started);
+    // A live read waiting for its next frame looks again: another page may have cancelled its turn.
+    this.change?.wake();
+    this.change = null;
   }
 }
 
 export type ModelDump = {
-  framesKeptMs: number; sessionsKeptMs: number; cancelLag: number; fallback: Script;
+  framesKeptMs: number; sessionsKeptMs: number; sessionIdleMs: number; sessionMaxMs: number; cancelLag: number;
+  fallback: Script;
   runs: RunRecord[]; completions: LlmRecord[]; streams: LlmRecord[];
   sessions: [string, Session][]; closedAt: [string, number][]; queues: Record<ModelCall, Script[]>;
   frameCalls: number[]; started: [string, Started][];
