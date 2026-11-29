@@ -97,6 +97,28 @@ describe("a reply written from the page", () => {
     await until(() => [...store.model.sessions.values()].every((s) => s.revoked));
   });
 
+  test("another window is told the turn runs, with its reply's id and the words so far", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: Array.from({ length: 100 }, (_, i) => `w${i} `), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 20);
+    const b = await windowOn(store);
+    const turn = (await turnOf(store, id)).turn!;
+    const seen = await b.data.turns.state(id);
+    expect(seen).toMatchObject({ running: true, message_id: turn.reply_id });
+    expect((seen as { text: string }).text.startsWith("w0 w1 ")).toBe(true);
+    await until(() => ended(store, id), 5 * MINUTE);
+  });
+
+  test("the model the host served is kept with the reply, not the one asked for", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Served."], model: "other-model" });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect(store.model.runs[0].model).toBe("qwen3.8-flash");
+    expect((await messagesOf(a, id)).at(-1)!.meta.usage).toMatchObject({ model: "other-model" });
+  });
+
   test("the first message gives the conversation its title", async () => {
     const { a, id } = await scene();
     await send(a, id, "*waves* Good morning, baker");
