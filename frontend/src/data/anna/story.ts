@@ -13,8 +13,15 @@ import * as kv from "./kv";
 import { placed as placedImage, type Prepared, type Stored } from "./media";
 import { keys } from "./schema";
 
-/** A message as it is kept: without the text it shows, which a reader works out again. */
-export type StoredMessage = Omit<Message, "content" | "conversation_id">;
+/** A message as it is kept: without the text it shows, which a reader works out again. `away`: the
+ *  versions kept apart from it, by the name of the leaf that holds them (`keys.variant`); each is
+ *  "" in `variants`, and the marks it had (`interrupted`, `ceiling`, `cut`) went with it. The
+ *  version shown is always in the message. */
+export type StoredMessage = Omit<Message, "content" | "conversation_id"> & { away?: Record<string, number[]> };
+/** What a leaf of versions holds: the id of its message, and each version by its index, its text
+ *  and its marks. A leaf is written once; one that holds several is a pack. */
+export type VersionLeaf = { m: string; v: Record<string, { t: string; k?: Marks }> };
+type Marks = { interrupted?: true; ceiling?: unknown; cut?: unknown };
 /** A closed page: its name, its first and last positions, and the created_at of its last message. */
 export type PageRef = { n: string; f: number; l: number; at: string };
 export type Fields = {
@@ -104,8 +111,11 @@ export function shown(message: StoredMessage, conversationId: string): Message {
   const meta = isObject(raw.meta) ? { ...raw.meta } : {};
   if (meta.greeting !== true) delete meta.greeting;
   const content = variants[index];
+  // Where the versions kept apart are is the storage's business, never the interface's.
+  const { away, ...rest } = message;
+  void away;
   return {
-    ...message,
+    ...rest,
     conversation_id: conversationId,
     variants,
     active_index: index,
@@ -165,6 +175,273 @@ export function spill(tail: StoredMessage[]): { pages: StoredMessage[][]; tail: 
 /** Whether one more text would still fit in this message (asked before a turn starts). */
 export function fits(message: StoredMessage, extra: string): boolean {
   return kv.sizeOf(message) + kv.sizeOf(extra) <= MESSAGE_MAX;
+}
+
+// ---- Versions kept apart.
+
+/** Past this many leaves of one version named by a message, they are put together in packs: a
+ *  message that names fewer leaves stays far from MESSAGE_MAX, a branch or an export reads fewer
+ *  keys, and each version is written again once at most, when it joins a pack. */
+export const PACK_AFTER = 16;
+/** What a pack may weigh: what one value holds. */
+const PACK_MAX = kv.MAX_VALUE;
+
+/** `{position:8}-{12 hex}`: the position names the owner, the rest makes the name new. */
+const versionName = (position: number) => `${String(position).padStart(8, "0")}-${kv.unique()}`;
+
+/** The version a message shows, as `shown` reads it. */
+function shownIndex(message: StoredMessage): number {
+  const count = Array.isArray(message.variants) && message.variants.length ? message.variants.length : 1;
+  const index = Number.isInteger(message.active_index) ? message.active_index : 0;
+  return index < 0 || index >= count ? count - 1 : index;
+}
+
+/** The leaf name each version kept apart is in, by its index. */
+function awayOf(message: StoredMessage): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const [name, indices] of Object.entries(isObject(message.away) ? message.away : {})) {
+    if (Array.isArray(indices)) for (const i of indices) if (Number.isInteger(i)) out.set(i, name);
+  }
+  return out;
+}
+
+/** The leaves a message names. */
+const leavesOf = (message: StoredMessage) => new Set(awayOf(message).values());
+
+const recordOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {});
+
+/** The marks of version `i` in a message's meta, if it has any. */
+function marksOf(meta: Record<string, unknown>, i: number): Marks | undefined {
+  const marks: Marks = {};
+  if (Array.isArray(meta.interrupted) && meta.interrupted.includes(i)) marks.interrupted = true;
+  const at = String(i);
+  if (Object.hasOwn(recordOf(meta.ceiling), at)) marks.ceiling = recordOf(meta.ceiling)[at];
+  if (Object.hasOwn(recordOf(meta.cut), at)) marks.cut = recordOf(meta.cut)[at];
+  return Object.keys(marks).length ? marks : undefined;
+}
+
+/** The meta without the marks of version `i`: they go with it. */
+function withoutMarks(meta: Record<string, unknown>, i: number): Record<string, unknown> {
+  const out = { ...meta };
+  if (Array.isArray(out.interrupted)) {
+    const left = out.interrupted.filter((n) => n !== i);
+    if (left.length) out.interrupted = left;
+    else delete out.interrupted;
+  }
+  for (const name of ["ceiling", "cut"] as const) {
+    if (!isObject(out[name])) continue;
+    const left = { ...(out[name] as Record<string, unknown>) };
+    delete left[String(i)];
+    if (Object.keys(left).length) out[name] = left;
+    else delete out[name];
+  }
+  return out;
+}
+
+/** The meta with the marks version `i` brings back, in the order the server writes them. */
+function withMarks(meta: Record<string, unknown>, i: number, marks: Marks | undefined): Record<string, unknown> {
+  if (!marks) return meta;
+  const out = { ...meta };
+  if (marks.interrupted) {
+    const list = Array.isArray(out.interrupted) ? out.interrupted.filter((n) => n !== i) : [];
+    out.interrupted = [...list, i].sort((a, b) => a - b);
+  }
+  if (Object.hasOwn(marks, "ceiling")) out.ceiling = { ...recordOf(out.ceiling), [String(i)]: marks.ceiling };
+  if (Object.hasOwn(marks, "cut")) out.cut = { ...recordOf(out.cut), [String(i)]: marks.cut };
+  return out;
+}
+
+/** Leaves of versions this page has read or written, by key: they never change. */
+const leafCache = new Map<string, VersionLeaf>();
+
+/** A leaf of versions, from this page's memory or from the storage; null when it is not there or
+ *  cannot be read as one. */
+async function versionLeaf(key: string, asking?: Asking): Promise<VersionLeaf | null> {
+  const known = leafCache.get(key);
+  if (known) return known;
+  let got: { value: VersionLeaf } | null;
+  try {
+    got = await kv.read<VersionLeaf>(key, asking);
+  } catch (error) {
+    if ((error as { kind?: unknown }).kind === "schema") return null;
+    throw error;
+  }
+  if (!got) return null;
+  leafCache.set(key, got.value);
+  return got.value;
+}
+
+/** The message with version `i` back in it, with its marks, when it was kept apart. Its leaf
+ *  missing: `kv.Missing`, for a fresh read of the root. */
+async function bringIn(id: string, message: StoredMessage, i: number): Promise<StoredMessage> {
+  const name = awayOf(message).get(i);
+  if (name === undefined) return message;
+  const leafValue = await versionLeaf(keys.variant(id, name));
+  const kept = leafValue?.m === message.id ? leafValue.v[String(i)] : undefined;
+  if (!kept) throw new kv.Missing();
+  const variants = [...message.variants];
+  variants[i] = kept.t;
+  return {
+    ...message, variants, meta: withMarks(recordOf(message.meta), i, kept.k), away: awayWithout(message, [i]),
+  };
+}
+
+/** `away` without these indices; none left, no `away` at all. */
+function awayWithout(message: StoredMessage, indices: number[]): Record<string, number[]> | undefined {
+  const out: Record<string, number[]> = {};
+  for (const [name, list] of Object.entries(isObject(message.away) ? message.away : {})) {
+    const left = (Array.isArray(list) ? list : []).filter((i) => !indices.includes(i));
+    if (left.length) out[name] = left;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+const withAway = (message: StoredMessage, away: Record<string, number[]> | undefined): StoredMessage => {
+  const { away: before, ...rest } = message;
+  void before;
+  return away && Object.keys(away).length ? { ...rest, away } : rest;
+};
+
+/** The message as it is stored, inside a change: the version shown brought in when it was apart,
+ *  then the others sent apart, the largest first (the lowest index at a tie), while the message
+ *  would pass MESSAGE_MAX, each to a leaf of its own written by `leaf`; past PACK_AFTER such leaves,
+ *  they go together into packs. A version apart stays apart until it is shown. */
+async function settle(id: string, message: StoredMessage, leaf: kv.Leaf): Promise<StoredMessage> {
+  const at = shownIndex(message);
+  const m = await bringIn(id, message, at);
+  const variants = [...m.variants];
+  let meta = recordOf(m.meta);
+  const away: Record<string, number[]> = {};
+  for (const [i, name] of awayOf(m)) (away[name] ??= []).push(i);
+  const out = new Set(awayOf(m).keys());
+  const fresh = new Map<string, VersionLeaf>();
+  const measure = () => kv.sizeOf({ ...m, variants, meta, away });
+  let size = measure();
+  while (size > MESSAGE_MAX) {
+    let pick = -1;
+    for (let i = 0; i < variants.length; i++) {
+      if (i === at || out.has(i) || typeof variants[i] !== "string") continue;
+      if (pick < 0 || variants[i].length > variants[pick].length) pick = i;
+    }
+    if (pick < 0) break;
+    const name = versionName(m.position);
+    const marks = marksOf(meta, pick);
+    fresh.set(name, { m: m.id, v: { [pick]: { t: variants[pick], ...(marks ? { k: marks } : {}) } } });
+    // Measured again only once the estimate says it may fit: a branch moves hundreds at once.
+    size += kv.sizeOf(name) + kv.sizeOf([pick]) + 2 - (kv.sizeOf(variants[pick]) - 2);
+    away[name] = [pick];
+    variants[pick] = "";
+    meta = withoutMarks(meta, pick);
+    out.add(pick);
+    if (size <= MESSAGE_MAX) size = measure();
+  }
+  const singles = Object.entries(away).filter(([, list]) => list.length === 1);
+  if (singles.length > PACK_AFTER) {
+    // The oldest first: packs are made of what came in order.
+    singles.sort((a, b) => a[1][0] - b[1][0]);
+    let current: { value: VersionLeaf; from: string[]; size: number } | null = null;
+    const close = () => {
+      if (current && current.from.length > 1) {
+        const name = versionName(m.position);
+        fresh.set(name, current.value);
+        away[name] = Object.keys(current.value.v).map(Number).sort((a, b) => a - b);
+        for (const single of current.from) {
+          delete away[single];
+          fresh.delete(single);
+        }
+      }
+      current = null;
+    };
+    for (const [name, [i]] of singles) {
+      const value = fresh.get(name) ?? (await versionLeaf(keys.variant(id, name)));
+      const kept = value?.m === m.id ? value.v[String(i)] : undefined;
+      // One that cannot be read stays as it is named: nothing would be gained by leaving it out.
+      if (!kept) continue;
+      const weight = kv.sizeOf(String(i)) + 1 + kv.sizeOf(kept) + 1;
+      if (current && current.size + weight > PACK_MAX) close();
+      current ??= { value: { m: m.id, v: {} }, from: [], size: kv.sizeOf({ m: m.id, v: {} }) };
+      current.value.v[String(i)] = kept;
+      current.from.push(name);
+      current.size += weight;
+    }
+    close();
+  }
+  await leaves([...fresh].map(([name, value]) => async () => {
+    await leaf(keys.variant(id, name), value);
+    leafCache.set(keys.variant(id, name), value);
+  }));
+  return withAway({ ...m, variants, meta }, Object.keys(away).length ? away : undefined);
+}
+
+/** Every version of a message, those kept apart read from their leaves, with their marks: the
+ *  message as it would be with all of them in it. A leaf missing leaves its versions empty, and
+ *  says so. */
+export async function versionsOf(id: string, message: StoredMessage, asking?: Asking): Promise<{ message: StoredMessage; incomplete: boolean }> {
+  let out = withAway(message, isObject(message.away) ? message.away : undefined);
+  let incomplete = false;
+  const names = [...leavesOf(message)];
+  const read = await kv.inBatches(names.map((name) => () => versionLeaf(keys.variant(id, name), asking)));
+  const variants = [...out.variants];
+  let meta = recordOf(out.meta);
+  for (const [i, name] of awayOf(message)) {
+    const value = read[names.indexOf(name)];
+    const kept = value?.m === message.id ? value.v[String(i)] : undefined;
+    if (!kept) {
+      incomplete = true;
+      continue;
+    }
+    variants[i] = kept.t;
+    meta = withMarks(meta, i, kept.k);
+  }
+  out = withAway({ ...out, variants, meta }, undefined);
+  return { message: out, incomplete };
+}
+
+/** The keys of the leaves of versions the messages before named and those after no longer do. */
+function versionsLeft(id: string, before: readonly StoredMessage[], after: readonly StoredMessage[]): string[] {
+  const kept = new Set(after.flatMap((m) => [...leavesOf(m)]));
+  return [...new Set(before.flatMap((m) => [...leavesOf(m)]))].filter((name) => !kept.has(name)).map((name) => keys.variant(id, name));
+}
+
+/** Of these keys of leaves of versions, those the messages of `root` name: each message looked for
+ *  by the position its leaf's name starts with, in the tail or in its page. Null when the root, or
+ *  a page that would hold one of them, cannot be read: it may name them. */
+export async function versionsNamed(id: string, root: Story, leafKeys: string[]): Promise<Set<string> | null> {
+  try {
+    sound(root);
+  } catch {
+    return null;
+  }
+  const start = tailStart(root);
+  const named = new Set<string>();
+  for (const key of leafKeys) {
+    const name = key.slice(keys.variant(id, "").length);
+    const position = Number.parseInt(name.slice(0, 8), 10);
+    if (!Number.isInteger(position) || position < 0 || position > root.last_position) continue;
+    let message: StoredMessage | undefined;
+    if (position >= start) message = root.tail[position - start];
+    else {
+      const at = root.pages.find((p) => p.f <= position && position <= p.l);
+      if (!at) continue;
+      const messages = await page(keys.page(id, at.n));
+      if (!messages) return null;
+      message = placed(messages, at.f).find((m) => m.position === position);
+    }
+    if (message && leavesOf(message).has(name)) named.add(key);
+  }
+  return named;
+}
+
+/** After a success: the leaves of versions nothing names any more. One that cannot be deleted now
+ *  is the sweep's to take. */
+async function dropVersions(keysLeft: string[]): Promise<void> {
+  await kv.inBatches(keysLeft.map((key) => async () => {
+    try {
+      await kv.remove(key);
+    } catch {
+      // For the sweep.
+    }
+  }));
 }
 
 /** The FNV-1a hash, on 32 bits, of an etag. */
@@ -280,7 +557,10 @@ export async function create(
 ): Promise<Story> {
   const done = await kv.update<Story>(story(id), async (now, leaf) => {
     if (now) return undefined;
-    const tail = placed(messages, 0);
+    // Each message with as many versions as it brings: those it cannot hold go apart.
+    const tail: StoredMessage[] = [];
+    for (const message of placed(messages, 0)) tail.push(await settle(id, message, leaf));
+    if (tail.some((m) => kv.sizeOf(m) > MESSAGE_MAX)) throw tooLarge("message");
     const wallpaper = backdrop ? await placedImage(backdrop, leaf) : fields.wallpaper;
     const made = await tidy(id, {
       id, ...fields, wallpaper, pages: [], tail, last_position: tail.length - 1, recent: [],
@@ -317,6 +597,26 @@ export async function head(id: string, asking?: Asking): Promise<{ story: Story;
 export async function read(id: string, asking?: Asking, options: { listed?: boolean } = {}): Promise<{
   story: Story; messages: Message[]; revision: number; incomplete: boolean;
 } | null> {
+  const got = await readStored(id, asking, options);
+  return got ? { ...got, messages: got.messages.map((m) => shown(m, id)) } : null;
+}
+
+/** The story with every version of every message, those kept apart read from their leaves with
+ *  their marks: what a branch copies. A leaf of versions missing leaves its versions empty, and
+ *  the story `incomplete`. */
+export async function readWhole(id: string, asking?: Asking): Promise<{
+  story: Story; messages: StoredMessage[]; incomplete: boolean;
+} | null> {
+  const got = await readStored(id, asking);
+  if (!got) return null;
+  const whole = await kv.inBatches(got.messages.map((m) => () => versionsOf(id, m, asking)));
+  return { story: got.story, messages: whole.map((w) => w.message), incomplete: got.incomplete || whole.some((w) => w.incomplete) };
+}
+
+/** What `read` reads, as it is kept: no leaf of versions is read. */
+async function readStored(id: string, asking?: Asking, options: { listed?: boolean } = {}): Promise<{
+  story: Story; messages: StoredMessage[]; revision: number; incomplete: boolean;
+} | null> {
   let got = await (options.listed ? kv.readListed<Story>(story(id), asking) : kv.read<Story>(story(id), asking));
   for (let pass = 0; got; pass++) {
     const root = sound(got.value);
@@ -331,7 +631,7 @@ export async function read(id: string, asking?: Asking, options: { listed?: bool
       all.push(...placed(root.tail, tailStart(root)));
       // Replaced whole: a line another window has cut away goes with this read.
       located.set(id, new Map(all.map((m) => [m.id, m.position])));
-      return { story: root, messages: all.map((m) => shown(m, id)), revision: revisionOf(got.etag), incomplete };
+      return { story: root, messages: all, revision: revisionOf(got.etag), incomplete };
     }
     got = await kv.read<Story>(story(id), asking);
   }
@@ -496,37 +796,48 @@ function sorted(value: unknown): unknown {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
-/** `position` is only a hint: the message there must be `messageId`, or `not_found`. */
+/** The root with the message at `spot` replaced by `after`. A closed page never changes: its
+ *  messages go into new pages, as many as they now need. */
+async function put(id: string, now: Story, spot: Awaited<ReturnType<typeof find>>, after: StoredMessage, leaf: kv.Leaf): Promise<Story> {
+  if (spot.where === "tail") {
+    const tail = [...now.tail];
+    tail[spot.index] = after;
+    return { ...now, tail };
+  }
+  const messages = [...spot.all];
+  messages[spot.index] = after;
+  const refs: PageRef[] = [];
+  await leaves(fill(messages).map((part, i) => {
+    const name = pageName(spot.at + i);
+    refs.push(ref(name, part));
+    return () => leaf(keys.page(id, name), { messages: part });
+  }));
+  const pages = [...now.pages];
+  pages.splice(spot.at, 1, ...refs);
+  return { ...now, pages };
+}
+
+/** `position` is only a hint: the message there must be `messageId`, or `not_found`. The version
+ *  the change shows is brought back first when it was kept apart, so that the change sees its
+ *  words; its leaf gone, the message is `not_found`, as one whose page is gone. */
 export async function edit(
   id: string, messageId: string, position: number, change: (message: StoredMessage) => StoredMessage,
 ): Promise<Message> {
-  const got: { out: StoredMessage | null } = { out: null };
+  const got: { out: StoredMessage | null; left: string[] } = { out: null, left: [] };
   const done = await aimed(id, async (now, leaf) => {
+    got.left = [];
     const spot = await find(id, now, messageId, position);
     const before = spot.where === "tail" ? placed(now.tail, tailStart(now))[spot.index] : spot.all[spot.index];
-    const after: StoredMessage = { ...change(before), id: messageId, position };
+    const base = await bringIn(id, before, shownIndex(change(before)));
+    const after = await settle(id, { ...change(base), id: messageId, position }, leaf);
     if (kv.sizeOf(after) > MESSAGE_MAX) throw tooLarge("message");
     got.out = after;
     if (same(after, before)) return undefined;
-    if (spot.where === "tail") {
-      const tail = [...now.tail];
-      tail[spot.index] = after;
-      return tidy(id, { ...now, tail }, leaf);
-    }
-    // A closed page never changes: its messages go into new pages, as many as they now need.
-    const messages = [...spot.all];
-    messages[spot.index] = after;
-    const refs: PageRef[] = [];
-    await leaves(fill(messages).map((part, i) => {
-      const name = pageName(spot.at + i);
-      refs.push(ref(name, part));
-      return () => leaf(keys.page(id, name), { messages: part });
-    }));
-    const pages = [...now.pages];
-    pages.splice(spot.at, 1, ...refs);
-    return tidy(id, { ...now, pages }, leaf);
+    got.left = versionsLeft(id, [before], [after]);
+    return tidy(id, await put(id, now, spot, after, leaf), leaf);
   });
   await dropPages(id, done.before, done.after);
+  if (done.changed) await dropVersions(got.left);
   return shown(got.out as StoredMessage, id);
 }
 
@@ -636,11 +947,112 @@ export async function writeTurn(id: string, w: TurnWrite): Promise<{ reply: Mess
   return { reply: got.reply ? shown(got.reply, id) : null, answered: got.answered };
 }
 
+/** What the end of a turn that writes a version writes, in one update of the root. `key`: the
+ *  turn's, written once into `recent` whatever happens to the answer of a write. `target`: the
+ *  reply that gets it, where the turn read it, and the version (a new one, or the one shown for
+ *  more of it). `reply`: as `TurnWrite` has it. */
+export type VersionWrite = {
+  key: string;
+  target: { id: string; at: number; index: number };
+  continues: boolean;
+  reply: NonNullable<TurnWrite["reply"]>;
+  now: string;
+};
+
+/** The message with every version but `at` as it would be once apart, each in a leaf of its own:
+ *  the most it could weigh with that version in it. */
+function bare(message: StoredMessage, at: number): StoredMessage {
+  let meta = recordOf(message.meta);
+  const away: Record<string, number[]> = {};
+  const variants = message.variants.map((text, i) => {
+    if (i === at) return text;
+    meta = withoutMarks(meta, i);
+    away[`${String(message.position).padStart(8, "0")}-${String(i).padStart(12, "0")}`] = [i];
+    return "";
+  });
+  return { ...message, variants, meta, away };
+}
+
+/** Whether a message could be kept: the version it shows fits, once every other one is apart. */
+export const storable = (message: StoredMessage): boolean => kv.sizeOf(bare(message, shownIndex(message))) <= MESSAGE_MAX;
+
+/** The end of a turn that writes a version: a new version of the reply, shown, or more of the one
+ *  it shows. Written only while that reply is still the last of the story: one cut away or followed
+ *  meanwhile gets none, as a version for a story the model did not read. A version longer than the
+ *  message could hold with every other version apart is kept as far as it fits, at a whole
+ *  character, and marked cut short. `there`: whether the reply is still in the story. */
+export async function writeVersion(id: string, w: VersionWrite): Promise<{ reply: Message | null; there: boolean }> {
+  const got: { reply: StoredMessage | null; there: boolean; left: string[] } = { reply: null, there: false, left: [] };
+  const done = await aimed(id, async (now, leaf) => {
+    Object.assign(got, { reply: null, there: false, left: [] });
+    let spot: Awaited<ReturnType<typeof find>>;
+    try {
+      spot = await find(id, now, w.target.id, w.target.at);
+    } catch (error) {
+      if (error instanceof DataError && error.kind === "not_found") return undefined;
+      throw error;
+    }
+    got.there = true;
+    const before = spot.where === "tail" ? placed(now.tail, tailStart(now))[spot.index] : spot.all[spot.index];
+    // Written already, by an attempt whose answer was lost.
+    if (now.recent.some((r) => r.k === w.key)) {
+      got.reply = before;
+      return undefined;
+    }
+    if (w.target.at !== now.last_position) return undefined;
+    const base = w.continues ? await bringIn(id, before, w.target.index) : before;
+    const index = w.continues ? w.target.index : base.variants.length;
+    const existing = w.continues ? (base.variants[index] ?? "") : "";
+    const r = w.reply;
+    const madeOf = (body: string, whole: boolean): StoredMessage => {
+      const saved = whole
+        ? savedVersion(base, index, body, existing, w.continues, r.ending, r.atCeiling, r.sent, r.cut)
+        : savedVersion(base, index, body, existing, w.continues, null, false, null, null);
+      return { ...base, variants: saved.variants, active_index: saved.active_index, meta: saved.meta };
+    };
+    const holds = (body: string, whole: boolean) => kv.sizeOf(bare(madeOf(body, whole), index)) <= MESSAGE_MAX;
+    let body = r.body;
+    let whole = true;
+    if (!holds(body, true)) {
+      whole = false;
+      let low = 0;
+      let high = body.length;
+      while (low < high) {
+        const mid = (low + high + 1) >> 1;
+        if (holds(body.slice(0, mid), false)) low = mid;
+        else high = mid - 1;
+      }
+      const code = body.charCodeAt(low - 1);
+      body = body.slice(0, code >= 0xd800 && code <= 0xdbff ? low - 1 : low);
+      // Not a word of it fits: nothing is written, and the turn says why.
+      if (!body) throw tooLarge("message");
+    }
+    const made = await settle(id, madeOf(body, whole), leaf);
+    if (kv.sizeOf(made) > MESSAGE_MAX) throw tooLarge("message");
+    got.reply = made;
+    got.left = versionsLeft(id, [before], [made]);
+    const out = await put(id, now, spot, made, leaf);
+    return tidy(id, {
+      ...out, recent: [...out.recent, { k: w.key, p: w.target.at }].slice(-RECENT),
+      // Only a whole version dates the conversation, as the server's touch does.
+      ...(whole && r.ending !== null ? { updated_at: w.now } : {}),
+    }, leaf);
+  });
+  await dropPages(id, done.before, done.after);
+  if (done.changed) await dropVersions(got.left);
+  return { reply: got.reply ? shown(got.reply, id) : null, there: got.there };
+}
+
 /** Takes away the message `messageId`, at `from`, and everything after it. */
 export async function cut(id: string, messageId: string, from: number): Promise<void> {
+  let left: string[] = [];
   const done = await aimed(id, async (now, leaf) => {
     if (now.last_position < from) throw notFound("message");
     const spot = await find(id, now, messageId, from);
+    // The versions of the messages that go, as far as they were read: the pages after are not, and
+    // leave theirs to the sweep.
+    const going = spot.where === "tail" ? now.tail.slice(spot.index) : [...spot.all.slice(spot.index), ...now.tail];
+    left = versionsLeft(id, going, []);
     const pages: PageRef[] = [];
     for (const [i, p] of now.pages.entries()) {
       if (p.l < from) pages.push(p);
@@ -660,6 +1072,7 @@ export async function cut(id: string, messageId: string, from: number): Promise<
     }, leaf);
   });
   await dropPages(id, done.before, done.after);
+  if (done.changed) await dropVersions(left);
 }
 
 /** Where a message read or added in this page is. The interface always reads a conversation
@@ -683,7 +1096,7 @@ export async function removeStory(id: string): Promise<boolean> {
   kv.later(async () => {
     await Promise.all([kv.remove(keys.turn(id)), kv.remove(keys.turnStop(id))]);
     await kv.remove(keys.memory(id));
-    const under = [...(await kv.listKeys(`m/${id}/`)), ...(await kv.listKeys(`fs/${id}/`))];
+    const under = [...(await kv.listKeys(`m/${id}/`)), ...(await kv.listKeys(`fs/${id}/`)), ...(await kv.listKeys(`v/${id}/`))];
     await kv.inBatches(under.map((entry) => () => kv.remove(entry.key)));
     if (wallpaper) await kv.remove(keys.media(wallpaper));
   });

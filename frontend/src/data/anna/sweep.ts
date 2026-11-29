@@ -73,7 +73,7 @@ async function sweeping(now: string, count: Count): Promise<void> {
   const at = timeOf(now);
   if (at === null) throw new Error(`${now} is not a time of the server.`);
   const listed: Record<string, kv.Listed[]> = {};
-  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "fs/", "lore/", "card/", "notes/", "media/"]) {
+  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "v/", "fs/", "lore/", "card/", "notes/", "greet/", "media/"]) {
     listed[prefix] = await kv.listKeys(prefix);
   }
   const aged = (items: kv.Listed[]) => items.filter((item) => old(item, at));
@@ -119,6 +119,16 @@ async function sweeping(now: string, count: Count): Promise<void> {
     if (!refs.every((ref) => isObject(ref) && typeof ref.n === "string")) return;
     const named = new Set(refs.map((ref) => keys.page(id, (ref as story.PageRef).n)));
     await kv.inBatches(pages.filter((page) => !named.has(page.key)).map((page) => () => drop(page.key, count)));
+  }));
+
+  // 4b. Leaves of versions no message names: each found by the position its name starts with, in
+  // the tail or in the page that holds it, read now; all of them when there is no record.
+  await kv.inBatches([...byOwner(aged(listed["v/"]))].map(([id, leaves]) => async () => {
+    const got = await kv.read<story.Story>(keys.story(id));
+    const named = got ? await story.versionsNamed(id, got.value, leaves.map((leaf) => leaf.key)) : new Set<string>();
+    // A record that cannot be read names what it may: its leaves are left.
+    if (named === null) return;
+    await kv.inBatches(leaves.filter((leaf) => !named.has(leaf.key)).map((leaf) => () => drop(leaf.key, count)));
   }));
 
   // 5. The lines of summaries the memory does not name, then the slices of a card that are not of

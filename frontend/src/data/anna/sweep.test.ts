@@ -311,6 +311,43 @@ describe("the sweep", () => {
     expect(read).not.toHaveProperty("incomplete");
   });
 
+  test("a leaf of versions no message names goes after a day, a named one stays, in the tail or in a page", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ greeting: "Hello." }));
+    const c = await start(w, made.id);
+    const versions = (n: number) => Array.from({ length: n }, (_, i) => `${i}`.padEnd(60_000, "v"));
+    // A reply of six versions of 60 KB, which keeps some apart, then put in a page by what follows.
+    const reply = await w.story.append(c.id, {
+      id: newId(), role: "assistant", variants: versions(1), active_index: 0, meta: {}, created_at: "2026-11-12T10:00:00+00:00",
+    }, newId());
+    for (let i = 1; i < 6; i++) {
+      await w.story.writeVersion(c.id, {
+        key: newId(), target: { id: reply.id, at: 1, index: i }, continues: false,
+        reply: { body: versions(6)[i], ending: {}, atCeiling: false, sent: null, cut: null }, now: "2026-11-12T10:00:00+00:00",
+      });
+    }
+    for (let i = 0; i < 4; i++) await say(w, c.id);
+    await w.kv.idle();
+    const named = await server(store).keys(`v/${c.id}/`);
+    expect(named.length).toBeGreaterThan(0);
+    const root = (await server(store).value<{ pages: unknown[] }>(`c/${c.id}`))!;
+    expect(root.pages.length).toBeGreaterThan(0);
+    const leaf = (owner: string, name: string) => server(store).put(`v/${owner}/${name}`, { m: newId(), v: { 1: { t: "lost" } } });
+    const lost = [`v/${c.id}/00000001-${newTag()}`, `v/${c.id}/00000090-${newTag()}`, `v/${newId()}/00000001-${newTag()}`];
+    for (const key of lost) await leaf(key.split("/")[1], key.split("/")[2]);
+    await ageAll(store, 25);
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    for (const key of lost) expect(await server(store).has(key), key).toBe(false);
+    expect((await server(store).keys("v/")).sort()).toEqual([...named].sort());
+    const whole = await later.story.readWhole(c.id);
+    expect(whole!.incomplete).toBe(false);
+    expect(whole!.messages[1].variants).toEqual(versions(6));
+  });
+
   test("a record whose list of pages cannot be read keeps all its pages", async () => {
     fakeClock();
     const store = new FakeStore();

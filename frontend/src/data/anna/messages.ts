@@ -3,9 +3,8 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import { branch } from "./conversations";
 import { checkWritable, refused, wholeNumber } from "./input";
-import { sizeOf } from "./kv";
 import { rewind } from "./memories";
-import { cut, edit, locate, MESSAGE_MAX, read, stored, type StoredMessage, shown } from "./story";
+import { cut, edit, locate, read, storable, stored, type StoredMessage, shown } from "./story";
 
 /** Pydantic's sentence for `active_index: int = Field(ge=0)`. */
 const NOT_NEGATIVE = "Input should be greater than or equal to 0";
@@ -61,7 +60,7 @@ export const messages: DataSource["messages"] = {
     const newest = await rereads(conversationId, id, position, chosen);
     if (newest) {
       // An edit the story would refuse for its size must not have taken the memory back first.
-      if (sizeOf({ ...change(stored(newest)), id, position }) > MESSAGE_MAX) {
+      if (!storable({ ...change(stored(newest)), id, position })) {
         throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "message" });
       }
       await rewind(conversationId, position - 1, { ifRead: true });

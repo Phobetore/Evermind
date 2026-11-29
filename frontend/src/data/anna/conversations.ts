@@ -1,7 +1,7 @@
 /** Conversations as the interface asks for them. A conversation is its story (`c/{id}`, story.ts)
  *  and its memory (`f/{id}`, memories.ts), always made together, the memory first so that a
  *  conversation never lacks one, and read with its card, which it does not outlive. */
-import type { Conversation, Message, Outlook, PlayOverrides } from "@/types";
+import type { Conversation, Outlook, PlayOverrides } from "@/types";
 import { outlookWithoutAi } from "@/engine/outlook";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
 import { openingGreetings } from "@/engine/chat";
@@ -231,12 +231,13 @@ async function personaFor(given: string | null): Promise<{ id: string; name: str
 }
 
 /** The first message of conversation `convoId`, as the server makes it (`openingGreetings`): one
- *  message at position 0, or none. A message over what one holds loses its last variants until it
- *  fits. */
+ *  message at position 0, or none. Every greeting is one of its versions: those it cannot hold go
+ *  apart as it is kept, and none is left out. One that a message could not hold alone refuses the
+ *  conversation, before anything is written. */
 function greetingOf(card: CardRoot, personaName: string | null, now: string, convoId: string): story.StoredMessage[] {
   const texts = (value: unknown) => (Array.isArray(value) ? value.filter((text) => typeof text === "string") : []);
   const greeting = typeof card.greeting === "string" ? card.greeting : null;
-  let variants = openingGreetings({
+  const variants = openingGreetings({
     name: textOf(card.name), nickname: textOf(card.nickname), card_rules: card.card_rules === 2 ? 2 : 1,
     greeting, alternate_greetings: texts(card.alternate_greetings),
   }, personaName, convoId);
@@ -245,9 +246,8 @@ function greetingOf(card: CardRoot, personaName: string | null, now: string, con
   const made = (variants: string[]): story.StoredMessage => ({
     id, role: "assistant", variants, active_index: 0, position: 0, meta: { greeting: true }, created_at: now,
   });
-  while (variants.length > 1 && kv.sizeOf(made(variants)) > story.MESSAGE_MAX) variants = variants.slice(0, -1);
-  if (kv.sizeOf(made(variants)) > story.MESSAGE_MAX) {
-    throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "greetings" });
+  if (!variants.every((text) => story.storable(made([text])))) {
+    throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "message" });
   }
   return [made(variants)];
 }
@@ -367,17 +367,19 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
     if (before) return opened(before, true);
     const { conversationId: source, position } = await story.locate(messageId);
     // Read fresh: another window may have cut the story, and given the position to another message.
-    const got = await story.read(source);
+    // Every version of each message, those kept apart too: the branch keeps them under names of its
+    // own, as a leaf never has two owners.
+    const got = await story.readWhole(source);
     const at = got?.messages.find((m) => m.position === position);
     if (!got || at?.id !== messageId) throw notFound("message");
     const upTo = got.messages.filter((m) => m.position <= position);
     // A page missing under it: copied, the messages would take positions the memory does not know.
     if (upTo.length !== position + 1) throw notFound("message");
-    const messages = upTo.map((m: Message): story.StoredMessage => {
+    const messages = upTo.map((m): story.StoredMessage => {
       const meta = { ...m.meta };
       delete meta.unanswered;
       delete meta.client_id;
-      return { ...story.stored(m), id: kv.id32(), meta } as story.StoredMessage;
+      return { ...m, id: kv.id32(), meta };
     });
     const root = got.story;
     // Its own copy of the backdrop: the source's goes with the source. Gone already, there is none.

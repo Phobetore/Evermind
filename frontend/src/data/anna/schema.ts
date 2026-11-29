@@ -23,6 +23,10 @@ export const keys = {
   memory: (id: string) => `f/${id}`,
   summary: (id: string, position: number, tag: string) =>
     `fs/${id}/${String(position).padStart(8, "0")}-${tag}`,
+  /** The versions of a message kept apart from it, one or a pack of them: the name a message gives
+   *  it starts with its position, so that its owner is found without reading the whole story. */
+  variant: (id: string, name: string) => `v/${id}/${name}`,
+  greetings: (id: string, set: string, n: number) => `greet/${id}/${set}/${String(n).padStart(2, "0")}`,
   turn: (id: string) => `t/${id}`,
   /** A stop asked by another page for the turn of `t/{id}`: a key of its own, so that asking never
    *  races the page that rewrites the root at every beat. */
@@ -31,7 +35,7 @@ export const keys = {
 
 /** What is written once, under a name of its own, and never changed: a slice, an image, a page of
  *  a story, a summary. No page keeps one once it has read it. */
-export const isLeaf = (key: string): boolean => /^(lore|card|notes|media|m|fs)\//.test(key);
+export const isLeaf = (key: string): boolean => /^(lore|card|notes|greet|media|m|fs|v)\//.test(key);
 
 type Device = Record<string, { v: string; t: number }>;
 
@@ -59,6 +63,8 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
   [(key) => /^f\/[^/]+$/.test(key), (v) => isList(v.facts) && isList(v.rows) && isInteger(v.position) && isString(v.summary)],
   [(key) => /^t\/[^/]+$/.test(key), (v) => (v.turn === null || isObject(v.turn)) && (v.last === null || isObject(v.last))],
   [(key) => /^t\/[^/]+\/stop$/.test(key), (v) => isString(v.reply)],
+  [(key) => /^v\/[^/]+\/[^/]+$/.test(key), (v) => isString(v.m) && isObject(v.v) &&
+    Object.values(v.v).every((kept) => isObject(kept) && isString(kept.t))],
 ];
 
 /** The least shape of what a key holds, seen without `_ops`. A key outside the table (a leaf) is

@@ -1,0 +1,159 @@
+import { describe, expect, test } from "vitest";
+import { FakeHost, FakeStore, type Call } from "./fake/store";
+import { openWindow } from "./fake/window";
+
+/** A window, its modules, and every call it made, with the key each named. */
+async function windowOn(store: FakeStore) {
+  const { host, data } = await openWindow(store);
+  const story = await import("./story");
+  const kv = await import("./kv");
+  const calls: { call: Call; key: string }[] = [];
+  host.beforeCall = async (call, key) => {
+    calls.push({ call, key });
+  };
+  return { host, data, story, kv, calls };
+}
+
+type Win = Awaited<ReturnType<typeof windowOn>>;
+
+function server(store: FakeStore) {
+  const { storage } = new FakeHost(store);
+  return {
+    value: async <T = Record<string, unknown>>(key: string) => (await storage.get({ key })).value as T,
+    keys: async (prefix: string) => {
+      const out: { key: string; size: number }[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await storage.list({ prefix, limit: 500, ...(cursor ? { cursor } : {}) });
+        out.push(...page.items.map((i) => ({ key: i.key, size: i.size_bytes })));
+        cursor = page.next_cursor ?? undefined;
+      } while (cursor);
+      return out;
+    },
+  };
+}
+
+const NOW = "2026-11-29T10:00:00+00:00";
+/** A whole reply's ending, as a turn writes it. */
+const WHOLE = { perf: { gen_seconds: 1, first_token_seconds: 0.1, tokens_per_s: null } };
+
+/** A card, a conversation on its greeting, the person's message and a first reply of `size`. */
+async function scene(size: number) {
+  const store = new FakeStore();
+  const a = await windowOn(store);
+  const card = await a.data.characters.create({ name: "Ana", description: "A baker.", greeting: "Welcome." } as never);
+  const convo = await a.data.conversations.create({ character_id: card.id, persona_id: null, model_id: null });
+  const id = convo.id;
+  const user = await a.story.append(id, {
+    id: a.kv.id32(), role: "user", variants: ["Hello."], active_index: 0, meta: { unanswered: true }, created_at: NOW,
+  }, "first");
+  const { reply } = await a.story.writeTurn(id, {
+    key: a.kv.id32(), answering: { id: user.id, at: 1, unanswered: null },
+    reply: { body: text(0, size), ending: WHOLE, atCeiling: false, sent: null, cut: null }, now: NOW,
+  });
+  return { store, a, id, reply: reply! };
+}
+
+/** Version `n` of a reply, `size` characters, each one its own. */
+const text = (n: number, size: number) => `${n}:`.padEnd(size, String.fromCharCode(97 + (n % 26)));
+
+/** A new version of the reply, as a regeneration writes it; `ending` null for one cut short. */
+const regenerate = (w: Win, id: string, target: string, n: number, size: number, ending: Record<string, unknown> | null = WHOLE) =>
+  w.story.writeVersion(id, {
+    key: w.kv.id32(), target: { id: target, at: 2, index: n }, continues: false,
+    reply: { body: text(n, size), ending, atCeiling: false, sent: null, cut: null }, now: NOW,
+  });
+
+describe("versions without a limit", () => {
+  test("three hundred regenerations of a reply of 8 KB, then a reload: no version falls, and the arrows go from one to the other", async () => {
+    const { store, a, id, reply } = await scene(8_000);
+    for (let n = 1; n <= 300; n++) {
+      const { reply: got } = await a.story.writeVersion(id, {
+        key: a.kv.id32(), target: { id: reply.id, at: 2, index: n }, continues: false,
+        reply: { body: text(n, 8_000), ending: WHOLE, atCeiling: false, sent: null, cut: null }, now: NOW,
+      });
+      expect(got).toMatchObject({ active_index: n, content: text(n, 8_000) });
+    }
+    // Every root and every leaf within what one value holds, and the versions in packs.
+    const leaves = await server(store).keys(`v/${id}/`);
+    expect(leaves.every((l) => l.size <= 262_144)).toBe(true);
+    expect(leaves.length).toBeLessThan(40);
+    const b = await windowOn(store);
+    const opened = (await b.story.read(id))!.messages[2];
+    expect(opened.variants).toHaveLength(301);
+    expect(opened.content).toBe(text(300, 8_000));
+    for (let n = 0; n <= 300; n++) {
+      const shown = await b.data.messages.update(reply.id, { active_index: n });
+      expect(shown.content).toBe(text(n, 8_000));
+      expect(shown.variants).toHaveLength(301);
+    }
+    // Read again by a third window: each version where the arrows left it.
+    const c = await windowOn(store);
+    const again = (await c.story.read(id))!.messages[2];
+    expect(again.content).toBe(text(300, 8_000));
+    const whole = await c.story.readWhole(id);
+    expect(whole!.incomplete).toBe(false);
+    expect(whole!.messages[2].variants).toEqual(Array.from({ length: 301 }, (_, n) => text(n, 8_000)));
+  }, 120_000);
+
+  test("opening a conversation reads no leaf of versions", async () => {
+    const { store, a, id, reply } = await scene(30_000);
+    for (let n = 1; n <= 20; n++) await regenerate(a, id, reply.id, n, 30_000);
+    expect((await server(store).keys(`v/${id}/`)).length).toBeGreaterThan(0);
+    const b = await windowOn(store);
+    const got = await b.data.conversations.get(id);
+    expect(got.messages![2].variants).toHaveLength(21);
+    expect(got.messages![2].content).toBe(text(20, 30_000));
+    expect(b.calls.filter((c) => c.key.startsWith("v/"))).toEqual([]);
+  });
+
+  test("a version kept apart takes its marks with it, and brings them back when it is shown", async () => {
+    const { store, a, id, reply } = await scene(60_000);
+    // Version 1 cut short, then others that send it apart.
+    await regenerate(a, id, reply.id, 1, 60_000, null);
+    for (let n = 2; n <= 5; n++) await regenerate(a, id, reply.id, n, 60_000);
+    const b = await windowOn(store);
+    const now = (await b.story.read(id))!.messages[2];
+    expect(now.variants[1]).toBe("");
+    expect(now.meta.interrupted).toBeUndefined();
+    const chosen = await b.data.messages.update(reply.id, { active_index: 1 });
+    expect(chosen).toMatchObject({ content: text(1, 60_000), meta: { interrupted: [1] } });
+    const back = await b.data.messages.update(reply.id, { active_index: 5 });
+    expect(back.content).toBe(text(5, 60_000));
+    // Still in the message, the mark stays with it.
+    const c = await windowOn(store);
+    const whole = (await c.story.readWhole(id))!.messages[2];
+    expect(whole.meta.interrupted).toEqual([1]);
+  });
+
+  test("a branch keeps every version, under names of its own", async () => {
+    const { store, a, id, reply } = await scene(8_000);
+    for (let n = 1; n <= 60; n++) await regenerate(a, id, reply.id, n, 8_000);
+    const b = await windowOn(store);
+    await b.story.read(id);
+    const branch = await b.data.messages.branch(reply.id);
+    expect(branch.id).not.toBe(id);
+    const named = await server(store).keys(`v/${branch.id}/`);
+    expect(named.length).toBeGreaterThan(0);
+    // The source gone, the branch still reads whole.
+    await b.data.conversations.remove(id);
+    await b.kv.idle();
+    expect(await server(store).keys(`v/${id}/`)).toEqual([]);
+    const c = await windowOn(store);
+    const whole = await c.story.readWhole(branch.id);
+    expect(whole!.incomplete).toBe(false);
+    expect(whole!.messages[2].variants).toEqual(Array.from({ length: 61 }, (_, n) => text(n, 8_000)));
+    await c.story.read(branch.id);
+    expect((await c.data.messages.update(whole!.messages[2].id, { active_index: 7 })).content).toBe(text(7, 8_000));
+  });
+
+  test("cutting a reply away takes the leaves of its versions with it", async () => {
+    const { store, a, id, reply } = await scene(60_000);
+    for (let n = 1; n <= 6; n++) await regenerate(a, id, reply.id, n, 60_000);
+    expect((await server(store).keys(`v/${id}/`)).length).toBeGreaterThan(0);
+    await a.story.read(id);
+    await a.data.messages.removeFrom(reply.id);
+    expect(await server(store).keys(`v/${id}/`)).toEqual([]);
+  });
+});
+

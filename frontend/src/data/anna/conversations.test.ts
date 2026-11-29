@@ -443,18 +443,22 @@ describe("conversations, as the server treats them", () => {
     expect((await w.data.conversations.get(made.id)).messages![0].variants.map((v) => v.length)).toEqual([70_000, 79_000]);
   });
 
-  test("greetings that grow past 200 KB once the names are put in lose their last variants, not the first", async () => {
+  test("greetings that grow past 200 KB once the names are put in are all kept, those the message cannot hold apart", async () => {
     const name = "N".repeat(20);
     const greeting = (letter: string) => `${letter} ${"{{char}} ".repeat(4_000)}`;
     const { w, id } = await aCard({ name, greeting: greeting("A"), alternate_greetings: ["B", "C", "D"].map(greeting) });
     const made = await start(w, id);
     const [first] = made.messages!;
-    expect(first.variants.map((v) => v[0])).toEqual(["A", "B"]);
+    expect(first.variants).toHaveLength(4);
     expect(first.variants[0]).toBe(`A ${`${name} `.repeat(4_000)}`);
     const { content, conversation_id, ...kept } = first;
     void content;
     void conversation_id;
     expect(sizeOf(kept)).toBeLessThanOrEqual(MESSAGE_MAX);
+    const story = await import("./story");
+    const whole = await story.readWhole(made.id);
+    expect(whole!.messages[0].variants.map((v) => v[0])).toEqual(["A", "B", "C", "D"]);
+    expect((await w.data.messages.update(first.id, { active_index: 3 })).content).toBe(`D ${`${name} `.repeat(4_000)}`);
   });
 
   test("a title with a lone surrogate is refused, and nothing is written", async () => {
