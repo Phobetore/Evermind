@@ -3,7 +3,7 @@
 // no AI of its own (the browser edition, whose host brings the model).
 
 import { buildChatPayload, type ChatInput, type PromptStats } from "./chat";
-import { replyReserve } from "./reserve";
+import { replyCeiling } from "./reserve";
 import {
   everyWay,
   outlookEntry,
@@ -54,10 +54,12 @@ export interface Reading {
 const UNMEASURED_SHARE = 0.06;
 const MARGIN_FLOOR = 200;
 
-/** What the engine is given with no AI, under a way's room: the window given, and what an AI
- *  that leaves the reply to Evermind would keep of it. */
-function connection(room: number | null, window: number) {
-  const reserve = replyReserve(
+/** What a reply with no AI of its own is given under a way's room, over the window given: the
+ *  max tokens its request carries (`sent`, null for none), and the connection the engine reads,
+ *  which keeps the reserve for the reply. The turn and the outlook both read it here, so that
+ *  what a conversation is said to read is what its turn reads. */
+export function connectionWithoutAi(room: number | null, window: number) {
+  const { sent, reserve } = replyCeiling(
     { reply_cap_mode: "auto", reply_cap_tokens: null, reasons: null, output_read: null },
     "generic",
     false,
@@ -66,16 +68,19 @@ function connection(room: number | null, window: number) {
     0,
   );
   return {
-    context_size: window,
-    max_tokens: reserve,
-    margin: Math.max(MARGIN_FLOOR, Math.trunc(window * UNMEASURED_SHARE)),
-    token_ratio: null,
+    sent,
+    connection: {
+      context_size: window,
+      max_tokens: reserve,
+      margin: Math.max(MARGIN_FLOOR, Math.trunc(window * UNMEASURED_SHARE)),
+      token_ratio: null,
+    },
   };
 }
 
 function entry(story: OutlookStory, conversation: OutlookConversation, way: Way, passages: boolean, window: number): Entry {
   const reminders = Object.fromEntries(REMINDER_FIELDS.map((key) => [key, way[key]])) as unknown as ReminderFields;
-  const given = connection(way.reply_room, window);
+  const given = connectionWithoutAi(way.reply_room, window).connection;
   const build = (retrieved: ChatInput["retrieved_passages"] = null) =>
     buildChatPayload({
       character: story.character,

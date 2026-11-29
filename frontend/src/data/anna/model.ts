@@ -1,4 +1,5 @@
-import { pyStrip } from "@/engine/text";
+import { connectionWithoutAi } from "@/engine/outlook";
+import { STOPPED_FOR_LENGTH, whyUnwritten } from "@/engine/service";
 import { DataError } from "../errors";
 import {
   connect, type AnnaHost, type Frame, type HistoryMessage, type LlmMessage, type LlmRequest, type RunState, type TaskComplete,
@@ -17,6 +18,13 @@ export const DEFAULT_MODEL = "qwen3.8-flash";
 /** What the host's model is counted to read until the platform says it: the window the server
  *  assumes of a model that says nothing of its own, the prudent one. */
 export const HOST_WINDOW = 16_384;
+
+/** What a reply of the host's model is given under a way's room (null: left to the model),
+ *  decided once for the turn and for what a conversation is said to read: the max tokens the
+ *  turn sends (`sent`, none when null) and the connection its prompt is built on, which keeps
+ *  the reserve for the reply. The host's model is counted as an AI that leaves its ceiling to
+ *  Evermind, with no most it writes and no thinking learned yet. */
+export const hostReply = (room: number | null) => connectionWithoutAi(room, HOST_WINDOW);
 
 /** What asks the host for no thinking, as documented. Whether every model heeds it was never
  *  measured: one that thinks anyway spends its ceiling on it, which `unwritten` then says. */
@@ -37,10 +45,7 @@ export const FRAMES_PAGE = 500;
 /** A session holds one turn, its prompt and its reply: ten leaves room for what the host adds. */
 export const HISTORY_LIMIT = 10;
 
-/** How a model stopped when it ran out of room, as the server says it. */
-export const STOPPED_FOR_LENGTH = "length";
-/** How a model stops when it has nothing more to say, as the server says it. */
-const ORDINARY_ENDS = ["stop", "end_turn", "stop_sequence"];
+export { STOPPED_FOR_LENGTH };
 
 export type Usage = { input: number | null; output: number | null; reasoning: number | null };
 
@@ -72,15 +77,12 @@ export function stopOf(word: unknown, truncated = false): string | null {
  *  the host withheld it and said so. Null when it has words, or no clue: each caller says that in
  *  its own way. The server's rule, held to the same cases. */
 export function unwritten(answer: { text: string; thought: number; stop: string | null }): DataError | null {
-  // Python's strip, not trim(): the two disagree on what a blank is.
-  if (pyStrip(answer.text)) return null;
-  if (answer.thought || answer.stop === STOPPED_FOR_LENGTH) {
-    return new DataError("The model spent its whole answer thinking and wrote nothing.", { kind: "model_only_thought" });
+  const why = whyUnwritten(answer.text, answer.thought, answer.stop);
+  if (why === null) return null;
+  if (why.kind === "model_only_thought") {
+    return new DataError("The model spent its whole answer thinking and wrote nothing.", { kind: why.kind });
   }
-  if (answer.stop && !ORDINARY_ENDS.includes(answer.stop)) {
-    return new DataError("The model's answer was withheld.", { kind: "model_withheld", reason: answer.stop });
-  }
-  return null;
+  return new DataError("The model's answer was withheld.", { kind: why.kind, reason: why.reason });
 }
 
 /** What each code of the host says, read in lower case and without its `APP_`: the platform writes
