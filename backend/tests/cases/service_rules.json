@@ -2207,6 +2207,179 @@
    }
   },
   {
+   "fn": "saved_version",
+   "name": "a short reply of characters beyond the basic plane cut after thinking counts them as characters",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 700,
+    "cut": {
+     "length": "medium",
+     "mode": "auto",
+     "model_id": "ai-1",
+     "thought": 5
+    }
+   },
+   "expected": {
+    "variants": [
+     "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    "active_index": 0,
+    "meta": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "0": 700
+     },
+     "cut": {
+      "0": {
+       "length": "medium",
+       "mode": "auto",
+       "model_id": "ai-1",
+       "thought": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a short reply of flags counts each flag as the two characters it is",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 700,
+    "cut": {
+     "length": "medium",
+     "mode": "auto",
+     "model_id": "ai-1",
+     "thought": 5
+    }
+   },
+   "expected": {
+    "variants": [
+     "🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷"
+    ],
+    "active_index": 0,
+    "meta": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "0": 700
+     },
+     "cut": {
+      "0": {
+       "length": "medium",
+       "mode": "auto",
+       "model_id": "ai-1",
+       "thought": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "the eleventh version cut short is marked after the others, in the order of numbers",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "position": 2,
+     "active_index": 9,
+     "variants": [
+      "Version 0.",
+      "Version 1.",
+      "Version 2.",
+      "Version 3.",
+      "Version 4.",
+      "Version 5.",
+      "Version 6.",
+      "Version 7.",
+      "Version 8.",
+      "Version 9."
+     ],
+     "meta": {
+      "interrupted": [
+       2,
+       9
+      ]
+     }
+    },
+    "index": 10,
+    "body": "Elev",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "Version 0.",
+     "Version 1.",
+     "Version 2.",
+     "Version 3.",
+     "Version 4.",
+     "Version 5.",
+     "Version 6.",
+     "Version 7.",
+     "Version 8.",
+     "Version 9.",
+     "Elev"
+    ],
+    "active_index": 10,
+    "meta": {
+     "interrupted": [
+      2,
+      9,
+      10
+     ]
+    }
+   }
+  },
+  {
    "fn": "continue_joiner",
    "name": "a version that is empty takes no space",
    "input": {
@@ -2261,6 +2434,42 @@
    "expected": " "
   },
   {
+   "fn": "continue_joiner",
+   "name": "a version that ends in a unit separator takes no space",
+   "input": {
+    "existing": "Hello\u001f",
+    "body": "x"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "a version that ends in a next line takes no space",
+   "input": {
+    "existing": "Hello\u0085",
+    "body": "x"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "words that begin with a next line take no space",
+   "input": {
+    "existing": "Hello",
+    "body": "\u0085x"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "a version that ends in a byte order mark is not ending in a space",
+   "input": {
+    "existing": "Hello\ufeff",
+    "body": "x"
+   },
+   "expected": " "
+  },
+  {
    "fn": "live_joiner",
    "name": "nothing shown yet takes no space",
    "input": {
@@ -2304,6 +2513,42 @@
     "first": ""
    },
    "expected": ""
+  },
+  {
+   "fn": "live_joiner",
+   "name": "a version that ends in a unit separator shows no space",
+   "input": {
+    "existing": "Hello\u001f",
+    "first": "x"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "live_joiner",
+   "name": "a version that ends in a next line shows no space",
+   "input": {
+    "existing": "Hello\u0085",
+    "first": "x"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "live_joiner",
+   "name": "a first piece that begins with a next line shows no space",
+   "input": {
+    "existing": "Hello",
+    "first": "\u0085x"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "live_joiner",
+   "name": "a version that ends in a byte order mark is not ending in a space",
+   "input": {
+    "existing": "Hello\ufeff",
+    "first": "x"
+   },
+   "expected": " "
   },
   {
    "fn": "fold_again",
