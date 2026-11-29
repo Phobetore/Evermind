@@ -46,6 +46,8 @@ const KIND_KEYS: Record<string, string> = {
   memory_busy: "errors.memoryBusy",
   facts_changed: "errors.factsChanged",
   conversation_changed: "errors.conversationChanged",
+  // A card's form saved from the card as it read it, saved elsewhere since: the form offers the choice.
+  card_changed: "characters.form.savedElsewhere",
   too_few_facts: "errors.tooFewFacts",
   file_too_large: "errors.fileTooLarge",
   unsupported_image: "errors.unsupportedImage",

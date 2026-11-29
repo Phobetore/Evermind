@@ -231,6 +231,12 @@ async def test_search_reads_the_name_and_the_tagline(client):
     assert sorted(found) == sorted([by_name["id"], by_tagline["id"]])
 
 
+async def test_search_finds_a_card_by_the_start_of_a_tag(client):
+    tagged = await make(client, name="Une", tags=["Noir", "Gothic Horror"])
+    await make(client, name="Deux", tags=["Ghost"])
+    assert (await client.get("/api/characters/search", params={"q": "GOTH"})).json() == [tagged["id"]]
+
+
 async def test_an_unknown_fields_value_is_refused(client):
     resp = await client.get("/api/characters", params={"fields": "all"})
     assert resp.status_code == 422

@@ -71,7 +71,9 @@ export const data: DataSource = {
       post<Character>("api/characters", input),
     update: (
       id: string,
-      input: Partial<CharacterInput> & { is_favorite?: boolean; lore_entries?: LoreEntryInput[]; card?: OriginalCard },
+      input: Partial<CharacterInput> & {
+        is_favorite?: boolean; lore_entries?: LoreEntryInput[]; card?: OriginalCard; unchanged_since?: string;
+      },
     ) => put<Character>(`api/characters/${seg(id)}`, input),
     card: (id: string) => get<StoredCard | null>(`api/characters/${seg(id)}/card`),
     remove: (id: string, options?: { forgetName?: boolean }) =>

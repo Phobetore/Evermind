@@ -344,6 +344,31 @@ describe("characters", () => {
     await expect(w.data.characters.card("b".repeat(32))).rejects.toMatchObject(missing);
   });
 
+  test("a save from a card saved in another window since is refused, and writes nothing", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const made = await a.data.characters.create({ ...card({ tagline: "As read" }), lore_entries: [entry(["gate"], "Shut.")] });
+    const read = await a.data.characters.get(made.id);
+    pass(2_000);
+    const b = await windowOn(store);
+    const elsewhere = await b.data.characters.update(made.id, { description: "Theirs" });
+
+    const stale = a.data.characters.update(made.id, { tagline: "Stale", lore_entries: [], unchanged_since: read.updated_at });
+
+    await expect(stale).rejects.toMatchObject({ name: "DataError", kind: "card_changed", status: 409 });
+    const now = await b.data.characters.get(made.id);
+    expect([now.tagline, now.description, now.updated_at]).toEqual(["As read", "Theirs", elsewhere.updated_at]);
+    expect(now.lore_entries.map((e) => e.content)).toEqual(["Shut."]);
+    // From the card as it is now, or naming no date, as a script would, the save is written.
+    pass(2_000);
+    const mine = await a.data.characters.update(made.id, { tagline: "Mine", unchanged_since: elsewhere.updated_at });
+    expect(mine.tagline).toBe("Mine");
+    pass(2_000);
+    expect((await a.data.characters.update(made.id, { tagline: "Over", unchanged_since: null } as never)).tagline).toBe("Over");
+    expect((await a.data.characters.update(made.id, { tagline: "Plain" })).tagline).toBe("Plain");
+  });
+
   test("a list of cards never carries a whole image", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
@@ -1383,6 +1408,13 @@ describe("the home page's cards", () => {
     pass(2_000);
     const byTagline = await w.data.characters.create(card({ name: "Other", tagline: "La voix de Zéphyrine" }));
     expect(await w.data.characters.search("zéphyrine")).toEqual([byTagline.id, byName.id]);
+  });
+
+  test("search finds a card by the start of a tag", async () => {
+    const w = await windowOn(new FakeStore());
+    const tagged = await w.data.characters.create(card({ name: "Une", tags: ["Noir", "Gothic Horror"] }));
+    await w.data.characters.create(card({ name: "Deux", tags: ["Ghost"] }));
+    expect(await w.data.characters.search("GOTH")).toEqual([tagged.id]);
   });
 
   test("a search is given up with its signal, or as unanswered past its time", async () => {

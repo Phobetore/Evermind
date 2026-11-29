@@ -85,6 +85,19 @@ when Evermind starts, and a copy of it is kept first, as
   to an AI does not change; after a call whose cost OpenRouter did not report
   (stopped, cut off, or not counted), OpenRouter receives `GET /generation?id=…` with your key.
 
+- **A search or a filter that finds nothing says so**, with what was looked for
+  and a button that shows every card again, instead of the page of a first
+  start. A word that is a card's tag, or begins one, finds the card.
+- **A card saved from a form opened before a save made elsewhere is not
+  written**: the form says the card was changed elsewhere and offers to see the
+  saved version or to save yours. What you typed stays until you choose.
+- **Back asks before it leaves a card's form you changed.** On a phone, Back
+  closes the panel of a conversation before it leaves the conversation.
+- **Also for a script**: `PUT /api/characters/{id}` takes `unchanged_since`,
+  optional, the `updated_at` of the card as it was read. When the card's is
+  another one, nothing is written and the answer is `409` (`card_changed`). Left
+  out or `null`, the save is written as before.
+
 ## From 3.7.x to 3.8.0
 
 This update asks for a restart and a reload of your pages. The database changes

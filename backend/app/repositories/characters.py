@@ -4,6 +4,7 @@ from typing import Literal
 import aiosqlite
 
 from ..db import write_transaction
+from ..errors import CARD_CHANGED, AppError
 from ..models.schemas import CharacterIn
 from ..services import card_text
 from . import lore as lore_repo
@@ -148,14 +149,15 @@ async def list_tiles(db: aiosqlite.Connection) -> list[dict]:
 
 
 async def search(db: aiosqlite.Connection, words: str) -> list[str]:
-    """The ids of the cards whose name, tagline or description holds `words` in one piece, as the
-    home page searched the list it had. The descriptions no longer travel to it."""
+    """The ids of the cards whose name, tagline or description holds `words` in one piece, or
+    that have a tag it begins, as the home page searched the list it had. The descriptions no
+    longer travel to it."""
     if not words:
         return []
     rows = await (await db.execute(
-        "SELECT id, name, tagline, description FROM characters"
+        "SELECT id, name, tagline, description, tags FROM characters"
         " ORDER BY is_favorite DESC, updated_at DESC")).fetchall()
-    return card_text.cards_found(words, [dict(r) for r in rows])
+    return card_text.cards_found(words, [{**dict(r), "tags": loads(r["tags"], [])} for r in rows])
 
 
 async def get_card(db: aiosqlite.Connection, char_id: str) -> dict | None:
@@ -167,7 +169,10 @@ async def get_card(db: aiosqlite.Connection, char_id: str) -> dict | None:
     return {**dict(row), "read": loads(row["read"], {})}
 
 
-async def update(db: aiosqlite.Connection, char_id: str, fields: dict) -> dict | None:
+async def update(db: aiosqlite.Connection, char_id: str, fields: dict,
+                 unchanged_since: str | None = None) -> dict | None:
+    """``unchanged_since``: the ``updated_at`` the caller read; another one now refuses the save
+    whole, `card_changed`, and nothing of it is written."""
     if not await get(db, char_id):
         return None
     sets, params = [], []
@@ -195,7 +200,18 @@ async def update(db: aiosqlite.Connection, char_id: str, fields: dict) -> dict |
         sets.append("updated_at = ?")
         params.append(now_iso())
     params.append(char_id)
-    await db.execute(f"UPDATE characters SET {', '.join(sets)} WHERE id = ?", params)
+    where = "id = ?"
+    if unchanged_since is not None:
+        # In the statement itself: no other save can come between the check and the write.
+        where += " AND updated_at = ?"
+        params.append(unchanged_since)
+    cursor = await db.execute(f"UPDATE characters SET {', '.join(sets)} WHERE {where}", params)
+    if not cursor.rowcount:
+        await db.rollback()
+        # Deleted since it was read: not found, as a save that names no date has always been.
+        if unchanged_since is None or not await get(db, char_id):
+            return None
+        raise AppError("The card was saved elsewhere since it was read.", 409, kind=CARD_CHANGED)
     if fields.get("lore_entries") is not None:
         await lore_repo.replace(db, char_id, fields["lore_entries"])
     if fields.get("card"):

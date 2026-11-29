@@ -167,6 +167,7 @@ type Fields = Partial<Record<(typeof COLUMNS)[number], unknown>> & {
   lore_entries?: LoreEntryInput[];
   card?: CheckedCard;
   is_favorite?: boolean;
+  unchanged_since?: string;
 };
 
 /** `CharacterIn` when `partial` is false: every field, each at its default when left out. As
@@ -193,6 +194,7 @@ function fieldsOf(input: unknown, partial: boolean): Fields {
   take("creator_notes_multilingual", notesField, {});
   take("lore_entries", entriesField, []);
   if (partial && given("is_favorite")) out.is_favorite = flagField(input.is_favorite);
+  if (partial && given("unchanged_since")) out.unchanged_since = textField(input.unchanged_since);
   // A card with no kept card says nothing of it: `card: null` never takes the kept one away.
   if (input.card !== undefined && input.card !== null) out.card = cardField(input.card);
   return out;
@@ -241,6 +243,14 @@ function canonical(value: unknown): unknown {
 
 const tooLarge = (resource: string) => new DataError("Too large to be kept.", { kind: "value_too_large", resource });
 const notFound = () => new DataError("Character not found.", { kind: "not_found", resource: "character", status: 404 });
+
+/** A save that names the `updated_at` of the card it was made from, refused as the server refuses
+ *  it when the card has another: saved elsewhere since. Naming none, it is written. */
+export function stillAsRead(current: CardRoot, since: string | undefined): void {
+  if (since !== undefined && textOf(current.updated_at) !== since) {
+    throw new DataError("The card was saved elsewhere since it was read.", { kind: "card_changed", status: 409 });
+  }
+}
 
 /** An id this edition could have made: 32 hex digits. Any other names nothing, and is not looked
  *  for: as a key it could reach another root, or be refused by the storage as no key at all. */
@@ -641,14 +651,15 @@ async function tiles(): Promise<CharacterTile[]> {
   return out;
 }
 
-/** The ids of the cards whose name, tagline or description holds the text in one piece, in the
- *  order of the list, by the server's rule (`cardsFound`). The roots the home page has just read
- *  are not read again: only those changed since. */
+/** The ids of the cards whose name, tagline or description holds the text in one piece, or that
+ *  have a tag it begins, in the order of the list, by the server's rule (`cardsFound`). The roots
+ *  the home page has just read are not read again: only those changed since. */
 async function search(text: string, asking?: Asking): Promise<string[]> {
   if (!text) return [];
   const all = await roots(asking);
   return cardsFound(text, all.map(({ value }) => ({
     id: value.id, name: textOf(value.name), tagline: textOf(value.tagline), description: textOf(value.description),
+    tags: strings(value.tags),
   })));
 }
 
@@ -716,12 +727,17 @@ async function create(input: Parameters<DataSource["characters"]["create"]>[0]):
   return written(id, made.after ?? base, plan);
 }
 
+/** A change to a card, checked as `CharacterUpdate` checks it. */
+export function checkedChange(input: unknown): Fields {
+  checkWritable(input);
+  return fieldsOf(input, true);
+}
+
 async function update(
   id: string, input: Parameters<DataSource["characters"]["update"]>[1],
 ): Promise<Character> {
   if (!isId(id)) throw notFound();
-  checkWritable(input);
-  const fields = fieldsOf(input, true);
+  const fields = checkedChange(input);
   const plan = await planOf(fields);
   const columns = Object.fromEntries(COLUMNS.filter((name) => fields[name] !== undefined).map((name) => [name, fields[name]]));
   // As the server: a favourite alone is no edit, and the card keeps its place in the list.
@@ -731,6 +747,8 @@ async function update(
   const now = stamp();
   const done = await kv.update<CardRoot>(keys.character(id), (current, leaf) => {
     if (!alive(current)) throw notFound();
+    // Decided on the value this write is conditional on: no other save can come in between.
+    stillAsRead(current, fields.unchanged_since);
     const base: CardRoot = { ...current, ...columns };
     // Worked out again from what is written, as the server's update empties it for its next list.
     if (columns.name !== undefined || columns.description !== undefined) Object.assign(base, excerptOf(base));

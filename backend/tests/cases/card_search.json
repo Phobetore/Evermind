@@ -279,6 +279,231 @@
     "cards": []
    },
    "expected": []
+  },
+  {
+   "fn": "cards_found",
+   "name": "a word that begins a tag finds its card",
+   "input": {
+    "words": "goth",
+    "cards": [
+     {
+      "id": "begins",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "Noir",
+       "Gothic Horror"
+      ]
+     },
+     {
+      "id": "other",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "Ghost"
+      ]
+     },
+     {
+      "id": "none",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": []
+     }
+    ]
+   },
+   "expected": [
+    "begins"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a whole tag, whatever its case and the spaces around it",
+   "input": {
+    "words": "  DARK FANTASY ",
+    "cards": [
+     {
+      "id": "whole",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       " dark fantasy "
+      ]
+     },
+     {
+      "id": "apart",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "dark",
+       "fantasy"
+      ]
+     }
+    ]
+   },
+   "expected": [
+    "whole"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a word inside a tag but not at its start finds nothing",
+   "input": {
+    "words": "horror",
+    "cards": [
+     {
+      "id": "inside",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "Gothic Horror"
+      ]
+     }
+    ]
+   },
+   "expected": []
+  },
+  {
+   "fn": "cards_found",
+   "name": "spaces alone find no tag",
+   "input": {
+    "words": " ",
+    "cards": [
+     {
+      "id": "tagged",
+      "name": "Sans",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "dark fantasy"
+      ]
+     }
+    ]
+   },
+   "expected": []
+  },
+  {
+   "fn": "cards_found",
+   "name": "a tag is lowered as Python lowers it: a capital newer than its Unicode stays one",
+   "input": {
+    "words": "ᲊ",
+    "cards": [
+     {
+      "id": "newer",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "Ᲊ tje"
+      ]
+     },
+     {
+      "id": "small",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "ᲊ tje"
+      ]
+     }
+    ]
+   },
+   "expected": [
+    "small"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a tag is stripped as Python strips it: a unit separator before it goes",
+   "input": {
+    "words": "goth",
+    "cards": [
+     {
+      "id": "separated",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "\u001fGoth"
+      ]
+     }
+    ]
+   },
+   "expected": [
+    "separated"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a tag is stripped as Python strips it: a byte order mark before it stays",
+   "input": {
+    "words": "goth",
+    "cards": [
+     {
+      "id": "marked",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "\ufeffgoth"
+      ]
+     },
+     {
+      "id": "plain",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "goth"
+      ]
+     }
+    ]
+   },
+   "expected": [
+    "plain"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a card found by its tag keeps its place in the list",
+   "input": {
+    "words": "brume",
+    "cards": [
+     {
+      "id": "by_text",
+      "name": "A",
+      "tagline": "",
+      "description": "La brume monte.",
+      "tags": []
+     },
+     {
+      "id": "by_tag",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "brumeux"
+      ]
+     },
+     {
+      "id": "by_name",
+      "name": "Brume",
+      "tagline": "",
+      "description": "",
+      "tags": []
+     }
+    ]
+   },
+   "expected": [
+    "by_text",
+    "by_tag",
+    "by_name"
+   ]
   }
  ]
 }

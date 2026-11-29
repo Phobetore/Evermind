@@ -1,0 +1,115 @@
+{
+ "cases": [
+  {
+   "fn": "card_save",
+   "name": "a save that names no date is written, as a script's",
+   "input": {
+    "stored": "2026-11-28T10:00:00+00:00",
+    "request": {
+     "tagline": "Mine"
+    }
+   },
+   "expected": {
+    "written": true
+   }
+  },
+  {
+   "fn": "card_save",
+   "name": "a date of null says nothing, and the save is written",
+   "input": {
+    "stored": "2026-11-28T10:00:00+00:00",
+    "request": {
+     "tagline": "Mine",
+     "unchanged_since": null
+    }
+   },
+   "expected": {
+    "written": true
+   }
+  },
+  {
+   "fn": "card_save",
+   "name": "a save from the card as it is is written",
+   "input": {
+    "stored": "2026-11-28T10:00:00+00:00",
+    "request": {
+     "tagline": "Mine",
+     "unchanged_since": "2026-11-28T10:00:00+00:00"
+    }
+   },
+   "expected": {
+    "written": true
+   }
+  },
+  {
+   "fn": "card_save",
+   "name": "a save from the card as it was before a later save is refused",
+   "input": {
+    "stored": "2026-11-28T10:00:00+00:00",
+    "request": {
+     "tagline": "Mine",
+     "unchanged_since": "2026-11-28T09:59:59+00:00"
+    }
+   },
+   "expected": {
+    "refused": "card_changed"
+   }
+  },
+  {
+   "fn": "card_save",
+   "name": "a date later than the card's is refused as well: only the same one is the card read",
+   "input": {
+    "stored": "2026-11-28T10:00:00+00:00",
+    "request": {
+     "tagline": "Mine",
+     "unchanged_since": "2026-11-28T10:00:01+00:00"
+    }
+   },
+   "expected": {
+    "refused": "card_changed"
+   }
+  },
+  {
+   "fn": "card_save",
+   "name": "the same moment written another way is another date",
+   "input": {
+    "stored": "2026-11-28T10:00:00+00:00",
+    "request": {
+     "tagline": "Mine",
+     "unchanged_since": "2026-11-28T10:00:00Z"
+    }
+   },
+   "expected": {
+    "refused": "card_changed"
+   }
+  },
+  {
+   "fn": "card_save",
+   "name": "a card kept with no date, read so, is written",
+   "input": {
+    "stored": "",
+    "request": {
+     "tagline": "Mine",
+     "unchanged_since": ""
+    }
+   },
+   "expected": {
+    "written": true
+   }
+  },
+  {
+   "fn": "card_save",
+   "name": "a favourite alone that names a date is held to it too",
+   "input": {
+    "stored": "2026-11-28T10:00:00+00:00",
+    "request": {
+     "is_favorite": true,
+     "unchanged_since": "2026-11-28T09:00:00+00:00"
+    }
+   },
+   "expected": {
+    "refused": "card_changed"
+   }
+  }
+ ]
+}

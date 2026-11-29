@@ -18,7 +18,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.db import MIGRATIONS_DIR
-from app.errors import _length_refusal
+from app.errors import AppError, _length_refusal
 from app.models import schemas
 from app.prompting import defaults, engine, lorebook, macros, memory_changes, payloads, tokens, ways
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
@@ -136,12 +136,16 @@ def input_refusal(model, body):
     return {"refused": False}
 
 
+async def _migrated(db):
+    db.row_factory = aiosqlite.Row
+    await db.executescript("".join(f"{p.read_text(encoding='utf-8')}\n;\n"
+                                   for p in sorted(MIGRATIONS_DIR.glob("*.sql"))))
+
+
 def _in_a_database(fill, read):
     async def run_it():
         async with aiosqlite.connect(":memory:") as db:
-            db.row_factory = aiosqlite.Row
-            await db.executescript("".join(f"{p.read_text(encoding='utf-8')}\n;\n"
-                                           for p in sorted(MIGRATIONS_DIR.glob("*.sql"))))
+            await _migrated(db)
             await fill(db)
             await db.commit()
             return [row["id"] for row in await read(db)]
@@ -191,6 +195,24 @@ def personas_order(personas):
     return _in_a_database(fill, personas_repo.list_all)
 
 
+def card_save(stored, request):
+    """Whether a save of a card last saved at `stored` is written, or refused and by what kind."""
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await db.execute("INSERT INTO characters (id, name, created_at, updated_at)"
+                             " VALUES ('c', 'C', ?, ?)", (stored, stored))
+            await db.commit()
+            body = schemas.CharacterUpdate.model_validate(request)
+            fields = body.model_dump(exclude_unset=True, exclude={"unchanged_since"})
+            try:
+                await characters_repo.update(db, "c", fields, body.unchanged_since)
+            except AppError as refusal:
+                return {"refused": refusal.kind}
+            return {"written": True}
+    return asyncio.run(run_it())
+
+
 def library_order(filenames):
     with tempfile.TemporaryDirectory() as folder:
         for name in filenames:
@@ -219,6 +241,7 @@ FUNCTIONS = {f.__name__: f for f in (
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, facts_order, personas_order, library_order,
+    card_save,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

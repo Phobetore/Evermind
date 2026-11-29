@@ -32,7 +32,7 @@ import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal
 import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useBlocker, useNavigate, useParams } from "react-router";
 
 /** How many messages are drawn at first, and more each time more are asked for. */
 const DRAWN = 100;
@@ -118,6 +118,17 @@ function ChatView({ id }: { id: string }) {
     setPanelByHand(true);
     setPanelOpen(open);
   }
+  // Over the story, the panel is what Back closes, as a phone's Back closes what covers a page; the
+  // next Back leaves. The move is held rather than an entry added to the history for the panel,
+  // which would fill the history with one for each time it opened.
+  const back = useBlocker(({ historyAction }) => historyAction === "POP" && panelOpen && !wide);
+  if (back.state === "blocked" && panelOpen) {
+    setPanelByHand(true);
+    setPanelOpen(false);
+  }
+  useEffect(() => {
+    if (back.state === "blocked") back.reset();
+  }, [back]);
   const panelButton = useRef<HTMLButtonElement>(null);
   // The Display sheet, over the conversation it changes: where the focus goes back to once it
   // closes, if what opened it has gone (the panel closes under it on a phone).

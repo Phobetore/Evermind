@@ -59,7 +59,16 @@
       "tags": "Tags: {list}"
     },
     "searchingDescriptions": "Sucht auch in den Beschreibungen…",
-    "searchFailed": "Die Beschreibungen konnten nicht durchsucht werden: nur die Namen und die Slogans."
+    "searchFailed": "Die Beschreibungen konnten nicht durchsucht werden: nur die Namen und die Slogans.",
+    "noMatch": {
+      "words": "Keine Karte passt zu „{text}“.",
+      "wordsHere": "Keine Karte hier passt zu „{text}“.",
+      "tag": "Keine Karte hier trägt den Tag „{tag}“.",
+      "favorites": "Keine Karte hier gehört zu Ihren Favoriten.",
+      "characters": "Sie haben noch keinen Charakter.",
+      "scenarios": "Sie haben noch kein Szenario.",
+      "showAll": "Alle Karten zeigen"
+    }
   },
   "chatList": {
     "subtitle": "Setzen Sie Ihre Geschichten genau dort fort, wo Sie aufgehört haben.",
@@ -443,7 +452,14 @@
       "confirmDelete": "„{name}“ und alle zugehörigen Unterhaltungen löschen?",
       "exportError": "Die Karte konnte nicht exportiert werden.",
       "savingButton": "Wird gespeichert…",
-      "createButton": "Karte erstellen"
+      "createButton": "Karte erstellen",
+      "savedElsewhere": "Diese Karte wurde anderswo geändert, seit Sie sie geöffnet haben.",
+      "seeSaved": "Gespeicherte Fassung ansehen",
+      "keepMine": "Meine speichern",
+      "seeSavedQuestion": "Die gespeicherte Fassung anzeigen? Was Sie hier eingegeben haben, geht verloren.",
+      "leaveQuestion": "Ohne Speichern verlassen?",
+      "leave": "Verlassen",
+      "stay": "Bleiben"
     },
     "reread": {
       "title": "Diese Karte wurde erstellt, bevor Evermind Karten vollständig aufbewahrt hat.",

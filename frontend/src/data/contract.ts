@@ -54,9 +54,13 @@ export interface DataSource {
     create(
       input: CharacterInput & { lore_entries?: LoreEntryInput[]; card?: OriginalCard; assist_jobs?: string[] },
     ): Promise<Character>;
+    /** `unchanged_since`: the `updated_at` of the card the form was filled from. The card saved
+     *  elsewhere since, nothing is written and the save is refused, `card_changed`. */
     update(
       id: string,
-      input: Partial<CharacterInput> & { is_favorite?: boolean; lore_entries?: LoreEntryInput[]; card?: OriginalCard },
+      input: Partial<CharacterInput> & {
+        is_favorite?: boolean; lore_entries?: LoreEntryInput[]; card?: OriginalCard; unchanged_since?: string;
+      },
     ): Promise<Character>;
     /** The card the character was read from, or null for one made here. */
     card(id: string): Promise<StoredCard | null>;

@@ -91,7 +91,7 @@ const ADAPTERS: Record<string, Adapter> = {
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
-  cards_found: via(["cardsFound"], (i) => engine.cardsFound(i.words, i.cards)),
+  cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),
   backdrop_request: via(["noWallpaper", "backdropWrites"], (i) =>
     engine.noWallpaper(i.row, i.fields) ? { refused: "no_wallpaper" } : { writes: engine.backdropWrites(i.row, i.fields) },
   ),
@@ -129,9 +129,10 @@ expect.addEqualityTesters([
   },
 ]);
 
-// What the server's models refuse and how its lists are ordered: the browser edition's own code
-// answers those, in src/data/anna/cases.test.ts, which names the same two files.
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json"];
+// What the server's models refuse, how its lists are ordered and when a card's save is refused:
+// the browser edition's own code answers those, in src/data/anna/cases.test.ts, which names the
+// same files.
+const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
 
 const dir = new URL("../../../backend/tests/cases/", import.meta.url);
 const files = readdirSync(fileURLToPath(dir))

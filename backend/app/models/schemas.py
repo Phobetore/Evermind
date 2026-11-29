@@ -136,6 +136,9 @@ class CharacterUpdate(Input):
     character_note_role: Role | None = None
     creator_notes_multilingual: dict[str, str] | None = None
     card: OriginalCardIn | None = None
+    # The `updated_at` of the card the form read: saved elsewhere since, nothing is written. Left
+    # out, as by a script, the save is written whatever was saved before it.
+    unchanged_since: str | None = None
 
     _lore_entries = field_validator("lore_entries")(_one_entry_per_origin)
 

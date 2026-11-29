@@ -34,6 +34,8 @@ FACT_EMPTY = "fact_empty"
 MEMORY_BUSY = "memory_busy"
 FACTS_CHANGED = "facts_changed"
 CONVERSATION_CHANGED = "conversation_changed"
+# A card's form that saves from the card as it read it, which was saved elsewhere since.
+CARD_CHANGED = "card_changed"
 TOO_FEW_FACTS = "too_few_facts"
 # A text refused for its length, with the bound and its own length in `params`.
 TEXT_TOO_LONG = "text_too_long"

@@ -59,7 +59,16 @@
       "tags": "Tags: {list}"
     },
     "searchingDescriptions": "Also searching the descriptions…",
-    "searchFailed": "The descriptions could not be searched: only names and taglines were."
+    "searchFailed": "The descriptions could not be searched: only names and taglines were.",
+    "noMatch": {
+      "words": "No card matches “{text}”.",
+      "wordsHere": "No card here matches “{text}”.",
+      "tag": "No card here has the tag “{tag}”.",
+      "favorites": "No card here is among your favorites.",
+      "characters": "You have no character yet.",
+      "scenarios": "You have no scenario yet.",
+      "showAll": "Show all cards"
+    }
   },
   "chatList": {
     "subtitle": "Pick up your stories right where you left them.",
@@ -443,7 +452,14 @@
       "confirmDelete": "Delete \"{name}\" and all its conversations?",
       "exportError": "The card could not be exported.",
       "savingButton": "Saving…",
-      "createButton": "Create card"
+      "createButton": "Create card",
+      "savedElsewhere": "This card was changed elsewhere since you opened it.",
+      "seeSaved": "See the saved version",
+      "keepMine": "Save mine",
+      "seeSavedQuestion": "Show the saved version? What you typed here will be lost.",
+      "leaveQuestion": "Leave without saving?",
+      "leave": "Leave",
+      "stay": "Stay"
     },
     "reread": {
       "title": "This card was made before Evermind kept cards whole.",
