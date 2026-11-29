@@ -208,6 +208,9 @@ async def update(db: aiosqlite.Connection, char_id: str, fields: dict,
     cursor = await db.execute(f"UPDATE characters SET {', '.join(sets)} WHERE {where}", params)
     if not cursor.rowcount:
         await db.rollback()
+        # Deleted since it was read: not found, as a save that names no date has always been.
+        if unchanged_since is None or not await get(db, char_id):
+            return None
         raise AppError("The card was saved elsewhere since it was read.", 409, kind=CARD_CHANGED)
     if fields.get("lore_entries") is not None:
         await lore_repo.replace(db, char_id, fields["lore_entries"])

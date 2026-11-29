@@ -64,3 +64,27 @@ async def test_a_save_that_names_no_date_is_written_as_before(client):
 async def test_a_card_that_is_not_there_is_not_found_whatever_the_date(client):
     gone = await client.put("/api/characters/nope", json={"tagline": "x", "unchanged_since": "2026-01-01"})
     assert gone.status_code == 404
+
+
+async def test_a_card_deleted_while_it_is_saved_is_not_found_rather_than_changed(client, monkeypatch):
+    from app.repositories import characters as repo
+
+    found = repo.get
+
+    async def found_then_deleted(db, char_id):
+        row = await found(db, char_id)
+        await db.execute("DELETE FROM characters WHERE id = ?", (char_id,))
+        await db.commit()
+        return row
+
+    # Read, then deleted by another window before the save is written.
+    for dated_save in (False, True):
+        card = await made(client)
+        since = card["updated_at"] if dated_save else None
+        monkeypatch.setattr(repo, "get", found_then_deleted)
+        db = await _connect()
+        try:
+            assert await repo.update(db, card["id"], {"tagline": "y"}, since) is None
+        finally:
+            await db.close()
+            monkeypatch.setattr(repo, "get", found)
