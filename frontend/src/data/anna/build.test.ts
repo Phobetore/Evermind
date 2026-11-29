@@ -24,6 +24,16 @@ test("nothing outside host.ts names the host's SDK", () => {
   expect(naming).toEqual([]);
 });
 
+// One door to the platform, and one to its models behind it: every model call is then made whole,
+// watched and named by its failure in one place, which no other file can step around.
+test("only host.ts speaks to the platform, and only model.ts to its models", () => {
+  const code = sources().filter((path) => !path.endsWith(".test.ts") && !path.startsWith("data/anna/fake/"));
+  const naming = (pattern: RegExp, allowed: string[]) =>
+    code.filter((path) => !allowed.includes(path)).filter((path) => pattern.test(read(path)));
+  expect(naming(/\banna\./, ["data/anna/host.ts"])).toEqual([]);
+  expect(naming(/\b(agent|llm)\./, ["data/anna/host.ts", "data/anna/model.ts"])).toEqual([]);
+});
+
 // What one window compares with a date another wrote goes by the server's time, and what a page
 // counts by itself goes through the host's two clocks, which a test can set apart: a reading of
 // the device's clock anywhere else is one no test of a wrong clock would reach.
