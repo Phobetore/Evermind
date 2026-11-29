@@ -391,6 +391,54 @@ describe("the rules of a turn", () => {
     expect(messages[1].meta.unanswered).toBeTruthy();
   });
 
+  /** Every release of the root goes unanswered while `blocked` says so, past the storage's own
+   *  tries; `at` is when the last one was refused. */
+  function blockReleases(w: Win, id: string) {
+    const gate = { blocked: true, refused: 0, at: 0 };
+    const set = w.host.storage.set.bind(w.host.storage);
+    w.host.storage.set = (args) => {
+      if (gate.blocked && args.key === `t/${id}` && (args.metadata as { run?: unknown } | undefined)?.run === null) {
+        gate.refused++;
+        gate.at = Date.now();
+        return Promise.reject(new Error("No answer."));
+      }
+      return set(args);
+    };
+    return gate;
+  }
+
+  test("a release that does not land is owed, tried again until it does, and the turn ended here is not taken for gone meanwhile", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
+    const gate = blockReleases(a, id);
+    await send(a, id, "Hello?");
+    // Past the storage's own tries.
+    await until(() => gate.refused > 0 && Date.now() - gate.at > 1_500);
+    const stuck = await turnOf(store, id);
+    expect(stuck.turn).not.toBeNull();
+    // This page tells the end it wrote, though the root still names the turn.
+    expect(await a.data.turns.state(id)).toMatchObject({ running: false, outcome: { kind: "model_no_credit", mode: "send" } });
+    const listed = await a.kv.listed(`t/${id}`);
+    expect(await a.root.gone(id, stuck.turn as never, listed?.updated_at ?? null)).toBe(false);
+    gate.blocked = false;
+    await until(() => ended(store, id), 30 * SECOND);
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit", mode: "send" });
+  });
+
+  test("a send while a release is owed makes the release first, then takes the turn", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
+    const gate = blockReleases(a, id);
+    await send(a, id, "Hello?");
+    // Between two tries of the release: the storage's own tries are over, the next is seconds away.
+    await until(() => gate.refused > 0 && Date.now() - gate.at > 1_500);
+    gate.blocked = false;
+    const { user_message } = await send(a, id, "Again.", "c2");
+    expect(user_message).toMatchObject({ content: "Again." });
+    await until(() => ended(store, id));
+    expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello?", "Again.", "Hello."]);
+  });
+
   test("a send that crosses the cut of its story does not write its reply", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["Late ", "reply."], firstAfter: 10 * SECOND });
