@@ -193,6 +193,83 @@ describe("versions without a limit", () => {
     expect(whole!.messages[2].variants).toEqual(Array.from({ length: n + 1 }, (_, i) => text(i, 8_000)));
   });
 
+  test("a version for a reply the story no longer ends on is not written", async () => {
+    const { store, a, id, reply } = await scene(1_000);
+    await a.story.append(id, {
+      id: a.kv.id32(), role: "user", variants: ["And then?"], active_index: 0, meta: {}, created_at: NOW,
+    }, "second");
+    const got = await regenerate(a, id, reply.id, 1, 1_000);
+    expect(got).toEqual({ reply: null, there: true });
+    const root = await server(store).value<{ tail: { id: string; variants: string[] }[] }>(`c/${id}`);
+    expect(root.tail.find((m) => m.id === reply.id)!.variants).toEqual([text(0, 1_000)]);
+  });
+
+  test("a version written again by its key, after a write whose answer was lost, is written once", async () => {
+    const { store, a, id, reply } = await scene(1_000);
+    const w = {
+      key: a.kv.id32(), target: { id: reply.id, at: 2, index: 1 }, continues: false,
+      reply: { body: text(1, 1_000), ending: WHOLE, atCeiling: false, sent: null, cut: null }, now: NOW,
+    };
+    // Written, but nobody hears so, nor can read it back: the turn's end makes it again.
+    a.host.failNext("set", "transport", { applied: true });
+    for (let i = 0; i < 6; i++) a.host.failNext("get", "transport");
+    await expect(a.story.writeVersion(id, w)).rejects.toMatchObject({ kind: "network" });
+    const again = await a.story.writeVersion(id, w);
+    expect(again.reply).toMatchObject({ variants: [text(0, 1_000), text(1, 1_000)] });
+    const root = await server(store).value<{ tail: { id: string; variants: string[] }[] }>(`c/${id}`);
+    expect(root.tail.find((m) => m.id === reply.id)!.variants).toHaveLength(2);
+  });
+
+  test("only a whole version dates the conversation", async () => {
+    const { store, a, id, reply } = await scene(1_000);
+    const dated = async () => (await server(store).value<{ updated_at: string }>(`c/${id}`)).updated_at;
+    const before = await dated();
+    const at = (n: number, now: string, ending: Record<string, unknown> | null) => a.story.writeVersion(id, {
+      key: a.kv.id32(), target: { id: reply.id, at: 2, index: n }, continues: false,
+      reply: { body: text(n, 1_000), ending, atCeiling: false, sent: null, cut: null }, now,
+    });
+    await at(1, "2026-11-29T11:00:00+00:00", null);
+    expect(await dated()).toBe(before);
+    await at(2, "2026-11-29T12:00:00+00:00", WHOLE);
+    expect(await dated()).toBe("2026-11-29T12:00:00+00:00");
+    // Whole as it came, but more than the message holds: cut short, and no date either.
+    await a.story.writeVersion(id, {
+      key: a.kv.id32(), target: { id: reply.id, at: 2, index: 3 }, continues: false,
+      reply: { body: "é".repeat(150_000), ending: WHOLE, atCeiling: false, sent: null, cut: null }, now: "2026-11-29T13:00:00+00:00",
+    });
+    expect(await dated()).toBe("2026-11-29T12:00:00+00:00");
+  });
+
+  test("the versions sent apart are the largest first", async () => {
+    const { store, a, id, reply } = await scene(10_000);
+    await regenerate(a, id, reply.id, 1, 60_000);
+    await regenerate(a, id, reply.id, 2, 30_000);
+    // The new one shown makes the message too large by less than the largest of the others.
+    await regenerate(a, id, reply.id, 3, 150_000);
+    const root = await server(store).value<{ tail: { id: string; variants: string[]; away?: Record<string, number[]> }[] }>(`c/${id}`);
+    const kept = root.tail.find((m) => m.id === reply.id)!;
+    expect(Object.values(kept.away ?? {})).toEqual([[1]]);
+    expect(kept.variants).toEqual([text(0, 10_000), "", text(2, 30_000), text(3, 150_000)]);
+  });
+
+  test("a version kept apart, chosen, is back in its message, and its leaf goes", async () => {
+    const { store, a, id, reply } = await scene(60_000);
+    for (let n = 1; n <= 6; n++) await regenerate(a, id, reply.id, n, 60_000);
+    const awayOf = async () =>
+      (await server(store).value<{ tail: { id: string; away?: Record<string, number[]> }[] }>(`c/${id}`)).tail.find((m) => m.id === reply.id)!.away ?? {};
+    const [name, [index]] = Object.entries(await awayOf()).find(([, list]) => list.length === 1)!;
+    await a.story.read(id);
+    expect((await a.data.messages.update(reply.id, { active_index: index })).content).toBe(text(index, 60_000));
+    expect(Object.values(await awayOf()).flat()).not.toContain(index);
+    expect((await server(store).keys(`v/${id}/`)).map((k) => k.key)).not.toContain(`v/${id}/${name}`);
+  });
+
+  test("half a pair of surrogates weighs more than the whole pair, so the longest start that fits never ends on one", async () => {
+    const { a } = await scene(10);
+    expect(a.kv.sizeOf("\ud83d")).toBeGreaterThan(a.kv.sizeOf("😀"));
+    expect(a.kv.sizeOf("x\ud83d")).toBeGreaterThan(a.kv.sizeOf("x😀"));
+  });
+
   test("cutting a reply away takes the leaves of its versions with it", async () => {
     const { store, a, id, reply } = await scene(60_000);
     for (let n = 1; n <= 6; n++) await regenerate(a, id, reply.id, n, 60_000);

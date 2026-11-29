@@ -1032,8 +1032,9 @@ export async function writeVersion(id: string, w: VersionWrite): Promise<{ reply
         if (holds(body.slice(0, mid), false)) low = mid;
         else high = mid - 1;
       }
-      const code = body.charCodeAt(low - 1);
-      body = body.slice(0, code >= 0xd800 && code <= 0xdbff ? low - 1 : low);
+      // Never half a character: half a pair of surrogates is written as an escape, which weighs
+      // more than the whole pair, so a start ending on one never fits where the next does not.
+      body = body.slice(0, low);
       // Not a word of it fits: nothing is written, and the turn says why.
       if (!body) throw tooLarge("message");
     }

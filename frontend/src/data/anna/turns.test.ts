@@ -645,6 +645,32 @@ describe("other words, more words", () => {
     expect(reply.meta.interrupted).toEqual([0]);
   });
 
+  test("a regeneration the storage refuses at its end says so, and the version before stays", async () => {
+    const { store, a, id } = await answered();
+    store.model.queue("run", { pieces: ["Warm ", "rolls."], every: 500 });
+    // Full from the moment the story is written to: the turn's root may still be let go, as it shrinks.
+    a.before = (call, key) => {
+      if (call === "set" && key === `c/${id}`) store.quota = 1;
+    };
+    await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    await until(() => ended(store, id));
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "storage_full", mode: "regenerate" });
+    store.quota = null;
+    expect((await messagesOf(a, id))[2]).toMatchObject({ variants: ["Fresh bread."], active_index: 0 });
+  });
+
+  test("more of a reply that has no room left for a single character is refused, and says so", async () => {
+    // Cut short where a message is full.
+    const { store, a, id } = await answered("é".repeat(120_000));
+    const before = (await messagesOf(a, id))[2];
+    expect(before.meta.interrupted).toEqual([0]);
+    store.model.queue("run", { pieces: ["😀😀"] });
+    await a.data.turns.start({ conversation_id: id, mode: "continue" });
+    await until(() => ended(store, id));
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "value_too_large", mode: "continue" });
+    expect((await messagesOf(a, id))[2].variants).toEqual(before.variants);
+  });
+
   test("a regeneration of a story that ends on the person's message answers it with a new reply", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [], fail: { code: "model_error", after: -1 } });
