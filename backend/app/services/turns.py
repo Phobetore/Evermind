@@ -134,6 +134,14 @@ async def _run(turn: Turn, request: ChatRequest) -> None:
             await db.close()
 
 
+def joins_turn(running_mode: str, running_client_id: str | None, mode: str,
+               client_id: str | None) -> bool:
+    """Whether a turn asked while another runs is that same one, asked again: the same mode and
+    the same client_id. A message sent with none cannot be told from another one."""
+    return ((mode, client_id) == (running_mode, running_client_id)
+            and not (mode == "send" and not client_id))
+
+
 async def start(request: ChatRequest) -> Turn:
     """Begin a turn, or join the same one, once its message is saved; anything else is refused."""
     turn = _running.get(request.conversation_id)
@@ -143,8 +151,7 @@ async def start(request: ChatRequest) -> Turn:
         turn = Turn(request.conversation_id, request.mode, request.client_id)
         _running[request.conversation_id] = turn
         turn.task = asyncio.create_task(_run(turn, request))
-    elif (request.mode, request.client_id) != (turn.mode, turn.client_id) or (
-            request.mode == "send" and not request.client_id):
+    elif not joins_turn(turn.mode, turn.client_id, request.mode, request.client_id):
         raise AppError("A reply is still being written.", 409, kind=TURN_RUNNING)
     await turn.accepted.wait()
     if turn.refused:

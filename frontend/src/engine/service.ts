@@ -1,0 +1,291 @@
+// What a turn decides around its prompt, step for step the rules of
+// backend/app/services/chat_service.py and services/turns.py: what a turn asked for reads and
+// writes, how a version is saved, when a silent model is asked again, how a turn ends and what
+// a whole reply measured. Arguments in Python's order. Python's `x or y` falls back on 0, ""
+// and null alike, and is kept so.
+
+import { autoTitle, CONTINUE_INSTRUCTION } from "./chat";
+import { isPySpace, pyRound, pyStrip } from "./text";
+import { estimateTokens } from "./tokens";
+
+/** A message of the story as the turn reads it. */
+export interface TurnMessage {
+  id: string;
+  role: string;
+  variants: string[];
+  active_index: number;
+  position: number;
+  meta: Record<string, unknown>;
+}
+
+type Refusal = { refused: { kind: string; message: string } };
+
+/** What a turn reads and writes, before anything is saved. */
+export interface TurnShape {
+  /** The message sent before under the same client id, which already has what follows it:
+   *  given back, with no turn. */
+  joins: string | null;
+  /** The person's message the reply answers, one there, by id. */
+  answering: string | null;
+  /** The person's message the turn adds, waiting for its reply. */
+  adds: { content: string; meta: Record<string, unknown> } | null;
+  /** The title that message gives a conversation that has none. */
+  title: string | null;
+  /** The reply that gets a version, or more of the one shown. */
+  target: string | null;
+  /** That version's index: 0 for a new reply. */
+  index: number;
+  /** How many of the messages the turn reads, before the one it adds and the line below. */
+  history: number;
+  /** The line that asks the model for more of a reply. */
+  continue_line: { role: "user"; variants: string[]; position: number } | null;
+}
+
+const refused = (kind: string, message: string): Refusal => ({ refused: { kind, message } });
+
+/** `message_sent_as`: the message sent under this client id, if there is one. */
+function sentAs(messages: readonly TurnMessage[], clientId: string | null): TurnMessage | null {
+  if (!clientId) return null;
+  return messages.find((m) => (m.meta || {}).client_id === clientId) ?? null;
+}
+
+/** Why a turn is refused, or what it reads and writes. */
+export function turnShape(
+  messages: readonly TurnMessage[],
+  mode: string,
+  content: string | null,
+  clientId: string | null,
+  messageMode: string,
+): Refusal | TurnShape {
+  const shape: TurnShape = {
+    joins: null, answering: null, adds: null, title: null, target: null, index: 0,
+    history: messages.length, continue_line: null,
+  };
+  const last = messages.at(-1);
+  if (mode === "send") {
+    const text = pyStrip(content || "");
+    if (!text) return refused("empty_message", "Empty message.");
+    const sent = sentAs(messages, clientId);
+    // It has its reply, or others were sent since and a reply would answer them.
+    if (sent !== null && last?.id !== sent.id) return { ...shape, joins: sent.id };
+    if (sent !== null) return { ...shape, answering: sent.id };
+    const meta: Record<string, unknown> = { unanswered: true };
+    if (messageMode === "narrate" || messageMode === "ooc") meta.mode = messageMode;
+    if (clientId) meta.client_id = clientId;
+    return { ...shape, adds: { content: text, meta }, title: messageMode === "say" ? autoTitle(text) : null };
+  }
+  if (mode === "regenerate") {
+    if (!last) return refused("nothing_to_regenerate", "Nothing to regenerate.");
+    if (last.role === "assistant") {
+      if (!messages.slice(0, -1).some((m) => m.role === "user")) {
+        return refused("nothing_to_regenerate", "Nothing to regenerate: send a message first.");
+      }
+      return { ...shape, target: last.id, index: last.variants.length, history: messages.length - 1 };
+    }
+    return { ...shape, answering: last.id };
+  }
+  if (!last || last.role !== "assistant") {
+    return refused("nothing_to_continue", "Nothing to continue: the last message is not a reply.");
+  }
+  return {
+    ...shape, target: last.id, index: last.active_index,
+    continue_line: { role: "user", variants: [CONTINUE_INSTRUCTION], position: last.position + 1 },
+  };
+}
+
+/** A person's message's meta once it is said whether it still waits for its reply, and why:
+ *  `why` null when it waits no more. The mark, when there is one, goes last. */
+export function unansweredMeta(meta: Record<string, unknown>, why: unknown): Record<string, unknown> {
+  const rest = { ...meta };
+  delete rest.unanswered;
+  return why === null ? rest : { ...rest, unanswered: why };
+}
+
+/** Whether a turn asked while another runs is that same one asked again: the same mode and the
+ *  same client id. A message sent with none cannot be told from another. */
+export function joinsTurn(runningMode: string, runningClientId: string | null, mode: string, clientId: string | null): boolean {
+  return mode === runningMode && clientId === runningClientId && !(mode === "send" && !clientId);
+}
+
+/** What goes between a version and the first piece that continues it, as it is shown. */
+export function liveJoiner(existing: string, first: string): string {
+  return existing && !isPySpace(existing.at(-1) as string) && first && !isPySpace(first[0]) ? " " : "";
+}
+
+/** What goes between a version and the words that continue it, as it is saved: `body` is never
+ *  empty. */
+export function continueJoiner(existing: string, body: string): string {
+  return !existing || isPySpace(existing.at(-1) as string) || isPySpace(body[0]) ? "" : " ";
+}
+
+// Under this many characters written, a cut reply that thought first was cut by its thinking.
+const THOUGHT_TOOK_THE_ROOM = 200;
+
+/** How the ceiling of a cut version was asked for, and the characters of reasoning that came
+ *  with it. */
+export interface CeilingCut {
+  mode: string;
+  length: string;
+  thought: number;
+  model_id: string | null;
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+/** Python's `x or default` on a value read from a meta. */
+const orEmpty = <T>(value: unknown, empty: T): T =>
+  value === null || value === undefined || value === false || value === 0 || value === "" ||
+  (Array.isArray(value) && !value.length) ||
+  (typeof value === "object" && !Array.isArray(value) && !Object.keys(value as object).length)
+    ? empty
+    : (value as T);
+
+/** Python's `len()` of a string: in code points. */
+const length = (s: string) => [...s].length;
+
+/** The versions, the one shown and the meta that a save writes of a reply: `body` what has
+ *  arrived, trimmed and not empty; `target` the reply that gets it, null for a new one; cut short
+ *  unless `ending` says how a whole version ended; `atCeiling`: it ended at the connection's max
+ *  tokens, `sent` the max tokens its request carried. */
+export function savedVersion(
+  target: TurnMessage | null,
+  index: number,
+  body: string,
+  existing: string,
+  continueMode: boolean,
+  ending: Record<string, unknown> | null,
+  atCeiling: boolean,
+  sent: number | null,
+  cut: CeilingCut | null,
+): { variants: string[]; active_index: number; meta: Record<string, unknown> } {
+  const old = target ? record(target.meta) : {};
+  const others = new Set<number>(target ? orEmpty<number[]>(old.interrupted, []) : []);
+  others.delete(index);
+  if (ending === null) others.add(index);
+  const marks = [...others].sort((a, b) => a - b);
+  // What the server counted of a version is that version's. Whether it read it whole names its
+  // version: it goes once another is written whole, and holds until then.
+  const meta: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(old)) {
+    if (["interrupted", "ceiling", "cut", "usage"].includes(key)) continue;
+    if (key === "truncated" && ending !== null) continue;
+    meta[key] = value;
+  }
+  Object.assign(meta, ending ?? {});
+  if (marks.length) meta.interrupted = marks;
+  const at = String(index);
+  // The version being written loses its mark: what it says now is this answer's.
+  const ceilings = { ...orEmpty<Record<string, unknown>>(old.ceiling, {}) };
+  delete ceilings[at];
+  // What was sent, never the room the engine kept: an AI that sends none says none.
+  if (atCeiling) ceilings[at] = sent;
+  if (Object.keys(ceilings).length) meta.ceiling = ceilings;
+  // Why it was cut: the AI's ceiling as it was, the way's length, and whether its thinking took
+  // the room from a reply that barely began.
+  const cuts = { ...orEmpty<Record<string, unknown>>(old.cut, {}) };
+  delete cuts[at];
+  if (atCeiling) {
+    const stored = continueMode ? existing + body : body;
+    const how = cut as CeilingCut;
+    cuts[at] = { ...how, thought: how.thought > 0 && length(stored) < THOUGHT_TOOK_THE_ROOM };
+  }
+  if (Object.keys(cuts).length) meta.cut = cuts;
+  if (!target) return { variants: [body], active_index: index, meta };
+  const variants = [...target.variants];
+  if (continueMode) variants[index] = existing + continueJoiner(existing, body) + body;
+  else variants.push(body);
+  return { variants, active_index: index, meta };
+}
+
+/** Whether a model that answered nothing to a story opening on the greeting is asked again, with
+ *  the greeting folded into the system prompt: once, and not for a continuation or a turn
+ *  stopped. `silent`: it wrote nothing and did not say why; `refused`: its stream refused the
+ *  prompt; `firstRole`: the role of the prompt's first message. */
+export function foldAgain(
+  folded: boolean,
+  wrote: boolean,
+  continueMode: boolean,
+  stopped: boolean,
+  silent: boolean,
+  refused: boolean,
+  firstRole: string | null,
+): boolean {
+  return !folded && !wrote && !continueMode && !stopped && (silent || refused) && firstRole === "assistant";
+}
+
+/** How a model stopped when it ran out of room, as the server says it. */
+export const STOPPED_FOR_LENGTH = "length";
+// How a model stops when it has nothing more to say, as the server says it.
+const ORDINARY_ENDS = ["stop", "end_turn", "stop_sequence"];
+
+/** Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of room,
+ *  or its server withheld it and said so, with its word. Null when it has words, or no clue. */
+export function whyUnwritten(text: string, thought: number, stop: string | null): { kind: string; reason?: string } | null {
+  // Python's strip, not trim(): the two disagree on what a blank is.
+  if (pyStrip(text)) return null;
+  if (thought || stop === STOPPED_FOR_LENGTH) return { kind: "model_only_thought" };
+  if (stop && !ORDINARY_ENDS.includes(stop)) return { kind: "model_withheld", reason: stop };
+  return null;
+}
+
+/** How a turn ends once its model is done. */
+export interface TurnOutcome {
+  /** What is saved of the reply: cut short, whole, or nothing. */
+  saved: "cut" | "whole" | null;
+  /** How it failed or added nothing, by kind: the words are each edition's. */
+  failure: { kind: string; reason?: string } | null;
+  /** What the person's message is then said to wait for: nothing more, the failure, or as the
+   *  reply's save leaves it (null). */
+  unanswered: "cleared" | "failure" | null;
+}
+
+/** From the reply as it is saved (`text`), the characters of reasoning, the model's stop and the
+ *  kind of a failure the host told. */
+export function turnOutcome(
+  text: string,
+  thought: number,
+  stop: string | null,
+  errorKind: string | null,
+  stopped: boolean,
+  continueMode: boolean,
+): TurnOutcome {
+  if (stopped || errorKind !== null) {
+    // What arrived is the reply as far as it goes, every word of it.
+    const unanswered = text ? null : stopped ? "cleared" : "failure";
+    return { saved: "cut", failure: stopped ? null : { kind: errorKind as string }, unanswered };
+  }
+  if (text) return { saved: "whole", failure: null, unanswered: null };
+  const why = whyUnwritten(text, thought, stop);
+  if (why) return { saved: null, failure: why, unanswered: "failure" };
+  if (continueMode) return { saved: null, failure: { kind: "nothing_added" }, unanswered: null };
+  return { saved: null, failure: { kind: "model_empty" }, unanswered: "failure" };
+}
+
+/** What a whole reply measured of its writing, in seconds and tokens a second. */
+export interface TurnPerf {
+  gen_seconds: number;
+  first_token_seconds: number;
+  tokens_per_s: number | null;
+}
+
+/** Times in seconds; `usage` as the model's server gave it; `text` the reply as it arrived. */
+export function turnPerf(
+  startedAt: number,
+  firstTokenAt: number | null,
+  now: number,
+  usage: Record<string, unknown> | null,
+  text: string,
+): TurnPerf {
+  const genSeconds = now - (firstTokenAt || startedAt);
+  let completion = 0;
+  if (usage !== null && typeof usage === "object") {
+    completion = Number(usage.completion_tokens || usage.output_tokens || 0);
+  }
+  if (!completion) completion = estimateTokens(text);
+  return {
+    gen_seconds: pyRound(now - startedAt, 2),
+    first_token_seconds: pyRound((firstTokenAt || now) - startedAt, 2),
+    tokens_per_s: genSeconds > 0.2 ? pyRound(completion / genSeconds, 1) : null,
+  };
+}

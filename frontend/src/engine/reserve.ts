@@ -1,4 +1,4 @@
-// What a prompt keeps for the reply, step for step `ceiling(...).reserve` of
+// What a reply is sent as its ceiling and what a prompt keeps for it, step for step `ceiling(...)` of
 // backend/app/services/ai_call.py, so that the page can say what an AI would read under a way
 // without asking the server.
 
@@ -20,35 +20,67 @@ const OPEN_ROOM = 4096;
 
 const atMost = (value: number, out: number | null) => (out === null ? value : Math.min(value, out));
 
-/** What `auto` keeps, before the window's half. */
-function autoReserve(
+/** What a request carries as its max tokens (null: none, the server's own limit applies) and
+ *  what the prompt keeps for the reply. */
+export interface Ceiling {
+  sent: number | null;
+  reserve: number;
+}
+
+/** What `auto` sends and keeps, before the window's half. */
+function autoCeiling(
   model: ReserveModel,
   anthropic: boolean,
+  family: string,
   room: number | null,
-  window: number,
+  window: number | null,
   allowance: number,
-): number {
+): Ceiling {
   const out = model.output_read;
   if (room === null) {
     // Anthropic must be sent a ceiling and refuses a prompt and a ceiling that do not fit the
     // window together: what is sent is all kept.
-    if (anthropic) return atMost(ANTHROPIC_FLOOR, out);
-    return Math.min(OPEN_ROOM, ...(out === null ? [] : [out]), Math.floor(window / 4));
+    if (anthropic) return both(atMost(ANTHROPIC_FLOOR, out));
+    // No room asked: nothing is sent, and the prompt keeps what a long reply could take, never
+    // more than a quarter of what the AI reads.
+    const bounds = [OPEN_ROOM, ...(out === null ? [] : [out]), ...(window === null ? [] : [Math.floor(window / 4)])];
+    return { sent: null, reserve: Math.min(...bounds) };
   }
   if (model.reasons === 1) {
-    // Its thinking comes out of the same ceiling: what Anthropic is sent is all kept.
-    if (anthropic) return atMost(Math.max(room + allowance, ANTHROPIC_FLOOR), out);
-    return atMost(room + allowance, out);
+    // Its thinking comes out of the same ceiling: leave room for it, or send none.
+    if (anthropic) return both(atMost(Math.max(room + allowance, ANTHROPIC_FLOOR), out));
+    return { sent: null, reserve: atMost(room + allowance, out) };
   }
-  if (anthropic) return atMost(Math.max(room, ANTHROPIC_FLOOR), out);
-  // Whether it is sent or not (OpenAI's family is sent none), the room is what is kept.
-  return atMost(room, out);
+  if (anthropic) return both(atMost(Math.max(room, ANTHROPIC_FLOOR), out));
+  // Its models that reason refuse max_tokens, and its list does not say which do: send none.
+  if (family === "openai") return { sent: null, reserve: atMost(room, out) };
+  return both(atMost(room, out));
 }
 
-/** What the prompt budget keeps for the reply of this AI, for a way's room (null: left to the
- *  AI), over `window` tokens it is counted to read, with `allowance` for its thinking. The
- *  family decides only what is sent, which the server's copy also says; the reserve does not
- *  read it. */
+const both = (tokens: number): Ceiling => ({ sent: tokens, reserve: tokens });
+
+/** `ceiling(...)` of the server: what a reply of this AI is sent as its ceiling and what the
+ *  prompt keeps for it, for a way's room (null: left to the AI), over `window` tokens it is
+ *  counted to read (null: none counted, and nothing is halved), with `allowance` for its
+ *  thinking. */
+export function replyCeiling(
+  model: ReserveModel,
+  family: string,
+  anthropic: boolean,
+  room: number | null,
+  window: number | null,
+  allowance: number,
+): Ceiling {
+  if (model.reply_cap_mode === "fixed") return both(model.reply_cap_tokens as number);
+  if (model.reply_cap_mode === "unsent") return { sent: null, reserve: UNSENT_RESERVE };
+  const got = autoCeiling(model, anthropic, family, room, window, allowance);
+  if (window === null) return got;
+  // A reply that takes the whole window leaves the engine only its floor for the story.
+  const half = Math.floor(window / 2);
+  return { sent: got.sent === null ? null : Math.min(got.sent, half), reserve: Math.min(got.reserve, half) };
+}
+
+/** What the prompt budget keeps for the reply of this AI: the reserve of `replyCeiling`. */
 export function replyReserve(
   model: ReserveModel,
   family: string,
@@ -57,8 +89,5 @@ export function replyReserve(
   window: number,
   allowance: number,
 ): number {
-  if (model.reply_cap_mode === "fixed") return model.reply_cap_tokens as number;
-  if (model.reply_cap_mode === "unsent") return UNSENT_RESERVE;
-  // A reply that takes the whole window leaves the engine only its floor for the story.
-  return Math.min(autoReserve(model, anthropic, room, window, allowance), Math.floor(window / 2));
+  return replyCeiling(model, family, anthropic, room, window, allowance).reserve;
 }

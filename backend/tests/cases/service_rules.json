@@ -475,6 +475,2749 @@
     "stop": "length"
    },
    "expected": null
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message of spaces is refused",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "   \n ",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "empty_message",
+     "message": "Empty message."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message with no content is refused",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "empty_message",
+     "message": "Empty message."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a new message is added, waiting for its reply, and titles the conversation",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "  *waves* Good evening.  ",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "*waves* Good evening.",
+     "meta": {
+      "unanswered": true
+     }
+    },
+    "title": "Good evening.",
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a narrated message keeps its mode and its client id, and gives no title",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "The rain falls.",
+    "client_id": "c-9",
+    "message_mode": "narrate"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "The rain falls.",
+     "meta": {
+      "unanswered": true,
+      "mode": "narrate",
+      "client_id": "c-9"
+     }
+    },
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "an out-of-character message gives no title",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "(brb)",
+    "client_id": null,
+    "message_mode": "ooc"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "(brb)",
+     "meta": {
+      "unanswered": true,
+      "mode": "ooc"
+     }
+    },
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message whose title is only markup gives an empty title",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "**",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "**",
+     "meta": {
+      "unanswered": true
+     }
+    },
+    "title": "",
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message sent again and still the last gets its reply written",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     }
+    ],
+    "mode": "send",
+    "content": "Hi.",
+    "client_id": "c-1",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": "u1",
+    "adds": null,
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message sent again and already followed is given back, with no turn",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "Hi.",
+    "client_id": "c-1",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": "u1",
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a client id that names no message adds the message",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "Again.",
+    "client_id": "c-2",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "Again.",
+     "meta": {
+      "unanswered": true,
+      "client_id": "c-2"
+     }
+    },
+    "title": "Again.",
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "no client id never finds a message sent before",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u",
+      "role": "user",
+      "variants": [
+       "x"
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "x",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "x",
+     "meta": {
+      "unanswered": true
+     }
+    },
+    "title": "x",
+    "target": null,
+    "index": 0,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message sent on an empty story is added",
+   "input": {
+    "messages": [],
+    "mode": "send",
+    "content": "Hello.",
+    "client_id": "c-3",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "Hello.",
+     "meta": {
+      "unanswered": true,
+      "client_id": "c-3"
+     }
+    },
+    "title": "Hello.",
+    "target": null,
+    "index": 0,
+    "history": 0,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "nothing to regenerate in an empty story",
+   "input": {
+    "messages": [],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_regenerate",
+     "message": "Nothing to regenerate."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "regenerating a reply gives it a version, its history without it",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "a1",
+    "index": 2,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "regenerating after the person's message writes the reply it is missing",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": "u1",
+    "adds": null,
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a greeting alone cannot be regenerated",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_regenerate",
+     "message": "Nothing to regenerate: send a message first."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "two replies and no message of the person's cannot be regenerated",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a0",
+      "role": "assistant",
+      "variants": [
+       "More."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_regenerate",
+     "message": "Nothing to regenerate: send a message first."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "continuing a reply extends the version shown, with the line that asks for more",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "a1",
+    "index": 1,
+    "history": 3,
+    "continue_line": {
+     "role": "user",
+     "variants": [
+      "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+     ],
+     "position": 3
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a greeting alone can be continued",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "g",
+    "index": 0,
+    "history": 1,
+    "continue_line": {
+     "role": "user",
+     "variants": [
+      "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+     ],
+     "position": 1
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "the person's message cannot be continued",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_continue",
+     "message": "Nothing to continue: the last message is not a reply."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "nothing to continue in an empty story",
+   "input": {
+    "messages": [],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_continue",
+     "message": "Nothing to continue: the last message is not a reply."
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a new reply as it arrives is cut short",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Hel",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "Hel"
+    ],
+    "active_index": 0,
+    "meta": {
+     "interrupted": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a new reply whole carries its ending and no mark",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Hello.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "Hello."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version, whole: the others keep their marks, the counts go",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Three.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Three."
+    ],
+    "active_index": 2,
+    "meta": {
+     "kept": "yes",
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "interrupted": [
+      0
+     ],
+     "ceiling": {
+      "0": 512
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version as it arrives is cut short, and what was read whole stays",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Thr",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Thr"
+    ],
+    "active_index": 2,
+    "meta": {
+     "truncated": {
+      "version": 0
+     },
+     "kept": "yes",
+     "interrupted": [
+      0,
+      2
+     ],
+     "ceiling": {
+      "0": 512
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a continuation joins its version with a space",
+   "input": {
+    "target": {
+     "id": "a",
+     "role": "assistant",
+     "variants": [
+      "Hello"
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {}
+    },
+    "index": 0,
+    "body": "world.",
+    "existing": "Hello",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "Hello world."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a continuation of a version that ends in a space adds none",
+   "input": {
+    "target": {
+     "id": "a",
+     "role": "assistant",
+     "variants": [
+      "Hello "
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {}
+    },
+    "index": 0,
+    "body": "world.",
+    "existing": "Hello ",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "Hello world."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version continued whole loses its marks of cut short and of ceiling",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 0,
+    "body": "And on.",
+    "existing": "One.",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "One. And on.",
+     "Two."
+    ],
+    "active_index": 0,
+    "meta": {
+     "kept": "yes",
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version cut at the ceiling that was sent says it",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Again",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 700,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 0,
+     "model_id": "ai-1"
+    }
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Again"
+    ],
+    "active_index": 2,
+    "meta": {
+     "kept": "yes",
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "interrupted": [
+      0
+     ],
+     "ceiling": {
+      "0": 512,
+      "2": 700
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      },
+      "2": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version cut at the ceiling with none sent says none",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Long",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": null,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 0,
+     "model_id": "ai-1"
+    }
+   },
+   "expected": {
+    "variants": [
+     "Long"
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": null
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a short reply cut after thinking was cut by its thinking",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Hm.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 300,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 1500,
+     "model_id": "ai-1"
+    }
+   },
+   "expected": {
+    "variants": [
+     "Hm."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": 300
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": true,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a long reply cut after thinking was not cut by it",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 300,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 1500,
+     "model_id": "ai-1"
+    }
+   },
+   "expected": {
+    "variants": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": 300
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a continuation cut after thinking counts the whole version",
+   "input": {
+    "target": {
+     "id": "a",
+     "role": "assistant",
+     "variants": [
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {}
+    },
+    "index": 0,
+    "body": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "existing": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 300,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 9,
+     "model_id": "ai-1"
+    }
+   },
+   "expected": {
+    "variants": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": 300
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version cut short keeps the other versions' ceilings",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Th",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Th"
+    ],
+    "active_index": 2,
+    "meta": {
+     "truncated": {
+      "version": 0
+     },
+     "kept": "yes",
+     "interrupted": [
+      0,
+      2
+     ],
+     "ceiling": {
+      "0": 512
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "a version that is empty takes no space",
+   "input": {
+    "existing": "",
+    "body": "Hi."
+   },
+   "expected": ""
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "a version that ends in a space takes no other",
+   "input": {
+    "existing": "Hello ",
+    "body": "world"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "words that begin with a new line take no space",
+   "input": {
+    "existing": "Hello",
+    "body": "\nworld"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "two words would touch: a space goes between",
+   "input": {
+    "existing": "Hello",
+    "body": "world"
+   },
+   "expected": " "
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "a version that ends in a no-break space takes no other",
+   "input": {
+    "existing": "Hello\u00a0",
+    "body": "world"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "continue_joiner",
+   "name": "an emoji on each side takes a space",
+   "input": {
+    "existing": "a😀",
+    "body": "😀b"
+   },
+   "expected": " "
+  },
+  {
+   "fn": "live_joiner",
+   "name": "nothing shown yet takes no space",
+   "input": {
+    "existing": "",
+    "first": "Hi"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "live_joiner",
+   "name": "two words would touch: a space is shown",
+   "input": {
+    "existing": "Hello",
+    "first": "world"
+   },
+   "expected": " "
+  },
+  {
+   "fn": "live_joiner",
+   "name": "a first piece that begins with a space takes no other",
+   "input": {
+    "existing": "Hello",
+    "first": " world"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "live_joiner",
+   "name": "a version that ends in a new line takes no space",
+   "input": {
+    "existing": "Hello\n",
+    "first": "x"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "live_joiner",
+   "name": "an empty first piece takes no space",
+   "input": {
+    "existing": "Hello",
+    "first": ""
+   },
+   "expected": ""
+  },
+  {
+   "fn": "fold_again",
+   "name": "a silent model on a story opening on the greeting is asked again",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": true
+  },
+  {
+   "fn": "fold_again",
+   "name": "a refusal in the stream is asked again too",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": false,
+    "refused": true,
+    "first_role": "assistant"
+   },
+   "expected": true
+  },
+  {
+   "fn": "fold_again",
+   "name": "asked again once only",
+   "input": {
+    "folded": true,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not once it wrote",
+   "input": {
+    "folded": false,
+    "wrote": true,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a continuation",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": true,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a turn stopped",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": true,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a model that said why it wrote nothing",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": false,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a story that opens on the person",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "user"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a prompt with no message",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply with words is saved whole",
+   "input": {
+    "text": "Hello.",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": "whole",
+    "failure": null,
+    "unanswered": null
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a turn stopped keeps its words, cut short",
+   "input": {
+    "text": "Hel",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": true,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": null,
+    "unanswered": null
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a turn stopped before a word leaves the message waiting no more",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": true,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": null,
+    "unanswered": "cleared"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a failure keeps the words that came, cut short",
+   "input": {
+    "text": "Hel",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": "model_error",
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": {
+     "kind": "model_error"
+    },
+    "unanswered": null
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a failure before a word marks the message with it",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": "model_error",
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": {
+     "kind": "model_error"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a turn stopped is not a failure, whatever its server said",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": "model_error",
+    "stopped": true,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": null,
+    "unanswered": "cleared"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written after thinking",
+   "input": {
+    "text": "",
+    "thought": 1200,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_only_thought"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written at the ceiling",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "length",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_only_thought"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written, the server's word withheld it",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written and no clue: an empty reply",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written and no end at all: an empty reply",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": null,
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation that adds nothing says so, and marks nothing",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation that thought and wrote nothing is told so",
+   "input": {
+    "text": "",
+    "thought": 5,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_only_thought"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "with no usage the words are estimated",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": null,
+    "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 23.2
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "what the server counted as completion_tokens",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": {
+     "completion_tokens": 90
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 36.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "what the server counted as output_tokens",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": {
+     "output_tokens": 70
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 28.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a count of zero falls back on the estimate",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": {
+     "completion_tokens": 0,
+     "output_tokens": 0
+    },
+    "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 23.2
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a generation of a tenth of a second has no speed",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.0,
+    "now": 10.1,
+    "usage": {
+     "completion_tokens": 5
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 0.1,
+    "first_token_seconds": 0.0,
+    "tokens_per_s": null
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "an exact half rounds to the even digit",
+   "input": {
+    "started_at": 0.0,
+    "first_token_at": null,
+    "now": 0.125,
+    "usage": {
+     "completion_tokens": 5
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 0.12,
+    "first_token_seconds": 0.12,
+    "tokens_per_s": null
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a speed on an exact half rounds to the even digit",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.0,
+    "now": 14.0,
+    "usage": {
+     "completion_tokens": 1
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 4.0,
+    "first_token_seconds": 0.0,
+    "tokens_per_s": 0.2
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a time that only looks like a half rounds as it is stored",
+   "input": {
+    "started_at": 0.0,
+    "first_token_at": null,
+    "now": 1.005,
+    "usage": null,
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 1.0,
+    "first_token_seconds": 1.0,
+    "tokens_per_s": 5.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "with no first piece the times run from the start",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": null,
+    "now": 12.5,
+    "usage": {
+     "completion_tokens": 50
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 2.5,
+    "first_token_seconds": 2.5,
+    "tokens_per_s": 20.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a first piece at time zero counts as none",
+   "input": {
+    "started_at": 5.0,
+    "first_token_at": 0.0,
+    "now": 7.0,
+    "usage": {
+     "completion_tokens": 50
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 2.0,
+    "first_token_seconds": 2.0,
+    "tokens_per_s": 25.0
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "waiting no more takes the mark away",
+   "input": {
+    "meta": {
+     "unanswered": true,
+     "client_id": "c"
+    },
+    "why": null
+   },
+   "expected": {
+    "client_id": "c"
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "waiting replaces the mark before",
+   "input": {
+    "meta": {
+     "unanswered": {
+      "kind": "x"
+     },
+     "mode": "ooc"
+    },
+    "why": true
+   },
+   "expected": {
+    "mode": "ooc",
+    "unanswered": true
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "a failure is the mark",
+   "input": {
+    "meta": {
+     "client_id": "c"
+    },
+    "why": {
+     "kind": "model_error",
+     "message": "m"
+    }
+   },
+   "expected": {
+    "client_id": "c",
+    "unanswered": {
+     "kind": "model_error",
+     "message": "m"
+    }
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "a message with no mark keeps none",
+   "input": {
+    "meta": {
+     "mode": "narrate"
+    },
+    "why": null
+   },
+   "expected": {
+    "mode": "narrate"
+   }
+  },
+  {
+   "fn": "joins_turn",
+   "name": "the same message sent again joins the turn",
+   "input": {
+    "running_mode": "send",
+    "running_client_id": "c-1",
+    "mode": "send",
+    "client_id": "c-1"
+   },
+   "expected": true
+  },
+  {
+   "fn": "joins_turn",
+   "name": "a message sent with no client id never joins",
+   "input": {
+    "running_mode": "send",
+    "running_client_id": null,
+    "mode": "send",
+    "client_id": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "joins_turn",
+   "name": "another message is refused",
+   "input": {
+    "running_mode": "send",
+    "running_client_id": "c-1",
+    "mode": "send",
+    "client_id": "c-2"
+   },
+   "expected": false
+  },
+  {
+   "fn": "joins_turn",
+   "name": "another mode is refused",
+   "input": {
+    "running_mode": "regenerate",
+    "running_client_id": null,
+    "mode": "continue",
+    "client_id": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "joins_turn",
+   "name": "the same regeneration asked again joins",
+   "input": {
+    "running_mode": "regenerate",
+    "running_client_id": null,
+    "mode": "regenerate",
+    "client_id": null
+   },
+   "expected": true
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "the host's model: the way's room is sent and kept",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 1024,
+    "reserve": 1024
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "the host's model under a way that leaves the room to it: none sent",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": null,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "a room past half the window is cut to it, sent and kept",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 12000,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 8192,
+    "reserve": 8192
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "an openai family is sent none",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "openai",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 1024
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "anthropic under a way that leaves the room is sent its floor",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": true,
+    "room": null,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 4096,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "anthropic is sent at least its floor",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": true,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 4096,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "a model that reasons is sent none and kept room for its thinking",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": 1,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "anthropic that reasons is sent its room and thinking",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": 1,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": true,
+    "room": 4000,
+    "window": 32768,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 7072,
+    "reserve": 7072
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "a ceiling set by hand is sent whole, past half the window",
+   "input": {
+    "model": {
+     "reply_cap_mode": "fixed",
+     "reply_cap_tokens": 9000,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 1000,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 9000,
+    "reserve": 9000
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "an AI sent no ceiling keeps 1024",
+   "input": {
+    "model": {
+     "reply_cap_mode": "unsent",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 2048,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 1024
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "what the model writes at most caps what is sent",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": 500
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 500,
+    "reserve": 500
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "with no window counted, nothing is halved",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": null,
+    "window": null,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 4096
+   }
   }
  ]
 }

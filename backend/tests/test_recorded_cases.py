@@ -28,7 +28,15 @@ from app.repositories import conversations as conversations_repo
 from app.repositories import memories as memories_repo
 from app.repositories import personas as personas_repo
 from app.routers import library as library_router
-from app.services import ai_call, backdrop, card_assistant, card_text, chat_service, llm_json
+from app.services import (
+    ai_call,
+    backdrop,
+    card_assistant,
+    card_text,
+    chat_service,
+    llm_json,
+    turns,
+)
 from app.services.outlook import reading
 
 CASES_DIR = Path(__file__).parent / "cases"
@@ -105,6 +113,20 @@ def auto_title(content):
 def reply_reserve(model, family, anthropic, room, window, allowance):
     return ai_call.ceiling(model, anthropic=anthropic, family=family, room=room, window=window,
                            allowance=allowance).reserve
+
+
+def reply_ceiling(model, family, anthropic, room, window, allowance):
+    """What a reply's request is sent as its ceiling, and what its prompt keeps for it."""
+    return asdict(ai_call.ceiling(model, anthropic=anthropic, family=family, room=room,
+                                  window=window, allowance=allowance))
+
+
+def turn_outcome(text, thought, stop, error_kind, stopped, continue_mode):
+    """How a turn ends, its failures by kind: their English words are the server's own, and each
+    edition says them in its own."""
+    end = chat_service.turn_outcome(text, thought, stop, error_kind, stopped, continue_mode)
+    failure = end["failure"] and {k: v for k, v in end["failure"].items() if k != "message"}
+    return {**end, "failure": failure}
 
 
 def backdrop_request(row, fields):
@@ -252,10 +274,14 @@ FUNCTIONS = {f.__name__: f for f in (
     parse_llm_json, partial_json,
     card_assistant.clean_card_draft, with_room_for_a_card,
     continue_instruction, auto_title,
+    chat_service.turn_shape, chat_service.saved_version, chat_service.continue_joiner,
+    chat_service.live_joiner, chat_service.fold_again, turn_outcome, chat_service.turn_perf,
+    chat_service.unanswered_meta, turns.joins_turn,
     card_text.card_excerpt, card_text.cards_found,
     backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
+    reply_ceiling,
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, facts_order, personas_order, library_order,
     card_save, whole_characters, unwritten,

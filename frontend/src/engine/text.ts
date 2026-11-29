@@ -145,6 +145,28 @@ export function pyMin(values: readonly number[], fallback: number): number {
   return smallest;
 }
 
+/** Whether one character is what Python's `str.isspace()` calls whitespace. Every such
+ *  character is a single UTF-16 unit, so the last unit of a string is enough to ask. */
+export const isPySpace = (unit: string): boolean => unit.length === 1 && SPACE.test(unit);
+
+/** Python's `round(x, digits)` of a float: on the exact value the double holds, a tie to
+ *  the even digit. `toFixed` reads the exact value too but breaks a tie upwards, and
+ *  `Math.round(x * 10 ** digits)` rounds the product, which is not the value: 0.125 is
+ *  0.12 in Python, and 1.005, held as 1.00499..., is 1.0. Finite values under 1e21. */
+export function pyRound(x: number, digits: number): number {
+  if (!Number.isFinite(x) || Math.abs(x) >= 1e21) return x;
+  // Exact: every double under 1e21 has its whole decimal expansion within 100 places,
+  // but the smallest, which round to zero at any digits a caller asks for.
+  const [whole, fraction] = Math.abs(x).toFixed(100).split(".");
+  const kept = BigInt(whole + fraction.slice(0, digits));
+  const rest = fraction.slice(digits);
+  const tie = rest[0] === "5" && !/[1-9]/.test(rest.slice(1));
+  const up = rest[0] > "5" || (rest[0] === "5" && !tie) || (tie && kept % 2n === 1n);
+  const digitsOf = (up ? kept + 1n : kept).toString().padStart(digits + 1, "0");
+  const value = Number(`${digitsOf.slice(0, digitsOf.length - digits)}.${digitsOf.slice(digitsOf.length - digits)}`);
+  return x < 0 ? -value : value;
+}
+
 const THINK = "<think>";
 const THOUGHT_END = "</think>";
 

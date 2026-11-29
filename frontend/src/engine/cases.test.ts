@@ -90,6 +90,22 @@ const ADAPTERS: Record<string, Adapter> = {
   continue_instruction: via([], () => engine.CONTINUE_INSTRUCTION),
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
 
+  turn_shape: via(["turnShape"], (i) => engine.turnShape(i.messages, i.mode, i.content, i.client_id, i.message_mode)),
+  saved_version: via(["savedVersion"], (i) =>
+    engine.savedVersion(i.target, i.index, i.body, i.existing, i.continue_mode, i.ending, i.at_ceiling, i.sent, i.cut),
+  ),
+  continue_joiner: via(["continueJoiner"], (i) => engine.continueJoiner(i.existing, i.body)),
+  live_joiner: via(["liveJoiner"], (i) => engine.liveJoiner(i.existing, i.first)),
+  fold_again: via(["foldAgain"], (i) =>
+    engine.foldAgain(i.folded, i.wrote, i.continue_mode, i.stopped, i.silent, i.refused, i.first_role),
+  ),
+  turn_outcome: via(["turnOutcome"], (i) =>
+    engine.turnOutcome(i.text, i.thought, i.stop, i.error_kind, i.stopped, i.continue_mode),
+  ),
+  turn_perf: via(["turnPerf"], (i) => engine.turnPerf(i.started_at, i.first_token_at, i.now, i.usage, i.text)),
+  unanswered_meta: via(["unansweredMeta"], (i) => engine.unansweredMeta(i.meta, i.why)),
+  joins_turn: via(["joinsTurn"], (i) => engine.joinsTurn(i.running_mode, i.running_client_id, i.mode, i.client_id)),
+
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),
   backdrop_request: via(["noWallpaper", "backdropWrites"], (i) =>
@@ -110,6 +126,9 @@ const ADAPTERS: Record<string, Adapter> = {
   stand_in_passages: via(["standInPassages"], (i) => engine.standInPassages(i.tokens)),
   reply_reserve: via(["replyReserve"], (i) =>
     engine.replyReserve(i.model, i.family, i.anthropic, i.room, i.window, i.allowance),
+  ),
+  reply_ceiling: via(["replyCeiling"], (i) =>
+    engine.replyCeiling(i.model, i.family, i.anthropic, i.room, i.window, i.allowance),
   ),
   outlook_without_ai: via(["outlookWithoutAi"], (i) =>
     engine.outlookWithoutAi(i.story, i.conversation, { onlyCurrent: i.only_current, passages: i.passages, window: i.window }),

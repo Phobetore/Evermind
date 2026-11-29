@@ -73,6 +73,177 @@ def message_sent_as(messages: list[dict], client_id: str | None) -> dict | None:
     return next((m for m in messages if (m.get("meta") or {}).get("client_id") == client_id), None)
 
 
+def _refused(kind: str, message: str) -> dict:
+    return {"refused": {"kind": kind, "message": message}}
+
+
+def turn_shape(messages: list[dict], mode: str, content: str | None, client_id: str | None,
+               message_mode: str) -> dict:
+    """What a turn asked for reads and writes, before anything is saved: why it is refused, or
+    the message sent before under the same client_id that already has what follows it
+    (``joins``), or: the person's message it answers (``answering``, one there, by id) or adds
+    (``adds``), the title that message gives a conversation with none, the reply that gets a
+    version (``target``) and that version's index, how many of the messages the turn reads, and
+    the line that asks for more of a reply."""
+    shape = {"joins": None, "answering": None, "adds": None, "title": None, "target": None,
+             "index": 0, "history": len(messages), "continue_line": None}
+    if mode == "send":
+        content = (content or "").strip()
+        if not content:
+            return _refused("empty_message", "Empty message.")
+        sent = message_sent_as(messages, client_id)
+        if sent is not None and messages[-1]["id"] != sent["id"]:
+            # It has its reply, or others were sent since and a reply would answer them.
+            return {**shape, "joins": sent["id"]}
+        if sent is not None:
+            return {**shape, "answering": sent["id"]}
+        meta = {"unanswered": True}
+        if message_mode in ("narrate", "ooc"):
+            meta["mode"] = message_mode
+        if client_id:
+            meta["client_id"] = client_id
+        title = _auto_title(content) if message_mode == "say" else None
+        return {**shape, "adds": {"content": content, "meta": meta}, "title": title}
+    if mode == "regenerate":
+        if not messages:
+            return _refused("nothing_to_regenerate", "Nothing to regenerate.")
+        last = messages[-1]
+        if last["role"] == "assistant":
+            if not any(m["role"] == "user" for m in messages[:-1]):
+                return _refused("nothing_to_regenerate",
+                                "Nothing to regenerate: send a message first.")
+            return {**shape, "target": last["id"], "index": len(last["variants"]),
+                    "history": len(messages) - 1}
+        return {**shape, "answering": last["id"]}
+    if not messages or messages[-1]["role"] != "assistant":
+        return _refused("nothing_to_continue",
+                        "Nothing to continue: the last message is not a reply.")
+    last = messages[-1]
+    return {**shape, "target": last["id"], "index": last["active_index"],
+            "continue_line": {"role": "user", "variants": [_CONTINUE_INSTRUCTION],
+                              "position": last["position"] + 1}}
+
+
+def unanswered_meta(meta: dict, why) -> dict:
+    """A person's message's meta once it is said whether it still waits for its reply, and why:
+    ``why`` None when it waits no more."""
+    meta = {k: v for k, v in meta.items() if k != "unanswered"}
+    if why is not None:
+        meta["unanswered"] = why
+    return meta
+
+
+def live_joiner(existing: str, first: str) -> str:
+    """What goes between a version and the first piece that continues it, as it is shown."""
+    return " " if existing[-1:].strip() and first[:1].strip() else ""
+
+
+def continue_joiner(existing: str, body: str) -> str:
+    """What goes between a version and the words that continue it, as it is saved."""
+    return "" if not existing or existing[-1].isspace() or body[0].isspace() else " "
+
+
+def saved_version(target: dict | None, index: int, body: str, existing: str, continue_mode: bool,
+                  ending: dict | None, at_ceiling: bool, sent: int | None,
+                  cut: dict | None) -> dict:
+    """The versions, the one shown and the meta that a save writes of a reply: ``body`` what has
+    arrived, trimmed and not empty; ``target`` the reply that gets it, None for a new one; cut
+    short unless ``ending`` says how a whole version ended; ``at_ceiling``: it ended at the
+    connection's max tokens, ``sent`` the max tokens the request carried, and ``cut`` the way the
+    ceiling was asked for (``mode``, ``length``, ``model_id``) and the characters of reasoning
+    (``thought``) that came with it."""
+    others = set(_cut_short(target)) - {index} if target else set()
+    marks = sorted(others if ending is not None else others | {index})
+    # What the server counted of a version is that version's. Whether it read it whole names
+    # its version: it goes once another is written whole, and holds until then.
+    meta = {k: v for k, v in (target["meta"] if target else {}).items()
+            if k not in ("interrupted", "ceiling", "cut", "usage")
+            and (k != "truncated" or ending is None)}
+    meta.update(ending or {})
+    if marks:
+        meta["interrupted"] = marks
+    # The version being written loses its mark: what it says now is this answer's.
+    ceilings = {k: v for k, v in (_cut_at_ceiling(target) if target else {}).items()
+                if k != str(index)}
+    if at_ceiling:
+        # What was sent, never the room the engine kept: an AI that sends none says none.
+        ceilings[str(index)] = sent
+    if ceilings:
+        meta["ceiling"] = ceilings
+    # Why it was cut, by the same version's index: the AI's ceiling as it was, the way's
+    # length, and whether its thinking took the room from a reply that barely began.
+    cuts = {k: v for k, v in _cut_why(target).items() if k != str(index)} if target else {}
+    if at_ceiling:
+        stored = (existing + body) if continue_mode else body
+        cuts[str(index)] = {**cut, "thought": cut["thought"] > 0
+                            and len(stored) < _THOUGHT_TOOK_THE_ROOM}
+    if cuts:
+        meta["cut"] = cuts
+    if not target:
+        return {"variants": [body], "active_index": index, "meta": meta}
+    variants = list(target["variants"])
+    if continue_mode:
+        variants[index] = existing + continue_joiner(existing, body) + body
+    else:
+        variants.append(body)
+    return {"variants": variants, "active_index": index, "meta": meta}
+
+
+def fold_again(folded: bool, wrote: bool, continue_mode: bool, stopped: bool, silent: bool,
+               refused: bool, first_role: str | None) -> bool:
+    """Whether a model that answered nothing to a story opening on the greeting is asked again,
+    with the greeting folded into the system prompt: once, and not for a continuation or a
+    turn stopped. ``silent``: it wrote nothing and did not say why; ``refused``: its stream
+    refused the prompt; ``first_role``: the role of the prompt's first message."""
+    return (not folded and not wrote and not continue_mode and not stopped
+            and (silent or refused) and first_role == "assistant")
+
+
+def turn_outcome(text: str, thought: int, stop: str | None, error_kind: str | None,
+                 stopped: bool, continue_mode: bool) -> dict:
+    """How a turn ends once its model is done, from the reply as it is saved (``text``), the
+    characters of reasoning, the model's stop and the kind of a failure its server told:
+    ``saved``, what is saved of the reply (``cut`` short, ``whole``, or None); ``failure``, what
+    the turn says of how it failed or added nothing (a told failure's words are the caller's);
+    ``unanswered``, what the person's message is then said to be waiting for: ``cleared``,
+    ``failure``, or None when it is left as the reply's save leaves it."""
+    if stopped or error_kind is not None:
+        # What arrived is the reply as far as it goes, every word of it.
+        failure = None if stopped else {"kind": error_kind}
+        unanswered = None if text else "cleared" if stopped else "failure"
+        return {"saved": "cut", "failure": failure, "unanswered": unanswered}
+    if text:
+        return {"saved": "whole", "failure": None, "unanswered": None}
+    if why := unwritten(Answer(text, thought, stop)):
+        failure = {"kind": why.kind, "message": why.message}
+        if why.reason:
+            failure["reason"] = why.reason
+    elif continue_mode:
+        return {"saved": None, "unanswered": None,
+                "failure": {"kind": "nothing_added", "message": "The model had nothing to add."}}
+    else:
+        failure = {"kind": MODEL_EMPTY,
+                   "message": "The model returned an empty reply. Try again or switch models."}
+    return {"saved": None, "failure": failure, "unanswered": "failure"}
+
+
+def turn_perf(started_at: float, first_token_at: float | None, now: float, usage: dict | None,
+              text: str) -> dict:
+    """{gen_seconds, first_token_seconds, tokens_per_s}, as a whole reply stores them: times in
+    seconds, ``usage`` as the model's server gave it, ``text`` the reply as it arrived."""
+    gen_seconds = now - (first_token_at or started_at)
+    completion_tokens = None
+    if isinstance(usage, dict):
+        completion_tokens = usage.get("completion_tokens") or usage.get("output_tokens")
+    if not completion_tokens:
+        completion_tokens = estimate_tokens(text)
+    return {
+        "gen_seconds": round(now - started_at, 2),
+        "first_token_seconds": round((first_token_at or now) - started_at, 2),
+        "tokens_per_s": round(completion_tokens / gen_seconds, 1) if gen_seconds > 0.2 else None,
+    }
+
+
 def _auto_title(content: str) -> str:
     """Conversation title from the first user message, RP markup stripped."""
     # Bounded first: these patterns are quadratic on a long run of unclosed brackets.
@@ -194,56 +365,36 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     char_name = speaking_name(character)
     user_name = (persona or {}).get("name") or "User"
 
-    answering = None  # the person's message, when the reply is a new one
     titled = None  # the title the person's first message just gave the conversation
-    target = None  # the reply that gets a new version, or more of the one it has
     continue_mode = request.mode == "continue"
-    if request.mode == "send":
-        content = (request.content or "").strip()
-        if not content:
-            raise AppError("Empty message.", kind="empty_message")
-        answering = message_sent_as(messages, request.client_id)
-        if answering is not None and messages[-1] is not answering:
-            turn.user_message = answering
-            return None  # it has its reply, or others were sent since and a reply would answer them
-        if answering is None:
-            meta = {"unanswered": True}
-            if request.message_mode in ("narrate", "ooc"):
-                meta["mode"] = request.message_mode
-            if request.client_id:
-                meta["client_id"] = request.client_id
-            answering = await convo_repo.add_message(db, convo["id"], "user", [content], meta=meta)
-            if not (convo.get("title") or "").strip() and request.message_mode == "say":
-                titled = _auto_title(content)
-                await convo_repo.update(db, convo["id"], {"title": titled})
-            messages = messages + [answering]
+    shape = turn_shape(messages, request.mode, request.content, request.client_id,
+                       request.message_mode)
+    if refused := shape.get("refused"):
+        raise AppError(refused["message"], kind=refused["kind"])
+    by_id = {m["id"]: m for m in messages}
+    if shape["joins"] is not None:
+        turn.user_message = by_id[shape["joins"]]
+        return None  # it has its reply, or others were sent since and a reply would answer them
+    # the person's message, when the reply is a new one
+    answering = by_id[shape["answering"]] if shape["answering"] is not None else None
+    # the reply that gets a new version, or more of the one it has
+    target = by_id[shape["target"]] if shape["target"] is not None else None
+    history = messages[:shape["history"]]
+    if shape["adds"] is not None:
+        answering = await convo_repo.add_message(db, convo["id"], "user", [shape["adds"]["content"]],
+                                                 meta=shape["adds"]["meta"])
+        if not (convo.get("title") or "").strip() and shape["title"] is not None:
+            titled = shape["title"]
+            await convo_repo.update(db, convo["id"], {"title": titled})
+        messages = messages + [answering]
         history = messages
-    elif request.mode == "regenerate":
-        if not messages:
-            raise AppError("Nothing to regenerate.", kind="nothing_to_regenerate")
-        if messages[-1]["role"] == "assistant":
-            if not any(m["role"] == "user" for m in messages[:-1]):
-                raise AppError("Nothing to regenerate: send a message first.",
-                               kind="nothing_to_regenerate")
-            target = messages[-1]
-            history = messages[:-1]
-        else:
-            answering = messages[-1]
-            history = messages
-    else:
-        if not messages or messages[-1]["role"] != "assistant":
-            raise AppError("Nothing to continue: the last message is not a reply.",
-                           kind="nothing_to_continue")
-        target = messages[-1]
-        history = messages + [{"role": "user", "variants": [_CONTINUE_INSTRUCTION],
-                               "position": target["position"] + 1}]
+    if shape["continue_line"] is not None:
+        history = history + [shape["continue_line"]]
 
     async def say_unanswered(why) -> None:
         """Whether the person's message still waits for its reply, and why, for a later page."""
         nonlocal answering
-        meta = {k: v for k, v in answering["meta"].items() if k != "unanswered"}
-        if why is not None:
-            meta["unanswered"] = why
+        meta = unanswered_meta(answering["meta"], why)
         if meta != answering["meta"]:
             answering = await convo_repo.update_message(db, answering["id"], meta=meta) or answering
 
@@ -311,8 +462,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     thought = 0  # characters of reasoning, only counted: what a model thinks is not its reply
     first_token_at = None
     started_at = time.monotonic()
-    index = (target["active_index"] if continue_mode else len(target["variants"])) if target else 0
-    others = set(_cut_short(target)) - {index} if target else set()
+    index = shape["index"]
     written = False
     # What each request to the model served, on its row.
     who = calls.for_conversation("reply" if request.mode == "send" else request.mode, convo,
@@ -332,8 +482,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                     thought += event.count  # reasoning is no word of the reply, nor its first
                     continue
                 first_token_at = first_token_at or time.monotonic()
-                if not chunks and existing[-1:].strip() and event.text[:1].strip():
-                    turn.add(" ")  # as the version is saved
+                if not chunks and (joiner := live_joiner(existing, event.text)):
+                    turn.add(joiner)  # as the version is saved
                 chunks.append(event.text)
                 turn.add(event.text)
 
@@ -344,49 +494,23 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         body = trim_reply("".join(chunks), char_name=char_name, user_name=user_name)
         if not body:
             return
-        marks = sorted(others if ending is not None else others | {index})
-        # What the server counted of a version is that version's. Whether it read it whole names
-        # its version: it goes once another is written whole, and holds until then.
-        meta = {k: v for k, v in (target["meta"] if target else {}).items()
-                if k not in ("interrupted", "ceiling", "cut", "usage")
-                and (k != "truncated" or ending is None)}
-        meta.update(ending or {})
-        if marks:
-            meta["interrupted"] = marks
-        # The version being written loses its mark: what it says now is this answer's.
-        ceilings = {k: v for k, v in (_cut_at_ceiling(target) if target else {}).items()
-                    if k != str(index)}
+        how = None
         if at_ceiling:
-            # What was sent, never the room the engine kept: an AI that sends none says none.
-            ceilings[str(index)] = max_tokens_sent(call)
-        if ceilings:
-            meta["ceiling"] = ceilings
-        # Why it was cut, by the same version's index: the AI's ceiling as it was, the way's
-        # length, and whether its thinking took the room from a reply that barely began.
-        cuts = {k: v for k, v in _cut_why(target).items() if k != str(index)} if target else {}
-        if at_ceiling:
-            stored = (existing + body) if continue_mode else body
-            cuts[str(index)] = {"mode": ai[0].get("reply_cap_mode") or "auto",
-                                "length": way["reply_length"],
-                                "thought": thought > 0 and len(stored) < _THOUGHT_TOOK_THE_ROOM,
-                                # The AI that wrote it, which another may have replaced since.
-                                "model_id": call["model_id"]}
-        if cuts:
-            meta["cut"] = cuts
+            how = {"mode": ai[0].get("reply_cap_mode") or "auto", "length": way["reply_length"],
+                   "thought": thought,
+                   # The AI that wrote it, which another may have replaced since.
+                   "model_id": call["model_id"]}
+        saved = saved_version(target, index, body, existing, continue_mode, ending, at_ceiling,
+                              max_tokens_sent(call) if at_ceiling else None, how)
         if target:
-            variants = list(target["variants"])
-            if continue_mode:
-                joiner = "" if not existing or existing[-1].isspace() or body[0].isspace() else " "
-                variants[index] = existing + joiner + body
-            else:
-                variants.append(body)
-            await convo_repo.update_message(db, target["id"], variants=variants, active_index=index,
-                                            meta=meta, reread=True)
+            await convo_repo.update_message(db, target["id"], variants=saved["variants"],
+                                            active_index=index, meta=saved["meta"], reread=True)
         elif written:
-            await convo_repo.update_message(db, turn.message_id, variants=[body], meta=meta)
+            await convo_repo.update_message(db, turn.message_id, variants=saved["variants"],
+                                            meta=saved["meta"])
         else:
-            await convo_repo.add_message(db, convo["id"], "assistant", [body], meta=meta,
-                                         message_id=turn.message_id)
+            await convo_repo.add_message(db, convo["id"], "assistant", saved["variants"],
+                                         meta=saved["meta"], message_id=turn.message_id)
             if answering is not None:
                 await say_unanswered(None)
         written = True
@@ -466,9 +590,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         # Refusing the greeting may be said in the stream rather than by silence.
         refused = isinstance(error, ProviderError) and error.kind == MODEL_ERROR and not error.status
         silent = error is None and unwritten(Answer("", thought, stop)) is None
-        if not (not folded and not chunks and not continue_mode and not turn.stopped
-                and (silent or refused)
-                and payload.messages and payload.messages[0]["role"] == "assistant"):
+        first_role = payload.messages[0]["role"] if payload.messages else None
+        if not fold_again(folded, bool(chunks), continue_mode, turn.stopped, silent, refused,
+                          first_role):
             break
         folded = True
         payload = _build(passages, fold_leading_assistant=True)
@@ -490,39 +614,19 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     if error is not None and not isinstance(error, ProviderError):
         await save()  # what arrived is kept before whatever broke is told
         raise error
-    failure = {"kind": error.kind, "message": error.message} if error else None
-    if turn.stopped or failure is not None:
-        # What arrived is the reply as far as it goes, every word of it.
+    end = turn_outcome(text, thought, stop, error.kind if error else None, turn.stopped,
+                       continue_mode)
+    failure = end["failure"]
+    if failure is not None and error is not None:
+        failure = {"kind": error.kind, "message": error.message}  # its server's own words
+    if end["saved"] == "cut":
         await save()
-        if not text and answering is not None:
-            await say_unanswered(None if turn.stopped else failure)
-        return None if turn.stopped else failure
-    if not text:
-        if why := unwritten(Answer(text, thought, stop)):
-            failure = {"kind": why.kind, "message": why.message}
-            if why.reason:
-                failure["reason"] = why.reason
-        elif continue_mode:
-            return {"kind": "nothing_added", "message": "The model had nothing to add."}
-        else:
-            failure = {"kind": MODEL_EMPTY,
-                       "message": "The model returned an empty reply. Try again or switch models."}
-        if answering is not None:
-            await say_unanswered(failure)
+    if end["unanswered"] is not None and answering is not None:
+        await say_unanswered(None if end["unanswered"] == "cleared" else failure)
+    if end["saved"] != "whole":
         return failure
 
-    now = time.monotonic()
-    gen_seconds = now - (first_token_at or started_at)
-    completion_tokens = None
-    if isinstance(usage, dict):
-        completion_tokens = usage.get("completion_tokens") or usage.get("output_tokens")
-    if not completion_tokens:
-        completion_tokens = estimate_tokens("".join(chunks))
-    perf = {
-        "gen_seconds": round(now - started_at, 2),
-        "first_token_seconds": round((first_token_at or now) - started_at, 2),
-        "tokens_per_s": round(completion_tokens / gen_seconds, 1) if gen_seconds > 0.2 else None,
-    }
+    perf = turn_perf(started_at, first_token_at, time.monotonic(), usage, "".join(chunks))
     context = {key: payload.stats[key] for key in _CONTEXT_SHOWN}
     context.update(reply_room=call["reserve"], history_limit=way["history_limit"])
     ending = {"perf": perf, "context": context}
