@@ -98,6 +98,20 @@ describe("the offset to the server's time", () => {
     expect(writes.n).toBe(3);
   });
 
+  test("the offset is taken at the middle of the write, where the server dated it", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const { host, clock } = await windowOn(store);
+    // Ten seconds on the way up, ten on the way back: the server dated it halfway.
+    host.beforeCall = (call, key) => {
+      if (call === "set" && key === "meta/clock") pass(10 * SECOND);
+    };
+    host.afterCall = (call, key) => {
+      if (call === "set" && key === "meta/clock") pass(10 * SECOND);
+    };
+    expect(offBy(store, await clock.serverTime())).toBeLessThan(SECOND);
+  });
+
   test("callers at once share one measure", async () => {
     fakeClock();
     const { clock, writes } = await windowOn(new FakeStore());
@@ -120,6 +134,18 @@ describe("the offset to the server's time", () => {
 });
 
 describe("a clock that jumps", () => {
+  test("a jump of three seconds forgets the offset", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const { host, clock, writes } = await windowOn(store);
+    await clock.serverTime();
+    host.skew += 3 * SECOND;
+    const time = await clock.serverTime();
+    await settle();
+    expect(writes.n).toBe(2);
+    expect(offBy(store, time)).toBeLessThan(SECOND);
+  });
+
   test("a device clock set forward forgets its offset, and nothing is taken for dead before a new measure", async () => {
     fakeClock();
     const store = new FakeStore();
@@ -255,3 +281,29 @@ describe("a measure that cannot be trusted", () => {
   });
 });
 
+describe("a page shown again", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("a page that comes back into view measures again at its next use", async () => {
+    fakeClock();
+    const { clock, writes } = await windowOn(new FakeStore());
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    const kv = await import("./kv");
+    (await import("./sweep")).startSweep();
+    await kv.idle();
+    await clock.serverTime();
+    await settle();
+    const measured = writes.n;
+    await clock.serverTime();
+    await settle();
+    expect(writes.n).toBe(measured);
+    for (const state of ["hidden", "visible"]) {
+      page.visibilityState = state;
+      page.dispatchEvent(new Event("visibilitychange"));
+    }
+    await clock.serverTime();
+    await settle();
+    expect(writes.n).toBe(measured + 1);
+  });
+});
