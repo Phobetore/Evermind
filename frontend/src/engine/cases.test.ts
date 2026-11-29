@@ -104,6 +104,8 @@ const ADAPTERS: Record<string, Adapter> = {
   ),
   turn_perf: via(["turnPerf"], (i) => engine.turnPerf(i.started_at, i.first_token_at, i.now, i.usage, i.text)),
   unanswered_meta: via(["unansweredMeta"], (i) => engine.unansweredMeta(i.meta, i.why)),
+  title_given: via(["titleGiven"], (i) => engine.titleGiven(i.current, i.title)),
+  turn_context: via(["turnContext"], (i) => engine.turnContext(i.stats, i.reserve, i.history_limit)),
   joins_turn: via(["joinsTurn"], (i) => engine.joinsTurn(i.running_mode, i.running_client_id, i.mode, i.client_id)),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),

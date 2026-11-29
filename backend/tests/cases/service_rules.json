@@ -3158,6 +3158,160 @@
    }
   },
   {
+   "fn": "title_given",
+   "name": "a conversation with no title takes the message's",
+   "input": {
+    "current": null,
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a conversation with an empty title takes the message's",
+   "input": {
+    "current": "",
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a conversation with a blank title takes the message's",
+   "input": {
+    "current": "  \n",
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a title of a unit separator is blank",
+   "input": {
+    "current": "\u001f",
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a title of a byte order mark is not blank",
+   "input": {
+    "current": "\ufeff",
+    "title": "Hello there"
+   },
+   "expected": null
+  },
+  {
+   "fn": "title_given",
+   "name": "a conversation with a title keeps it",
+   "input": {
+    "current": "Our story",
+    "title": "Hello there"
+   },
+   "expected": null
+  },
+  {
+   "fn": "title_given",
+   "name": "a message that brings no title gives none",
+   "input": {
+    "current": null,
+    "title": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "title_given",
+   "name": "a message whose title is empty gives it",
+   "input": {
+    "current": "",
+    "title": ""
+   },
+   "expected": ""
+  },
+  {
+   "fn": "turn_context",
+   "name": "the prompt's figures are kept, and what only the turn reads is not",
+   "input": {
+    "stats": {
+     "used_tokens": 1200,
+     "budget": 6000,
+     "context_size": 8192,
+     "messages_included": 7,
+     "messages_total": 9,
+     "lore_matched": 2,
+     "oldest_visible": 3,
+     "fact_positions": [
+      1,
+      null
+     ],
+     "parts": {
+      "card": 400,
+      "reminders": 50,
+      "history": 750
+     }
+    },
+    "reserve": 1024,
+    "history_limit": 24
+   },
+   "expected": {
+    "used_tokens": 1200,
+    "budget": 6000,
+    "context_size": 8192,
+    "messages_included": 7,
+    "messages_total": 9,
+    "lore_matched": 2,
+    "parts": {
+     "card": 400,
+     "reminders": 50,
+     "history": 750
+    },
+    "reply_room": 1024,
+    "history_limit": 24
+   }
+  },
+  {
+   "fn": "turn_context",
+   "name": "the room is what the prompt kept, and no limit is zero",
+   "input": {
+    "stats": {
+     "used_tokens": 1200,
+     "budget": 6000,
+     "context_size": 8192,
+     "messages_included": 7,
+     "messages_total": 9,
+     "lore_matched": 2,
+     "oldest_visible": 3,
+     "fact_positions": [
+      1,
+      null
+     ],
+     "parts": {
+      "card": 400,
+      "reminders": 50,
+      "history": 750
+     }
+    },
+    "reserve": 300,
+    "history_limit": 0
+   },
+   "expected": {
+    "used_tokens": 1200,
+    "budget": 6000,
+    "context_size": 8192,
+    "messages_included": 7,
+    "messages_total": 9,
+    "lore_matched": 2,
+    "parts": {
+     "card": 400,
+     "reminders": 50,
+     "history": 750
+    },
+    "reply_room": 300,
+    "history_limit": 0
+   }
+  },
+  {
    "fn": "joins_turn",
    "name": "the same message sent again joins the turn",
    "input": {

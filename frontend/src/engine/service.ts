@@ -5,6 +5,7 @@
 // and null alike, and is kept so.
 
 import { autoTitle, CONTINUE_INSTRUCTION } from "./chat";
+import type { PromptStats } from "./chat";
 import { isPySpace, pyRound, pyStrip } from "./text";
 import { estimateTokens } from "./tokens";
 
@@ -99,6 +100,34 @@ export function unansweredMeta(meta: Record<string, unknown>, why: unknown): Rec
   const rest = { ...meta };
   delete rest.unanswered;
   return why === null ? rest : { ...rest, unanswered: why };
+}
+
+/** The title a turn gives its conversation: the one its message brings (`title`, from
+ *  `turnShape`), and only to a conversation that has none yet. */
+export function titleGiven(current: string | null, title: string | null): string | null {
+  // Python's strip, not trim(): the two disagree on what a blank is.
+  return pyStrip(current || "") ? null : title;
+}
+
+// What the context bar above the conversation shows of the last reply's prompt, in this order.
+const CONTEXT_SHOWN = [
+  "used_tokens", "budget", "context_size", "messages_included", "messages_total", "lore_matched", "parts",
+] as const;
+
+/** What a whole reply keeps of its prompt for the context bar. */
+export type TurnContext = Pick<Required<PromptStats>, (typeof CONTEXT_SHOWN)[number]> & {
+  reply_room: number;
+  history_limit: number;
+};
+
+/** The prompt's figures (a turn's prompt always has its parts), the room the prompt kept for the
+ *  reply (not the ceiling sent) and the way's history limit. */
+export function turnContext(stats: Required<PromptStats>, reserve: number, historyLimit: number): TurnContext {
+  const shown = Object.fromEntries(CONTEXT_SHOWN.map((key) => [key, stats[key]])) as Pick<
+    Required<PromptStats>,
+    (typeof CONTEXT_SHOWN)[number]
+  >;
+  return { ...shown, reply_room: reserve, history_limit: historyLimit };
 }
 
 /** Whether a turn asked while another runs is that same one asked again: the same mode and the

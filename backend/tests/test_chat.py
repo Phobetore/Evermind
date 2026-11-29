@@ -157,6 +157,14 @@ async def test_auto_title_strips_rp_markup(client, fake_provider):
     assert convos[0]["title"] == "Easy, I'm Aymeric."
 
 
+async def test_a_second_message_does_not_retitle_the_conversation(client, fake_provider):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"], content="First words")
+    await send(client, convo["id"], content="Second words")
+    convos = (await client.get("/api/conversations")).json()
+    assert convos[0]["title"] == "First words"
+
+
 def test_auto_title_does_not_stall_on_a_pathological_message():
     """The markup patterns are quadratic on a long run of unclosed brackets, so
     the input is truncated before they see it. Without that, a large enough first

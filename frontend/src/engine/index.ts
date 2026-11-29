@@ -61,6 +61,8 @@ export {
   turnOutcome,
   turnPerf,
   unansweredMeta,
+  titleGiven,
+  turnContext,
   joinsTurn,
 } from "./service";
 export { outlookWithoutAi } from "./outlook";
@@ -70,7 +72,7 @@ export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEnt
 export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";
 export type { ReserveModel, Ceiling } from "./reserve";
-export type { TurnMessage, TurnShape, CeilingCut, TurnOutcome, TurnPerf } from "./service";
+export type { TurnMessage, TurnShape, CeilingCut, TurnOutcome, TurnPerf, TurnContext } from "./service";
 export type { OutlookStory, OutlookConversation, Reading } from "./outlook";
 export type { Searched } from "./excerpt";
 export type { BackdropRow, BackdropFields, BackdropWrites } from "./backdrop";

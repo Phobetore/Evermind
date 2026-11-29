@@ -124,6 +124,20 @@ def turn_shape(messages: list[dict], mode: str, content: str | None, client_id: 
                               "position": last["position"] + 1}}
 
 
+def title_given(current: str | None, title: str | None) -> str | None:
+    """The title a turn gives its conversation: the one its message brings (``title``, from
+    turn_shape), and only to a conversation that has none yet."""
+    return None if (current or "").strip() else title
+
+
+def turn_context(stats: dict, reserve: int, history_limit: int) -> dict:
+    """What a whole reply keeps of its prompt for the context bar: the prompt's figures, the room
+    the prompt kept for the reply (not the ceiling sent) and the way's history limit."""
+    context = {key: stats[key] for key in _CONTEXT_SHOWN}
+    context.update(reply_room=reserve, history_limit=history_limit)
+    return context
+
+
 def unanswered_meta(meta: dict, why) -> dict:
     """A person's message's meta once it is said whether it still waits for its reply, and why:
     ``why`` None when it waits no more."""
@@ -383,8 +397,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     if shape["adds"] is not None:
         answering = await convo_repo.add_message(db, convo["id"], "user", [shape["adds"]["content"]],
                                                  meta=shape["adds"]["meta"])
-        if not (convo.get("title") or "").strip() and shape["title"] is not None:
-            titled = shape["title"]
+        titled = title_given(convo.get("title"), shape["title"])
+        if titled is not None:
             await convo_repo.update(db, convo["id"], {"title": titled})
         messages = messages + [answering]
         history = messages
@@ -627,8 +641,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         return failure
 
     perf = turn_perf(started_at, first_token_at, time.monotonic(), usage, "".join(chunks))
-    context = {key: payload.stats[key] for key in _CONTEXT_SHOWN}
-    context.update(reply_room=call["reserve"], history_limit=way["history_limit"])
+    context = turn_context(payload.stats, call["reserve"], way["history_limit"])
     ending = {"perf": perf, "context": context}
     at_ceiling = stop == STOPPED_FOR_LENGTH
     # Only a whole reply teaches: what its server counted, against what the engine estimated.
