@@ -778,6 +778,98 @@ describe("stopping a reply", () => {
     expect(await server(store).has(`t/${id}/stop`)).toBe(false);
   });
 
+  test("this page's stop answers once the words kept are in the story", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(100), every: 500 });
+    await send(a, id, "Talk.");
+    const seen = shownTo(a, id);
+    await until(() => seen.text.length > 30);
+    // What the server holds at the very moment the stop answers, with no clock run after it.
+    let atStop: { role: string }[] | null = null;
+    void a.data.turns.stop(id).then(() => {
+      const entries = new Map(JSON.parse(store.dump()).entries as [string, { value: { tail: { role: string }[] } }][]);
+      atStop = entries.get(`c/${id}`)!.value.tail;
+    });
+    await until(() => atStop !== null);
+    expect(atStop!.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
+    await until(() => ended(store, id));
+  });
+
+  test("a page reloaded right after its own stop finds the stop in its key, and writes nothing more than was shown", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await send(a, id, "Talk.");
+    const seen = shownTo(a, id);
+    await until(() => seen.text.length > 30);
+    // The host never hears the stop, and the page goes before its end is written: only the key
+    // tells the next one.
+    a.host.failNext("cancel", "transport");
+    let stopKept = false;
+    a.after = (call, key) => {
+      if (call === "set" && key === `t/${id}/stop`) stopKept = true;
+    };
+    a.before = async (call, key) => {
+      if (call !== "set" || key !== `c/${id}`) return;
+      for (let i = 0; i < 50 && !stopKept; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+      a.host.halt();
+    };
+    void a.data.turns.stop(id);
+    await until(() => stopKept || count(a, "set", `c/${id}`) > 0);
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    const partial = (await turnOf(store, id)).turn!.partial as string;
+    const again = await windowOn(store, { window: a.host.id });
+    await again.data.turns.state(id);
+    await until(() => ended(store, id), 3 * MINUTE);
+    expect((await messagesOf(again, id))[2].content).toBe(partial.trimEnd());
+    expect(store.model.runs).toHaveLength(1);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+  });
+
+  test("a stop asked by its key while the page that led is gone has the next window take the turn over stopped, with the words its root carried", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    a.host.halt();
+    const turn = (await turnOf(store, id)).turn!;
+    // Asked from a window that went too, before anything answered it.
+    const asker = await windowOn(store);
+    await asker.root.askStop(id, { reply_id: turn.reply_id as string });
+    asker.host.halt();
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    // Its listings of the stop answer slowly: the run read back meanwhile brings more words.
+    b.before = async (call, key) => {
+      if (call === "list" && key === `t/${id}/stop`) await new Promise((resolve) => setTimeout(resolve, 3 * SECOND));
+    };
+    void b.data.turns.state(id);
+    await until(() => ended(store, id), MINUTE);
+    expect((await messagesOf(b, id))[2].content).toBe((turn.partial as string).trimEnd());
+    expect(store.model.runs).toHaveLength(1);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+  });
+
+  test("deleting a message while its reply is written stops the reply first: its run is cancelled before the story is cut", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    const { user_message } = await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    const b = await windowOn(store);
+    await b.data.conversations.get(id);
+    let atCut: unknown = "not cut";
+    b.before = (call, key) => {
+      if (call === "set" && key === `c/${id}` && atCut === "not cut") atCut = store.model.runs[0].cancelledAt ?? null;
+    };
+    let cut = false;
+    void b.data.messages.removeFrom(user_message!.id).then(() => (cut = true));
+    await until(() => cut, 3 * MINUTE);
+    expect(atCut).not.toBe("not cut");
+    expect(atCut).not.toBeNull();
+    await until(() => ended(store, id));
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome."]);
+  });
+
   test("deleting a conversation while its reply is written stops it first, and nothing of it comes back", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(200), every: 500 });
