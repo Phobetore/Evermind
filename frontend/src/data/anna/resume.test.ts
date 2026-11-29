@@ -17,8 +17,9 @@ async function windowOn(store: FakeStore, options: { window?: string; skew?: num
   const { host, data } = await openWindow(store, options);
   const root = await import("./turnRoot");
   const story = await import("./story");
+  const clock = await import("./clock");
   const calls: { call: Call; key: string }[] = [];
-  const w = { host, data, root, story, calls, before: null as ((call: Call, key: string) => void | Promise<void>) | null };
+  const w = { host, data, root, story, clock, calls, before: null as ((call: Call, key: string) => void | Promise<void>) | null };
   host.beforeCall = async (call, key) => {
     calls.push({ call, key });
     await w.before?.(call, key);
@@ -213,6 +214,23 @@ describe("a reply taken back by the next window", () => {
     await until(async () => (await rootOf(store, id)).turn?.page === again.root.PAGE, 5 * SECOND);
     await until(() => ended(store, id), 5 * MINUTE);
     expect((await messagesOf(again, id)).at(-1)!.content).toBe(words(120).join("").trimEnd());
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a send refused while the turn's page is gone takes that turn over, and the model is asked once", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(120), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    // A window that knows the server's time, so that it can tell the turn's page is gone.
+    await b.clock.serverTime();
+    await expect(send(b, id, "Again.")).rejects.toMatchObject({ kind: "turn_running" });
+    // Nothing else looks at the turn: the refused send alone takes it over, and ends it.
+    await until(() => ended(store, id), 20 * SECOND);
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Talk.", words(120).join("").trimEnd()]);
     expect(store.model.runs).toHaveLength(1);
   });
 

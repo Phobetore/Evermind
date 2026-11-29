@@ -672,9 +672,6 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     const running = claimed.running;
     const line = await kv.listed(keys.turn(id)).catch(() => null);
     const dead = line !== null && (await root.gone(id, running, line.updated_at));
-    // The turn of a page that is gone is taken over, and this ask refused all the same: the person
-    // sees the reply come back, and asks again once it is written.
-    if (dead) void resume(id, running);
     if (!dead && clientId && joinsTurn(running.mode, running.client_id, request.mode, clientId)) {
       // The same message asked again while another page writes its reply: given back once it is in
       // the story, refused otherwise, and the page keeps its draft.
@@ -685,6 +682,10 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
       }
     }
     unclaimed(turnRunning());
+    // The turn of a page that is gone is taken over, and this ask refused all the same: the person
+    // sees the reply come back, and asks again once it is written. Only once this ask has left the
+    // page, or the takeover would find it leading.
+    if (dead) void resume(id, running);
     throw T.failure;
   }
   // It beats from its claim on: a page slow to prepare its turn does not look dead.
