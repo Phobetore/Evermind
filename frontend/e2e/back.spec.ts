@@ -85,6 +85,24 @@ test("a new card's form, changed, asks before a link of the page leaves it; left
   await expect(page).toHaveURL(/#\/chat$/);
 });
 
+test("a second Back while the question is open keeps the one question, and Leave still leaves", async ({ page, request }) => {
+  const thrown: string[] = [];
+  page.on("pageerror", (error) => thrown.push(error.message));
+  const { id } = await card(request);
+  await reach(page, `/characters/${id}`, `/characters/${id}/edit`);
+  await tagline(page).fill("Mine");
+
+  await back(page);
+  await expect(leaveBox(page)).toBeVisible();
+  // The phone's way to put a box away, made again while the box is there.
+  await back(page);
+  await expect(leaveBox(page)).toBeVisible();
+  await boxHears(page);
+  await leave(page).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${id}$`));
+  expect(thrown).toEqual([]);
+});
+
 test("a form that was saved leaves without a question @desktop", async ({ page, request }) => {
   const { id } = await card(request);
   await page.goto(`/#/characters/${id}/edit`);

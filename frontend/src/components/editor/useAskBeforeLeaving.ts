@@ -16,10 +16,23 @@ export function useAskBeforeLeaving(changed: boolean): () => void {
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
     changed && !free.current && historyAction !== "REPLACE" && currentLocation.pathname !== nextLocation.pathname);
 
+  // A Back made while the box is open (the phone's way to put a box away) blocks again and gives a
+  // new blocker: the box stays the one question, and its answer goes to the move held last, the
+  // only one the router still lets go on.
+  const latest = useRef(blocker);
+  const asking = useRef(false);
   useEffect(() => {
-    if (blocker.state !== "blocked") return;
+    latest.current = blocker;
+    if (blocker.state !== "blocked" || asking.current) return;
+    asking.current = true;
     const asked = { action: t("characters.form.leave"), cancel: t("characters.form.stay"), danger: true };
-    void confirm(t("characters.form.leaveQuestion"), asked).then((yes) => (yes ? blocker.proceed() : blocker.reset()));
+    void confirm(t("characters.form.leaveQuestion"), asked).then((yes) => {
+      asking.current = false;
+      const held = latest.current;
+      if (held.state !== "blocked") return;
+      if (yes) held.proceed();
+      else held.reset();
+    });
   }, [blocker, confirm, t]);
 
   useEffect(() => {
