@@ -291,6 +291,57 @@ describe("a turn read live", () => {
     expect(store.model.runs).toHaveLength(1);
   });
 
+  test("a live read broken by a coded error after frames that never named their stream is read back", async () => {
+    withAgent((agent) => ({
+      run: (a, options) => {
+        const turn = agent.run(a, options);
+        return {
+          runId: turn.runId, streamId: null,
+          async *[Symbol.asyncIterator]() {
+            let read = 0;
+            for await (const frame of turn) {
+              if (read++ === 2) throw Object.assign(new Error("the host's own words"), { code: "rate_limited" });
+              const { stream_id, ...unnamed } = frame;
+              void stream_id;
+              yield unnamed;
+            }
+          },
+        };
+      },
+    }));
+    store.model.queue("run", { pieces: ["One ", "two ", "three ", "four."] });
+    const got = await readAll((await sent()).events);
+    expect(textOf(got)).toBe("One two three four.");
+    expect(last(got)).toMatchObject({ type: "done", stop: "end_turn" });
+    expect(count("runStatus")).toBe(1);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a coded error before any frame of a run whose stream the SDK knows is read back", async () => {
+    withAgent((agent) => ({
+      run: (a, options) => {
+        const turn = agent.run(a, options);
+        return {
+          runId: turn.runId,
+          get streamId() {
+            return turn.streamId;
+          },
+          async *[Symbol.asyncIterator]() {
+            // The SDK has the stream named, and breaks before it hands on a frame.
+            await turn[Symbol.asyncIterator]().next();
+            throw Object.assign(new Error("the host's own words"), { code: "rate_limited" });
+          },
+        };
+      },
+    }));
+    store.model.queue("run", { pieces: ["Paid ", "for."] });
+    const got = await readAll((await sent()).events);
+    expect(textOf(got)).toBe("Paid for.");
+    expect(last(got)).toMatchObject({ type: "done", stop: "end_turn" });
+    expect(count("runStatus")).toBe(1);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
   test("a live stream that stops without its end is read back from its frames", async () => {
     liveCutAfter(2, "stops");
     store.model.queue("run", { pieces: ["Read ", "on ", "to ", "the end."] });
