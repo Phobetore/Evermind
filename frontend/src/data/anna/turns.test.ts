@@ -785,6 +785,26 @@ describe("stopping a reply", () => {
     expect(store.model.runs[0].cancelledAt).not.toBeNull();
   });
 
+  test("a stop asked of a page that died a little before is decided once its root is too old, not a minute after the ask", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    a.host.halt();
+    const partial = (await turnOf(store, id)).turn!.partial as string;
+    await vi.advanceTimersByTimeAsync(50 * SECOND);
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    const asked = Date.now();
+    let stopped = false;
+    void b.data.turns.stop(id).then(() => (stopped = true));
+    await until(() => stopped, MINUTE);
+    expect(Date.now() - asked).toBeLessThan(15 * SECOND);
+    await until(() => ended(store, id), MINUTE);
+    expect((await messagesOf(b, id))[2].content).toBe(partial.trimEnd());
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+  });
+
   test("a stop of a turn whose page is long gone takes it over at once, stopped, with nothing more than its root carried", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(200), every: 500 });

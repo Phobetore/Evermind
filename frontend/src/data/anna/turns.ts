@@ -1000,10 +1000,11 @@ function upTo(work: Promise<void>, asking?: Asking): Promise<void> {
 }
 
 /** The wait for a stop asked of another page: until the root no longer names its turn, or, at the
- *  first listing that answers STOP_WAIT_MS after the first that answered, the decision. A beat that
- *  landed since says the page lives and sees the stop by its key: the hand is given back. None:
- *  its page is dead, and the turn is taken over, stopped, from the root read then. A listing that
- *  fails says nothing, and is made again. */
+ *  first listing that answers STOP_WAIT_MS after the first that answered, or at one that finds the
+ *  root unchanged and older than ALIVE_MS, the decision. A beat that landed since says the page
+ *  lives and sees the stop by its key: the hand is given back. None: its page is dead, and the turn
+ *  is taken over, stopped, from the root read then. A listing that fails says nothing, and is made
+ *  again. */
 async function stopWait(id: string, runId: string): Promise<void> {
   const started = mono();
   let first: { etag: string; at: number } | null = null;
@@ -1020,8 +1021,14 @@ async function stopWait(id: string, runId: string): Promise<void> {
       first = { etag: line.etag, at: mono() };
       continue;
     }
-    if (mono() - Math.max(started, first.at) < STOP_WAIT_MS) continue;
-    if (line.etag !== first.etag) return;
+    const waited = mono() - Math.max(started, first.at) >= STOP_WAIT_MS;
+    if (line.etag !== first.etag) {
+      if (waited) return;
+      continue;
+    }
+    // A root older than a live page lets it be, in the server's time, is decided at once: its page
+    // may have died just before the stop was asked.
+    if (!waited && (await fresh(line.updated_at, ALIVE_MS))) continue;
     let got: Awaited<ReturnType<typeof root.read>>;
     try {
       got = await root.read(id);
