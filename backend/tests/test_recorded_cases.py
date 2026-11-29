@@ -35,6 +35,7 @@ from app.services import (
     card_text,
     chat_service,
     llm_json,
+    memory_service,
     turns,
 )
 from app.services.outlook import reading
@@ -191,6 +192,15 @@ def _in_a_database(fill, read):
     return asyncio.run(run_it())
 
 
+def memory_constants():
+    """The cadence of the automatic pass and the room a pass is given."""
+    return {"MAINTENANCE_EVERY": memory_service.MAINTENANCE_EVERY,
+            "HOLD_BACK": memory_service.HOLD_BACK,
+            "MIN_ANSWER_TOKENS": memory_service.MIN_ANSWER_TOKENS,
+            "MORE_ROOM_TOKENS": memory_service.MORE_ROOM_TOKENS,
+            "CONTEXT_MARGIN": payloads.CONTEXT_MARGIN}
+
+
 def cards_order(cards):
     async def fill(db):
         for c in cards:
@@ -286,6 +296,9 @@ FUNCTIONS = {f.__name__: f for f in (
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, facts_order, personas_order, library_order,
     card_save, whole_characters, unwritten,
+    memory_constants, memory_service.pass_due, memory_service.pass_window,
+    memory_service.left_after_reply, memory_service.pass_ceiling, memory_service.second_ask,
+    memory_service.unreadable_kind, memory_service.memory_failure,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

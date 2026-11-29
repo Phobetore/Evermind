@@ -150,10 +150,10 @@ expect.addEqualityTesters([
   },
 ]);
 
-// What the server's models refuse, how its lists are ordered and when a card's save is refused:
-// the browser edition's own code answers those, in src/data/anna/cases.test.ts, which names the
-// same files.
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
+// What the server's models refuse, how its lists are ordered, when a card's save is refused and
+// how the memory keeps its cadence and its room: the browser edition's own code answers those, in
+// src/data/anna/cases.test.ts, which names the same files.
+const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json", "memory_rules.json"];
 // And how a model's text is made whole and why an answer came with nothing written, which the
 // browser edition does itself, as it reads the host's models: the same file names them.
 const FUNCTIONS_PLAYED_BY_THE_PAGE = ["whole_characters", "unwritten"];

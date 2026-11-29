@@ -1,0 +1,2007 @@
+{
+ "cases": [
+  {
+   "fn": "memory_constants",
+   "name": "the cadence and the room of a pass",
+   "input": {},
+   "expected": {
+    "MAINTENANCE_EVERY": 8,
+    "HOLD_BACK": 4,
+    "MIN_ANSWER_TOKENS": 2048,
+    "MORE_ROOM_TOKENS": 8192,
+    "CONTEXT_MARGIN": 128
+   }
+  },
+  {
+   "fn": "pass_due",
+   "name": "seven replies past what the memory read are not enough",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     },
+     {
+      "id": "m10",
+      "role": "assistant",
+      "position": 10
+     },
+     {
+      "id": "m11",
+      "role": "user",
+      "position": 11
+     },
+     {
+      "id": "m12",
+      "role": "assistant",
+      "position": 12
+     },
+     {
+      "id": "m13",
+      "role": "user",
+      "position": 13
+     },
+     {
+      "id": "m14",
+      "role": "assistant",
+      "position": 14
+     }
+    ],
+    "memory_position": 0,
+    "auto_memory": true
+   },
+   "expected": false
+  },
+  {
+   "fn": "pass_due",
+   "name": "the eighth reply makes a pass due",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     },
+     {
+      "id": "m10",
+      "role": "assistant",
+      "position": 10
+     },
+     {
+      "id": "m11",
+      "role": "user",
+      "position": 11
+     },
+     {
+      "id": "m12",
+      "role": "assistant",
+      "position": 12
+     },
+     {
+      "id": "m13",
+      "role": "user",
+      "position": 13
+     },
+     {
+      "id": "m14",
+      "role": "assistant",
+      "position": 14
+     },
+     {
+      "id": "m15",
+      "role": "user",
+      "position": 15
+     },
+     {
+      "id": "m16",
+      "role": "assistant",
+      "position": 16
+     }
+    ],
+    "memory_position": 0,
+    "auto_memory": true
+   },
+   "expected": true
+  },
+  {
+   "fn": "pass_due",
+   "name": "never while the automatic memory is switched off",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     },
+     {
+      "id": "m10",
+      "role": "assistant",
+      "position": 10
+     },
+     {
+      "id": "m11",
+      "role": "user",
+      "position": 11
+     },
+     {
+      "id": "m12",
+      "role": "assistant",
+      "position": 12
+     },
+     {
+      "id": "m13",
+      "role": "user",
+      "position": 13
+     },
+     {
+      "id": "m14",
+      "role": "assistant",
+      "position": 14
+     },
+     {
+      "id": "m15",
+      "role": "user",
+      "position": 15
+     },
+     {
+      "id": "m16",
+      "role": "assistant",
+      "position": 16
+     },
+     {
+      "id": "m17",
+      "role": "user",
+      "position": 17
+     },
+     {
+      "id": "m18",
+      "role": "assistant",
+      "position": 18
+     },
+     {
+      "id": "m19",
+      "role": "user",
+      "position": 19
+     },
+     {
+      "id": "m20",
+      "role": "assistant",
+      "position": 20
+     },
+     {
+      "id": "m21",
+      "role": "user",
+      "position": 21
+     },
+     {
+      "id": "m22",
+      "role": "assistant",
+      "position": 22
+     },
+     {
+      "id": "m23",
+      "role": "user",
+      "position": 23
+     },
+     {
+      "id": "m24",
+      "role": "assistant",
+      "position": 24
+     },
+     {
+      "id": "m25",
+      "role": "user",
+      "position": 25
+     },
+     {
+      "id": "m26",
+      "role": "assistant",
+      "position": 26
+     },
+     {
+      "id": "m27",
+      "role": "user",
+      "position": 27
+     },
+     {
+      "id": "m28",
+      "role": "assistant",
+      "position": 28
+     },
+     {
+      "id": "m29",
+      "role": "user",
+      "position": 29
+     }
+    ],
+    "memory_position": 0,
+    "auto_memory": false
+   },
+   "expected": false
+  },
+  {
+   "fn": "pass_due",
+   "name": "a setting never written counts as on",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     },
+     {
+      "id": "m10",
+      "role": "assistant",
+      "position": 10
+     },
+     {
+      "id": "m11",
+      "role": "user",
+      "position": 11
+     },
+     {
+      "id": "m12",
+      "role": "assistant",
+      "position": 12
+     },
+     {
+      "id": "m13",
+      "role": "user",
+      "position": 13
+     },
+     {
+      "id": "m14",
+      "role": "assistant",
+      "position": 14
+     },
+     {
+      "id": "m15",
+      "role": "user",
+      "position": 15
+     },
+     {
+      "id": "m16",
+      "role": "assistant",
+      "position": 16
+     }
+    ],
+    "memory_position": 0,
+    "auto_memory": null
+   },
+   "expected": true
+  },
+  {
+   "fn": "pass_due",
+   "name": "replies at or before the memory's position are not counted",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     },
+     {
+      "id": "m10",
+      "role": "assistant",
+      "position": 10
+     },
+     {
+      "id": "m11",
+      "role": "user",
+      "position": 11
+     },
+     {
+      "id": "m12",
+      "role": "assistant",
+      "position": 12
+     },
+     {
+      "id": "m13",
+      "role": "user",
+      "position": 13
+     },
+     {
+      "id": "m14",
+      "role": "assistant",
+      "position": 14
+     },
+     {
+      "id": "m15",
+      "role": "user",
+      "position": 15
+     },
+     {
+      "id": "m16",
+      "role": "assistant",
+      "position": 16
+     },
+     {
+      "id": "m17",
+      "role": "user",
+      "position": 17
+     },
+     {
+      "id": "m18",
+      "role": "assistant",
+      "position": 18
+     },
+     {
+      "id": "m19",
+      "role": "user",
+      "position": 19
+     },
+     {
+      "id": "m20",
+      "role": "assistant",
+      "position": 20
+     },
+     {
+      "id": "m21",
+      "role": "user",
+      "position": 21
+     },
+     {
+      "id": "m22",
+      "role": "assistant",
+      "position": 22
+     },
+     {
+      "id": "m23",
+      "role": "user",
+      "position": 23
+     }
+    ],
+    "memory_position": 8,
+    "auto_memory": true
+   },
+   "expected": false
+  },
+  {
+   "fn": "pass_due",
+   "name": "replies past it are",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     },
+     {
+      "id": "m10",
+      "role": "assistant",
+      "position": 10
+     },
+     {
+      "id": "m11",
+      "role": "user",
+      "position": 11
+     },
+     {
+      "id": "m12",
+      "role": "assistant",
+      "position": 12
+     },
+     {
+      "id": "m13",
+      "role": "user",
+      "position": 13
+     },
+     {
+      "id": "m14",
+      "role": "assistant",
+      "position": 14
+     },
+     {
+      "id": "m15",
+      "role": "user",
+      "position": 15
+     },
+     {
+      "id": "m16",
+      "role": "assistant",
+      "position": 16
+     },
+     {
+      "id": "m17",
+      "role": "user",
+      "position": 17
+     },
+     {
+      "id": "m18",
+      "role": "assistant",
+      "position": 18
+     },
+     {
+      "id": "m19",
+      "role": "user",
+      "position": 19
+     },
+     {
+      "id": "m20",
+      "role": "assistant",
+      "position": 20
+     },
+     {
+      "id": "m21",
+      "role": "user",
+      "position": 21
+     },
+     {
+      "id": "m22",
+      "role": "assistant",
+      "position": 22
+     },
+     {
+      "id": "m23",
+      "role": "user",
+      "position": 23
+     },
+     {
+      "id": "m24",
+      "role": "assistant",
+      "position": 24
+     },
+     {
+      "id": "m25",
+      "role": "user",
+      "position": 25
+     }
+    ],
+    "memory_position": 8,
+    "auto_memory": true
+   },
+   "expected": true
+  },
+  {
+   "fn": "pass_due",
+   "name": "the person's messages are not counted",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "user",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "user",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "user",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "user",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "user",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     },
+     {
+      "id": "m10",
+      "role": "user",
+      "position": 10
+     },
+     {
+      "id": "m11",
+      "role": "user",
+      "position": 11
+     },
+     {
+      "id": "m12",
+      "role": "user",
+      "position": 12
+     },
+     {
+      "id": "m13",
+      "role": "user",
+      "position": 13
+     },
+     {
+      "id": "m14",
+      "role": "user",
+      "position": 14
+     },
+     {
+      "id": "m15",
+      "role": "user",
+      "position": 15
+     },
+     {
+      "id": "m16",
+      "role": "user",
+      "position": 16
+     },
+     {
+      "id": "m17",
+      "role": "user",
+      "position": 17
+     },
+     {
+      "id": "m18",
+      "role": "user",
+      "position": 18
+     },
+     {
+      "id": "m19",
+      "role": "user",
+      "position": 19
+     }
+    ],
+    "memory_position": 0,
+    "auto_memory": true
+   },
+   "expected": false
+  },
+  {
+   "fn": "pass_due",
+   "name": "a memory with no position has read nothing",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "assistant",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "assistant",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "assistant",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "assistant",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     }
+    ],
+    "memory_position": null,
+    "auto_memory": true
+   },
+   "expected": true
+  },
+  {
+   "fn": "pass_due",
+   "name": "a reply at 0, the greeting, is not counted",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "assistant",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "assistant",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "assistant",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "assistant",
+      "position": 7
+     }
+    ],
+    "memory_position": 0,
+    "auto_memory": true
+   },
+   "expected": false
+  },
+  {
+   "fn": "pass_window",
+   "name": "the newest four are left unread",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     }
+    ],
+    "writing_id": null,
+    "hold_back": 4
+   },
+   "expected": [
+    {
+     "id": "m0",
+     "role": "assistant",
+     "position": 0
+    },
+    {
+     "id": "m1",
+     "role": "user",
+     "position": 1
+    },
+    {
+     "id": "m2",
+     "role": "assistant",
+     "position": 2
+    },
+    {
+     "id": "m3",
+     "role": "user",
+     "position": 3
+    },
+    {
+     "id": "m4",
+     "role": "assistant",
+     "position": 4
+    },
+    {
+     "id": "m5",
+     "role": "user",
+     "position": 5
+    }
+   ]
+  },
+  {
+   "fn": "pass_window",
+   "name": "with none held back, the whole story",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     }
+    ],
+    "writing_id": null,
+    "hold_back": 0
+   },
+   "expected": [
+    {
+     "id": "m0",
+     "role": "assistant",
+     "position": 0
+    },
+    {
+     "id": "m1",
+     "role": "user",
+     "position": 1
+    },
+    {
+     "id": "m2",
+     "role": "assistant",
+     "position": 2
+    },
+    {
+     "id": "m3",
+     "role": "user",
+     "position": 3
+    },
+    {
+     "id": "m4",
+     "role": "assistant",
+     "position": 4
+    },
+    {
+     "id": "m5",
+     "role": "user",
+     "position": 5
+    }
+   ]
+  },
+  {
+   "fn": "pass_window",
+   "name": "a version being written stops it, held back or not",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     }
+    ],
+    "writing_id": "m5",
+    "hold_back": 0
+   },
+   "expected": [
+    {
+     "id": "m0",
+     "role": "assistant",
+     "position": 0
+    },
+    {
+     "id": "m1",
+     "role": "user",
+     "position": 1
+    },
+    {
+     "id": "m2",
+     "role": "assistant",
+     "position": 2
+    },
+    {
+     "id": "m3",
+     "role": "user",
+     "position": 3
+    },
+    {
+     "id": "m4",
+     "role": "assistant",
+     "position": 4
+    }
+   ]
+  },
+  {
+   "fn": "pass_window",
+   "name": "the nearer of the two stops it",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     },
+     {
+      "id": "m6",
+      "role": "assistant",
+      "position": 6
+     },
+     {
+      "id": "m7",
+      "role": "user",
+      "position": 7
+     },
+     {
+      "id": "m8",
+      "role": "assistant",
+      "position": 8
+     },
+     {
+      "id": "m9",
+      "role": "user",
+      "position": 9
+     }
+    ],
+    "writing_id": "m8",
+    "hold_back": 4
+   },
+   "expected": [
+    {
+     "id": "m0",
+     "role": "assistant",
+     "position": 0
+    },
+    {
+     "id": "m1",
+     "role": "user",
+     "position": 1
+    },
+    {
+     "id": "m2",
+     "role": "assistant",
+     "position": 2
+    },
+    {
+     "id": "m3",
+     "role": "user",
+     "position": 3
+    },
+    {
+     "id": "m4",
+     "role": "assistant",
+     "position": 4
+    },
+    {
+     "id": "m5",
+     "role": "user",
+     "position": 5
+    }
+   ]
+  },
+  {
+   "fn": "pass_window",
+   "name": "a reply being written that is not in the story stops nothing",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "position": 3
+     },
+     {
+      "id": "m4",
+      "role": "assistant",
+      "position": 4
+     },
+     {
+      "id": "m5",
+      "role": "user",
+      "position": 5
+     }
+    ],
+    "writing_id": "new",
+    "hold_back": 2
+   },
+   "expected": [
+    {
+     "id": "m0",
+     "role": "assistant",
+     "position": 0
+    },
+    {
+     "id": "m1",
+     "role": "user",
+     "position": 1
+    },
+    {
+     "id": "m2",
+     "role": "assistant",
+     "position": 2
+    },
+    {
+     "id": "m3",
+     "role": "user",
+     "position": 3
+    }
+   ]
+  },
+  {
+   "fn": "pass_window",
+   "name": "a story shorter than what is held back gives nothing",
+   "input": {
+    "messages": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "position": 0
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "position": 1
+     },
+     {
+      "id": "m2",
+      "role": "assistant",
+      "position": 2
+     }
+    ],
+    "writing_id": null,
+    "hold_back": 4
+   },
+   "expected": []
+  },
+  {
+   "fn": "pass_window",
+   "name": "an empty story",
+   "input": {
+    "messages": [],
+    "writing_id": null,
+    "hold_back": 4
+   },
+   "expected": []
+  },
+  {
+   "fn": "left_after_reply",
+   "name": "a failed pass waits seven replies: after the first, six more",
+   "input": {
+    "left": 7
+   },
+   "expected": {
+    "left": 6,
+    "waits": true
+   }
+  },
+  {
+   "fn": "left_after_reply",
+   "name": "the last reply of the wait lets the pass try again",
+   "input": {
+    "left": 1
+   },
+   "expected": {
+    "left": 0,
+    "waits": false
+   }
+  },
+  {
+   "fn": "left_after_reply",
+   "name": "a wait already over stays over",
+   "input": {
+    "left": 0
+   },
+   "expected": {
+    "left": -1,
+    "waits": false
+   }
+  },
+  {
+   "fn": "pass_ceiling",
+   "name": "no ceiling sent stays none",
+   "input": {
+    "own": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "pass_ceiling",
+   "name": "a ceiling of zero is none",
+   "input": {
+    "own": 0
+   },
+   "expected": 0
+  },
+  {
+   "fn": "pass_ceiling",
+   "name": "a ceiling under what a pass needs is raised to it",
+   "input": {
+    "own": 1000
+   },
+   "expected": 2048
+  },
+  {
+   "fn": "pass_ceiling",
+   "name": "a higher ceiling is kept",
+   "input": {
+    "own": 4096
+   },
+   "expected": 4096
+  },
+  {
+   "fn": "second_ask",
+   "name": "an answer that reads is not asked again",
+   "input": {
+    "own": 2048,
+    "learned": 0,
+    "left": null,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": true
+   },
+   "expected": {
+    "first": 2048,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "an answer cut by its room is asked again with more",
+   "input": {
+    "own": 2048,
+    "learned": 0,
+    "left": null,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 2048,
+    "second": 8192
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "four times the first, past the least of a second ask",
+   "input": {
+    "own": 4096,
+    "learned": 0,
+    "left": null,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 4096,
+    "second": 16384
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "never past what the context leaves",
+   "input": {
+    "own": 2048,
+    "learned": 0,
+    "left": 5000,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 2048,
+    "second": 5000
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "not asked again when the context leaves no more than the first had",
+   "input": {
+    "own": 4096,
+    "learned": 0,
+    "left": 3000,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 4096,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "a model that only thought ran out of room",
+   "input": {
+    "own": 2048,
+    "learned": 0,
+    "left": null,
+    "stop": "stop",
+    "thought": 500,
+    "wrote": false,
+    "reads": false
+   },
+   "expected": {
+    "first": 2048,
+    "second": 8192
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "with no ceiling sent, thinking alone says nothing of room",
+   "input": {
+    "own": 0,
+    "learned": 0,
+    "left": null,
+    "stop": "stop",
+    "thought": 500,
+    "wrote": false,
+    "reads": false
+   },
+   "expected": {
+    "first": 0,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "with no ceiling sent, a cut is asked again with the least of a second ask",
+   "input": {
+    "own": 0,
+    "learned": 0,
+    "left": null,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 0,
+    "second": 8192
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "with no ceiling sent, not when the context leaves less than that",
+   "input": {
+    "own": 0,
+    "learned": 0,
+    "left": 5000,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 0,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "an answer that ended on its own and does not read is not asked again",
+   "input": {
+    "own": 2048,
+    "learned": 0,
+    "left": null,
+    "stop": "stop",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 2048,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "a room learned on an earlier pass is where the first ask starts",
+   "input": {
+    "own": 2048,
+    "learned": 8192,
+    "left": null,
+    "stop": "stop",
+    "thought": 0,
+    "wrote": true,
+    "reads": true
+   },
+   "expected": {
+    "first": 8192,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "what was learned, never past what the context leaves",
+   "input": {
+    "own": 2048,
+    "learned": 8192,
+    "left": 6000,
+    "stop": "stop",
+    "thought": 0,
+    "wrote": true,
+    "reads": true
+   },
+   "expected": {
+    "first": 6000,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "nor under the AI's own",
+   "input": {
+    "own": 2048,
+    "learned": 8192,
+    "left": 1000,
+    "stop": "stop",
+    "thought": 0,
+    "wrote": true,
+    "reads": true
+   },
+   "expected": {
+    "first": 2048,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "less learned than the AI's own is not used",
+   "input": {
+    "own": 4096,
+    "learned": 2048,
+    "left": null,
+    "stop": "stop",
+    "thought": 0,
+    "wrote": true,
+    "reads": true
+   },
+   "expected": {
+    "first": 4096,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "a first ask from what was learned asks again from there",
+   "input": {
+    "own": 2048,
+    "learned": 8192,
+    "left": null,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 8192,
+    "second": 32768
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "words that are not the JSON asked for",
+   "input": {
+    "text": "I think the facts are",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": {
+    "kind": "model_unreadable"
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "no text and an ordinary end",
+   "input": {
+    "text": "  \n",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": {
+    "kind": "model_no_text"
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "no text and no end said",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": null
+   },
+   "expected": {
+    "kind": "model_no_text"
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "no text after thinking",
+   "input": {
+    "text": "",
+    "thought": 1200,
+    "stop": "stop"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "no text, stopped by its room",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "length"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "no text, withheld by its server",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter"
+   },
+   "expected": {
+    "kind": "model_withheld",
+    "reason": "content_filter"
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "a no-break space alone is no text",
+   "input": {
+    "text": "\u00a0",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": {
+    "kind": "model_no_text"
+   }
+  },
+  {
+   "fn": "unreadable_kind",
+   "name": "a zero-width space is text",
+   "input": {
+    "text": "\u200b",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": {
+    "kind": "model_unreadable"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "nothing kept says nothing",
+   "input": {
+    "slots": {},
+    "succeeded": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "memory_failure",
+   "name": "a failed pass",
+   "input": {
+    "slots": {
+     "left": 6,
+     "pass": {
+      "error": "The memory pass failed.",
+      "kind": "internal",
+      "operation": "pass"
+     },
+     "last": "pass"
+    },
+    "succeeded": null
+   },
+   "expected": {
+    "error": "The memory pass failed.",
+    "kind": "internal",
+    "operation": "pass"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "a failed Condense",
+   "input": {
+    "slots": {
+     "left": 0,
+     "consolidate": {
+      "error": "Unreadable consolidation — try again.",
+      "kind": "model_unreadable",
+      "operation": "consolidate"
+     },
+     "last": "consolidate"
+    },
+    "succeeded": null
+   },
+   "expected": {
+    "error": "Unreadable consolidation — try again.",
+    "kind": "model_unreadable",
+    "operation": "consolidate"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "the newest of the two",
+   "input": {
+    "slots": {
+     "left": 6,
+     "pass": {
+      "error": "The memory pass failed.",
+      "kind": "internal",
+      "operation": "pass"
+     },
+     "consolidate": {
+      "error": "Unreadable consolidation — try again.",
+      "kind": "model_unreadable",
+      "operation": "consolidate"
+     },
+     "last": "consolidate"
+    },
+    "succeeded": null
+   },
+   "expected": {
+    "error": "Unreadable consolidation — try again.",
+    "kind": "model_unreadable",
+    "operation": "consolidate"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "the newest of the two, the other way",
+   "input": {
+    "slots": {
+     "left": 6,
+     "pass": {
+      "error": "The memory pass failed.",
+      "kind": "internal",
+      "operation": "pass"
+     },
+     "consolidate": {
+      "error": "Unreadable consolidation — try again.",
+      "kind": "model_unreadable",
+      "operation": "consolidate"
+     },
+     "last": "pass"
+    },
+    "succeeded": null
+   },
+   "expected": {
+    "error": "The memory pass failed.",
+    "kind": "internal",
+    "operation": "pass"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "the newest cleared, the other is told",
+   "input": {
+    "slots": {
+     "left": 6,
+     "consolidate": {
+      "error": "Unreadable consolidation — try again.",
+      "kind": "model_unreadable",
+      "operation": "consolidate"
+     },
+     "last": "pass"
+    },
+    "succeeded": null
+   },
+   "expected": {
+    "error": "Unreadable consolidation — try again.",
+    "kind": "model_unreadable",
+    "operation": "consolidate"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "a Remember that succeeds clears the pass's failure, not a Condense's",
+   "input": {
+    "slots": {
+     "left": 6,
+     "pass": {
+      "error": "The memory pass failed.",
+      "kind": "internal",
+      "operation": "pass"
+     },
+     "consolidate": {
+      "error": "Unreadable consolidation — try again.",
+      "kind": "model_unreadable",
+      "operation": "consolidate"
+     },
+     "last": "pass"
+    },
+    "succeeded": "extract"
+   },
+   "expected": {
+    "error": "Unreadable consolidation — try again.",
+    "kind": "model_unreadable",
+    "operation": "consolidate"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "an automatic pass that succeeds does the same",
+   "input": {
+    "slots": {
+     "left": 0,
+     "pass": {
+      "error": "The memory pass failed.",
+      "kind": "internal",
+      "operation": "pass"
+     },
+     "last": "pass"
+    },
+    "succeeded": "pass"
+   },
+   "expected": null
+  },
+  {
+   "fn": "memory_failure",
+   "name": "a Condense that succeeds clears its own, not the pass's",
+   "input": {
+    "slots": {
+     "left": 6,
+     "pass": {
+      "error": "The memory pass failed.",
+      "kind": "internal",
+      "operation": "pass"
+     },
+     "consolidate": {
+      "error": "Unreadable consolidation — try again.",
+      "kind": "model_unreadable",
+      "operation": "consolidate"
+     },
+     "last": "consolidate"
+    },
+    "succeeded": "consolidate"
+   },
+   "expected": {
+    "error": "The memory pass failed.",
+    "kind": "internal",
+    "operation": "pass"
+   }
+  },
+  {
+   "fn": "memory_failure",
+   "name": "a wait with no failure left says nothing",
+   "input": {
+    "slots": {
+     "left": 3
+    },
+    "succeeded": null
+   },
+   "expected": null
+  }
+ ]
+}

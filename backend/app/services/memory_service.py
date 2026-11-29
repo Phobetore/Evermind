@@ -158,11 +158,18 @@ def _keep(convo_id: str, slot: str, body: dict | None, left: int | None = None) 
         _failed.pop(convo_id, None)
 
 
+def memory_failure(slots: dict, succeeded: str | None = None) -> dict | None:
+    """What the failures kept for a conversation say, the newest first: the body of the pass's or
+    of a Condense's, once ``succeeded``, an operation that just succeeded, has cleared its own."""
+    if succeeded is not None:
+        slots = {k: v for k, v in slots.items() if k != _slot(succeeded)}
+    return slots.get(slots.get("last") or "") or slots.get("pass") or slots.get("consolidate")
+
+
 def failure_of(convo_id: str) -> dict | None:
     """Why the pass or a Condense last failed, shaped as an error response with the operation that
     failed ("pass", "extract" or "consolidate"), until that work succeeds."""
-    failed = _failed.get(convo_id) or {}
-    return failed.get(failed.get("last") or "") or failed.get("pass") or failed.get("consolidate")
+    return memory_failure(_failed.get(convo_id) or {})
 
 
 def _slot(operation: str) -> str:
@@ -177,6 +184,15 @@ async def _new_assistant_count(db: aiosqlite.Connection, convo: dict) -> int:
     return row["n"]
 
 
+def pass_due(messages: list[dict], memory_position: int | None, auto_memory: object) -> bool:
+    """Whether the automatic pass is due: MAINTENANCE_EVERY replies past what the memory read,
+    unless the automatic memory is switched off."""
+    if auto_memory is False:
+        return False
+    read = memory_position or 0
+    return sum(1 for m in messages if m["role"] == "assistant" and m["position"] > read) >= MAINTENANCE_EVERY
+
+
 async def is_due(db: aiosqlite.Connection, convo_id: str) -> bool:
     settings = await settings_repo.get_all(db)
     if settings.get("auto_memory") is False:
@@ -184,7 +200,15 @@ async def is_due(db: aiosqlite.Connection, convo_id: str) -> bool:
     convo = await convo_repo.get(db, convo_id, with_messages=False)
     if not convo:
         return False
-    return await _new_assistant_count(db, convo) >= MAINTENANCE_EVERY
+    rows = await (await db.execute(
+        "SELECT role, position FROM messages WHERE conversation_id = ?", (convo_id,))).fetchall()
+    return pass_due([dict(r) for r in rows], convo.get("memory_position"), settings.get("auto_memory"))
+
+
+def left_after_reply(left: int) -> dict:
+    """The automatic pass's wait after a failure, once one more whole reply is written: what is
+    left of it, and whether the pass still waits."""
+    return {"left": left - 1, "waits": left - 1 > 0}
 
 
 def schedule_if_due(convo_id: str) -> None:
@@ -193,8 +217,9 @@ def schedule_if_due(convo_id: str) -> None:
         return
     failed = _failed.get(convo_id)
     if failed:
-        failed["left"] -= 1
-        if failed["left"] > 0:
+        after = left_after_reply(failed["left"])
+        failed["left"] = after["left"]
+        if after["waits"]:
             return
 
     async def _task():
@@ -259,8 +284,41 @@ async def _resolve_connection(db: aiosqlite.Connection, convo: dict
     # A pass writes JSON, which reasoning does not improve, and every token of it is paid for.
     call = {**call, "least_reasoning": True}
     if call.get("max_tokens"):
-        call = {**call, "max_tokens": max(call["max_tokens"], MIN_ANSWER_TOKENS)}
+        call = {**call, "max_tokens": pass_ceiling(call["max_tokens"])}
     return call, (model, service)
+
+
+def pass_ceiling(own: int | None) -> int | None:
+    """The ceiling a pass is asked with: its AI's own, never under what its JSON needs; none
+    when its AI sends none."""
+    return max(own, MIN_ANSWER_TOKENS) if own else own
+
+
+def first_ask(own: int, learned: int, left: int | None) -> int:
+    """The max_tokens a pass's first ask is sent: its AI's own, or the room a second ask of an
+    earlier pass read with, never past what the context leaves."""
+    if learned > own:
+        return max(own, learned if left is None else min(learned, left))
+    return own
+
+
+def second_ask(own: int, learned: int, left: int | None, stop: str | None, thought: int,
+               wrote: bool, reads: bool) -> dict:
+    """The first ask of a pass, and the room of the second, or None when there is none: an answer
+    that reads, or one that did not run out of room, or no more room than the first had."""
+    first = first_ask(own, learned, left)
+    if reads:
+        return {"first": first, "second": None}
+    ran_out = stop == STOPPED_FOR_LENGTH or (not wrote and thought > 0 and first > 0)
+    if not ran_out:
+        return {"first": first, "second": None}
+    room = max(MORE_ROOM_TOKENS, 4 * first)
+    if left is not None:
+        room = min(room, left)
+    # With no ceiling sent, the server's own default ran out, and it may be above a smaller one.
+    if room <= first or (not first and room < MORE_ROOM_TOKENS):
+        return {"first": first, "second": None}
+    return {"first": first, "second": room}
 
 
 async def _learn_if_it_thought(db: aiosqlite.Connection, call: dict, answer: Answer) -> None:
@@ -285,9 +343,8 @@ async def _ask(connection: dict, payload: PromptPayload, reads: Callable[[str], 
     left = None
     if context := connection.get("context_size"):
         left = context - prompt_tokens(payload) - CONTEXT_MARGIN
-    first = own
-    if (learned := _learned.get(key, 0)) > own:
-        first = max(own, learned if left is None else min(learned, left))
+    learned = _learned.get(key, 0)
+    first = first_ask(own, learned, left)
     estimate = prompt_tokens(payload)
 
     async def asked(call: dict, attempt: int) -> tuple[Answer, str | None]:
@@ -313,17 +370,9 @@ async def _ask(connection: dict, payload: PromptPayload, reads: Callable[[str], 
             logger.warning("%s: max_tokens %d, learned on an earlier pass, was refused (%s); "
                            "asking with this AI's own.", what, first, exc.message)
             return await asked(connection, 1)
-    if reads(answer.text):
-        return answer, row
-    ran_out = answer.stop == STOPPED_FOR_LENGTH or (
-        not answer.text.strip() and answer.thought > 0 and first > 0)
-    if not ran_out:
-        return answer, row
-    room = max(MORE_ROOM_TOKENS, 4 * first)
-    if left is not None:
-        room = min(room, left)
-    # With no ceiling sent, the server's own default ran out, and it may be above a smaller one.
-    if room <= first or (not first and room < MORE_ROOM_TOKENS):
+    room = second_ask(own, learned, left, answer.stop, answer.thought, bool(answer.text.strip()),
+                      reads(answer.text))["second"]
+    if room is None:
         return answer, row
     logger.warning("%s: the model ran out of room (%d characters of reasoning, stopped with %r, "
                    "max_tokens %s); asking again with %d. Raising this AI's reply ceiling "
@@ -347,6 +396,14 @@ async def _ask(connection: dict, payload: PromptPayload, reads: Callable[[str], 
     return second, second_row
 
 
+def pass_window(messages: list[dict], writing_id: str | None, hold_back: int) -> list[dict]:
+    """The messages a pass may read: all but the ``hold_back`` newest, and none from a reply still
+    being written (``writing_id``) on."""
+    writing = next((i for i, m in enumerate(messages) if writing_id is not None and m["id"] == writing_id),
+                   len(messages))
+    return messages[:min(writing, max(0, len(messages) - hold_back))]
+
+
 async def _thrown_away(exc: AppError, row: str | None) -> None:
     """An answer refused because what it was read from changed: its row says it was thrown away.
     Marked once the transaction is over: it held the database the mark is written to."""
@@ -359,12 +416,23 @@ def _unreadable(answer: Answer, what: str, said: str) -> AppError:
     of room, its server withheld it, it gave no text, or what it wrote cannot be read."""
     logger.warning("%s: unreadable answer, %s, %d characters of reasoning, stopped with %r",
                    what, describe_answer(answer.text), answer.thought, answer.stop)
-    if answer.text.strip():
+    if unreadable_kind(answer.text, answer.thought, answer.stop)["kind"] == MODEL_UNREADABLE:
         return AppError(said, 502, kind=MODEL_UNREADABLE)
     only_thought = ("The model only thought, and wrote no memory. Raise this AI's reply "
                     "ceiling, or use a model that thinks less.")
     return unwritten(answer, only_thought) or AppError("The model returned no text.", 502,
                                                        kind=NO_TEXT)
+
+
+def unreadable_kind(text: str, thought: int, stop: str | None) -> dict:
+    """Why a pass has nothing to use, by kind: what it wrote cannot be read, it only thought or ran
+    out of room, its server withheld it (and its word), or it gave no text."""
+    if text.strip():
+        return {"kind": MODEL_UNREADABLE}
+    error = unwritten(Answer(text=text, thought=thought, stop=stop))
+    if error is None:
+        return {"kind": NO_TEXT}
+    return {"kind": error.kind, **({"reason": error.reason} if error.reason else {})}
 
 
 async def consolidate(db: aiosqlite.Connection, convo_id: str) -> dict:
@@ -466,10 +534,8 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
 
     # A reply being written is read once finished, and what follows it: asked first, never half.
     turn = await chat_turns.running_for(convo_id)
-    messages = await convo_repo.list_messages(db, convo_id)
-    writing = next((i for i, m in enumerate(messages) if turn and m["id"] == turn.message_id),
-                   len(messages))
-    messages = messages[:min(writing, max(0, len(messages) - hold_back))]
+    messages = pass_window(await convo_repo.list_messages(db, convo_id),
+                           turn.message_id if turn else None, hold_back)
     existing = await memories_repo.list_for_conversation(db, convo_id)
     built = build_extraction_payload(character, persona, convo, messages, existing)
     if built is None:

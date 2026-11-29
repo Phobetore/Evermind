@@ -7,6 +7,7 @@ import { checkWritable } from "./input";
 import { byFileName } from "./library";
 import { checkedFact, factOrder } from "./memories";
 import { unwritten } from "./model";
+import * as pass from "./pass";
 import { checkedPersona, personaOrder } from "./personas";
 import { checkedWay, overridesField } from "./ways";
 import { WholeCharacters } from "./whole";
@@ -16,7 +17,7 @@ import { WholeCharacters } from "./whole";
 
 /** The files of backend/tests/cases/ played here rather than by the engine's cases, which leave
  *  out the same ones (src/engine/cases.test.ts). */
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
+const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json", "memory_rules.json"];
 
 /** The functions of other files played here too: how a model's text is made whole and why an
  *  answer came with nothing written, which this edition does as it reads the host's models (the
@@ -91,6 +92,20 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   card_save: (i) => cardSave(i.stored as string, i.request),
   whole_characters: (i) => wholeCharacters(i.pieces as string[]),
   unwritten: (i) => unwrittenOf(i.text as string, i.thought as number, i.stop as string | null),
+  memory_constants: () => ({
+    MAINTENANCE_EVERY: pass.MAINTENANCE_EVERY, HOLD_BACK: pass.HOLD_BACK, MIN_ANSWER_TOKENS: pass.MIN_ANSWER_TOKENS,
+    MORE_ROOM_TOKENS: pass.MORE_ROOM_TOKENS, CONTEXT_MARGIN: pass.CONTEXT_MARGIN,
+  }),
+  pass_due: (i) => pass.passDue(i.messages as Rows, i.memory_position as number | null, i.auto_memory),
+  pass_window: (i) => pass.passWindow(i.messages as Rows, i.writing_id as string | null, i.hold_back as number),
+  left_after_reply: (i) => pass.leftAfterReply(i.left as number),
+  pass_ceiling: (i) => pass.passCeiling(i.own as number | null),
+  second_ask: (i) => pass.secondAsk(
+    i.own as number, i.learned as number, i.left as number | null, i.stop as string | null, i.thought as number,
+    i.wrote as boolean, i.reads as boolean,
+  ),
+  unreadable_kind: (i) => pass.unreadableKind(i.text as string, i.thought as number, i.stop as string | null),
+  memory_failure: (i) => pass.memoryFailure(i.slots as pass.Slots, i.succeeded as pass.Operation | null),
 };
 
 const casesOf = (name: string) =>
