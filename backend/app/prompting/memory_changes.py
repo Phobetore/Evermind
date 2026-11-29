@@ -35,6 +35,20 @@ def answer_texts(parsed: dict) -> list[str]:
     return [text for text in texts if text]
 
 
+def unreadable_facts(parsed: dict) -> bool:
+    """Whether the answer names facts and not one of them can be read: no new fact with a text, no
+    correction that is an object with a text, no drop that is a text. Its turns would count as read
+    and what they said be lost, so it is no answer. Empty lists say the model found nothing new."""
+    facts = _items(parsed.get("facts"))
+    corrections = _items(parsed.get("updated_facts"))
+    drops = _items(parsed.get("obsolete_facts"))
+    if not (facts or corrections or drops):
+        return False
+    return not (any(_fact_text(fact) for fact in facts)
+                or any(isinstance(c, dict) and text_of(c.get("content")) for c in corrections)
+                or any(text_of(drop) for drop in drops))
+
+
 def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int) -> dict:
     """The changes an extraction's answer makes to ``existing``, the facts as they are, each with
     its ``id``. Each change is decided on what the ones before it leave, so the answer can correct

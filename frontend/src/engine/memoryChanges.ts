@@ -50,6 +50,22 @@ export function answerTexts(parsed: Record<string, unknown>): string[] {
   return [...items(field(parsed, "facts")), ...corrections].map(factText).filter((text) => text !== "");
 }
 
+/** Whether the answer names facts and not one of them can be read: no new fact with a
+ *  text, no correction that is an object with a text, no drop that is a text. Its turns
+ *  would count as read and what they said be lost, so it is no answer. Empty lists say
+ *  the model found nothing new. */
+export function unreadableFacts(parsed: Record<string, unknown>): boolean {
+  const facts = items(field(parsed, "facts"));
+  const corrections = items(field(parsed, "updated_facts"));
+  const drops = items(field(parsed, "obsolete_facts"));
+  if (!facts.length && !corrections.length && !drops.length) return false;
+  return !(
+    facts.some((fact) => factText(fact) !== "") ||
+    corrections.some((c) => typeof c !== "string" && textOf(field(c, "content")) !== "") ||
+    drops.some((drop) => textOf(drop) !== "")
+  );
+}
+
 type Known = {
   id?: string;
   added?: { content: string; source_position: number };

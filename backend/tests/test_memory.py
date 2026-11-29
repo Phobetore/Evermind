@@ -2,11 +2,12 @@
 
 import asyncio
 import json
+import logging
 
 import pytest
 
 from app.providers.base import ProviderError, ProviderEvent
-from app.services import memory_service
+from app.services import calls, memory_service
 
 from .conftest import (
     FakeProvider,
@@ -18,6 +19,7 @@ from .conftest import (
     within,
 )
 from .helpers import set_ai
+from .test_calls_record import rows
 
 EXTRACTION_JSON = json.dumps({
     "facts": [
@@ -139,13 +141,13 @@ class Said:
         yield ProviderEvent(type="done")
 
 
-async def an_automatic_pass(client, monkeypatch):
+async def an_automatic_pass(client, monkeypatch, answer=EXTRACTION_JSON):
     """A conversation whose replies have just made a pass due, with the pass done: the real
-    ``schedule_if_due``, and a memory model that answers with ``EXTRACTION_JSON``."""
+    ``schedule_if_due``, and a memory model that answers with ``answer``."""
     monkeypatch.setattr("app.services.chat_service.get_provider", Said)
     monkeypatch.setattr("app.services.memory_service.get_provider", FakeProvider)
     FakeProvider.captured = {}
-    FakeProvider.script = [ProviderEvent(type="delta", text=EXTRACTION_JSON),
+    FakeProvider.script = [ProviderEvent(type="delta", text=answer),
                            ProviderEvent(type="done")]
     convo = await setup_conversation(client)
     for n in range(memory_service.MAINTENANCE_EVERY):
@@ -248,6 +250,62 @@ async def test_a_failed_automatic_pass_waits_for_more_replies_and_says_why(
     read = (await client.get(f"/api/conversations/{convo['id']}")).json()
     assert read["memory_error"] is None
     assert read["memory_position"] > 0
+
+
+async def test_an_automatic_pass_whose_facts_cannot_be_read_keeps_its_turns_and_says_why(
+        client, monkeypatch, caplog):
+    """An answer that parses but whose facts are none of them readable would lose what the turns
+    said for good, once they count as read: they are read again by the next pass."""
+    with caplog.at_level(logging.WARNING):
+        convo_id = await an_automatic_pass(
+            client, monkeypatch, json.dumps({"facts": [5, None, ["a"]], "summary": "S"}))
+
+    read = (await client.get(f"/api/conversations/{convo_id}")).json()
+    assert (read["memory_error"]["kind"], read["memory_error"]["operation"]) == (
+        "model_unreadable", "pass")
+    assert read["memory_position"] == 0
+    assert not read["summary"]
+    assert (await client.get(f"/api/conversations/{convo_id}/memories")).json() == []
+    await calls.drain()
+    assert [r["outcome"] for r in rows() if r["purpose"] == "memory"] == ["discarded"]
+    assert any(r.levelno == logging.WARNING and "memory extraction: unreadable answer" in r.getMessage()
+               for r in caplog.records)
+    assert not [r for r in caplog.records if r.exc_info], "a model's failure is no fault of the code"
+
+
+async def test_a_remember_whose_facts_cannot_be_read_keeps_its_turns_and_says_why(client, fake_provider):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+    fake_provider.script = [ProviderEvent(type="delta", text=json.dumps({"facts": [5], "summary": "S"})),
+                            ProviderEvent(type="done")]
+
+    resp = await client.post(f"/api/conversations/{convo['id']}/memories/extract")
+
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_unreadable")
+    read = (await client.get(f"/api/conversations/{convo['id']}")).json()
+    assert (read["memory_position"], read["memory_error"]["operation"]) == (0, "extract")
+    assert not read["summary"]
+
+
+async def test_an_automatic_pass_reads_facts_written_as_plain_strings(client, monkeypatch):
+    convo_id = await an_automatic_pass(client, monkeypatch, json.dumps(
+        {"facts": ["Aymeric broke the crypt seal.", "Serana distrusts Aymeric."],
+         "updated_facts": [], "obsolete_facts": [], "summary": "S"}, indent=2))
+
+    read = (await client.get(f"/api/conversations/{convo_id}")).json()
+    assert read["memory_error"] is None
+    assert read["memory_position"] == 2 * memory_service.MAINTENANCE_EVERY - memory_service.HOLD_BACK
+    assert {m["content"] for m in (await client.get(f"/api/conversations/{convo_id}/memories")).json()} == {
+        "Aymeric broke the crypt seal.", "Serana distrusts Aymeric."}
+
+
+async def test_an_automatic_pass_that_found_nothing_new_is_a_success(client, monkeypatch):
+    convo_id = await an_automatic_pass(client, monkeypatch, json.dumps(
+        {"facts": [], "updated_facts": [], "obsolete_facts": [], "summary": "S"}))
+
+    read = (await client.get(f"/api/conversations/{convo_id}")).json()
+    assert (read["memory_error"], read["summary"]) == (None, "S")
+    assert read["memory_position"] == 2 * memory_service.MAINTENANCE_EVERY - memory_service.HOLD_BACK
 
 
 @pytest.mark.parametrize("change", ["cut", "forgotten"])

@@ -30,7 +30,12 @@ from ..errors import (
 )
 from ..prompting import embeddings
 from ..prompting.engine import PromptPayload, active_content
-from ..prompting.memory_changes import answer_texts, plan_consolidation, plan_memory_changes
+from ..prompting.memory_changes import (
+    answer_texts,
+    plan_consolidation,
+    plan_memory_changes,
+    unreadable_facts,
+)
 from ..prompting.payloads import (
     CONTEXT_MARGIN,
     MIN_FACTS_TO_CONSOLIDATE,
@@ -480,14 +485,22 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
     told = {(m["id"], m["content"]) for m in turns}  # what the model was told they say
     sent = {(m["id"], m["content"]) for m in existing}
 
+    def reads(text: str) -> bool:
+        parsed = parse_llm_json(text)
+        return parsed is not None and not unreadable_facts(parsed)
+
     what = "memory extraction"
-    answer, row = await _ask(connection, payload, lambda text: parse_llm_json(text) is not None,
-                             what, ai=ai, who=calls.for_conversation("memory", convo, character))
+    answer, row = await _ask(connection, payload, reads, what,
+                             ai=ai, who=calls.for_conversation("memory", convo, character))
     await _learn_if_it_thought(db, connection, answer)
     parsed = parse_llm_json(answer.text)
     if parsed is None:
         await calls.discard(row)
         raise _unreadable(answer, what, "Unreadable memory response (JSON expected).")
+    # Kept, it would count its turns as read with nothing taken from them: the next pass reads them.
+    if unreadable_facts(parsed):
+        await calls.discard(row)
+        raise _unreadable(answer, what, "Unreadable memory response: none of its facts can be read.")
     vectors = await _vectors_of(answer_texts(parsed))
 
     # Nothing is kept of turns cut, or rewritten among those told, or of facts changed meanwhile.

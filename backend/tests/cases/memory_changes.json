@@ -7555,6 +7555,194 @@
     "b",
     "d"
    ]
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "facts of which not one can be read",
+   "input": {
+    "parsed": {
+     "facts": [
+      5,
+      null,
+      [
+       "a"
+      ]
+     ],
+     "summary": "S"
+    }
+   },
+   "expected": true
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "facts written as plain strings can be read",
+   "input": {
+    "parsed": {
+     "facts": [
+      "A string.",
+      "Another."
+     ],
+     "updated_facts": [],
+     "obsolete_facts": [],
+     "summary": "S"
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "lists that are empty: the model found nothing new",
+   "input": {
+    "parsed": {
+     "facts": [],
+     "updated_facts": [],
+     "obsolete_facts": [],
+     "summary": "S"
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "no lists at all",
+   "input": {
+    "parsed": {
+     "summary": "S"
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "facts that are blank strings or objects with no text",
+   "input": {
+    "parsed": {
+     "facts": [
+      "",
+      "   ",
+      {
+       "content": ""
+      },
+      {
+       "content": 5
+      },
+      {
+       "kind": "event"
+      }
+     ]
+    }
+   },
+   "expected": true
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "corrections that are not objects with a text",
+   "input": {
+    "parsed": {
+     "updated_facts": [
+      "New.",
+      {
+       "replaces": "Old."
+      },
+      {
+       "content": null,
+       "replaces": "Old."
+      }
+     ]
+    }
+   },
+   "expected": true
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "drops that are not text",
+   "input": {
+    "parsed": {
+     "obsolete_facts": [
+      {
+       "content": "Old."
+      },
+      5,
+      ""
+     ]
+    }
+   },
+   "expected": true
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "one readable fact among unreadable ones is enough",
+   "input": {
+    "parsed": {
+     "facts": [
+      5,
+      null,
+      "Kept."
+     ]
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "a readable correction is enough",
+   "input": {
+    "parsed": {
+     "facts": [
+      null
+     ],
+     "updated_facts": [
+      {
+       "replaces": "Old.",
+       "content": "New."
+      }
+     ]
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "a readable drop is enough",
+   "input": {
+    "parsed": {
+     "facts": [
+      5
+     ],
+     "obsolete_facts": [
+      "Old."
+     ]
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "a correction of a fact that is not known can still be read",
+   "input": {
+    "parsed": {
+     "updated_facts": [
+      {
+       "replaces": "Nowhere.",
+       "content": "New."
+      }
+     ]
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "unreadable_facts",
+   "name": "facts that are not a list name none",
+   "input": {
+    "parsed": {
+     "facts": "abc",
+     "updated_facts": {
+      "content": "x"
+     }
+    }
+   },
+   "expected": false
   }
  ]
 }
