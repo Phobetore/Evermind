@@ -331,11 +331,16 @@ async function create(input: ConversationInput): Promise<Conversation> {
     const before = await madeBefore(clientId);
     if (before) return opened(before, true);
     const characterId = input.character_id;
-    const live = await liveCard(characterId);
-    if (!live) throw notFound("character");
-    // Its greetings, from their slices when the card keeps them there; one missing, the story opens
-    // on what could be read.
-    const card = (await withGreetings(characterId, live)) ?? live;
+    // Its greetings, from their slices when the card keeps them there. A slice missing has the card
+    // read again, once: another window may have saved them anew and deleted the old ones. Still
+    // missing, nothing is opened: a story would start without its greetings, and never say so.
+    let card: CardRoot | null = null;
+    for (let pass = 0; pass < 2 && !card; pass++) {
+      const live = await liveCard(characterId);
+      if (!live) throw notFound("character");
+      card = await withGreetings(characterId, live);
+    }
+    if (!card) throw new DataError("The greetings of this card cannot be read.", { kind: "schema", resource: "character" });
     const persona = await personaFor(input.persona_id ?? null);
     // Kept for good: a way offered later does not change how this one plays.
     const playStyle = await offered(input.play_style);

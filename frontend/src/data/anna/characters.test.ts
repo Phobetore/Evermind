@@ -590,6 +590,53 @@ describe("the lorebook in slices", () => {
     expect((await b.data.characters.get(made.id)).alternate_greetings).toEqual(["Hi."]);
   });
 
+  test("a card deleted with its greetings in slices leaves none of them", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const greetings = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100_000, "g"));
+    const made = await w.data.characters.create(card({ greeting: greetings[0], alternate_greetings: greetings.slice(1) }));
+    expect((await server(store).keys("greet/")).length).toBeGreaterThan(0);
+    await w.data.characters.remove(made.id);
+    await w.kv.idle();
+    expect(await server(store).keys("greet/")).toEqual([]);
+  });
+
+  test("a conversation opened while another window saves the card's greetings opens on the new ones", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const greetings = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100_000, "g"));
+    const made = await a.data.characters.create(card({ greeting: greetings[0], alternate_greetings: greetings.slice(1) }));
+    const b = await windowOn(store);
+    const c = await windowOn(store);
+    const others = greetings.map((text) => text.replace(/g/g, "h"));
+    let saved = false;
+    c.hook = async (call, key) => {
+      if (saved || call !== "get" || !key.startsWith(`greet/${made.id}/`)) return;
+      saved = true;
+      // The slices this read is for are replaced, and deleted, before it lands.
+      await b.data.characters.update(made.id, { greeting: others[0], alternate_greetings: others.slice(1) });
+      await b.kv.idle();
+    };
+    const convo = await c.data.conversations.create({ character_id: made.id, persona_id: null, model_id: null });
+    expect(saved).toBe(true);
+    const story = await import("./story");
+    const whole = await story.readWhole(convo.id);
+    expect(whole!.messages[0].variants).toEqual(others);
+  });
+
+  test("a conversation is not opened on a card whose greetings cannot be read, and nothing is written", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const greetings = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100_000, "g"));
+    const made = await w.data.characters.create(card({ greeting: greetings[0], alternate_greetings: greetings.slice(1) }));
+    await server(store).drop((await server(store).keys("greet/"))[0]);
+    const b = await windowOn(store);
+    await expect(b.data.conversations.create({ character_id: made.id, persona_id: null, model_id: null }))
+      .rejects.toMatchObject({ kind: "schema" });
+    await b.kv.idle();
+    for (const prefix of ["c/", "f/", "t/"]) expect(await server(store).keys(prefix)).toEqual([]);
+  });
+
   test("a greeting no message could hold alone is refused, and nothing is written", async () => {
     const store = new FakeStore();
     const w = await windowOn(store);
