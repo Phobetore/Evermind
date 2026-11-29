@@ -18,7 +18,6 @@ export interface Failure {
  *  Read before `KIND_KEYS`: a resource this version does not know gets `errors.valueTooLarge`. */
 const TOO_LARGE_KEYS: Record<string, string> = {
   card: "errors.tooLargeToKeep.card",
-  greetings: "errors.tooLargeToKeep.greetings",
   portrait: "errors.tooLargeToKeep.portrait",
   lore_entry: "errors.tooLargeToKeep.lore_entry",
   message: "errors.tooLargeToKeep.message",

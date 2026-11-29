@@ -8,7 +8,7 @@ import { openingGreetings } from "@/engine/chat";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
-import { alive, isId, oneOf, shownCard, stamp, textField, type CardRoot } from "./characters";
+import { alive, isId, oneOf, shownCard, stamp, textField, withGreetings, type CardRoot } from "./characters";
 import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import { now } from "./host";
 import { HOST_WINDOW } from "./model";
@@ -330,8 +330,11 @@ async function create(input: ConversationInput): Promise<Conversation> {
     const before = await madeBefore(clientId);
     if (before) return opened(before, true);
     const characterId = input.character_id;
-    const card = await liveCard(characterId);
-    if (!card) throw notFound("character");
+    const live = await liveCard(characterId);
+    if (!live) throw notFound("character");
+    // Its greetings, from their slices when the card keeps them there; one missing, the story opens
+    // on what could be read.
+    const card = (await withGreetings(characterId, live)) ?? live;
     const persona = await personaFor(input.persona_id ?? null);
     // Kept for good: a way offered later does not change how this one plays.
     const playStyle = await offered(input.play_style);

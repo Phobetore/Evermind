@@ -91,7 +91,7 @@ describe("what the storage of the Anna edition refuses", () => {
   });
 
   test.each([
-    "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona", "settings",
+    "card", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona", "settings",
   ] as const)(
     "a refusal for size says what is too large, in every language: %s",
     (resource) => {
@@ -361,7 +361,7 @@ describe("the sentences exist", () => {
     "window_closed",
   ];
   const tooLarge = [
-    "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",
+    "card", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",
     "settings", "unknown",
   ];
   const resources = [

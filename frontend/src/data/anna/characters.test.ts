@@ -540,7 +540,7 @@ describe("the lorebook in slices", () => {
     expect(read.incomplete).toBeFalsy();
   });
 
-  test("a card over 250 KB without its lorebook, its kept card and its notes by language, or greetings over 150 KB, are refused and nothing is left behind", async () => {
+  test("a card over 250 KB without its lorebook, its kept card, its notes by language and its greetings is refused, and nothing is left behind", async () => {
     const store = new FakeStore();
     const w = await windowOn(store);
     const lore = Array.from({ length: 5 }, (_, i) => entry([`k${i}`], "x".repeat(100_000)));
@@ -551,19 +551,51 @@ describe("the lorebook in slices", () => {
     await expect(
       w.data.characters.create({ ...card({ description: "d".repeat(251_000) }), ...extras }),
     ).rejects.toMatchObject({ name: "DataError", kind: "value_too_large", resource: "card" });
-    await expect(
-      w.data.characters.create({ ...card({ greeting: "g".repeat(100_000), alternate_greetings: ["h".repeat(60_000)] }), ...extras }),
-    ).rejects.toMatchObject({ name: "DataError", kind: "value_too_large", resource: "greetings" });
     const made = await w.data.characters.create(card());
     await expect(
       w.data.characters.update(made.id, { description: "d".repeat(251_000), ...extras }),
     ).rejects.toMatchObject({ kind: "value_too_large", resource: "card" });
-    await expect(
-      w.data.characters.update(made.id, { alternate_greetings: ["h".repeat(160_000)], ...extras }),
-    ).rejects.toMatchObject({ kind: "value_too_large", resource: "greetings" });
     await w.kv.idle();
     for (const prefix of ["lore/", "card/", "notes/", "media/"]) expect(await server(store).keys(prefix)).toEqual([]);
     expect(await server(store).keys("char/")).toEqual([w.keys.character(made.id)]);
+  });
+
+  test("a card whose greetings make 1 MB is saved, read back whole, and opens a conversation on every one", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const greetings = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100_000, "g"));
+    const made = await w.data.characters.create(card({ greeting: greetings[0], alternate_greetings: greetings.slice(1) }));
+    expect([made.greeting, ...made.alternate_greetings]).toEqual(greetings);
+    expect((await server(store).keys("greet/")).length).toBeGreaterThan(3);
+    // A list reads no slice of them; the card does.
+    const b = await windowOn(store);
+    await b.data.characters.list();
+    expect(b.calls.filter((c) => c.key.startsWith("greet/"))).toEqual([]);
+    const read = await b.data.characters.get(made.id);
+    expect([read.greeting, ...read.alternate_greetings]).toEqual(greetings);
+    expect(read.incomplete).toBeFalsy();
+    // A change of another field keeps them where they are, and a change of one of them the others.
+    await b.data.characters.update(made.id, { name: "Other" });
+    await b.data.characters.update(made.id, { greeting: "Short." });
+    const again = await b.data.characters.get(made.id);
+    expect([again.greeting, ...again.alternate_greetings]).toEqual(["Short.", ...greetings.slice(1)]);
+    const convo = await b.data.conversations.create({ character_id: made.id, persona_id: null, model_id: null });
+    const story = await import("./story");
+    const whole = await story.readWhole(convo.id);
+    expect(whole!.messages[0].variants).toEqual(["Short.", ...greetings.slice(1)]);
+    // Back under the limit, they come back into the card, and their slices go.
+    await b.data.characters.update(made.id, { alternate_greetings: ["Hi."] });
+    await b.kv.idle();
+    expect(await server(store).keys("greet/")).toEqual([]);
+    expect((await b.data.characters.get(made.id)).alternate_greetings).toEqual(["Hi."]);
+  });
+
+  test("a greeting no message could hold alone is refused, and nothing is written", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    await expect(w.data.characters.create(card({ alternate_greetings: ["h".repeat(200_001)] })))
+      .rejects.toMatchObject({ kind: "value_too_large", resource: "card" });
+    expect(await server(store).keys("char/")).toEqual([]);
   });
 
   test("an entry too large found after two slices leaves no slice", async () => {

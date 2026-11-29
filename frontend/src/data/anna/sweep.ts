@@ -142,14 +142,14 @@ async function sweeping(now: string, count: Count): Promise<void> {
       .map((row) => keys.summary(id, row.p, row.k)));
     await kv.inBatches(lines.filter((line) => !named.has(line.key)).map((line) => () => drop(line.key, count)));
   }));
-  const slices = aged([...listed["lore/"], ...listed["card/"], ...listed["notes/"]]);
+  const slices = aged([...listed["lore/"], ...listed["card/"], ...listed["notes/"], ...listed["greet/"]]);
   await kv.inBatches([...byOwner(slices)].map(([id, under]) => async () => {
     const got = await kv.read<CardRoot>(keys.character(id));
     const setOf = (kind: string) => {
       const pointer = got?.value[kind];
       return isObject(pointer) && typeof pointer.set === "string" ? pointer.set : null;
     };
-    const sets = { lore: setOf("lore"), card: setOf("card"), notes: setOf("notes") } as Record<string, string | null>;
+    const sets = { lore: setOf("lore"), card: setOf("card"), notes: setOf("notes"), greet: setOf("greet") } as Record<string, string | null>;
     const unnamed = under.filter((slice) => {
       const [kind, , set] = slice.key.split("/");
       return sets[kind] !== set;

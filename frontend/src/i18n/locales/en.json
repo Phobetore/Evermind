@@ -659,7 +659,6 @@
     "valueTooLarge": "This is too large to be kept. Shorten it, then try again.",
     "tooLargeToKeep": {
       "card": "This card is too large to be kept. Shorten its longest fields, such as the description or the scenario.",
-      "greetings": "The openings of this card are too long to be kept together. Shorten some of them, or remove a few.",
       "portrait": "This image is too large to be kept. Choose a smaller one.",
       "lore_entry": "A lorebook entry is too long to be kept. Shorten its text.",
       "lore_entry_keywords": "The lorebook entry with the keywords “{keywords}” is too long to be kept. Shorten its text.",
