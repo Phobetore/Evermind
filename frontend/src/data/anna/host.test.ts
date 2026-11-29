@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { connect, hostOf, useHost, type Frame } from "./host";
+import { connect, hostOf, useHost, type Frame, type LlmFrame, type Runtime } from "./host";
 import { sdkOf } from "./fake/sdk";
 import { FakeHost, FakeStore } from "./fake/store";
 
@@ -84,12 +84,89 @@ describe("the host over the platform's SDK", () => {
   });
 
   test("the window's id and its language come from the SDK, and the time from the device", () => {
-    const fake = new FakeHost(new FakeStore(), { locale: "fr-FR", window: "w-1" });
+    const fake = new FakeHost(new FakeStore(), { locale: "fr-FR", window: "win_a" });
     const host = hostOf(sdkOf(fake));
-    expect(host.windowId).toBe("w-1");
+    expect(host.windowId).toBe("win_a");
     expect(host.locale).toBe("fr-FR");
     expect(hostOf({ ...sdkOf(fake), windowUuid: "" }).windowId).toBeNull();
     expect(Math.abs(host.now() - Date.now())).toBeLessThan(1_000);
     expect(typeof host.mono()).toBe("number");
+  });
+
+  test("a turn's stream is named by the first frame that carries it, when the SDK does not say it", async () => {
+    const said: Frame[] = [{ event: "run_meta", run_id: "r1" }, { event: "sse", run_id: "r1", stream_id: "strm_1" }, { event: "end" }];
+    const sdk = sdkOf(new FakeHost(new FakeStore()));
+    const runtime: Runtime = {
+      ...sdk,
+      agent: {
+        session: {
+          ...sdk.agent.session,
+          run: () => ({
+            async *[Symbol.asyncIterator]() {
+              yield* said;
+            },
+          }),
+        },
+      },
+    };
+    const stream = hostOf(runtime).agent.run({ app_session_uuid: "aps_1", content: "Hi", run_id: "r1" }, { firstFrameTimeoutMs: 1 });
+    const seen: (string | null)[] = [stream.streamId];
+    for await (const frame of stream) {
+      void frame;
+      seen.push(stream.streamId);
+    }
+    expect(seen).toEqual([null, null, "strm_1", "strm_1"]);
+  });
+
+  /** A runtime whose `llm.stream` gives what `frames` says, and notes the options it was given. */
+  function streaming(frames: () => AsyncIterator<LlmFrame>) {
+    const sdk = sdkOf(new FakeHost(new FakeStore()));
+    const options: unknown[] = [];
+    const runtime: Runtime = {
+      ...sdk,
+      llm: {
+        ...sdk.llm,
+        stream: (_a, o) => {
+          options.push(o);
+          return { [Symbol.asyncIterator]: frames };
+        },
+      },
+    };
+    return { host: hostOf(runtime), options };
+  }
+
+  test("a stream the SDK leaves silent ends once it is aborted, and the SDK's is closed", async () => {
+    vi.useFakeTimers();
+    const closed = vi.fn(async () => ({ done: true as const, value: undefined }));
+    const { host, options } = streaming(() => ({ next: () => new Promise<never>(() => {}), return: closed }));
+    const abort = new AbortController();
+    let ended = false;
+    void (async () => {
+      for await (const frame of host.llm.stream({ messages: [{ role: "user", content: "x" }] }, abort.signal, null)) void frame;
+      ended = true;
+    })();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended).toBe(false);
+    abort.abort();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(ended).toBe(true);
+    expect(closed).toHaveBeenCalled();
+    expect(options).toEqual([{ signal: abort.signal }]);
+  });
+
+  test("a stream whose SDK ignores the abort gives nothing more once it is aborted", async () => {
+    const abort = new AbortController();
+    const { host } = streaming(() => {
+      let n = 0;
+      return { next: async () => ({ done: false, value: { event: "model_token", text: `${n++}` } as LlmFrame }) };
+    });
+    const got: LlmFrame[] = [];
+    for await (const frame of host.llm.stream({ messages: [{ role: "user", content: "x" }] }, abort.signal, null)) {
+      got.push(frame);
+      abort.abort();
+      // A stream that did not stop would go on for ever.
+      if (got.length === 5) break;
+    }
+    expect(got).toEqual([{ event: "model_token", text: "0" }]);
   });
 });

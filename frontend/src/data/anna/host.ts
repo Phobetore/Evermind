@@ -151,13 +151,32 @@ function runStream(runId: string, turn: AsyncIterable<Frame> & { streamId?: stri
   };
 }
 
-/** A stream that ends once `signal` aborts, whether or not the SDK heeds the signal it was given:
- *  breaking out of the loop closes the SDK's stream. */
+/** A stream that ends once `signal` aborts, whether or not the SDK heeds the signal it was given,
+ *  and even while it says nothing, as a model does while it reasons: each wait for a frame races
+ *  the abort, and the SDK's stream is then closed. */
 async function* stopped<T>(frames: AsyncIterable<T>, signal: AbortSignal): AsyncIterable<T> {
   if (signal.aborted) return;
-  for await (const frame of frames) {
-    if (signal.aborted) return;
-    yield frame;
+  const iterator = frames[Symbol.asyncIterator]();
+  let onAbort = () => {};
+  const aborted = new Promise<"aborted">((resolve) => {
+    onAbort = () => resolve("aborted");
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  let done = false;
+  try {
+    for (;;) {
+      const next = await Promise.race([iterator.next(), aborted]);
+      if (next === "aborted" || signal.aborted) return;
+      if (next.done) {
+        done = true;
+        return;
+      }
+      yield next.value;
+    }
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    // Not waited for: an SDK that never answers its next frame may never answer this either.
+    if (!done) void iterator.return?.()?.catch(() => {});
   }
 }
 
