@@ -671,6 +671,48 @@ describe("other words, more words", () => {
     expect((await messagesOf(a, id))[2].variants).toEqual(before.variants);
   });
 
+  test("more of a reply taken over by the next window is shown there after the version it continues", async () => {
+    const { store, a, id } = await answered("Fresh bread.");
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await a.data.turns.start({ conversation_id: id, mode: "continue" });
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    a.host.halt();
+    const partial = (await turnOf(store, id)).turn!.partial as string;
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    const seen = await b.data.turns.state(id);
+    expect(seen).toMatchObject({ running: true });
+    expect((seen as { text: string }).text.startsWith(`Fresh bread. ${partial}`)).toBe(true);
+    await until(() => ended(store, id), 3 * MINUTE);
+  });
+
+  test("a regeneration taken over ends as the page that sent it would have: the same ceiling, and the same story read", async () => {
+    // Each stops at its ceiling, which the version keeps with what its prompt was made of.
+    const metaOf = async (takenOver: boolean) => {
+      const { store, a, id } = await answered();
+      store.model.queue("run", { pieces: words(60), every: 500, stop: "maxTokens" });
+      await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+      let w = a;
+      if (takenOver) {
+        await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+        a.host.halt();
+        await vi.advanceTimersByTimeAsync(70 * SECOND);
+        w = await windowOn(store);
+        await (await import("./clock")).serverTime();
+        await w.data.turns.state(id);
+      }
+      await until(() => ended(store, id), 3 * MINUTE);
+      const reply = (await messagesOf(w, id))[2];
+      expect(reply.variants).toHaveLength(2);
+      return { ceiling: reply.meta.ceiling, context: reply.meta.context, sent: store.model.runs[1].maxTokens };
+    };
+    const sent = await metaOf(false);
+    const taken = await metaOf(true);
+    expect(sent.ceiling).toBeTruthy();
+    expect(taken).toEqual(sent);
+  });
+
   test("a regeneration of a story that ends on the person's message answers it with a new reply", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [], fail: { code: "model_error", after: -1 } });
