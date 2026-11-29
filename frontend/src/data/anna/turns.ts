@@ -317,6 +317,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
       answering: { id: answering, at: T.rec.base.answering_at, unanswered: end.unanswered === "failure" ? failure : null },
       reply, now: stamp(),
     };
+    let refused: unknown = null;
     for (;;) {
       try {
         answered = (await story.writeTurn(T.id, w)).answered;
@@ -327,7 +328,21 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
           continue;
         }
         if (kindOf(e) === "not_found") gone = true;
+        else refused = e;
         break;
+      }
+    }
+    if (refused !== null) {
+      // The storage kept none of it: that is the end told, whatever the model did, so that what
+      // was paid for is never lost without a word.
+      const kind = kindOf(refused);
+      failure = {
+        kind: typeof kind === "string" ? kind : "network",
+        message: refused instanceof Error ? refused.message : "The storage did not keep this reply.",
+      };
+      if (reply !== null) {
+        // The mark alone is far smaller than the reply, and may still fit.
+        await story.writeTurn(T.id, { ...w, answering: { ...w.answering!, unanswered: failure }, reply: null }).catch(() => {});
       }
     }
   }

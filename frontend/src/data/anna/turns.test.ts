@@ -317,6 +317,30 @@ describe("the rules of a turn", () => {
     expect((await messagesOf(a, id)).map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
   });
 
+  test("a whole reply the storage is too full to keep is not lost without a word: the end says why", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Fresh ", "bread."], every: 500 });
+    let armed = false;
+    a.before = async (call, key) => {
+      if (!armed || call !== "set" || key !== `c/${id}`) return;
+      armed = false;
+      // Full to the byte just before the reply goes in.
+      let total = 0;
+      for (const item of (await server(store).storage.list({ prefix: "", limit: 500 })).items) total += item.size_bytes;
+      store.quota = total;
+    };
+    await send(a, id, "Hello.");
+    armed = true;
+    await until(() => ended(store, id));
+    expect(store.model.runs).toHaveLength(1);
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "storage_full", mode: "send" });
+    expect(await a.data.turns.state(id)).toMatchObject({ running: false, outcome: { kind: "storage_full" } });
+    // The person's message still waits for its reply.
+    const messages = await messagesOf(a, id);
+    expect(messages).toHaveLength(2);
+    expect(messages[1].meta.unanswered).toBeTruthy();
+  });
+
   test("a send that crosses the cut of its story does not write its reply", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["Late ", "reply."], firstAfter: 10 * SECOND });
