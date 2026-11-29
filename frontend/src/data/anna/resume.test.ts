@@ -144,6 +144,34 @@ describe("a reply taken back by the next window", () => {
     await until(() => [...store.model.sessions.values()].every((s) => s.revoked));
   });
 
+  test("a new version, and more of a reply, whose window was closed are written once by the next one, and the model asked once each", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["First."] });
+    await send(a, id, "Talk.");
+    await until(async () => (await rootOf(store, id)).turn === null);
+    store.model.queue("run", { pieces: words(40), every: 500 });
+    await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    const b = await windowOn(store);
+    const seen = watch(b, id);
+    await until(() => seen.over, 5 * MINUTE);
+    const whole = words(40).join("").trimEnd();
+    expect((await messagesOf(b, id))[2]).toMatchObject({ variants: ["First.", whole], active_index: 1 });
+    expect(store.model.runs).toHaveLength(2);
+    store.model.queue("run", { pieces: words(40), every: 500 });
+    await b.data.turns.start({ conversation_id: id, mode: "continue" });
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    b.host.halt();
+    const c = await windowOn(store);
+    const after = watch(c, id);
+    await until(() => after.over, 5 * MINUTE);
+    const reply = (await messagesOf(c, id))[2];
+    expect(reply.variants).toEqual(["First.", `${whole} ${whole}`]);
+    expect(store.model.runs).toHaveLength(3);
+    expect(await messagesOf(c, id)).toHaveLength(3);
+  });
+
   test("a reply whose frames have expired is read in the session's history", async () => {
     const { store, a, id } = await scene();
     store.model.framesKeptMs = 30 * SECOND;
@@ -417,7 +445,8 @@ describe("a reply taken back by the next window", () => {
       server(store).set({ key: `t/${id}`, value: { ...live, turn: { ...turn, partial, beat } }, metadata: { run: turn.run_id } });
     await write("", 0);
     const b = await windowOn(store);
-    expect(await b.data.turns.state(id)).toMatchObject({ running: true, message_id: turn.reply_id, text: "Welcome." });
+    // The message being written is the reply it continues, as the server names it.
+    expect(await b.data.turns.state(id)).toMatchObject({ running: true, message_id: greeting.id, text: "Welcome." });
     let text = "";
     const following = b.data.turns.follow(id, (e) => {
       text = "text" in e ? e.text : "delta" in e ? text + e.delta : text;

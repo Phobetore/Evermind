@@ -565,11 +565,9 @@ describe("the rules of a turn", () => {
     expect(await turnOf(store, branch.id)).toMatchObject({ turn: null, last: null });
   });
 
-  test("regenerating, continuing, stopping and writing for the person are not in this build yet", async () => {
+  test("stopping and writing for the person are not in this build yet", async () => {
     const { a, id } = await scene();
     const unavailable = { name: "DataError", kind: "unavailable" };
-    await expect(a.data.turns.start({ conversation_id: id, mode: "regenerate" })).rejects.toMatchObject(unavailable);
-    await expect(a.data.turns.start({ conversation_id: id, mode: "continue" })).rejects.toMatchObject(unavailable);
     await expect(a.data.turns.stop(id)).rejects.toMatchObject(unavailable);
     await expect(a.data.turns.impersonate(id)).rejects.toMatchObject(unavailable);
   });
@@ -581,6 +579,115 @@ describe("the rules of a turn", () => {
     await a.data.turns.follow("f".repeat(32), (event) => events.push(event));
     expect(events).toEqual([{ end: true }]);
     await expect(send(a, "f".repeat(32), "Hi.")).rejects.toMatchObject({ kind: "not_found" });
+  });
+});
+
+/** A conversation where the person said hello and got `reply` back. */
+async function answered(reply = "Fresh bread.", card: Record<string, unknown> = {}) {
+  const s = await scene(card);
+  s.store.model.queue("run", { pieces: [reply] });
+  await send(s.a, s.id, "Hello.");
+  await until(() => ended(s.store, s.id));
+  return s;
+}
+
+describe("other words, more words", () => {
+  test("a regeneration writes a new version of the reply, shown, and keeps the one before", async () => {
+    const { store, a, id } = await answered();
+    const before = (await messagesOf(a, id))[2];
+    store.model.queue("run", { pieces: ["Warm ", "rolls."], every: 500 });
+    expect(await a.data.turns.start({ conversation_id: id, mode: "regenerate" })).toEqual({ user_message: null });
+    const seen = await a.data.turns.state(id);
+    // The message being written is the reply that gets a version, its words starting anew.
+    expect(seen).toMatchObject({ running: true, message_id: before.id });
+    await until(() => ended(store, id));
+    const after = (await messagesOf(a, id))[2];
+    expect(after).toMatchObject({ id: before.id, variants: ["Fresh bread.", "Warm rolls."], active_index: 1, content: "Warm rolls." });
+    expect(after.meta).toMatchObject({ perf: expect.any(Object), usage: expect.any(Object) });
+    expect(await messagesOf(a, id)).toHaveLength(3);
+    // The prompt left the reply out, as the server's leaves it.
+    expect(store.model.runs[1].content).not.toContain("Fresh bread.");
+    expect(store.model.runs[1].system).not.toContain("Fresh bread.");
+  });
+
+  test("more of a reply is written into the version shown, joined as the server joins it, and shown after it while it comes", async () => {
+    const { store, a, id } = await answered("Fresh bread.");
+    store.model.queue("run", { pieces: ["And ", "butter."], every: 500 });
+    await a.data.turns.start({ conversation_id: id, mode: "continue" });
+    let text = "";
+    const following = a.data.turns.follow(id, (e) => {
+      text = "text" in e ? e.text : "delta" in e ? text + e.delta : text;
+    });
+    await vi.advanceTimersByTimeAsync(450);
+    expect(text).toBe("Fresh bread. And ");
+    await until(() => ended(store, id));
+    await following;
+    expect(text).toBe("Fresh bread. And butter.");
+    const reply = (await messagesOf(a, id))[2];
+    expect(reply).toMatchObject({ variants: ["Fresh bread. And butter."], active_index: 0 });
+    // The line that asks for more went with the prompt.
+    expect(`${store.model.runs[1].system}\n${store.model.runs[1].content}`).toContain("Fresh bread.");
+  });
+
+  test("more of a reply than its version still has room for is cut at a whole character, and marked cut short", async () => {
+    const { store, a, id } = await answered("é".repeat(60_000));
+    store.model.queue("run", { pieces: Array.from({ length: 10 }, () => "😀".repeat(10_000)), every: 50 });
+    await a.data.turns.start({ conversation_id: id, mode: "continue" });
+    await until(() => ended(store, id));
+    const reply = (await messagesOf(a, id))[2];
+    const stored = (await server(store).value<{ tail: { variants: string[] }[] }>(`c/${id}`)).tail.at(-1)!;
+    expect(new TextEncoder().encode(JSON.stringify(stored)).length).toBeLessThanOrEqual(200_000);
+    expect(reply.content.startsWith("é".repeat(60_000))).toBe(true);
+    expect(reply.content.length).toBeGreaterThan(60_000);
+    expect(reply.content).not.toMatch(/[\ud800-\udbff]$/);
+    expect(reply.meta.interrupted).toEqual([0]);
+  });
+
+  test("a regeneration of a story that ends on the person's message answers it with a new reply", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], fail: { code: "model_error", after: -1 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect(await messagesOf(a, id)).toHaveLength(2);
+    store.model.queue("run", { pieces: ["Here I am."] });
+    await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    await until(() => ended(store, id));
+    const messages = await messagesOf(a, id);
+    expect(messages.map((m) => [m.role, m.content])).toEqual([["assistant", "Welcome."], ["user", "Hello."], ["assistant", "Here I am."]]);
+    expect(messages[1].meta).toEqual({});
+  });
+
+  test("nothing to regenerate or to continue is refused before anything is written", async () => {
+    const { store, a, id } = await scene();
+    a.calls.length = 0;
+    await expect(a.data.turns.start({ conversation_id: id, mode: "regenerate" })).rejects.toMatchObject({ kind: "nothing_to_regenerate", status: 400 });
+    expect(a.calls.filter((c) => c.call === "set" && c.key.startsWith("c/"))).toEqual([]);
+    await until(() => ended(store, id));
+  });
+
+  test("a version asked again while it is written is the one being written", async () => {
+    const { store, a, id } = await answered();
+    store.model.queue("run", { pieces: ["Warm ", "rolls."], every: 500 });
+    await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    const b = await windowOn(store);
+    expect(await b.data.turns.start({ conversation_id: id, mode: "regenerate" })).toEqual({ user_message: null });
+    await expect(b.data.turns.start({ conversation_id: id, mode: "continue" })).rejects.toMatchObject({ kind: "turn_running" });
+    await until(() => ended(store, id));
+    expect(store.model.runs).toHaveLength(2);
+    expect((await messagesOf(a, id))[2].variants).toEqual(["Fresh bread.", "Warm rolls."]);
+  });
+
+  test("edit and send again asks nothing new of the source: the message changed, what followed it cut, and a new reply", async () => {
+    const { store, a, id } = await answered();
+    const [, person, reply] = await messagesOf(a, id);
+    await a.data.messages.update(person.id, { content: "Good evening." });
+    await a.data.messages.removeFrom(reply.id);
+    store.model.queue("run", { pieces: ["Evening, Alex."] });
+    await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    await until(() => ended(store, id));
+    const messages = await messagesOf(a, id);
+    expect(messages.map((m) => m.content)).toEqual(["Welcome.", "Good evening.", "Evening, Alex."]);
+    expect(store.model.runs[1].content).toContain("Good evening.");
   });
 });
 
