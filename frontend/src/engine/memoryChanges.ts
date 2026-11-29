@@ -4,7 +4,8 @@
 //
 // Only a string is text (`textOf`): a `content` or a `replaces` that is a number, a
 // list or null is absent, and so is one that cannot be written (a lone surrogate). Only
-// an array is a list: a string would be read letter by letter.
+// an array is a list: a string would be read letter by letter. A new fact may be written
+// as its bare text: some models write "facts" as a list of strings.
 
 import { field } from "./llmJson";
 import { pyMin, textOf } from "./text";
@@ -29,6 +30,11 @@ export type MemoryPlan = {
   summary: string | null;
 };
 
+/** The text of a new fact: an object's `content`, or a string itself. Anything else
+ *  says nothing. */
+const factText = (item: unknown): string =>
+  typeof item === "string" ? textOf(item) : textOf(field(item, "content"));
+
 /** Whether the model may correct, drop or merge a fact: it wrote it and nobody pinned it. */
 export const isMovable = (fact: { is_pinned: boolean; source: string }): boolean =>
   !fact.is_pinned && fact.source === "auto";
@@ -39,8 +45,9 @@ export const movableFacts = <F extends { is_pinned: boolean; source: string }>(m
 
 /** Every text that the changes of an extraction's answer can write. */
 export function answerTexts(parsed: Record<string, unknown>): string[] {
-  const found = [...items(field(parsed, "facts")), ...items(field(parsed, "updated_facts"))];
-  return found.map((item) => textOf(field(item, "content"))).filter((text) => text !== "");
+  // A correction names the fact it replaces, so only an object is one.
+  const corrections = items(field(parsed, "updated_facts")).filter((item) => typeof item !== "string");
+  return [...items(field(parsed, "facts")), ...corrections].map(factText).filter((text) => text !== "");
 }
 
 type Known = {
@@ -95,7 +102,7 @@ export function planMemoryChanges(
     }
   };
 
-  for (const fact of items(field(parsed, "facts"))) add(textOf(field(fact, "content")));
+  for (const fact of items(field(parsed, "facts"))) add(factText(fact));
 
   for (const update of items(field(parsed, "updated_facts"))) {
     const newContent = textOf(field(update, "content"));
@@ -132,7 +139,7 @@ export function planConsolidation(
   movable: { source_position: number }[],
 ): { facts: string[]; source_position: number } | null {
   const facts = items(field(parsed, "facts"))
-    .map((item) => textOf(field(item, "content")))
+    .map(factText)
     .filter((text) => text !== "");
   if (!facts.length) return null;
   return { facts, source_position: pyMin(movable.map((m) => m.source_position), 0) };

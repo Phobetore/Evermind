@@ -1061,6 +1061,10 @@
    "expected": {
     "add": [
      {
+      "content": "a line",
+      "source_position": 7
+     },
+     {
       "content": "Kept.",
       "source_position": 7
      }
@@ -6332,6 +6336,10 @@
       "source_position": 42
      },
      {
+      "content": "a line, not a fact",
+      "source_position": 42
+     },
+     {
       "content": "Replaces nothing.",
       "source_position": 42
      }
@@ -6611,6 +6619,7 @@
    },
    "expected": {
     "facts": [
+     "line",
      "Merged 0.",
      "Merged 1.",
      "Merged 2.",
@@ -6920,7 +6929,12 @@
      }
     ]
    },
-   "expected": null
+   "expected": {
+    "facts": [
+     "a"
+    ],
+    "source_position": 4
+   }
   },
   {
    "fn": "consolidation_reply",
@@ -7359,6 +7373,188 @@
     ],
     "source_position": 4
    }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "facts written as plain strings, as DeepSeek V4.1 Flash writes them",
+   "input": {
+    "text": "{\n  \"facts\": [\n    \"Alex has had the same dream eleven nights running, descending a staircase of eleven steps toward a green door.\",\n    \"Verity Ash counted eleven steps as Alex came down her stairs, matching the dream's eleven steps.\"\n  ],\n  \"updated_facts\": [],\n  \"obsolete_facts\": [],\n  \"summary\": \"Alex arrives at Verity Ash's basement room after eleven nights of the same dream: a staircase of eleven steps down to a green door like hers.\"\n}",
+    "existing": [],
+    "top_position": 9
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Alex has had the same dream eleven nights running, descending a staircase of eleven steps toward a green door.",
+      "source_position": 9
+     },
+     {
+      "content": "Verity Ash counted eleven steps as Alex came down her stairs, matching the dream's eleven steps.",
+      "source_position": 9
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": "Alex arrives at Verity Ash's basement room after eleven nights of the same dream: a staircase of eleven steps down to a green door like hers."
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "facts that mix plain strings and objects",
+   "input": {
+    "text": "{\"facts\": [\"A string.\", {\"content\": \"An object.\"}, \"  Stripped.  \", {\"content\": \"A string.\"}, \"An object.\", \"Known.\", 5]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Known.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 3
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "A string.",
+      "source_position": 3
+     },
+     {
+      "content": "An object.",
+      "source_position": 3
+     },
+     {
+      "content": "Stripped.",
+      "source_position": 3
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "facts that are blank strings",
+   "input": {
+    "text": "{\"facts\": [\"\", \"   \", \"\\u00a0\\n\", \"\\ud800\", \"Kept.\"]}",
+    "existing": [],
+    "top_position": 3
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Kept.",
+      "source_position": 3
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "a plain string among corrections and drops is still no correction",
+   "input": {
+    "text": "{\"updated_facts\": [\"Known.\"], \"obsolete_facts\": [{\"content\": \"Known.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Known.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 3
+   },
+   "expected": {
+    "add": [],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "a merged fact written as a plain string",
+   "input": {
+    "text": "{\"facts\": [\"One dense fact.\", {\"content\": \"Another.\"}, \" \", 5]}",
+    "movable": [
+     {
+      "source_position": 12
+     },
+     {
+      "source_position": 4
+     },
+     {
+      "source_position": 9
+     }
+    ]
+   },
+   "expected": {
+    "facts": [
+     "One dense fact.",
+     "Another."
+    ],
+    "source_position": 4
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "merged facts that are all plain strings",
+   "input": {
+    "text": "{\n  \"facts\": [\n    \"First.\",\n    \"Second.\"\n  ]\n}",
+    "movable": [
+     {
+      "source_position": 12
+     },
+     {
+      "source_position": 4
+     },
+     {
+      "source_position": 9
+     }
+    ]
+   },
+   "expected": {
+    "facts": [
+     "First.",
+     "Second."
+    ],
+    "source_position": 4
+   }
+  },
+  {
+   "fn": "answer_texts",
+   "name": "a fact written as a plain string is embedded, a correction written so is not",
+   "input": {
+    "parsed": {
+     "facts": [
+      " a ",
+      {
+       "content": "b"
+      },
+      "",
+      5
+     ],
+     "updated_facts": [
+      "c",
+      {
+       "content": "d",
+       "replaces": "a"
+      }
+     ],
+     "obsolete_facts": [
+      "e"
+     ]
+    }
+   },
+   "expected": [
+    "a",
+    "b",
+    "d"
+   ]
   }
  ]
 }

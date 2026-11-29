@@ -2790,7 +2790,9 @@
      }
     }
    },
-   "expected": []
+   "expected": [
+    "x"
+   ]
   },
   {
    "fn": "answer_texts",

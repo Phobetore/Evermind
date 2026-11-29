@@ -630,7 +630,7 @@ async def test_a_messy_extraction_reply_leaves_the_facts_a_person_would_expect(
             {"content": "   "},
             {"content": "Odd kind.", "kind": "Event"},  # what is not asked for is not read
             {"content": "Typed."},
-            "a line, not a fact",
+            "A line, as some models write a fact.",
             {"kind": "event"},
         ],
         "updated_facts": [
@@ -657,6 +657,7 @@ async def test_a_messy_extraction_reply_leaves_the_facts_a_person_would_expect(
         ("Old two, corrected.", 0, False, "auto"),
         ("Odd kind.", top, False, "auto"),
         ("Typed, again.", top, False, "auto"),
+        ("A line, as some models write a fact.", top, False, "auto"),
         ("Replaces nothing.", top, False, "auto"),
     ])
     assert (await client.get(f"/api/conversations/{convo['id']}")).json()["summary"] == "A new summary."

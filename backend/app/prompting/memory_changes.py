@@ -2,7 +2,8 @@
 to correct and to drop, and the summary to keep, decided from the answer alone.
 
 Pure: no database, no model. Only a string is text (``text_of``): a ``content`` or a ``replaces``
-that is a number, a list or ``null`` is absent. And only a list is a list.
+that is a number, a list or ``null`` is absent. And only a list is a list. A new fact may be written
+as its bare text: some models write ``"facts"`` as a list of strings.
 """
 
 from .text import text_of
@@ -14,6 +15,13 @@ def _items(value: object) -> list:
     return value if isinstance(value, list) else []
 
 
+def _fact_text(item: object) -> str:
+    """The text of a new fact: an object's ``content``, or a string itself. Anything else says nothing."""
+    if isinstance(item, str):
+        return text_of(item)
+    return text_of(item.get("content")) if isinstance(item, dict) else ""
+
+
 def is_movable(fact: dict) -> bool:
     """Whether the model may correct, drop or merge a fact: it wrote it and nobody pinned it."""
     return not fact["is_pinned"] and fact["source"] == "auto"
@@ -21,8 +29,10 @@ def is_movable(fact: dict) -> bool:
 
 def answer_texts(parsed: dict) -> list[str]:
     """Every text that the changes of an extraction's answer can write."""
-    items = _items(parsed.get("facts")) + _items(parsed.get("updated_facts"))
-    return [text for item in items if isinstance(item, dict) and (text := text_of(item.get("content")))]
+    # A correction names the fact it replaces, so only an object is one.
+    corrections = [item for item in _items(parsed.get("updated_facts")) if isinstance(item, dict)]
+    texts = [_fact_text(item) for item in _items(parsed.get("facts")) + corrections]
+    return [text for text in texts if text]
 
 
 def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int) -> dict:
@@ -65,8 +75,7 @@ def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int) -
             deletes.append(fact["id"])
 
     for fact in _items(parsed.get("facts")):
-        if isinstance(fact, dict):
-            add(text_of(fact.get("content")))
+        add(_fact_text(fact))
 
     for update in _items(parsed.get("updated_facts")):
         new_content = text_of(update.get("content")) if isinstance(update, dict) else ""
@@ -95,8 +104,7 @@ def plan_consolidation(parsed: dict | None, movable: list[dict]) -> dict | None:
     holds none that can be read. They take the oldest position of those they replace: a recent
     one would read as covered by the visible history, and keep them from the model for dozens of
     turns. Two may say the same thing: adding them drops the second."""
-    facts = [text for item in _items((parsed or {}).get("facts"))
-             if isinstance(item, dict) and (text := text_of(item.get("content")))]
+    facts = [text for item in _items((parsed or {}).get("facts")) if (text := _fact_text(item))]
     if not facts:
         return None
     return {"facts": facts,
