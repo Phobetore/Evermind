@@ -419,6 +419,62 @@
     "stop": null
    },
    "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of an information separator that reasoned only thought: Python strips it",
+   "input": {
+    "text": "\u001c",
+    "thought": 3,
+    "stop": null
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a next-line mark that ran out of room only thought: Python strips it",
+   "input": {
+    "text": "\u0085",
+    "thought": 0,
+    "stop": "length"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a next-line mark that reasoned only thought",
+   "input": {
+    "text": "\u0085",
+    "thought": 3,
+    "stop": null
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a byte order mark that reasoned is written: Python keeps it",
+   "input": {
+    "text": "\ufeff",
+    "thought": 3,
+    "stop": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a byte order mark that ran out of room is written: Python keeps it",
+   "input": {
+    "text": "\ufeff",
+    "thought": 0,
+    "stop": "length"
+   },
+   "expected": null
   }
  ]
 }

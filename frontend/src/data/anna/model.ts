@@ -1,3 +1,4 @@
+import { pyStrip } from "@/engine/text";
 import { DataError } from "../errors";
 import {
   connect, type AnnaHost, type Frame, type HistoryMessage, type LlmMessage, type LlmRequest, type RunState, type TaskComplete,
@@ -68,7 +69,8 @@ export function stopOf(word: unknown, truncated = false): string | null {
  *  the host withheld it and said so. Null when it has words, or no clue: each caller says that in
  *  its own way. The server's rule, held to the same cases. */
 export function unwritten(answer: { text: string; thought: number; stop: string | null }): DataError | null {
-  if (answer.text.trim()) return null;
+  // Python's strip, not trim(): the two disagree on what a blank is.
+  if (pyStrip(answer.text)) return null;
   if (answer.thought || answer.stop === STOPPED_FOR_LENGTH) {
     return new DataError("The model spent its whole answer thinking and wrote nothing.", { kind: "model_only_thought" });
   }
