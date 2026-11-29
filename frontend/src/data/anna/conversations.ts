@@ -10,6 +10,7 @@ import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
 import { alive, isId, oneOf, promptCard, shownCard, stamp, textField, type CardRoot } from "./characters";
 import { checkWritable, lengthWithin, refused, shareField } from "./input";
+import { now } from "./host";
 import * as kv from "./kv";
 import * as media from "./media";
 import { branched, empty, factsOf, seed, settle, summarySaved, type StoredMemory } from "./memories";
@@ -273,13 +274,13 @@ async function born(
   since: "start" | "memory",
 ): Promise<string> {
   for (let attempt = 1; ; attempt++) {
-    let from = Date.now();
+    let from = now();
     const { memory, texts } = await memoryOf();
     const id = kv.id32();
     await seed(id, memory, texts);
-    if (since === "memory") from = Date.now();
+    if (since === "memory") from = now();
     const guard = () => {
-      const age = Date.now() - from;
+      const age = now() - from;
       // A clock set back makes nothing younger.
       if (age > TWENTY_MINUTES || age < 0) throw new TooSlow();
     };

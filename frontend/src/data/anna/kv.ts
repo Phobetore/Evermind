@@ -5,7 +5,7 @@
  *  carries, so nothing is done twice and nothing still named is deleted. */
 import { DataError } from "../errors";
 import type { Asking } from "../types";
-import { connect, type AnnaStorage, type Meta } from "./host";
+import { connect, now, type AnnaStorage, type Meta } from "./host";
 import { isLeaf, opened, wellFormed } from "./schema";
 
 /** Measured on the platform: a value of 262,144 bytes of JSON is accepted, one more is not. */
@@ -96,7 +96,7 @@ const TWENTY_MINUTES = 20 * 60_000;
 /** Older than `ms`. A clock that was set back makes nothing younger: an age it cannot give is one
  *  too many. */
 function older(at: number, ms: number): boolean {
-  const age = Date.now() - at;
+  const age = now() - at;
   return age > ms || age < 0;
 }
 
@@ -532,7 +532,7 @@ async function attempted<T>(
         current = known;
         fromCache = true;
       } else {
-        readAt = Date.now();
+        readAt = now();
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
         current = await rawRead(key);
@@ -573,7 +573,7 @@ async function attempted<T>(
           if (sizeOf(value) > MAX_VALUE) throw failed("value_too_large", "Too large to be kept.");
           taken.line ??= takeLine();
           await taken.line;
-          if (firstLeafAt === null) firstLeafAt = Date.now();
+          if (firstLeafAt === null) firstLeafAt = now();
           fresh.push([leafKey, value]);
           await setLeaf(leafKey, value);
         })();
@@ -680,7 +680,7 @@ async function attempted<T>(
           await drop(fresh);
           throw failed("network", "The link is too slow to send this.");
         }
-        readAt = Date.now();
+        readAt = now();
         let again: Kept | null;
         try {
           again = await rawRead(key, undefined, true);
@@ -772,7 +772,7 @@ async function attempted<T>(
         // Nobody knows whether it was written: its leaves stay, and the next read tells. Whatever
         // the attempts that follow lose or are refused, the call now ends as done or `network`.
         cache.delete(key);
-        unknown.push({ op, at: Date.now(), leaves: fresh, before, after, creating: !current, last: opsOf(current?.value).at(-1) });
+        unknown.push({ op, at: now(), leaves: fresh, before, after, creating: !current, last: opsOf(current?.value).at(-1) });
         await pause(200 * attempt);
         continue;
       }

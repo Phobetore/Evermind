@@ -24,6 +24,34 @@ test("nothing outside host.ts names the host's SDK", () => {
   expect(naming).toEqual([]);
 });
 
+// What one window compares with a date another wrote goes by the server's time, and what a page
+// counts by itself goes through the host's two clocks, which a test can set apart: a reading of
+// the device's clock anywhere else is one no test of a wrong clock would reach.
+test("only host.ts reads the device's clock", () => {
+  const reading = /Date\.now\(\)|performance\.now\(\)|new Date\(\s*\)/;
+  // Each of these dates a value the person reads, or that the same device reads back; none is
+  // compared with a date another window wrote.
+  const allowed: Record<string, RegExp[]> = {
+    // The date written on a card when it is saved.
+    "data/anna/characters.ts": [/^export const stamp = /],
+    // The date written on a fact when it is kept.
+    "data/anna/memories.ts": [/^const stamp = /],
+    // When this device last saw a setting, compared only with its own later readings.
+    "data/anna/device.ts": [/stamps\.get\(name\) \?\? Date\.now\(\)/, /stamps\.set\(name, Date\.now\(\)\)/],
+  };
+  const readers = sources()
+    .filter((path) => path.startsWith("data/anna/") && path !== "data/anna/host.ts")
+    .filter((path) => !path.startsWith("data/anna/fake/") && !path.endsWith(".test.ts"))
+    .flatMap((path) =>
+      read(path)
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => reading.test(line) && !(allowed[path] ?? []).some((rule) => rule.test(line)))
+        .map((line) => `${path}: ${line}`),
+    );
+  expect(readers).toEqual([]);
+});
+
 // A module loaded on the fly is a request the platform's sandbox may refuse, at a moment
 // no test of this folder would see.
 test("nothing in the anna folder imports on the fly", () => {
