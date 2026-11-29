@@ -348,6 +348,58 @@ describe("the sweep", () => {
     expect(whole!.messages[1].variants).toEqual(versions(6));
   });
 
+  test("a record whose page of a message with versions apart cannot be read keeps that message's version leaves", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ greeting: "Hello." }));
+    const c = await start(w, made.id);
+    const versions = (n: number) => Array.from({ length: n }, (_, i) => `${i}`.padEnd(60_000, "v"));
+    const reply = await w.story.append(c.id, {
+      id: newId(), role: "assistant", variants: versions(1), active_index: 0, meta: {}, created_at: "2026-11-12T10:00:00+00:00",
+    }, newId());
+    for (let i = 1; i < 6; i++) {
+      await w.story.writeVersion(c.id, {
+        key: newId(), target: { id: reply.id, at: 1, index: i }, continues: false,
+        reply: { body: versions(6)[i], ending: {}, atCeiling: false, sent: null, cut: null }, now: "2026-11-12T10:00:00+00:00",
+      });
+    }
+    for (let i = 0; i < 4; i++) await say(w, c.id);
+    await w.kv.idle();
+    const leaves = await server(store).keys(`v/${c.id}/`);
+    expect(leaves.length).toBeGreaterThan(0);
+    // The page holding it is gone, as in a race with an edit that wrote it anew and deleted the old.
+    const root = (await server(store).value<{ pages: { n: string; f: number; l: number }[] }>(`c/${c.id}`))!;
+    const holding = root.pages.find((p) => p.f <= 1 && 1 <= p.l)!;
+    await new FakeHost(store).storage.delete({ key: `m/${c.id}/${holding.n}` });
+    await ageAll(store, 25);
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    expect((await server(store).keys(`v/${c.id}/`)).sort()).toEqual([...leaves].sort());
+  });
+
+  test("greeting slices a card names stay; those of an older set go", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const greetings = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100_000, "g"));
+    const made = await w.data.characters.create(card({ greeting: "Hello.", alternate_greetings: greetings }));
+    const named = await server(store).keys(`greet/${made.id}/`);
+    expect(named.length).toBeGreaterThan(1);
+    const lost = `greet/${made.id}/${newTag()}/00`;
+    await server(store).put(lost, { f: "greet", s: "old" });
+    await ageAll(store, 25);
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    expect(await server(store).has(lost)).toBe(false);
+    expect((await server(store).keys(`greet/${made.id}/`)).sort()).toEqual([...named].sort());
+    const read = await later.data.characters.get(made.id);
+    expect(read).toMatchObject({ greeting: "Hello.", alternate_greetings: greetings });
+    expect(read).not.toHaveProperty("incomplete");
+  });
+
   test("a record whose list of pages cannot be read keeps all its pages", async () => {
     fakeClock();
     const store = new FakeStore();
