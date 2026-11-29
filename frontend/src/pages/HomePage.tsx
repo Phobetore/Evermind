@@ -112,9 +112,10 @@ export function HomePage() {
 
   // What left the page empty. The search is named only when it found nothing itself, here on this
   // tab; when it did find cards, the tag or the favourites that hid them are what is true to say.
+  // The tag likewise only when no card found carries it: otherwise the favourites hid them.
   const missed = typed && found.length === 0
     ? t(tab === "all" ? "home.noMatch.words" : "home.noMatch.wordsHere", { text: typed })
-    : activeTag ? t("home.noMatch.tag", { tag: activeTag })
+    : activeTag && !found.some((c) => c.tags.includes(activeTag)) ? t("home.noMatch.tag", { tag: activeTag })
       : favoritesOnly ? t("home.noMatch.favorites")
         : t(tab === "scenario" ? "home.noMatch.scenarios" : "home.noMatch.characters");
   function showAll() {

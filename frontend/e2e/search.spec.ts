@@ -148,6 +148,21 @@ test("a search that finds a card a filter then hides names the filter, not the s
   await page.locator("main").getByRole("button", { name: tag }).click();
   await expect(tileOf(page, plain.id)).toBeVisible();
 
+  // Orme's own tag chosen with the favourites on: Orme carries the tag, the favourites hide it.
+  const plainTag = `lande${stamp}`;
+  await searchOf(page).fill("");
+  await page.locator("main").getByRole("button", { name: plainTag }).click();
+  await page.getByTitle(t("home.favoritesOnlyTitle")).click();
+  await expect(said(t("home.noMatch.favorites"))).toBeVisible();
+  await expect(said(t("home.noMatch.tag", { tag: plainTag }))).toHaveCount(0);
+  await searchOf(page).fill(sought);
+  await settledSearch(page);
+  await expect(said(t("home.noMatch.favorites"))).toBeVisible();
+  await expect(said(t("home.noMatch.tag", { tag: plainTag }))).toHaveCount(0);
+  await page.getByTitle(t("home.favoritesOnlyTitle")).click();
+  await page.locator("main").getByRole("button", { name: plainTag }).click();
+  await expect(tileOf(page, plain.id)).toBeVisible();
+
   // Orme is a character: on the tab of scenarios the sentence speaks of that tab only.
   await page.getByRole("button", { name: "Scenarios" }).click();
   await settledSearch(page);
