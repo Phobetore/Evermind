@@ -678,7 +678,7 @@
     "unavailable": "Esto aún no está disponible en esta edición.",
     "windowClosed": "La ventana que escribía esta respuesta estuvo cerrada demasiado tiempo para volver a leerla.",
     "modelError@anna": "El modelo no ha podido escribir esta respuesta. Inténtelo de nuevo en un momento.",
-    "modelNoCredit@anna": "Ya no le quedan créditos de Anna. No se pierde nada más: inténtelo de nuevo cuando vuelva a tenerlos.",
+    "modelNoCredit@anna": "Ya no le queda suficiente Energy para esta respuesta. No se pierde nada más: inténtelo de nuevo cuando tenga más.",
     "modelRateLimited@anna": "Los modelos de Anna reciben demasiadas peticiones en este momento. Inténtelo de nuevo en un momento.",
     "modelNetworkError@anna": "El modelo ha tardado demasiado en responder o se ha cortado la conexión con él. Inténtelo de nuevo.",
     "modelOnlyThought@anna": "El modelo ha gastado toda su respuesta en pensar y no ha escrito nada. Inténtelo de nuevo.",

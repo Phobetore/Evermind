@@ -99,7 +99,7 @@ const KINDS: Record<string, string> = {
 const NUMBERED: Record<number, string> = { [-32011]: "session_revoked", [-32017]: "session_expired", [-32018]: "session_token_expired" };
 
 const SAID: Record<string, string> = {
-  model_no_credit: "No credit is left for the host's models.",
+  model_no_credit: "Not enough is left to pay for this reply.",
   model_error: "The model could not write this.",
   model_rate_limited: "The host's models were asked too often.",
   model_connection_lost: "The model's answer stopped coming.",

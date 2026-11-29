@@ -678,7 +678,7 @@
     "unavailable": "This is not available in this edition yet.",
     "windowClosed": "The window that was writing this reply was closed too long for it to be read back.",
     "modelError@anna": "The model could not write this reply. Try again in a moment.",
-    "modelNoCredit@anna": "You have no Anna credits left. Nothing else is lost: try again once you have more.",
+    "modelNoCredit@anna": "You do not have enough Energy left for this reply. Nothing else is lost: try again once you have more.",
     "modelRateLimited@anna": "Anna's models are being asked too often right now. Try again in a moment.",
     "modelNetworkError@anna": "The model took too long to answer, or the link to it was lost. Try again.",
     "modelOnlyThought@anna": "The model spent its whole answer thinking and wrote nothing. Try again.",
