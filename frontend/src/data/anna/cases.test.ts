@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DataError } from "../errors";
-import { checkedCard, cardOrder } from "./characters";
+import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
 import { checkedPatch, checkedStart, conversationOrder } from "./conversations";
 import { checkWritable } from "./input";
 import { byFileName } from "./library";
@@ -13,8 +13,8 @@ import { checkedWay, overridesField } from "./ways";
 // backend/tests/test_recorded_cases.py, played here against the page's own checks and sorts.
 
 /** The files of backend/tests/cases/ played here rather than by the engine's cases, which leave
- *  out the same two (src/engine/cases.test.ts). */
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json"];
+ *  out the same ones (src/engine/cases.test.ts). */
+const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
 
 type RecordedCase = { fn: string; name: string; input: Record<string, unknown>; expected: unknown };
 
@@ -46,6 +46,18 @@ function refusalOf(model: string, body: unknown) {
   return { refused: false };
 }
 
+/** Whether a save of a card last saved at `stored` is written, as the page decides it before it writes. */
+function cardSave(stored: string, request: unknown) {
+  const fields = checkedChange(request);
+  try {
+    stillAsRead({ id: "c", name: "C", updated_at: stored } as CardRoot, fields.unchanged_since);
+  } catch (error) {
+    if (!(error instanceof DataError)) throw error;
+    return { refused: error.kind };
+  }
+  return { written: true };
+}
+
 /** The ids in the order the page's sort gives them. */
 const sortedIds = <T extends { id: string }>(rows: T[], order: (a: T, b: T) => number) => [...rows].sort(order).map((row) => row.id);
 
@@ -56,6 +68,7 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   facts_order: (i) => sortedIds(i.facts as Rows, factOrder),
   personas_order: (i) => sortedIds(i.personas as Rows, personaOrder),
   library_order: (i) => [...(i.filenames as string[])].sort(byFileName),
+  card_save: (i) => cardSave(i.stored as string, i.request),
 };
 
 const loaded = PLAYED_BY_THE_PAGE.map((name) => ({

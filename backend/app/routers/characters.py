@@ -80,7 +80,8 @@ async def get_card(char_id: str, db: aiosqlite.Connection = Depends(get_db)):
 @router.put("/{char_id}")
 async def update_character(char_id: str, payload: CharacterUpdate,
                            db: aiosqlite.Connection = Depends(get_db)):
-    updated = await repo.update(db, char_id, payload.model_dump(exclude_unset=True))
+    updated = await repo.update(db, char_id, payload.model_dump(exclude_unset=True, exclude={"unchanged_since"}),
+                                payload.unchanged_since)
     if not updated:
         raise NotFoundError("Character not found.", "character")
     return updated

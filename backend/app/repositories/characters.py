@@ -4,6 +4,7 @@ from typing import Literal
 import aiosqlite
 
 from ..db import write_transaction
+from ..errors import CARD_CHANGED, AppError
 from ..models.schemas import CharacterIn
 from ..services import card_text
 from . import lore as lore_repo
@@ -168,7 +169,10 @@ async def get_card(db: aiosqlite.Connection, char_id: str) -> dict | None:
     return {**dict(row), "read": loads(row["read"], {})}
 
 
-async def update(db: aiosqlite.Connection, char_id: str, fields: dict) -> dict | None:
+async def update(db: aiosqlite.Connection, char_id: str, fields: dict,
+                 unchanged_since: str | None = None) -> dict | None:
+    """``unchanged_since``: the ``updated_at`` the caller read; another one now refuses the save
+    whole, `card_changed`, and nothing of it is written."""
     if not await get(db, char_id):
         return None
     sets, params = [], []
@@ -196,7 +200,15 @@ async def update(db: aiosqlite.Connection, char_id: str, fields: dict) -> dict |
         sets.append("updated_at = ?")
         params.append(now_iso())
     params.append(char_id)
-    await db.execute(f"UPDATE characters SET {', '.join(sets)} WHERE id = ?", params)
+    where = "id = ?"
+    if unchanged_since is not None:
+        # In the statement itself: no other save can come between the check and the write.
+        where += " AND updated_at = ?"
+        params.append(unchanged_since)
+    cursor = await db.execute(f"UPDATE characters SET {', '.join(sets)} WHERE {where}", params)
+    if not cursor.rowcount:
+        await db.rollback()
+        raise AppError("The card was saved elsewhere since it was read.", 409, kind=CARD_CHANGED)
     if fields.get("lore_entries") is not None:
         await lore_repo.replace(db, char_id, fields["lore_entries"])
     if fields.get("card"):
