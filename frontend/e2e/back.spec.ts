@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { boxHears, cardEnds, inLocale, makeCharacter, misfits, stamp, t } from "./fixtures";
+import { boxHears, cardEnds, inLocale, makeCharacter, makeConversation, misfits, panelCloser, panelOpener, stamp, t } from "./fixtures";
 
-/** Back, a link or closing the tab never throws away a card's form that was changed without asking first. */
+/**
+ * Back, a link or closing the tab never throws away a card's form that was changed without asking
+ * first; and on a phone, where the conversation's panel covers the story, Back closes the panel.
+ */
 
 const LOCALES = ["en", "fr", "de", "es"] as const;
 /** The home page, with its "#/" or without. */
 const HOME = /:\d+\/(#\/)?$/;
+const LIST = /#\/chat$/;
 
 const made: string[] = [];
 test.afterEach(async ({ page, request }) => {
@@ -150,3 +154,42 @@ for (const locale of LOCALES) {
     expect(await misfits(page, "dialog")).toEqual([]);
   });
 }
+
+test("on a phone, Back closes the panel over the story, and a second Back leaves the conversation", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  made.push(convo.character_id);
+  await reach(page, "/chat", `/chat/${convo.id}`);
+  const panel = page.locator("aside:visible:has(textarea)");
+  await panelOpener(page).click();
+  await expect(panel).toBeVisible();
+
+  await back(page);
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/chat/${convo.id}$`));
+  await expect(panelOpener(page)).toBeFocused();
+
+  await back(page);
+  await expect(page).toHaveURL(LIST);
+});
+
+test("opening and closing the panel many times leaves one Back to leave the conversation", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  made.push(convo.character_id);
+  await reach(page, "/chat", `/chat/${convo.id}`);
+  for (let i = 0; i < 3; i++) {
+    await panelOpener(page).click();
+    await panelCloser(page).click();
+  }
+  await back(page);
+  await expect(page).toHaveURL(LIST);
+});
+
+test("beside the story, Back leaves the conversation with its panel open @desktop", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const convo = await makeConversation(request);
+  made.push(convo.character_id);
+  await reach(page, "/chat", `/chat/${convo.id}`);
+  await expect(page.locator("aside:visible:has(textarea)")).toBeVisible();
+  await back(page);
+  await expect(page).toHaveURL(LIST);
+});
