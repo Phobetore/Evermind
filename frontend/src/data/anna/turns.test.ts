@@ -810,6 +810,111 @@ describe("stopping a reply", () => {
     expect(reply.meta.interrupted).toEqual([0]);
   });
 
+  test("a stop asked of a live page whose root beats slowly is left to that page: the asker never writes the root, and the reply holds the words the leader showed", async () => {
+    const { store, a, id } = await scene();
+    // Over 60 KB of words, so that its beats come six seconds apart and more.
+    store.model.queue("run", { pieces: Array.from({ length: 400 }, (_, i) => `${i}`.padEnd(400, "x")), every: 100 });
+    await send(a, id, "Talk at length.");
+    const seen = shownTo(a, id);
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 60_000, 5 * MINUTE);
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    let stopped = false;
+    void b.data.turns.stop(id).then(() => (stopped = true));
+    await until(() => stopped, 3 * MINUTE);
+    await until(() => ended(store, id), 3 * MINUTE);
+    expect(count(b, "set", `t/${id}`)).toBe(0);
+    expect(store.model.runs).toHaveLength(1);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+    expect((await messagesOf(a, id))[2].content).toBe(seen.text.trimEnd());
+  });
+
+  test("a stop asked of a live page that never sees its key gives the hand back a minute after the first listing, and takes nothing over", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(2000), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    // Its listings of the stop fail, and it beats on.
+    a.before = (call, key) => {
+      if (call === "list" && key === `t/${id}/stop`) throw new Error("The link broke.");
+    };
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    const asked = Date.now();
+    let stopped = false;
+    void b.data.turns.stop(id).then(() => (stopped = true));
+    await until(() => stopped, 3 * MINUTE);
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(MINUTE);
+    expect(Date.now() - asked).toBeLessThan(MINUTE + 5 * SECOND);
+    expect(count(b, "set", `t/${id}`)).toBe(0);
+    expect((await turnOf(store, id)).turn).not.toBeNull();
+    expect(store.model.runs[0].cancelledAt).toBeNull();
+  });
+
+  test("a deletion whose stop a live page never sees goes on a minute after the first listing, with nothing taken over", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(2000), every: 500 });
+    const { user_message } = await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    a.before = (call, key) => {
+      if (call === "list" && key === `t/${id}/stop`) throw new Error("The link broke.");
+    };
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    await b.data.conversations.get(id);
+    const asked = Date.now();
+    let cut = false;
+    void b.data.messages.removeFrom(user_message!.id).then(() => (cut = true));
+    await until(() => cut, 3 * MINUTE);
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(MINUTE);
+    expect(Date.now() - asked).toBeLessThan(MINUTE + 5 * SECOND);
+    expect(count(b, "set", `t/${id}`)).toBe(0);
+  });
+
+  test("a beat that lands between the listing that decides a stop and the read of the root means the page lives: nothing is taken over", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(400), every: 500 });
+    await send(a, id, "Talk.");
+    const seen = shownTo(a, id);
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    // The leader's next beat hangs until the asker reads the root, and lands just before that read.
+    let free = () => {};
+    const held = new Promise<void>((resolve) => (free = resolve));
+    let holding = true;
+    let hanging = false;
+    let landed = false;
+    a.before = async (call, key) => {
+      if (call !== "set" || key !== `t/${id}` || !holding) return;
+      hanging = true;
+      await held;
+    };
+    a.after = (call, key) => {
+      if (call === "set" && key === `t/${id}` && holding) landed = true;
+    };
+    // Its listing of the stop, made beside that beat, has answered before the stop is asked.
+    await until(() => hanging, 30 * SECOND);
+    await vi.advanceTimersByTimeAsync(100);
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    let read = false;
+    b.before = async (call, key) => {
+      if (call !== "get" || key !== `t/${id}` || read) return;
+      read = true;
+      free();
+      for (let i = 0; i < 100 && !landed; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+      holding = false;
+    };
+    let stopped = false;
+    void b.data.turns.stop(id).then(() => (stopped = true));
+    await until(() => stopped, 3 * MINUTE);
+    expect(read).toBe(true);
+    expect(landed).toBe(true);
+    await until(() => ended(store, id), 3 * MINUTE);
+    expect(count(b, "set", `t/${id}`)).toBe(0);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+    expect((await messagesOf(a, id))[2].content).toBe(seen.text.trimEnd());
+  });
+
   test("a stop asked of a page that died takes its turn over, stopped, with the words every window was shown", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(200), every: 500 });
