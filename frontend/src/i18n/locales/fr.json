@@ -62,6 +62,7 @@
     "searchFailed": "Les descriptions n'ont pas pu être fouillées : seuls les noms et les accroches l'ont été.",
     "noMatch": {
       "words": "Aucune fiche ne correspond à « {text} ».",
+      "wordsHere": "Aucune fiche ici ne correspond à « {text} ».",
       "tag": "Aucune fiche ici ne porte le tag « {tag} ».",
       "favorites": "Aucune fiche ici ne fait partie de vos favoris.",
       "characters": "Vous n'avez encore aucun personnage.",

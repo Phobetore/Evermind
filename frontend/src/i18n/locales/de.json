@@ -62,6 +62,7 @@
     "searchFailed": "Die Beschreibungen konnten nicht durchsucht werden: nur die Namen und die Slogans.",
     "noMatch": {
       "words": "Keine Karte passt zu „{text}“.",
+      "wordsHere": "Keine Karte hier passt zu „{text}“.",
       "tag": "Keine Karte hier trägt den Tag „{tag}“.",
       "favorites": "Keine Karte hier gehört zu Ihren Favoriten.",
       "characters": "Sie haben noch keinen Charakter.",

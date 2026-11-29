@@ -62,6 +62,7 @@
     "searchFailed": "The descriptions could not be searched: only names and taglines were.",
     "noMatch": {
       "words": "No card matches “{text}”.",
+      "wordsHere": "No card here matches “{text}”.",
       "tag": "No card here has the tag “{tag}”.",
       "favorites": "No card here is among your favorites.",
       "characters": "You have no character yet.",

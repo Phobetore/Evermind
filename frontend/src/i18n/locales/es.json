@@ -62,6 +62,7 @@
     "searchFailed": "No se pudo buscar en las descripciones: solo en los nombres y los lemas.",
     "noMatch": {
       "words": "Ninguna ficha coincide con «{text}».",
+      "wordsHere": "Ninguna ficha de aquí coincide con «{text}».",
       "tag": "Ninguna ficha de aquí lleva la etiqueta «{tag}».",
       "favorites": "Ninguna ficha de aquí está entre sus favoritos.",
       "characters": "Todavía no tiene ningún personaje.",

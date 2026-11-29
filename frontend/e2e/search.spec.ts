@@ -118,6 +118,43 @@ test("a filter that leaves nothing says which, and the newcomer's page is only f
   await expect(page.getByRole("button", { name: t("home.noMatch.showAll") })).toHaveCount(0);
 });
 
+test("a search that finds a card a filter then hides names the filter, not the search", async ({ page, request }) => {
+  const stamp = Date.now();
+  const tag = `brume${stamp}`;
+  const loved = await card(request, { name: `Mira ${stamp}`, tags: [tag] });
+  await request.put(`${API}/api/characters/${loved.id}`, { data: { is_favorite: true } });
+  const plain = await card(request, { name: `Orme ${stamp}`, tags: [`lande${stamp}`] });
+  await homeOf(page, [loved.id, plain.id]);
+  const said = (sentence: string) => page.getByRole("status").filter({ hasText: sentence });
+  const sought = `Orme ${stamp}`;
+
+  // Orme is found, and the favourites are what leave it out.
+  await page.getByTitle(t("home.favoritesOnlyTitle")).click();
+  await expect(tileOf(page, loved.id)).toBeVisible();
+  await searchOf(page).fill(sought);
+  await settledSearch(page);
+  await expect(said(t("home.noMatch.favorites"))).toBeVisible();
+  await expect(said(t("home.noMatch.words", { text: sought }))).toHaveCount(0);
+  await page.getByTitle(t("home.favoritesOnlyTitle")).click();
+  await expect(tileOf(page, plain.id)).toBeVisible();
+
+  // Orme is found, and the tag chosen is what leaves it out.
+  await searchOf(page).fill("");
+  await page.locator("main").getByRole("button", { name: tag }).click();
+  await searchOf(page).fill(sought);
+  await settledSearch(page);
+  await expect(said(t("home.noMatch.tag", { tag }))).toBeVisible();
+  await expect(said(t("home.noMatch.words", { text: sought }))).toHaveCount(0);
+  await page.locator("main").getByRole("button", { name: tag }).click();
+  await expect(tileOf(page, plain.id)).toBeVisible();
+
+  // Orme is a character: on the tab of scenarios the sentence speaks of that tab only.
+  await page.getByRole("button", { name: "Scenarios" }).click();
+  await settledSearch(page);
+  await expect(said(t("home.noMatch.wordsHere", { text: sought }))).toBeVisible();
+  await expect(said(t("home.noMatch.words", { text: sought }))).toHaveCount(0);
+});
+
 // What was sought is the person's own: a long word must not push the page sideways.
 test.describe("a search that finds nothing fits a phone", () => {
   for (const locale of ["en", "fr", "de", "es"]) {

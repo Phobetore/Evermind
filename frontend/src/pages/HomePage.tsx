@@ -110,8 +110,10 @@ export function HomePage() {
   const shown = characters && found.filter((c) =>
     (!activeTag || c.tags.includes(activeTag)) && (!favoritesOnly || c.is_favorite));
 
-  // What left the page empty, the search first: it is what the person last did.
-  const missed = typed ? t("home.noMatch.words", { text: typed })
+  // What left the page empty. The search is named only when it found nothing itself, here on this
+  // tab; when it did find cards, the tag or the favourites that hid them are what is true to say.
+  const missed = typed && found.length === 0
+    ? t(tab === "all" ? "home.noMatch.words" : "home.noMatch.wordsHere", { text: typed })
     : activeTag ? t("home.noMatch.tag", { tag: activeTag })
       : favoritesOnly ? t("home.noMatch.favorites")
         : t(tab === "scenario" ? "home.noMatch.scenarios" : "home.noMatch.characters");
