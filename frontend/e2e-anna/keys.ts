@@ -5,8 +5,8 @@ export const LOCALE = "evermind-e2e-anna-locale";
 /** What the stand-in of the host's models answers next: `{ run?, complete?, stream? }`, each a list
  *  of scripts taken in order, and `fallback`. Read once, when the page opens, then taken away. */
 export const MODEL = "anna-e2e:model";
-/** How long the stand-in keeps a turn's frames and a closed window's sessions:
- *  `{ framesKeptMs?, sessionsKeptMs?, cancelLag? }`. */
+/** How long the stand-in keeps a turn's frames and a session:
+ *  `{ framesKeptMs?, sessionsKeptMs?, sessionIdleMs?, sessionMaxMs?, cancelLag? }`. */
 export const KEEP = "anna-e2e:keep";
 /** Ms the server's clock is ahead of the page's. */
 export const AHEAD = "anna-e2e:ahead";
