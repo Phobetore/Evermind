@@ -19,7 +19,7 @@
 <img src="docs/demo.gif" alt="Opening a character and sending the first message, with the reply arriving word by word" width="100%">
 
 <div align="center">
-<sub>Recorded as it happened with Evermind 3.9, against Grok 4.3 through OpenRouter. Nothing sped up.</sub>
+<sub>Recorded as it happened with Evermind 3.9, against DeepSeek V4.1 Flash through OpenRouter. Nothing sped up.</sub>
 </div>
 
 <br>
