@@ -30,7 +30,7 @@ async function windowOn(store: FakeStore, options: { window?: string; skew?: num
 type Win = Awaited<ReturnType<typeof windowOn>>;
 
 const server = (store: FakeStore) => new FakeHost(store).storage;
-type Root = { turn: { page: string; partial: string; reply_id: string; run_id: string } | null; last: Record<string, unknown> | null };
+type Root = { turn: { page: string; partial: string; reply_id: string; run_id: string; session: string | null } | null; last: Record<string, unknown> | null };
 const rootOf = async (store: FakeStore, id: string) => (await server(store).get({ key: `t/${id}` })).value as Root;
 const ended = async (store: FakeStore, id: string) => (await rootOf(store, id)).turn === null;
 
@@ -88,6 +88,40 @@ function pagesOf(store: FakeStore, id: string) {
     if (page && pages.at(-1) !== page) pages.push(page);
   };
   return { pages, sample };
+}
+
+/** A storage error with a code, as the host gives one, that the page does not try again. */
+const refusal = () => Object.assign(new Error("Refused."), { code: "invalid_path" });
+
+/** Holds window `w` still from the moment its takeover of the turn lands in the root: its next
+ *  call waits until `open` is called. `reached` once it waits. */
+function pauseAfterTakeover(w: Win, store: FakeStore, id: string) {
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const at = { landed: false, reached: false, open: () => open() };
+  w.host.afterCall = async (call, key) => {
+    if (!at.landed && call === "set" && key === `t/${id}` && (await rootOf(store, id)).turn?.page === w.root.PAGE) at.landed = true;
+  };
+  w.before = async () => {
+    if (!at.landed || at.reached) return;
+    at.reached = true;
+    await gate;
+  };
+  return at;
+}
+
+/** A reply under way whose page closed a while ago, and another window that knows the server's
+ *  time, so that it can tell. */
+async function closedMidReply() {
+  const { store, a, id } = await scene();
+  store.model.queue("run", { pieces: words(120), every: 500 });
+  await send(a, id, "Talk.", "c1");
+  await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+  a.host.halt();
+  await vi.advanceTimersByTimeAsync(70 * SECOND);
+  const b = await windowOn(store);
+  await b.clock.serverTime();
+  return { store, a, b, id };
 }
 
 describe("a reply taken back by the next window", () => {
@@ -395,5 +429,208 @@ describe("a reply taken back by the next window", () => {
     await server(store).set({ key: `t/${id}`, value: { turn: null, last: null }, metadata: { run: null } });
     await vi.advanceTimersByTimeAsync(3 * SECOND);
     await following;
+  });
+
+  test("a reply taken over tells how its prompt was built, as the page that sent it would have", async () => {
+    const whole = await scene();
+    whole.store.model.queue("run", { pieces: words(120), every: 500 });
+    await send(whole.a, whole.id, "Talk.", "c1");
+    await until(() => ended(whole.store, whole.id), 5 * MINUTE);
+    const context = (await messagesOf(whole.a, whole.id)).at(-1)!.meta.context;
+    expect(context).toBeTruthy();
+    const { store, b, id } = await closedMidReply();
+    const seen = watch(b, id);
+    await until(() => seen.over, 5 * MINUTE);
+    expect((await messagesOf(b, id)).at(-1)!.meta.context).toEqual(context);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a reply taken over by a page that could not read its story is written whole, without the figures of its prompt", async () => {
+    const { store, b, id } = await closedMidReply();
+    const at = pauseAfterTakeover(b, store, id);
+    b.before = async (call) => {
+      // The first call after the takeover reads what the turn read: refused.
+      if (!at.landed || at.reached) return;
+      at.reached = true;
+      if (call === "list" || call === "get") throw refusal();
+    };
+    const seen = watch(b, id);
+    await until(() => seen.over, 5 * MINUTE);
+    expect(at.reached).toBe(true);
+    const reply = (await messagesOf(b, id)).at(-1)!;
+    expect(reply.content).toBe(words(120).join("").trimEnd());
+    expect(reply.meta.context).toBeUndefined();
+    expect(reply.meta.perf).toBeTruthy();
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a run the host never had, its page closed as it sent it, ends saying the window was closed", async () => {
+    const { store, a, id } = await scene();
+    a.before = (call) => {
+      if (call === "run") a.host.halt();
+    };
+    void send(a, id, "Hello.");
+    await until(async () => (await rootOf(store, id)).turn?.session != null && a.calls.some((c) => c.call === "run"));
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    const seen = watch(b, id);
+    await until(() => seen.over, 5 * MINUTE);
+    expect(store.model.runs).toHaveLength(0);
+    expect((await rootOf(store, id)).last).toMatchObject({ kind: "window_closed", mode: "send" });
+    expect((await messagesOf(b, id)).at(-1)!.meta.unanswered).toMatchObject({ kind: "window_closed" });
+  });
+
+  test("a send refused while another page leads, its listing failing, is taken as alive and joins under its client id", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(120), every: 500 });
+    const { user_message } = await send(a, id, "Talk.", "c1");
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    // Unknown whether the page lives: never taken for gone.
+    b.before = (call, key) => {
+      if (call === "list" && key === `t/${id}`) throw refusal();
+    };
+    expect((await send(b, id, "Talk.", "c1")).user_message!.id).toBe(user_message!.id);
+    b.before = null;
+    await until(() => ended(store, id), 5 * MINUTE);
+    expect((await rootOf(store, id)).last).toBeNull();
+    expect(store.model.runs).toHaveLength(1);
+    expect(store.model.runs[0].window).toBe(a.host.id);
+  });
+
+  test("a follower waits for a takeover under way, then follows the turn from the page, not by its listing", async () => {
+    const { store, b, id } = await closedMidReply();
+    const at = pauseAfterTakeover(b, store, id);
+    const asked = b.data.turns.state(id);
+    await until(() => at.reached);
+    let text = "";
+    let over = false;
+    const following = b.data.turns.follow(id, (e) => {
+      text = "text" in e ? e.text : "delta" in e ? text + e.delta : text;
+    }).then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(SECOND);
+    const from = b.calls.length;
+    at.open();
+    await asked;
+    await until(() => over, 5 * MINUTE);
+    await following;
+    expect(text).toBe(words(120).join(""));
+    // Told by the page that leads it: the root is never listed for it.
+    expect(b.calls.slice(from).filter((c) => c.call === "list" && c.key === `t/${id}`)).toEqual([]);
+  });
+
+  test("how a turn stands, asked while a takeover is under way, is told once it is done", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(20), every: 200, fail: { code: "APP_PROVIDER_ERROR", after: 10 } });
+    await send(a, id, "Talk.");
+    a.host.afterCall = (call, key) => {
+      if (call === "set" && key === `c/${id}`) a.host.halt();
+    };
+    await until(async () => (await server(store).get({ key: `c/${id}` }).then((g) => (g.value as { last_position: number }).last_position)) === 2);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    const at = pauseAfterTakeover(b, store, id);
+    const first = b.data.turns.state(id);
+    await until(() => at.reached);
+    const second = b.data.turns.state(id);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    at.open();
+    expect(await first).toMatchObject({ running: false, outcome: { kind: "model_error" } });
+    expect(await second).toMatchObject({ running: false, outcome: { kind: "model_error" } });
+  });
+
+  test("a send asked again under its client id while this page takes the turn over joins it", async () => {
+    const { store, b, id } = await closedMidReply();
+    const sent = (await messagesOf(b, id)).at(-1)!;
+    const at = pauseAfterTakeover(b, store, id);
+    const asked = b.data.turns.state(id);
+    await until(() => at.reached);
+    const again = send(b, id, "Talk.", "c1");
+    await vi.advanceTimersByTimeAsync(SECOND);
+    at.open();
+    expect((await again).user_message!.id).toBe(sent.id);
+    await asked;
+    await until(() => ended(store, id), 5 * MINUTE);
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Talk.", words(120).join("").trimEnd()]);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a follower ends by its listing alone once the root names another run", async () => {
+    const { store, id } = await scene();
+    const live = await rootOf(store, id);
+    const turn = {
+      client_id: null, mode: "send", reply_id: "r".repeat(32),
+      base: { target: null, at: null, index: 0, answering: null, answering_at: null },
+      session: null, run_id: "u".repeat(32), stream_id: null, model: "m", names: { char: "Ana", user: "Alex" }, cut_at: [],
+      partial: "Some.", beat: 0, page: "elsewhere", window: "elsewhere",
+    };
+    await server(store).set({ key: `t/${id}`, value: { ...live, turn }, metadata: { run: turn.run_id } });
+    const b = await windowOn(store);
+    let over = false;
+    const following = b.data.turns.follow(id, () => {}).then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    const other = { ...turn, run_id: "v".repeat(32), partial: "" };
+    await server(store).set({ key: `t/${id}`, value: { ...live, turn: other }, metadata: { run: other.run_id } });
+    const from = b.calls.length;
+    await until(() => over, 10 * SECOND);
+    await following;
+    expect(b.calls.slice(from).filter((c) => c.call === "get" && c.key === `t/${id}`)).toEqual([]);
+  });
+
+  test("a follower of the turn, as this page takes it over, does not take this page's own turn for gone", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(120), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    let text = "";
+    const ends: number[] = [];
+    void b.data.turns.follow(id, (e) => {
+      text = "text" in e ? e.text : "delta" in e ? text + e.delta : text;
+      if ("end" in e) ends.push(Date.now());
+    });
+    await vi.advanceTimersByTimeAsync(50 * SECOND);
+    // The follower's next listing waits while this page takes the turn over, and its first read
+    // after the takeover waits too.
+    const gates = { listing: "idle" as "idle" | "armed" | "held" | "open", takenAt: null as number | null };
+    let openListing = () => {};
+    let openTakeover = () => {};
+    const listingGate = new Promise<void>((resolve) => (openListing = resolve));
+    const takeoverGate = new Promise<void>((resolve) => (openTakeover = resolve));
+    let landed = false;
+    let paused = false;
+    b.host.afterCall = async (call, key) => {
+      if (!landed && call === "set" && key === `t/${id}` && (await rootOf(store, id)).turn?.page === b.root.PAGE) landed = true;
+    };
+    b.before = async (call, key) => {
+      if (gates.listing === "armed" && call === "list" && key === `t/${id}`) {
+        gates.listing = "held";
+        await listingGate;
+        return;
+      }
+      if (landed && !paused) {
+        paused = true;
+        await takeoverGate;
+      }
+    };
+    gates.listing = "armed";
+    await until(() => gates.listing === "held", 5 * SECOND);
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    const asked = b.data.turns.state(id);
+    await until(() => paused, 5 * SECOND);
+    openListing();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(ends).toEqual([]);
+    openTakeover();
+    await asked;
+    await until(() => ended(store, id), 5 * MINUTE);
+    await until(() => ends.length > 0, 10 * SECOND);
+    expect(ends).toHaveLength(1);
+    expect((await messagesOf(b, id)).at(-1)!.content).toBe(words(120).join("").trimEnd());
+    expect(store.model.runs).toHaveLength(1);
   });
 });

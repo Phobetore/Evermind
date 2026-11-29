@@ -577,10 +577,10 @@ async function takeBack(id: string, seen: TurnRecord): Promise<void> {
   };
   if (inputs) {
     try {
-      // The prompt again, from the story up to the message answered: how the reply ends is told
-      // as the page that sent it would have.
-      const at = rec.base.answering_at ?? Infinity;
-      const prompt = turnPrompt(inputs, inputs.messages.filter((m) => m.position <= at));
+      // The prompt again, from the story as it is now: how the reply ends is told as the page that
+      // sent it would have. A reply is written only while the message it answers is the last, so
+      // the story that gets it is the one its prompt was built of.
+      const prompt = turnPrompt(inputs, inputs.messages);
       Object.assign(T, {
         ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
