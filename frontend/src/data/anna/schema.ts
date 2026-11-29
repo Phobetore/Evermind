@@ -24,6 +24,9 @@ export const keys = {
   summary: (id: string, position: number, tag: string) =>
     `fs/${id}/${String(position).padStart(8, "0")}-${tag}`,
   turn: (id: string) => `t/${id}`,
+  /** A stop asked by another page for the turn of `t/{id}`: a key of its own, so that asking never
+   *  races the page that rewrites the root at every beat. */
+  turnStop: (id: string) => `t/${id}/stop`,
 };
 
 /** What is written once, under a name of its own, and never changed: a slice, an image, a page of
@@ -54,10 +57,12 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
       isInteger(v.last_position) && isList(v.recent),
   ],
   [(key) => /^f\/[^/]+$/.test(key), (v) => isList(v.facts) && isList(v.rows) && isInteger(v.position) && isString(v.summary)],
+  [(key) => /^t\/[^/]+$/.test(key), (v) => (v.turn === null || isObject(v.turn)) && (v.last === null || isObject(v.last))],
+  [(key) => /^t\/[^/]+\/stop$/.test(key), (v) => isString(v.reply)],
 ];
 
-/** The least shape of what a key holds, seen without `_ops`. A key outside the table (a leaf, or
- *  `t/…`) is well formed when it is an object. */
+/** The least shape of what a key holds, seen without `_ops`. A key outside the table (a leaf) is
+ *  well formed when it is an object. */
 export function wellFormed(key: string, value: unknown): boolean {
   if (!isObject(value)) return false;
   const root = ROOTS.find(([match]) => match(key));

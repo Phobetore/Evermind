@@ -14,6 +14,7 @@ import { atMost, checkWritable, refused } from "./input";
 import * as kv from "./kv";
 import { unavailable } from "./pending";
 import { keys } from "./schema";
+import { seed as seedTurn } from "./turnRoot";
 
 /** A fact as the server's `memories` table holds it, without its vector. */
 export type StoredFact = {
@@ -340,12 +341,18 @@ export async function branched(sourceId: string, to: number): Promise<{ memory: 
 }
 
 /** A memory that has read past the last message goes back to it. A conversation without its
- *  memory, which its creation never leaves, gets an empty one. */
+ *  memory, or without the root of its turns, which its creation never leaves, gets an empty one. */
 export async function settle(conversationId: string, lastPosition: number): Promise<void> {
-  const got = await kv.read<StoredMemory>(keys.memory(conversationId));
-  if (!got) {
-    if (await kv.exists(keys.story(conversationId))) await seed(conversationId, empty(), new Map());
-    return;
+  const [got, turn] = await Promise.all([
+    kv.read<StoredMemory>(keys.memory(conversationId)), kv.listed(keys.turn(conversationId)),
+  ]);
+  if (!got || !turn) {
+    if (!(await kv.exists(keys.story(conversationId)))) return;
+    await Promise.all([
+      got ? Promise.resolve() : seed(conversationId, empty(), new Map()),
+      turn ? Promise.resolve() : seedTurn(conversationId),
+    ]);
+    if (!got) return;
   }
   if (got.value.position > Math.max(lastPosition, 0)) await rewind(conversationId, lastPosition);
 }

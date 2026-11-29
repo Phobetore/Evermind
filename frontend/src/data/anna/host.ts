@@ -269,3 +269,6 @@ export const now = (): number => (current ? current.now() : Date.now());
 
 /** This device's monotonic time. */
 export const mono = (): number => (current ? current.mono() : performance.now());
+
+/** The host's id for this window, or null before the host is known or when it gives none. */
+export const windowOf = (): string | null => current?.windowId ?? null;

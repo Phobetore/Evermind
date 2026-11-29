@@ -57,8 +57,9 @@ async function windowOn(store: FakeStore) {
   const memories = await import("./memories");
   const story = await import("./story");
   const kv = await import("./kv");
+  const turnRoot = await import("./turnRoot");
   const calls: { call: Call; key: string }[] = [];
-  const w = { host, data, memories, story, kv, calls, hook: null as Hook | null };
+  const w = { host, data, memories, story, kv, turnRoot, calls, hook: null as Hook | null };
   host.beforeCall = async (call, key) => {
     calls.push({ call, key });
     await w.hook?.(call, key);
@@ -128,9 +129,9 @@ function on(store: FakeStore, first: Win) {
   const c = {
     store, s, w: first,
 
-    /** A conversation as conversations.ts makes one: its memory, then its story. */
+    /** A conversation as conversations.ts makes one: its memory and its turn root, then its story. */
     async create(id: string, messages: StoredMessage[]) {
-      await c.w.memories.seed(id, c.w.memories.empty(), new Map());
+      await Promise.all([c.w.memories.seed(id, c.w.memories.empty(), new Map()), c.w.turnRoot.seed(id)]);
       await c.w.story.create(id, fields, messages);
     },
 
@@ -1475,6 +1476,18 @@ describe("facts and summaries, kept", () => {
     const other = "b".repeat(32);
     await c.w.memories.settle(other, 4);
     expect(await c.s.get(`f/${other}`)).toBeNull();
+  });
+
+  test("settle gives a conversation that lost the root of its turns an empty one, and none to a conversation not there", async () => {
+    const c = await scene(4);
+    await c.s.remove(`t/${ID}`);
+
+    await c.w.memories.settle(ID, 4);
+
+    expect(await c.s.get(`t/${ID}`)).toMatchObject({ turn: null, last: null });
+    const other = "b".repeat(32);
+    await c.w.memories.settle(other, 4);
+    expect(await c.s.get(`t/${other}`)).toBeNull();
   });
 
   test("extracting and consolidating are not in this build yet", async () => {
