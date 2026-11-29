@@ -886,6 +886,7 @@ describe("deleting", () => {
     await elsewhere.storage.set({ key: `media/${media}`, value: { type: "image/webp", data: "AAAA" } });
     await elsewhere.storage.set({ key: `f/${ID}`, value: { facts: [], rows: [], position: 0, summary: "" } });
     await elsewhere.storage.set({ key: `t/${ID}`, value: { running: false } });
+    await elsewhere.storage.set({ key: `t/${ID}/stop`, value: { reply: "e".repeat(32) } });
     await elsewhere.storage.set({ key: `fs/${ID}/00000003-abcdefabcdef`, value: { text: "s" } });
     expect(await w.story.removeStory(ID)).toBe(true);
     expect((await w.story.lines()).map((l) => l.id)).not.toContain(ID);
