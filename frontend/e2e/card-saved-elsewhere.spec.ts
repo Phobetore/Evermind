@@ -47,6 +47,8 @@ test("a card saved in another window since says so, keeps what was typed, and wr
 
   await save(page).click();
   await expect(told(page)).toBeVisible();
+  // At the keyboard, the choice is the next stop, not the top of the form.
+  await expect(page.getByRole("button", { name: t("characters.form.seeSaved") })).toBeFocused();
   await expect(tagline(page)).toHaveValue("Mine");
   await expect(page).toHaveURL(new RegExp(`#/characters/${id}/edit$`));
   const kept = await read(request, id);
@@ -77,6 +79,8 @@ test("the saved version takes the place of what was typed only once the person a
   await see.click();
   await answer(page, true);
   await expect(description(page)).toHaveValue("Theirs");
+  // The form drawn again begins at its title, not at the top of the page.
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(tagline(page)).toHaveValue("As made");
   await expect(told(page)).toHaveCount(0);
   // The form is the card as it is now: its save is an ordinary one.

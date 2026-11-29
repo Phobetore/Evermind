@@ -60,8 +60,11 @@ const EMPTY: Draft = {
 const edited = (draft: Draft): Draft =>
   Object.fromEntries(Object.keys(EMPTY).map((key) => [key, draft[key as keyof Draft]])) as Draft;
 
-/** `onReload` fills the form again from the card as it is saved now. */
-export function CharacterForm({ initial, onReload }: { initial?: CharacterWithLore; onReload?: () => Promise<void> }) {
+/** `onReload` fills the form again from the card as it is saved now; `reloaded`, the form so
+ *  filled, which takes the focus at its title. */
+export function CharacterForm({ initial, onReload, reloaded = false }: {
+  initial?: CharacterWithLore; onReload?: () => Promise<void>; reloaded?: boolean;
+}) {
   const navigate = useNavigate();
   const t = useT();
   const confirm = useConfirm();
@@ -83,6 +86,16 @@ export function CharacterForm({ initial, onReload }: { initial?: CharacterWithLo
   // The date of the card as the form last read or saved it, which a save names: saved elsewhere
   // since, it is refused rather than written over the other save.
   const readAt = useRef(initial?.updated_at);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const seeSavedButton = useRef<HTMLButtonElement>(null);
+  // The save button is disabled while it saves, and lets the focus go: the choice takes it.
+  useEffect(() => {
+    if (stale) seeSavedButton.current?.focus();
+  }, [stale]);
+  // The page's own form is gone with what was typed: the keyboard begins again at the title.
+  useEffect(() => {
+    if (reloaded) heading.current?.focus();
+  }, [reloaded]);
   // Apart from `error`, which is about saving or deleting: an export that fails
   // must not wipe out a save that did too, and its message belongs by the buttons.
   const [exportError, setExportError] = useState<string | null>(null);
@@ -343,7 +356,7 @@ export function CharacterForm({ initial, onReload }: { initial?: CharacterWithLo
     if (!(await confirm(t("characters.form.seeSavedQuestion"), asked))) return;
     if (!onReload) {
       // A card made here, saved elsewhere since: its own edit page reads it.
-      navigate(`/characters/${created.current}/edit`, { replace: true });
+      navigate(`/characters/${created.current}/edit`, { replace: true, state: { reloaded: true } });
       return;
     }
     try {
@@ -390,7 +403,7 @@ export function CharacterForm({ initial, onReload }: { initial?: CharacterWithLo
     // Gutters of 24px at most: layout, not text, so that a very large text keeps its room.
     <div className="mx-auto max-w-3xl px-[min(1.5rem,24px)] py-10">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 animate-rise">
-        <h1 className="min-w-0 break-words font-display text-3xl font-semibold">
+        <h1 ref={heading} tabIndex={-1} className="min-w-0 break-words font-display text-3xl font-semibold outline-none">
           {editing ? t("characters.form.editCardTitle", { name: initial!.name }) : t("characters.form.newCardTitle")}
         </h1>
         {editing && (
@@ -817,7 +830,7 @@ export function CharacterForm({ initial, onReload }: { initial?: CharacterWithLo
           <div role="alert" className="rounded-lg border border-ember-600/40 bg-ember-glow px-4 py-3 text-sm text-ember-300">
             <p className="break-words">{t("characters.form.savedElsewhere")}</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={seeSaved}>
+              <button ref={seeSavedButton} type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={seeSaved}>
                 {t("characters.form.seeSaved")}
               </button>
               <button
