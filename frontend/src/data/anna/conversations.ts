@@ -373,12 +373,15 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
     // Read fresh: another window may have cut the story, and given the position to another message.
     // Every version of each message, those kept apart too: the branch keeps them under names of its
     // own, as a leaf never has two owners.
-    const got = await story.readWhole(source);
+    const got = await story.readWhole(source, undefined, { upTo: position });
     const at = got?.messages.find((m) => m.position === position);
     if (!got || at?.id !== messageId) throw notFound("message");
     const upTo = got.messages.filter((m) => m.position <= position);
     // A page missing under it: copied, the messages would take positions the memory does not know.
     if (upTo.length !== position + 1) throw notFound("message");
+    // A version missing under it, as a page: copied, it would be lost for good, and the branch
+    // would not say so.
+    if (got.versionsLost) throw notFound("message");
     const messages = upTo.map((m): story.StoredMessage => {
       const meta = { ...m.meta };
       delete meta.unanswered;

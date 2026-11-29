@@ -602,15 +602,25 @@ export async function read(id: string, asking?: Asking, options: { listed?: bool
 }
 
 /** The story with every version of every message, those kept apart read from their leaves with
- *  their marks: what a branch copies. A leaf of versions missing leaves its versions empty, and
- *  the story `incomplete`. */
-export async function readWhole(id: string, asking?: Asking): Promise<{
-  story: Story; messages: StoredMessage[]; incomplete: boolean;
+ *  their marks: what a branch copies. `upTo`: only the messages up to that position are read whole,
+ *  the others are given as they are kept. A leaf of versions that is not there has the root read
+ *  again, once: another window may have put it in a pack and deleted it meanwhile. Still missing,
+ *  its versions are left empty, and `versionsLost` says so (the story is `incomplete` too). */
+export async function readWhole(id: string, asking?: Asking, options: { upTo?: number } = {}): Promise<{
+  story: Story; messages: StoredMessage[]; incomplete: boolean; versionsLost: boolean;
 } | null> {
-  const got = await readStored(id, asking);
-  if (!got) return null;
-  const whole = await kv.inBatches(got.messages.map((m) => () => versionsOf(id, m, asking)));
-  return { story: got.story, messages: whole.map((w) => w.message), incomplete: got.incomplete || whole.some((w) => w.incomplete) };
+  for (let pass = 0; ; pass++) {
+    const got = await readStored(id, asking);
+    if (!got) return null;
+    const whole = await kv.inBatches(got.messages.map((m) => () =>
+      options.upTo === undefined || m.position <= options.upTo
+        ? versionsOf(id, m, asking)
+        : Promise.resolve({ message: m, incomplete: false })));
+    const versionsLost = whole.some((w) => w.incomplete);
+    if (!versionsLost || pass === 1) {
+      return { story: got.story, messages: whole.map((w) => w.message), incomplete: got.incomplete || versionsLost, versionsLost };
+    }
+  }
 }
 
 /** What `read` reads, as it is kept: no leaf of versions is read. */

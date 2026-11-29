@@ -20,6 +20,9 @@ function server(store: FakeStore) {
   const { storage } = new FakeHost(store);
   return {
     value: async <T = Record<string, unknown>>(key: string) => (await storage.get({ key })).value as T,
+    remove: async (key: string) => {
+      await storage.delete({ key });
+    },
     keys: async (prefix: string) => {
       const out: { key: string; size: number }[] = [];
       let cursor: string | undefined;
@@ -145,6 +148,49 @@ describe("versions without a limit", () => {
     expect(whole!.messages[2].variants).toEqual(Array.from({ length: 61 }, (_, n) => text(n, 8_000)));
     await c.story.read(branch.id);
     expect((await c.data.messages.update(whole!.messages[2].id, { active_index: 7 })).content).toBe(text(7, 8_000));
+  });
+
+  test("a branch whose versions cannot all be read is refused, and nothing of it is written", async () => {
+    const { store, a, id, reply } = await scene(60_000);
+    for (let n = 1; n <= 6; n++) await regenerate(a, id, reply.id, n, 60_000);
+    const leaves = await server(store).keys(`v/${id}/`);
+    expect(leaves.length).toBeGreaterThan(0);
+    await server(store).remove(leaves[0].key);
+    const b = await windowOn(store);
+    await b.story.read(id);
+    await expect(b.data.messages.branch(reply.id)).rejects.toMatchObject({ kind: "not_found" });
+    await b.kv.idle();
+    expect((await server(store).keys("c/")).map((k) => k.key)).toEqual([`c/${id}`]);
+    expect((await server(store).keys("v/")).filter((k) => !k.key.startsWith(`v/${id}/`))).toEqual([]);
+  });
+
+  test("a branch made while another window puts the versions it reads in a pack keeps every one of them", async () => {
+    const { store, a, id, reply } = await scene(8_000);
+    const singles = async () => {
+      const root = await server(store).value<{ tail: { id: string; away?: Record<string, number[]> }[] }>(`c/${id}`);
+      const away = root.tail.find((m) => m.id === reply.id)!.away ?? {};
+      return Object.values(away).filter((list) => list.length === 1).length;
+    };
+    let n = 0;
+    // As many versions apart, one to a leaf, as a message keeps before the next goes into a pack.
+    while ((await singles()) < a.story.PACK_AFTER) await regenerate(a, id, reply.id, ++n, 8_000);
+    const b = await windowOn(store);
+    await b.story.read(id);
+    let packed = false;
+    b.host.beforeCall = async (call, key) => {
+      if (packed || call !== "get" || !key.startsWith(`v/${id}/`)) return;
+      packed = true;
+      // The leaf this read is for goes into a pack, and is deleted, before the read lands.
+      await regenerate(a, id, reply.id, ++n, 8_000);
+      await a.kv.idle();
+    };
+    const branch = await b.data.messages.branch(reply.id);
+    expect(packed).toBe(true);
+    expect(await singles()).toBeLessThan(a.story.PACK_AFTER);
+    const c = await windowOn(store);
+    const whole = await c.story.readWhole(branch.id);
+    expect(whole!.incomplete).toBe(false);
+    expect(whole!.messages[2].variants).toEqual(Array.from({ length: n + 1 }, (_, i) => text(i, 8_000)));
   });
 
   test("cutting a reply away takes the leaves of its versions with it", async () => {
