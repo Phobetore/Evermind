@@ -147,6 +147,30 @@ describe("a reply taken back by the next window", () => {
     expect(store.model.runs).toHaveLength(1);
   });
 
+  test("a reply cut by a failure, whose page closed between writing it and letting the turn go, is only let go, and says why", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(20), every: 200, fail: { code: "APP_PROVIDER_ERROR", after: 10 } });
+    await send(a, id, "Talk.");
+    // The next write of the story is the reply's: the page closes as soon as it is made.
+    a.host.afterCall = (call, key) => {
+      if (call === "set" && key === `c/${id}`) a.host.halt();
+    };
+    await until(async () => (await server(store).get({ key: `c/${id}` }).then((g) => (g.value as { last_position: number }).last_position)) === 2);
+    expect(await ended(store, id)).toBe(false);
+    const b = await windowOn(store);
+    b.calls.length = 0;
+    const seen = watch(b, id);
+    await until(() => seen.over, 5 * MINUTE);
+    const contents = (await messagesOf(b, id)).map((m) => m.content);
+    expect(contents).toEqual(["Welcome.", "Talk.", words(10).join("").trimEnd()]);
+    expect((await messagesOf(b, id)).at(-1)!.meta.interrupted).toEqual([0]);
+    expect((await rootOf(store, id)).last).toMatchObject({ kind: "model_error", mode: "send" });
+    expect(seen.last).toMatchObject({ running: false, outcome: { kind: "model_error" } });
+    // Written already: nothing is read back from the host.
+    expect(b.calls.filter((c) => ["runStatus", "frames", "history"].includes(c.call))).toEqual([]);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
   test("a turn whose page closed before its session was kept leaves the message waiting, and sends nothing", async () => {
     const { store, a, id } = await scene();
     a.before = (call) => {

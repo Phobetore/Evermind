@@ -343,6 +343,11 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
       answering: { id: answering, at: T.rec.base.answering_at, unanswered: end.unanswered === "failure" ? failure : null },
       reply, now: stamp(),
     };
+    // Cut by a failure: the end said in the root first, for a page that finds the reply written and
+    // the turn not let go. At best: the reply matters more than its reason.
+    if (reply !== null && failure !== null) {
+      await root.telling(T.id, T.rec.run_id, { ...failure, mode: T.rec.mode }).catch(() => false);
+    }
     let refused: unknown = null;
     for (;;) {
       try {
@@ -542,8 +547,8 @@ function resume(id: string, seen: TurnRecord): Promise<void> {
 async function takeBack(id: string, seen: TurnRecord): Promise<void> {
   const rec = await root.takeOver(id, seen);
   if (!rec) return;
-  const done = () => {
-    void releaseUntil(id, rec.run_id, null);
+  const done = (last: TurnRoot["last"] = null) => {
+    void releaseUntil(id, rec.run_id, last);
     if (rec.session) void closeSession(rec.session);
   };
   // Nothing says what the reply is written on until the session is kept: the page went before it
@@ -556,9 +561,11 @@ async function takeBack(id: string, seen: TurnRecord): Promise<void> {
     if (kindOf(error) === "not_found") return done();
     // Read back all the same: the end is written once whatever, by its key.
   }
-  // Written already by the page that led it, which went before it let the turn go.
+  // Written already by the page that led it, which went before it let the turn go: let go with the
+  // end that page said beside the turn, and nothing read back from the host.
   if (inputs && (inputs.story.recent.some((r) => r.k === rec.reply_id) || inputs.messages.some((m) => m.id === rec.reply_id))) {
-    return done();
+    const told = await root.read(id).catch(() => null);
+    return done(told?.root.turn?.run_id === rec.run_id ? told.root.last : null);
   }
   const T: Leading = {
     id, rec: { ...rec },

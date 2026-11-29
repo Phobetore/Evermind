@@ -108,6 +108,24 @@ describe("the root of a turn", () => {
     expect(await metadata(store, `t/${ID}`)).toEqual({ run: null });
   });
 
+  test("how a turn ends is said beside it only by the page that leads it, and a claim after it forgets it", async () => {
+    const store = new FakeStore();
+    const first = await windowOn(store);
+    const second = await windowOn(store);
+    await first.root.seed(ID);
+    const mine = record(first.root.PAGE, first.root.WINDOW());
+    await first.root.claim(ID, mine);
+    const last = { kind: "model_error", message: "x", mode: "send" as const };
+    expect(await second.root.telling(ID, mine.run_id, last)).toBe(false);
+    expect(await first.root.telling(ID, "9".repeat(32), last)).toBe(false);
+    expect(await value(store, `t/${ID}`)).toEqual({ turn: { ...mine }, last: null });
+    expect(await first.root.telling(ID, mine.run_id, last)).toBe(true);
+    expect(await value(store, `t/${ID}`)).toEqual({ turn: { ...mine }, last });
+    await first.root.release(ID, mine.run_id, null);
+    await second.root.claim(ID, record(second.root.PAGE, second.root.WINDOW(), { run_id: "2".repeat(32) }));
+    expect((await value(store, `t/${ID}`)).last).toBeNull();
+  });
+
   test("a stop is asked in a key of its own, by the reply, and read by a listing", async () => {
     const store = new FakeStore();
     const first = await windowOn(store);

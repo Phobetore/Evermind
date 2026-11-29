@@ -212,6 +212,20 @@ export async function stopAsked(id: string, turn: TurnRecord): Promise<boolean> 
   }
 }
 
+/** Says beside the turn `runId` that this page leads how it ends, before its reply is written: a
+ *  page that takes it over once the reply is in the story tells that end without reading the run
+ *  back. False when the root no longer names it as this page's. */
+export async function telling(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
+  let ok = false;
+  await kv.update<TurnRoot>(keys.turn(id), (now) => {
+    ok = false;
+    if (!now || !now.turn || now.turn.run_id !== runId || now.turn.page !== PAGE) return undefined;
+    ok = true;
+    return { ...now, last };
+  }, { meta });
+  return ok;
+}
+
 /** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it. */
 export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
   let ok = false;
