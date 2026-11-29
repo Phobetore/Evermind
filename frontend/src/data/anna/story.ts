@@ -4,6 +4,7 @@
  *  new page instead, and the root names the new one in the same write. Every change of a
  *  conversation is that one conditional write of its root. */
 import type { Backdrop, Message, PlayOverrides } from "@/types";
+import { savedVersion, titleGiven, unansweredMeta, type CeilingCut } from "@/engine/service";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
 import type { Meta } from "./host";
@@ -310,11 +311,13 @@ export async function head(id: string, asking?: Asking): Promise<{ story: Story;
 }
 
 /** The root, then its pages. A page that is not there has the root read again, once: if it is
- *  still missing, the other messages are given with `incomplete: true`, and its name stays. */
-export async function read(id: string, asking?: Asking): Promise<{
+ *  still missing, the other messages are given with `incomplete: true`, and its name stays.
+ *  `listed`: the root by `kv.readListed`, a listing when it has not changed; the read again for a
+ *  missing page is always a read. */
+export async function read(id: string, asking?: Asking, options: { listed?: boolean } = {}): Promise<{
   story: Story; messages: Message[]; revision: number; incomplete: boolean;
 } | null> {
-  let got = await kv.read<Story>(story(id), asking);
+  let got = await (options.listed ? kv.readListed<Story>(story(id), asking) : kv.read<Story>(story(id), asking));
   for (let pass = 0; got; pass++) {
     const root = sound(got.value);
     const pages = await kv.inBatches(root.pages.map((p) => () => page(keys.page(id, p.n), asking)));
@@ -368,24 +371,37 @@ export async function patch(
 const keyed = (once: string) => (m: StoredMessage) =>
   m.id === once || (isObject(m.meta) && m.meta.client_id === once);
 
+const changedElsewhere = () => new DataError("Changed elsewhere at the same time.", { kind: "conflict" });
+
 /** `once`: the key of the adding (the message's id, or its client_id). Already there: nothing is
- *  added, and the message of then is given back. */
-export async function append(id: string, message: Omit<StoredMessage, "position">, once: string): Promise<Message> {
+ *  added, and the message of then is given back. `at`: the position it must take, the one the
+ *  story was read at, or `conflict`: a message added meanwhile would get a reply to a story the
+ *  model never read. `title`: given to a conversation that has none yet, in the same write, which
+ *  then dates it `now`. */
+export async function append(
+  id: string, message: Omit<StoredMessage, "position">, once: string,
+  options: { at?: number; title?: string | null; now?: string } = {},
+): Promise<Message> {
   checkWritable(message);
   checkWritable(once);
   if (kv.sizeOf(message) > MESSAGE_MAX) throw tooLarge("message");
   const got: { made: StoredMessage | null } = { made: null };
   const done = await kv.update<Story>(story(id), async (now, leaf) => {
+    got.made = null;
     if (!now) throw notFound("conversation");
     sound(now);
     if (now.recent.some((r) => r.k === once) || now.tail.some(keyed(once))) return undefined;
     const position = now.last_position + 1;
+    if (options.at !== undefined && position !== options.at) throw changedElsewhere();
     const made = { ...message, position } as StoredMessage;
     if (kv.sizeOf(made) > MESSAGE_MAX) throw tooLarge("message");
     got.made = made;
+    const titled = options.title ? titleGiven(now.title, options.title) : null;
     return tidy(id, {
       ...now, tail: [...now.tail, made], last_position: position,
       recent: [...now.recent, { k: once, p: position }].slice(-RECENT),
+      // A title moves the date, as the server's update of a conversation does.
+      ...(titled !== null ? { title: titled, updated_at: options.now ?? now.updated_at } : {}),
     }, leaf);
   }, withLine);
   await dropPages(id, done.before, done.after);
@@ -514,6 +530,112 @@ export async function edit(
   return shown(got.out as StoredMessage, id);
 }
 
+/** What the end of a turn writes, in one update of the root. `key`: the reply's id, written once
+ *  whatever happens to the answer of a write. `answering`: the person's message the reply answers,
+ *  where the turn read it, and what it is then said to wait for (`null`: nothing more). `reply`:
+ *  what arrived, trimmed and not empty, and how it ended, as `savedVersion` takes it. `mustBeLast`:
+ *  the person's message must still be the last, or `conflict`. `now`: the date of a whole reply. */
+export type TurnWrite = {
+  key: string;
+  answering: { id: string; at: number; unanswered: unknown } | null;
+  reply: { body: string; ending: Record<string, unknown> | null; atCeiling: boolean; sent: number | null; cut: CeilingCut | null } | null;
+  mustBeLast?: boolean;
+  now: string;
+};
+
+/** The end of a turn: its reply as a new message, and the mark of the person's message. A reply is
+ *  written only while the message it answers is still the last: one cut away or answered by another
+ *  meanwhile gets none, as a reply to a story the model did not read. `answered`: whether the
+ *  person's message is still there. */
+export async function writeTurn(id: string, w: TurnWrite): Promise<{ reply: Message | null; answered: boolean }> {
+  const got: { reply: StoredMessage | null; answered: boolean } = { reply: null, answered: false };
+  const done = await aimed(id, async (now, leaf) => {
+    got.reply = null;
+    got.answered = false;
+    const start = tailStart(now);
+    const tail = placed(now.tail, start);
+    let spot: Awaited<ReturnType<typeof find>> | null = null;
+    if (w.answering) {
+      try {
+        spot = await find(id, now, w.answering.id, w.answering.at);
+      } catch (error) {
+        if (!(error instanceof DataError && error.kind === "not_found")) throw error;
+      }
+    }
+    got.answered = spot !== null;
+    const last = spot !== null && w.answering!.at === now.last_position;
+    if (w.mustBeLast && !last) throw changedElsewhere();
+    // Written already, by an attempt whose answer was lost.
+    const before = w.reply ? tail.find((m) => m.id === w.key) : undefined;
+    if (before || (w.reply && now.recent.some((r) => r.k === w.key))) {
+      got.reply = before ?? null;
+      return undefined;
+    }
+    let out: Story = now;
+    const writes = w.reply !== null && (w.answering === null || last);
+    if (writes) {
+      const r = w.reply!;
+      const madeOf = (body: string, whole: boolean): StoredMessage => {
+        const saved = whole
+          ? savedVersion(null, 0, body, "", false, r.ending, r.atCeiling, r.sent, r.cut)
+          : savedVersion(null, 0, body, "", false, null, false, null, null);
+        return {
+          id: w.key, role: "assistant", variants: saved.variants, active_index: saved.active_index,
+          position: now.last_position + 1, meta: saved.meta, created_at: w.now,
+        };
+      };
+      let made = madeOf(r.body, true);
+      if (kv.sizeOf(made) > MESSAGE_MAX) {
+        // Longer than a message holds: kept as far as it fits, and marked cut short.
+        let low = 0;
+        let high = r.body.length;
+        while (low < high) {
+          const mid = (low + high + 1) >> 1;
+          if (kv.sizeOf(madeOf(r.body.slice(0, mid), false)) <= MESSAGE_MAX) low = mid;
+          else high = mid - 1;
+        }
+        const code = r.body.charCodeAt(low - 1);
+        made = madeOf(r.body.slice(0, code >= 0xd800 && code <= 0xdbff ? low - 1 : low), false);
+      }
+      got.reply = made;
+      out = {
+        ...out, tail: [...out.tail, made], last_position: made.position,
+        recent: [...out.recent, { k: w.key, p: made.position }].slice(-RECENT),
+        // Only a whole reply dates the conversation, as the server's touch does.
+        ...(r.ending !== null ? { updated_at: w.now } : {}),
+      };
+    }
+    if (spot !== null) {
+      const message = spot.where === "tail" ? tail[spot.index] : spot.all[spot.index];
+      const meta = unansweredMeta(isObject(message.meta) ? message.meta : {}, writes ? null : w.answering!.unanswered);
+      if (!same(meta, message.meta)) {
+        const after = { ...message, meta };
+        if (spot.where === "tail") {
+          const changed = [...out.tail];
+          changed[spot.index] = after;
+          out = { ...out, tail: changed };
+        } else {
+          // A closed page never changes: its messages go into new pages.
+          const messages = [...spot.all];
+          messages[spot.index] = after;
+          const refs: PageRef[] = [];
+          await leaves(fill(messages).map((part, i) => {
+            const name = pageName(spot!.where === "page" ? spot!.at + i : i);
+            refs.push(ref(name, part));
+            return () => leaf(keys.page(id, name), { messages: part });
+          }));
+          const pages = [...out.pages];
+          pages.splice(spot.at, 1, ...refs);
+          out = { ...out, pages };
+        }
+      }
+    }
+    return out === now ? undefined : tidy(id, out, leaf);
+  });
+  await dropPages(id, done.before, done.after);
+  return { reply: got.reply ? shown(got.reply, id) : null, answered: got.answered };
+}
+
 /** Takes away the message `messageId`, at `from`, and everything after it. */
 export async function cut(id: string, messageId: string, from: number): Promise<void> {
   const done = await aimed(id, async (now, leaf) => {
@@ -559,7 +681,7 @@ export async function removeStory(id: string): Promise<boolean> {
   const removed = await kv.remove(story(id));
   located.delete(id);
   kv.later(async () => {
-    await kv.remove(keys.turn(id));
+    await Promise.all([kv.remove(keys.turn(id)), kv.remove(keys.turnStop(id))]);
     await kv.remove(keys.memory(id));
     const under = [...(await kv.listKeys(`m/${id}/`)), ...(await kv.listKeys(`fs/${id}/`))];
     await kv.inBatches(under.map((entry) => () => kv.remove(entry.key)));

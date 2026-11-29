@@ -372,6 +372,21 @@ export async function listed(key: string, asking?: Asking): Promise<Listed | nul
   }, asking);
 }
 
+/** A root as fresh as a read, for the price of a listing when it has not changed: the value this
+ *  page last read or wrote is given back while the listing says the same etag, and read again
+ *  otherwise. A root can weigh 250 KB, a listing a few hundred bytes: on a phone's link, the
+ *  difference between a turn that starts at once and one that starts half a minute later. */
+export async function readListed<T>(key: string, asking?: Asking): Promise<{ value: T; etag: string } | null> {
+  return asked(async (gone) => {
+    await opened();
+    const line = await rawListed(key, gone);
+    if (!line) return null;
+    const known = cache.get(key);
+    if (known && known.etag === line.etag) return { value: strip(known.value) as T, etag: known.etag };
+    return readBeforeOpening<T>(key, gone);
+  }, asking);
+}
+
 /** By a listing, which costs less than reading a value that may be large. */
 export async function exists(key: string): Promise<boolean> {
   await opened();
