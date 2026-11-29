@@ -64,16 +64,19 @@ test("a draft typed is back after a reload", async ({ page }) => {
   await expect(page.locator("textarea").first()).toHaveValue("I was about to say");
 });
 
-test("Send says this build cannot answer yet", async ({ page }) => {
+test("a message sent gets its reply, written in the story and there after a reload", async ({ page }) => {
   const convo = await makeConversation(page);
   await open(page, `/chat/${convo.id}`);
   await page.locator("textarea").first().fill("Are you there?");
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
-  await expect(page.getByRole("alert")).toContainText("This is not available in this edition yet.");
-  // What was typed is not lost to a message that could not be sent, and nothing was kept of it.
-  await expect(page.locator("textarea").first()).toHaveValue("Are you there?");
-  expect((await seed(page, ({ data }, id) => data.conversations.get(id), convo.id)).messages ?? []).toHaveLength(1);
+  // The stand-in of the host's models answers "Hello." to anything.
+  await expect(page.locator("[data-message-id]").last()).toContainText("Hello.");
+  await expect(page.locator("textarea").first()).toHaveValue("");
+  await page.reload();
+  await expect(page.locator("[data-message-id]")).toHaveCount(3);
+  await expect(page.locator("[data-message-id]").nth(1)).toContainText("Are you there?");
+  await expect(page.locator("[data-message-id]").last()).toContainText("Hello.");
 });
 
 test("a story with a page that cannot be read still opens, and says so", async ({ page }) => {

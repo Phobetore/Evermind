@@ -1,21 +1,675 @@
+/** A reply written from the page, for the window that asked for it. The page takes the turn in its
+ *  root (`turnRoot.ts`) and beats there from that moment, reads what the turn reads, adds the
+ *  person's message where the story was read, opens a session of the host for this prompt and
+ *  keeps it in the root before the turn is sent, reads the reply as it comes, then writes it once
+ *  and lets the turn go. A turn the host may have had is read back, never sent again. */
+import { joinsTurn, turnContext, turnOutcome, turnPerf, turnShape, type TurnMessage } from "@/engine/service";
+import { trimReply, type PromptStats } from "@/engine/chat";
+import type { Message, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
+import { DataError } from "../errors";
+import type { Asking, TurnRequest } from "../types";
+import { isId, stamp } from "./characters";
+import { mono } from "./host";
+import * as kv from "./kv";
+import { cancelRun, closeSession, DEFAULT_MODEL, openSession, runTurn, STOPPED_FOR_LENGTH, type ModelEvent, type Usage } from "./model";
 import { unavailable } from "./pending";
-import { revision } from "./story";
+import { names, readInputs, sessionPrompt, turnPrompt } from "./prompt";
+import { keys } from "./schema";
+import * as story from "./story";
+import * as root from "./turnRoot";
+import { BEAT_MS, PAGE, WINDOW, type TurnRecord, type TurnRoot } from "./turnRoot";
 
-// Provisional: this edition answers with no model yet, so nothing is ever being written. What
-// the interface still asks for is the revision of the story, which tells it when another device
-// has changed the conversation. Replaced once replies are written here.
+/** A write that ends a turn, refused for a passing reason, is made again this much later, for as
+ *  long as the page lives: what arrived is never left unsaid for a slow link. */
+const END_RETRY_MS = 5_000;
+/** How often a turn led by another page is looked at when followed: as often as it beats. */
+const FOLLOW_EVERY_MS = BEAT_MS;
+
+const notFound = () =>
+  new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
+const turnRunning = () => new DataError("A reply is still being written.", { kind: "turn_running", status: 409 });
+
+/** The edition's words for an end the engine names, the kind being what the interface reads. */
+const SAID: Record<string, string> = {
+  model_empty: "The model gave no reply.",
+  nothing_added: "The model added nothing.",
+};
+
+const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
+const passing = (error: unknown) => ["network", "conflict", "rate_limited"].includes(kindOf(error) as string);
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+type Deferred = { promise: Promise<void>; settle: () => void };
+function deferred(): Deferred {
+  let settle = () => {};
+  const promise = new Promise<void>((resolve) => (settle = resolve));
+  return { promise, settle };
+}
+
+/** How the reading of a turn ended. */
+type Result =
+  | { kind: "done"; stop: string | null; usage: Usage; model: string | null }
+  | { kind: "error"; error: DataError }
+  | { kind: "stopped" };
+
+/** A turn this page leads, while it leads it. */
+type Leading = {
+  id: string;
+  rec: TurnRecord;
+  /** Every whole character of the reply as it came, up to a cut mark. */
+  raw: string;
+  /** Once nothing more comes: the end held back for a cut mark is shown too. */
+  final: boolean;
+  /** What a stop keeps: the words shown when it was asked. */
+  keep: string | null;
+  stopped: boolean;
+  /** Another page leads it now, or it ended elsewhere: this page leaves it all. */
+  dropped: boolean;
+  /** Its end is written, or it was given up before it was sent. */
+  finished: boolean;
+  /** Gone from the page: its end is written, or it was dropped. */
+  done: boolean;
+  sent: boolean;
+  session: string | null;
+  streamId: string | null;
+  /** The model served, as the host said it. */
+  model: string | null;
+  /** The max tokens the turn sends, and how the prompt was built: for the end of the reply. */
+  ceiling: number | null;
+  reserve: number;
+  stats: PromptStats | null;
+  historyLimit: number;
+  replyLength: string;
+  /** Characters of the reply already handed to the readers. */
+  given: number;
+  reader: AbortController;
+  accepted: Deferred;
+  failure: unknown;
+  userMessage: Message | null;
+  readers: Set<(event: TurnEvent) => void>;
+  wake: () => void;
+  unhold: () => void;
+};
+
+/** The turns this page leads, by conversation. */
+const leading = new Map<string, Leading>();
+/** Turns whose end is written and whose root still names them: their release, made again until it
+ *  lands. Until then, `state` tells their end from here. */
+const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; attempt: Promise<boolean> | null; unhold: () => void }>();
+
+/** How many characters at the end of `text` may be the start of a cut mark: held back until more
+ *  comes, so that no window ever shows a line the reply will lose. */
+function heldTail(text: string, marks: readonly string[]): number {
+  let held = 0;
+  for (const mark of marks) {
+    for (let k = Math.min(mark.length - 1, text.length); k > held; k--) {
+      if (mark.startsWith(text.slice(text.length - k))) {
+        held = k;
+        break;
+      }
+    }
+  }
+  return held;
+}
+
+/** What the page shows of the reply: all of it once it ended, else all but what may start a cut. */
+const shownOf = (T: Leading) => (T.final ? T.raw : T.raw.slice(0, T.raw.length - heldTail(T.raw, T.rec.cut_at)));
+
+/** The longest start of `text` that the root carries: PARTIAL_MAX bytes at most, never half a
+ *  character. A reply grows at its end only, so this start never moves back. */
+function capped(text: string): string {
+  if (kv.sizeOf(text) <= root.PARTIAL_MAX) return text;
+  let low = 0;
+  let high = text.length;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (kv.sizeOf(text.slice(0, mid)) <= root.PARTIAL_MAX) low = mid;
+    else high = mid - 1;
+  }
+  const code = text.charCodeAt(low - 1);
+  return text.slice(0, code >= 0xd800 && code <= 0xdbff ? low - 1 : low);
+}
+
+/** Hands what is newly shown to whoever follows the turn. */
+function tell(T: Leading): void {
+  const text = shownOf(T);
+  if (text.length <= T.given) return;
+  const delta = text.slice(T.given);
+  T.given = text.length;
+  for (const reader of T.readers) reader({ delta });
+}
+
+/** The words that came: kept up to the first cut mark, where the reply ends. True once cut. */
+function take(T: Leading, event: Extract<ModelEvent, { type: "delta" } | { type: "whole" }>): boolean {
+  const from = event.type === "delta" ? Math.max(0, T.raw.length - 64) : 0;
+  T.raw = event.type === "delta" ? T.raw + event.text : event.text;
+  let at = -1;
+  for (const mark of T.rec.cut_at) {
+    const found = T.raw.indexOf(mark, from);
+    if (found >= 0 && (at < 0 || found < at)) at = found;
+  }
+  if (at >= 0) T.raw = T.raw.slice(0, at);
+  if (event.type === "whole") {
+    // Read back otherwise than it was shown: shown again whole.
+    const text = shownOf(T);
+    T.given = text.length;
+    for (const reader of T.readers) reader({ text });
+  } else tell(T);
+  return at >= 0;
+}
+
+/** Stops the turn, keeping the words shown: the reading ends, and the host is asked to stop the
+ *  run at best, or as soon as it is sent. */
+function requestStop(T: Leading): void {
+  if (T.stopped) return;
+  T.stopped = true;
+  T.keep = shownOf(T);
+  T.reader.abort();
+  if (T.sent && T.session) void cancelRun(T.session, T.rec.run_id);
+}
+
+/** Leaves the turn to whoever now has it: this page writes nothing more of it. */
+function leave(T: Leading): void {
+  T.dropped = true;
+  T.done = true;
+  T.finished = true;
+  T.reader.abort();
+  if (leading.get(T.id) === T) leading.delete(T.id);
+  T.unhold();
+  T.accepted.settle();
+  T.wake();
+  for (const reader of T.readers) reader({ end: true });
+  T.readers.clear();
+}
+
+/** The beats of the turn, from its claim to its end: the words shown so far, and the stream once
+ *  the host names it; a stop asked from elsewhere is listed beside each. */
+async function beating(T: Leading): Promise<void> {
+  while (!T.finished && !T.dropped) {
+    const partial = capped(T.stopped && T.keep !== null ? T.keep : shownOf(T));
+    const change: Parameters<typeof root.beat>[2] = { partial };
+    if (T.streamId && T.rec.stream_id !== T.streamId) change.stream_id = T.streamId;
+    const asked = T.stopped
+      ? null
+      : root.stopAsked(T.id, T.rec).then((yes) => {
+        if (yes && !T.finished && !T.dropped) requestStop(T);
+      });
+    let out: Awaited<ReturnType<typeof root.beat>> | "failed";
+    try {
+      out = await root.beat(T.id, T.rec.run_id, change);
+    } catch {
+      out = "failed";
+    }
+    if (asked) await asked;
+    if (T.finished || T.dropped) return;
+    if (out === "kept") Object.assign(T.rec, change);
+    if (out === "gone" || out === "lost" || out === "ended") {
+      // Nobody will read a run the root no longer names: it is stopped at best. One another page
+      // leads now is that page's to read.
+      const session = T.session;
+      const orphan = out !== "lost";
+      leave(T);
+      if (orphan && T.sent && session) await cancelRun(session, T.rec.run_id);
+      if (out === "gone" && session) void closeSession(session);
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(done, root.beatEvery(kv.sizeOf(partial)));
+      function done() {
+        clearTimeout(timer);
+        T.wake = () => {};
+        resolve();
+      }
+      T.wake = done;
+    });
+  }
+}
+
+/** One release of the root for the end written; the one already on its way is shared. */
+function releaseOnce(id: string): Promise<boolean> {
+  const owed = ending.get(id);
+  if (!owed) return Promise.resolve(true);
+  if (owed.attempt) return owed.attempt;
+  const attempt = root.release(id, owed.run_id, owed.last).then(
+    (ok) => {
+      if (ending.get(id) === owed) {
+        ending.delete(id);
+        owed.unhold();
+      }
+      return ok;
+    },
+    (error: unknown) => {
+      owed.attempt = null;
+      throw error;
+    },
+  );
+  owed.attempt = attempt;
+  return attempt;
+}
+
+/** The root released, made again every END_RETRY_MS while it is refused for a passing reason. */
+async function releaseUntil(id: string, runId: string, last: TurnRoot["last"]): Promise<void> {
+  const owed = { run_id: runId, last, attempt: null, unhold: root.hold(id, { release: runId }) };
+  ending.get(id)?.unhold();
+  ending.set(id, owed);
+  for (;;) {
+    if (ending.get(id) !== owed) return;
+    try {
+      await releaseOnce(id);
+      return;
+    } catch (error) {
+      if (!passing(error)) {
+        if (ending.get(id) === owed) {
+          ending.delete(id);
+          owed.unhold();
+        }
+        return;
+      }
+      await pause(END_RETRY_MS);
+    }
+  }
+}
+
+/** The end of a turn: what arrived written once, the person's message told whether it still
+ *  waits and why, then the root released and the session closed. */
+async function finish(T: Leading, result: Result, started: number | null, firstAt: number | null): Promise<void> {
+  if (T.dropped || T.finished) return;
+  T.finished = true;
+  if (result.kind !== "stopped") T.final = true;
+  const words = T.stopped && T.keep !== null ? T.keep : T.raw;
+  const body = trimReply(words, T.rec.names.char, T.rec.names.user);
+  const error = result.kind === "error" ? result.error : null;
+  const stop = result.kind === "done" ? result.stop : null;
+  const end = turnOutcome(body, 0, stop, error ? (error.kind ?? "model_error") : null, T.stopped, false);
+  let failure: TurnFailure | null = null;
+  if (end.failure) {
+    const kind = end.failure.kind;
+    failure = {
+      kind, message: error?.message ?? SAID[kind] ?? kind,
+      ...(error?.resource ? { resource: error.resource } : {}),
+      ...((end.failure.reason ?? error?.reason) ? { reason: end.failure.reason ?? error?.reason } : {}),
+    };
+  }
+  let reply: story.TurnWrite["reply"] = null;
+  if (end.saved === "cut") reply = body ? { body, ending: null, atCeiling: false, sent: null, cut: null } : null;
+  else if (end.saved === "whole" && result.kind === "done") {
+    const now = mono() / 1000;
+    const usage = result.usage;
+    const ending: Record<string, unknown> = {
+      perf: turnPerf(started ?? now, firstAt, now, usage.output === null ? null : { completion_tokens: usage.output }, T.raw),
+      context: turnContext(T.stats as Required<PromptStats>, T.reserve, T.historyLimit),
+      // The model the host served, which is not always the one asked for.
+      usage: { prompt: usage.input, completion: usage.output, model_id: null, model: result.model ?? T.model },
+    };
+    const atCeiling = stop === STOPPED_FOR_LENGTH;
+    reply = {
+      body, ending, atCeiling, sent: atCeiling ? T.ceiling : null,
+      cut: atCeiling ? { mode: "auto", length: T.replyLength, thought: 0, model_id: null } : null,
+    };
+  }
+  const answering = T.rec.base.answering;
+  let answered = true;
+  let gone = false;
+  if (answering !== null && T.rec.base.answering_at !== null) {
+    const w: story.TurnWrite = {
+      key: T.rec.reply_id,
+      answering: { id: answering, at: T.rec.base.answering_at, unanswered: end.unanswered === "failure" ? failure : null },
+      reply, now: stamp(),
+    };
+    for (;;) {
+      try {
+        answered = (await story.writeTurn(T.id, w)).answered;
+        break;
+      } catch (e) {
+        if (passing(e)) {
+          await pause(END_RETRY_MS);
+          continue;
+        }
+        if (kindOf(e) === "not_found") gone = true;
+        break;
+      }
+    }
+  }
+  // An end is told only while the message it answers is still in the story: otherwise trying again
+  // would ask for a reply to another.
+  const last = failure && !gone && answered ? { ...failure, mode: T.rec.mode } : null;
+  // The end is written: the turn leaves the page, and its release takes its place in the same step.
+  const released = releaseUntil(T.id, T.rec.run_id, last);
+  T.done = true;
+  if (leading.get(T.id) === T) leading.delete(T.id);
+  T.unhold();
+  T.wake();
+  for (const reader of T.readers) reader({ end: true });
+  T.readers.clear();
+  await released;
+  if (T.session) void closeSession(T.session);
+}
+
+/** The reply read as it comes, the run being sent once. */
+async function reading(T: Leading, system: string, content: string): Promise<void> {
+  if (T.dropped) return;
+  if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
+  const started = mono() / 1000;
+  let firstAt: number | null = null;
+  let result: Result | null = null;
+  T.sent = true;
+  const events = runTurn({
+    session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling,
+    signal: T.reader.signal, mark: keys.turn(T.id),
+  });
+  try {
+    for await (const event of events) {
+      if (T.dropped) return;
+      if (event.type === "meta") {
+        if (event.model) T.model = event.model;
+        if (event.streamId && event.streamId !== T.streamId) {
+          T.streamId = event.streamId;
+          // Kept in the root at once: a window opened again reads the turn back from it.
+          T.wake();
+        }
+      } else if (event.type === "delta" || event.type === "whole") {
+        if (firstAt === null && event.text) firstAt = mono() / 1000;
+        if (take(T, event)) {
+          // The model wrote the person's next line: the reply ends there, and the run is stopped.
+          result = { kind: "done", stop: "stop_sequence", usage: { input: null, output: null, reasoning: null }, model: T.model };
+          T.reader.abort();
+          if (T.session) void cancelRun(T.session, T.rec.run_id);
+          break;
+        }
+      } else if (event.type === "done") result = { kind: "done", stop: event.stop, usage: event.usage, model: event.model ?? T.model };
+      else result = { kind: "error", error: event.error };
+    }
+  } catch (error) {
+    result = { kind: "error", error: error instanceof DataError ? error : new DataError("The model's answer stopped coming.", { kind: "model_connection_lost", cause: error }) };
+  }
+  if (T.dropped) return;
+  await finish(T, T.stopped ? { kind: "stopped" } : result ?? { kind: "error", error: new DataError("The model's answer stopped coming.", { kind: "model_connection_lost" }) }, started, firstAt);
+}
+
+/** The session kept in the root, with what the reply is written on: tried three times. */
+async function keepSession(T: Leading, session: string | null): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
+  let error: unknown = null;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at };
+      const out = await root.beat(T.id, T.rec.run_id, change);
+      if (out === "kept") Object.assign(T.rec, change);
+      return out;
+    } catch (e) {
+      error = e;
+      if (i < 2) await pause(END_RETRY_MS);
+    }
+  }
+  return { failed: error };
+}
+
+const asError = (error: unknown) =>
+  error instanceof DataError ? error : new DataError("The model's answer stopped coming.", { kind: "model_connection_lost", cause: error });
+
+/** The person's message, or the message they sent before under this client id, read again. */
+async function sentBefore(id: string, clientId: string): Promise<Message | null> {
+  const got = await story.read(id, undefined, { listed: true });
+  return got?.messages.find((m) => m.meta.client_id === clientId) ?? null;
+}
+
+/** The turn taken in the root. A conversation whose root is missing, from before turns had one or
+ *  left so by damage, has it mended first, and the claim waits for it. */
+async function takeTurn(id: string, record: TurnRecord): ReturnType<typeof root.claim> {
+  try {
+    return await root.claim(id, record);
+  } catch (error) {
+    if (kindOf(error) !== "not_found" || !(await kv.exists(keys.story(id)))) throw error;
+  }
+  await root.seed(id);
+  return root.claim(id, record);
+}
+
+async function start(request: TurnRequest): Promise<{ user_message: Message | null }> {
+  const id = request.conversation_id;
+  if (typeof id !== "string" || !isId(id)) throw notFound();
+  // Provisional: a new version, more of a reply, are written here by a later change.
+  if (request.mode !== "send") return unavailable();
+  const clientId = request.client_id ?? null;
+  const content = typeof request.content === "string" ? request.content : "";
+  const messageMode = request.message_mode ?? "say";
+  const early = turnShape([], "send", content, clientId, messageMode);
+  if ("refused" in early) throw new DataError(early.refused.message, { kind: early.refused.kind, status: 400 });
+
+  const local = leading.get(id);
+  if (local && !local.done) {
+    if (!joinsTurn(local.rec.mode, local.rec.client_id, request.mode, clientId)) throw turnRunning();
+    await local.accepted.promise;
+    if (local.failure) throw local.failure;
+    return { user_message: local.userMessage };
+  }
+  const T: Leading = {
+    id,
+    rec: {
+      client_id: clientId, mode: "send", reply_id: kv.id32(),
+      base: { target: null, at: null, index: 0, answering: null, answering_at: null },
+      session: null, run_id: kv.id32(), stream_id: null, model: DEFAULT_MODEL, names: { char: "", user: "" }, cut_at: [],
+      partial: "", beat: 0, page: PAGE, window: WINDOW(),
+    },
+    raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
+    session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
+    given: 0, reader: new AbortController(), accepted: deferred(), failure: null, userMessage: null, readers: new Set(),
+    wake: () => {}, unhold: root.hold(id, "turn"),
+  };
+  // In the page before anything is awaited: the same message asked again meanwhile joins it.
+  leading.set(id, T);
+  /** Over before it was taken: nothing of it was written. */
+  const unclaimed = (failure: unknown, message: Message | null = null) => {
+    T.failure = failure;
+    T.userMessage = message;
+    T.finished = true;
+    T.done = true;
+    if (leading.get(id) === T) leading.delete(id);
+    T.unhold();
+    T.accepted.settle();
+  };
+  /** Given up before anything was sent: the turn leaves the page and the root, with no end to tell. */
+  const abandon = (session: Promise<string | null> | null) => {
+    T.finished = true;
+    T.done = true;
+    if (leading.get(id) === T) leading.delete(id);
+    T.unhold();
+    T.wake();
+    T.accepted.settle();
+    void releaseUntil(id, T.rec.run_id, null);
+    void session?.then((s) => {
+      if (s) void closeSession(s);
+    }, () => {});
+  };
+
+  let claimed;
+  try {
+    // A release still owed goes first: the root names the turn ended here until it lands.
+    if (ending.has(id)) await releaseOnce(id);
+    claimed = await takeTurn(id, T.rec);
+  } catch (error) {
+    unclaimed(error);
+    // A claim whose answer was lost may have taken: given back at best, which does nothing when it
+    // did not.
+    void root.release(id, T.rec.run_id, null).catch(() => {});
+    throw error;
+  }
+  if (!claimed.claimed) {
+    const running = claimed.running;
+    const line = await kv.listed(keys.turn(id)).catch(() => null);
+    if (clientId && joinsTurn(running.mode, running.client_id, request.mode, clientId) && !(await root.gone(id, running, line?.updated_at ?? null))) {
+      // The same message asked again while another page writes its reply: given back once it is in
+      // the story, refused otherwise, and the page keeps its draft.
+      const message = await sentBefore(id, clientId).catch(() => null);
+      if (message) {
+        unclaimed(null, message);
+        return { user_message: message };
+      }
+    }
+    // Provisional: a turn whose page is gone is taken back by a later change.
+    unclaimed(turnRunning());
+    throw T.failure;
+  }
+  // It beats from its claim on: a page slow to prepare its turn does not look dead.
+  void beating(T);
+
+  let session: Promise<string | null> | null = null;
+  let sessionError: unknown = null;
+  let kept: Promise<Awaited<ReturnType<typeof keepSession>> | null> = Promise.resolve(null);
+  let system = "";
+  let turnContent = "";
+  try {
+    // Read once the turn is taken: nothing another page sends can come between.
+    const inputs = await readInputs(id);
+    const messages = inputs.messages;
+    const shape = turnShape(messages as TurnMessage[], "send", content, clientId, messageMode);
+    if ("refused" in shape) throw new DataError(shape.refused.message, { kind: shape.refused.kind, status: 400 });
+    if (shape.joins !== null) {
+      // Sent before, and answered or followed since: given back, with no turn.
+      abandon(null);
+      return { user_message: messages.find((m) => m.id === shape.joins) ?? null };
+    }
+    const at = inputs.story.last_position + 1;
+    const now = stamp();
+    const added: Message | null = shape.adds
+      ? story.shown({
+        id: kv.id32(), role: "user", variants: [shape.adds.content], active_index: 0, position: at,
+        meta: shape.adds.meta, created_at: now,
+      }, id)
+      : null;
+    const answering = added ?? messages.find((m) => m.id === shape.answering)!;
+    const history = added ? [...messages, added] : messages;
+    const who = names(inputs);
+    const prompt = turnPrompt(inputs, history);
+    ({ system, content: turnContent } = sessionPrompt(prompt.payload, who));
+    Object.assign(T, {
+      ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
+      historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
+    });
+    T.rec.base = { ...T.rec.base, answering: answering.id, answering_at: answering.position };
+    T.rec.names = who;
+    T.rec.cut_at = prompt.payload.stop;
+    // The session opened and kept in the root while the message is added: the turn goes only once
+    // both are done, so that a page taking it over can always read it back.
+    session = openSession(system, keys.turn(id));
+    kept = session.then(
+      (s) => {
+        T.session = s;
+        return keepSession(T, s);
+      },
+      (error: unknown) => {
+        sessionError = error;
+        return null;
+      },
+    );
+    if (added) {
+      T.userMessage = await story.append(id, story.stored(added), clientId ?? added.id, { at, title: shape.title, now });
+    } else {
+      // Sent before under this client id and still the last: it waits for its reply again.
+      await story.writeTurn(id, {
+        key: T.rec.reply_id, answering: { id: answering.id, at: answering.position, unanswered: true }, reply: null,
+        mustBeLast: true, now,
+      });
+      T.userMessage = { ...answering, meta: { ...answering.meta, unanswered: true } };
+    }
+  } catch (error) {
+    T.failure = error;
+    abandon(session);
+    throw error;
+  }
+  T.accepted.settle();
+
+  void (async () => {
+    const out = await kept;
+    if (T.dropped || T.finished) return;
+    if (sessionError !== null) return finish(T, { kind: "error", error: asError(sessionError) }, null, null);
+    if (out === "lost" || out === "ended" || out === "gone") {
+      // Taken, or the story went, while it was prepared: nothing is sent.
+      const s = T.session;
+      leave(T);
+      if (s) void closeSession(s);
+      return;
+    }
+    // The storage refuses the root its session: nothing is sent, as nobody could read it back.
+    if (out === "full") return finish(T, { kind: "error", error: new DataError("The storage is full.", { kind: "storage_full" }) }, null, null);
+    if (out !== null && typeof out === "object") return finish(T, { kind: "error", error: asError(out.failed) }, null, null);
+    await reading(T, system, turnContent);
+  })();
+  return { user_message: T.userMessage };
+}
+
+/** A turn led by another page, followed by its root: read again only when its listing moved. */
+async function followRoot(id: string, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
+  const got = await kv.readListed<TurnRoot>(keys.turn(id));
+  const turn = got?.value.turn;
+  if (!got || !turn || (await root.gone(id, turn, (await kv.listed(keys.turn(id)))?.updated_at ?? null))) {
+    onEvent({ end: true });
+    return;
+  }
+  let shown = turn.partial;
+  let etag = got.etag;
+  onEvent({ text: shown });
+  while (!signal?.aborted) {
+    await pause(FOLLOW_EVERY_MS);
+    if (signal?.aborted) return;
+    const line = await kv.listed(keys.turn(id));
+    if (!line || line.metadata.run !== turn.run_id) break;
+    if (line.etag === etag) continue;
+    const now = await kv.readListed<TurnRoot>(keys.turn(id));
+    const partial = now?.value.turn?.run_id === turn.run_id ? now.value.turn.partial : null;
+    if (!now || partial === null) break;
+    etag = now.etag;
+    if (partial.startsWith(shown)) {
+      if (partial.length > shown.length) onEvent({ delta: partial.slice(shown.length) });
+    } else onEvent({ text: partial });
+    shown = partial;
+  }
+  if (!signal?.aborted) onEvent({ end: true });
+}
+
+async function follow(id: string, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
+  const T = leading.get(id);
+  if (!T || T.done) return followRoot(id, onEvent, signal);
+  if (signal?.aborted) return;
+  await new Promise<void>((resolve) => {
+    const reader = (event: TurnEvent) => {
+      onEvent(event);
+      if ("end" in event) over();
+    };
+    function over() {
+      T!.readers.delete(reader);
+      signal?.removeEventListener("abort", over);
+      resolve();
+    }
+    signal?.addEventListener("abort", over, { once: true });
+    T.readers.add(reader);
+    onEvent({ text: shownOf(T) });
+  });
+}
+
+async function state(id: string, asking?: Asking): Promise<TurnState> {
+  const revision = await story.revision(id, asking);
+  const T = leading.get(id);
+  if (T && !T.done) return { running: true, message_id: T.rec.reply_id, text: shownOf(T), revision };
+  const owed = ending.get(id);
+  if (owed) return { running: false, outcome: owed.last, revision };
+  if (revision === null) return { running: false, outcome: null, revision };
+  const got = await kv.readListed<TurnRoot>(keys.turn(id), asking);
+  const turn = got?.value.turn;
+  if (got && turn) {
+    const line = await kv.listed(keys.turn(id), asking);
+    if (!(await root.gone(id, turn, line?.updated_at ?? null))) {
+      return { running: true, message_id: turn.reply_id, text: turn.partial, revision };
+    }
+  }
+  return { running: false, outcome: got?.value.last ?? null, revision };
+}
 
 export const turns: DataSource["turns"] = {
-  start: unavailable,
-  // Nothing is being written, so what is followed has already ended.
-  follow: async (_conversationId, onEvent) => onEvent({ end: true }),
+  start,
+  follow,
+  // Provisional: stopping, and taking back a turn whose page is gone, come with a later change.
   stop: unavailable,
-  state: async (conversationId, asking) => ({
-    running: false,
-    outcome: null,
-    // Null for a conversation that is not there, as `get` has it.
-    revision: await revision(conversationId, asking),
-  }),
+  state,
   impersonate: unavailable,
 };
