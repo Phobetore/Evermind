@@ -2,8 +2,11 @@
  *  root (`turnRoot.ts`) and beats there from that moment, reads what the turn reads, adds the
  *  person's message where the story was read, opens a session of the host for this prompt and
  *  keeps it in the root before the turn is sent, reads the reply as it comes, then writes it once
- *  and lets the turn go. A turn the host may have had is read back, never sent again. */
-import { foldAgain, joinsTurn, turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type TurnMessage } from "@/engine/service";
+ *  and lets the turn go. A turn the host may have had is read back, never sent again: another
+ *  window follows it by its root while its page lives, and takes it over once that page is gone. */
+import {
+  foldAgain, joinsTurn, liveJoiner, turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type TurnMessage,
+} from "@/engine/service";
 import { trimReply, type PromptStats } from "@/engine/chat";
 import type { Message, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
@@ -12,7 +15,9 @@ import type { Asking, TurnRequest } from "../types";
 import { isId, stamp } from "./characters";
 import { mono } from "./host";
 import * as kv from "./kv";
-import { cancelRun, closeSession, DEFAULT_MODEL, openSession, runTurn, STOPPED_FOR_LENGTH, type ModelEvent, type Usage } from "./model";
+import {
+  cancelRun, closeSession, DEFAULT_MODEL, openSession, replay, runTurn, STOPPED_FOR_LENGTH, type ModelEvent, type Usage,
+} from "./model";
 import { unavailable } from "./pending";
 import { names, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
@@ -95,6 +100,9 @@ type Leading = {
   replyLength: string;
   /** Characters of the reply already handed to the readers. */
   given: number;
+  /** Taken over from a page that is gone: its run is read back, and its person's message is known
+   *  only from the story. */
+  resumed: boolean;
   reader: AbortController;
   accepted: Deferred;
   failure: unknown;
@@ -315,7 +323,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     const usage = result.usage;
     const ending: Record<string, unknown> = {
       perf: turnPerf(started ?? now, firstAt, now, usage.output === null ? null : { completion_tokens: usage.output }, T.raw),
-      context: turnContext(T.stats as Required<PromptStats>, T.reserve, T.historyLimit),
+      // What the prompt was built of, unknown to a page that took the turn over and could not read it.
+      ...(T.stats ? { context: turnContext(T.stats as Required<PromptStats>, T.reserve, T.historyLimit) } : {}),
       // The model the host served, which is not always the one asked for.
       usage: { prompt: usage.input, completion: usage.output, model_id: null, model: result.model ?? T.model },
     };
@@ -383,14 +392,19 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
 async function reading(T: Leading, system: string, content: string, again: Refold | null): Promise<void> {
   if (T.dropped) return;
   if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
-  const started = mono() / 1000;
-  let firstAt: number | null = null;
-  let result: Result | null = null;
   T.sent = true;
   const events = runTurn({
     session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling,
     signal: T.reader.signal, mark: keys.turn(T.id),
   });
+  return consume(T, events, again);
+}
+
+/** The reply as its events come, then its end. */
+async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Refold | null): Promise<void> {
+  const started = mono() / 1000;
+  let firstAt: number | null = null;
+  let result: Result | null = null;
   try {
     for await (const event of events) {
       if (T.dropped) return;
@@ -504,6 +518,80 @@ async function takeTurn(id: string, record: TurnRecord): ReturnType<typeof root.
   return root.claim(id, record);
 }
 
+/** Takeovers on their way, by conversation: one at a time in a page, settled once the turn is led
+ *  here or was not taken. */
+const resuming = new Map<string, Promise<void>>();
+
+/** Takes over the turn `seen`, whose page is gone, unless this page already leads or takes it. */
+function resume(id: string, seen: TurnRecord): Promise<void> {
+  const local = leading.get(id);
+  if (local && !local.done) return Promise.resolve();
+  const already = resuming.get(id);
+  if (already) return already;
+  // Held from now: this page's own turn is not taken for gone while it is taken over.
+  const unhold = root.hold(id, "resume");
+  const taking = takeBack(id, seen).catch(() => {}).finally(() => {
+    resuming.delete(id);
+    unhold();
+  });
+  resuming.set(id, taking);
+  return taking;
+}
+
+/** The turn taken over in the root, then read back from what its root carried: never sent again. */
+async function takeBack(id: string, seen: TurnRecord): Promise<void> {
+  const rec = await root.takeOver(id, seen);
+  if (!rec) return;
+  const done = () => {
+    void releaseUntil(id, rec.run_id, null);
+    if (rec.session) void closeSession(rec.session);
+  };
+  // Nothing says what the reply is written on until the session is kept: the page went before it
+  // sent anything, and the person's message, if it got in, still waits for its reply.
+  if (rec.base.answering === null) return done();
+  let inputs: Awaited<ReturnType<typeof readInputs>> | null = null;
+  try {
+    inputs = await readInputs(id);
+  } catch (error) {
+    if (kindOf(error) === "not_found") return done();
+    // Read back all the same: the end is written once whatever, by its key.
+  }
+  // Written already by the page that led it, which went before it let the turn go.
+  if (inputs && (inputs.story.recent.some((r) => r.k === rec.reply_id) || inputs.messages.some((m) => m.id === rec.reply_id))) {
+    return done();
+  }
+  const T: Leading = {
+    id, rec: { ...rec },
+    raw: rec.partial, final: false, keep: null, stopped: false, dropped: false, finished: false, done: false,
+    sent: true, wrote: rec.partial !== "", nextRun: null,
+    session: rec.session, streamId: rec.stream_id, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0,
+    replyLength: "medium", given: 0, resumed: true, reader: new AbortController(), accepted: deferred(), failure: null,
+    userMessage: null, readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
+  };
+  if (inputs) {
+    try {
+      // The prompt again, from the story up to the message answered: how the reply ends is told
+      // as the page that sent it would have.
+      const at = rec.base.answering_at ?? Infinity;
+      const prompt = turnPrompt(inputs, inputs.messages.filter((m) => m.position <= at));
+      Object.assign(T, {
+        ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
+        historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
+      });
+    } catch {
+      // The end is told without it.
+    }
+  }
+  // What the root carried is what every window was shown: the reply goes on from there.
+  T.given = shownOf(T).length;
+  leading.set(id, T);
+  T.accepted.settle();
+  void beating(T);
+  void consume(T, replay({
+    session: T.session, runId: T.rec.run_id, streamId: T.streamId, after: T.raw, signal: T.reader.signal, resumed: true,
+  }), null);
+}
+
 async function start(request: TurnRequest): Promise<{ user_message: Message | null }> {
   const id = request.conversation_id;
   if (typeof id !== "string" || !isId(id)) throw notFound();
@@ -518,6 +606,12 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   const local = leading.get(id);
   if (local && !local.done) {
     if (!joinsTurn(local.rec.mode, local.rec.client_id, request.mode, clientId)) throw turnRunning();
+    if (local.resumed) {
+      // Taken over from the page that added it: the message is given once it is in the story.
+      const message = await sentBefore(id, clientId!).catch(() => null);
+      if (!message) throw turnRunning();
+      return { user_message: message };
+    }
     await local.accepted.promise;
     if (local.failure) throw local.failure;
     return { user_message: local.userMessage };
@@ -533,8 +627,8 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
     wrote: false, nextRun: null,
     session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-    given: 0, reader: new AbortController(), accepted: deferred(), failure: null, userMessage: null, readers: new Set(),
-    wake: () => {}, unhold: root.hold(id, "turn"),
+    given: 0, resumed: false, reader: new AbortController(), accepted: deferred(), failure: null, userMessage: null,
+    readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
   };
   // In the page before anything is awaited: the same message asked again meanwhile joins it.
   leading.set(id, T);
@@ -577,7 +671,11 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   if (!claimed.claimed) {
     const running = claimed.running;
     const line = await kv.listed(keys.turn(id)).catch(() => null);
-    if (clientId && joinsTurn(running.mode, running.client_id, request.mode, clientId) && !(await root.gone(id, running, line?.updated_at ?? null))) {
+    const dead = line !== null && (await root.gone(id, running, line.updated_at));
+    // The turn of a page that is gone is taken over, and this ask refused all the same: the person
+    // sees the reply come back, and asks again once it is written.
+    if (dead) void resume(id, running);
+    if (!dead && clientId && joinsTurn(running.mode, running.client_id, request.mode, clientId)) {
       // The same message asked again while another page writes its reply: given back once it is in
       // the story, refused otherwise, and the page keeps its draft.
       const message = await sentBefore(id, clientId).catch(() => null);
@@ -586,7 +684,6 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
         return { user_message: message };
       }
     }
-    // Provisional: a turn whose page is gone is taken back by a later change.
     unclaimed(turnRunning());
     throw T.failure;
   }
@@ -686,36 +783,65 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   return { user_message: T.userMessage };
 }
 
-/** A turn led by another page, followed by its root: read again only when its listing moved. */
+/** What a turn led elsewhere shows of its words: its partial, after the version it continues for
+ *  more of a reply, joined as the server joins them while they come. */
+async function shownBy(id: string, turn: TurnRecord, asking?: Asking): Promise<(partial: string) => string> {
+  if (turn.mode !== "continue" || turn.base.target === null) return (partial) => partial;
+  const got = await story.read(id, asking, { listed: true });
+  const existing = got?.messages.find((m) => m.id === turn.base.target)?.content ?? "";
+  return (partial) => existing + liveJoiner(existing, partial) + partial;
+}
+
+/** The root as fresh as a read, for a listing when it has not changed, then its date listed after
+ *  it: never older than the value. */
+async function rootNow(id: string, asking?: Asking): Promise<{ root: TurnRoot; etag: string; updatedAt: string | null } | null> {
+  const got = await kv.readListed<TurnRoot>(keys.turn(id), asking);
+  if (!got) return null;
+  const line = await kv.listed(keys.turn(id), asking);
+  return { root: got.value, etag: got.etag, updatedAt: line ? line.updated_at : null };
+}
+
+/** A turn led by another page, followed by its root: a listing at each beat, the root read again
+ *  only when its listing moved, one read at a time. It ends when the turn ends or changes, or once
+ *  its page is gone: the next look at the turn takes it over. */
 async function followRoot(id: string, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
-  const got = await kv.readListed<TurnRoot>(keys.turn(id));
-  const turn = got?.value.turn;
-  if (!got || !turn || (await root.gone(id, turn, (await kv.listed(keys.turn(id)))?.updated_at ?? null))) {
+  const got = await rootNow(id);
+  let seen = got?.root.turn;
+  if (!got || !seen || (await root.gone(id, seen, got.updatedAt))) {
     onEvent({ end: true });
     return;
   }
-  let shown = turn.partial;
+  const textOf = await shownBy(id, seen);
+  let shown = textOf(seen.partial);
   let etag = got.etag;
   onEvent({ text: shown });
   while (!signal?.aborted) {
     await pause(FOLLOW_EVERY_MS);
     if (signal?.aborted) return;
     const line = await kv.listed(keys.turn(id));
-    if (!line || line.metadata.run !== turn.run_id) break;
-    if (line.etag === etag) continue;
-    const now = await kv.readListed<TurnRoot>(keys.turn(id));
-    const partial = now?.value.turn?.run_id === turn.run_id ? now.value.turn.partial : null;
-    if (!now || partial === null) break;
+    if (!line || line.metadata.run !== seen.run_id) break;
+    if (line.etag === etag) {
+      // Unchanged since it was read: its date says whether its page still lives.
+      if (await root.gone(id, seen, line.updated_at)) break;
+      continue;
+    }
+    const now = await kv.read<TurnRoot>(keys.turn(id));
+    const turn = now?.value.turn;
+    if (!now || !turn || turn.run_id !== seen.run_id) break;
     etag = now.etag;
-    if (partial.startsWith(shown)) {
-      if (partial.length > shown.length) onEvent({ delta: partial.slice(shown.length) });
-    } else onEvent({ text: partial });
-    shown = partial;
+    seen = turn;
+    const text = textOf(turn.partial);
+    if (text.startsWith(shown)) {
+      if (text.length > shown.length) onEvent({ delta: text.slice(shown.length) });
+    } else onEvent({ text });
+    shown = text;
   }
   if (!signal?.aborted) onEvent({ end: true });
 }
 
 async function follow(id: string, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
+  // A takeover on its way: followed here once it leads the turn.
+  await resuming.get(id);
   const T = leading.get(id);
   if (!T || T.done) return followRoot(id, onEvent, signal);
   if (signal?.aborted) return;
@@ -735,28 +861,37 @@ async function follow(id: string, onEvent: (event: TurnEvent) => void, signal?: 
   });
 }
 
+/** How the turn stands, from this page when it leads it, else from its root. A turn whose page is
+ *  gone is taken over first, and told from here. */
 async function state(id: string, asking?: Asking): Promise<TurnState> {
   const revision = await story.revision(id, asking);
-  const T = leading.get(id);
-  if (T && !T.done) return { running: true, message_id: T.rec.reply_id, text: shownOf(T), revision };
-  const owed = ending.get(id);
-  if (owed) return { running: false, outcome: owed.last, revision };
+  const here = (): TurnState | null => {
+    const T = leading.get(id);
+    if (T && !T.done) return { running: true, message_id: T.rec.reply_id, text: shownOf(T), revision };
+    const owed = ending.get(id);
+    return owed ? { running: false, outcome: owed.last, revision } : null;
+  };
+  await resuming.get(id);
+  const local = here();
+  if (local) return local;
   if (revision === null) return { running: false, outcome: null, revision };
-  const got = await kv.readListed<TurnRoot>(keys.turn(id), asking);
-  const turn = got?.value.turn;
+  const got = await rootNow(id, asking);
+  const turn = got?.root.turn;
   if (got && turn) {
-    const line = await kv.listed(keys.turn(id), asking);
-    if (!(await root.gone(id, turn, line?.updated_at ?? null))) {
-      return { running: true, message_id: turn.reply_id, text: turn.partial, revision };
+    if (await root.gone(id, turn, got.updatedAt)) {
+      await resume(id, turn);
+      const taken = here();
+      if (taken) return taken;
     }
+    return { running: true, message_id: turn.reply_id, text: (await shownBy(id, turn, asking))(turn.partial), revision };
   }
-  return { running: false, outcome: got?.value.last ?? null, revision };
+  return { running: false, outcome: got?.root.last ?? null, revision };
 }
 
 export const turns: DataSource["turns"] = {
   start,
   follow,
-  // Provisional: stopping, and taking back a turn whose page is gone, come with a later change.
+  // Provisional: stopping comes with a later change, which takes over a turn whose page is gone too.
   stop: unavailable,
   state,
   impersonate: unavailable,
