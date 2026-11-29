@@ -55,7 +55,13 @@ const EMPTY: Draft = {
   card_rules: 2,
 };
 
-export function CharacterForm({ initial }: { initial?: CharacterWithLore }) {
+/** What the form edits, and nothing else of the card it was filled from: a favourite chosen
+ *  elsewhere meanwhile is not undone by a save. */
+const edited = (draft: Draft): Draft =>
+  Object.fromEntries(Object.keys(EMPTY).map((key) => [key, draft[key as keyof Draft]])) as Draft;
+
+/** `onReload` fills the form again from the card as it is saved now. */
+export function CharacterForm({ initial, onReload }: { initial?: CharacterWithLore; onReload?: () => Promise<void> }) {
   const navigate = useNavigate();
   const t = useT();
   const confirm = useConfirm();
@@ -72,6 +78,11 @@ export function CharacterForm({ initial }: { initial?: CharacterWithLore }) {
   const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The card was saved elsewhere since the form read it: nothing of this save was written.
+  const [stale, setStale] = useState(false);
+  // The date of the card as the form last read or saved it, which a save names: saved elsewhere
+  // since, it is refused rather than written over the other save.
+  const readAt = useRef(initial?.updated_at);
   // Apart from `error`, which is about saving or deleting: an export that fails
   // must not wipe out a save that did too, and its message belongs by the buttons.
   const [exportError, setExportError] = useState<string | null>(null);
@@ -290,32 +301,55 @@ export function CharacterForm({ initial }: { initial?: CharacterWithLore }) {
     }
   }
 
-  async function save() {
+  /** `mine`: written over a save made elsewhere since, once the person has chosen to. */
+  async function save(mine = false) {
     if (!draft.name.trim()) {
       setError(t("personas.nameRequired"));
       return;
     }
     setSaving(true);
     setError(null);
+    setStale(false);
     try {
       const id = initial?.id || created.current;
       // The card a choice in the banner found goes with the save, kept with its reading.
-      const card = { ...draft, lore_entries: loreEntries, ...(pendingCard ? { card: pendingCard } : {}) };
+      const card = { ...edited(draft), lore_entries: loreEntries, ...(pendingCard ? { card: pendingCard } : {}) };
+      const since = !mine && readAt.current !== undefined ? { unchanged_since: readAt.current } : {};
       const saved = id
-        ? await data.characters.update(id, card)
+        ? await data.characters.update(id, { ...card, ...since })
         : await data.characters.create({ ...card, assist_jobs: jobIdsOf("new") });
+      // Saved again from here, after a portrait that failed, the card is this save's.
+      readAt.current = saved.updated_at;
       // Claimed: the next new card starts with none.
       if (!id) forgetJobIds("new");
       created.current = saved.id;
       // A job begun on this card while it was not saved is the new card's now.
       if (!initial) moveJob("new", saved.id);
       if (avatarFile) {
-        await savePortrait(saved.id, avatarFile);
+        readAt.current = (await savePortrait(saved.id, avatarFile)).updated_at;
       }
       navigate(`/characters/${saved.id}`);
     } catch (e) {
-      setError(describeError(e, t, t("personas.saveError")));
       setSaving(false);
+      // What was typed stays, until the person chooses between it and the card as saved.
+      if (e instanceof DataError && e.kind === "card_changed") return setStale(true);
+      setError(describeError(e, t, t("personas.saveError")));
+    }
+  }
+
+  /** The card as it is saved now, in place of what was typed, which the person agrees to lose. */
+  async function seeSaved() {
+    const asked = { action: t("characters.form.seeSaved"), danger: true };
+    if (!(await confirm(t("characters.form.seeSavedQuestion"), asked))) return;
+    if (!onReload) {
+      // A card made here, saved elsewhere since: its own edit page reads it.
+      navigate(`/characters/${created.current}/edit`, { replace: true });
+      return;
+    }
+    try {
+      await onReload();
+    } catch (e) {
+      setError(describeError(e, t));
     }
   }
 
@@ -779,6 +813,25 @@ export function CharacterForm({ initial }: { initial?: CharacterWithLore }) {
           </p>
         )}
 
+        {stale && (
+          <div role="alert" className="rounded-lg border border-ember-600/40 bg-ember-glow px-4 py-3 text-sm text-ember-300">
+            <p className="break-words">{t("characters.form.savedElsewhere")}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={seeSaved}>
+                {t("characters.form.seeSaved")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary max-w-full whitespace-normal"
+                onClick={() => save(true)}
+                disabled={saving}
+              >
+                {t("characters.form.keepMine")}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Wrapping: three buttons in German or French are wider than a phone. */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-700 pt-5">
           {editing ? (
@@ -792,7 +845,7 @@ export function CharacterForm({ initial }: { initial?: CharacterWithLore }) {
             <button className="btn btn-ghost" onClick={() => navigate(-1)}>
               {t("common.cancel")}
             </button>
-            <button className="btn btn-primary" onClick={save} disabled={saving}>
+            <button className="btn btn-primary" onClick={() => save()} disabled={saving}>
               {saving ? t("characters.form.savingButton") : editing ? t("common.save") : t("characters.form.createButton")}
             </button>
           </div>

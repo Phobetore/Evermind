@@ -452,7 +452,11 @@
       "confirmDelete": "Delete \"{name}\" and all its conversations?",
       "exportError": "The card could not be exported.",
       "savingButton": "Saving…",
-      "createButton": "Create card"
+      "createButton": "Create card",
+      "savedElsewhere": "This card was changed elsewhere since you opened it.",
+      "seeSaved": "See the saved version",
+      "keepMine": "Save mine",
+      "seeSavedQuestion": "Show the saved version? What you typed here will be lost."
     },
     "reread": {
       "title": "This card was made before Evermind kept cards whole.",

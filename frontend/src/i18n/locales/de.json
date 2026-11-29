@@ -452,7 +452,11 @@
       "confirmDelete": "„{name}“ und alle zugehörigen Unterhaltungen löschen?",
       "exportError": "Die Karte konnte nicht exportiert werden.",
       "savingButton": "Wird gespeichert…",
-      "createButton": "Karte erstellen"
+      "createButton": "Karte erstellen",
+      "savedElsewhere": "Diese Karte wurde anderswo geändert, seit Sie sie geöffnet haben.",
+      "seeSaved": "Gespeicherte Fassung ansehen",
+      "keepMine": "Meine speichern",
+      "seeSavedQuestion": "Die gespeicherte Fassung anzeigen? Was Sie hier eingegeben haben, geht verloren."
     },
     "reread": {
       "title": "Diese Karte wurde erstellt, bevor Evermind Karten vollständig aufbewahrt hat.",

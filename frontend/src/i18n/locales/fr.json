@@ -452,7 +452,11 @@
       "confirmDelete": "Supprimer «\u00a0{name}\u00a0» et toutes ses conversations\u202f?",
       "exportError": "La fiche n'a pas pu être exportée.",
       "savingButton": "Enregistrement…",
-      "createButton": "Créer la fiche"
+      "createButton": "Créer la fiche",
+      "savedElsewhere": "Cette fiche a été modifiée ailleurs depuis que vous l'avez ouverte.",
+      "seeSaved": "Voir la version enregistrée",
+      "keepMine": "Enregistrer la mienne",
+      "seeSavedQuestion": "Afficher la version enregistrée ? Ce que vous avez tapé ici sera perdu."
     },
     "reread": {
       "title": "Cette fiche a été faite avant qu'Evermind garde les cartes entières.",

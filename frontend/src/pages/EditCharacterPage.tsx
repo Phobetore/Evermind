@@ -4,7 +4,7 @@ import { data } from "@/data";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import type { CharacterWithLore } from "@/types";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router";
 
 /** Keyed by the id: the form takes its fields from the card once, when it
@@ -19,6 +19,8 @@ function EditCharacter({ id }: { id: string }) {
   const [character, setCharacter] = useState<CharacterWithLore | null>(null);
   // The error, not its sentence: described when drawn, it follows a change of language.
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+  // Counted up when the form is filled again from the card as saved: a form of its own, from it.
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     data.characters
@@ -27,7 +29,12 @@ function EditCharacter({ id }: { id: string }) {
       .catch((error) => setFailure({ error }));
   }, [id]);
 
+  const reload = useCallback(async () => {
+    setCharacter(await data.characters.get(id));
+    setRound((n) => n + 1);
+  }, [id]);
+
   if (failure) return <p className="p-10 text-blood">{describeError(failure.error, t)}</p>;
   if (!character) return <PageWait words={t("common.loading")} />;
-  return <CharacterForm key={character.id} initial={character} />;
+  return <CharacterForm key={`${character.id}:${round}`} initial={character} onReload={reload} />;
 }
