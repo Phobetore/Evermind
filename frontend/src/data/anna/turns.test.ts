@@ -214,6 +214,20 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect((await messagesOf(a, id)).at(-1)!.content).toBe("Here.");
   });
 
+  test("a run refused at its start, on a story opening on its greeting, is told and not asked again", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], fail: { code: "APP_INVALID_REQUEST", after: -1 } });
+    store.model.queue("run", { pieces: ["Here."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect(count(a, "run")).toBe(1);
+    expect(count(a, "session")).toBe(1);
+    const messages = await messagesOf(a, id);
+    expect(messages.map((m) => m.content)).toEqual(["Welcome.", "Hello?"]);
+    expect(messages[1].meta.unanswered).toMatchObject({ kind: "model_error" });
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_error" });
+  });
+
   test("a model that says nothing leaves the message waiting, and the end says why", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [] });

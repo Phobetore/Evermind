@@ -57,7 +57,8 @@ type Refold = {
 /** How the reading of a turn ended. */
 type Result =
   | { kind: "done"; stop: string | null; usage: Usage; model: string | null }
-  | { kind: "error"; error: DataError }
+  /** `atStart`: the host refused the run before saying anything of it. */
+  | { kind: "error"; error: DataError; atStart?: true }
   | { kind: "stopped" };
 
 /** A turn this page leads, while it leads it. */
@@ -411,7 +412,7 @@ async function reading(T: Leading, system: string, content: string, again: Refol
           break;
         }
       } else if (event.type === "done") result = { kind: "done", stop: event.stop, usage: event.usage, model: event.model ?? T.model };
-      else result = { kind: "error", error: event.error };
+      else result = { kind: "error", error: event.error, ...(event.atStart ? { atStart: true as const } : {}) };
     }
   } catch (error) {
     result = { kind: "error", error: error instanceof DataError ? error : new DataError("The model's answer stopped coming.", { kind: "model_connection_lost", cause: error }) };
@@ -422,10 +423,11 @@ async function reading(T: Leading, system: string, content: string, again: Refol
 }
 
 /** Whether the server would ask once more: nothing written, and the model silent without saying
- *  why, or its stream refusing the prompt. */
+ *  why, or its stream refusing the prompt. A run refused at its start is the server's refusal with
+ *  a status, which it never asks again. */
 function askAgain(T: Leading, result: Result, firstRole: string | null): boolean {
   const silent = result.kind === "done" && whyUnwritten("", result.usage.reasoning ?? 0, result.stop) === null;
-  const refused = result.kind === "error" && result.error.kind === "model_error" && !result.error.status;
+  const refused = result.kind === "error" && result.error.kind === "model_error" && !result.atStart;
   return foldAgain(false, T.wrote, T.rec.mode === "continue", T.stopped, silent, refused, firstRole);
 }
 

@@ -59,7 +59,8 @@ export type ModelEvent =
   /** The model the host serves, and the turn's stream once the host has named it. */
   | { type: "meta"; model: string | null; streamId: string | null }
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
-  | { type: "failed"; error: DataError };
+  /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status. */
+  | { type: "failed"; error: DataError; atStart?: true };
 
 export type PlainCall = { system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null };
 
@@ -293,7 +294,7 @@ export async function* runTurn(a: {
         // paid. Once the host has it, whatever breaks the read, it writes on: read it back, and its
         // status says what became of it.
         if (failure && !heard && !(reading.streamId ?? turn.streamId)) {
-          yield { type: "failed", error: failure };
+          yield { type: "failed", error: failure, atStart: true };
           return;
         }
         break;
@@ -526,8 +527,10 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
   const host = await connect();
   const whole = new WholeCharacters();
   let text = "";
+  let heard = false;
   try {
     for await (const frame of host.llm.stream(requestOf(a), signal, a.mark)) {
+      heard = true;
       if (frame.event === "model_token") {
         const piece = whole.take(typeof frame.text === "string" ? frame.text : "");
         if (piece) {
@@ -548,7 +551,9 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
     }
   } catch (error) {
     if (signal.aborted) return;
-    yield { type: "failed", error: failureOf(error) ?? failed("model_connection_lost", error) };
+    const failure = failureOf(error);
+    if (failure && !heard) yield { type: "failed", error: failure, atStart: true };
+    else yield { type: "failed", error: failure ?? failed("model_connection_lost", error) };
     return;
   }
   // Ended with no end: the rest of it cannot be read back.

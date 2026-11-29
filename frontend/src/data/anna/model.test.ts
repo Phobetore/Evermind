@@ -204,6 +204,14 @@ describe("a turn read live", () => {
     expect(count("runStatus") + count("frames") + count("history")).toBe(0);
   });
 
+  test.each([
+    ["refused at its start", -1, true], ["refused in its stream", 0, undefined],
+  ])("a turn %s says which", async (_, after, atStart) => {
+    store.model.queue("run", { pieces: [], fail: { code: "APP_INVALID_REQUEST", after } });
+    const got = await readAll((await sent()).events);
+    expect(last(got)).toEqual({ type: "failed", error: expect.objectContaining({ kind: "model_error" }), ...(atStart ? { atStart } : {}) });
+  });
+
   test("a refusal for too many calls at the start is a refusal, not a turn to read back", async () => {
     host.failNext("run", "rate_limited");
     const got = await readAll((await sent()).events);
@@ -702,6 +710,14 @@ describe("where the host gives no session", () => {
       systemPrompt: "You are Juno.", messages: [{ role: "user", content: "Hi." }], maxTokens: 500,
       modelPreferences: { hints: [{ name: DEFAULT_MODEL }] }, thinking: THINKING_OFF,
     });
+  });
+
+  test.each([
+    ["refused at its start", -1, true], ["refused in its stream", 0, undefined],
+  ])("a stream %s says which", async (_, after, atStart) => {
+    store.model.queue("stream", { pieces: [], fail: { code: "APP_INVALID_REQUEST", after } });
+    const got = await readAll(runTurn({ session: null, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    expect(last(got)).toEqual({ type: "failed", error: expect.objectContaining({ kind: "model_error" }), ...(atStart ? { atStart } : {}) });
   });
 
   test("so is a version of the host with no sessions at all", async () => {
