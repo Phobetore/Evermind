@@ -153,7 +153,9 @@ function tell(T: Leading): void {
 
 /** The words that came: kept up to the first cut mark, where the reply ends. True once cut. */
 function take(T: Leading, event: Extract<ModelEvent, { type: "delta" } | { type: "whole" }>): boolean {
-  const from = event.type === "delta" ? Math.max(0, T.raw.length - 64) : 0;
+  // A mark may have begun in the pieces before: searched from as far back as the longest could start.
+  const longest = Math.max(0, ...T.rec.cut_at.map((mark) => mark.length));
+  const from = event.type === "delta" ? Math.max(0, T.raw.length - (longest - 1)) : 0;
   T.raw = event.type === "delta" ? T.raw + event.text : event.text;
   let at = -1;
   for (const mark of T.rec.cut_at) {

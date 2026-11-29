@@ -54,11 +54,11 @@ async function until(done: () => boolean | Promise<boolean>, most = 10 * MINUTE)
 }
 
 /** A card, a persona and a conversation with its greeting, made by window `a`. */
-async function scene(card: Record<string, unknown> = {}) {
+async function scene(card: Record<string, unknown> = {}, persona = "Alex") {
   const store = new FakeStore();
   const a = await windowOn(store);
   const made = await a.data.characters.create({ name: "Ana", description: "A baker.", greeting: "Welcome.", ...card } as never);
-  await a.data.personas.create({ name: "Alex", description: "" } as never);
+  await a.data.personas.create({ name: persona, description: "" } as never);
   const convo = await a.data.conversations.create({ character_id: made.id, persona_id: null, model_id: null });
   return { store, a, id: convo.id, card: made.id };
 }
@@ -122,6 +122,26 @@ describe("a reply written from the page", () => {
     // Never shown, not even while it came.
     expect(shown).toBe("Here.");
     expect((await messagesOf(a, id)).at(-1)!.content).toBe("Here.");
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+  });
+
+  test("a cut mark longer than a piece, split across two, still ends the reply and is never shown", async () => {
+    // A name may be 200 characters long: its mark is far longer than any piece's end.
+    const name = `Alexandria ${"Q".repeat(70)}`;
+    const { store, a, id } = await scene({}, name);
+    const before = "x".repeat(100);
+    store.model.queue("run", {
+      pieces: [`${before}
+${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."], every: 500,
+    });
+    await send(a, id, "Bread?");
+    let shown = "";
+    void a.data.turns.follow(id, (e) => {
+      shown = "text" in e ? e.text : "delta" in e ? shown + e.delta : shown;
+    });
+    await until(() => ended(store, id));
+    expect(shown).toBe(before);
+    expect((await messagesOf(a, id)).at(-1)!.content).toBe(before);
     expect(store.model.runs[0].cancelledAt).not.toBeNull();
   });
 
