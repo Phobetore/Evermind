@@ -4,7 +4,9 @@ import type { FakeHost } from "./store";
 /** The platform's SDK as host.ts calls it, over a window of the fake host: what the browser tests
  *  serve at the SDK's address. `calls`: each call as it came, its arguments and options, for a
  *  test to see what host.ts sends. No rule of its own: the fake host decides. */
-export function sdkOf(host: FakeHost): Runtime & { calls: { name: string; args: unknown; options?: unknown }[] } {
+export function sdkOf(host: FakeHost): Runtime & {
+  agent: NonNullable<Runtime["agent"]>; calls: { name: string; args: unknown; options?: unknown }[];
+} {
   const calls: { name: string; args: unknown; options?: unknown }[] = [];
   const noted = <A, R>(name: string, call: (a: A, options?: unknown) => R) => (a: A, options?: unknown): R => {
     calls.push({ name, args: a, options });

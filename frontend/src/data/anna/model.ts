@@ -1,0 +1,514 @@
+import { DataError } from "../errors";
+import {
+  connect, type AnnaHost, type Frame, type HistoryMessage, type LlmMessage, type LlmRequest, type RunState, type TaskComplete,
+  type Thinking,
+} from "./host";
+import { WholeCharacters, wellFormed } from "./whole";
+
+/** The one way this edition talks to the host's models: a session for a reply, a plain call for
+ *  the rest. Every text a model writes leaves here whole, and every failure leaves as a kind the
+ *  interface has a sentence for; nothing the host wrote is ever shown. */
+
+/** The model asked for until the person can choose one: a cheap one that kept Evermind's rules
+ *  well when it was tried. The host may serve another; the one served is said with each answer. */
+export const DEFAULT_MODEL = "qwen3.8-flash";
+
+/** What the host's model is counted to read until the platform says it: the window the server
+ *  assumes of a model that says nothing of its own, the prudent one. */
+export const HOST_WINDOW = 16_384;
+
+/** What asks the host for no thinking, as documented. Whether every model heeds it was never
+ *  measured: one that thinks anyway spends its ceiling on it, which `unwritten` then says. */
+export const THINKING_OFF: Thinking = false;
+
+/** A live turn with no word this long after it was sent, or no frame at all for `QUIET_MS`, is
+ *  read back instead: the waits the platform recommends, past a slow model's first word. */
+export const FIRST_FRAME_MS = 60_000;
+export const QUIET_MS = 120_000;
+/** One page of frames every three seconds: twenty a minute, under the thirty the platform allows
+ *  each person, which every window of theirs shares. */
+export const FRAMES_EVERY_MS = 3_000;
+/** A read refused for too many calls, or whose answer was lost, is made again this much later:
+ *  the platform counts by the minute, and a turn's frames are kept for minutes after it ends. */
+export const FRAMES_WAIT_MS = 20_000;
+/** The most frames the platform gives in one page. */
+export const FRAMES_PAGE = 500;
+/** A session holds one turn, its prompt and its reply: ten leaves room for what the host adds. */
+export const HISTORY_LIMIT = 10;
+
+/** How a model stopped when it ran out of room, as the server says it. */
+export const STOPPED_FOR_LENGTH = "length";
+/** How a model stops when it has nothing more to say, as the server says it. */
+const ORDINARY_ENDS = ["stop", "end_turn", "stop_sequence"];
+
+export type Usage = { input: number | null; output: number | null; reasoning: number | null };
+
+/** What a turn or a stream gives, in order: its words, what the host says of it, then its end or
+ *  its failure. Words that came before a failure stay the reply's. */
+export type ModelEvent =
+  | { type: "delta"; text: string }
+  /** The model the host serves, and the turn's stream once the host has named it. */
+  | { type: "meta"; model: string | null; streamId: string | null }
+  | { type: "done"; stop: string | null; usage: Usage; model: string | null }
+  | { type: "failed"; error: DataError };
+
+export type PlainCall = { system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null };
+
+const NO_USAGE: Usage = { input: null, output: null, reasoning: null };
+
+/** The host's words for how a model stopped, in the server's: what the rules after this read. A
+ *  word the server has none for stays as the host wrote it. */
+export function stopOf(word: unknown, truncated = false): string | null {
+  if (truncated || word === "maxTokens") return STOPPED_FOR_LENGTH;
+  if (word === "endTurn") return "end_turn";
+  return typeof word === "string" && word ? word : null;
+}
+
+/** Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of room, or
+ *  the host withheld it and said so. Null when it has words, or no clue: each caller says that in
+ *  its own way. The server's rule, held to the same cases. */
+export function unwritten(answer: { text: string; thought: number; stop: string | null }): DataError | null {
+  if (answer.text.trim()) return null;
+  if (answer.thought || answer.stop === STOPPED_FOR_LENGTH) {
+    return new DataError("The model spent its whole answer thinking and wrote nothing.", { kind: "model_only_thought" });
+  }
+  if (answer.stop && !ORDINARY_ENDS.includes(answer.stop)) {
+    return new DataError("The model's answer was withheld.", { kind: "model_withheld", reason: answer.stop });
+  }
+  return null;
+}
+
+/** What each code of the host says, read in lower case and without its `APP_`: the platform writes
+ *  both families. A code not here is the model failing. Which code a lack of credits and a filter
+ *  in a stream really carry was never measured. */
+const KINDS: Record<string, string> = {
+  quota_exceeded: "model_no_credit",
+  provider_error: "model_error",
+  rate_limited: "model_rate_limited",
+  // The host's line gave up, or the turn was dropped: the model never finished, through no fault of its own.
+  queue_timeout: "model_connection_lost",
+  task_cancelled: "model_connection_lost",
+  session_revoked: "window_closed",
+  session_expired: "window_closed",
+  session_not_found: "window_closed",
+};
+
+/** The platform's numbers for the same codes, where an error gives a number. */
+const NUMBERED: Record<number, string> = { [-32011]: "session_revoked", [-32017]: "session_expired", [-32018]: "session_token_expired" };
+
+const SAID: Record<string, string> = {
+  model_no_credit: "No credit is left for the host's models.",
+  model_error: "The model could not write this.",
+  model_rate_limited: "The host's models were asked too often.",
+  model_connection_lost: "The model's answer stopped coming.",
+  window_closed: "The window that was writing this reply was closed too long to read it back.",
+};
+
+const failed = (kind: string, cause?: unknown) =>
+  new DataError(SAID[kind] ?? SAID.model_error, cause === undefined ? { kind } : { kind, cause });
+
+/** The host's code on an error or a frame, in lower case and without its `APP_`, or null when it
+ *  has none: its `code`, its `errorCode`, or a name the platform gave it. */
+function codeOf(error: unknown): string | null {
+  if (error === null || typeof error !== "object") return null;
+  const e = error as { code?: unknown; errorCode?: unknown; name?: unknown };
+  const named = [e.code, e.errorCode].find((field) => typeof field === "string" && field) as string | undefined;
+  // An error's name is the class of a JavaScript error unless the platform named it.
+  const own = typeof e.name === "string" && /^app_/i.test(e.name) ? e.name : undefined;
+  const code = named ?? own ?? (typeof e.code === "number" ? NUMBERED[e.code] ?? `code ${e.code}` : undefined);
+  return code ? code.toLowerCase().replace(/^app_/, "") : null;
+}
+
+/** A failure of the host, as the interface names it; null for an error that has no code, whose
+ *  outcome nobody knows: a turn is then read back, never sent again. */
+export function failureOf(error: unknown): DataError | null {
+  const code = codeOf(error);
+  return code === null ? null : failed(KINDS[code] ?? "model_error", error);
+}
+
+/** Answers that only say "slow down" or "the answer was lost": the same call is made again. A
+ *  session's token that lapsed is renewed by the host on the next call. */
+const passing = (error: unknown) => {
+  const code = codeOf(error);
+  return code === null || code === "rate_limited" || code === "session_token_expired";
+};
+
+/** What the host refuses a session for when it gives none to this edition: the one reason a reply
+ *  goes by a plain stream, which does not outlive its window. */
+const NO_SESSION = ["permission_denied", "not_implemented"];
+
+const hint = (model: string | undefined) => ({ hints: [{ name: model ?? DEFAULT_MODEL }] });
+
+const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
+
+/** Waits `ms`, or less if the reader stops. */
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/** The live turns being read, each woken when the link comes back: a stream rarely outlives a
+ *  cut, and reading one back costs a few calls where waiting for it to go quiet costs minutes. */
+const linkWatch = new Set<() => void>();
+(globalThis as { addEventListener?: (type: string, listener: () => void) => void }).addEventListener?.("online", () => {
+  for (const wake of [...linkWatch]) wake();
+});
+
+/** A session for one prompt, or null when the host gives this edition none, which leaves a reply
+ *  to a plain stream. `mark`: the key of the mark it is made under. */
+export async function openSession(system: string, mark: string | null): Promise<string | null> {
+  const host = await connect();
+  try {
+    return (await host.agent.create({ system_prompt: system }, mark)).app_session_uuid;
+  } catch (error) {
+    if (NO_SESSION.includes(codeOf(error) ?? "")) return null;
+    throw failureOf(error) ?? failed("model_connection_lost", error);
+  }
+}
+
+/** A turn's text and how it ended, as its frames say them. */
+class Reading {
+  readonly whole = new WholeCharacters();
+  /** Every whole character of the reply read so far. */
+  text = "";
+  stop: string | null = null;
+  usage: Usage = NO_USAGE;
+  model: string | null = null;
+  streamId: string | null = null;
+  gotText = false;
+
+  /** What a frame says: words, a stream named, or the end; nothing for a sign of life. */
+  take(frame: Frame): { delta?: string; meta?: true; end?: ModelEvent } {
+    // Whichever frame first carries the stream's id names it, whatever else it says.
+    const named = typeof frame.stream_id === "string" && frame.stream_id !== "" && this.streamId === null;
+    if (named) this.streamId = frame.stream_id!;
+    const said = this.said(frame);
+    return named ? { ...said, meta: true } : said;
+  }
+
+  private said(frame: Frame): { delta?: string; meta?: true; end?: ModelEvent } {
+    if (frame.event === "run_meta") {
+      if (typeof frame.model === "string" && frame.model) this.model = frame.model;
+      return { meta: true };
+    }
+    if (frame.event === "error") return { end: { type: "failed", error: failureOf(frame) ?? failed("model_error", frame) } };
+    if (frame.event === "queue_timeout" || frame.event === "task_cancelled") {
+      return { end: { type: "failed", error: failed(KINDS[frame.event], frame) } };
+    }
+    if (frame.event === "end") return { end: this.end() };
+    return this.content(frame);
+  }
+
+  private content(frame: Frame): { delta?: string } {
+    const delta = frame.choices?.[0]?.delta;
+    if (delta?.task_complete) this.complete(delta.task_complete);
+    if (typeof delta?.content !== "string") return {};
+    const text = this.whole.take(delta.content);
+    if (!text) return {};
+    this.text += text;
+    this.gotText = true;
+    return { delta: text };
+  }
+
+  private complete(done: TaskComplete): void {
+    this.stop = stopOf(done.stop_reason, done.truncated === true);
+    const usage = done.token_usage;
+    this.usage = { input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: null };
+    if (typeof done.model === "string" && done.model) this.model = done.model;
+  }
+
+  /** The end of a turn whose text is `text`: a failure when how it ended says why nothing is written. */
+  end(text = this.text): ModelEvent {
+    const why = unwritten({ text, thought: 0, stop: this.stop });
+    return why ? { type: "failed", error: why } : { type: "done", stop: this.stop, usage: this.usage, model: this.model };
+  }
+}
+
+/** A turn of a session: sent once, read live, and read back when the live stream goes quiet,
+ *  breaks, or the link comes back. Never sent twice: a run the host may have had is read back.
+ *  With no session (`session: null`), the prompt goes by a plain stream instead. */
+export async function* runTurn(a: {
+  session: string | null; runId: string; system: string; content: string; model?: string; maxTokens?: number | null;
+  signal: AbortSignal; mark: string | null;
+}): AsyncGenerator<ModelEvent> {
+  if (a.session === null) {
+    yield* stream({ system: a.system, messages: [{ role: "user", content: a.content }], model: a.model, maxTokens: a.maxTokens, mark: a.mark }, a.signal);
+    return;
+  }
+  const host = await connect();
+  const turn = host.agent.run(
+    {
+      app_session_uuid: a.session, content: a.content, run_id: a.runId, modelPreferences: hint(a.model), thinking: THINKING_OFF,
+      ...(typeof a.maxTokens === "number" ? { maxTokens: a.maxTokens } : {}),
+    },
+    { firstFrameTimeoutMs: FIRST_FRAME_MS },
+  );
+  const reading = new Reading();
+  const frames = turn[Symbol.asyncIterator]();
+  const sentAt = host.mono();
+  let lastFrame = sentAt;
+  let woken = () => {};
+  const back = new Promise<"back">((resolve) => (woken = () => resolve("back")));
+  linkWatch.add(woken);
+  let onAbort = () => {};
+  const stopped = new Promise<"stopped">((resolve) => (onAbort = () => resolve("stopped")));
+  a.signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    for (;;) {
+      if (a.signal.aborted) return;
+      const due = reading.gotText ? lastFrame + QUIET_MS : Math.min(sentAt + FIRST_FRAME_MS, lastFrame + QUIET_MS);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const quiet = new Promise<"quiet">((resolve) => (timer = setTimeout(() => resolve("quiet"), Math.max(due - host.mono(), 0))));
+      let next: IteratorResult<Frame> | "quiet" | "back" | "stopped";
+      try {
+        next = await Promise.race([frames.next(), quiet, back, stopped]);
+      } catch (error) {
+        clearTimeout(timer);
+        const failure = failureOf(error);
+        // A refusal is a refusal, before a word or after: nothing to read back.
+        if (failure) {
+          yield { type: "failed", error: failure };
+          return;
+        }
+        break;
+      }
+      clearTimeout(timer);
+      if (next === "stopped" || a.signal.aborted) return;
+      // Quiet for too long, the link back, or a stream that ended without its end: read it back.
+      if (next === "quiet" || next === "back" || next.done) break;
+      lastFrame = host.mono();
+      const said = reading.take(next.value);
+      if (said.meta) yield { type: "meta", model: reading.model, streamId: reading.streamId ?? turn.streamId };
+      if (said.delta) yield { type: "delta", text: said.delta };
+      if (said.end) {
+        yield said.end;
+        return;
+      }
+    }
+  } finally {
+    linkWatch.delete(woken);
+    a.signal.removeEventListener("abort", onAbort);
+    // Not waited for: a stream left for its frames may never answer again.
+    void frames.return?.()?.catch(() => {});
+  }
+  if (a.signal.aborted) return;
+  yield* replay({ session: a.session, runId: a.runId, streamId: reading.streamId ?? turn.streamId, after: reading.text, signal: a.signal });
+}
+
+/** A turn already sent, read back: its status, then its frames page after page, then the
+ *  session's history once the frames are gone. `after`: the text of this turn already given, of
+ *  which nothing comes again. `resumed`: read by a page that did not send it, for which a run the
+ *  host never had was lost with the window that was sending it. Nothing is ever sent again. */
+export async function* replay(a: {
+  session: string | null; runId: string; streamId: string | null; after: string; signal: AbortSignal; resumed?: boolean;
+}): AsyncGenerator<ModelEvent> {
+  // A reply written by a plain stream lives only in the page that read it.
+  if (a.session === null) {
+    yield { type: "failed", error: failed("window_closed") };
+    return;
+  }
+  const host = await connect();
+  const session = a.session;
+  let status: RunState | null = null;
+  for (;;) {
+    if (a.signal.aborted) return;
+    try {
+      status = await host.agent.runStatus({ app_session_uuid: session, run_id: a.runId });
+    } catch (error) {
+      if (passing(error)) {
+        await wait(FRAMES_WAIT_MS, a.signal);
+        continue;
+      }
+      const code = codeOf(error);
+      // The host does not know this run, its session alive: it never left the page that sent it.
+      if (code === "not_found") {
+        yield { type: "failed", error: failed(a.resumed ? "window_closed" : "model_connection_lost", error) };
+        return;
+      }
+      if (KINDS[code ?? ""] === "window_closed") {
+        yield* fromHistory(host, session, a.after, a.signal);
+        return;
+      }
+      yield { type: "failed", error: failureOf(error)! };
+      return;
+    }
+    // A turn still waiting for its stream: asked again until it has one.
+    if (!status.stream_id && !a.streamId && (status.status === "queued" || status.status === "running")) {
+      await wait(FRAMES_EVERY_MS, a.signal);
+      continue;
+    }
+    break;
+  }
+  const streamId = status.stream_id || a.streamId;
+  if (!streamId) {
+    yield* fromHistory(host, session, a.after, a.signal);
+    return;
+  }
+  yield { type: "meta", model: typeof status.model === "string" && status.model ? status.model : null, streamId };
+  // The text is put together again from the first frame: the live stream gives no frame's number.
+  const reading = new Reading();
+  let given = a.after.length;
+  let seq = 0;
+  for (;;) {
+    if (a.signal.aborted) return;
+    let page;
+    try {
+      page = await host.agent.frames({ stream_id: streamId, after_seq: seq, limit: FRAMES_PAGE });
+    } catch (error) {
+      if (passing(error)) {
+        await wait(FRAMES_WAIT_MS, a.signal);
+        continue;
+      }
+      // The frames are gone, or were never kept.
+      if (status.status === "failed") {
+        yield { type: "failed", error: failureOf(status.error) ?? failed("model_error", status.error) };
+        return;
+      }
+      yield* fromHistory(host, session, a.after, a.signal);
+      return;
+    }
+    for (const frame of page.frames) {
+      seq = Math.max(seq, frame.seq);
+      const said = reading.take(frame.payload);
+      // What was given before is the start of this text: only what follows it comes.
+      if (reading.text.length > given) {
+        yield { type: "delta", text: reading.text.slice(given) };
+        given = reading.text.length;
+      }
+      if (said.end || frame.done) {
+        yield said.end ?? reading.end(longer(reading.text, a.after));
+        return;
+      }
+    }
+    if (page.complete) {
+      yield reading.end(longer(reading.text, a.after));
+      return;
+    }
+    await wait(FRAMES_EVERY_MS, a.signal);
+  }
+}
+
+const longer = (one: string, other: string) => (one.length >= other.length ? one : other);
+
+/** The text of a message the history gives: a string, or blocks joined by their text. */
+function textOfMessage(message: HistoryMessage): string {
+  if (typeof message.content === "string") return message.content;
+  if (!Array.isArray(message.content)) return "";
+  return message.content.map((block) => (typeof (block as { text?: unknown })?.text === "string" ? (block as { text: string }).text : "")).join("");
+}
+
+/** The reply as the session's history keeps it, after what was given; a window closed when the
+ *  history has nothing more of it. */
+async function* fromHistory(host: AnnaHost, session: string, after: string, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  for (;;) {
+    if (signal.aborted) return;
+    let messages: HistoryMessage[];
+    try {
+      messages = (await host.agent.history({ app_session_uuid: session, limit: HISTORY_LIMIT })).messages;
+    } catch (error) {
+      if (passing(error)) {
+        await wait(FRAMES_WAIT_MS, signal);
+        continue;
+      }
+      yield { type: "failed", error: failed("window_closed", error) };
+      return;
+    }
+    const reply = [...messages].reverse().find((m) => m.role === "assistant" || m.type === "ai");
+    if (!reply) {
+      yield { type: "failed", error: failed("window_closed") };
+      return;
+    }
+    const text = wellFormed(textOfMessage(reply));
+    if (text.length > after.length) yield { type: "delta", text: text.slice(after.length) };
+    yield { type: "done", stop: null, usage: NO_USAGE, model: null };
+    return;
+  }
+}
+
+/** Asks the host to stop a turn, at best: it may write on for a while. Never fails. */
+export async function cancelRun(session: string, runId: string): Promise<void> {
+  try {
+    await (await connect()).agent.cancel({ app_session_uuid: session, run_id: runId });
+  } catch {
+    // At best: a turn not stopped ends by itself, and its frames say how.
+  }
+}
+
+/** Ends a session once its reply is kept. Never fails: one left behind expires at the host. */
+export async function closeSession(session: string): Promise<void> {
+  try {
+    await (await connect()).agent.remove({ app_session_uuid: session });
+  } catch {
+    // The host revokes a session left behind by itself.
+  }
+}
+
+function requestOf(a: PlainCall): LlmRequest {
+  return {
+    systemPrompt: a.system, messages: a.messages, modelPreferences: hint(a.model), thinking: THINKING_OFF,
+    ...(typeof a.maxTokens === "number" ? { maxTokens: a.maxTokens } : {}),
+  };
+}
+
+const usageOf = (usage: { inputTokens?: number; outputTokens?: number; reasoningTokens?: number } | undefined): Usage => ({
+  input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: count(usage?.reasoningTokens),
+});
+
+/** A plain call answered whole. A failure throws its kind; a call whose answer was lost cannot be
+ *  read back, and is the connection to the model lost. */
+export async function complete(a: PlainCall): Promise<{ text: string; stop: string | null; usage: Usage; model: string | null }> {
+  const host = await connect();
+  try {
+    const answer = await host.llm.complete(requestOf(a), a.mark);
+    return {
+      text: wellFormed(typeof answer.content?.text === "string" ? answer.content.text : ""),
+      stop: stopOf(answer.stopReason), usage: usageOf(answer.usage),
+      model: typeof answer.model === "string" && answer.model ? answer.model : null,
+    };
+  } catch (error) {
+    throw failureOf(error) ?? failed("model_connection_lost", error);
+  }
+}
+
+/** A plain call read as it is written. Its text is the pieces it gave, never the one its end may
+ *  carry, which the host leaves out of a long one. */
+export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
+  const host = await connect();
+  const whole = new WholeCharacters();
+  let text = "";
+  try {
+    for await (const frame of host.llm.stream(requestOf(a), signal, a.mark)) {
+      if (frame.event === "model_token") {
+        const piece = whole.take(typeof frame.text === "string" ? frame.text : "");
+        if (piece) {
+          text += piece;
+          yield { type: "delta", text: piece };
+        }
+      } else if (frame.event === "error") {
+        yield { type: "failed", error: failureOf(frame) ?? failed("model_error", frame) };
+        return;
+      } else if (frame.event === "complete") {
+        const stop = stopOf(frame.stopReason);
+        const usage = usageOf(frame.usage);
+        const why = unwritten({ text, thought: usage.reasoning ?? 0, stop });
+        const model = typeof frame.model === "string" && frame.model ? frame.model : null;
+        yield why ? { type: "failed", error: why } : { type: "done", stop, usage, model };
+        return;
+      }
+    }
+  } catch (error) {
+    if (signal.aborted) return;
+    yield { type: "failed", error: failureOf(error) ?? failed("model_connection_lost", error) };
+    return;
+  }
+  // Ended with no end: the rest of it cannot be read back.
+  if (!signal.aborted) yield { type: "failed", error: failed("model_connection_lost") };
+}

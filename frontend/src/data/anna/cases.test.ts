@@ -6,8 +6,10 @@ import { checkedPatch, checkedStart, conversationOrder } from "./conversations";
 import { checkWritable } from "./input";
 import { byFileName } from "./library";
 import { checkedFact, factOrder } from "./memories";
+import { unwritten } from "./model";
 import { checkedPersona, personaOrder } from "./personas";
 import { checkedWay, overridesField } from "./ways";
+import { WholeCharacters } from "./whole";
 
 // What the server's models refuse and how its queries order, recorded from the server by
 // backend/tests/test_recorded_cases.py, played here against the page's own checks and sorts.
@@ -15,6 +17,11 @@ import { checkedWay, overridesField } from "./ways";
 /** The files of backend/tests/cases/ played here rather than by the engine's cases, which leave
  *  out the same ones (src/engine/cases.test.ts). */
 const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
+
+/** The functions of other files played here too: how a model's text is made whole and why an
+ *  answer came with nothing written, which this edition does as it reads the host's models (the
+ *  engine's cases leave out the same ones). */
+const FUNCTIONS_PLAYED_BY_THE_PAGE = { "service_rules.json": ["whole_characters", "unwritten"] };
 
 type RecordedCase = { fn: string; name: string; input: Record<string, unknown>; expected: unknown };
 
@@ -58,6 +65,19 @@ function cardSave(stored: string, request: unknown) {
   return { written: true };
 }
 
+/** What one WholeCharacters lets out of each piece, and the half it still holds at the end. */
+function wholeCharacters(pieces: string[]) {
+  const whole = new WholeCharacters();
+  const out = pieces.map((piece) => whole.take(piece));
+  return { out, dropped: whole.held };
+}
+
+/** Why an answer has nothing written, as the interface reads it, or null. */
+function unwrittenOf(text: string, thought: number, stop: string | null) {
+  const error = unwritten({ text, thought, stop });
+  return error === null ? null : { kind: error.kind, ...(error.reason ? { reason: error.reason } : {}) };
+}
+
 /** The ids in the order the page's sort gives them. */
 const sortedIds = <T extends { id: string }>(rows: T[], order: (a: T, b: T) => number) => [...rows].sort(order).map((row) => row.id);
 
@@ -69,12 +89,20 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   personas_order: (i) => sortedIds(i.personas as Rows, personaOrder),
   library_order: (i) => [...(i.filenames as string[])].sort(byFileName),
   card_save: (i) => cardSave(i.stored as string, i.request),
+  whole_characters: (i) => wholeCharacters(i.pieces as string[]),
+  unwritten: (i) => unwrittenOf(i.text as string, i.thought as number, i.stop as string | null),
 };
 
-const loaded = PLAYED_BY_THE_PAGE.map((name) => ({
-  name,
-  cases: (JSON.parse(readFileSync(new URL(`../../../../backend/tests/cases/${name}`, import.meta.url), "utf8")) as { cases: RecordedCase[] }).cases,
-}));
+const casesOf = (name: string) =>
+  (JSON.parse(readFileSync(new URL(`../../../../backend/tests/cases/${name}`, import.meta.url), "utf8")) as { cases: RecordedCase[] }).cases;
+
+const loaded = [
+  ...PLAYED_BY_THE_PAGE.map((name) => ({ name, cases: casesOf(name) })),
+  ...Object.entries(FUNCTIONS_PLAYED_BY_THE_PAGE).map(([name, fns]) => ({
+    name,
+    cases: casesOf(name).filter((c) => fns.includes(c.fn)),
+  })),
+];
 
 describe("the server's recorded cases the page plays", () => {
   it("are found, and every function recorded has its adapter here", () => {

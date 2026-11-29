@@ -22,6 +22,7 @@ from app.errors import AppError, _length_refusal
 from app.models import schemas
 from app.prompting import defaults, engine, lorebook, macros, memory_changes, payloads, tokens, ways
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
+from app.providers import base
 from app.repositories import characters as characters_repo
 from app.repositories import conversations as conversations_repo
 from app.repositories import memories as memories_repo
@@ -126,6 +127,22 @@ def outlook_without_ai(story, conversation, only_current, passages, window):
 
 # What the browser edition checks and sorts itself, with no server to do it: the real models and
 # queries answer here, the page's own code in frontend/src/data/anna/cases.test.ts.
+
+def whole_characters(pieces):
+    """What one WholeCharacters lets out of each piece of a model's text, in order, and the half
+    still held when the text ends, which is dropped with it."""
+    whole = base.WholeCharacters()
+    return {"out": [whole.take(piece) for piece in pieces], "dropped": whole.held}
+
+
+def unwritten(text, thought, stop):
+    """Why an answer has nothing written, as the interface reads it: its kind, and the server's
+    word when it withheld one; None when the answer has words, or no clue."""
+    error = base.unwritten(base.Answer(text=text, thought=thought, stop=stop))
+    if error is None:
+        return None
+    return {"kind": error.kind, **({"reason": error.reason} if error.reason else {})}
+
 
 def input_refusal(model, body):
     """Whether a request's body is refused, and what the interface reads of the refusal."""
@@ -241,7 +258,7 @@ FUNCTIONS = {f.__name__: f for f in (
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, facts_order, personas_order, library_order,
-    card_save,
+    card_save, whole_characters, unwritten,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

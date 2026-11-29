@@ -11,6 +11,7 @@ import type { Asking, ConversationInput, ConversationPatch } from "../types";
 import { alive, isId, oneOf, promptCard, shownCard, stamp, textField, type CardRoot } from "./characters";
 import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import { now } from "./host";
+import { HOST_WINDOW } from "./model";
 import * as kv from "./kv";
 import * as media from "./media";
 import { branched, empty, factsOf, seed, settle, summarySaved, type StoredMemory } from "./memories";
@@ -512,10 +513,6 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
   if (old && old !== after.wallpaper?.media) kv.later(() => kv.remove(keys.media(old)));
   return opened(id, false);
 }
-
-/** What the host's model is counted to read until the platform says it: the window the
- *  server assumes of a model that says nothing of its own, the prudent one. */
-export const HOST_WINDOW = 16_384;
 
 /** What its next turn would read under its way and under every other, worked out here as the
  *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the

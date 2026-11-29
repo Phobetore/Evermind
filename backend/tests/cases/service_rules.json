@@ -85,6 +85,340 @@
     "content": "*😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀* tail"
    },
    "expected": "tail"
+  },
+  {
+   "fn": "whole_characters",
+   "name": "text with no half character passes as it came",
+   "input": {
+    "pieces": [
+     "Hello",
+     ", world."
+    ]
+   },
+   "expected": {
+    "out": [
+     "Hello",
+     ", world."
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "an emoji split between two pieces comes out whole in the second",
+   "input": {
+    "pieces": [
+     "a\ud83d",
+     "\ude00b"
+    ]
+   },
+   "expected": {
+    "out": [
+     "a",
+     "😀b"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a low half alone in the middle of a piece becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "x\ude00y"
+    ]
+   },
+   "expected": {
+    "out": [
+     "x�y"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a high half alone in the middle of a piece becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "x\ud83dy"
+    ]
+   },
+   "expected": {
+    "out": [
+     "x�y"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a low half that opens a piece with nothing held becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "\ude00 then"
+    ]
+   },
+   "expected": {
+    "out": [
+     "� then"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a high half followed by another high half: the first becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "\ud83d",
+     "😀!"
+    ]
+   },
+   "expected": {
+    "out": [
+     "",
+     "�😀!"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a high half still held when the text ends is dropped",
+   "input": {
+    "pieces": [
+     "ok\ud83d"
+    ]
+   },
+   "expected": {
+    "out": [
+     "ok"
+    ],
+    "dropped": "\ud83d"
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a piece that is only a high half lets out nothing until the next",
+   "input": {
+    "pieces": [
+     "\ud83d",
+     "\ude00"
+    ]
+   },
+   "expected": {
+    "out": [
+     "",
+     "😀"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a family emoji cut between its joined characters passes untouched",
+   "input": {
+    "pieces": [
+     "👩\u200d",
+     "👩\u200d👧"
+    ]
+   },
+   "expected": {
+    "out": [
+     "👩\u200d",
+     "👩\u200d👧"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a flag cut inside its second letter comes out whole",
+   "input": {
+    "pieces": [
+     "🇫\ud83c",
+     "\uddf7 Paris"
+    ]
+   },
+   "expected": {
+    "out": [
+     "🇫",
+     "🇷 Paris"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a skin tone cut between its two halves comes out whole",
+   "input": {
+    "pieces": [
+     "👋\ud83c",
+     "\udffd hi"
+    ]
+   },
+   "expected": {
+    "out": [
+     "👋",
+     "🏽 hi"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "an empty piece lets out nothing and holds nothing",
+   "input": {
+    "pieces": [
+     ""
+    ]
+   },
+   "expected": {
+    "out": [
+     ""
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "an empty piece keeps a held half held",
+   "input": {
+    "pieces": [
+     "a\ud83d",
+     "",
+     "\ude00"
+    ]
+   },
+   "expected": {
+    "out": [
+     "a",
+     "",
+     "😀"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "no piece at all",
+   "input": {
+    "pieces": []
+   },
+   "expected": {
+    "out": [],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer with words is written",
+   "input": {
+    "text": "Hello.",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer with words is written even if it thought and ran out of room",
+   "input": {
+    "text": "Hi",
+    "thought": 12,
+    "stop": "length"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of blanks that reasoned only thought",
+   "input": {
+    "text": "  \n",
+    "thought": 5,
+    "stop": "stop"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer that ran out of room only thought",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "length"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer stopped by a word of the server's was withheld",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter"
+   },
+   "expected": {
+    "kind": "model_withheld",
+    "reason": "content_filter"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer the host stopped by its filter was withheld",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "contentFilter"
+   },
+   "expected": {
+    "kind": "model_withheld",
+    "reason": "contentFilter"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer that simply stopped gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer that ended its turn gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "end_turn"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer at a stop sequence gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop_sequence"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer with no stop gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": null
+   },
+   "expected": null
   }
  ]
 }

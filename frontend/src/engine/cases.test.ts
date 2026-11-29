@@ -133,6 +133,9 @@ expect.addEqualityTesters([
 // the browser edition's own code answers those, in src/data/anna/cases.test.ts, which names the
 // same files.
 const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
+// And how a model's text is made whole and why an answer came with nothing written, which the
+// browser edition does itself, as it reads the host's models: the same file names them.
+const FUNCTIONS_PLAYED_BY_THE_PAGE = ["whole_characters", "unwritten"];
 
 const dir = new URL("../../../backend/tests/cases/", import.meta.url);
 const files = readdirSync(fileURLToPath(dir))
@@ -140,7 +143,8 @@ const files = readdirSync(fileURLToPath(dir))
   .sort();
 const loaded = files.map((name) => ({
   name,
-  cases: (JSON.parse(readFileSync(new URL(name, dir), "utf8")) as { cases: RecordedCase[] }).cases,
+  cases: (JSON.parse(readFileSync(new URL(name, dir), "utf8")) as { cases: RecordedCase[] }).cases
+    .filter((c) => !FUNCTIONS_PLAYED_BY_THE_PAGE.includes(c.fn)),
 }));
 
 describe("the recorded cases", () => {

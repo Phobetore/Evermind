@@ -116,7 +116,8 @@ export interface Runtime {
   readonly locale?: string;
   readonly windowUuid?: unknown;
   readonly storage: AnnaStorage;
-  readonly agent: {
+  /** Absent from a version of the platform that has no agent sessions. */
+  readonly agent?: {
     readonly session: {
       create(a: object): Promise<{ app_session_uuid: string }>;
       run(a: object, options: object): AsyncIterable<Frame> & { runId?: string; streamId?: string | null };
@@ -180,9 +181,28 @@ async function* stopped<T>(frames: AsyncIterable<T>, signal: AbortSignal): Async
   }
 }
 
+/** What every call to a session meets on a version of the platform that has none: the code the
+ *  platform gives a method an older host does not have. */
+const NO_SESSIONS = "not_implemented";
+
+const noSessions = () => Object.assign(new Error("This host has no agent sessions."), { code: NO_SESSIONS });
+
+/** The sessions of a version of the platform that has none: each call refused, as it would be. */
+const without: NonNullable<Runtime["agent"]>["session"] = {
+  create: () => Promise.reject(noSessions()),
+  run: () => ({
+    [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(noSessions()) }),
+  }),
+  cancel: () => Promise.reject(noSessions()),
+  runStatus: () => Promise.reject(noSessions()),
+  frames: () => Promise.reject(noSessions()),
+  history: () => Promise.reject(noSessions()),
+  delete: () => Promise.reject(noSessions()),
+};
+
 /** The host over the platform's SDK. Every call to a model goes out text only, whatever asks. */
 export function hostOf(anna: Runtime): AnnaHost {
-  const session = anna.agent.session;
+  const session = anna.agent?.session ?? without;
   return {
     // Read each time: the platform changes it when the person picks another language.
     get locale() {
