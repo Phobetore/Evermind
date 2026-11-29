@@ -662,6 +662,40 @@ describe("the window", () => {
     expect(b.model.runs).toHaveLength(1);
   });
 
+  test("stores kept in one place are one server: a refusal served to one is not served to the other", async () => {
+    let kept: string | null = null;
+    const place = { read: () => kept, write: (dump: string) => void (kept = dump) };
+    const [a, b] = [new FakeStore(), new FakeStore()];
+    a.shared = place;
+    b.shared = place;
+    a.model.queue("complete", { pieces: [], fail: { after: -1, code: "APP_RATE_LIMITED" } });
+    a.push();
+    const request = { messages: [{ role: "user" as const, content: "Hi." }] };
+    const [ta, tb] = [new FakeHost(a), new FakeHost(b)];
+    expect(await failure(ta.llm.complete(request, null))).toMatchObject({ code: "APP_RATE_LIMITED" });
+    // Settled either way, so that a second refusal fails the test rather than going unheard.
+    const answer = tb.llm.complete(request, null).then((a) => a.content.text, (e: { code?: string }) => e.code);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await answer).toBe("Hello.");
+    expect(FakeStore.load(kept!).model.dump().queues.complete).toEqual([]);
+  });
+
+  test("a session named by a refused call is kept alive for the other stores in its place", async () => {
+    let kept: string | null = null;
+    const place = { read: () => kept, write: (dump: string) => void (kept = dump) };
+    const [a, b] = [new FakeStore(), new FakeStore()];
+    a.shared = place;
+    b.shared = place;
+    const ta = new FakeHost(a);
+    const { app_session_uuid } = await ta.agent.create({ system_prompt: "You are kind." }, null);
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    // Blank content is refused, but the call named its session all the same.
+    expect(await failure(ta.agent.run({ app_session_uuid, run_id: "run-x", content: " " }, { firstFrameTimeoutMs: 60_000 })[Symbol.asyncIterator]().next()))
+      .toMatchObject({ code: "APP_INVALID_REQUEST" });
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(await new FakeHost(b).agent.history({ app_session_uuid, limit: 50 })).toMatchObject({ messages: [] });
+  });
+
   test("a live read hears a cancel taken up from the place the store is kept", async () => {
     let kept: string | null = null;
     const place = { read: () => kept, write: (dump: string) => void (kept = dump) };

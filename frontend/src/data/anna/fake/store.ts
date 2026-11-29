@@ -207,9 +207,12 @@ export class FakeStore {
    *  that asks, for the models. */
   apply(call: Call, args: Record<string, unknown>, window = ""): unknown {
     this.pull();
-    const result = this.applied(call, args, window);
-    if (call !== "get" && call !== "list") this.push();
-    return result;
+    try {
+      return this.applied(call, args, window);
+    } finally {
+      // A refused call may have changed things too: a script taken off its line, a session named.
+      if (call !== "get" && call !== "list") this.push();
+    }
   }
 
   private applied(call: Call, args: Record<string, unknown>, window: string): unknown {
