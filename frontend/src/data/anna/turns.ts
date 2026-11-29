@@ -14,6 +14,7 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
 import { isId, stamp } from "./characters";
+import { fresh } from "./clock";
 import { mono } from "./host";
 import * as kv from "./kv";
 import {
@@ -24,13 +25,21 @@ import { names, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
 import * as story from "./story";
 import * as root from "./turnRoot";
-import { BEAT_MS, PAGE, WINDOW, type TurnMode, type TurnRecord, type TurnRoot } from "./turnRoot";
+import { ALIVE_MS, BEAT_MS, PAGE, WINDOW, type TurnMode, type TurnRecord, type TurnRoot } from "./turnRoot";
 
 /** A write that ends a turn, refused for a passing reason, is made again this much later, for as
  *  long as the page lives: what arrived is never left unsaid for a slow link. */
 const END_RETRY_MS = 5_000;
 /** How often a turn led by another page is looked at when followed: as often as it beats. */
 const FOLLOW_EVERY_MS = BEAT_MS;
+/** A stop asked of another page waits this long, from the first listing that answered after it
+ *  was asked, for a beat of that page to land: a live page beats every twenty seconds at most,
+ *  stopped or not, until its end is written. None in a minute, its page is taken for dead, and its
+ *  turn taken over, stopped. */
+export const STOP_WAIT_MS = ALIVE_MS;
+/** How often that wait lists the root: a listing costs a few hundred bytes, and the page sees the
+ *  stop a second at most after it took place. */
+const STOP_POLL_MS = 1_000;
 
 const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
@@ -108,6 +117,8 @@ type Leading = {
   resumed: boolean;
   reader: AbortController;
   accepted: Deferred;
+  /** Settled once it is gone from the page: its end written, or left to another. */
+  ended: Deferred;
   failure: unknown;
   userMessage: Message | null;
   readers: Set<(event: TurnEvent) => void>;
@@ -215,6 +226,7 @@ function requestStop(T: Leading): void {
 function leave(T: Leading): void {
   T.dropped = true;
   T.done = true;
+  T.ended.settle();
   T.finished = true;
   T.reader.abort();
   if (leading.get(T.id) === T) leading.delete(T.id);
@@ -432,6 +444,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
   const released = releaseUntil(T.id, T.rec.run_id, last);
   T.done = true;
+  T.ended.settle();
   if (leading.get(T.id) === T) leading.delete(T.id);
   T.unhold();
   T.wake();
@@ -576,15 +589,16 @@ async function takeTurn(id: string, record: TurnRecord): ReturnType<typeof root.
  *  here or was not taken. */
 const resuming = new Map<string, Promise<void>>();
 
-/** Takes over the turn `seen`, whose page is gone, unless this page already leads or takes it. */
-function resume(id: string, seen: TurnRecord): Promise<void> {
+/** Takes over the turn `seen`, whose page is gone, unless this page already leads or takes it.
+ *  `stopped`: taken over to be stopped, with the words its root carried. */
+function resume(id: string, seen: TurnRecord, stopped = false): Promise<void> {
   const local = leading.get(id);
   if (local && !local.done) return Promise.resolve();
   const already = resuming.get(id);
   if (already) return already;
   // Held from now: this page's own turn is not taken for gone while it is taken over.
   const unhold = root.hold(id, "resume");
-  const taking = takeBack(id, seen).catch(() => {}).finally(() => {
+  const taking = takeBack(id, seen, stopped).catch(() => {}).finally(() => {
     resuming.delete(id);
     unhold();
   });
@@ -593,7 +607,7 @@ function resume(id: string, seen: TurnRecord): Promise<void> {
 }
 
 /** The turn taken over in the root, then read back from what its root carried: never sent again. */
-async function takeBack(id: string, seen: TurnRecord): Promise<void> {
+async function takeBack(id: string, seen: TurnRecord, stopped: boolean): Promise<void> {
   const rec = await root.takeOver(id, seen);
   if (!rec) return;
   const done = (last: TurnRoot["last"] = null) => {
@@ -622,7 +636,7 @@ async function takeBack(id: string, seen: TurnRecord): Promise<void> {
     sent: true, wrote: rec.partial !== "", nextRun: null,
     session: rec.session, streamId: rec.stream_id, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0,
     replyLength: "medium", given: 0, prefix: "", resumed: true, reader: new AbortController(), accepted: deferred(),
-    failure: null, userMessage: null, readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
+    ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
   };
   if (inputs) {
     // More of a reply is shown after the version it continues, as it is in the story.
@@ -645,6 +659,12 @@ async function takeBack(id: string, seen: TurnRecord): Promise<void> {
   T.given = displayed(T).length;
   leading.set(id, T);
   T.accepted.settle();
+  // Stopped, here or by a stop asked while its page was gone: it ends with the words every window
+  // was shown, and its run is cancelled.
+  if (stopped || (await root.stopAsked(id, rec))) {
+    requestStop(T);
+    T.keep = rec.partial;
+  }
   void beating(T);
   void consume(T, replay({
     session: T.session, runId: T.rec.run_id, streamId: T.streamId, after: T.raw, signal: T.reader.signal, resumed: true,
@@ -689,7 +709,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
     wrote: false, nextRun: null,
     session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-    given: 0, prefix: "", resumed: false, reader: new AbortController(), accepted: deferred(), failure: null, userMessage: null,
+    given: 0, prefix: "", resumed: false, reader: new AbortController(), accepted: deferred(), ended: deferred(), failure: null, userMessage: null,
     readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
   };
   // In the page before anything is awaited: the same message asked again meanwhile joins it.
@@ -700,6 +720,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     T.userMessage = message;
     T.finished = true;
     T.done = true;
+    T.ended.settle();
     if (leading.get(id) === T) leading.delete(id);
     T.unhold();
     T.accepted.settle();
@@ -708,6 +729,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   const abandon = (session: Promise<string | null> | null) => {
     T.finished = true;
     T.done = true;
+    T.ended.settle();
     if (leading.get(id) === T) leading.delete(id);
     T.unhold();
     T.wake();
@@ -965,11 +987,113 @@ async function state(id: string, asking?: Asking): Promise<TurnState> {
   return { running: false, outcome: got?.root.last ?? null, revision };
 }
 
+/** Stops of other pages' turns this page waits for, by conversation: one wait per turn, which a
+ *  second ask joins, its minute counted from the first. */
+const stopping = new Map<string, { run_id: string; done: Promise<void> }>();
+
+/** What is left of a stop once it is asked goes on in the page; the caller waits for it only
+ *  within its `asking`, and then has the hand back, with no error. */
+function upTo(work: Promise<void>, asking?: Asking): Promise<void> {
+  work.catch(() => {});
+  if (asking?.within === undefined) return work;
+  return Promise.race([work, pause(asking.within)]);
+}
+
+/** The wait for a stop asked of another page: until the root no longer names its turn, or, at the
+ *  first listing that answers STOP_WAIT_MS after the first that answered, the decision. A beat that
+ *  landed since says the page lives and sees the stop by its key: the hand is given back. None:
+ *  its page is dead, and the turn is taken over, stopped, from the root read then. A listing that
+ *  fails says nothing, and is made again. */
+async function stopWait(id: string, runId: string): Promise<void> {
+  const started = mono();
+  let first: { etag: string; at: number } | null = null;
+  for (;;) {
+    await pause(STOP_POLL_MS);
+    let line: Awaited<ReturnType<typeof kv.listed>>;
+    try {
+      line = await kv.listed(keys.turn(id));
+    } catch {
+      continue;
+    }
+    if (!line || line.metadata.run !== runId) return;
+    if (first === null) {
+      first = { etag: line.etag, at: mono() };
+      continue;
+    }
+    if (mono() - Math.max(started, first.at) < STOP_WAIT_MS) continue;
+    if (line.etag !== first.etag) return;
+    let got: Awaited<ReturnType<typeof root.read>>;
+    try {
+      got = await root.read(id);
+    } catch {
+      continue;
+    }
+    if (!got?.root.turn || got.root.turn.run_id !== runId || got.etag !== first.etag) return;
+    // Never on the record read when the stop was asked: a beat between would refuse the takeover.
+    await resume(id, got.root.turn, true);
+    return;
+  }
+}
+
+/** Stops the turn of a conversation, keeping the words shown. This page's at once: it ends with
+ *  what arrived, and its stop goes in its key too, for a page reloaded before its end is written.
+ *  Another page's by its key, never by its root, so that it is never refused for a beat landing at
+ *  the same time; then waited for. A turn whose page is gone is taken over, stopped. */
+async function stop(id: string, asking?: Asking): Promise<void> {
+  if (typeof id !== "string" || !isId(id)) throw notFound();
+  await resuming.get(id);
+  const T = leading.get(id);
+  if (T && !T.done) {
+    requestStop(T);
+    void root.askStop(id, T.rec).catch(() => {});
+    return upTo(T.ended.promise, asking);
+  }
+  // Its end is written; only the root waits.
+  if (ending.has(id)) return;
+  // A listing first: it names the turn, its reply, its page and its window. The root, up to 200 KB
+  // on a phone's link, is read only when the record is needed: a turn of this page or this window,
+  // or one whose root is no longer fresh, which may be taken over.
+  const line = await kv.listed(keys.turn(id), asking);
+  const named = line?.metadata;
+  if (!line || !named || typeof named.run !== "string") return;
+  let runId = named.run;
+  let reply = typeof named.reply === "string" ? named.reply : "";
+  if (named.page === PAGE || named.window === WINDOW() || !(await fresh(line.updated_at, ALIVE_MS))) {
+    const got = await root.read(id, asking);
+    const turn = got?.root.turn;
+    if (!got || !turn) return;
+    if (await root.gone(id, turn, got.updatedAt)) return upTo(resume(id, turn, true), asking);
+    runId = turn.run_id;
+    reply = turn.reply_id;
+  }
+  let wait = stopping.get(id);
+  if (!wait || wait.run_id !== runId) {
+    await root.askStop(id, { reply_id: reply });
+    const mine = { run_id: runId, done: Promise.resolve() };
+    mine.done = stopWait(id, runId).finally(() => {
+      if (stopping.get(id) === mine) stopping.delete(id);
+    });
+    stopping.set(id, mine);
+    wait = mine;
+  }
+  return upTo(wait.done, asking);
+}
+
+/** Ends the turn of a conversation before it is deleted, or cut: this page's at once, another
+ *  live page's by asking it and waiting for the decision, a dead one's by taking it over. Never
+ *  throws: the deletion goes on whatever, and an end written after it finds nothing to write in. */
+export async function stopBeforeRemoving(conversationId: string): Promise<void> {
+  try {
+    await stop(conversationId);
+  } catch {
+    // The deletion goes on.
+  }
+}
+
 export const turns: DataSource["turns"] = {
   start,
   follow,
-  // Provisional: stopping comes with a later change, which takes over a turn whose page is gone too.
-  stop: unavailable,
+  stop,
   state,
   impersonate: unavailable,
 };

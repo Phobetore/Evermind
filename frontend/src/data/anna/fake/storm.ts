@@ -116,10 +116,10 @@ type Win = Modules & {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-async function windowOn(store: FakeStore, name: string, leafMs: number): Promise<Win> {
+async function windowOn(store: FakeStore, name: string, leafMs: number, id?: string): Promise<Win> {
   // Put in place for each window: under node there is no canvas to make an image with.
   vi.doMock("@/data/anna/media", async (real) => ({ ...(await real<object>()), prepare: fakePrepare }));
-  const { data, host } = await openWindow(store);
+  const { data, host } = await openWindow(store, id ? { window: id } : {});
   const [kv, story, sweep, schema] = await Promise.all([import("../kv"), import("../story"), import("../sweep"), import("../schema")]);
   const w: Win = { name, data, host, kv, story, sweep, schema, calls: 0, haltAt: 0, halted: false, leafMs, link: Promise.resolve() };
   host.beforeCall = async (call, key) => {
@@ -269,7 +269,10 @@ export async function storm(seed: number, steps: number): Promise<Result> {
   let born = 0;
   const byHost = new Map<FakeHost, Win>();
   const newWindow = async () => {
-    const w = await windowOn(store, `w${++born}`, leafDraw());
+    // Named by the storm, not drawn at random: the host keeps the windows it saw closed, and the
+    // same seed must leave the same store.
+    const name = `w${++born}`;
+    const w = await windowOn(store, name, leafDraw(), `win_${name}`);
     byHost.set(w.host, w);
     return w;
   };

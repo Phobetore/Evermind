@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Message, TurnEvent } from "@/types";
-import { FakeHost, FakeStore, type Call } from "./fake/store";
+import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
 import { openWindow } from "./fake/window";
 import type { Script } from "./fake/model";
 
@@ -15,7 +15,7 @@ afterEach(() => vi.useRealTimers());
 type Hook = (call: Call, key: string) => void | Promise<void>;
 
 /** A window, its modules, and every call it made, with the key each named. */
-async function windowOn(store: FakeStore, options: { window?: string } = {}) {
+async function windowOn(store: FakeStore, options: { window?: string; link?: Link } = {}) {
   const { host, data } = await openWindow(store, options);
   const root = await import("./turnRoot");
   const story = await import("./story");
@@ -529,7 +529,10 @@ describe("the rules of a turn", () => {
     const { user_message } = await send(a, id, "Hello.");
     const b = await windowOn(store);
     await b.data.conversations.get(id);
-    await b.data.messages.removeFrom(user_message!.id);
+    // The cut stops the turn first, and waits for it, then cuts.
+    let cut = false;
+    void b.data.messages.removeFrom(user_message!.id).then(() => (cut = true));
+    await until(() => cut);
     await until(() => ended(store, id));
     expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome."]);
     expect((await turnOf(store, id)).last).toBeNull();
@@ -565,10 +568,9 @@ describe("the rules of a turn", () => {
     expect(await turnOf(store, branch.id)).toMatchObject({ turn: null, last: null });
   });
 
-  test("stopping and writing for the person are not in this build yet", async () => {
+  test("writing for the person is not in this build yet", async () => {
     const { a, id } = await scene();
     const unavailable = { name: "DataError", kind: "unavailable" };
-    await expect(a.data.turns.stop(id)).rejects.toMatchObject(unavailable);
     await expect(a.data.turns.impersonate(id)).rejects.toMatchObject(unavailable);
   });
 
@@ -688,6 +690,124 @@ describe("other words, more words", () => {
     const messages = await messagesOf(a, id);
     expect(messages.map((m) => m.content)).toEqual(["Welcome.", "Good evening.", "Evening, Alex."]);
     expect(store.model.runs[1].content).toContain("Good evening.");
+  });
+});
+
+const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i} `);
+
+/** What a follower of window `w` is shown of the turn, as it comes. */
+function shownTo(w: Win, id: string) {
+  const seen = { text: "" };
+  void w.data.turns.follow(id, (e) => {
+    seen.text = "text" in e ? e.text : "delta" in e ? seen.text + e.delta : seen.text;
+  });
+  return seen;
+}
+
+describe("stopping a reply", () => {
+  test("stopping the reply this page writes keeps the words shown, and the run is cancelled", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(100), every: 500 });
+    await send(a, id, "Talk.");
+    const seen = shownTo(a, id);
+    await until(() => seen.text.length > 30);
+    let stopped = false;
+    void a.data.turns.stop(id).then(() => (stopped = true));
+    const shown = seen.text;
+    await until(() => stopped);
+    // It answers once what arrived is kept.
+    const reply = (await messagesOf(a, id))[2];
+    expect(reply.content).toBe(shown.trimEnd());
+    expect(reply.meta.interrupted).toEqual([0]);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+    await until(() => ended(store, id));
+    expect((await turnOf(store, id)).last).toBeNull();
+  });
+
+  test("a stop from a phone on a link of 10 KB a second, of a reply of 72 KB a live window leads, is never refused", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: Array.from({ length: 400 }, (_, i) => `${i}`.padEnd(400, "x")), every: 100 });
+    await send(a, id, "Talk at length.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 72_000, 5 * MINUTE);
+    const phone = await windowOn(store, { link: { rate: 10_000, base: 300 } });
+    let outcome: unknown = "waiting";
+    void phone.data.turns.stop(id).then(() => (outcome = "stopped"), (error: unknown) => (outcome = error));
+    await until(() => outcome !== "waiting", 3 * MINUTE);
+    expect(outcome).toBe("stopped");
+    await until(() => ended(store, id), 3 * MINUTE);
+    expect(store.model.runs).toHaveLength(1);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+    const reply = (await messagesOf(a, id))[2];
+    expect(reply.content.length).toBeGreaterThan(72_000);
+    expect(reply.meta.interrupted).toEqual([0]);
+  });
+
+  test("a stop asked of a page that died takes its turn over, stopped, with the words every window was shown", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    a.host.halt();
+    const partial = (await turnOf(store, id)).turn!.partial as string;
+    const b = await windowOn(store);
+    let stopped = false;
+    void b.data.turns.stop(id).then(() => (stopped = true));
+    await until(() => stopped, 3 * MINUTE);
+    await until(() => ended(store, id), 3 * MINUTE);
+    expect((await messagesOf(b, id))[2].content).toBe(partial.trimEnd());
+    expect(store.model.runs).toHaveLength(1);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+  });
+
+  test("a stop of a turn whose page is long gone takes it over at once, stopped, with nothing more than its root carried", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    a.host.halt();
+    const partial = (await turnOf(store, id)).turn!.partial as string;
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await (await import("./clock")).serverTime();
+    let stopped = false;
+    void b.data.turns.stop(id).then(() => (stopped = true));
+    await until(() => stopped, 10 * SECOND);
+    await until(() => ended(store, id), MINUTE);
+    expect((await messagesOf(b, id))[2].content).toBe(partial.trimEnd());
+    // Never asked by its key: the turn was taken over stopped.
+    expect(await server(store).has(`t/${id}/stop`)).toBe(false);
+  });
+
+  test("deleting a conversation while its reply is written stops it first, and nothing of it comes back", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    const b = await windowOn(store);
+    let removed = false;
+    void b.data.conversations.remove(id).then(() => (removed = true));
+    await until(() => removed, 3 * MINUTE);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    await a.kv.idle();
+    await b.kv.idle();
+    expect(await server(store).has(`c/${id}`)).toBe(false);
+    expect(await server(store).has(`t/${id}`)).toBe(false);
+    expect((await server(store).storage.list({ prefix: `m/${id}/`, limit: 10 })).items).toEqual([]);
+  });
+
+  test("deleting a card while a reply of one of its conversations is written stops it first", async () => {
+    const { store, a, id, card } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 30);
+    let removed = false;
+    void a.data.characters.remove(card).then(() => (removed = true));
+    await until(() => removed, 3 * MINUTE);
+    expect(store.model.runs[0].cancelledAt).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    await a.kv.idle();
+    expect(await server(store).has(`c/${id}`)).toBe(false);
   });
 });
 

@@ -16,6 +16,8 @@ import { unavailable } from "./pending";
 import { keys } from "./schema";
 import { cut, hashOf, join, type Slice } from "./slices";
 import * as story from "./story";
+import { stopBeforeRemoving } from "./turns";
+import * as turnRoot from "./turnRoot";
 
 /** What names a set of slices: its name, how many there are, and the print of what they hold. */
 type Pointer = { set: string; count: number; hash: string };
@@ -908,6 +910,10 @@ async function remove(id: string): Promise<void> {
   // found, as a second DELETE is by the server. A replay of this call is kv.update's.
   const got = await kv.read<CardRoot>(keys.character(id));
   if (!got || !alive(got.value)) throw notFound();
+  // The replies being written for its conversations end first: one listing of the turns, one of
+  // the conversations, then each stop at once.
+  const [running, lines] = await Promise.all([turnRoot.running(), story.lines()]);
+  await Promise.all(lines.filter((line) => line.character_id === id && running.has(line.id)).map((line) => stopBeforeRemoving(line.id)));
   await kv.update<CardRoot>(keys.character(id), (current) => {
     // Gone since, or marked by another window at the same time: there is nothing more to mark.
     if (!current || current.deleting === true) return undefined;

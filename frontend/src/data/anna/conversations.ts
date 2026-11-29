@@ -19,6 +19,7 @@ import { readInputs } from "./prompt";
 import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
 import * as story from "./story";
+import { stopBeforeRemoving } from "./turns";
 import { chosen, offered, overridesField, overridesKept, PASSAGES_AVAILABLE } from "./ways";
 
 const notFound = (resource: "conversation" | "character" | "message") =>
@@ -491,6 +492,8 @@ async function update(id: string, changes: ConversationPatch): Promise<Conversat
 /** The root goes, which is the moment of the deletion; the rest goes after, by `kv.later`. */
 async function remove(id: string): Promise<void> {
   if (!isId(id)) throw notFound("conversation");
+  // A reply being written ends first: nothing of it comes back once the story is gone.
+  await stopBeforeRemoving(id);
   // False only when it was not there: an attempt of this same call that deleted it says true.
   if (!(await story.removeStory(id))) throw notFound("conversation");
   cardOf.delete(id);

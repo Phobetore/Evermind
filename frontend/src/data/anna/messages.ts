@@ -4,6 +4,7 @@ import { DataError } from "../errors";
 import { branch } from "./conversations";
 import { checkWritable, refused, wholeNumber } from "./input";
 import { rewind } from "./memories";
+import { stopBeforeRemoving } from "./turns";
 import { cut, edit, locate, read, storable, stored, type StoredMessage, shown } from "./story";
 
 /** Pydantic's sentence for `active_index: int = Field(ge=0)`. */
@@ -73,6 +74,8 @@ export const messages: DataSource["messages"] = {
    *  the memory as it is: the cut then refuses, and nothing has changed. */
   async removeFrom(id) {
     const { conversationId, position } = await locate(id);
+    // A reply being written ends first, as the server ends it before it cuts the story.
+    await stopBeforeRemoving(conversationId);
     if (await freshAt(conversationId, id, position)) await rewind(conversationId, position - 1);
     await cut(conversationId, id, position);
   },
