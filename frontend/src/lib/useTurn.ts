@@ -4,7 +4,6 @@ import { isUnanswered } from "@/lib/errors";
 import type { Conversation, Message, Outlook, SpentTotal, TurnState } from "@/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const PATIENCE_MS = 10_000;
 const AFTER_A_FAILURE_MS = 2_000;
 const AFTER_A_CLOSE_MS = 1_000;
 /** `online`, `visibilitychange` and `focus` tend to arrive together as a phone wakes. */
@@ -93,7 +92,7 @@ function askFor(id: string, request: TurnRequest): Promise<void> {
     // Unanswered still: no more is known than when patience ran out.
     if (!("error" in answer && (found() || (gaveUp && isUnanswered(answer.error))))) tell(answer);
   });
-  const patience = pause(PATIENCE_MS).then(() => {
+  const patience = pause(data.patience).then(() => {
     if (answered || found()) return;
     gaveUp = true;
     tell({ request, error: new DataError("No answer in time.", { kind: "network" }) });
@@ -147,7 +146,7 @@ export function useTurn(
     const reader = new AbortController();
     watching.current = reader;
     const { signal } = reader;
-    const asking = { signal, within: PATIENCE_MS };
+    const asking = { signal, within: data.patience };
     let quiet = quietly ? QUIET_FAILURES : 0;
     while (!signal.aborted) {
       const started = Date.now();
@@ -260,7 +259,7 @@ export function useTurn(
   }, [id, began, noAnswer, recheck]);
 
   useEffect(() => {
-    unsure.current = loadSending(id) ? Date.now() + PATIENCE_MS : 0;
+    unsure.current = loadSending(id) ? Date.now() + data.patience : 0;
     let waking = setTimeout(watch);
     const comingBack = () => {
       if (document.visibilityState !== "visible") return;
@@ -291,7 +290,7 @@ export function useTurn(
   const stop = useCallback(async () => {
     setRefused(null);
     try {
-      await data.turns.stop(id, { within: PATIENCE_MS });
+      await data.turns.stop(id, { within: data.patience });
       void watch();
     } catch (error) {
       noAnswer(error);

@@ -25,7 +25,7 @@ import { cutAtCeilingOf, describeCut } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
-import { PATIENCE_MS, useTurn, type Ended, type LiveText } from "@/lib/useTurn";
+import { useTurn, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
 import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
@@ -293,7 +293,7 @@ function ChatView({ id }: { id: string }) {
     } catch (error) {
       if (landed && (isUnanswered(error) || (error instanceof DataError && error.kind === "not_found"))) {
         changesByHand.current += 1; // a read sent before this one does not undo it
-        const now = await read({ within: PATIENCE_MS }).then(
+        const now = await read({ within: data.patience }).then(
           ({ conversation, show }) => (show() ? conversation.messages ?? [] : null),
           () => null,
         );

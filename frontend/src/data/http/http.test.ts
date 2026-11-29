@@ -39,7 +39,7 @@ describe("the contract", () => {
   test("offers what the contract names, and nothing else", () => {
     expect(Object.keys(data).sort()).toEqual([
       "access", "characters", "connections", "conversations", "device", "edition", "file", "library",
-      "memories", "messages", "personas", "remoteImages", "settings", "spending", "turns", "updates", "ways",
+      "memories", "messages", "patience", "personas", "remoteImages", "settings", "spending", "turns", "updates", "ways",
     ]);
   });
 });

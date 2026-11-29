@@ -39,6 +39,9 @@ export interface DeviceStore {
 export interface DataSource {
   /** Which edition this is: the self-hosted server, or the app on Anna. */
   readonly edition: "http" | "anna";
+  /** How long the interface waits for an answer before it says none came, in ms: what a request
+   *  of this edition can take on the slowest link it is used on. */
+  readonly patience: number;
 
   characters: {
     list(): Promise<Character[]>;

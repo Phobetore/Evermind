@@ -8,7 +8,6 @@ import { data } from "@/data";
 import { tagFound } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
-import { PATIENCE_MS } from "@/lib/useTurn";
 import type { Character, CharacterTile, Kind } from "@/types";
 import { clsx } from "clsx";
 import { FileUp, LibraryBig, Plus, Search, Sparkles, Star } from "lucide-react";
@@ -80,7 +79,7 @@ export function HomePage() {
     if (!typed) return;
     const asking = new AbortController();
     const timer = setTimeout(() => {
-      data.characters.search(typed, { signal: asking.signal, within: PATIENCE_MS }).then(
+      data.characters.search(typed, { signal: asking.signal, within: data.patience }).then(
         (ids) => setDescribed({ text: typed, ids: new Set(ids) }),
         () => {
           if (!asking.signal.aborted) setDescribed({ text: typed, failed: true });

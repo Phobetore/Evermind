@@ -60,6 +60,8 @@ const upload = <T>(path: string, file: File) => {
  *  the page, always the root of the app (its routes live after the "#"), even under `/evermind/`. */
 export const data: DataSource = {
   edition: "http",
+  // A server on the same network answers in well under a second.
+  patience: 10_000,
 
   characters: {
     list: () => get<Character[]>("api/characters"),

@@ -96,7 +96,6 @@ export function clientIdFor(
 }
 
 export const POLL_MS = 1_000;
-export const PATIENCE_MS = 10_000;
 /** After a request that got no answer: this, then twice that, and so on up to the longest wait. */
 export const RETRY_MS = 2_000;
 export const LONGEST_RETRY_MS = 8_000;
@@ -148,7 +147,7 @@ export async function follow(id: string, options: FollowOptions): Promise<Follow
     let failures = 0;
     while (!signal.aborted) {
       try {
-        const now = await state(id, { signal, within: PATIENCE_MS });
+        const now = await state(id, { signal, within: data.patience });
         if (signal.aborted) break;
         failures = 0;
         onWaiting(false);

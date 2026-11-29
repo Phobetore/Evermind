@@ -1,5 +1,4 @@
 import { data } from "@/data";
-import { PATIENCE_MS } from "@/lib/useTurn";
 import type { Backdrop, Conversation } from "@/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -106,7 +105,7 @@ export function useConversationBackdrop(
       return null;
     } catch (error) {
       try {
-        const there = await data.conversations.withoutMessages(now.id, { within: PATIENCE_MS });
+        const there = await data.conversations.withoutMessages(now.id, { within: data.patience });
         held.current = there.backdrop_strength;
         setConversation((c) => (c ? { ...c, ...backdropFields(there) } : c));
       } catch {

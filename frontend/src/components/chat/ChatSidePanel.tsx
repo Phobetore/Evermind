@@ -8,7 +8,6 @@ import { useT } from "@/i18n/useT";
 import { describeConsolidation, describeExtraction } from "@/lib/consolidation";
 import { backdropOf, useDisplay } from "@/lib/display";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
-import { PATIENCE_MS } from "@/lib/useTurn";
 import { cardText, smallPortrait } from "@/lib/utils";
 import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
@@ -179,7 +178,7 @@ export function ChatSidePanel({
     reading.current?.abort();
     reading.current = new AbortController();
     return data.conversations
-      .withoutMessages(conversation.id, { signal: reading.current.signal, within: PATIENCE_MS })
+      .withoutMessages(conversation.id, { signal: reading.current.signal, within: data.patience })
       .then((answer) => {
         if (sent !== reads.current) return answer; // a later read knows more
         const shown = latest.current.conversation;
