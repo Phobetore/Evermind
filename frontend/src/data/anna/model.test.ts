@@ -622,6 +622,17 @@ describe("a turn read back", () => {
       historyIs([asked, { role: "assistant", content: "New reply." }, ...added]);
       expect(textOf(await readAll(back("aps_1", null)))).toBe("New reply.");
     });
+
+    test.each([
+      ["empty", ""], ["only blocks with no text", [{ type: "image" }]], ["shorter than what was shown", "One"],
+    ])("that is %s keeps what was shown", async (_, content) => {
+      historyIs([asked, { role: "assistant", content }]);
+      const shown = "One two ";
+      const got = await readAll(back("aps_1", null, shown));
+      expect(got.filter((e) => e.type === "delta" || e.type === "whole")).toEqual([]);
+      expect(textOf(got, shown)).toBe(shown);
+      expect(last(got)).toMatchObject({ type: "done" });
+    });
   });
 });
 

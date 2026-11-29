@@ -462,9 +462,12 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
     }
     const text = wellFormed(textOfMessage(reply));
     // The history keeps the reply as it was written: what was shown is the start of it, or it is
-    // the reply in its place.
-    if (!text.startsWith(after)) yield { type: "whole", text };
-    else if (text.length > after.length) yield { type: "delta", text: text.slice(after.length) };
+    // the reply in its place. One that holds less than was shown, a run cut midway or blocks with
+    // no text, takes nothing away: the words shown stay the reply's, as with the frames.
+    if (text.length >= after.length) {
+      if (!text.startsWith(after)) yield { type: "whole", text };
+      else if (text.length > after.length) yield { type: "delta", text: text.slice(after.length) };
+    }
     yield { type: "done", stop: null, usage: NO_USAGE, model: null };
     return;
   }
