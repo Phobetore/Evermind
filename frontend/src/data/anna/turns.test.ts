@@ -481,6 +481,34 @@ describe("the rules of a turn", () => {
     expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello?", "Again.", "Hello."]);
   });
 
+  test("a claim that lands but whose answer is lost is given back, and the next send gets its reply", async () => {
+    const { store, a, id } = await scene();
+    // The claim lands unanswered, and every read of the root that could tell fails, past the
+    // storage's own six tries: then the link answers again.
+    let lostReads = 0;
+    let claimed = false;
+    a.before = async (call, key) => {
+      if (key !== `t/${id}`) return;
+      if (call === "set" && !claimed) {
+        claimed = true;
+        a.host.failNext("set", "transport", { applied: true });
+      } else if (call === "get" && claimed && lostReads < 6) {
+        lostReads++;
+        a.host.failNext("get", "transport");
+      }
+    };
+    let refused: unknown = null;
+    void send(a, id, "Hello.").catch((error: unknown) => (refused = error));
+    await until(() => refused !== null);
+    expect(refused).toMatchObject({ kind: "network" });
+    expect(lostReads).toBe(6);
+    await until(async () => (await turnOf(store, id)).turn === null, 30 * SECOND);
+    expect(count(a, "run")).toBe(0);
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello.", "Hello."]);
+  });
+
   test("a send that crosses the cut of its story does not write its reply", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["Late ", "reply."], firstAfter: 10 * SECOND });
