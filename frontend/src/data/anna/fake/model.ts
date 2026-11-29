@@ -27,6 +27,9 @@ export type Script = {
   afterCancel?: number;
   /** The model the host says it served; the hint asked for, or `SERVED`, by default. */
   model?: string;
+  /** Its status names no stream while it waits in line, as a host may: what it does was never
+   *  measured. */
+  namedLate?: boolean;
 };
 
 /** What a call asked, for `answer` to pick its script from. */
@@ -334,7 +337,8 @@ export class FakeModel {
       if (!run) throw new ModelError("not_found");
       const status = this.statusOf(run);
       const shown = now < run.at + run.script.firstAfter && run.cancelledAt === null ? "queued" : now < run.until ? "running" : status;
-      return { status: shown, run_id: run.run_id, stream_id: run.stream_id, model: run.script.model ?? run.model ?? SERVED };
+      const named = !(run.script.namedLate && shown === "queued");
+      return { status: shown, run_id: run.run_id, stream_id: named ? run.stream_id : null, model: run.script.model ?? run.model ?? SERVED };
     }
     if (call === "frames") {
       const run = this.byStream(args.stream_id);

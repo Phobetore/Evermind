@@ -48,6 +48,9 @@ export type Usage = { input: number | null; output: number | null; reasoning: nu
  *  its failure. Words that came before a failure stay the reply's. */
 export type ModelEvent =
   | { type: "delta"; text: string }
+  /** The reply's text so far, in place of all that was given before: what was read back did not
+   *  begin with what had been shown. */
+  | { type: "whole"; text: string }
   /** The model the host serves, and the turn's stream once the host has named it. */
   | { type: "meta"; model: string | null; streamId: string | null }
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
@@ -176,9 +179,11 @@ export async function openSession(system: string, mark: string | null): Promise<
   }
 }
 
-/** A turn's text and how it ended, as its frames say them. */
+/** A turn's text and how it ended, as its frames say them. `shown`: the text of it already given,
+ *  which its end counts as written when the frames rebuild less of it. */
 class Reading {
   readonly whole = new WholeCharacters();
+  private readonly shown: string;
   /** Every whole character of the reply read so far. */
   text = "";
   stop: string | null = null;
@@ -186,6 +191,10 @@ class Reading {
   model: string | null = null;
   streamId: string | null = null;
   gotText = false;
+
+  constructor(shown = "") {
+    this.shown = shown;
+  }
 
   /** What a frame says: words, a stream named, or the end; nothing for a sign of life. */
   take(frame: Frame): { delta?: string; meta?: true; end?: ModelEvent } {
@@ -227,8 +236,9 @@ class Reading {
     if (typeof done.model === "string" && done.model) this.model = done.model;
   }
 
-  /** The end of a turn whose text is `text`: a failure when how it ended says why nothing is written. */
-  end(text = this.text): ModelEvent {
+  /** The end of the turn: a failure when how it ended says why nothing is written. */
+  end(): ModelEvent {
+    const text = this.text.length >= this.shown.length ? this.text : this.shown;
     const why = unwritten({ text, thought: 0, stop: this.stop });
     return why ? { type: "failed", error: why } : { type: "done", stop: this.stop, usage: this.usage, model: this.model };
   }
@@ -257,6 +267,8 @@ export async function* runTurn(a: {
   const frames = turn[Symbol.asyncIterator]();
   const sentAt = host.mono();
   let lastFrame = sentAt;
+  /** Whether the host has said anything of this run: from then on it has it, and writes it. */
+  let heard = false;
   let woken = () => {};
   const back = new Promise<"back">((resolve) => (woken = () => resolve("back")));
   linkWatch.add(woken);
@@ -275,8 +287,10 @@ export async function* runTurn(a: {
       } catch (error) {
         clearTimeout(timer);
         const failure = failureOf(error);
-        // A refusal is a refusal, before a word or after: nothing to read back.
-        if (failure) {
+        // Refused before the host said a thing of it: the run was never taken, and nothing was
+        // paid. Once the host has it, whatever breaks the read, it writes on: read it back, and its
+        // status says what became of it.
+        if (failure && !heard && !(reading.streamId ?? turn.streamId)) {
           yield { type: "failed", error: failure };
           return;
         }
@@ -285,7 +299,10 @@ export async function* runTurn(a: {
       clearTimeout(timer);
       if (next === "stopped" || a.signal.aborted) return;
       // Quiet for too long, the link back, or a stream that ended without its end: read it back.
+      // The SDK is taken to hand its end frame to this loop, which was never measured: if it only
+      // ended the loop, every turn would be read back once here, a status and its frames again.
       if (next === "quiet" || next === "back" || next.done) break;
+      heard = true;
       lastFrame = host.mono();
       const said = reading.take(next.value);
       if (said.meta) yield { type: "meta", model: reading.model, streamId: reading.streamId ?? turn.streamId };
@@ -298,7 +315,9 @@ export async function* runTurn(a: {
   } finally {
     linkWatch.delete(woken);
     a.signal.removeEventListener("abort", onAbort);
-    // Not waited for: a stream left for its frames may never answer again.
+    // Not waited for: a stream left for its frames may never answer again. Whether leaving a live
+    // stream cancels its run at the host was never measured: it is taken not to, as documented,
+    // and the run is read back.
     void frames.return?.()?.catch(() => {});
   }
   if (a.signal.aborted) return;
@@ -355,9 +374,25 @@ export async function* replay(a: {
     return;
   }
   yield { type: "meta", model: typeof status.model === "string" && status.model ? status.model : null, streamId };
-  // The text is put together again from the first frame: the live stream gives no frame's number.
-  const reading = new Reading();
-  let given = a.after.length;
+  // The text is put together again from the first frame: the live stream gives no frame's number,
+  // as far as it was measured. A long reply costs every page of it again: one of 200 KB, some 130
+  // pages at twenty a minute, takes longer than the host keeps its frames, and ends from history.
+  const reading = new Reading(a.after);
+  /** How much of the rebuilt text was given; null until it covers what had been shown. */
+  let given: number | null = null;
+  const fresh = (): ModelEvent | null => {
+    if (given === null) {
+      if (reading.text.length < a.after.length) return null;
+      given = reading.text.length;
+      // Rebuilt otherwise than it was shown: the rebuilt one is the reply's, whole.
+      if (!reading.text.startsWith(a.after)) return { type: "whole", text: reading.text };
+      return given > a.after.length ? { type: "delta", text: reading.text.slice(a.after.length) } : null;
+    }
+    if (reading.text.length === given) return null;
+    const delta = reading.text.slice(given);
+    given = reading.text.length;
+    return { type: "delta", text: delta };
+  };
   let seq = 0;
   for (;;) {
     if (a.signal.aborted) return;
@@ -380,25 +415,20 @@ export async function* replay(a: {
     for (const frame of page.frames) {
       seq = Math.max(seq, frame.seq);
       const said = reading.take(frame.payload);
-      // What was given before is the start of this text: only what follows it comes.
-      if (reading.text.length > given) {
-        yield { type: "delta", text: reading.text.slice(given) };
-        given = reading.text.length;
-      }
+      const event = fresh();
+      if (event) yield event;
       if (said.end || frame.done) {
-        yield said.end ?? reading.end(longer(reading.text, a.after));
+        yield said.end ?? reading.end();
         return;
       }
     }
     if (page.complete) {
-      yield reading.end(longer(reading.text, a.after));
+      yield reading.end();
       return;
     }
     await wait(FRAMES_EVERY_MS, a.signal);
   }
 }
-
-const longer = (one: string, other: string) => (one.length >= other.length ? one : other);
 
 /** The text of a message the history gives: a string, or blocks joined by their text. */
 function textOfMessage(message: HistoryMessage): string {
@@ -423,13 +453,18 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
       yield { type: "failed", error: failed("window_closed", error) };
       return;
     }
+    // The model's messages are taken to say so by their role, or by a type as some histories do:
+    // the shape of the platform's was never measured.
     const reply = [...messages].reverse().find((m) => m.role === "assistant" || m.type === "ai");
     if (!reply) {
       yield { type: "failed", error: failed("window_closed") };
       return;
     }
     const text = wellFormed(textOfMessage(reply));
-    if (text.length > after.length) yield { type: "delta", text: text.slice(after.length) };
+    // The history keeps the reply as it was written: what was shown is the start of it, or it is
+    // the reply in its place.
+    if (!text.startsWith(after)) yield { type: "whole", text };
+    else if (text.length > after.length) yield { type: "delta", text: text.slice(after.length) };
     yield { type: "done", stop: null, usage: NO_USAGE, model: null };
     return;
   }

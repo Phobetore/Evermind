@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DataError } from "../errors";
-import { hostOf, useHost, type AnnaAgent, type Frame, type Runtime } from "./host";
+import { hostOf, useHost, type AnnaAgent, type Frame, type HistoryMessage, type Runtime } from "./host";
 import {
-  DEFAULT_MODEL, FIRST_FRAME_MS, FRAMES_WAIT_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
-  openSession, replay, runTurn, stream, type ModelEvent,
+  DEFAULT_MODEL, FIRST_FRAME_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
+  openSession, replay, runTurn, stopOf, stream, type ModelEvent,
 } from "./model";
 import { wellFormed } from "./whole";
 import { sdkOf } from "./fake/sdk";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
+import type { Script } from "./fake/model";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -50,10 +51,48 @@ async function readAll(events: AsyncIterable<ModelEvent>, most = 30 * MINUTE): P
   return state.events;
 }
 
-const textOf = (events: ModelEvent[]) => events.flatMap((e) => (e.type === "delta" ? [e.text] : [])).join("");
+/** The text the events leave shown after `shown`: each piece added, a whole text in place of all before it. */
+const textOf = (events: ModelEvent[], shown = "") =>
+  events.reduce((text, e) => (e.type === "delta" ? text + e.text : e.type === "whole" ? e.text : text), shown);
 const last = (events: ModelEvent[]) => events.at(-1)!;
 const kindOf = (event: ModelEvent) => (event.type === "failed" ? event.error.kind : event.type);
 const count = (call: Call) => calls.filter((c) => c === call).length;
+
+/** The host the page talks to, set from a helper rather than a test. */
+const talkTo = useHost;
+
+/** This window, with some of its calls to the host's agent answered otherwise. */
+function withAgent(change: (agent: AnnaAgent) => Partial<AnnaAgent>): void {
+  const custom = Object.create(host) as FakeHost & { agent: AnnaAgent };
+  custom.agent = { ...host.agent, ...change(host.agent) };
+  talkTo(custom);
+}
+
+/** This window, its live turns read for `frames` frames, then broken: by an error thrown, or by a
+ *  stream that stops with no end. The host writes on all the same. */
+function liveCutAfter(frames: number, how: "stops" | { code: unknown }): void {
+  withAgent((agent) => ({
+    run: (a, options) => {
+      const turn = agent.run(a, options);
+      return {
+        runId: turn.runId,
+        get streamId() {
+          return turn.streamId;
+        },
+        async *[Symbol.asyncIterator]() {
+          let read = 0;
+          for await (const frame of turn) {
+            if (read++ === frames) {
+              if (how === "stops") return;
+              throw Object.assign(new Error("the host's own words"), how);
+            }
+            yield frame;
+          }
+        },
+      };
+    },
+  }));
+}
 
 /** A session, and a turn sent in it, read by model.ts. */
 async function sent(content = "Hi.", runId = "run-1") {
@@ -86,6 +125,17 @@ describe("what the host says, as a kind the interface says", () => {
     expect(failureOf(Object.assign(new Error("x"), { name: "APP_SESSION_REVOKED", code: -32011 }))!.kind).toBe("window_closed");
     expect(failureOf({ code: -32017 })!.kind).toBe("window_closed");
     expect(failureOf({ code: -32099 })!.kind).toBe("model_error");
+  });
+
+  test("an error the platform named and gave no code is read by its name", () => {
+    expect(failureOf(Object.assign(new Error("x"), { name: "APP_SESSION_REVOKED" }))!.kind).toBe("window_closed");
+    expect(failureOf(Object.assign(new Error("x"), { name: "APP_RATE_LIMITED" }))!.kind).toBe("model_rate_limited");
+  });
+
+  test("a turn cut short by the host is said cut at its ceiling, whatever word it ends with", () => {
+    expect(stopOf("endTurn", true)).toBe("length");
+    expect(stopOf("maxTokens")).toBe("length");
+    expect(stopOf("endTurn")).toBe("end_turn");
   });
 
   test("an error with no code is no kind at all: what became of the call is not known", () => {
@@ -229,6 +279,51 @@ describe("a turn read live", () => {
     expect(count("runStatus")).toBe(1);
   });
 
+  test.each([
+    "session_token_expired", "rate_limited", "invalid_token", "internal_error", "APP_QUOTA_EXCEEDED",
+  ])("a live read broken by an error with a code (%s) once the host has the run is read back, never taken for a refusal", async (code) => {
+    liveCutAfter(3, { code });
+    store.model.queue("run", { pieces: ["One ", "two ", "three ", "four."] });
+    const got = await readAll((await sent()).events);
+    expect(textOf(got)).toBe("One two three four.");
+    expect(last(got)).toMatchObject({ type: "done", stop: "end_turn" });
+    expect(count("runStatus")).toBe(1);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a live stream that stops without its end is read back from its frames", async () => {
+    liveCutAfter(2, "stops");
+    store.model.queue("run", { pieces: ["Read ", "on ", "to ", "the end."] });
+    const got = await readAll((await sent()).events);
+    expect(textOf(got)).toBe("Read on to the end.");
+    expect(last(got)).toMatchObject({ type: "done", stop: "end_turn" });
+    expect(count("runStatus")).toBe(1);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("it asks for the model it is given, and keeps the one the end of the turn says it served", async () => {
+    withAgent(() => ({
+      run: (a) => {
+        void a;
+        return {
+          runId: "r", streamId: "strm_1",
+          async *[Symbol.asyncIterator]() {
+            yield { event: "run_meta", stream_id: "strm_1", model: "asked-for" };
+            yield { event: "sse", choices: [{ delta: { content: "Hi." } }] };
+            yield { event: "sse", choices: [{ delta: { task_complete: { stop_reason: "endTurn", model: "served-late" } } }] };
+            yield { event: "end" };
+          },
+        };
+      },
+    }));
+    const got = await readAll(runTurn({ session: "aps_1", runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    expect(last(got)).toMatchObject({ type: "done", model: "served-late" });
+    useHost(host);
+    const session = (await openSession("s", null))!;
+    await readAll(runTurn({ session, runId: "r2", system: "s", content: "Hi.", model: "other-model", signal: new AbortController().signal, mark: null }));
+    expect(store.model.runs[0].model).toBe("other-model");
+  });
+
   test("the link coming back sends a live turn to its frames at once", async () => {
     vi.resetModules();
     const target = new EventTarget();
@@ -286,8 +381,8 @@ describe("a turn read live", () => {
 
 describe("a turn read back", () => {
   /** A turn sent and left to end at the host, read by nobody. */
-  async function ended(pieces: string[]) {
-    store.model.queue("run", { pieces, every: 1 });
+  async function ended(pieces: string[], more: Partial<Script> = {}) {
+    store.model.queue("run", { pieces, every: 1, ...more });
     const session = (await openSession("s", null))!;
     const { app_session_uuid } = { app_session_uuid: session };
     const run = host.agent.run({ app_session_uuid, content: "Hi.", run_id: "r" }, { firstFrameTimeoutMs: MINUTE });
@@ -327,7 +422,7 @@ describe("a turn read back", () => {
     const { session, streamId } = await ended(["a", "b"]);
     host.failNext("frames", "rate_limited");
     const state = reader(back(session, streamId));
-    await vi.advanceTimersByTimeAsync(FRAMES_WAIT_MS - SECOND);
+    await vi.advanceTimersByTimeAsync(20 * SECOND - SECOND);
     expect(count("frames")).toBe(1);
     await vi.advanceTimersByTimeAsync(2 * SECOND);
     expect(count("frames")).toBe(2);
@@ -355,6 +450,24 @@ describe("a turn read back", () => {
     expect(count("history")).toBe(1);
   });
 
+  test("frames that do not begin with what was shown give their whole text in its place", async () => {
+    // What was shown has a Cyrillic "е" where the frames have a Latin "e".
+    const shown = "Onе ";
+    const { session, streamId } = await ended(["One ", "two ", "three."]);
+    const got = await readAll(back(session, streamId, shown));
+    expect(got).toContainEqual({ type: "whole", text: "One " });
+    expect(textOf(got, shown)).toBe("One two three.");
+  });
+
+  test("a history that does not begin with what was shown gives its whole text in its place", async () => {
+    const shown = "Kеpt ";
+    const { session, streamId } = await ended(["Kept ", "whole."]);
+    store.model.framesKeptMs = 0;
+    const got = await readAll(back(session, streamId, shown));
+    expect(got).toContainEqual({ type: "whole", text: "Kept whole." });
+    expect(textOf(got, shown)).toBe("Kept whole.");
+  });
+
   test("with no stream known, the status names it", async () => {
     const { session } = await ended(["by ", "status"]);
     expect(textOf(await readAll(back(session, null)))).toBe("by status");
@@ -375,6 +488,140 @@ describe("a turn read back", () => {
   test("a reply written with no session cannot be read back", async () => {
     expect((await readAll(back(null, null, "some"))).map(kindOf)).toEqual(["window_closed"]);
     expect(calls).toEqual([]);
+  });
+
+  test("a turn still in line, its stream not named yet, is waited for and read whole", async () => {
+    store.model.queue("run", { pieces: ["Worth ", "the ", "wait."], firstAfter: 30 * SECOND, namedLate: true });
+    const session = (await openSession("s", null))!;
+    // Sent, and read live by nobody.
+    void host.agent.run({ app_session_uuid: session, content: "Hi.", run_id: "r" }, { firstFrameTimeoutMs: MINUTE });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(await host.agent.runStatus({ app_session_uuid: session, run_id: "r" })).toMatchObject({ status: "queued", stream_id: null });
+    calls.length = 0;
+    const got = await readAll(back(session, null));
+    expect(textOf(got)).toBe("Worth the wait.");
+    expect(last(got)).toMatchObject({ type: "done", stop: "end_turn" });
+    expect(count("runStatus")).toBeGreaterThan(1);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a history that holds only the person's message is a window closed", async () => {
+    const { session, streamId } = await ended([]);
+    store.model.framesKeptMs = 0;
+    expect((await readAll(back(session, streamId))).map(kindOf)).toEqual(["meta", "window_closed"]);
+    expect(count("history")).toBe(1);
+  });
+
+  test.each([
+    ["session_token_expired", { code: "session_token_expired" }], ["its number", { code: -32018 }],
+  ])("a status refused for a session's token that lapsed (%s) is asked again", async (_, error) => {
+    const { session, streamId } = await ended(["Asked ", "again."]);
+    let refused = false;
+    withAgent((agent) => ({
+      runStatus: async (a) => {
+        if (!refused) {
+          refused = true;
+          throw Object.assign(new Error("x"), error);
+        }
+        return agent.runStatus(a);
+      },
+    }));
+    const got = await readAll(back(session, streamId));
+    expect(textOf(got)).toBe("Asked again.");
+    expect(refused).toBe(true);
+    expect(count("runStatus")).toBe(1);
+  });
+
+  test("a status that says the turn failed tells its failure once the frames are gone", async () => {
+    const { session, streamId } = await ended(["One ", "two."], { fail: { code: "APP_PROVIDER_ERROR", after: 1 } });
+    store.model.framesKeptMs = 0;
+    expect((await readAll(back(session, streamId))).map(kindOf)).toEqual(["meta", "model_error"]);
+    expect(count("history")).toBe(0);
+  });
+
+  test("a long turn read back as it is written asks for its frames at most twenty times a minute", async () => {
+    const pieces = Array.from({ length: 300 }, (_, i) => `${i} `);
+    store.model.queue("run", { pieces, every: SECOND });
+    const session = (await openSession("s", null))!;
+    void host.agent.run({ app_session_uuid: session, content: "Hi.", run_id: "r" }, { firstFrameTimeoutMs: MINUTE });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    const asked: number[] = [];
+    host.beforeCall = (call) => {
+      if (call === "frames") asked.push(Date.now());
+    };
+    const got = await readAll(back(session, store.model.runs[0].stream_id));
+    expect(textOf(got)).toBe(pieces.join(""));
+    for (const at of asked) expect(asked.filter((t) => t >= at && t < at + MINUTE).length).toBeLessThanOrEqual(20);
+  });
+
+  describe("frames that end otherwise", () => {
+    const meta = { seq: 1, payload: { event: "run_meta", model: "m" }, done: false };
+    const said = (seq: number, content: string) => ({ seq, payload: { event: "sse", choices: [{ delta: { content } }] }, done: false });
+    const completed = (seq: number, stop_reason: string, done = false) =>
+      ({ seq, payload: { event: "sse", choices: [{ delta: { task_complete: { stop_reason } } }] }, done });
+    /** A host whose turn has ended, its frames these, then nothing more however often asked. */
+    function framesAre(page: { frames: { seq: number; payload: Frame; done: boolean }[]; complete?: boolean }) {
+      withAgent(() => ({
+        runStatus: async () => ({ status: "completed", stream_id: "strm_x" }),
+        frames: async ({ after_seq }) => {
+          calls.push("frames");
+          return after_seq === 0 ? page : { frames: [], complete: false };
+        },
+      }));
+    }
+
+    test("a frame marked the last ends the turn, whatever it carries", async () => {
+      framesAre({ frames: [meta, said(2, "Hi."), completed(3, "endTurn", true)], complete: false });
+      const got = await readAll(back("aps_1", "strm_x"));
+      expect(last(got)).toMatchObject({ type: "done", stop: "end_turn" });
+      expect(count("frames")).toBe(1);
+    });
+
+    test("a page that says it is the last ends the turn, even with no end in it", async () => {
+      framesAre({ frames: [meta, said(2, "Hi.")], complete: true });
+      const got = await readAll(back("aps_1", "strm_x"));
+      expect(textOf(got)).toBe("Hi.");
+      expect(last(got)).toMatchObject({ type: "done" });
+      expect(count("frames")).toBe(1);
+    });
+
+    test("frames shorter than what was shown end with what was shown: words were written", async () => {
+      framesAre({ frames: [meta, completed(2, "maxTokens"), { seq: 3, payload: { event: "end" }, done: true }], complete: true });
+      const got = await readAll(back("aps_1", "strm_x", "Half"));
+      expect(last(got)).toMatchObject({ type: "done", stop: "length" });
+    });
+  });
+
+  describe("the reply as the history keeps it", () => {
+    /** A host whose turn's frames are gone, its history these messages, the newest last. */
+    function historyIs(messages: HistoryMessage[]) {
+      withAgent(() => ({
+        runStatus: async () => ({ status: "completed", stream_id: null }),
+        history: async ({ limit }) => ({ messages: messages.slice(-limit) }),
+      }));
+    }
+    const asked = { role: "user", content: "Again." };
+
+    test("is its last message of the model's", async () => {
+      historyIs([{ role: "user", content: "Hi." }, { role: "assistant", content: "Old reply." }, asked, { role: "assistant", content: "New reply." }]);
+      expect(textOf(await readAll(back("aps_1", null)))).toBe("New reply.");
+    });
+
+    test("is found under either name the host gives the model's messages", async () => {
+      historyIs([{ role: "assistant", content: "Old reply." }, asked, { type: "ai", content: "New reply." }]);
+      expect(textOf(await readAll(back("aps_1", null)))).toBe("New reply.");
+    });
+
+    test("is the text of its blocks, made whole", async () => {
+      historyIs([asked, { role: "assistant", content: [{ type: "text", text: "New " }, { type: "image" }, { type: "text", text: "reply \ud83d" }] }]);
+      expect(textOf(await readAll(back("aps_1", null)))).toBe("New reply �");
+    });
+
+    test("is found past what the host adds after it", async () => {
+      const added = Array.from({ length: 5 }, () => ({ role: "system", content: "noted" }));
+      historyIs([asked, { role: "assistant", content: "New reply." }, ...added]);
+      expect(textOf(await readAll(back("aps_1", null)))).toBe("New reply.");
+    });
   });
 });
 
@@ -432,7 +679,60 @@ describe("a plain call to a model", () => {
     store.model.queue("stream", { pieces: ["\ud83d", "\ude00 yes"], usage: { prompt: 1, completion: 2 } });
     const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("\u{1F600} yes");
+    for (const e of got) if (e.type === "delta") expect(wellFormed(e.text)).toBe(e.text);
     expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 1, output: 2, reasoning: null }, model: DEFAULT_MODEL });
+  });
+
+  test("a call asks for the model it is given", async () => {
+    store.model.queue("complete", { pieces: ["ok"] });
+    const answer = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], model: "other-model", mark: null });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await answer;
+    expect(store.model.completions[0].request.modelPreferences).toEqual({ hints: [{ name: "other-model" }] });
+  });
+
+  test("a stream that reasoned and wrote nothing only thought", async () => {
+    store.model.queue("stream", { pieces: [], usage: { prompt: 1, completion: 0, reasoning: 40 } });
+    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    expect(got.map(kindOf)).toEqual(["model_only_thought"]);
+  });
+
+  test("a stream that ends without its end is the connection lost, its words kept", async () => {
+    const custom = Object.create(host) as FakeHost;
+    Object.defineProperty(custom, "llm", {
+      value: {
+        ...host.llm,
+        async *stream() {
+          yield { event: "model_token", text: "Cut " };
+        },
+      },
+    });
+    useHost(custom);
+    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    expect(textOf(got)).toBe("Cut ");
+    expect(kindOf(last(got))).toBe("model_connection_lost");
+  });
+
+  test.each(["ends", "throws"])("a stream its reader stops is no failure, whether it then %s", async (how) => {
+    const abort = new AbortController();
+    const custom = Object.create(host) as FakeHost;
+    Object.defineProperty(custom, "llm", {
+      value: {
+        ...host.llm,
+        async *stream(_: unknown, signal: AbortSignal) {
+          yield { event: "model_token", text: "Stopped " };
+          await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+          if (how === "throws") throw new DOMException("Aborted", "AbortError");
+        },
+      },
+    });
+    useHost(custom);
+    const state = reader(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, abort.signal));
+    await vi.advanceTimersByTimeAsync(SECOND);
+    abort.abort();
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(state.ended).toBe(true);
+    expect(state.events.map(kindOf)).toEqual(["delta"]);
   });
 
   test("a stream's failure keeps what came and says its kind; a stream cut off is the connection lost", async () => {
