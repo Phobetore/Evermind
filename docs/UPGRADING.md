@@ -8,6 +8,18 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.9.0 to 3.9.1
+
+This update asks for a restart and a reload of your pages. The database does not
+change.
+
+- **Reload Evermind on every device that had it open**: a card's form opened
+  before the update still saves over a save made elsewhere since.
+- **For a script that calls the API**: `PUT /api/characters/{id}` takes
+  `unchanged_since`, optional, the `updated_at` of the card as it was read. When
+  the card's is another one, nothing is written and the answer is `409`
+  (`card_changed`). Left out or `null`, the save is written as before.
+
 ## From 3.8.x to 3.9.0
 
 This update asks for a restart and a reload of your pages. The database changes
