@@ -164,6 +164,21 @@ describe("versions without a limit", () => {
     expect((await server(store).keys("v/")).filter((k) => !k.key.startsWith(`v/${id}/`))).toEqual([]);
   });
 
+  test("a branch reads no version of the messages after its point, and one missing there does not refuse it", async () => {
+    const { store, a, id, reply } = await scene(60_000);
+    for (let n = 1; n <= 6; n++) await regenerate(a, id, reply.id, n, 60_000);
+    const leaves = await server(store).keys(`v/${id}/`);
+    expect(leaves.length).toBeGreaterThan(0);
+    await server(store).remove(leaves[0].key);
+    const b = await windowOn(store);
+    const person = (await b.story.read(id))!.messages[1];
+    const branch = await b.data.messages.branch(person.id);
+    expect(branch.id).not.toBe(id);
+    expect(b.calls.filter((c) => c.call === "get" && c.key.startsWith(`v/${id}/`))).toEqual([]);
+    const whole = await b.story.readWhole(branch.id);
+    expect(whole!.messages.map((m) => m.variants)).toEqual([["Welcome."], ["Hello."]]);
+  });
+
   test("a branch made while another window puts the versions it reads in a pack keeps every one of them", async () => {
     const { store, a, id, reply } = await scene(8_000);
     const singles = async () => {
