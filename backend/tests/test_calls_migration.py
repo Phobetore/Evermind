@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app import __version__, db
+from app import db
 from app.config import db_path
 from app.repositories import settings as settings_repo
 
@@ -155,14 +155,15 @@ async def test_a_failure_half_way_leaves_the_database_as_it_was(start):
     assert rows("SELECT key FROM settings WHERE key = 'spending_since'")
 
 
-async def test_the_copy_before_the_update_is_named_for_3_9_0(start):
+async def test_the_copy_before_the_update_is_named_for_3_9_0(start, monkeypatch):
+    # The copy takes the running release's number: this is the release that made the update.
+    monkeypatch.setattr(db, "__version__", "3.9.0")
     await start()
     run("INSERT INTO characters (id, name, created_at, updated_at)"
         " VALUES ('serana', 'Serana', '2026-01-01', '2026-01-01')")
 
     await start(MIGRATION)
 
-    assert __version__ == "3.9.0"
     copy = db_path().with_name("evermind.before-3.9.0.db")
     assert copy.exists()
     conn = sqlite3.connect(copy)
