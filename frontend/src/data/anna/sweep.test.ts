@@ -416,6 +416,21 @@ describe("the sweep", () => {
     expect((await server(store).keys(`m/${c.id}/`)).length).toBeGreaterThan(0);
   });
 
+  test("a stop asked for a turn goes with its root, a day after its conversation went", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card());
+    const [lost, kept] = [newId(), newId()];
+    await server(store).put(`c/${kept}`, bareStory(kept, made.id));
+    for (const id of [lost, kept]) await server(store).put(`t/${id}/stop`, { reply: newId() });
+    age(store, [`t/${lost}/stop`, `t/${kept}/stop`], 25);
+    await w.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    expect(await server(store).has(`t/${lost}/stop`)).toBe(false);
+    expect(await server(store).has(`t/${kept}/stop`)).toBe(true);
+  });
+
   test("a child root whose conversation appears just before its removal stays", async () => {
     fakeClock();
     const store = new FakeStore();
@@ -780,7 +795,7 @@ describe("the sweep", () => {
     for (const key of left) expect(key).not.toMatch(new RegExp(`${made.id}|^c/|^media/`));
     // What the first conversation left is young: it waits for its day.
     const gone = [x.id, y.id].find((id) => left.includes(`f/${id}`));
-    expect(left).toEqual([`f/${gone}`]);
+    expect(left).toEqual([`f/${gone}`, `t/${gone}`]);
     pass(25 * HOUR);
     const c = await windowOn(store);
     await c.sweep.sweepIfDue();

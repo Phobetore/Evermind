@@ -2,19 +2,21 @@
  *  and its memory (`f/{id}`, memories.ts), always made together, the memory first so that a
  *  conversation never lacks one, and read with its card, which it does not outlive. */
 import type { Conversation, Message, Outlook, PlayOverrides } from "@/types";
-import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
+import { outlookWithoutAi } from "@/engine/outlook";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
 import { openingGreetings } from "@/engine/chat";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
-import { alive, isId, oneOf, promptCard, shownCard, stamp, textField, type CardRoot } from "./characters";
+import { alive, isId, oneOf, shownCard, stamp, textField, type CardRoot } from "./characters";
 import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import { now } from "./host";
 import { HOST_WINDOW } from "./model";
 import * as kv from "./kv";
 import * as media from "./media";
-import { branched, empty, factsOf, seed, settle, summarySaved, type StoredMemory } from "./memories";
+import { branched, empty, seed, settle, summarySaved, type StoredMemory } from "./memories";
+import { readInputs } from "./prompt";
+import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
 import * as story from "./story";
 import { chosen, offered, overridesField, overridesKept, PASSAGES_AVAILABLE } from "./ways";
@@ -72,9 +74,6 @@ async function liveCard(id: string, asking?: Asking): Promise<CardRoot | null> {
 }
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** The settings root (settings.ts, ways.ts). */
-type App = { values: Record<string, unknown>; default_persona: string | null };
 
 /** What a conversation says of its AI until this edition keeps one: the host's model is not
  *  chosen here. Provisional: the platform's models replace it, and refuse no more what
@@ -253,11 +252,11 @@ function greetingOf(card: CardRoot, personaName: string | null, now: string, con
   return [made(variants)];
 }
 
-/** A memory written for a record that did not follow it: nothing names it. One whose deletion
- *  fails is the sweep's to take. */
+/** A memory and a turn root written for a record that did not follow them: nothing names them.
+ *  One whose deletion fails is the sweep's to take. */
 async function forget(id: string): Promise<void> {
   try {
-    await kv.remove(keys.memory(id));
+    await Promise.all([kv.remove(keys.memory(id)), kv.remove(keys.turn(id))]);
     const under = await kv.listKeys(`fs/${id}/`);
     await kv.inBatches(under.map((item) => () => kv.remove(item.key)));
   } catch {
@@ -278,7 +277,8 @@ async function born(
     let from = now();
     const { memory, texts } = await memoryOf();
     const id = kv.id32();
-    await seed(id, memory, texts);
+    // The root of its turns with its memory: a conversation never lacks either.
+    await Promise.all([seed(id, memory, texts), turnRoot.seed(id)]);
     if (since === "memory") from = now();
     const guard = () => {
       const age = now() - from;
@@ -516,37 +516,10 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
 
 /** What its next turn would read under its way and under every other, worked out here as the
  *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the
- *  model, so there is no other AI to count. Its story as a turn reads it: its messages, its
- *  facts, its card and lorebook, its persona, or the one marked, and the settings. */
+ *  model, so there is no other AI to count. Its story as a turn reads it (`readInputs`). */
 async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
-  if (!isId(id)) throw notFound("conversation");
-  const [got, memory, app] = await Promise.all([
-    story.read(id), kv.read<StoredMemory>(keys.memory(id)), kv.read<App>(keys.settings),
-  ]);
-  if (!got) throw notFound("conversation");
-  const root = got.story;
-  const own = root.persona_id;
-  const [character, persona] = await Promise.all([
-    promptCard(root.character_id),
-    personaOf(own).then((found) => found ?? personaOf(app?.value.default_persona ?? null)),
-  ]);
-  // A card gone, or marked, is a conversation not there.
-  if (!character) throw notFound("conversation");
-  const values = app?.value.values ?? {};
-  const told: OutlookStory = {
-    character,
-    persona,
-    messages: got.messages,
-    memories: factsOf(id, memory?.value ?? null),
-    lore_entries: character.lore_entries,
-    settings: {
-      global_instructions: typeof values.global_instructions === "string" ? values.global_instructions : "",
-      play_styles: values.play_styles as OutlookStory["settings"]["play_styles"],
-      default_play_style: Object.hasOwn(values, "default_play_style") ? (values.default_play_style as string | null) : "balanced",
-    },
-  };
-  const conversation = { id, summary: textOf(memory?.value.summary), author_note: textOf(root.author_note), ...story.wayOf(root) };
-  return outlookWithoutAi(told, conversation, {
+  const inputs = await readInputs(id);
+  return outlookWithoutAi(inputs, inputs.conversation, {
     onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: HOST_WINDOW,
   });
 }
