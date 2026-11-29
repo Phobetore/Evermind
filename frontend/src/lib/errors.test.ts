@@ -5,6 +5,7 @@ import en from "@/i18n/locales/en.json";
 import es from "@/i18n/locales/es.json";
 import fr from "@/i18n/locales/fr.json";
 import { translate } from "@/i18n/translate";
+import { translatorFor } from "@/i18n/variant";
 import { describeError, describeFailure, isAdvice } from "./errors";
 
 /** A translator that shows which key and which values it was asked for, so that
@@ -357,6 +358,7 @@ describe("the sentences exist", () => {
     "nothing_to_continue", "turn_running", "internal", "http_error", "network", "offline", "not_sent",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
     "context_too_small", "value_too_large", "storage_full", "conflict", "schema", "unavailable",
+    "window_closed",
   ];
   const tooLarge = [
     "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",
@@ -403,6 +405,30 @@ describe("an answer a model's server withheld", () => {
       (k, vars) => translate(locale, k, vars));
     expect(sentence).toContain("content_filter");
     expect(sentence).not.toContain("errors.");
+  });
+});
+
+describe("what the host's models fail by, in the browser edition", () => {
+  const kinds = [
+    "model_no_credit", "model_error", "model_rate_limited", "model_connection_lost", "model_withheld",
+    "model_only_thought", "model_no_text", "model_empty", "window_closed",
+  ];
+  // Where the self-hosted edition sends the person to change an AI, a page this edition has not.
+  const elsewhere = { en: "My AIs", fr: "Mes IA", de: "Meine KIs", es: "Mis IA" };
+
+  test("a window closed too long has its own sentence", () => {
+    expect(describeError(new DataError("words", { kind: "window_closed" }), t)).toBe('errors.windowClosed {"message":"words"}');
+  });
+
+  test.each(["en", "fr", "de", "es"] as const)("in %s, each is said without a word of the host's, and leads nowhere this edition has not", (locale) => {
+    const say = translatorFor(locale, "anna");
+    for (const kind of kinds) {
+      const sentence = describeError(new DataError("the host's own words", { kind, reason: "contentFilter" }), say);
+      expect(sentence, kind).not.toContain("the host's own words");
+      expect(sentence, kind).not.toContain("contentFilter");
+      expect(sentence, kind).not.toContain(elsewhere[locale]);
+      expect(sentence, kind).not.toMatch(/errors\.|\{/);
+    }
   });
 });
 

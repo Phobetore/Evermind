@@ -104,6 +104,8 @@ const KIND_KEYS: Record<string, string> = {
   conflict: "errors.conflict",
   schema: "errors.schema",
   unavailable: "errors.unavailable",
+  // The browser edition's: a reply whose window was closed longer than the host keeps what it wrote.
+  window_closed: "errors.windowClosed",
 };
 
 /** What a "not_found" did not find. A resource this version has never heard of
