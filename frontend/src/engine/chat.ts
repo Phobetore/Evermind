@@ -139,6 +139,9 @@ export interface ChatInput {
    *  existed. Given, the stats also say what the card, the reminders and the story each take
    *  of what is used. */
   reminders?: ReminderFields | null;
+  /** True: the stats also name the facts shown, by their ids, for a reply to keep what was sent
+   *  with it. */
+  fact_ids?: boolean;
 }
 
 /** What the builder reports about the prompt it made: the first six are shown, the last
@@ -154,6 +157,8 @@ export interface PromptStats {
   oldest_visible: number;
   /** The `source_position` of each fact shown, null for a fact with none. */
   fact_positions: (number | null)[];
+  /** Only when asked for: the id of each fact shown, in the same order, null for one with none. */
+  fact_ids?: (string | null)[];
   /** Only when a way's reminders are given: card + reminders + history = used_tokens. */
   parts?: Parts;
 }
@@ -814,6 +819,7 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
     oldest_visible: visibleOldest,
     fact_positions: factsShown.map((m) => m.source_position ?? null),
   };
+  if (input.fact_ids) stats.fact_ids = factsShown.map((m) => m.id ?? null);
   if (reminders !== null) {
     // The entries said among the turns are reminders too; the character's note is the card's.
     const amongTurns = atDepth.reduce(
