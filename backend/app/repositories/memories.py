@@ -106,8 +106,10 @@ async def get(db: aiosqlite.Connection, memory_id: str) -> dict | None:
 async def update(db: aiosqlite.Connection, memory_id: str,
                  content: str | None = None, is_pinned: bool | None = None) -> dict | None:
     """What a person changes in a fact. What they write is theirs: cuts and passes leave it as
-    they would a fact they wrote."""
-    if not await get(db, memory_id):
+    they would a fact they wrote. None for a fact set aside: a change would hold a fact no turn
+    is given, and giving it back is ``restore``'s, or a cut's."""
+    if not await (await db.execute(
+            f"SELECT id FROM memories WHERE id = ? AND {IN_FORCE}", (memory_id,))).fetchone():
         return None
     sets, params = [], []
     if content is not None and content.strip():

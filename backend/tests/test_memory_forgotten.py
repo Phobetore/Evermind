@@ -139,3 +139,30 @@ async def test_a_fact_set_aside_is_in_no_list_a_turn_or_a_pass_reads(client, col
         assert again and again["id"] != aside["id"]
     finally:
         await db.close()
+
+
+async def row_of(fact_id):
+    db = await _connect()
+    try:
+        return dict(await (await db.execute(
+            "SELECT * FROM memories WHERE id = ?", (fact_id,))).fetchone())
+    finally:
+        await db.close()
+
+
+@pytest.mark.parametrize(("column", "value"), [("forgotten_at", "2026-11-30T10:00:00"),
+                                               ("outdated_at", 8)])
+@pytest.mark.parametrize("change", [{"is_pinned": True}, {"content": "Changed."}])
+async def test_a_fact_set_aside_is_gone_for_a_change(client, column, value, change):
+    """Set aside from another device, or by a pass, while the panel still shows it: a change
+    would hold a fact no turn is given."""
+    convo = await setup_conversation(client)
+    fact = await add(client, convo["id"], "She keeps the key.")
+    await set_aside(fact["id"], column, value)
+    before = await row_of(fact["id"])
+
+    resp = await client.patch(f"/api/memories/{fact['id']}", json=change)
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json() == {"error": "Fact not found.", "kind": "not_found", "resource": "fact"}
+    assert await row_of(fact["id"]) == before
