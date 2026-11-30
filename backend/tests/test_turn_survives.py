@@ -213,9 +213,10 @@ async def test_a_reader_who_comes_once_it_thinks_is_told_at_once(client, ponderi
     turn = await turns.start(_sending(convo["id"]))
     await _until(lambda: turn.thinking)
     following = turns.follow(turn)
+    # Bounded: a reader never told would wait for the next word, which never comes.
     try:
-        assert await following.asend(None) == {"text": ""}
-        assert await following.asend(None) == {"thinking": True}
+        assert await asyncio.wait_for(following.asend(None), timeout=5) == {"text": ""}
+        assert await asyncio.wait_for(following.asend(None), timeout=5) == {"thinking": True}
     finally:
         await following.aclose()
         await turns.stop(convo["id"])
