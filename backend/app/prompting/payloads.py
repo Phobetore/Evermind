@@ -20,7 +20,13 @@ from .engine import (
     speaking_name,
 )
 from .macros import substitute
-from .memory_changes import MAX_TURNS_PER_RUN, fact_labels, is_movable, summary_blocks
+from .memory_changes import (
+    EARLIER_WORDS,
+    MAX_TURNS_PER_RUN,
+    fact_labels,
+    is_movable,
+    summary_blocks,
+)
 from .text import is_writable
 from .tokens import estimate_tokens
 
@@ -108,7 +114,12 @@ def _story_so_far(conversation: dict) -> tuple[str, str]:
     parts = [f"STORY SO FAR, written by the player, keep as is:\n{blocks['own']}"] if blocks["own"] else []
     parts.append("STORY SO FAR, earlier, shorten this:\n" + "\n\n".join(blocks["earlier"]))
     parts.append("STORY SO FAR, latest:\n" + "\n\n".join(blocks["latest"]))
-    return "\n\n".join(parts), 'Reply with the JSON now, with "earlier".'
+    # Named, with its size and the size wanted: the JSON the prompt shows has no "earlier", and a
+    # model that copies its shape leaves the start as long as it was.
+    return "\n\n".join(parts), (
+        'Reply with the JSON now, with one more key, "earlier": the part marked "earlier, shorten '
+        f'this" ({sum(len(p.split()) for p in blocks["earlier"])} words), rewritten in at most '
+        f'{EARLIER_WORDS} words.')
 
 
 def build_extraction_payload(character: dict, persona: dict | None, conversation: dict,

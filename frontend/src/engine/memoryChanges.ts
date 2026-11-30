@@ -18,11 +18,14 @@ export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extractio
 // 200 words the prompt asks. Written to those limits, that start and the two pieces
 // after it hold about 360 words, ten under the point that asks for a shortening: a
 // shortening every other pass. A model that writes even a twentieth longer is asked to
-// shorten every pass. The cap holds only as well as the model keeps to the limits:
-// nothing here cuts what it wrote.
+// shorten every pass. The cap holds only as well as the model keeps to the limits, and
+// some do not write the shorter start they are asked for: past SUMMARY_LIMIT the oldest
+// paragraphs go, all but the first, which tells how the story began.
 export const SUMMARY_WORDS = 450;
 export const PARAGRAPH_WORDS = 80;
 export const NEWEST_PARAGRAPHS = 1;
+export const EARLIER_WORDS = 200;
+export const SUMMARY_LIMIT = 2 * SUMMARY_WORDS;
 
 // How a pass names a fact it was given: F12, or [F12] as some models write it back.
 const LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?$`);
@@ -257,7 +260,9 @@ export function summaryBlocks(summary: string | null | undefined, own: string | 
  *  then the memory's paragraphs, then the one the pass wrote of the turns it read
  *  (`summary`, on one line). Its `earlier` takes the place of the paragraphs it was
  *  shown to shorten, when it was shown some, wrote something and wrote it shorter. With
- *  no new paragraph nothing changes. */
+ *  no new paragraph nothing changes. Past `SUMMARY_LIMIT` words the memory's oldest
+ *  paragraphs go, the first and the new one kept: a model that never shortens what it is
+ *  asked to would have it grow without end. */
 export function summaryAfter(
   summary: string | null | undefined,
   own: string | null | undefined,
@@ -271,7 +276,9 @@ export function summaryAfter(
   if (blocks.earlier.length && shorter && pyWords(shorter).length < wordCount(blocks.earlier)) {
     memory = [shorter, ...blocks.latest];
   }
-  return [blocks.own, ...memory, more].filter((part) => part !== "").join("\n\n");
+  memory.push(more);
+  while (memory.length > 2 && wordCount(memory) > SUMMARY_LIMIT) memory.splice(1, 1);
+  return [blocks.own, ...memory].filter((part) => part !== "").join("\n\n");
 }
 
 /** The label an answer names a fact by: F12, [F12], or the whole line it was given. */

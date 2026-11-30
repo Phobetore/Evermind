@@ -111,7 +111,9 @@ async def test_a_long_summary_has_its_start_shortened_and_the_person_s_words_kep
     assert f"STORY SO FAR, written by the player, keep as is:\n{typed}\n\n" in asked
     assert (f"STORY SO FAR, earlier, shorten this:\n{oldest}\n\n{older}\n\nNewer, short.\n\n"
             f"Newest.\n\nSTORY SO FAR, latest:\n{more}\n\n") in asked
-    assert asked.endswith('Reply with the JSON now, with "earlier".')
+    words = len(f"{oldest} {older} Newer, short. Newest.".split())
+    assert asked.endswith('Reply with the JSON now, with one more key, "earlier": the part marked '
+                          f'"earlier, shorten this" ({words} words), rewritten in at most 200 words.')
     read = await conversation(client, convo["id"])
     assert read["summary"] == f"{typed}\n\nThe start, in short.\n\n{more}\n\nLast."
     assert read["summary_own"] == typed

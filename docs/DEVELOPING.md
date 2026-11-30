@@ -404,7 +404,11 @@ long story told again are `tests/test_memory_long_story.py`, beside one file per
   read, and the server adds it. What a person writes of the summary (`summary_own`) stays at its
   start, whole, and no pass rewrites it. When the memory's own part would pass 450 words with the
   new paragraph, the same pass is also given all but the newest paragraph to shorten
-  (`"earlier"`). Each pass keeps the summary it left (`memory_summaries`), for a cut back to it.
+  (`"earlier"`), and the line that asks for the answer names that key, its size and the size
+  wanted: a model that copies the shape of the JSON it is shown leaves it out otherwise. A model
+  does not always write it, or write it short: the 450 words are where the asking starts, not a
+  bound. The bound is 900: past it the oldest paragraphs go, all but the first, which tells how
+  the story began. Each pass keeps the summary it left (`memory_summaries`), for a cut back to it.
 - **Condense merges pass by pass.** The model's facts between two passes form a group; a group
   is merged only within itself, and a merged fact tells of the newest turn of those it replaces,
   so a cut or a branch treats it as it would have treated them. The two newest passes are left

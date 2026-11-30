@@ -23,7 +23,7 @@ import {
 } from "./defaults";
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
-import { MAX_TURNS_PER_RUN, factLabels, isMovable, summaryBlocks } from "./memoryChanges";
+import { EARLIER_WORDS, MAX_TURNS_PER_RUN, factLabels, isMovable, summaryBlocks } from "./memoryChanges";
 import { pyStrip, pyWords } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
@@ -144,7 +144,14 @@ function storySoFar(conversation: ExtractionInput["conversation"]): [string, str
   const parts = blocks.own ? [`STORY SO FAR, written by the player, keep as is:\n${blocks.own}`] : [];
   parts.push(`STORY SO FAR, earlier, shorten this:\n${blocks.earlier.join("\n\n")}`);
   parts.push(`STORY SO FAR, latest:\n${blocks.latest.join("\n\n")}`);
-  return [parts.join("\n\n"), 'Reply with the JSON now, with "earlier".'];
+  // Named, with its size and the size wanted: the JSON the prompt shows has no "earlier",
+  // and a model that copies its shape leaves the start as long as it was.
+  const words = blocks.earlier.reduce((sum, paragraph) => sum + pyWords(paragraph).length, 0);
+  return [
+    parts.join("\n\n"),
+    'Reply with the JSON now, with one more key, "earlier": the part marked "earlier, shorten ' +
+      `this" (${words} words), rewritten in at most ${EARLIER_WORDS} words.`,
+  ];
 }
 
 /** The prompt that reads the turns since the last pass for new facts and the summary's

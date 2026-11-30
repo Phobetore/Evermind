@@ -19,10 +19,13 @@ MAX_TURNS_PER_RUN = 40  # safety cap on turns fed to one extraction call
 # Written to those limits, that start and the two pieces after it hold about 360 words, ten under
 # the point that asks for a shortening: a shortening every other pass. A model that writes even a
 # twentieth longer is asked to shorten every pass. The cap holds only as well as the model keeps to
-# the limits: nothing here cuts what it wrote.
+# the limits, and some do not write the shorter start they are asked for: past SUMMARY_LIMIT the
+# oldest paragraphs go, all but the first, which tells how the story began.
 SUMMARY_WORDS = 450
 PARAGRAPH_WORDS = 80
 NEWEST_PARAGRAPHS = 1
+EARLIER_WORDS = 200
+SUMMARY_LIMIT = 2 * SUMMARY_WORDS
 
 # How a pass names a fact it was given: F12, or [F12] as some models write it back.
 _LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?")
@@ -213,7 +216,9 @@ def summary_after(summary: str | None, own: str | None, parsed: dict) -> str:
     """The summary once a pass's answer is read: the person's words first, as they are, then the
     memory's paragraphs, then the one the pass wrote of the turns it read (``summary``, on one
     line). Its ``earlier`` takes the place of the paragraphs it was shown to shorten, when it was
-    shown some, wrote something and wrote it shorter. With no new paragraph nothing changes."""
+    shown some, wrote something and wrote it shorter. With no new paragraph nothing changes.
+    Past ``SUMMARY_LIMIT`` words the memory's oldest paragraphs go, the first and the new one
+    kept: a model that never shortens what it is asked to would have it grow without end."""
     more = " ".join(text_of(parsed.get("summary")).split())
     if not more:
         return summary or ""
@@ -222,7 +227,10 @@ def summary_after(summary: str | None, own: str | None, parsed: dict) -> str:
     shorter = " ".join(text_of(parsed.get("earlier")).split())
     if blocks["earlier"] and shorter and len(shorter.split()) < _word_count(blocks["earlier"]):
         memory = [shorter, *blocks["latest"]]
-    return "\n\n".join([part for part in (blocks["own"], *memory, more) if part])
+    memory.append(more)
+    while len(memory) > 2 and _word_count(memory) > SUMMARY_LIMIT:
+        del memory[1]
+    return "\n\n".join([part for part in (blocks["own"], *memory) if part])
 
 
 def _whole(value: object) -> int | None:
