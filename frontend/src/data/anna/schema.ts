@@ -39,6 +39,9 @@ export const keys = {
   assistStop: (id: string) => `t/assist/${id}/stop`,
   /** What the person had written when the card began, written once in slices of a set its root names. */
   assistPart: (id: string, set: string, n: number) => `ta/${id}/${set}/${String(n).padStart(2, "0")}`,
+  /** What the page learned of a model the host served, by the name the host gave it: a model, not
+   *  an AI, as this edition has none. */
+  hostModel: (name: string) => `hm/${name}`,
 };
 
 /** What is written once, under a name of its own, and never changed: a slice, an image, a page of
@@ -75,6 +78,7 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
     typeof v.done === "boolean"],
   [(key) => /^v\/[^/]+\/[^/]+$/.test(key), (v) => isString(v.m) && isObject(v.v) &&
     Object.values(v.v).every((kept) => isObject(kept) && isString(kept.t))],
+  [(key) => key.startsWith("hm/"), (v) => v.token_ratio === undefined || v.token_ratio === null || typeof v.token_ratio === "number"],
 ];
 
 /** The least shape of what a key holds, seen without `_ops`. A key outside the table (a leaf) is

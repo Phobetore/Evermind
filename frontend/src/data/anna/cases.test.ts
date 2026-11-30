@@ -6,6 +6,8 @@ import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } fro
 import { checkedPatch, checkedStart, conversationOrder } from "./conversations";
 import { checkWritable } from "./input";
 import { byFileName } from "./library";
+import * as learning from "./learning";
+import { countedBefore } from "./hostModel";
 import { checkedFact, factOrder } from "./memories";
 import { unwritten } from "./model";
 import * as pass from "./pass";
@@ -18,7 +20,7 @@ import { WholeCharacters } from "./whole";
 
 /** The files of backend/tests/cases/ played here rather than by the engine's cases, which leave
  *  out the same ones (src/engine/cases.test.ts). */
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json", "memory_rules.json"];
+const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json", "memory_rules.json", "learning_rules.json"];
 
 /** The functions of other files played here too: how a model's text is made whole and why an
  *  answer came with nothing written, which this edition does as it reads the host's models (the
@@ -108,6 +110,26 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   ),
   unreadable_kind: (i) => pass.unreadableKind(i.text as string, i.thought as number, i.stop as string | null),
   memory_failure: (i) => pass.memoryFailure(i.slots as pass.Slots, i.succeeded as pass.Operation | null),
+  reply_lesson: (i) => learning.replyLesson(
+    i.call as { token_ratio: number | null; context_size: number }, i.model as learning.ModelRow, i.current as learning.ModelRow,
+    i.counts as [number, number | null] | null,
+    { estimate: i.estimate as number, length: i.length as string | null, visible: i.visible as string, earlier: i.earlier as learning.Earlier },
+  ),
+  counted_before: (i) => countedBefore(i.messages as Rows, i.call as { model_id: string; model: string }, i.leaving as string | null),
+  counts_of: (i) => learning.countsOf(i.usage),
+  truncated: (i) => learning.truncated(i as Parameters<typeof learning.truncated>[0]),
+  stood_still: (i) => learning.stoodStill(i.earlier as learning.Earlier, i.prompt as number, i.estimate as number),
+  next_ratio: (i) => learning.nextRatio(i.model as learning.ModelRow, i.sample as number),
+  is_too_long: (i) => learning.isTooLong(i as Parameters<typeof learning.isTooLong>[0]),
+  too_long_figures: (i) => learning.tooLongFigures(i.message as string, i.sent as number | null, i.said as Record<string, unknown> | null),
+  reply_takes_the_room: (i) => learning.replyTakesTheRoom(i.message as string, i.sent as number | null, i.said as Record<string, unknown> | null),
+  lesson: (i) => learning.lesson(
+    i.call as { context_size: number; max_tokens: number | null }, i.current as learning.ModelRow,
+    { message: i.message as string, estimate: i.estimate as number, said: i.said as Record<string, unknown> | null },
+  ),
+  margin_for: (i) => learning.marginFor(i.model as learning.ModelRow, i.window as number),
+  thinking_allowance: (i) => learning.thinkingAllowance(i.model as learning.ModelRow),
+  reply_averages: (i) => learning.replyAverages(i.model as learning.ModelRow),
 };
 
 const casesOf = (name: string) =>

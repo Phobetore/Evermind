@@ -243,6 +243,46 @@ def is_too_long(error: object) -> bool:
             or bool(_TOO_LONG.search(message)))
 
 
+def reply_lesson(call: dict, model: dict, current: dict, counts: tuple[int, int | None] | None, *,
+                 estimate: int, length: str | None, visible: str,
+                 earlier: list[tuple[int, int]]) -> tuple[dict, dict | None]:
+    """What a whole reply teaches its AI as it is stored now (``current``), from what its server
+    counted (``counts``, as counts_of reads them): the fields to write, and meta.truncated's
+    {"read": prompt, "window": context_size} when the count shows a story read only from its end,
+    else None."""
+    if counts is None:
+        return {"usage_seen": 0}, None
+    prompt, completion = counts
+    sets: dict = {}
+    cut = None
+    ratio = call.get("token_ratio") or 1.0
+    if truncated(prompt=prompt, estimate=estimate, ratio=ratio, model=model, earlier=earlier):
+        cut = {"read": prompt, "window": call["context_size"]}
+    # A count far under the estimate teaches no ratio even unproved: it may be a story read
+    # only from its end that no round size shows, and that the plateau shows by the third
+    # reply only if no ratio learned from the first two has hidden it. Far under is judged
+    # at the rate this story's counts showed, else at no more than 1.0: judged at a ratio
+    # stored too high, every count would be held back and that ratio never come down. Nor
+    # does a count that stood still while the story grew: learned, it would lower the ratio,
+    # widen the budget and send more of a story the server does not read.
+    elif (estimate > 0 and not stood_still(earlier, prompt, estimate)
+          and not _far_under(prompt, estimate, _rate_shown(earlier) or min(ratio, 1.0))):
+        ratio, n = next_ratio(current, prompt / estimate)
+        # What was measured replaces what a refusal had to guess.
+        sets.update(token_ratio=ratio, token_ratio_n=n, fit_margin=None)
+    if completion is not None:
+        averages = reply_averages(current)
+        if length in REPLY_ROOM:
+            averages[length] = _entry(averages.get(length), completion)
+        if current.get("reasons") == 1:
+            # Its count holds its thinking: what the visible reply does not take.
+            averages["thinking"] = _entry(averages.get("thinking"),
+                                          max(0, completion - estimate_tokens(visible)))
+        sets["reply_tokens_avg"] = json.dumps(averages)
+    sets["usage_seen"] = 1
+    return sets, cut
+
+
 async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *,
                             figures: CallFigures, estimate: int, length: str | None,
                             visible: str, earlier: list[tuple[int, int]]) -> dict | None:
@@ -255,35 +295,8 @@ async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *
 
     def change(current: dict) -> dict:
         nonlocal cut
-        if counts is None:
-            return {"usage_seen": 0}
-        prompt, completion = counts
-        sets: dict = {}
-        ratio = call.get("token_ratio") or 1.0
-        if truncated(prompt=prompt, estimate=estimate, ratio=ratio, model=model, earlier=earlier):
-            cut = {"read": prompt, "window": call["context_size"]}
-        # A count far under the estimate teaches no ratio even unproved: it may be a story read
-        # only from its end that no round size shows, and that the plateau shows by the third
-        # reply only if no ratio learned from the first two has hidden it. Far under is judged
-        # at the rate this story's counts showed, else at no more than 1.0: judged at a ratio
-        # stored too high, every count would be held back and that ratio never come down. Nor
-        # does a count that stood still while the story grew: learned, it would lower the ratio,
-        # widen the budget and send more of a story the server does not read.
-        elif (estimate > 0 and not stood_still(earlier, prompt, estimate)
-              and not _far_under(prompt, estimate, _rate_shown(earlier) or min(ratio, 1.0))):
-            ratio, n = next_ratio(current, prompt / estimate)
-            # What was measured replaces what a refusal had to guess.
-            sets.update(token_ratio=ratio, token_ratio_n=n, fit_margin=None)
-        if completion is not None:
-            averages = reply_averages(current)
-            if length in REPLY_ROOM:
-                averages[length] = _entry(averages.get(length), completion)
-            if current.get("reasons") == 1:
-                # Its count holds its thinking: what the visible reply does not take.
-                averages["thinking"] = _entry(averages.get("thinking"),
-                                              max(0, completion - estimate_tokens(visible)))
-            sets["reply_tokens_avg"] = json.dumps(averages)
-        sets["usage_seen"] = 1
+        sets, cut = reply_lesson(call, model, current, counts, estimate=estimate, length=length,
+                                 visible=visible, earlier=earlier)
         return sets
 
     if not await models_repo.measure(db, call["model_id"], call["model"], change):

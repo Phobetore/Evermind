@@ -1,0 +1,2919 @@
+{
+ "cases": [
+  {
+   "fn": "counts_of",
+   "name": "the prompt and the completion as most servers count them",
+   "input": {
+    "usage": {
+     "prompt_tokens": 1200,
+     "completion_tokens": 300
+    }
+   },
+   "expected": [
+    1200,
+    300
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "anthropic's input with what it read from its cache and what it wrote to it",
+   "input": {
+    "usage": {
+     "input_tokens": 100,
+     "cache_read_input_tokens": 900,
+     "cache_creation_input_tokens": 50,
+     "output_tokens": 40
+    }
+   },
+   "expected": [
+    1050,
+    40
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "anthropic's input alone",
+   "input": {
+    "usage": {
+     "input_tokens": 100,
+     "output_tokens": 0
+    }
+   },
+   "expected": [
+    100,
+    0
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "a cache count that is not a whole number counts nothing",
+   "input": {
+    "usage": {
+     "input_tokens": 100,
+     "cache_read_input_tokens": "9",
+     "cache_creation_input_tokens": null
+    }
+   },
+   "expected": [
+    100,
+    null
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "a prompt of nothing is no count",
+   "input": {
+    "usage": {
+     "prompt_tokens": 0,
+     "completion_tokens": 3
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "a negative prompt is no count",
+   "input": {
+    "usage": {
+     "prompt_tokens": -5
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "a prompt counted as true is no count",
+   "input": {
+    "usage": {
+     "prompt_tokens": true,
+     "completion_tokens": 3
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "a prompt counted with a fraction is no count",
+   "input": {
+    "usage": {
+     "prompt_tokens": 12.5,
+     "completion_tokens": 3
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "a prompt written as text is no count",
+   "input": {
+    "usage": {
+     "prompt_tokens": "1200"
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "prompt_tokens named, even empty, is read before input_tokens",
+   "input": {
+    "usage": {
+     "prompt_tokens": null,
+     "input_tokens": 400
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "no completion: the prompt alone",
+   "input": {
+    "usage": {
+     "prompt_tokens": 1200
+    }
+   },
+   "expected": [
+    1200,
+    null
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "a negative completion is none",
+   "input": {
+    "usage": {
+     "prompt_tokens": 1200,
+     "completion_tokens": -1
+    }
+   },
+   "expected": [
+    1200,
+    null
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "a completion left empty falls back on output_tokens",
+   "input": {
+    "usage": {
+     "prompt_tokens": 1200,
+     "completion_tokens": null,
+     "output_tokens": 77
+    }
+   },
+   "expected": [
+    1200,
+    77
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "a completion of true is none",
+   "input": {
+    "usage": {
+     "prompt_tokens": 1200,
+     "completion_tokens": true
+    }
+   },
+   "expected": [
+    1200,
+    null
+   ]
+  },
+  {
+   "fn": "counts_of",
+   "name": "nothing said",
+   "input": {
+    "usage": {}
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "a list is no usage",
+   "input": {
+    "usage": [
+     1200,
+     300
+    ]
+   },
+   "expected": null
+  },
+  {
+   "fn": "counts_of",
+   "name": "nothing at all",
+   "input": {
+    "usage": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "truncated",
+   "name": "three counts on a plateau while the story grew",
+   "input": {
+    "prompt": 8040,
+    "estimate": 11000,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": [
+     [
+      8000,
+      9000
+     ],
+     [
+      8050,
+      10000
+     ]
+    ]
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "three counts alike while the story stood still are no plateau",
+   "input": {
+    "prompt": 8040,
+    "estimate": 9200,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": [
+     [
+      8000,
+      9000
+     ],
+     [
+      8050,
+      9100
+     ]
+    ]
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "one earlier count makes no plateau",
+   "input": {
+    "prompt": 8040,
+    "estimate": 11000,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": [
+     [
+      8050,
+      10000
+     ]
+    ]
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "far under the estimate, just under 8192",
+   "input": {
+    "prompt": 8100,
+    "estimate": 20000,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "far under the estimate, just under 2048",
+   "input": {
+    "prompt": 2010,
+    "estimate": 5000,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "far under the estimate, at a round size exactly",
+   "input": {
+    "prompt": 16384,
+    "estimate": 40000,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "far under the estimate, just over a round size",
+   "input": {
+    "prompt": 8193,
+    "estimate": 20000,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": []
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "far under the estimate, nowhere near a round size",
+   "input": {
+    "prompt": 6000,
+    "estimate": 20000,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": []
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "far under, just under what the server is set to read",
+   "input": {
+    "prompt": 5950,
+    "estimate": 12000,
+    "ratio": 1.0,
+    "model": {
+     "context_read": 6000,
+     "context_read_kind": "configured"
+    },
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "far under, just under the most the server reads",
+   "input": {
+    "prompt": 5950,
+    "estimate": 12000,
+    "ratio": 1.0,
+    "model": {
+     "context_read": 6000,
+     "context_read_kind": "max"
+    },
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "far under, just under what the server serves, which it reads whole",
+   "input": {
+    "prompt": 5950,
+    "estimate": 12000,
+    "ratio": 1.0,
+    "model": {
+     "context_read": 6000,
+     "context_read_kind": "served"
+    },
+    "earlier": []
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "near the estimate, under a round size",
+   "input": {
+    "prompt": 8100,
+    "estimate": 8500,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": []
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "far under at a ratio stored high",
+   "input": {
+    "prompt": 8100,
+    "estimate": 8500,
+    "ratio": 1.5,
+    "model": {},
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "the rate two counts showed stands for the ratio stored",
+   "input": {
+    "prompt": 8100,
+    "estimate": 16200,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": [
+     [
+      5000,
+      10000
+     ],
+     [
+      6000,
+      12000
+     ]
+    ]
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "with no earlier counts the ratio stored judges",
+   "input": {
+    "prompt": 8100,
+    "estimate": 16200,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "two counts that did not move with the story show no rate",
+   "input": {
+    "prompt": 8100,
+    "estimate": 16200,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": [
+     [
+      5000,
+      10000
+     ],
+     [
+      5010,
+      12000
+     ]
+    ]
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "two counts at rates far apart show no rate",
+   "input": {
+    "prompt": 8100,
+    "estimate": 16200,
+    "ratio": 1.0,
+    "model": {},
+    "earlier": [
+     [
+      2000,
+      10000
+     ],
+     [
+      6000,
+      12000
+     ]
+    ]
+   },
+   "expected": true
+  },
+  {
+   "fn": "truncated",
+   "name": "a half rounded to the even number, as python rounds",
+   "input": {
+    "prompt": 8192,
+    "estimate": 23405,
+    "ratio": 0.5,
+    "model": {},
+    "earlier": []
+   },
+   "expected": false
+  },
+  {
+   "fn": "truncated",
+   "name": "a half rounded to the even number below the count",
+   "input": {
+    "prompt": 8191,
+    "estimate": 23405,
+    "ratio": 0.5,
+    "model": {},
+    "earlier": []
+   },
+   "expected": true
+  },
+  {
+   "fn": "stood_still",
+   "name": "no earlier count",
+   "input": {
+    "earlier": [],
+    "prompt": 1000,
+    "estimate": 2000
+   },
+   "expected": false
+  },
+  {
+   "fn": "stood_still",
+   "name": "the story did not grow",
+   "input": {
+    "earlier": [
+     [
+      1000,
+      1000
+     ]
+    ],
+    "prompt": 1000,
+    "estimate": 1005
+   },
+   "expected": false
+  },
+  {
+   "fn": "stood_still",
+   "name": "the story grew and the count barely moved",
+   "input": {
+    "earlier": [
+     [
+      1000,
+      1000
+     ]
+    ],
+    "prompt": 1020,
+    "estimate": 1100
+   },
+   "expected": true
+  },
+  {
+   "fn": "stood_still",
+   "name": "the story grew and the count followed",
+   "input": {
+    "earlier": [
+     [
+      1000,
+      1000
+     ]
+    ],
+    "prompt": 1060,
+    "estimate": 1100
+   },
+   "expected": false
+  },
+  {
+   "fn": "stood_still",
+   "name": "the count fell while the story grew",
+   "input": {
+    "earlier": [
+     [
+      1000,
+      1000
+     ]
+    ],
+    "prompt": 900,
+    "estimate": 1100
+   },
+   "expected": true
+  },
+  {
+   "fn": "stood_still",
+   "name": "an earlier count of nothing says nothing",
+   "input": {
+    "earlier": [
+     [
+      0,
+      1000
+     ]
+    ],
+    "prompt": 900,
+    "estimate": 1100
+   },
+   "expected": false
+  },
+  {
+   "fn": "stood_still",
+   "name": "an earlier estimate of nothing says nothing",
+   "input": {
+    "earlier": [
+     [
+      1000,
+      0
+     ]
+    ],
+    "prompt": 900,
+    "estimate": 1100
+   },
+   "expected": false
+  },
+  {
+   "fn": "stood_still",
+   "name": "the last of the earlier counts is the one compared",
+   "input": {
+    "earlier": [
+     [
+      100,
+      100
+     ],
+     [
+      1000,
+      1000
+     ]
+    ],
+    "prompt": 1060,
+    "estimate": 1100
+   },
+   "expected": false
+  },
+  {
+   "fn": "next_ratio",
+   "name": "a first sample",
+   "input": {
+    "model": {},
+    "sample": 1.2
+   },
+   "expected": [
+    1.2,
+    1
+   ]
+  },
+  {
+   "fn": "next_ratio",
+   "name": "moved towards a sample",
+   "input": {
+    "model": {
+     "token_ratio": 1.0,
+     "token_ratio_n": 3
+    },
+    "sample": 1.4
+   },
+   "expected": [
+    1.1,
+    4
+   ]
+  },
+  {
+   "fn": "next_ratio",
+   "name": "a moving average over eight replies at most",
+   "input": {
+    "model": {
+     "token_ratio": 1.0,
+     "token_ratio_n": 20
+    },
+    "sample": 1.8
+   },
+   "expected": [
+    1.1,
+    21
+   ]
+  },
+  {
+   "fn": "next_ratio",
+   "name": "a sample above two is two",
+   "input": {
+    "model": {},
+    "sample": 3.0
+   },
+   "expected": [
+    2.0,
+    1
+   ]
+  },
+  {
+   "fn": "next_ratio",
+   "name": "a sample under a half is a half",
+   "input": {
+    "model": {
+     "token_ratio": 1.0,
+     "token_ratio_n": 1
+    },
+    "sample": 0.1
+   },
+   "expected": [
+    0.75,
+    2
+   ]
+  },
+  {
+   "fn": "next_ratio",
+   "name": "a count with no ratio starts again",
+   "input": {
+    "model": {
+     "token_ratio": null,
+     "token_ratio_n": 2
+    },
+    "sample": 1.1
+   },
+   "expected": [
+    1.1,
+    1
+   ]
+  },
+  {
+   "fn": "next_ratio",
+   "name": "a ratio with no count starts again",
+   "input": {
+    "model": {
+     "token_ratio": 1.3,
+     "token_ratio_n": null
+    },
+    "sample": 1.1
+   },
+   "expected": [
+    1.1,
+    1
+   ]
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "nothing counted",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": null,
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "usage_seen": 0
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a first whole reply",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "no completion counted: no averages",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     null
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a reply with no length of its own keeps the averages as they are",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"short\": {\"avg\": 120.0, \"n\": 2}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": null,
+    "visible": "Hello.",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "short": {
+       "avg": 120.0,
+       "n": 2
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a length moved towards this reply",
+   "input": {
+    "call": {
+     "token_ratio": 1.1,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "token_ratio": 1.1,
+     "token_ratio_n": 4,
+     "reply_tokens_avg": "{\"long\": {\"avg\": 900.0, \"n\": 7}}"
+    },
+    "counts": [
+     1150,
+     1000
+    ],
+    "estimate": 1000,
+    "length": "long",
+    "visible": "Hello.",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.11,
+     "token_ratio_n": 5,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "long": {
+       "avg": 912.5,
+       "n": 8
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a model that reasons: its thinking is what the visible reply does not take",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reasons": 1
+    },
+    "counts": [
+     1200,
+     500
+    ],
+    "estimate": 1000,
+    "length": "short",
+    "visible": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "short": {
+       "avg": 500.0,
+       "n": 1
+      },
+      "thinking": {
+       "avg": 299.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a model that reasons whose reply took more than its count",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reasons": 1,
+     "reply_tokens_avg": "{\"thinking\": {\"avg\": 300.0, \"n\": 1}}"
+    },
+    "counts": [
+     1200,
+     50
+    ],
+    "estimate": 1000,
+    "length": "short",
+    "visible": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "thinking": {
+       "avg": 150.0,
+       "n": 2
+      },
+      "short": {
+       "avg": 50.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "averages stored that cannot be read start again",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "not json"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "averages stored as a list start again",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "[1, 2]"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "an entry that is not one starts again",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"medium\": \"x\", \"short\": {\"avg\": true, \"n\": true}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "short",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": "x",
+      "short": {
+       "avg": 300,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a story read only from its end teaches no ratio",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     8100,
+     300
+    ],
+    "estimate": 20000,
+    "length": "medium",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": {
+     "read": 8100,
+     "window": 16384
+    }
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a count that stood still while the story grew teaches no ratio",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "token_ratio": 1.0,
+     "token_ratio_n": 2
+    },
+    "counts": [
+     1020,
+     300
+    ],
+    "estimate": 1100,
+    "length": "medium",
+    "visible": "",
+    "earlier": [
+     [
+      1000,
+      1000
+     ]
+    ]
+   },
+   "expected": {
+    "sets": {
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a count far under the estimate teaches no ratio",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     500,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "far under judged at no more than one",
+   "input": {
+    "call": {
+     "token_ratio": 1.9,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "token_ratio": 1.9,
+     "token_ratio_n": 3
+    },
+    "counts": [
+     800,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.625,
+     "token_ratio_n": 4,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "an estimate of nothing teaches no ratio",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     800,
+     300
+    ],
+    "estimate": 0,
+    "length": "medium",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a ratio learned clears a margin a refusal had to guess",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "fit_margin": 0.2
+    },
+    "counts": [
+     1300,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.3,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a count at the rate its story showed teaches",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "token_ratio": 0.6,
+     "token_ratio_n": 2
+    },
+    "counts": [
+     720,
+     300
+    ],
+    "estimate": 1200,
+    "length": "medium",
+    "visible": "",
+    "earlier": [
+     [
+      500,
+      1000
+     ],
+     [
+      600,
+      1100
+     ]
+    ]
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 0.6,
+     "token_ratio_n": 3,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a plateau names the window read",
+   "input": {
+    "call": {
+     "token_ratio": 1.0,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     8040,
+     200
+    ],
+    "estimate": 11000,
+    "length": "medium",
+    "visible": "",
+    "earlier": [
+     [
+      8000,
+      9000
+     ],
+     [
+      8050,
+      10000
+     ]
+    ]
+   },
+   "expected": {
+    "sets": {
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 200.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": {
+     "read": 8040,
+     "window": 16384
+    }
+   }
+  },
+  {
+   "fn": "counted_before",
+   "name": "the last two counted replies, oldest first",
+   "input": {
+    "messages": [
+     {
+      "id": "a",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     },
+     {
+      "id": "u",
+      "role": "user",
+      "meta": {
+       "usage": {
+        "prompt": 1,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1
+       }
+      }
+     },
+     {
+      "id": "b",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1100,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1200
+       }
+      }
+     },
+     {
+      "id": "c",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1300,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1400
+       }
+      }
+     }
+    ],
+    "call": {
+     "model_id": "m",
+     "model": "m-1"
+    },
+    "leaving": null
+   },
+   "expected": [
+    [
+     1100,
+     1200
+    ],
+    [
+     1300,
+     1400
+    ]
+   ]
+  },
+  {
+   "fn": "counted_before",
+   "name": "the reply being rewritten is not one of them",
+   "input": {
+    "messages": [
+     {
+      "id": "a",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     },
+     {
+      "id": "u",
+      "role": "user",
+      "meta": {
+       "usage": {
+        "prompt": 1,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1
+       }
+      }
+     },
+     {
+      "id": "b",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1100,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1200
+       }
+      }
+     },
+     {
+      "id": "c",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1300,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1400
+       }
+      }
+     }
+    ],
+    "call": {
+     "model_id": "m",
+     "model": "m-1"
+    },
+    "leaving": "c"
+   },
+   "expected": [
+    [
+     900,
+     1000
+    ],
+    [
+     1100,
+     1200
+    ]
+   ]
+  },
+  {
+   "fn": "counted_before",
+   "name": "a person's message is not one of them",
+   "input": {
+    "messages": [
+     {
+      "id": "a",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     },
+     {
+      "id": "u",
+      "role": "user",
+      "meta": {
+       "usage": {
+        "prompt": 1,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1
+       }
+      }
+     }
+    ],
+    "call": {
+     "model_id": "m",
+     "model": "m-1"
+    },
+    "leaving": null
+   },
+   "expected": [
+    [
+     900,
+     1000
+    ]
+   ]
+  },
+  {
+   "fn": "counted_before",
+   "name": "counts of another model are not",
+   "input": {
+    "messages": [
+     {
+      "id": "a",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     },
+     {
+      "id": "u",
+      "role": "user",
+      "meta": {
+       "usage": {
+        "prompt": 1,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1
+       }
+      }
+     },
+     {
+      "id": "b",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1100,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1200
+       }
+      }
+     },
+     {
+      "id": "c",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1300,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1400
+       }
+      }
+     }
+    ],
+    "call": {
+     "model_id": "m",
+     "model": "m-2"
+    },
+    "leaving": null
+   },
+   "expected": []
+  },
+  {
+   "fn": "counted_before",
+   "name": "counts asked of another are not",
+   "input": {
+    "messages": [
+     {
+      "id": "a",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     },
+     {
+      "id": "u",
+      "role": "user",
+      "meta": {
+       "usage": {
+        "prompt": 1,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1
+       }
+      }
+     },
+     {
+      "id": "b",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1100,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1200
+       }
+      }
+     },
+     {
+      "id": "c",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 1300,
+        "completion": 100,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1400
+       }
+      }
+     }
+    ],
+    "call": {
+     "model_id": "n",
+     "model": "m-1"
+    },
+    "leaving": null
+   },
+   "expected": []
+  },
+  {
+   "fn": "counted_before",
+   "name": "a count that names no model is not",
+   "input": {
+    "messages": [
+     {
+      "id": "a",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     }
+    ],
+    "call": {
+     "model_id": "m",
+     "model": "m-1"
+    },
+    "leaving": null
+   },
+   "expected": []
+  },
+  {
+   "fn": "counted_before",
+   "name": "a count or an estimate that is not a whole number is not",
+   "input": {
+    "messages": [
+     {
+      "id": "a",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": null,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     },
+     {
+      "id": "b",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000.5
+       }
+      }
+     },
+     {
+      "id": "c",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 900,
+        "model_id": "m",
+        "model": "m-1"
+       }
+      }
+     },
+     {
+      "id": "d",
+      "role": "assistant",
+      "meta": {
+       "usage": "900",
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     },
+     {
+      "id": "e",
+      "role": "assistant",
+      "meta": {}
+     },
+     {
+      "id": "g",
+      "role": "assistant",
+      "meta": {
+       "usage": {
+        "prompt": 950,
+        "model_id": "m",
+        "model": "m-1"
+       },
+       "context": {
+        "used_tokens": 1000
+       }
+      }
+     }
+    ],
+    "call": {
+     "model_id": "m",
+     "model": "m-1"
+    },
+    "leaving": null
+   },
+   "expected": [
+    [
+     950,
+     1000
+    ]
+   ]
+  },
+  {
+   "fn": "counted_before",
+   "name": "nothing in the story",
+   "input": {
+    "messages": [],
+    "call": {
+     "model_id": "m",
+     "model": "m-1"
+    },
+    "leaving": null
+   },
+   "expected": []
+  },
+  {
+   "fn": "is_too_long",
+   "name": "openai's words",
+   "input": {
+    "message": "This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.",
+    "status": 400,
+    "said": {}
+   },
+   "expected": true
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a status no prompt too long is refused with",
+   "input": {
+    "message": "This model's maximum context length is 8192 tokens.",
+    "status": 500,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "no status",
+   "input": {
+    "message": "This model's maximum context length is 8192 tokens.",
+    "status": null,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "its body's code says it",
+   "input": {
+    "message": "Bad request.",
+    "status": 413,
+    "said": {
+     "code": "context_length_exceeded"
+    }
+   },
+   "expected": true
+  },
+  {
+   "fn": "is_too_long",
+   "name": "its body's type says it",
+   "input": {
+    "message": "Bad request.",
+    "status": 422,
+    "said": {
+     "type": "exceed_context_size_error"
+    }
+   },
+   "expected": true
+  },
+  {
+   "fn": "is_too_long",
+   "name": "anthropic's words",
+   "input": {
+    "message": "prompt is too long: 203073 tokens > 200000 maximum",
+    "status": 400,
+    "said": {}
+   },
+   "expected": true
+  },
+  {
+   "fn": "is_too_long",
+   "name": "too large for the model",
+   "input": {
+    "message": "Prompt contains 277504 tokens and 0 draft tokens, too large for model with 131072 maximum context length",
+    "status": 400,
+    "said": {}
+   },
+   "expected": true
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a reply ceiling too large is not",
+   "input": {
+    "message": "max_tokens is too large: 40000. This model supports at most 4096 completion tokens, whereas you provided 40000. Context length exceeded.",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a ceiling over the most written is not",
+   "input": {
+    "message": "max_tokens: 10000 > 4096, which is the maximum allowed number of output tokens; context window",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a ceiling refused as invalid is not",
+   "input": {
+    "message": "Invalid max_tokens value, the valid range of max_tokens is [1, 8192]; context length",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a ceiling over what the model reads is not",
+   "input": {
+    "message": "max_tokens=40000 cannot be greater than max_model_len=32768; context length",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a rate of tokens a minute is not",
+   "input": {
+    "message": "Rate limit reached for tokens per minute (TPM): context length",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a body that says rate_limit_exceeded is not",
+   "input": {
+    "message": "context length",
+    "status": 400,
+    "said": {
+     "code": "rate_limit_exceeded"
+    }
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "other words are not",
+   "input": {
+    "message": "Invalid request.",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "no words",
+   "input": {
+    "message": "",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "words inside another word are not",
+   "input": {
+    "message": "The subcontext length is wrong.",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a letter beyond ascii is part of the word",
+   "input": {
+    "message": "The écontext length is wrong.",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "words that end inside another are not",
+   "input": {
+    "message": "This prompt is too longer.",
+    "status": 400,
+    "said": {}
+   },
+   "expected": false
+  },
+  {
+   "fn": "is_too_long",
+   "name": "a ceiling named inside another word is no ceiling",
+   "input": {
+    "message": "Unmax_tokens is too large, and the context length is exceeded.",
+    "status": 400,
+    "said": {}
+   },
+   "expected": true
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "openai's in the messages",
+   "input": {
+    "message": "This model's maximum context length is 32768 tokens. However, you requested 40000 tokens in the messages, please reduce.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    32768,
+    40000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "openai's resulted in",
+   "input": {
+    "message": "This model's maximum context length is 8,192 tokens. However, your messages resulted in 9,403 tokens.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    8192,
+    9403
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "vllm's contains",
+   "input": {
+    "message": "This model's maximum context length is 32768 tokens. However, your prompt contains 40000 input tokens.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    32768,
+    40000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "vllm's has",
+   "input": {
+    "message": "This model's maximum context length is 32768 tokens. However, your request has 40000 input tokens.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    32768,
+    40000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "anthropic's prompt is too long",
+   "input": {
+    "message": "prompt is too long: 203073 tokens > 200000 maximum",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    200000,
+    203073
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "anthropic's context limit",
+   "input": {
+    "message": "input length and `max_tokens` exceed context limit: 198882 + 21333 > 200000",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    200000,
+    198882
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "llama.cpp's exceeds",
+   "input": {
+    "message": "request (9000 tokens) exceeds the available context size (8192 tokens), try increasing it",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    8192,
+    9000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "llama.cpp's is larger than",
+   "input": {
+    "message": "input (9000 tokens) is larger than the max context size (8192 tokens)",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    8192,
+    9000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "mistral's",
+   "input": {
+    "message": "Prompt contains 277504 tokens and 0 draft tokens, too large for model with 131072 maximum context length",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    131072,
+    277504
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "ollama's service",
+   "input": {
+    "message": "The prompt is too long: 297754, model maximum context length: 262144",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    262144,
+    297754
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "vllm's input length",
+   "input": {
+    "message": "Input length (40000) exceeds model's maximum context length (32768).",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    32768,
+    40000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "the size alone",
+   "input": {
+    "message": "the request exceeds the available context size (8192 tokens)",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    8192,
+    null
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "the limit alone, in tokens",
+   "input": {
+    "message": "context limit (1048568 tokens) reached",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    1048568,
+    null
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "lm studio's",
+   "input": {
+    "message": "The model is loaded with context length of only 4096 tokens, which is not enough.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    4096,
+    null
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "what openai's requested, the messages' part given",
+   "input": {
+    "message": "This model's maximum context length is 102400 tokens. However, you requested 107837 tokens (99645 in the messages, 8192 in the completion).",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    102400,
+    99645
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "what openai's requested, the ceiling sent taken away",
+   "input": {
+    "message": "This model's maximum context length is 16385 tokens. However, you requested 17000 tokens.",
+    "sent": 1000,
+    "said": null
+   },
+   "expected": [
+    16385,
+    16000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "what openai's requested, none sent",
+   "input": {
+    "message": "This model's maximum context length is 16385 tokens. However, you requested 17000 tokens.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    16385,
+    17000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "openrouter's about",
+   "input": {
+    "message": "This endpoint's maximum context length is 131072 tokens. However, you requested about 140000 tokens (2000 of text input, 138000 in the output).",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    131072,
+    2000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "a maximum context length alone",
+   "input": {
+    "message": "This model's maximum context length is 4096 characters.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    null,
+    null
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "the body's own figures",
+   "input": {
+    "message": "whatever it says",
+    "sent": null,
+    "said": {
+     "n_ctx": 8192,
+     "n_prompt_tokens": 9100
+    }
+   },
+   "expected": [
+    8192,
+    9100
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "the body's size alone is not enough",
+   "input": {
+    "message": "request (9000 tokens) exceeds the available context size (8192 tokens)",
+    "sent": null,
+    "said": {
+     "n_ctx": 4096
+    }
+   },
+   "expected": [
+    8192,
+    9000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "words with no figures",
+   "input": {
+    "message": "The prompt is too long.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    null,
+    null
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "figures across lines",
+   "input": {
+    "message": "This model's maximum context length is 8192 tokens.\nHowever, your messages resulted in 9000 tokens.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    8192,
+    9000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "digits of another script, as python reads them",
+   "input": {
+    "message": "This model's maximum context length is ٨١٩٢ tokens. However, your messages resulted in ٩٠٠٠ tokens.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    8192,
+    9000
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "spaces beyond ascii",
+   "input": {
+    "message": "prompt is too long: 203073 tokens\u00a0>\u3000200000 maximum",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    200000,
+    203073
+   ]
+  },
+  {
+   "fn": "too_long_figures",
+   "name": "in capitals",
+   "input": {
+    "message": "THIS MODEL'S MAXIMUM CONTEXT LENGTH IS 8192 TOKENS. HOWEVER, YOUR MESSAGES RESULTED IN 9000 TOKENS.",
+    "sent": null,
+    "said": null
+   },
+   "expected": [
+    8192,
+    9000
+   ]
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "the reply's room leaves no story its place",
+   "input": {
+    "message": "This endpoint's maximum context length is 131072 tokens. However, you requested about 140000 tokens (2000 of text input, 138000 in the output).",
+    "sent": null,
+    "said": null
+   },
+   "expected": true
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "the reply's room leaves the story its place",
+   "input": {
+    "message": "This model's maximum context length is 102400 tokens. However, you requested 107837 tokens (99645 in the messages, 8192 in the completion).",
+    "sent": null,
+    "said": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "anthropic's room leaves the story its place",
+   "input": {
+    "message": "input length and `max_tokens` exceed context limit: 198882 + 21333 > 200000",
+    "sent": null,
+    "said": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "anthropic's room leaves no story its place",
+   "input": {
+    "message": "input length and `max_tokens` exceed context limit: 1000 + 800 > 1200",
+    "sent": null,
+    "said": null
+   },
+   "expected": true
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "the room sent, when the refusal does not give it",
+   "input": {
+    "message": "This model's maximum context length is 4096 tokens. However, your messages resulted in 1000 tokens.",
+    "sent": 3800,
+    "said": null
+   },
+   "expected": true
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "no room known",
+   "input": {
+    "message": "This model's maximum context length is 4096 tokens. However, your messages resulted in 1000 tokens.",
+    "sent": null,
+    "said": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "a prompt over the limit is a story too long",
+   "input": {
+    "message": "This model's maximum context length is 4096 tokens. However, your messages resulted in 5000 tokens.",
+    "sent": 3800,
+    "said": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "reply_takes_the_room",
+   "name": "no figures",
+   "input": {
+    "message": "The prompt is too long.",
+    "sent": 3800,
+    "said": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "lesson",
+   "name": "a size and a count: both learned",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {},
+    "message": "This model's maximum context length is 8192 tokens. However, your messages resulted in 9000 tokens.",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "context_read": 8192,
+    "context_read_kind": "observed",
+    "token_ratio": 0.9,
+    "token_ratio_n": 1,
+    "fit_margin": null
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "the size counted already: the count alone",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {
+     "token_ratio": 1.0,
+     "token_ratio_n": 2
+    },
+    "message": "This model's maximum context length is 16384 tokens. However, your messages resulted in 17000 tokens.",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "token_ratio": 1.2333333333333334,
+    "token_ratio_n": 3,
+    "fit_margin": null
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "a size alone",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {},
+    "message": "the request exceeds the available context size (8192 tokens)",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "context_read": 8192,
+    "context_read_kind": "observed"
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "a size typed larger than the one the server takes is cleared",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {
+     "context_own": 32768
+    },
+    "message": "the request exceeds the available context size (8192 tokens)",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "context_read": 8192,
+    "context_read_kind": "observed",
+    "context_own": null
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "a size typed within it is kept",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {
+     "context_own": 4096
+    },
+    "message": "the request exceeds the available context size (8192 tokens)",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "context_read": 8192,
+    "context_read_kind": "observed"
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "nothing said: a wider margin",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {},
+    "message": "The prompt is too long.",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "fit_margin": 0.1
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "nothing said again: wider still",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {
+     "fit_margin": 0.1
+    },
+    "message": "The prompt is too long.",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "fit_margin": 0.2
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "never wider than the most",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {
+     "fit_margin": 0.35
+    },
+    "message": "The prompt is too long.",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "fit_margin": 0.4
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "a count of nothing teaches no ratio",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": 1000
+    },
+    "current": {},
+    "message": "This model's maximum context length is 16384 tokens. However, you requested 1000 tokens.",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "fit_margin": 0.1
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "an estimate of nothing teaches no ratio",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {},
+    "message": "This model's maximum context length is 16384 tokens. However, your messages resulted in 17000 tokens.",
+    "estimate": 0,
+    "said": null
+   },
+   "expected": {
+    "fit_margin": 0.1
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "the ceiling the request carried is taken from what it requested",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": 2000
+    },
+    "current": {},
+    "message": "This model's maximum context length is 16384 tokens. However, you requested 18000 tokens.",
+    "estimate": 10000,
+    "said": null
+   },
+   "expected": {
+    "token_ratio": 1.6,
+    "token_ratio_n": 1,
+    "fit_margin": null
+   }
+  },
+  {
+   "fn": "lesson",
+   "name": "the body's own figures",
+   "input": {
+    "call": {
+     "context_size": 16384,
+     "max_tokens": null
+    },
+    "current": {},
+    "message": "whatever",
+    "estimate": 10000,
+    "said": {
+     "n_ctx": 8192,
+     "n_prompt_tokens": 9100
+    }
+   },
+   "expected": {
+    "context_read": 8192,
+    "context_read_kind": "observed",
+    "token_ratio": 0.91,
+    "token_ratio_n": 1,
+    "fit_margin": null
+   }
+  },
+  {
+   "fn": "margin_for",
+   "name": "never measured",
+   "input": {
+    "model": {},
+    "window": 16384
+   },
+   "expected": 983
+  },
+  {
+   "fn": "margin_for",
+   "name": "measured",
+   "input": {
+    "model": {
+     "token_ratio_n": 2
+    },
+    "window": 16384
+   },
+   "expected": 491
+  },
+  {
+   "fn": "margin_for",
+   "name": "a small window keeps two hundred",
+   "input": {
+    "model": {},
+    "window": 1000
+   },
+   "expected": 200
+  },
+  {
+   "fn": "margin_for",
+   "name": "a margin a refusal taught",
+   "input": {
+    "model": {
+     "token_ratio_n": 1,
+     "fit_margin": 0.1
+    },
+    "window": 16384
+   },
+   "expected": 2129
+  },
+  {
+   "fn": "margin_for",
+   "name": "no margin taught",
+   "input": {
+    "model": {
+     "token_ratio_n": 0,
+     "fit_margin": null
+    },
+    "window": 8192
+   },
+   "expected": 491
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "never measured",
+   "input": {
+    "model": {}
+   },
+   "expected": 3072
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "twice what it thought, never under the floor",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": {\"avg\": 400.0, \"n\": 1}}"
+    }
+   },
+   "expected": 1024
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "twice what it thought",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": {\"avg\": 1000.4, \"n\": 3}}"
+    }
+   },
+   "expected": 2001
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "a half rounded to the even number",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": {\"avg\": 1000.25, \"n\": 3}}"
+    }
+   },
+   "expected": 2000
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "an entry of no reply",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": {\"avg\": 1000.0, \"n\": 0}}"
+    }
+   },
+   "expected": 3072
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "an entry with no average",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": {\"n\": 2}}"
+    }
+   },
+   "expected": 3072
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "an entry that is not one",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": 5}"
+    }
+   },
+   "expected": 3072
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "averages that cannot be read",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{"
+    }
+   },
+   "expected": 3072
+  },
+  {
+   "fn": "reply_averages",
+   "name": "what was measured",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"medium\": {\"avg\": 300.0, \"n\": 2}}"
+    }
+   },
+   "expected": {
+    "medium": {
+     "avg": 300.0,
+     "n": 2
+    }
+   }
+  },
+  {
+   "fn": "reply_averages",
+   "name": "nothing measured",
+   "input": {
+    "model": {}
+   },
+   "expected": {}
+  },
+  {
+   "fn": "reply_averages",
+   "name": "nothing stored",
+   "input": {
+    "model": {
+     "reply_tokens_avg": null
+    }
+   },
+   "expected": {}
+  },
+  {
+   "fn": "reply_averages",
+   "name": "empty text",
+   "input": {
+    "model": {
+     "reply_tokens_avg": ""
+    }
+   },
+   "expected": {}
+  },
+  {
+   "fn": "reply_averages",
+   "name": "text that cannot be read",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{medium"
+    }
+   },
+   "expected": {}
+  },
+  {
+   "fn": "reply_averages",
+   "name": "a list",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "[1]"
+    }
+   },
+   "expected": {}
+  },
+  {
+   "fn": "reply_averages",
+   "name": "a number",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "5"
+    }
+   },
+   "expected": {}
+  }
+ ]
+}

@@ -34,6 +34,7 @@ from app.services import (
     card_assistant,
     card_text,
     chat_service,
+    learning,
     llm_json,
     memory_service,
     turns,
@@ -220,6 +221,27 @@ def _in_a_database(fill, read):
     return asyncio.run(run_it())
 
 
+def reply_lesson(call, model, current, counts, estimate, length, visible, earlier):
+    """What a whole reply teaches its AI, and the cut it reads: what a browser keeps as an object,
+    the averages of its replies, is read back from the text the server writes them as."""
+    sets, cut = learning.reply_lesson(call, model, current, counts, estimate=estimate,
+                                      length=length, visible=visible, earlier=earlier)
+    if "reply_tokens_avg" in sets:
+        sets = {**sets, "reply_tokens_avg": json.loads(sets["reply_tokens_avg"])}
+    return {"sets": sets, "cut": cut}
+
+
+def counted_before(messages, call, leaving):
+    """The counts a reply reads its story by, ``leaving`` the id of the reply being rewritten."""
+    gone = next((m for m in messages if m.get("id") == leaving), None)
+    return chat_service._counted_before(messages, call, gone)
+
+
+def is_too_long(message, status, said):
+    """Whether a refusal of that status, with those words and that body, is for a prompt too long."""
+    return learning.is_too_long(base.ProviderError(message, status=status, said=said))
+
+
 def memory_constants():
     """The cadence of the automatic pass and the room a pass is given."""
     return {"MAINTENANCE_EVERY": memory_service.MAINTENANCE_EVERY,
@@ -328,6 +350,9 @@ FUNCTIONS = {f.__name__: f for f in (
     memory_constants, memory_service.pass_due, memory_service.pass_window,
     memory_service.left_after_reply, memory_service.pass_ceiling, memory_service.second_ask,
     memory_service.unreadable_kind, memory_service.memory_failure,
+    reply_lesson, counted_before, tokens.counts_of, learning.truncated, learning.stood_still,
+    learning.next_ratio, is_too_long, learning.too_long_figures, learning.reply_takes_the_room,
+    learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 
