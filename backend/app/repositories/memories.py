@@ -7,6 +7,7 @@ from .base import new_id, now_iso
 def to_out(row) -> dict:
     out = dict(row)
     out.pop("embedding", None)  # bytes are not JSON-serializable; never expose
+    out.pop("earlier_corrections", None)  # only for a cut to undo corrections with
     out["is_pinned"] = bool(out["is_pinned"])
     return out
 
@@ -76,7 +77,8 @@ async def _make_theirs(db: aiosqlite.Connection, memory_id: str, content: str,
     Whether it still said it, and no pass had found it out of date. The caller commits."""
     made = await db.execute(
         "UPDATE memories SET source = 'user', is_pinned = MAX(is_pinned, ?), previous_content = NULL,"
-        " corrected_at = NULL, forgotten_at = NULL WHERE id = ? AND content = ?"
+        " corrected_at = NULL, earlier_corrections = '[]', forgotten_at = NULL"
+        " WHERE id = ? AND content = ?"
         " AND outdated_at IS NULL", (int(is_pinned), memory_id, content))
     return made.rowcount > 0
 
@@ -114,7 +116,8 @@ async def update(db: aiosqlite.Connection, memory_id: str,
     sets, params = [], []
     if content is not None and content.strip():
         new_content = content.strip()
-        sets += ["content = ?", "source = 'user'", "previous_content = NULL", "corrected_at = NULL"]
+        sets += ["content = ?", "source = 'user'", "previous_content = NULL", "corrected_at = NULL",
+                 "earlier_corrections = '[]'"]
         params.append(new_content)
         # The stored vector is of the old text: a new one, or none for the next start to fill.
         vectors = await embeddings.embed([new_content], kind="passage")
@@ -137,11 +140,15 @@ async def update(db: aiosqlite.Connection, memory_id: str,
 async def rewrite(db: aiosqlite.Connection, memory_id: str, content: str,
                   blob: bytes | None, at: int) -> bool:
     """The model corrects a fact, in a pass that read up to ``at``: what it said is kept, for
-    a cut back before that pass to restore. A fact it restates word for word keeps its vector,
-    and what it said before an earlier correction. Whether it now says something else. The
-    caller commits."""
+    a cut back before that pass to restore, and so is each earlier correction, for a cut before
+    it. A fact it restates word for word keeps its vector, and what it said before an earlier
+    correction. Whether it now says something else. The caller commits."""
+    # Every expression reads the row as it was: the earlier correction is the one being replaced.
     changed = await db.execute(
-        "UPDATE memories SET previous_content = content, corrected_at = ?, content = ?,"
+        "UPDATE memories SET earlier_corrections = CASE WHEN corrected_at IS NULL"
+        " THEN earlier_corrections ELSE json_insert(earlier_corrections, '$[#]',"
+        " json_array(corrected_at, previous_content)) END,"
+        " previous_content = content, corrected_at = ?, content = ?,"
         " embedding = ? WHERE id = ? AND content <> ?", (at, content, blob, memory_id, content))
     return changed.rowcount > 0
 

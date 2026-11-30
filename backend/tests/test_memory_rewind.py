@@ -940,6 +940,46 @@ async def test_a_fact_restated_as_it_is_keeps_its_vector_and_the_correction_a_cu
     assert await vectors() == {"Alice is alive.": None}
 
 
+async def corrected_twice(client, convo_id):
+    """Told at 8, corrected at 16, corrected again at 24."""
+    await told_then_corrected(client, convo_id)
+    await talk(client, convo_id, 4, first=9)
+    await extract(client, convo_id, {"updated_facts": [
+        {"replaces": "Alice died on the bridge.", "content": "Alice was buried at 24."}],
+        "summary": "To 24."})
+
+
+@pytest.mark.parametrize("how", ["cut", "branch"])
+async def test_a_fact_corrected_twice_is_back_as_it_was_before_the_first(
+        client, fake_provider, how):
+    """Never what the first correction said: it was drawn from turns that are gone."""
+    convo_id = (await setup_conversation(client))["id"]
+    await corrected_twice(client, convo_id)
+
+    if how == "cut":
+        await remove_from(client, convo_id, 11)
+    else:
+        convo_id = (await branch_at(client, convo_id, 10))["id"]
+
+    assert await stored_facts(client, convo_id) == [("Alice is alive.", 8, False, "auto")]
+
+
+async def test_a_cut_between_two_corrections_keeps_the_first_and_a_cut_before_it_undoes_it(
+        client, fake_provider):
+    """The first correction tells of turns still there: it stays, and still knows what it
+    replaced."""
+    convo_id = (await setup_conversation(client))["id"]
+    await corrected_twice(client, convo_id)
+
+    await remove_from(client, convo_id, 19)
+    fact = await fact_named(client, convo_id, "Alice died on the bridge.")
+    assert (fact["previous_content"], fact["corrected_at"]) == ("Alice is alive.", 16)
+    assert "earlier_corrections" not in fact
+
+    await remove_from(client, convo_id, 11)
+    assert await stored_facts(client, convo_id) == [("Alice is alive.", 8, False, "auto")]
+
+
 async def test_a_fact_pinned_since_is_not_touched_and_not_restored_a_second_time(
         client, fake_provider):
     convo = await setup_conversation(client)

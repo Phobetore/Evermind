@@ -3,6 +3,9 @@
 -- forgotten_at the moment a person forgot it (only they give it back).
 ALTER TABLE memories ADD COLUMN outdated_at INTEGER;
 ALTER TABLE memories ADD COLUMN forgotten_at TEXT;
+-- A fact a pass corrects again keeps each correction before the newest, oldest first, as
+-- [turn, what it said before]: a cut before any of them gives back what it said then.
+ALTER TABLE memories ADD COLUMN earlier_corrections TEXT NOT NULL DEFAULT '[]';
 -- What a person wrote of the summary, kept apart from what the passes write after it, and what
 -- each pass found of theirs, for a cut back to it.
 ALTER TABLE conversations ADD COLUMN summary_own TEXT NOT NULL DEFAULT '';

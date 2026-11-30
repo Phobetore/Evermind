@@ -1,5 +1,5 @@
 """The update that lets the memory set a fact aside instead of erasing it, and keep what a person
-wrote of the summary apart: four columns, a summary of a person's found again, and a database the
+wrote of the summary apart, and every correction a pass made: five columns, a summary of a person's found again, and a database the
 release before still runs on."""
 
 import shutil
@@ -73,6 +73,7 @@ async def test_the_columns_are_there(start):
     memories = columns("memories")
     assert memories["outdated_at"] == ("INTEGER", 0, None)
     assert memories["forgotten_at"] == ("TEXT", 0, None)
+    assert memories["earlier_corrections"] == ("TEXT", 1, "'[]'")
     assert columns("conversations")["summary_own"] == ("TEXT", 1, "''")
     assert columns("memory_summaries")["own"] == ("TEXT", 1, "''")
 
@@ -98,8 +99,8 @@ async def test_a_summary_a_person_typed_is_found_again_as_theirs(start):
         {"c": "typed", "p": 6, "own": "Mine, by hand."},
     ]
     # Every fact is in force: none is set aside by the update.
-    assert rows("SELECT outdated_at, forgotten_at FROM memories") == [
-        {"outdated_at": None, "forgotten_at": None}]
+    assert rows("SELECT outdated_at, forgotten_at, earlier_corrections FROM memories") == [
+        {"outdated_at": None, "forgotten_at": None, "earlier_corrections": "[]"}]
 
 
 async def test_nothing_else_changes(start):
@@ -174,8 +175,9 @@ async def test_3_9_1_starts_on_the_migrated_database_and_writes_as_it_did(
         " SELECT 'bare', position, summary, typed FROM memory_summaries WHERE conversation_id = 'typed'")
     run("INSERT INTO conversations (id, character_id, title, summary, created_at, updated_at)"
         " VALUES ('new', 'serana', '', '', '2026-01-02', '2026-01-02')")
-    assert rows("SELECT outdated_at, forgotten_at FROM memories WHERE id = 'f2'") == [
-        {"outdated_at": None, "forgotten_at": None}]
+    assert rows("SELECT outdated_at, forgotten_at, earlier_corrections FROM memories"
+                " WHERE id = 'f2'") == [
+        {"outdated_at": None, "forgotten_at": None, "earlier_corrections": "[]"}]
     assert {r["own"] for r in rows("SELECT own FROM memory_summaries WHERE conversation_id = 'bare'")
             } == {""}
     assert rows("SELECT summary_own FROM conversations WHERE id = 'new'") == [{"summary_own": ""}]

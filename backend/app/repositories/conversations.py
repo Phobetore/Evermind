@@ -301,11 +301,12 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
             (source["id"], position))).fetchall()
         await db.executemany(
             "INSERT INTO memories (id, conversation_id, content, source_position, is_pinned,"
-            " source, created_at, embedding, previous_content, corrected_at, outdated_at,"
-            " forgotten_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " source, created_at, embedding, previous_content, corrected_at, earlier_corrections,"
+            " outdated_at, forgotten_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(new_id(), branch_id, f["content"], f["source_position"], f["is_pinned"],
               f["source"], f["created_at"], f["embedding"], f["previous_content"],
-              f["corrected_at"], f["outdated_at"], f["forgotten_at"]) for f in facts])
+              f["corrected_at"], f["earlier_corrections"], f["outdated_at"], f["forgotten_at"])
+             for f in facts])
         await db.execute(
             "INSERT INTO memory_summaries (conversation_id, position, summary, typed, own)"
             " SELECT ?, position, summary, typed, own FROM memory_summaries WHERE conversation_id = ?",
@@ -376,14 +377,25 @@ async def _rewind_memory(db: aiosqlite.Connection, convo_id: str, cut: int,
     await db.execute(
         "DELETE FROM memories WHERE conversation_id = ? AND source = 'auto' AND is_pinned = 0"
         " AND source_position > ?", (convo_id, cut))
-    await db.execute(
-        "UPDATE memories SET content = previous_content, previous_content = NULL,"
-        " corrected_at = NULL, embedding = NULL WHERE conversation_id = ? AND source = 'auto'"
-        " AND is_pinned = 0 AND corrected_at > ?", (convo_id, cut))
+    corrected = await (await db.execute(
+        "SELECT id, previous_content, corrected_at, earlier_corrections FROM memories"
+        " WHERE conversation_id = ? AND source = 'auto' AND is_pinned = 0 AND corrected_at > ?",
+        (convo_id, cut))).fetchall()
+    for fact in corrected:
+        # Back past every correction made after the cut, to what it said before the first of them.
+        content, earlier = fact["previous_content"], loads(fact["earlier_corrections"], [])
+        while earlier and earlier[-1][0] > cut:
+            content = earlier.pop()[1]
+        at, previous = earlier.pop() if earlier else (None, None)
+        await db.execute(
+            "UPDATE memories SET content = ?, previous_content = ?, corrected_at = ?,"
+            " earlier_corrections = ?, embedding = NULL WHERE id = ?",
+            (content, previous, at, dumps(earlier), fact["id"]))
     # A fact kept as it is: no later cut puts back what a correction from turns now gone replaced.
     await db.execute(
-        "UPDATE memories SET previous_content = NULL, corrected_at = NULL WHERE conversation_id = ?"
-        " AND corrected_at > ?", (convo_id, cut))
+        "UPDATE memories SET previous_content = NULL, corrected_at = NULL,"
+        " earlier_corrections = '[]' WHERE conversation_id = ? AND corrected_at > ?",
+        (convo_id, cut))
     await db.execute(
         "UPDATE memories SET outdated_at = NULL WHERE conversation_id = ? AND outdated_at > ?",
         (convo_id, cut))
