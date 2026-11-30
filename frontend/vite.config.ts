@@ -1,6 +1,9 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync, constants } from "node:zlib";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
 // The repository's .env is where people set their ports, and the configuration
@@ -20,6 +23,43 @@ const withoutShellTags: Plugin = {
     html.replace(/[ \t]*<meta\s+name="(?:viewport|theme-color|description)"[^>]*>\r?\n?/g, ""),
 };
 
+/** What is worth a Brotli copy: text, past a kilobyte. Fonts and pictures are compressed already. */
+const BROTLI_WORTH = /\.(js|css|svg|html)$/;
+const BROTLI_FROM_BYTES = 1024;
+
+/** Beside each such file of the build, its Brotli copy at the strongest setting, which the server
+ *  sends as it is to a browser that takes it (backend/app/ui.py): done once here, where the time
+ *  costs nothing, rather than on each request. */
+export function writeBrotliCopies(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) writeBrotliCopies(path);
+    else if (BROTLI_WORTH.test(entry.name) && statSync(path).size > BROTLI_FROM_BYTES) {
+      const body = readFileSync(path);
+      writeFileSync(`${path}.br`, brotliCompressSync(body, {
+        params: {
+          [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+          [constants.BROTLI_PARAM_SIZE_HINT]: body.length,
+        },
+      }));
+    }
+  }
+}
+
+/** The self-hosted build only: Anna's platform serves the edition its own way. */
+function brotliCopies(): Plugin {
+  let outDir = "";
+  return {
+    name: "evermind-brotli-copies",
+    apply: "build",
+    configResolved: (config) => {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    // Once everything is written, public/ included.
+    closeBundle: () => writeBrotliCopies(outDir),
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const { PORT, EVERMIND_BACKEND_PORT } = loadEnv(mode, repoRoot, "");
   // Two editions from one source: where the data lives is chosen here, once, and the other
@@ -29,7 +69,7 @@ export default defineConfig(({ mode }) => {
     // Relative asset paths: the same build works at the root of the server
     // and under a path prefix, such as a reverse proxy's /evermind/.
     base: "./",
-    plugins: [react(), tailwindcss(), ...(anna ? [withoutShellTags] : [])],
+    plugins: [react(), tailwindcss(), ...(anna ? [withoutShellTags] : [brotliCopies()])],
     resolve: {
       // The precise entry first: "@" would otherwise claim it.
       alias: [
