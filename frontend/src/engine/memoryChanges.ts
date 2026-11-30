@@ -294,7 +294,8 @@ export type ConsolidationPlan = {
  *  cut leaves of the group's turns. A group it left out, or wrote nothing readable for,
  *  keeps its facts. Two may say the same thing: adding them drops the second. A fact it
  *  names as made false by a fact of a newer group (`outdated`) is set aside from that
- *  fact's turn, or from that of what replaced it, unless its own group was replaced. */
+ *  fact's turn, or from that of what replaced it, and its own group's merge does not
+ *  replace it. */
 export function planConsolidation(
   parsed: Record<string, unknown> | null,
   groups: readonly { group: number; facts: readonly { id: string; source_position: number }[] }[],
@@ -331,10 +332,13 @@ export function planConsolidation(
     const old = factLabel === undefined ? undefined : labelled.get(factLabel);
     const by = byLabel === undefined ? undefined : labelled.get(byLabel);
     // A newer group tells of later turns than an older one: a fact older than the other.
-    if (!old || !by || merged.has(old[0]) || old[0] >= by[0]) continue;
+    if (!old || !by || old[0] >= by[0]) continue;
     if (outdated.every((o) => o.id !== old[1].id)) {
       outdated.push({ id: old[1].id, at: at.get(by[0]) ?? by[1].source_position });
     }
   }
+  // Set aside rather than merged away: a cut or a branch before the newer turn gives it back.
+  const gone = new Set(outdated.map((o) => o.id));
+  for (const entry of placed) entry.replaces = entry.replaces.filter((id) => !gone.has(id));
   return { groups: placed, outdated };
 }

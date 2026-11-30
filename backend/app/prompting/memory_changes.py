@@ -247,8 +247,8 @@ def plan_consolidation(parsed: dict | None, groups: list[dict]) -> dict | None:
     newest away, and the next pass reads again what that cut leaves of the group's turns. A group
     it left out, or wrote nothing readable for, keeps its facts. Two may say the same thing:
     adding them drops the second. A fact it names as made false by a fact of a newer group
-    (``outdated``) is set aside from that fact's turn, or from that of what replaced it, unless
-    its own group was replaced. ``{"groups": [{"group", "replaces": [id], "facts": [str],
+    (``outdated``) is set aside from that fact's turn, or from that of what replaced it, and its
+    own group's merge does not replace it. ``{"groups": [{"group", "replaces": [id], "facts": [str],
     "source_position"}], "outdated": [{"id", "at"}]}``."""
     parsed = parsed if isinstance(parsed, dict) else {}
     sent = {group["group"]: group for group in groups}
@@ -273,8 +273,12 @@ def plan_consolidation(parsed: dict | None, groups: list[dict]) -> dict | None:
             continue
         old, by = labelled.get(_label_of(item.get("fact"))), labelled.get(_label_of(item.get("by")))
         # A newer group tells of later turns than an older one: a fact older than the other.
-        if old is None or by is None or old[0] in merged or old[0] >= by[0]:
+        if old is None or by is None or old[0] >= by[0]:
             continue
         if all(o["id"] != old[1]["id"] for o in outdated):
             outdated.append({"id": old[1]["id"], "at": at.get(by[0], by[1]["source_position"])})
+    # Set aside rather than merged away: a cut or a branch before the newer turn gives it back.
+    gone = {o["id"] for o in outdated}
+    for entry in placed:
+        entry["replaces"] = [fact_id for fact_id in entry["replaces"] if fact_id not in gone]
     return {"groups": placed, "outdated": outdated}

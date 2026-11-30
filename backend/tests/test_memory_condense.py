@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from app.db import _connect
 from app.providers.base import ProviderEvent
 from app.services import memory_service
 
@@ -174,6 +175,34 @@ async def test_a_fact_a_newer_group_makes_false_is_set_aside_and_a_cut_before_gi
     await remove_from(client, convo_id, 35)
     contents = [f["content"] for f in await facts_of(client, convo_id)]
     assert "Fact of turn 8." in contents and "Turns 28 to 36." not in contents
+
+
+async def test_a_fact_of_a_group_merged_that_a_newer_group_makes_false_is_set_aside_not_merged(
+        client, models):
+    """Condense merges every group it is sent, as asked: the old fact is kept out of its group's
+    merge, set aside from the newer merge's turn, and a cut before that turn gives it back."""
+    convo_id = await five_passes(client)
+
+    answered = await condense(client, convo_id, {
+        "groups": [{"group": 1, "facts": ["Turns 4 and 12."]},
+                   {"group": 3, "facts": ["Turns 28 to 36."]}],
+        "outdated": [{"fact": "F2", "by": "F8"}]})
+
+    assert answered.status_code == 200, answered.text
+    contents = [f["content"] for f in await facts_of(client, convo_id)]
+    assert "Turns 4 and 12." in contents and "Fact of turn 8." not in contents
+    db = await _connect()
+    try:
+        row = await (await db.execute(
+            "SELECT outdated_at FROM memories WHERE conversation_id = ? AND content = ?",
+            (convo_id, "Fact of turn 8."))).fetchone()
+    finally:
+        await db.close()
+    assert row is not None and row["outdated_at"] == 36
+    await remove_from(client, convo_id, 35)
+    contents = [f["content"] for f in await facts_of(client, convo_id)]
+    assert "Fact of turn 8." in contents and "Turns 4 and 12." in contents
+    assert "Turns 28 to 36." not in contents
 
 
 async def test_a_merged_fact_that_says_what_a_fact_of_another_group_going_said_is_written(

@@ -69,7 +69,7 @@ Rules:
 - Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.
 - Write in the language and the tense of the facts given.
 - When two facts of a group contradict each other, keep the newer one.
-- When a fact is made false by a fact of a newer group, list its label in "outdated", with the label of that newer fact in "by".
+- When a fact is made false by a fact of a newer group, list its label in "outdated", with the label of that newer fact in "by", and leave it out of its own group's merged facts.
 
 Reply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:
 {"groups": [{"group": 1, "facts": ["..."]}], "outdated": [{"fact": "F7", "by": "F31"}]}`;
