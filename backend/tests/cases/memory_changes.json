@@ -9162,6 +9162,66 @@
   },
   {
    "fn": "memory_reply",
+   "name": "labels: a byte order mark after a label's number is no whitespace of Python's, and the whole line is no label",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"[F3\\ufeff] t30: Old one.\", \"content\": \"New one.\"}]}",
+    "existing": [
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F3": "3"
+    }
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "New one.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a byte order mark before a label's letter is no whitespace of Python's, and the whole line is no label",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"[\\ufeffF3] t30: x\", \"content\": \"New one.\"}]}",
+    "existing": [
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F3": "3"
+    }
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "New one.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
    "name": "labels: a line given back of the person's fact is refused whole",
    "input": {
     "text": "{\"facts\": [{\"content\": \"Changed.\", \"replaces\": \"F2 (player): Hand fact.\"}], \"obsolete_facts\": [\"F1 t4 (player): Pinned fact.\"]}",
