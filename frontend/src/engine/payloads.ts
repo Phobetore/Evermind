@@ -24,7 +24,7 @@ import {
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
 import { MAX_TURNS_PER_RUN, factLabels } from "./memoryChanges";
-import { pyStrip } from "./text";
+import { pyStrip, pyWords } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
 export { words };
@@ -108,15 +108,27 @@ export interface ExtractionFact {
 }
 
 export const MAX_FORGOTTEN_SHOWN = 12; // what the person took out that a pass is told not to write again
+const FORGOTTEN_WORDS = 25; // of each, enough to know it by
 
-/** A fact as a pass reads it: its label, the turn it tells of, and whether it is the
- *  person's, which the pass may not touch. */
+/** A fact as a pass reads it, `F12 t24: ...`: its label, the turn it tells of, and
+ *  whether it is the person's, which the pass may not touch. Short, as it is paid for
+ *  on every fact. */
 function recordedLine(label: string, memory: ExtractionFact): string {
-  const marks = [`[${label}]`];
+  const marks = [label];
   const position = memory.source_position;
-  if (typeof position === "number" && Number.isInteger(position)) marks.push(`(turn ${position})`);
-  if (memory.is_pinned || (memory.source || "auto") !== "auto") marks.push("(player)");
-  return `${marks.join(" ")} ${memory.content}`;
+  const written = (memory.source || "auto") !== "auto";
+  // A fact added by hand is at 0, which is no turn it tells of.
+  if (typeof position === "number" && Number.isInteger(position) && !(written && position === 0)) {
+    marks.push(`t${position}`);
+  }
+  if (memory.is_pinned || written) marks.push("(player)");
+  return `${marks.join(" ")}: ${memory.content}`;
+}
+
+/** The start of a text, enough to know it by: a long one would cost its whole length. */
+function firstWords(text: string): string {
+  const words = pyWords(String(text));
+  return words.slice(0, FORGOTTEN_WORDS).join(" ") + (words.length > FORGOTTEN_WORDS ? " …" : "");
 }
 
 /** The prompt that reads the turns since the last pass for new facts and a new summary,
@@ -148,7 +160,7 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
 
   const labels = Object.keys(factLabels(memories));
   const factsBlock = memories.map((m, i) => recordedLine(labels[i], m)).join("\n") || "(none yet)";
-  const removed = (forgotten ?? []).slice(0, MAX_FORGOTTEN_SHOWN).map((m) => m.content);
+  const removed = (forgotten ?? []).slice(0, MAX_FORGOTTEN_SHOWN).map((m) => firstWords(m.content));
   const removedBlock = removed.length
     ? "REMOVED BY THE PLAYER:\n" + removed.map((text) => `- ${text}`).join("\n") + "\n\n"
     : "";

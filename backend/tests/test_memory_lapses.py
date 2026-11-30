@@ -147,7 +147,35 @@ async def test_the_pass_is_told_which_facts_are_the_persons_and_their_turns(clie
     await client.post(f"/api/conversations/{convo['id']}/memories/extract")
 
     recorded = told(fake_provider).split("FACTS ALREADY RECORDED:\n")[1].split("\n\n")[0]
-    assert recorded.splitlines() == [f"[F1] (turn 0) (player) {OATH}", f"[F2] (turn 1) {PLEDGE}"]
+    # The fact added by hand tells of no turn: it is not dated to the story's start.
+    assert recorded.splitlines() == [f"F1 (player): {OATH}", f"F2 t1: {PLEDGE}"]
+
+
+async def test_a_fact_the_person_wrote_over_keeps_its_turn(client, fake_provider):
+    convo = await setup_conversation(client)
+    await talk(client, convo["id"], 2)
+    [fact] = (await extract(client, convo["id"], {"facts": [{"content": PLEDGE, "turn": 3}],
+                                                  "summary": "S."}))["facts_added"]
+    await client.patch(f"/api/memories/{fact['id']}", json={"content": GIVEN_BACK})
+    await talk(client, convo["id"], 1, first=3)
+
+    await extract(client, convo["id"], {"facts": [], "summary": "S."})
+
+    assert f"F1 t3 (player): {GIVEN_BACK}" in told(fake_provider)
+
+
+async def test_what_the_person_forgot_is_listed_by_its_first_words(client, fake_provider):
+    convo = await setup_conversation(client)
+    long_one = " ".join(f"mot{n}" for n in range(1, 41))
+    forgotten = (await client.post(f"/api/conversations/{convo['id']}/memories",
+                                   json={"content": long_one})).json()
+    assert (await client.delete(f"/api/memories/{forgotten['id']}")).status_code == 204
+    await talk(client, convo["id"], 1)
+
+    await extract(client, convo["id"], {"facts": [], "summary": "S."})
+
+    removed = told(fake_provider).split("REMOVED BY THE PLAYER:\n")[1].split("\n\n")[0]
+    assert removed == "- " + " ".join(f"mot{n}" for n in range(1, 26)) + " …"
 
 
 async def test_a_turn_that_is_true_is_not_the_first_turn(client, fake_provider):

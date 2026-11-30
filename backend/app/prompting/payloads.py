@@ -28,6 +28,7 @@ CONTEXT_MARGIN = 128
 MIN_FACTS_TO_CONSOLIDATE = 8  # fewer than this and merging them is not worth a call
 
 MAX_FORGOTTEN_SHOWN = 12  # what the person took out that a pass is told not to write again
+FORGOTTEN_WORDS = 25  # of each, enough to know it by
 
 
 def prompt_tokens(payload: PromptPayload) -> int:
@@ -72,17 +73,25 @@ def build_impersonate_payload(character: dict, persona: dict | None, conversatio
 
 
 def _recorded_line(label: str, memory: dict) -> str:
-    """A fact as a pass reads it: its label, the turn it tells of, and whether it is the person's,
-    which the pass may not touch."""
-    marks = [f"[{label}]"]
+    """A fact as a pass reads it, ``F12 t24: ...``: its label, the turn it tells of, and whether
+    it is the person's, which the pass may not touch. Short, as it is paid for on every fact."""
+    marks = [label]
     position = memory.get("source_position")
-    # A whole number, 7.0 included, which a browser cannot tell from 7.
+    written = (memory.get("source") or "auto") != "auto"
+    # A whole number, 7.0 included, which a browser cannot tell from 7. A fact added by hand is
+    # at 0, which is no turn it tells of.
     if (isinstance(position, int | float) and not isinstance(position, bool)
-            and float(position).is_integer()):
-        marks.append(f"(turn {int(position)})")
-    if memory.get("is_pinned") or (memory.get("source") or "auto") != "auto":
+            and float(position).is_integer() and not (written and position == 0)):
+        marks.append(f"t{int(position)}")
+    if memory.get("is_pinned") or written:
         marks.append("(player)")
-    return f"{' '.join(marks)} {memory.get('content')}"
+    return f"{' '.join(marks)}: {memory.get('content')}"
+
+
+def _first_words(text: str) -> str:
+    """The start of a text, enough to know it by: a long one would cost its whole length."""
+    words = str(text).split()
+    return " ".join(words[:FORGOTTEN_WORDS]) + (" …" if len(words) > FORGOTTEN_WORDS else "")
 
 
 def build_extraction_payload(character: dict, persona: dict | None, conversation: dict,
@@ -115,7 +124,7 @@ def build_extraction_payload(character: dict, persona: dict | None, conversation
 
     facts_block = "\n".join(_recorded_line(label, m) for label, m
                             in zip(fact_labels(memories), memories, strict=True)) or "(none yet)"
-    removed = [m.get("content") for m in (forgotten or [])[:MAX_FORGOTTEN_SHOWN]]
+    removed = [_first_words(m.get("content")) for m in (forgotten or [])[:MAX_FORGOTTEN_SHOWN]]
     removed_block = ("REMOVED BY THE PLAYER:\n" + "\n".join(f"- {text}" for text in removed)
                      + "\n\n") if removed else ""
     turns_block = "\n\n".join(

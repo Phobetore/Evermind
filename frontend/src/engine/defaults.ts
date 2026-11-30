@@ -66,7 +66,7 @@ Reply with ONLY this JSON object, no other text:
 {"facts": [{"content": "..."}]}`;
 
 export const MEMORY_EXTRACTION_PROMPT = `You are the memory-keeper of a roleplay between {{user}} (the player) and {{char}}.
-You will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.
+You will receive: the current summary, the recorded facts (each as "F12 t24: ...", its label and the turn it tells of), any facts the player removed, and the newest turns of the story.
 
 Rules:
 - What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, "X lied about ... (F12)".
