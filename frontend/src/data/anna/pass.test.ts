@@ -702,6 +702,77 @@ describe("what a pass leaves of what others wrote", () => {
 });
 
 describe("what the memory owes its story", () => {
+  /** The memory as a pass that read to `p` leaves it, written straight into the server. */
+  async function readTo(c: Awaited<ReturnType<typeof scene>>, p: number, more: Partial<StoredMemory> = {}) {
+    const k = "e".repeat(12);
+    await c.s.put(`fs/${c.id}/${String(p).padStart(8, "0")}-${k}`, { text: `To ${p}.` });
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), position: p, summary: `To ${p}.`, rows: [{ p, t: 0, k }], ...more });
+  }
+
+  /** Opens the conversation in a fresh window, and waits for what that opening mends. */
+  async function opened(c: Awaited<ReturnType<typeof scene>>) {
+    const reader = await windowOn(c.store);
+    await settled(reader.data.conversations.outlook(c.id));
+    await settled(reader.kv.idle());
+    return c.memory();
+  }
+
+  test("a reply the memory read, shown again in other words after its pass, takes the memory back at the next reading", async () => {
+    const c = await scene(6);
+    c.store.model.queue("complete", pass(["Of the old twelfth."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect((await c.memory()).position).toBe(12);
+
+    c.store.model.queue("run", { pieces: ["Other words."] });
+    await settled(c.a.data.turns.start({ conversation_id: c.id, mode: "regenerate" }));
+    await until(async () => (await c.messages()).at(-1)!.variants.length === 2);
+
+    const memory = await opened(c);
+    expect(memory.position).toBeLessThanOrEqual(11);
+    expect(memory.facts.map((f) => f.content)).not.toContain("Of the old twelfth.");
+  });
+
+  test("an unread change that fell off the list of sixty-four takes the memory back to the start", async () => {
+    const c = await scene(40);
+    await readTo(c, 10);
+    const messages = await c.messages();
+    // Past what it read, each of them: only the one that left the list may be before.
+    for (let p = 11; p <= 75; p++) await c.a.data.messages.update(messages[p].id, { content: `Changed ${p}.` });
+    expect((await c.s.value<{ edits_floor: number }>(`c/${c.id}`))!.edits_floor).toBe(1);
+
+    const memory = await opened(c);
+    expect([memory.position, memory.summary]).toEqual([0, ""]);
+    expect(memory.edits_seen).toBe(65);
+  });
+
+  test("a memory whose only reach is a correction is taken back by a change at the turn it corrected from", async () => {
+    const c = await scene(6);
+    const corrected = {
+      id: "c".repeat(32), content: "New words.", source_position: 2, is_pinned: false, source: "auto" as const,
+      created_at: "2026-11-30T10:00:00+00:00", previous_content: "Old words.", corrected_at: 10,
+    };
+    await readTo(c, 4, { facts: [corrected] });
+    const eight = (await c.messages()).find((m) => m.position === 8)!;
+
+    await c.a.data.messages.update(eight.id, { content: "Changed." });
+
+    const memory = await opened(c);
+    expect(memory.facts.map((f) => [f.content, f.corrected_at])).toEqual([["Old words.", null]]);
+  });
+
+  test("past thirty-two unread changes beyond what it read, the memory notes them and stays where it is", async () => {
+    const c = await scene(30);
+    await readTo(c, 10);
+    const messages = await c.messages();
+    for (let p = 11; p <= 42; p++) await c.a.data.messages.update(messages[p].id, { content: `Changed ${p}.` });
+    expect((await opened(c)).edits_seen).toBe(0);
+
+    await c.a.data.messages.update(messages[43].id, { content: "One more." });
+
+    const memory = await opened(c);
+    expect([memory.edits_seen, memory.position, memory.summary]).toEqual([33, 10, "To 10."]);
+  });
+
   test("an edit of a turn the memory read takes it back before that turn at the next reading; one it did not read takes nothing", async () => {
     const c = await scene(6);
     c.store.model.queue("complete", pass(["Of six."]));
