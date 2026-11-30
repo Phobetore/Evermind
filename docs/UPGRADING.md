@@ -8,6 +8,28 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.9.x to 3.11.0
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.11.0.db` in the data folder.
+
+- **A call that ran into its ceiling says so.** Each call Evermind notes now
+  keeps whether the model stopped because it reached the most it may write
+  (a reply, a continuation, the pen, the memory or the card assistant alike).
+  In the file exported from Spending, such a call's `outcome` is `cut` rather
+  than `whole`; the file has no new column. Amounts do not change: a call cut
+  short was paid like any other.
+- **Calls noted before this update stay `whole`.** Evermind did not keep that
+  mark before, and cannot tell those calls apart afterwards.
+- **The list of conversations shows the moment it is ordered by.** A branch
+  made a moment ago is at the top and says so, rather than the time of the last
+  message it copied. A reply redone or continued moves its conversation to the
+  top too. Each conversation of `GET /api/conversations` carries `active_at`,
+  that moment.
+- **To go back to 3.9.x, start it on the same database**: it ignores the new
+  mark, and its own calls are noted without it.
+
 ## From 3.9.0 to 3.9.1
 
 This update asks for a restart and a reload of your pages. The database changes
