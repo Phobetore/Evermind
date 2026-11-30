@@ -211,6 +211,9 @@ class Handler(BaseHTTPRequestHandler):
                 "example_dialogues": "<START>\n{{user}}: Are your maps reliable?\n"
                                      "{{char}}: *She smiles.* About as much as you are.",
                 "tags": ["fantasy", "mystery"],
+                # A brief that says MOCK_LORE gets a lorebook entry too.
+                **({"lore_entries": [{"keys": ["lighthouse"], "content": "The lighthouse keeper is her brother."}]}
+                   if "MOCK_LORE" in json.dumps(payload) else {}),
             }, ensure_ascii=False)
         elif slow_memory and "consolidating" in system:
             # Everything merged into one fact, which shows the merge was made.
