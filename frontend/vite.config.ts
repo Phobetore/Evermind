@@ -60,6 +60,11 @@ function brotliCopies(): Plugin {
   };
 }
 
+/** What each edition adds to the build beyond React and Tailwind. */
+export function editionPlugins(anna: boolean): Plugin[] {
+  return anna ? [withoutShellTags] : [brotliCopies()];
+}
+
 export default defineConfig(({ mode }) => {
   const { PORT, EVERMIND_BACKEND_PORT } = loadEnv(mode, repoRoot, "");
   // Two editions from one source: where the data lives is chosen here, once, and the other
@@ -69,7 +74,7 @@ export default defineConfig(({ mode }) => {
     // Relative asset paths: the same build works at the root of the server
     // and under a path prefix, such as a reverse proxy's /evermind/.
     base: "./",
-    plugins: [react(), tailwindcss(), ...(anna ? [withoutShellTags] : [brotliCopies()])],
+    plugins: [react(), tailwindcss(), ...editionPlugins(anna)],
     resolve: {
       // The precise entry first: "@" would otherwise claim it.
       alias: [
