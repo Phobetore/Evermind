@@ -386,8 +386,9 @@ export function ChatSidePanel({
     }
     write({ summary });
     setSummaryDraft(null);
-    setNote(t("chat.panel.summary.saved"));
-    setTimeout(() => setNote(null), 1500);
+    // Long enough to be read: it says what becomes of their words.
+    setNote(t("chat.panel.summary.kept"));
+    setTimeout(() => setNote(null), 5000);
   }
 
   return (

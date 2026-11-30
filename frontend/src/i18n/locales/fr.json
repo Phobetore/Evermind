@@ -272,9 +272,9 @@
       },
       "summary": {
         "title": "Résumé de l'histoire",
-        "placeholder": "Mis à jour automatiquement par la mémoire\u202f; éditable librement. Injecté dans chaque tour.",
+        "placeholder": "Mis à jour automatiquement par la mémoire. Vos mots restent tels quels\u202f; la mémoire écrit la suite après eux. Injecté dans chaque tour.",
         "saveButton": "Enregistrer le résumé",
-        "saved": "Résumé enregistré."
+        "kept": "Vos mots restent tels quels\u202f; la mémoire écrit la suite après eux."
       },
       "facts": {
         "title": "Faits établis",

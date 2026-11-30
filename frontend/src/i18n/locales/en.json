@@ -272,9 +272,9 @@
       },
       "summary": {
         "title": "Story summary",
-        "placeholder": "Updated automatically by memory; freely editable. Injected into every turn.",
+        "placeholder": "Updated automatically by memory. Your words stay as they are; memory writes what follows after them. Injected into every turn.",
         "saveButton": "Save summary",
-        "saved": "Summary saved."
+        "kept": "Your words stay as they are; memory writes what follows after them."
       },
       "facts": {
         "title": "Established facts",

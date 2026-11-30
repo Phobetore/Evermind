@@ -272,9 +272,9 @@
       },
       "summary": {
         "title": "Zusammenfassung der Geschichte",
-        "placeholder": "Wird vom Gedächtnis automatisch aktualisiert; frei bearbeitbar. Wird in jeden Zug eingefügt.",
+        "placeholder": "Wird vom Gedächtnis automatisch aktualisiert. Ihre Worte bleiben, wie sie sind; das Gedächtnis schreibt die Fortsetzung danach. Wird in jeden Zug eingefügt.",
         "saveButton": "Zusammenfassung speichern",
-        "saved": "Zusammenfassung gespeichert."
+        "kept": "Ihre Worte bleiben, wie sie sind; das Gedächtnis schreibt die Fortsetzung danach."
       },
       "facts": {
         "title": "Etablierte Fakten",
