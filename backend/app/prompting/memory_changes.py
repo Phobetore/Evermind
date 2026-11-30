@@ -248,8 +248,9 @@ def plan_consolidation(parsed: dict | None, groups: list[dict]) -> dict | None:
     it left out, or wrote nothing readable for, keeps its facts. Two may say the same thing:
     adding them drops the second. A fact it names as made false by a fact of a newer group
     (``outdated``) is set aside from that fact's turn, or from that of what replaced it, and its
-    own group's merge does not replace it; no merge writes its words again. ``{"groups": [{"group", "replaces": [id], "facts": [str],
-    "source_position"}], "outdated": [{"id", "at"}]}``."""
+    own group's merge does not replace it; no merge writes its words again.
+    ``{"groups": [{"group", "replaces": [id], "facts": [str], "source_position"}],
+    "outdated": [{"id", "at"}]}``."""
     parsed = parsed if isinstance(parsed, dict) else {}
     sent = {group["group"]: group for group in groups}
     merged: dict[int, list[str]] = {}
