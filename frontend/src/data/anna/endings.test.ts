@@ -410,6 +410,21 @@ describe("what the host counts teaches the page its model", () => {
     expect((await over(a, id)).outcome).toBeNull();
   });
 
+  test("a pen whose model counted reasoning teaches it reasons, words or none: the next turn sends no ceiling", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("complete", { pieces: [], usage: { prompt: 500, completion: 40, reasoning: 40 } });
+    const refused = await new Promise<unknown>((resolve) => {
+      a.data.turns.impersonate(id).then(() => resolve(null), resolve);
+      void vi.advanceTimersByTimeAsync(MINUTE);
+    });
+    expect(refused).toMatchObject({ kind: "model_only_thought" });
+    expect(await learned(store)).toMatchObject({ reasons: 1 });
+    store.model.queue("run", { pieces: ["Warm."] });
+    await send(a, id, "More.");
+    await until(() => ended(store, id));
+    expect(store.model.runs[0].maxTokens).toBeNull();
+  });
+
   test("a model that thinks first is learned to reason: its next turn sends no ceiling and keeps room for its thinking", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["<think>Bread.</think>", "Fresh bread."], usage: { prompt: 1000, completion: 300 } });

@@ -1201,7 +1201,7 @@ async function impersonate(id: string): Promise<{ text: string }> {
     throw new DataError("Nothing to write: the conversation is empty.", { kind: "conversation_empty", status: 400 });
   }
   const way = wayFor(inputs.conversation, inputs.settings);
-  const { learned } = await learnedFor(inputs.messages);
+  const { served, learned } = await learnedFor(inputs.messages);
   const { sent, connection } = hostReply(way.reply_room, learned);
   const payload = buildImpersonatePayload({
     character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
@@ -1212,6 +1212,9 @@ async function impersonate(id: string): Promise<{ text: string }> {
     messages: payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })),
     model: DEFAULT_MODEL, maxTokens: sent, mark: null,
   });
+  // A model that showed reasoning, words or none, is learned to, as a reply teaches it: the next
+  // ceiling leaves room for it.
+  if ((answer.usage.reasoning ?? 0) > 0) await learn(answer.model ?? served, () => ({ reasons: 1 }));
   const who = names(inputs);
   // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
   const text = trimReply(answer.text, who.user, who.char);
