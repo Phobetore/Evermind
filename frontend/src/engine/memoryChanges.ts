@@ -55,9 +55,12 @@ export const sameWords = (text: string): string =>
   pyLower(pyWords(text).join(" "));
 
 /** What a pass's answer is read with, beside the facts: the label of each fact it was given
- *  (to its id), the first turn it read, and the texts the person forgot. */
+ *  (to its id), the first turn it read, and the texts the person forgot. The labels are
+ *  never left out: the prompt of `buildExtractionPayload` names each fact by one, built by
+ *  `factLabels` from the very list it was given, and an answer read without them would
+ *  take "F3" for a text. Null only for a prompt that gave none. */
 export interface MemoryReading {
-  labels?: Readonly<Record<string, string | undefined>> | null;
+  labels: Readonly<Record<string, string | undefined>> | null;
   firstPosition?: number | null;
   forgotten?: readonly string[] | null;
 }
@@ -111,7 +114,7 @@ export function planMemoryChanges(
   parsed: Record<string, unknown>,
   existing: KnownFact[],
   topPosition: number,
-  reading: MemoryReading = {},
+  reading: MemoryReading,
 ): MemoryPlan {
   let known: Known[] = existing.map((m) => ({ id: m.id, content: m.content, movable: isMovable(m) }));
   let adds: MemoryPlan["add"] = [];
