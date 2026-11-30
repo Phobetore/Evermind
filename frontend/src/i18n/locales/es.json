@@ -1085,6 +1085,7 @@
     "repriced": "Aplicado también a sus {count} llamadas anteriores, que no tenían precio.",
     "repriced_one": "Aplicado también a su llamada anterior, que no tenía precio.",
     "upstream": "de los cuales {money} facturados por {name}",
+    "upstreamUnnamed": "de los cuales {money} facturados a sus propias claves",
     "free": {
       "title": "Gratis",
       "pc": "en este PC",

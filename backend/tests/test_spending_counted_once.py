@@ -118,6 +118,11 @@ async def test_an_ordinary_reply_is_counted_at_what_openrouter_charged(client, m
     figures = await every_figure(client, ai, convo)
     assert figures == pytest.approx(dict.fromkeys(figures, charged), abs=NEAR)
     assert await measured(client, ai) == pytest.approx((100 * CHARGED, 100 * CHARGED), abs=NEAR)
+    # Nothing was billed upstream on a key of one's own: no one is named for it.
+    [line] = (await got(client, ""))["models"]
+    assert (line[4], line[5]) == (0, None)
+    model = await got(client, "/detail", cut="model", key=ai["id"])
+    assert (model["cost_upstream"], model["upstream"]) == (0, None)
 
 
 async def test_a_byok_reply_is_its_fee_and_what_the_provider_billed(client, monkeypatch):
@@ -149,3 +154,8 @@ async def test_a_mixed_history_adds_each_call_once(client, monkeypatch):
     paid = CHARGED * (len(found) - 1) + FEE + BILLED_UPSTREAM
     figures = await every_figure(client, ai, convo)
     assert figures == pytest.approx(dict.fromkeys(figures, paid), abs=NEAR)
+    # The upstream part has one provider behind it, whoever served the other calls: it is named.
+    [line] = (await got(client, ""))["models"]
+    assert line[4:6] == [pytest.approx(BILLED_UPSTREAM), "Brume"]
+    model = await got(client, "/detail", cut="model", key=ai["id"])
+    assert model["upstream"] == "Brume"

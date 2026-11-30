@@ -1085,6 +1085,7 @@
     "repriced": "Auch auf Ihre {count} früheren Aufrufe angewendet, die keinen Preis hatten.",
     "repriced_one": "Auch auf Ihren früheren Aufruf angewendet, der keinen Preis hatte.",
     "upstream": "davon {money} von {name} berechnet",
+    "upstreamUnnamed": "davon {money} über Ihre eigenen Schlüssel berechnet",
     "free": {
       "title": "Kostenlos",
       "pc": "auf diesem PC",

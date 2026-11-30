@@ -1085,6 +1085,7 @@
     "repriced": "Appliqué aussi à vos {count} appels d'avant, qui n'avaient pas de prix.",
     "repriced_one": "Appliqué aussi à votre appel d'avant, qui n'avait pas de prix.",
     "upstream": "dont {money} facturés par {name}",
+    "upstreamUnnamed": "dont {money} facturés sur vos propres clés",
     "free": {
       "title": "Gratuites",
       "pc": "sur ce PC",
