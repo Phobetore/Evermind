@@ -232,7 +232,7 @@ FUNCTIONS = {f.__name__: f for f in (
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
     memory_changes.is_movable, payloads.movable_facts, memory_changes.answer_texts,
-    memory_changes.unreadable_facts,
+    memory_changes.unreadable_facts, memory_changes.summary_after,
     build_impersonate_payload, build_extraction_payload, build_consolidation_payload,
     build_card_payload,
     parse_llm_json, partial_json,

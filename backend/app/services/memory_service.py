@@ -1,8 +1,8 @@
 """Self-maintained long-term memory.
 
 A pass is due once MAINTENANCE_EVERY assistant replies are unread: one LLM call (the
-conversation's own connection) extracts new durable facts and rewrites the running summary to
-cover what it read. An automatic pass leaves the newest HOLD_BACK messages unread, and the
+conversation's own connection) extracts new durable facts and adds to the running summary a
+paragraph of what it read. An automatic pass leaves the newest HOLD_BACK messages unread, and the
 replies among them count toward the next one: with the player and the character taking turns,
 the first pass comes after MAINTENANCE_EVERY replies and each later one HOLD_BACK / 2 replies
 earlier, after 8 and then every 6.
@@ -35,6 +35,7 @@ from ..prompting.memory_changes import (
     fact_labels,
     plan_consolidation,
     plan_memory_changes,
+    summary_after,
     unreadable_facts,
 )
 from ..prompting.payloads import (
@@ -531,14 +532,16 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
             # A summary typed meanwhile stays where it put the memory: the next pass reads these
             # turns.
             typed = current["summary"] != convo["summary"]
+            summary = current["summary"]
             if not typed:
-                await convo_repo.remember(db, convo_id, top_position, changes["summary"])
+                summary = summary_after(current["summary"], current["summary_own"], parsed)
+                await convo_repo.remember(db, convo_id, top_position,
+                                          None if summary == current["summary"] else summary)
     except AppError as exc:
         await _thrown_away(exc, row)
         raise
 
-    return {"facts_added": added, "facts_corrected": corrected,
-            "summary": current["summary"] if typed else changes["summary"] or current["summary"]}
+    return {"facts_added": added, "facts_corrected": corrected, "summary": summary}
 
 
 # After each vector it stores, the start-up task lets any write waiting on the database go first.

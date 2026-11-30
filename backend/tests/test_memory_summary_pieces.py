@@ -1,0 +1,114 @@
+"""A summary is written in pieces: each pass adds what the turns it read tell, after what came
+before, and what a person wrote of it stays at its start, as they wrote it."""
+
+import pytest
+
+from app.providers.base import ProviderEvent
+
+from .conftest import FakeProvider, extract, send, setup_conversation
+
+
+@pytest.fixture()
+def fake_provider(monkeypatch):
+    FakeProvider.script = [
+        ProviderEvent(type="delta", text="*She smiles.* Hello."),
+        ProviderEvent(type="done"),
+    ]
+    FakeProvider.captured = {}
+    monkeypatch.setattr("app.services.chat_service.get_provider", FakeProvider)
+    monkeypatch.setattr("app.services.memory_service.get_provider", FakeProvider)
+    return FakeProvider
+
+
+def reply_again():
+    FakeProvider.script = [ProviderEvent(type="delta", text="*She smiles.* Hello."),
+                           ProviderEvent(type="done")]
+
+
+async def conversation(client, convo_id):
+    return (await client.get(f"/api/conversations/{convo_id}")).json()
+
+
+async def turn_then_pass(client, convo_id, answer):
+    reply_again()
+    await send(client, convo_id)
+    return await extract(client, convo_id, answer)
+
+
+async def test_a_summary_typed_by_hand_stays_whole_at_its_start_through_two_passes(
+        client, fake_provider):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"], content="I broke the seal.")
+    typed = "Alex is Serana's sworn guard.\nShe owes him her life."
+    saved = await client.patch(f"/api/conversations/{convo['id']}", json={"summary": typed})
+    assert saved.status_code == 200, saved.text
+
+    first = await extract(client, convo["id"], {"facts": [], "summary": "Serana woke in her crypt."})
+    second = await turn_then_pass(client, convo["id"],
+                                  {"facts": [], "summary": "They left the crypt\nat dawn."})
+
+    whole = f"{typed}\n\nSerana woke in her crypt.\n\nThey left the crypt at dawn."
+    read = await conversation(client, convo["id"])
+    assert (read["summary"], read["summary_own"]) == (whole, typed)
+    assert first["summary"] == f"{typed}\n\nSerana woke in her crypt."
+    assert second["summary"] == whole
+    # The second pass read the person's words and the first pass's piece as they stand.
+    assert (f"STORY SO FAR:\n{typed}\n\nSerana woke in her crypt.\n\n"
+            in fake_provider.captured["payload"].messages[0]["content"])
+
+
+async def test_twelve_passes_each_telling_its_own_turns_keep_the_whole_story(
+        client, fake_provider):
+    convo = await setup_conversation(client)
+    pieces = [f"Pass {n} told of its own turns." for n in range(1, 13)]
+    for piece in pieces:
+        await turn_then_pass(client, convo["id"], {"facts": [], "summary": piece})
+
+    read = await conversation(client, convo["id"])
+    assert read["summary"] == "\n\n".join(pieces)
+    assert read["summary_own"] == ""
+
+
+async def test_a_pass_that_writes_no_summary_leaves_it_as_it_was(client, fake_provider):
+    convo = await setup_conversation(client)
+    await turn_then_pass(client, convo["id"], {"facts": [], "summary": "They met."})
+
+    await turn_then_pass(client, convo["id"], {"facts": [{"content": "Serana is cold."}]})
+
+    assert (await conversation(client, convo["id"]))["summary"] == "They met."
+
+
+async def test_a_long_summary_has_its_start_shortened_and_the_person_s_words_kept(
+        client, fake_provider):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+    typed = "Mine, kept as I wrote it."
+    await client.patch(f"/api/conversations/{convo['id']}", json={"summary": typed})
+    oldest, older, more = (" ".join([word] * n) for word, n in (("oldest", 200), ("older", 200),
+                                                                 ("more", 50)))
+    await extract(client, convo["id"], {"facts": [], "summary": oldest})
+    await turn_then_pass(client, convo["id"], {"facts": [], "summary": older})
+    await turn_then_pass(client, convo["id"], {"facts": [], "summary": "Newer, short."})
+
+    # 402 words of the memory's own: shown whole, and what the pass writes unasked is not read.
+    await turn_then_pass(client, convo["id"], {"facts": [], "summary": "Newest.",
+                                               "earlier": "Unasked."})
+    asked = fake_provider.captured["payload"].messages[0]["content"]
+    assert f"STORY SO FAR:\n{typed}\n\n{oldest}" in asked and "shorten" not in asked
+    assert asked.endswith("Reply with the JSON now.")
+    read = await conversation(client, convo["id"])
+    assert read["summary"] == f"{typed}\n\n{oldest}\n\n{older}\n\nNewer, short.\n\nNewest."
+
+    await turn_then_pass(client, convo["id"], {"facts": [], "summary": more})
+    # 453 words past the person's: three parts, and the start asked for, shorter.
+    await turn_then_pass(client, convo["id"], {"facts": [], "summary": "Last.",
+                                               "earlier": "The start, in short."})
+
+    asked = fake_provider.captured["payload"].messages[0]["content"]
+    assert f"STORY SO FAR, written by the player, keep as is:\n{typed}\n\n" in asked
+    assert (f"STORY SO FAR, earlier, shorten this:\n{oldest}\n\n{older}\n\nNewer, short.\n\n"
+            f"STORY SO FAR, latest:\nNewest.\n\n{more}\n\n") in asked
+    assert asked.endswith('Reply with the JSON now, with "earlier".')
+    read = await conversation(client, convo["id"])
+    assert read["summary"] == f"{typed}\n\nThe start, in short.\n\nNewest.\n\n{more}\n\nLast."
+    assert read["summary_own"] == typed

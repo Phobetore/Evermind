@@ -29,6 +29,7 @@ export {
   movableFacts,
   answerTexts,
   unreadableFacts,
+  summaryAfter,
   MAX_TURNS_PER_RUN,
 } from "./memoryChanges";
 export { parseLlmJson, partialJson } from "./llmJson";

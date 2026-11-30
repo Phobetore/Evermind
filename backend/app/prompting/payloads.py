@@ -18,7 +18,7 @@ from .engine import (
     speaking_name,
 )
 from .macros import substitute
-from .memory_changes import MAX_TURNS_PER_RUN, fact_labels, is_movable
+from .memory_changes import MAX_TURNS_PER_RUN, fact_labels, is_movable, summary_blocks
 from .text import is_writable
 from .tokens import estimate_tokens
 
@@ -94,12 +94,25 @@ def _first_words(text: str) -> str:
     return " ".join(words[:FORGOTTEN_WORDS]) + (" …" if len(words) > FORGOTTEN_WORDS else "")
 
 
+def _story_so_far(conversation: dict) -> tuple[str, str]:
+    """The summary as a pass reads it, and the line that asks for the answer. A pass only adds to
+    it; a long one comes in three parts, and the pass is asked to shorten the middle one."""
+    blocks = summary_blocks(conversation.get("summary"), conversation.get("summary_own"))
+    if not blocks["earlier"]:
+        return (f"STORY SO FAR:\n{conversation.get('summary') or '(empty)'}",
+                "Reply with the JSON now.")
+    parts = [f"STORY SO FAR, written by the player, keep as is:\n{blocks['own']}"] if blocks["own"] else []
+    parts.append("STORY SO FAR, earlier, shorten this:\n" + "\n\n".join(blocks["earlier"]))
+    parts.append("STORY SO FAR, latest:\n" + "\n\n".join(blocks["latest"]))
+    return "\n\n".join(parts), 'Reply with the JSON now, with "earlier".'
+
+
 def build_extraction_payload(character: dict, persona: dict | None, conversation: dict,
                              messages: list[dict], memories: list[dict],
                              forgotten: list[dict] | None = None
                              ) -> tuple[PromptPayload, list[dict]] | None:
-    """The prompt that reads the turns since the last pass for new facts and a new
-    summary, and those turns, the newest last. None when there is no turn since.
+    """The prompt that reads the turns since the last pass for new facts and the summary's next
+    paragraph, and those turns, the newest last. None when there is no turn since.
 
     Each fact is given with the label of ``fact_labels``, by which the answer names it. What the
     person forgot (``forgotten``, the newest first) is listed for the pass not to write again.
@@ -133,16 +146,17 @@ def build_extraction_payload(character: dict, persona: dict | None, conversation
         for m in new_turns
     )
 
+    story, ask = _story_so_far(conversation)
     payload = PromptPayload(
         system=substitute(MEMORY_EXTRACTION_PROMPT, char_name=char_name, user_name=user_name),
         messages=[{
             "role": "user",
             "content": (
-                f"CURRENT SUMMARY:\n{conversation.get('summary') or '(empty)'}\n\n"
+                f"{story}\n\n"
                 f"FACTS ALREADY RECORDED:\n{facts_block}\n\n"
                 f"{removed_block}"
                 f"NEWEST TURNS:\n{turns_block}\n\n"
-                "Reply with the JSON now."
+                f"{ask}"
             ),
         }],
         stop=[],

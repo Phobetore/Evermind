@@ -71,7 +71,7 @@ Reply with ONLY this JSON object, no other text:
 {"facts": [{"content": "..."}]}"""
 
 MEMORY_EXTRACTION_PROMPT = """You are the memory-keeper of a roleplay between {{user}} (the player) and {{char}}.
-You will receive: the current summary, the recorded facts (each as "F12 t24: ...", its label and the turn it tells of), any facts the player removed, and the newest turns of the story.
+You will receive: the story so far, the recorded facts (each as "F12 t24: ...", its label and the turn it tells of), any facts the player removed, and the newest turns of the story.
 
 Rules:
 - What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, "X lied about ... (F12)".
@@ -82,7 +82,7 @@ Rules:
 Do three things:
 1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with "turn": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.
 2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in "replaces" with the corrected "content"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in "obsolete_facts". When nothing needs maintenance, return empty lists.
-3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).
+3. Continue the summary: in "summary", write only what the newest turns add to STORY SO FAR, as its next paragraph (at most 80 words, plain factual prose, same language as the conversation). Never rewrite or repeat STORY SO FAR. When it comes in three parts, also write "earlier": the part marked "earlier, shorten this", in at most 250 words, keeping every person, place, injury, promise, debt, death, revelation and date.
 
 Reply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:
 {"facts": [{"content": "...", "turn": 12}], "updated_facts": [{"replaces": "F3", "content": "..."}], "obsolete_facts": ["F5"], "summary": "..."}"""

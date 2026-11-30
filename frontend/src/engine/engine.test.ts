@@ -112,8 +112,9 @@ describe("the engine", () => {
   });
 
   it("no summary builder, and the ghostwriter reads no memories", () => {
-    // The summary is the memory pass's to write, and Python has no builder of its own for it.
-    expect(Object.keys(engine).filter((name) => /summar/i.test(name))).toStrictEqual([]);
+    // The summary is the memory pass's to write: the engine only adds a pass's paragraph to it,
+    // as Python's summary_after does, and builds no summary of its own.
+    expect(Object.keys(engine).filter((name) => /summar/i.test(name))).toStrictEqual(["summaryAfter"]);
 
     // A fact would take room from the turns that the ghostwriter reads, and say nothing it uses.
     const input = {

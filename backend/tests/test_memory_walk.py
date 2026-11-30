@@ -68,11 +68,12 @@ class Memory(Answering):
             facts = bullets(text)
             return json.dumps({"facts": [{"content": f"merged {say(tokens(' '.join(facts[i:i + 3])))}"}
                                          for i in range(0, len(facts), 3)]})
-        summary, rest = text.split("CURRENT SUMMARY:\n", 1)[1].split("\n\nFACTS ALREADY RECORDED:\n")
+        rest = text.split("\n\nFACTS ALREADY RECORDED:\n", 1)[1]
         known, turns = rest.split("\n\nNEWEST TURNS:\n")
         new = sorted(tokens(turns))
+        # The summary's next paragraph: what the turns it read tell.
         answer = {"facts": [{"content": f"fact @{t}@"} for t in new if t not in tokens(known)],
-                  "summary": f"S {say(tokens(summary) | set(new))}"}
+                  "summary": f"S {say(set(new))}"}
         movable = [f for f in bullets(known) if f.startswith("fact @")]
         if not World.looking and new and movable:
             pick, roll = World.rng.choice(movable), World.rng.random()

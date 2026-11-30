@@ -17,13 +17,16 @@ from pathlib import Path
 CASES = Path(__file__).resolve().parent / "cases"
 
 # What a pass is told of the facts, labelled with their turn and marked when they are the
-# person's, with the facts the person took out: the prompt itself, and every prompt it builds.
-_LABELLED = "the pass is given each fact with its label, its turn and whose it is"
+# person's, with the facts the person took out, and of the summary, which it adds to: the prompt
+# itself, and every prompt it builds.
+_LABELLED = ("the pass is given each fact with its label, its turn and whose it is, and reads the"
+             " summary as STORY SO FAR")
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
 CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
     ("defaults.json", "default_prompts", "every default prompt"):
         "the pass's prompt: a character's lapse is no fact, a change is a correction named by"
-        " its label, at most 8 new facts of 30 words, each with its turn",
+        " its label, at most 8 new facts of 30 words, each with its turn; the summary's next"
+        " paragraph of 80 words, and its start shortened when asked",
     **{("payloads.json", "build_extraction_payload", f"extraction: {name}"): _LABELLED for name in (
         "turns since the last pass",
         "the first turn is read when nothing was read yet",

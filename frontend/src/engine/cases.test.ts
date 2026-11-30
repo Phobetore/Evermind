@@ -79,6 +79,7 @@ const ADAPTERS: Record<string, Adapter> = {
   movable_facts: via(["movableFacts"], (i) => engine.movableFacts(i.memories)),
   answer_texts: via(["answerTexts"], (i) => engine.answerTexts(i.parsed)),
   unreadable_facts: via(["unreadableFacts"], (i) => engine.unreadableFacts(i.parsed)),
+  summary_after: via(["summaryAfter"], (i) => engine.summaryAfter(i.summary, i.own, i.parsed)),
 
   build_impersonate_payload: via(["buildImpersonatePayload"], (i) => engine.buildImpersonatePayload(i)),
   build_extraction_payload: via(["buildExtractionPayload"], (i) => engine.buildExtractionPayload(i)),

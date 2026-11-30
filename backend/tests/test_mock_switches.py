@@ -237,7 +237,7 @@ def test_each_piece_names_its_generation_and_the_model_asked(mock):
 def test_a_pass_gives_each_fact_the_newest_turn_it_read_and_not_a_facts_turn(mock):
     # The facts are written as the server writes them, and only the turns under NEWEST TURNS are
     # read: not a turn the summary or a fact names above them, in whatever words.
-    said = ("CURRENT SUMMARY:\nAlex lent Vane a coin (turn 40).\n\n"
+    said = ("STORY SO FAR:\nAlex lent Vane a coin (turn 40).\n\n"
             "FACTS ALREADY RECORDED:\nF1 t40: Vane owes Alex a coin.\n\n"
             "NEWEST TURNS:\nAlex (turn 5): Hello.\n\nVane (turn 6): Hi.")
     answer = ask(mock, EXTRACT, said)

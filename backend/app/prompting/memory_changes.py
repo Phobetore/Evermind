@@ -13,6 +13,11 @@ from .text import text_of
 
 MAX_TURNS_PER_RUN = 40  # safety cap on turns fed to one extraction call
 
+# A summary grows by a paragraph a pass. Past this many words of the memory's own, a pass also
+# shortens its start, all but the newest paragraphs, which tell what it has just read.
+SUMMARY_WORDS = 450
+NEWEST_PARAGRAPHS = 2
+
 # How a pass names a fact it was given: F12, or [F12] as some models write it back.
 _LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?")
 # Or the whole line it was given, "F12 t24: ...", which some models copy back.
@@ -163,6 +168,54 @@ def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int, *
 
     return {"add": adds, "update": updates, "delete": deletes,
             "summary": text_of(parsed.get("summary")) or None}
+
+
+def _paragraphs(text: str) -> list[str]:
+    """The paragraphs of a text, each stripped: what blank lines part."""
+    paragraphs: list[str] = []
+    lines: list[str] = []
+    for line in text.split("\n"):
+        if line.strip():
+            lines.append(line)
+        elif lines:
+            paragraphs.append("\n".join(lines).strip())
+            lines = []
+    if lines:
+        paragraphs.append("\n".join(lines).strip())
+    return paragraphs
+
+
+def _word_count(paragraphs: Iterable[str]) -> int:
+    return sum(len(p.split()) for p in paragraphs)
+
+
+def summary_blocks(summary: str | None, own: str | None) -> dict:
+    """A conversation's summary as a pass reads it: what the person wrote (``own``), which starts
+    it and stays as it is, then the memory's paragraphs. Once these pass ``SUMMARY_WORDS``, all but
+    the ``NEWEST_PARAGRAPHS`` are ``earlier``, for the pass to shorten; the rest are ``latest``."""
+    summary, own = summary or "", own or ""
+    paragraphs = _paragraphs(summary.removeprefix(own))
+    cut = 0
+    if _word_count(paragraphs) > SUMMARY_WORDS:
+        cut = max(0, len(paragraphs) - NEWEST_PARAGRAPHS)
+    return {"own": own if own.strip() else "", "earlier": paragraphs[:cut],
+            "latest": paragraphs[cut:]}
+
+
+def summary_after(summary: str | None, own: str | None, parsed: dict) -> str:
+    """The summary once a pass's answer is read: the person's words first, as they are, then the
+    memory's paragraphs, then the one the pass wrote of the turns it read (``summary``, on one
+    line). Its ``earlier`` takes the place of the paragraphs it was shown to shorten, when it was
+    shown some, wrote something and wrote it shorter. With no new paragraph nothing changes."""
+    more = " ".join(text_of(parsed.get("summary")).split())
+    if not more:
+        return summary or ""
+    blocks = summary_blocks(summary, own)
+    memory = blocks["earlier"] + blocks["latest"]
+    shorter = " ".join(text_of(parsed.get("earlier")).split())
+    if blocks["earlier"] and shorter and len(shorter.split()) < _word_count(blocks["earlier"]):
+        memory = [shorter, *blocks["latest"]]
+    return "\n\n".join([part for part in (blocks["own"], *memory, more) if part])
 
 
 def plan_consolidation(parsed: dict | None, movable: list[dict]) -> dict | None:

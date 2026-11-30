@@ -659,7 +659,7 @@ async def test_extraction_prompt_holds_the_facts_the_turns_and_the_default_perso
     assert resp.status_code == 200, resp.text
     payload = fake_provider.captured["payload"]
     content = payload.messages[0]["content"]
-    assert "CURRENT SUMMARY:\nThey met in a crypt.\n\n" in content
+    assert "STORY SO FAR:\nThey met in a crypt.\n\n" in content
     # Written by a person: the pass is told they are the player's.
     assert "F1 (player): Serana owes Alex a boot." in content
     assert "F2 (player): The crypt is cold." in content

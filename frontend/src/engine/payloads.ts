@@ -23,7 +23,7 @@ import {
 } from "./defaults";
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
-import { MAX_TURNS_PER_RUN, factLabels } from "./memoryChanges";
+import { MAX_TURNS_PER_RUN, factLabels, summaryBlocks } from "./memoryChanges";
 import { pyStrip, pyWords } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
@@ -91,7 +91,7 @@ export interface ExtractionMessage extends PromptMessage {
 export interface ExtractionInput<M extends ExtractionMessage = ExtractionMessage> {
   character: PromptCharacter;
   persona: PromptPersona | null;
-  conversation: { summary?: string | null; memory_position?: number | null };
+  conversation: { summary?: string | null; summary_own?: string | null; memory_position?: number | null };
   messages: readonly M[];
   memories: readonly ExtractionFact[];
   /** What the person forgot, the newest first. */
@@ -131,8 +131,22 @@ function firstWords(text: string): string {
   return words.slice(0, FORGOTTEN_WORDS).join(" ") + (words.length > FORGOTTEN_WORDS ? " …" : "");
 }
 
-/** The prompt that reads the turns since the last pass for new facts and a new summary,
- *  and those turns, the newest last: the caller marks the last one's position as read.
+/** The summary as a pass reads it, and the line that asks for the answer. A pass only
+ *  adds to it; a long one comes in three parts, and the pass is asked to shorten the
+ *  middle one. */
+function storySoFar(conversation: ExtractionInput["conversation"]): [string, string] {
+  const blocks = summaryBlocks(conversation.summary, conversation.summary_own);
+  if (!blocks.earlier.length) {
+    return [`STORY SO FAR:\n${conversation.summary || "(empty)"}`, "Reply with the JSON now."];
+  }
+  const parts = blocks.own ? [`STORY SO FAR, written by the player, keep as is:\n${blocks.own}`] : [];
+  parts.push(`STORY SO FAR, earlier, shorten this:\n${blocks.earlier.join("\n\n")}`);
+  parts.push(`STORY SO FAR, latest:\n${blocks.latest.join("\n\n")}`);
+  return [parts.join("\n\n"), 'Reply with the JSON now, with "earlier".'];
+}
+
+/** The prompt that reads the turns since the last pass for new facts and the summary's
+ *  next paragraph, and those turns, the newest last: the caller marks the last one's position as read.
  *  Null when there is no turn since, or none in character.
  *
  *  Each fact is given with the label of `factLabels`, by which the answer names it. What
@@ -172,17 +186,18 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
     )
     .join("\n\n");
 
+  const [story, ask] = storySoFar(conversation);
   const payload = plain(
     substitute(MEMORY_EXTRACTION_PROMPT, charName, userName),
     [
       {
         role: "user",
         content:
-          `CURRENT SUMMARY:\n${conversation.summary || "(empty)"}\n\n` +
+          `${story}\n\n` +
           `FACTS ALREADY RECORDED:\n${factsBlock}\n\n` +
           removedBlock +
           `NEWEST TURNS:\n${turnsBlock}\n\n` +
-          "Reply with the JSON now.",
+          ask,
       },
     ],
     [],

@@ -8,9 +8,15 @@
 // as its bare text: some models write "facts" as a list of strings.
 
 import { field } from "./llmJson";
-import { PY_WS, pyLower, pyMin, pyWords, textOf } from "./text";
+import { PY_WS, pyLower, pyMin, pyStrip, pyWords, textOf } from "./text";
 
 export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extraction call
+
+// A summary grows by a paragraph a pass. Past this many words of the memory's own, a
+// pass also shortens its start, all but the newest paragraphs, which tell what it has
+// just read.
+export const SUMMARY_WORDS = 450;
+export const NEWEST_PARAGRAPHS = 2;
 
 // How a pass names a fact it was given: F12, or [F12] as some models write it back.
 const LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?$`);
@@ -205,6 +211,60 @@ export function planMemoryChanges(
     delete: deletes,
     summary: textOf(field(parsed, "summary")) || null,
   };
+}
+
+/** The paragraphs of a text, each stripped: what blank lines part. */
+function paragraphs(text: string): string[] {
+  const found: string[] = [];
+  let lines: string[] = [];
+  for (const line of text.split("\n")) {
+    if (pyStrip(line)) {
+      lines.push(line);
+    } else if (lines.length) {
+      found.push(pyStrip(lines.join("\n")));
+      lines = [];
+    }
+  }
+  if (lines.length) found.push(pyStrip(lines.join("\n")));
+  return found;
+}
+
+const wordCount = (texts: readonly string[]): number =>
+  texts.reduce((n, text) => n + pyWords(text).length, 0);
+
+export type SummaryBlocks = { own: string; earlier: string[]; latest: string[] };
+
+/** A conversation's summary as a pass reads it: what the person wrote (`own`), which
+ *  starts it and stays as it is, then the memory's paragraphs. Once these pass
+ *  `SUMMARY_WORDS`, all but the `NEWEST_PARAGRAPHS` are `earlier`, for the pass to
+ *  shorten; the rest are `latest`. */
+export function summaryBlocks(summary: string | null | undefined, own: string | null | undefined): SummaryBlocks {
+  const whole = summary || "";
+  const mine = own || "";
+  const found = paragraphs(whole.startsWith(mine) ? whole.slice(mine.length) : whole);
+  const cut = wordCount(found) > SUMMARY_WORDS ? Math.max(0, found.length - NEWEST_PARAGRAPHS) : 0;
+  return { own: pyStrip(mine) ? mine : "", earlier: found.slice(0, cut), latest: found.slice(cut) };
+}
+
+/** The summary once a pass's answer is read: the person's words first, as they are,
+ *  then the memory's paragraphs, then the one the pass wrote of the turns it read
+ *  (`summary`, on one line). Its `earlier` takes the place of the paragraphs it was
+ *  shown to shorten, when it was shown some, wrote something and wrote it shorter. With
+ *  no new paragraph nothing changes. */
+export function summaryAfter(
+  summary: string | null | undefined,
+  own: string | null | undefined,
+  parsed: Record<string, unknown>,
+): string {
+  const more = pyWords(textOf(field(parsed, "summary"))).join(" ");
+  if (!more) return summary || "";
+  const blocks = summaryBlocks(summary, own);
+  let memory = [...blocks.earlier, ...blocks.latest];
+  const shorter = pyWords(textOf(field(parsed, "earlier"))).join(" ");
+  if (blocks.earlier.length && shorter && pyWords(shorter).length < wordCount(blocks.earlier)) {
+    memory = [shorter, ...blocks.latest];
+  }
+  return [blocks.own, ...memory, more].filter((part) => part !== "").join("\n\n");
 }
 
 /** The facts that replace `movable` once the model has merged them, or null when its
