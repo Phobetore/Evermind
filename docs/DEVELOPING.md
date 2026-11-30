@@ -380,6 +380,41 @@ Three things are worth knowing before changing it:
   as instruction rather than as its voice, so it is only ever a fallback.
   Observed on `rocinante-x-12b-v1`; `snowpiercer-15b-v4` handles either.
 
+## The memory of a long story
+
+A conversation remembers by facts and a summary, both tied to the story by message positions.
+What follows is how they hold over a hundred exchanges and more; the tests that hold it on a
+long story told again are `tests/test_memory_long_story.py`, beside one file per rule.
+
+- **A fact tells of a turn.** `source_position` is the turn the fact is from, as the pass writes
+  it (`"turn"`), or the newest turn the pass read when the model says none. A cut or a branch
+  judges a fact by it: a fact of a turn still there stays. A fact written by hand tells of no turn
+  (position 0), and a person's facts and pinned ones never go with a cut.
+- **Nothing the memory drops is erased.** A fact a pass or Condense finds out of date is set
+  aside from a turn (`outdated_at`), and a cut or a branch before that turn gives it back. A fact
+  a person forgets is set aside from a moment (`forgotten_at`), and only they give it back. A fact
+  set aside is sent to no turn, shown in no list but that of the forgotten, read by no pass and
+  merged by no Condense; a pass is told what the person forgot, and what it writes again in those
+  words is not kept. A correction keeps what the fact said before, and each earlier correction,
+  for a cut to undo the newest first. Only the facts a Condense merges are replaced.
+- **A pass reads facts by label.** Each recorded fact is given as `F12 t24: text` (a person's
+  with `(player)`), and the answer names the facts it corrects or drops by that label. It writes
+  at most eight new facts of thirty words, each with its turn.
+- **The summary is written in pieces.** A pass writes the next paragraph only, from the turns it
+  read, and the server adds it. What a person writes of the summary (`summary_own`) stays at its
+  start, whole, and no pass rewrites it. When the memory's own part would pass 450 words with the
+  new paragraph, the same pass is also given all but the newest paragraph to shorten
+  (`"earlier"`). Each pass keeps the summary it left (`memory_summaries`), for a cut back to it.
+- **Condense merges pass by pass.** The model's facts between two passes form a group; a group
+  is merged only within itself, and a merged fact tells of the newest turn of those it replaces,
+  so a cut or a branch treats it as it would have treated them. The two newest passes are left
+  alone. Across groups, Condense may only find an older fact out of date by a newer one.
+- **What a turn is sent.** Of the facts in force, a person's, pinned ones, and those of turns
+  older than the oldest message the reply reads; ranked on the player's line and the end of the
+  reply before it when semantic memory is on, by recency otherwise; then as many as the way's
+  budget holds. The reply keeps the ids of the facts it was sent (`meta.context.fact_ids`), which
+  the panel marks; a read of a conversation gives them for the newest reply only.
+
 ## Services and AIs
 
 A **service** is a server: its address, its key, its API type and its family
