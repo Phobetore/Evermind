@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DataError } from "../errors";
 import { hostOf, useHost, type AnnaAgent, type Frame, type HistoryMessage, type Runtime } from "./host";
 import {
-  DEFAULT_MODEL, FIRST_FRAME_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
+  COMPLETE_MAX, DEFAULT_MODEL, FIRST_FRAME_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
   openSession, replay, runTurn, stopOf, stream, type ModelEvent,
 } from "./model";
 import { wellFormed } from "./whole";
@@ -743,6 +743,17 @@ describe("a plain call to a model", () => {
     expect(await answer).toEqual({ text: "ok � fine", stop: "length", usage: { input: 5, output: 7, reasoning: 3 }, model: "m" });
     expect(store.model.completions[0]).toMatchObject({ mark: "f/c1" });
     expect(store.model.completions[0].request).toMatchObject({ modelPreferences: { hints: [{ name: DEFAULT_MODEL }] }, thinking: THINKING_OFF });
+  });
+
+  test("a completion asked to write more than a plain call may is held to COMPLETE_MAX; one asked less is sent as it is", async () => {
+    store.model.queue("complete", { pieces: ["ok"] }, { pieces: ["ok"] });
+    const big = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], maxTokens: 20_000, mark: null });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await big;
+    const small = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], maxTokens: 700, mark: null });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    await small;
+    expect(store.model.completions.map((c) => c.request.maxTokens)).toEqual([COMPLETE_MAX, 700]);
   });
 
   test("a completion refused is told by its kind; one lost on the way is the connection lost", async () => {

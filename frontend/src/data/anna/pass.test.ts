@@ -227,6 +227,19 @@ describe("a pass asked for", () => {
     expect(c.store.model.completions[2].request.maxTokens).toBe(8192);
   });
 
+  test("a pass that ran out of the most a plain call may write is not asked again", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { pieces: ['{"facts": [{"content": "Ha'], stop: "maxTokens" }, pass(["Learned."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    // It starts from the room it learned, all a plain call may write: no more is left to ask for.
+    c.store.model.queue("complete", { pieces: ['{"facts": [{"content": "Ha'], stop: "maxTokens" }, pass(["Never asked."]));
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_unreadable" });
+
+    expect(c.store.model.completions.map((x) => x.request.maxTokens)).toEqual([2048, 8192, 8192]);
+  });
+
   test("a pass whose answer cannot be read says so, and writes nothing but the lifted lease", async () => {
     const c = await scene(3);
     c.store.model.queue("complete", { pieces: ["I would rather not."] });

@@ -26,7 +26,8 @@ export const HOST_WINDOW = 16_384;
  *  Evermind, with no most it writes and no thinking learned yet. */
 export const hostReply = (room: number | null) => connectionWithoutAi(room, HOST_WINDOW);
 
-/** The most a plain call may write, as measured: a request for more is held to it. */
+/** The most a plain call may write, as measured. Whether the host refuses a request for more or
+ *  holds it to this was never measured: a request is held to it here, so that it never asks. */
 export const COMPLETE_MAX = 8192;
 
 /** What asks the host for no thinking, as documented. Whether every model heeds it was never
