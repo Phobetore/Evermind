@@ -159,6 +159,8 @@ describe("an action left open where a reply was cut", () => {
   test("is closed in its last paragraph, after the spaces at its end", () => {
     expect(closeOpenAction("She sits.\n\n*She turns to the door ")).toBe("She sits.\n\n*She turns to the door*");
     expect(closeOpenAction("*She nods.* And then *she turns\n")).toBe("*She nods.* And then *she turns*");
+    // A single line break is still the same paragraph.
+    expect(closeOpenAction("*She turns\nto the door")).toBe("*She turns\nto the door*");
   });
 
   test("an action opened with no word after it yet is dropped, not doubled", () => {
