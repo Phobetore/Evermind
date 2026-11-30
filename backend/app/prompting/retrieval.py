@@ -1,5 +1,6 @@
 """Ranks facts, or past messages, by semantic relevance to the current scene."""
 
+import asyncio
 from dataclasses import dataclass
 
 import numpy as np
@@ -38,7 +39,8 @@ async def scene_query(said: str, answer: str) -> Query | None:
     if said.strip():
         texts["said"] = said
     if answer.strip():
-        texts["answer"] = embeddings.end_that_fits(answer)
+        # In a thread: measuring waits its turn at the model, and nothing else waits with it.
+        texts["answer"] = await asyncio.to_thread(embeddings.end_that_fits, answer)
     if not texts:
         return None
     vectors = await embeddings.embed(list(texts.values()), kind="query")

@@ -1,7 +1,9 @@
 """Embedding module: serialization + graceful-degradation contract."""
 
+import asyncio
 import re
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -191,3 +193,44 @@ def test_a_tokenizer_that_fails_leaves_the_text_as_it_is(monkeypatch):
     monkeypatch.setattr(embeddings, "_model", Odd())
 
     assert embeddings.end_that_fits("one two three") == "one two three"
+
+
+class OneAtATime(WordsModel):
+    """A model that, like e5's own tokenizer, fails when two threads are in it at once."""
+
+    def __init__(self):
+        super().__init__({}, max_seq_length=10)
+        self.inside = 0
+        self.tokenizer = self._alone(self._tokenize)
+
+    def _alone(self, work):
+        def guarded(*args, **kwargs):
+            if self.inside:
+                raise RuntimeError("Already borrowed")
+            self.inside += 1
+            try:
+                time.sleep(0.02)
+                return work(*args, **kwargs)
+            finally:
+                self.inside -= 1
+        return guarded
+
+    def encode(self, texts, normalize_embeddings=False):
+        return self._alone(super().encode)(texts, normalize_embeddings=normalize_embeddings)
+
+
+async def test_texts_measured_and_embedded_at_once_wait_for_each_other(monkeypatch):
+    # A reply's passages are embedded while the next turn measures and embeds its query.
+    monkeypatch.setattr(embeddings, "_model", OneAtATime())
+    long = " ".join(f"w{i}" for i in range(1, 21))
+
+    results = await asyncio.gather(
+        embeddings.embed(["one", "two"], kind="passage"),
+        asyncio.to_thread(embeddings.end_that_fits, long),
+        embeddings.embed(["three"], kind="query"),
+        asyncio.to_thread(embeddings.end_that_fits, long),
+    )
+
+    assert results[0] is not None and len(results[0]) == 2
+    assert results[2] is not None and len(results[2]) == 1
+    assert results[1] == results[3] == "w14 w15 w16 w17 w18 w19 w20"

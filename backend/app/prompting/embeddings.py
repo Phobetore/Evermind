@@ -4,6 +4,7 @@ a core dependency, so packing and comparing vectors always work."""
 import asyncio
 import importlib.util
 import logging
+import threading
 
 import numpy as np
 
@@ -57,6 +58,11 @@ async def warmup() -> bool:
         return False
 
 
+# The model's tokenizer fails when two threads are in it at once ("Already borrowed"): a reply's
+# passages are embedded while the next turn measures and embeds its query. One at a time.
+_alone = threading.Lock()
+
+
 def _prefix(kind: str) -> str:
     return "query: " if kind == "query" else "passage: "
 
@@ -70,9 +76,10 @@ def end_that_fits(text: str, kind: str = "query") -> str:
         return text
     try:
         tokenizer = _model.tokenizer
-        room = int(_model.max_seq_length) - len(tokenizer(_prefix(kind))["input_ids"])
-        offsets = tokenizer(text, add_special_tokens=False,
-                            return_offsets_mapping=True)["offset_mapping"]
+        with _alone:
+            room = int(_model.max_seq_length) - len(tokenizer(_prefix(kind))["input_ids"])
+            offsets = tokenizer(text, add_special_tokens=False,
+                                return_offsets_mapping=True)["offset_mapping"]
         if room <= 0 or len(offsets) <= room:
             return text
         return text[offsets[-room][0]:]
@@ -91,7 +98,8 @@ async def embed(texts: list[str], kind: str) -> list[list[float]] | None:
     prefixed = [prefix + t for t in texts]
     try:
         def _encode():
-            return _model.encode(prefixed, normalize_embeddings=True)
+            with _alone:
+                return _model.encode(prefixed, normalize_embeddings=True)
         vectors = await asyncio.to_thread(_encode)
         return [[float(x) for x in v] for v in vectors]
     except Exception:
