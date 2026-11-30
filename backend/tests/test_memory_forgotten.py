@@ -258,3 +258,48 @@ async def test_a_fact_found_out_of_date_is_gone_for_forgetting(client):
     assert resp.status_code == 404, resp.text
     assert (await row_of(fact["id"]))["forgotten_at"] is None
     assert await forgotten_of(client, convo["id"]) == []
+
+
+async def by_the_model(convo_id, content, at):
+    db = await _connect()
+    try:
+        return await repo.add(db, convo_id, content, source_position=at)
+    finally:
+        await db.close()
+
+
+async def test_a_fact_put_back_to_words_a_pass_wrote_again_since_is_one_fact(client):
+    """A pass corrected it, and a later one wrote its old words again: put back, they would be
+    sent twice. The fact put back stays, the person's, and takes the other's pin."""
+    convo = await setup_conversation(client)
+    fact = await by_the_model(convo["id"], "The narrator met the player in a sealed crypt.", 2)
+    db = await _connect()
+    try:
+        assert await repo.rewrite(db, fact["id"], "The narrator trusts the player now.", None, 8)
+        await db.commit()
+    finally:
+        await db.close()
+    again = await by_the_model(convo["id"], "The narrator met the player in a sealed crypt.", 16)
+    assert again
+    await client.patch(f"/api/memories/{again['id']}", json={"is_pinned": True})
+
+    resp = await client.patch(f"/api/memories/{fact['id']}",
+                              json={"content": "The narrator met the player in a sealed crypt."})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["id"] == fact["id"]
+    assert await stored_facts(client, convo["id"]) == [
+        ("The narrator met the player in a sealed crypt.", 2, True, "user")]
+
+
+async def test_a_fact_corrected_by_hand_into_the_words_of_another_is_one_fact(client):
+    convo = await setup_conversation(client)
+    await by_the_model(convo["id"], "The bridge fell in the spring.", 4)
+    theirs = await add(client, convo["id"], "The bridge fell.")
+
+    resp = await client.patch(f"/api/memories/{theirs['id']}",
+                              json={"content": "The bridge fell in the spring."})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["id"] == theirs["id"]
+    assert await stored_facts(client, convo["id"]) == [("The bridge fell in the spring.", 0, False, "user")]

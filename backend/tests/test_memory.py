@@ -753,9 +753,9 @@ async def test_a_messy_extraction_reply_leaves_the_facts_a_person_would_expect(
 
 
 async def say_the_same(client, convo_id, other, same, positions):
-    """A person edits the fact ``other`` into the text of ``same``: nothing refuses it,
-    and the conversation then holds two facts of one text. ``positions`` are set
-    first, by text, to tell the two apart."""
+    """The fact ``other`` made the person's with the text of ``same``: two facts of one text, as
+    an edit left them before an edit made one fact of them, and as a database may hold them still.
+    ``positions`` are set first, by text, to tell the two apart."""
     from app.db import _connect
 
     db = await _connect()
@@ -763,13 +763,11 @@ async def say_the_same(client, convo_id, other, same, positions):
         for content, position in positions.items():
             await db.execute("UPDATE memories SET source_position = ? WHERE content = ?",
                              (position, content))
+        await db.execute("UPDATE memories SET content = ?, source = 'user' WHERE content = ?",
+                         (same, other))
         await db.commit()
     finally:
         await db.close()
-    facts = (await client.get(f"/api/conversations/{convo_id}/memories")).json()
-    target = next(f for f in facts if f["content"] == other)
-    resp = await client.patch(f"/api/memories/{target['id']}", json={"content": same})
-    assert resp.status_code == 200, resp.text
 
 
 async def test_a_drop_never_reaches_a_hand_written_fact_that_an_edit_repeated(
