@@ -167,7 +167,10 @@
       "openButton": "Ver la ficha"
     },
     "stream": {
-      "assistantTyping": "{name} está escribiendo…",
+      "thinking": "{name} está pensando…",
+      "thinkingFor": "{name} está pensando… {seconds} s",
+      "preparing": "{name} está preparando su respuesta…",
+      "preparingFor": "{name} está preparando su respuesta… {seconds} s",
       "replied": "{name} ha respondido."
     },
     "errors": {

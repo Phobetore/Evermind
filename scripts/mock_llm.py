@@ -38,7 +38,8 @@ MIDWAY_AFTER = 4
 # that says MOCK_SLOW_MEMORY: long enough to leave the page and have another conversation answered.
 SLOW_MEMORY_FOR = 12.0
 # Pieces of reasoning a card request that says MOCK_THINKS or MOCK_ONLY_THINKS gets before its
-# answer, sent apart from it as servers that show a model's reasoning do.
+# answer, sent apart from it as servers that show a model's reasoning do; a reply too, in a
+# conversation that says MOCK_THINKS. MOCK_THINKS_<n> makes it n pieces, one a word's time apart.
 THOUGHTS = 40
 # Words a reply in a conversation that says MOCK_HITS_CEILING gets before its room runs out.
 CEILING_AFTER = 6
@@ -270,6 +271,10 @@ class Handler(BaseHTTPRequestHandler):
         # A conversation's model that reasons through all its room and writes nothing; one whose room
         # runs out a few words into its reply; and one whose server withholds the answer and says so.
         chat = not card and "memory-keeper" not in system
+        # A model that reasons before its first word, as DeepSeek does, for as long as it says.
+        thinks = thinks or (chat and "MOCK_THINKS" in said)
+        steps = re.search(r"MOCK_THINKS_(\d+)", said)
+        thoughts = int(steps.group(1)) if steps else THOUGHTS
         if chat and "MOCK_REASONS_ONLY" in json.dumps(payload):
             thinks, reply, finish = True, "", "length"
         if chat and "MOCK_HITS_CEILING" in json.dumps(payload):
@@ -293,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(QUIET_FOR)
         delay = SLOW_WORD_DELAY if "SLOWLY" in json.dumps(payload) else WORD_DELAY
         written = 0  # characters of the reply and its reasoning, which its count is made of
-        for number in range(THOUGHTS if thinks else 0):
+        for number in range(thoughts if thinks else 0):
             thought = f"Step {number + 1}: weighing the brief, the voice and the stakes. "
             written += len(thought)
             chunk = {**named, "choices": [{"delta": {"reasoning_content": thought}}]}

@@ -511,7 +511,9 @@ export type SpendingDetail =
  *  Once it has ended, what the page would read next, while the story is the one it was read on:
  *  what the AI reads of it under its way, and what the conversation has cost. */
 export type TurnState = { revision: number | null } & (
-  | { running: true; message_id: string; text: string }
+  /** `thinking`: its model has begun to reason; `seconds`: since the turn began. An edition that
+   *  does not say them says nothing of either. */
+  | { running: true; message_id: string; text: string; thinking?: boolean; seconds?: number }
   | {
       running: false;
       outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue" }) | null;
@@ -519,5 +521,6 @@ export type TurnState = { revision: number | null } & (
       spent?: SpentTotal | null;
     });
 
-/** What following a turn hands over: the message so far, then each piece as it arrives. */
-export type TurnEvent = { text: string } | { delta: string } | { end: true };
+/** What following a turn hands over: the message so far, then each piece as it arrives, and once,
+ *  when its model begins to reason, that it does. */
+export type TurnEvent = { text: string } | { delta: string } | { thinking: true } | { end: true };

@@ -167,7 +167,10 @@
       "openButton": "Voir la fiche"
     },
     "stream": {
-      "assistantTyping": "{name} écrit…",
+      "thinking": "{name} réfléchit…",
+      "thinkingFor": "{name} réfléchit… {seconds} s",
+      "preparing": "{name} prépare sa réponse…",
+      "preparingFor": "{name} prépare sa réponse… {seconds} s",
       "replied": "{name} a répondu."
     },
     "errors": {

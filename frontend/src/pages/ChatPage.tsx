@@ -25,7 +25,7 @@ import { cutAtCeilingOf, describeCut } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
-import { PATIENCE_MS, useTurn, type Ended, type LiveText } from "@/lib/useTurn";
+import { PATIENCE_MS, useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
 import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
@@ -62,15 +62,37 @@ function readOnlyTheEnd(message: Message, ai: Ai | null): { read: number; window
   return { read: said.read, window: said.window };
 }
 
+/** Until the first word: whether the model reasons, and from the third second how long it has. The
+ *  clock is its own, so that a tick draws nothing else; it is not live, the status line is. */
+function Waiting({ name, thinking, since }: { name: string; thinking: boolean; since: number | null }) {
+  const t = useT();
+  const [mounted] = useState(() => Date.now());
+  const [now, setNow] = useState(mounted);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  return (
+    <span className="text-mist animate-pulse-soft italic">
+      {waitingLine(thinking, Math.max(0, now - (since ?? mounted)), name, t)}
+    </span>
+  );
+}
+
 /** The reply being written: the only thing on screen that follows its words. */
-function StreamBubble({ text, character, arriving, onGrow }: {
+function StreamBubble({ text, character, arriving, thinking, since, onGrow }: {
   text: LiveText;
   character: Character;
   arriving: boolean;
+  /** Its model has said it reasons. */
+  thinking: boolean;
+  /** When the turn began, by this page's clock. */
+  since: number | null;
   onGrow: () => void;
 }) {
-  const t = useT();
   const words = useSyncExternalStore(text.subscribe, text.get);
+  // A model that writes its thinking into the reply reasons too.
+  const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
   useEffect(onGrow, [words, onGrow]);
   return (
     <div className="flex gap-3.5 px-1 py-3">
@@ -81,9 +103,7 @@ function StreamBubble({ text, character, arriving, onGrow }: {
           {words ? (
             <RpText text={words} streaming={arriving} />
           ) : (
-            <span className="text-mist animate-pulse-soft italic">
-              {t("chat.stream.assistantTyping", { name: character.name })}
-            </span>
+            <Waiting name={character.name} thinking={thinking || reasoning} since={since} />
           )}
         </div>
       </div>
@@ -420,7 +440,7 @@ function ChatView({ id }: { id: string }) {
   }, [outlookChanged]);
 
   const turn = useTurn(id, read, add, settled);
-  const { writing, text, lost, outcome, refused, stop, forget } = turn;
+  const { writing, text, thinking, since, lost, outcome, refused, stop, forget } = turn;
   const busy = writing !== null;
   const { toast, node: toastNode, heard: toastHeard } = useChatToast(busy);
 
@@ -449,15 +469,19 @@ function ChatView({ id }: { id: string }) {
     if (pictured) wantSizes(pictured);
   }, [pictured]);
 
-  // A screen reader hears nothing of the words arriving: it is told a reply is being written, then that it is in.
-  // A reply the connection's max tokens cut is told so with it, once: the line under it is not live.
-  const [heard, setHeard] = useState<{ writing: string | null; said: "" | "typing" | "replied"; cut: string | null }>(
-    { writing, said: "", cut: null });
-  if (heard.writing !== writing) {
-    const said = writing !== null ? "typing" : heard.said && !outcome ? "replied" : "";
+  // A screen reader hears nothing of the words arriving: it is told a reply is being prepared, once
+  // that the model reasons, never the seconds, then that the reply is in. A reply the connection's max
+  // tokens cut is told so with it, once: the line under it is not live.
+  const [heard, setHeard] = useState<{
+    writing: string | null; thinking: boolean; said: "" | "preparing" | "thinking" | "replied"; cut: string | null;
+  }>({ writing, thinking, said: "", cut: null });
+  if (heard.writing !== writing || heard.thinking !== thinking) {
+    const said = writing === null
+      ? (heard.said && !outcome ? "replied" : "")
+      : thinking ? "thinking" : heard.writing === writing ? heard.said : "preparing";
     const newest = messages.at(-1);
     const cut = said === "replied" && newest?.role === "assistant" ? (describeCut(newest, t)?.text ?? null) : null;
-    setHeard({ writing, said, cut });
+    setHeard({ writing, thinking, said, cut });
   }
 
   // The focus a reply's button lost goes to Stop, then to the reply, leaving the story where it is read.
@@ -990,7 +1014,11 @@ function ChatView({ id }: { id: string }) {
                 />
               ))}
 
-              {busy && <StreamBubble text={text} character={character} arriving={!lost} onGrow={followBottom} />}
+              {busy && (
+                <StreamBubble
+                  text={text} character={character} arriving={!lost} thinking={thinking} since={since} onGrow={followBottom}
+                />
+              )}
 
               {silent && (
                 <div className="chat-surface mx-1 my-3">
@@ -1015,7 +1043,7 @@ function ChatView({ id }: { id: string }) {
 
         {/* The page's one status line, which says the toasts too: each part is heard as it changes. */}
         <p role="status" aria-atomic="false" className="sr-only">
-          {heard.said && t(heard.said === "typing" ? "chat.stream.assistantTyping" : "chat.stream.replied", { name: character.name })}
+          {heard.said && t(`chat.stream.${heard.said}`, { name: character.name })}
           {heard.cut && ` ${heard.cut}`}
           {toastHeard}
         </p>

@@ -167,7 +167,10 @@
       "openButton": "Open the card"
     },
     "stream": {
-      "assistantTyping": "{name} is typing…",
+      "thinking": "{name} is thinking…",
+      "thinkingFor": "{name} is thinking… {seconds} s",
+      "preparing": "{name} is preparing a reply…",
+      "preparingFor": "{name} is preparing a reply… {seconds} s",
       "replied": "{name} replied."
     },
     "errors": {

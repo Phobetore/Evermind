@@ -167,7 +167,10 @@
       "openButton": "Karte öffnen"
     },
     "stream": {
-      "assistantTyping": "{name} schreibt…",
+      "thinking": "{name} denkt nach…",
+      "thinkingFor": "{name} denkt nach… {seconds} s",
+      "preparing": "{name} bereitet die Antwort vor…",
+      "preparingFor": "{name} bereitet die Antwort vor… {seconds} s",
       "replied": "{name} hat geantwortet."
     },
     "errors": {

@@ -1,5 +1,6 @@
 import { data, DataError, type Asking, type TurnRequest } from "@/data";
 import { arrived, loadSending, settleSending } from "@/lib/drafts";
+import type { Translate } from "@/i18n/variant";
 import { isUnanswered } from "@/lib/errors";
 import type { Conversation, Message, Outlook, SpentTotal, TurnState } from "@/types";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -27,6 +28,15 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A message that got no answer, and that the server, answering since, does not have. */
 const NOT_SENT = new DataError("This message was not sent.", { kind: "not_sent" });
+/** From when the wait for a first word counts its seconds: a moment is no wait. */
+const COUNTED_FROM_MS = 3_000;
+
+/** What the reply's place says while no word has come: whether the model reasons, and for how long. */
+export function waitingLine(thinking: boolean, waitedMs: number, name: string, t: Translate): string {
+  const key = thinking ? "chat.stream.thinking" : "chat.stream.preparing";
+  if (waitedMs < COUNTED_FROM_MS) return t(key, { name });
+  return t(`${key}For`, { name, seconds: Math.floor(waitedMs / 1000) });
+}
 
 /** The words of the reply being written, for the one thing on screen that follows them. */
 export class LiveText {
@@ -40,6 +50,12 @@ export class LiveText {
       return end < 0 ? "" : head.slice(end + "</think>".length).trimStart();
     }
     return head && "<think>".startsWith(head) ? "" : this.text;
+  };
+  /** Whether what has come is all thinking still, written into the reply as some models do. */
+  reasoning = () => {
+    const head = this.text.trimStart();
+    if (head.startsWith("<think>")) return !head.includes("</think>");
+    return head !== "" && "<think>".startsWith(head);
   };
   set(text: string) {
     this.text = text;
@@ -127,6 +143,9 @@ export function useTurn(
   const [outcome, setOutcome] = useState<Outcome>(null);
   // What the server said no to, or could not be reached for, when a turn was last asked for.
   const [refused, setRefused] = useState<unknown>(null);
+  // Whether the model has begun to reason, and when the turn began by this page's clock.
+  const [thinking, setThinking] = useState(false);
+  const [since, setSince] = useState<number | null>(null);
   const [text] = useState(() => new LiveText());
   const watching = useRef<AbortController | null>(null);
   // The same, the revision of what is on screen, and whether it may be behind the server.
@@ -187,6 +206,8 @@ export function useTurn(
           }
           shown.current.writing = null;
           setWriting(null);
+          setThinking(false);
+          setSince(null);
           text.set("");
           // How the turn this page asked for ended, while the server keeps it: a newer turn ends that.
           if (asked.delete(id) || !state.outcome) setOutcome(state.outcome);
@@ -198,10 +219,15 @@ export function useTurn(
         text.set(state.text);
         shown.current.writing = state.message_id;
         setWriting(state.message_id);
+        setThinking(state.thinking === true);
+        // The server's count, for a page that joins the turn; one that says none leaves this page's.
+        if (state.seconds !== undefined) setSince(Date.now() - state.seconds * 1000);
+        else setSince((began) => began ?? Date.now());
         let ended = false;
         // A stream that breaks is no failure: whether the server can be reached is asked next.
         await data.turns.follow(id, (event) => {
           if ("end" in event) ended = true;
+          else if ("thinking" in event) setThinking(true);
           else if ("text" in event) text.set(event.text);
           else text.add(event.delta);
         }, signal).catch(() => {});
@@ -224,6 +250,8 @@ export function useTurn(
     if (shown.current.writing === null) {
       shown.current.writing = "";
       setWriting("");
+      setThinking(false);
+      setSince(Date.now());
     }
     void watch();
   }, [id, watch]);
@@ -303,5 +331,5 @@ export function useTurn(
     setRefused(null);
   }, []);
 
-  return { writing, text, lost, outcome, refused, ask, stop, forget };
+  return { writing, text, thinking, since, lost, outcome, refused, ask, stop, forget };
 }
