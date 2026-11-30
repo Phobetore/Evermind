@@ -8,9 +8,13 @@
 // as its bare text: some models write "facts" as a list of strings.
 
 import { field } from "./llmJson";
-import { pyMin, textOf } from "./text";
+import { PY_WS, pyLower, pyMin, textOf } from "./text";
 
 export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extraction call
+
+// How a pass names a fact it was given: [F12], or F12 as most models write it back.
+const LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?$`);
+const SPACES = new RegExp(`[${PY_WS}]+`);
 
 const items = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
@@ -38,6 +42,24 @@ const factText = (item: unknown): string =>
 /** Whether the model may correct, drop or merge a fact: it wrote it and nobody pinned it. */
 export const isMovable = (fact: { is_pinned: boolean; source: string }): boolean =>
   !fact.is_pinned && fact.source === "auto";
+
+/** The label a pass's prompt gives each fact, in the order it gives them, to its id. Built
+ *  with the prompt: a fact added meanwhile, which the prompt did not show, takes no label
+ *  from one. */
+export const factLabels = (memories: readonly { id?: string }[]): Record<string, string | undefined> =>
+  Object.fromEntries(memories.map((m, i) => [`F${i + 1}`, m.id]));
+
+/** A text as it reads whatever its case and its spaces. */
+export const sameWords = (text: string): string =>
+  pyLower(text.split(SPACES).filter((word) => word !== "").join(" "));
+
+/** What a pass's answer is read with, beside the facts: the label of each fact it was given
+ *  (to its id), the first turn it read, and the texts the person forgot. */
+export interface MemoryReading {
+  labels?: Readonly<Record<string, string | undefined>> | null;
+  firstPosition?: number | null;
+  forgotten?: readonly string[] | null;
+}
 
 /** The facts that consolidation may merge: neither pinned nor written by hand. */
 export const movableFacts = <F extends { is_pinned: boolean; source: string }>(memories: F[]): F[] =>
@@ -75,30 +97,49 @@ type Known = {
 
 /** The changes an extraction's answer makes to `existing`, the facts as they are, each
  *  with its id. Each change is decided on what the ones before it leave, so the answer
- *  can correct or drop a fact it adds; a text reaches the first fact of `existing` that
- *  says it. The model corrects or drops only a fact it wrote and nobody pinned, adds
- *  nothing in place of the others, and drops a fact it corrects into another fact's text.
- *  Applied deletes, then updates, then adds, so an add never repeats what a fact says. */
+ *  can correct or drop a fact it adds; a fact is named by its label in the prompt
+ *  (`labels`, label to id) or by its text, which reaches the first fact of `existing`
+ *  that says it. A new fact that names one it replaces is a correction, wherever the
+ *  answer lists it. The model corrects or drops only a fact it wrote and nobody pinned,
+ *  adds nothing in place of the others, and drops a fact it corrects into another fact's
+ *  text. A new fact keeps the turn it gives, when that is one of the turns read
+ *  (`firstPosition` to `topPosition`), and never says again what the person forgot
+ *  (`forgotten`). Applied deletes, then updates, then adds, so an add never repeats what
+ *  a fact says. */
 export function planMemoryChanges(
   parsed: Record<string, unknown>,
   existing: KnownFact[],
   topPosition: number,
+  reading: MemoryReading = {},
 ): MemoryPlan {
   let known: Known[] = existing.map((m) => ({ id: m.id, content: m.content, movable: isMovable(m) }));
   let adds: MemoryPlan["add"] = [];
-  // A Map until the end, since an id is a key like any other, "__proto__" included.
+  // Maps, since an id or a label is a key like any other, "__proto__" included.
   const updates = new Map<string, string>();
   const deletes: string[] = [];
+  const named = new Map(Object.entries(reading.labels ?? {}));
+  const firstPosition = reading.firstPosition ?? null;
+  const takenOut = new Set((reading.forgotten ?? []).map(sameWords));
 
-  const add = (content: string) => {
-    if (!content || known.some((m) => m.content === content)) return;
-    const added = { content, source_position: topPosition };
+  // A whole number among the turns read. JSON gives 30.0 as 30, so Python reads it so too.
+  const position = (item: unknown): number => {
+    const turn = field(item, "turn");
+    if (firstPosition === null || typeof turn !== "number" || !Number.isInteger(turn)) return topPosition;
+    return firstPosition <= turn && turn <= topPosition ? turn : topPosition;
+  };
+
+  const add = (content: string, item?: unknown) => {
+    if (!content || known.some((m) => m.content === content) || takenOut.has(sameWords(content))) return;
+    const added = { content, source_position: position(item) };
     adds.push(added);
     known.push({ added, content, movable: true });
   };
 
-  const find = (text: unknown) => {
-    const wanted = textOf(text);
+  const find = (name: unknown) => {
+    const wanted = textOf(name);
+    const label = LABEL.exec(wanted);
+    const factId = label ? named.get(`F${BigInt(label[1])}`) : undefined;
+    if (factId !== undefined && factId !== null) return known.find((m) => m.id === factId);
     return known.find((m) => m.content === wanted);
   };
 
@@ -118,18 +159,28 @@ export function planMemoryChanges(
     }
   };
 
-  for (const fact of items(field(parsed, "facts"))) add(factText(fact));
-
-  for (const update of items(field(parsed, "updated_facts"))) {
-    const newContent = textOf(field(update, "content"));
-    if (!newContent) continue;
-    const target = find(field(update, "replaces"));
+  const replace = (item: unknown, newContent: string) => {
+    const target = find(field(item, "replaces"));
     if (target === undefined) {
-      add(newContent);
+      add(newContent, item);
     } else if (target.movable) {
       if (known.some((m) => m !== target && m.content === newContent)) drop(target);
       else correct(target, newContent);
     }
+  };
+
+  for (const fact of items(field(parsed, "facts"))) {
+    const content = factText(fact);
+    if (textOf(field(fact, "replaces"))) {
+      if (content) replace(fact, content);
+    } else {
+      add(content, fact);
+    }
+  }
+
+  for (const update of items(field(parsed, "updated_facts"))) {
+    const newContent = textOf(field(update, "content"));
+    if (newContent) replace(update, newContent);
   }
 
   for (const obsolete of items(field(parsed, "obsolete_facts"))) {

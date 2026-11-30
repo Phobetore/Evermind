@@ -16,8 +16,32 @@ from pathlib import Path
 
 CASES = Path(__file__).resolve().parent / "cases"
 
+# What a pass is told of the facts, labelled with their turn and marked when they are the
+# person's, with the facts the person took out: the prompt itself, and every prompt it builds.
+_LABELLED = "the pass is given each fact with its label, its turn and whose it is"
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
-CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {}
+CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
+    ("defaults.json", "default_prompts", "every default prompt"):
+        "the pass's prompt: a character's lapse is no fact, a change is a correction named by"
+        " its label, at most 8 new facts of 30 words, each with its turn",
+    **{("payloads.json", "build_extraction_payload", f"extraction: {name}"): _LABELLED for name in (
+        "turns since the last pass",
+        "the first turn is read when nothing was read yet",
+        "a null memory position",
+        "a memory position below zero takes turn zero in",
+        "the turns come back in the order they came in",
+        "forty-one turns drop the oldest",
+        "old turns listed after the new ones do not use up the cap",
+        "names with what a substitution reads",
+        "facts are given as they are, macros included",
+        "the greeting is not read when nothing was read yet",
+        "out-of-character turns are left out of the prompt and come back",
+        "no facts yet",
+        "no summary yet",
+        "a role that is not the player's is the character's",
+        "a card on the rules of community cards is read under its nickname",
+    )},
+}
 
 
 def git(*args: str) -> str:

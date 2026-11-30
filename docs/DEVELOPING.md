@@ -562,11 +562,15 @@ Balanced is the engine as it was, figure for figure.
   ```
 
   `cases_kept.py` says that no recorded case of that commit changed its input or
-  its expected output. `test_requests_3_7.py` replays the requests 3.7.0 sent
+  its expected output, but those its `CHANGED_ON_PURPOSE` names, each with why, and
+  each of which must have changed. `test_requests_3_7.py` replays the requests 3.7.0 sent
   (`fixtures/requests_3_7.json`, recorded on the code of 3.7.0, never by hand) and
   allows two exceptions only, each removed by name and checked on its own:
   `stream_options: {"include_usage": true}` in an OpenAI-compatible body, and the
-  wider margin of an AI that has measured nothing.
+  wider margin of an AI that has measured nothing. Every replay, of 3.7.0's, 3.8.0's
+  and the release before's requests, allows one more since 3.10.0: the memory pass's
+  own system prompt, when it is today's for the same names
+  (`memory_prompt_as_recorded`), which the recorded cases hold.
 
 ## Recorded cases
 

@@ -63,6 +63,11 @@ def fake_provider(monkeypatch):
     return FakeProvider
 
 
+def told_turns(fake_provider) -> str:
+    """The turns the last pass was told: a recorded fact says its turn as a turn does, above them."""
+    return fake_provider.captured["payload"].messages[0]["content"].split("NEWEST TURNS:")[1]
+
+
 async def talk(client, convo_id, exchanges, label="exchange", first=1):
     """Send messages, each answered, with the automatic passes off so that the test
     decides when memory is read."""
@@ -261,7 +266,7 @@ async def test_removing_a_message_removes_the_story_from_it_on(client, fake_prov
 
     fake_provider.captured.clear()
     await extract(client, convo_id, {"facts": [], "summary": "Again."})
-    shown = fake_provider.captured["payload"].messages[0]["content"]
+    shown = told_turns(fake_provider)
     assert "(turn 9)" in shown and "(turn 10)" in shown
     assert "(turn 11)" not in shown and "(turn 8)" not in shown
     assert (await conversation(client, convo_id))["memory_position"] == 10
@@ -344,11 +349,11 @@ async def test_the_next_pass_reads_the_turns_that_came_after_a_removal(client, f
 
     shown = fake_provider.captured["payload"].messages[0]["content"]
     assert "CURRENT SUMMARY:\nThe first four exchanges." in shown
-    assert "- Learned early." in shown
+    assert "(turn 8) Learned early." in shown
     assert "Learned in removed turns." not in shown
     assert "(turn 9): old exchange 5" in shown
     assert "(turn 11): new exchange 1" in shown
-    assert "(turn 8)" not in shown
+    assert "(turn 8)" not in told_turns(fake_provider)
     assert "old exchange 6" not in shown
     final = await stored_facts(client, convo_id)
     end = 10 + 2 * memory_service.MAINTENANCE_EVERY
@@ -1482,7 +1487,8 @@ async def test_a_reply_the_memory_read_written_again_takes_the_memory_back_befor
     await extract(client, convo_id, {"facts": [], "summary": "Again."})
     shown = fake_provider.captured["payload"].messages[0]["content"]
     assert "CURRENT SUMMARY:\nTo 4.\n" in shown
-    assert "(turn 5)" in shown and f"(turn 8): {now}" in shown and "(turn 4)" not in shown
+    assert ("(turn 5)" in shown and f"(turn 8): {now}" in shown
+            and "(turn 4)" not in told_turns(fake_provider))
 
 
 @pytest.mark.parametrize(("edited", "position", "summary", "facts"), [
@@ -1835,7 +1841,7 @@ async def test_a_summary_typed_while_the_model_answers_is_kept_with_the_rest_of_
     await extract(client, convo_id, {"facts": [], "summary": "Again."})
     shown = fake_provider.captured["payload"].messages[0]["content"]
     assert f"CURRENT SUMMARY:\n{typed or '(empty)'}\n" in shown
-    assert "(turn 5)" in shown and "(turn 8)" in shown and "(turn 4)" not in shown
+    assert "(turn 5)" in shown and "(turn 8)" in shown and "(turn 4)" not in told_turns(fake_provider)
 
 
 async def test_a_summary_typed_back_to_the_words_the_pass_read_leaves_the_pass_to_write(

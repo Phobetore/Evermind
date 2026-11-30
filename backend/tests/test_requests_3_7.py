@@ -39,6 +39,7 @@ from .test_requests_before import (
     Server,
     call_each,
     lent_to_every_provider,
+    memory_prompt_as_recorded,
     put_seed,
     without_usage_asked,
 )
@@ -141,8 +142,8 @@ async def sent_in(variant: str, folder: Path) -> dict:
 
 def same_request(recorded: dict, sent: dict) -> bool:
     """Whether a body is the one 3.7.0 sent, but for what the plan lets change: an
-    OpenAI-compatible server asked for its counts."""
-    sent = without_usage_asked(recorded, sent)
+    OpenAI-compatible server asked for its counts, and the memory pass's own prompt (3.10.0)."""
+    sent = memory_prompt_as_recorded(recorded, without_usage_asked(recorded, sent))
     return json.dumps(recorded, sort_keys=True) == json.dumps(sent, sort_keys=True)
 
 

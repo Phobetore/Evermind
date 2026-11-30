@@ -18,7 +18,7 @@ from .engine import (
     speaking_name,
 )
 from .macros import substitute
-from .memory_changes import MAX_TURNS_PER_RUN, is_movable
+from .memory_changes import MAX_TURNS_PER_RUN, fact_labels, is_movable
 from .text import is_writable
 from .tokens import estimate_tokens
 
@@ -26,6 +26,8 @@ from .tokens import estimate_tokens
 CONTEXT_MARGIN = 128
 
 MIN_FACTS_TO_CONSOLIDATE = 8  # fewer than this and merging them is not worth a call
+
+MAX_FORGOTTEN_SHOWN = 12  # what the person took out that a pass is told not to write again
 
 
 def prompt_tokens(payload: PromptPayload) -> int:
@@ -69,11 +71,29 @@ def build_impersonate_payload(character: dict, persona: dict | None, conversatio
     return PromptPayload(system=system, messages=flipped, stop=[f"\n{char_name}:"])
 
 
+def _recorded_line(label: str, memory: dict) -> str:
+    """A fact as a pass reads it: its label, the turn it tells of, and whether it is the person's,
+    which the pass may not touch."""
+    marks = [f"[{label}]"]
+    position = memory.get("source_position")
+    # A whole number, 7.0 included, which a browser cannot tell from 7.
+    if (isinstance(position, int | float) and not isinstance(position, bool)
+            and float(position).is_integer()):
+        marks.append(f"(turn {int(position)})")
+    if memory.get("is_pinned") or (memory.get("source") or "auto") != "auto":
+        marks.append("(player)")
+    return f"{' '.join(marks)} {memory.get('content')}"
+
+
 def build_extraction_payload(character: dict, persona: dict | None, conversation: dict,
-                             messages: list[dict],
-                             memories: list[dict]) -> tuple[PromptPayload, list[dict]] | None:
+                             messages: list[dict], memories: list[dict],
+                             forgotten: list[dict] | None = None
+                             ) -> tuple[PromptPayload, list[dict]] | None:
     """The prompt that reads the turns since the last pass for new facts and a new
     summary, and those turns, the newest last. None when there is no turn since.
+
+    Each fact is given with the label of ``fact_labels``, by which the answer names it. What the
+    person forgot (``forgotten``, the newest first) is listed for the pass not to write again.
 
     A memory position of 0 means nothing was read, so the first turn is one to read, unless
     it is the greeting, which is the card's and not the story's."""
@@ -93,7 +113,11 @@ def build_extraction_payload(character: dict, persona: dict | None, conversation
     if not new_turns:
         return None
 
-    facts_block = "\n".join(f"- {m['content']}" for m in memories) or "(none yet)"
+    facts_block = "\n".join(_recorded_line(label, m) for label, m
+                            in zip(fact_labels(memories), memories, strict=True)) or "(none yet)"
+    removed = [m.get("content") for m in (forgotten or [])[:MAX_FORGOTTEN_SHOWN]]
+    removed_block = ("REMOVED BY THE PLAYER:\n" + "\n".join(f"- {text}" for text in removed)
+                     + "\n\n") if removed else ""
     turns_block = "\n\n".join(
         f"{user_name if m['role'] == 'user' else char_name} (turn {m['position']}): "
         + substitute(active_content(m), char_name=char_name, user_name=user_name)
@@ -107,6 +131,7 @@ def build_extraction_payload(character: dict, persona: dict | None, conversation
             "content": (
                 f"CURRENT SUMMARY:\n{conversation.get('summary') or '(empty)'}\n\n"
                 f"FACTS ALREADY RECORDED:\n{facts_block}\n\n"
+                f"{removed_block}"
                 f"NEWEST TURNS:\n{turns_block}\n\n"
                 "Reply with the JSON now."
             ),

@@ -6,9 +6,15 @@ that is a number, a list or ``null`` is absent. And only a list is a list. A new
 as its bare text: some models write ``"facts"`` as a list of strings.
 """
 
+import re
+from collections.abc import Iterable, Mapping
+
 from .text import text_of
 
 MAX_TURNS_PER_RUN = 40  # safety cap on turns fed to one extraction call
+
+# How a pass names a fact it was given: [F12], or F12 as most models write it back.
+_LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?")
 
 
 def _items(value: object) -> list:
@@ -25,6 +31,17 @@ def _fact_text(item: object) -> str:
 def is_movable(fact: dict) -> bool:
     """Whether the model may correct, drop or merge a fact: it wrote it and nobody pinned it."""
     return not fact["is_pinned"] and fact["source"] == "auto"
+
+
+def fact_labels(memories: Iterable[dict]) -> dict[str, str]:
+    """The label a pass's prompt gives each fact, in the order it gives them, to its id. Built with
+    the prompt: a fact added meanwhile, which the prompt did not show, takes no label from one."""
+    return {f"F{number}": m.get("id") for number, m in enumerate(memories, start=1)}
+
+
+def same_words(text: str) -> str:
+    """A text as it reads whatever its case and its spaces."""
+    return " ".join(text.split()).lower()
 
 
 def answer_texts(parsed: dict) -> list[str]:
@@ -49,28 +66,49 @@ def unreadable_facts(parsed: dict) -> bool:
                 or any(text_of(drop) for drop in drops))
 
 
-def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int) -> dict:
+def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int, *,
+                        labels: Mapping[str, str] | None = None,
+                        first_position: int | None = None,
+                        forgotten: Iterable[str] = ()) -> dict:
     """The changes an extraction's answer makes to ``existing``, the facts as they are, each with
     its ``id``. Each change is decided on what the ones before it leave, so the answer can correct
-    or drop a fact it adds; a text reaches the first fact of ``existing`` that says it. The model
-    corrects or drops only a fact it wrote and nobody pinned, adds nothing in place of the others,
-    and drops a fact it corrects into another fact's text. ``{"add": [{"content",
-    "source_position"}], "update": {id: content}, "delete": [id], "summary": str | None}``,
-    applied deletes, then updates, then adds, so an add never repeats what a fact says."""
+    or drop a fact it adds; a fact is named by its label in the prompt (``labels``, label to id) or
+    by its text, which reaches the first fact of ``existing`` that says it. A new fact that names
+    one it replaces is a correction, wherever the answer lists it. The model corrects or drops only
+    a fact it wrote and nobody pinned, adds nothing in place of the others, and drops a fact it
+    corrects into another fact's text. A new fact keeps the turn it gives, when that is one of the
+    turns read (``first_position`` to ``top_position``), and never says again what the person
+    forgot (``forgotten``). ``{"add": [{"content", "source_position"}], "update": {id: content},
+    "delete": [id], "summary": str | None}``, applied deletes, then updates, then adds, so an add
+    never repeats what a fact says."""
     known = [{"id": m["id"], "content": m["content"], "movable": is_movable(m)} for m in existing]
+    named = dict(labels or {})
+    taken_out = {same_words(text) for text in forgotten}
     adds: list[dict] = []
     updates: dict[str, str] = {}
     deletes: list[str] = []
 
-    def add(content: str) -> None:
-        if not content or any(m["content"] == content for m in known):
+    def position(item: object) -> int:
+        # A whole number among the turns read; a float that is one reads as it does in a browser.
+        turn = item.get("turn") if isinstance(item, dict) else None
+        if (first_position is None or isinstance(turn, bool) or not isinstance(turn, int | float)
+                or not float(turn).is_integer()):
+            return top_position
+        return int(turn) if first_position <= turn <= top_position else top_position
+
+    def add(content: str, item: object = None) -> None:
+        if (not content or any(m["content"] == content for m in known)
+                or same_words(content) in taken_out):
             return
-        new = {"content": content, "source_position": top_position}
+        new = {"content": content, "source_position": position(item)}
         adds.append(new)
         known.append({"added": new, "content": content, "movable": True})
 
-    def find(text: object) -> dict | None:
-        wanted = text_of(text)
+    def find(name: object) -> dict | None:
+        wanted = text_of(name)
+        label = _LABEL.fullmatch(wanted)
+        if label and (fact_id := named.get(f"F{int(label.group(1))}")) is not None:
+            return next((m for m in known if m.get("id") == fact_id), None)
         return next((m for m in known if m["content"] == wanted), None)
 
     def correct(fact: dict, content: str) -> None:
@@ -88,21 +126,28 @@ def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int) -
             updates.pop(fact["id"], None)
             deletes.append(fact["id"])
 
-    for fact in _items(parsed.get("facts")):
-        add(_fact_text(fact))
-
-    for update in _items(parsed.get("updated_facts")):
-        new_content = text_of(update.get("content")) if isinstance(update, dict) else ""
-        if not new_content:
-            continue
-        target = find(update.get("replaces"))
+    def replace(item: dict, new_content: str) -> None:
+        target = find(item.get("replaces"))
         if target is None:
-            add(new_content)
+            add(new_content, item)
         elif target["movable"]:
             if any(m is not target and m["content"] == new_content for m in known):
                 drop(target)
             else:
                 correct(target, new_content)
+
+    for fact in _items(parsed.get("facts")):
+        content = _fact_text(fact)
+        if isinstance(fact, dict) and text_of(fact.get("replaces")):
+            if content:
+                replace(fact, content)
+        else:
+            add(content, fact)
+
+    for update in _items(parsed.get("updated_facts")):
+        new_content = text_of(update.get("content")) if isinstance(update, dict) else ""
+        if new_content:
+            replace(update, new_content)
 
     for obsolete in _items(parsed.get("obsolete_facts")):
         target = find(obsolete)

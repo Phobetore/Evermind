@@ -135,13 +135,15 @@ async def update(db: aiosqlite.Connection, memory_id: str,
 
 
 async def rewrite(db: aiosqlite.Connection, memory_id: str, content: str,
-                  blob: bytes | None, at: int) -> None:
+                  blob: bytes | None, at: int) -> bool:
     """The model corrects a fact, in a pass that read up to ``at``: what it said is kept, for
     a cut back before that pass to restore. A fact it restates word for word keeps its vector,
-    and what it said before an earlier correction. The caller commits."""
-    await db.execute(
+    and what it said before an earlier correction. Whether it now says something else. The
+    caller commits."""
+    changed = await db.execute(
         "UPDATE memories SET previous_content = content, corrected_at = ?, content = ?,"
         " embedding = ? WHERE id = ? AND content <> ?", (at, content, blob, memory_id, content))
+    return changed.rowcount > 0
 
 
 async def outdate(db: aiosqlite.Connection, memory_id: str, at: int) -> None:

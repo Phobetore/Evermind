@@ -18,6 +18,7 @@ again the same way on origin/main itself.
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -146,6 +147,33 @@ def without_usage_asked(recorded: dict, sent: dict) -> dict:
             or "stream_options" in recorded):
         return sent
     return {key: value for key, value in sent.items() if key != "stream_options"}
+
+
+_KEEPER = re.compile(r"You are the memory-keeper of a roleplay between (.*) \(the player\) and (.*)\.")
+
+
+def memory_prompt_as_recorded(recorded: dict, sent: dict) -> dict:
+    """The body of a memory pass sent, with the system prompt recorded in place of its own when
+    its own is the one 3.10.0 writes for the same two names: the pass is told how to read the
+    facts it is given, their labels and their turns, a change the recorded cases hold
+    (defaults.json, payloads.json). Anything else, and any other prompt, is left as sent."""
+    from app.prompting.defaults import MEMORY_EXTRACTION_PROMPT
+    from app.prompting.macros import substitute
+
+    def system_of(body: dict) -> str | None:
+        if "system" in body:
+            return body["system"] if isinstance(body["system"], str) else None
+        first = (body.get("messages") or [{}])[0]
+        return first.get("content") if first.get("role") == "system" else None
+
+    then, now = system_of(recorded), system_of(sent)
+    named = _KEEPER.match(then or "")
+    if not named or now != substitute(MEMORY_EXTRACTION_PROMPT, char_name=named.group(2),
+                                      user_name=named.group(1)):
+        return sent
+    if "system" in sent:
+        return {**sent, "system": then}
+    return {**sent, "messages": [{**sent["messages"][0], "content": then}, *sent["messages"][1:]]}
 
 
 class Server:
@@ -290,6 +318,38 @@ async def record() -> dict:
     if len(requests) * len(CALLS) != 20 or missing:
         raise AssertionError(f"not every call sent a body: {missing}")
     return {"seed": seed, "requests": requests}
+
+
+def test_the_memory_prompt_exception_is_the_prompt_of_today_alone():
+    from app.prompting.defaults import MEMORY_EXTRACTION_PROMPT
+    from app.prompting.macros import substitute
+
+    then = ("You are the memory-keeper of a roleplay between Alex (the player) and Serana.\n"
+            "Do three things.")
+    today = substitute(MEMORY_EXTRACTION_PROMPT, char_name="Serana", user_name="Alex")
+    turns = {"role": "user", "content": "NEWEST TURNS"}
+    openai = {"model": "brume:12b", "messages": [{"role": "system", "content": then}, turns]}
+    anthropic = {"model": "aurore-3", "system": then, "messages": [turns]}
+
+    def sent(body: dict, system: str, **more) -> dict:
+        if "system" in body:
+            return {**body, "system": system, **more}
+        return {**body, "messages": [{"role": "system", "content": system}, turns], **more}
+
+    for body in (openai, anthropic):
+        assert memory_prompt_as_recorded(body, sent(body, today)) == body
+        # Anything else that differs still differs.
+        assert memory_prompt_as_recorded(body, sent(body, today, stream=True)) != body
+        # Another prompt, or today's for other names, is no exception.
+        assert memory_prompt_as_recorded(body, sent(body, today + " ")) != body
+        other = substitute(MEMORY_EXTRACTION_PROMPT, char_name="Mira", user_name="Alex")
+        assert memory_prompt_as_recorded(body, sent(body, other)) != body
+    changed_turns = {**openai, "messages": [{"role": "system", "content": today},
+                                            {"role": "user", "content": "OTHER"}]}
+    assert memory_prompt_as_recorded(openai, changed_turns) != openai
+    # A body that is no memory pass's is left as sent.
+    turn = {"model": "brume:12b", "messages": [{"role": "system", "content": "You are Serana."}]}
+    assert memory_prompt_as_recorded(turn, {**turn, "messages": []}) == {**turn, "messages": []}
 
 
 def test_the_recorded_requests_are_whole():

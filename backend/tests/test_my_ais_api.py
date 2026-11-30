@@ -30,6 +30,7 @@ from .test_requests_before import (
     Server,
     call_each,
     lent_to_every_provider,
+    memory_prompt_as_recorded,
     put_seed,
     without_usage_asked,
 )
@@ -186,7 +187,9 @@ async def test_an_update_sends_each_model_the_request_it_sent_before(tmp_path, m
     for conn_id, calls in recorded["requests"].items():
         for call in CALLS:
             # The one field 3.8.0 adds: an OpenAI-compatible server is asked for its counts.
-            body = without_usage_asked(calls[call], sent[conn_id][call])
+            # And the memory pass's own prompt, which 3.10.0 changes on purpose.
+            body = memory_prompt_as_recorded(
+                calls[call], without_usage_asked(calls[call], sent[conn_id][call]))
             assert (json.dumps(body, sort_keys=True)
                     == json.dumps(calls[call], sort_keys=True)), (conn_id, call)
         # The second: the wider margin of an AI that has measured nothing, and what 3.8.0 adds.

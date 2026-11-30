@@ -22,6 +22,8 @@ when Evermind starts, and a copy of it is kept first, as
   holds only the facts in force, as before. `PATCH /api/memories/{id}` on a
   fact forgotten or found out of date answers 404, as for one erased before,
   and so does `DELETE` on one found out of date.
+  `POST /api/conversations/{id}/memories/extract` also answers
+  `facts_corrected`: the facts the pass corrected, as they read now.
 - **To go back to 3.9.1, start it on the same database**: it shows again the
   facts you forgot, and those the automatic memory found out of date.
 

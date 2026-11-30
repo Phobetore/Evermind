@@ -32,6 +32,7 @@ from ..prompting import embeddings
 from ..prompting.engine import PromptPayload, active_content
 from ..prompting.memory_changes import (
     answer_texts,
+    fact_labels,
     plan_consolidation,
     plan_memory_changes,
     unreadable_facts,
@@ -242,7 +243,7 @@ async def one_at_a_time(convo_id: str, work: Callable[[], Awaitable[dict]],
 async def run_maintenance(db: aiosqlite.Connection, convo_id: str,
                           hold_back: int = HOLD_BACK, operation: str = "pass") -> dict:
     """One extraction+summary pass, which leaves the ``hold_back`` newest messages for the
-    next. Returns {"facts_added": [...], "summary": str}."""
+    next. Returns {"facts_added": [...], "facts_corrected": [...], "summary": str}."""
     async def work() -> dict:
         result = await _run(db, convo_id, hold_back)
         _keep(convo_id, "pass", None, 0)
@@ -444,21 +445,23 @@ async def _vectors_of(texts: Iterable[str]) -> dict[str, bytes]:
 
 
 async def _apply(db: aiosqlite.Connection, convo_id: str, changes: dict,
-                 vectors: dict[str, bytes], top_position: int) -> list[dict]:
-    """Make the changes of ``plan_memory_changes``, and return the facts that were added.
-    What it drops is set aside from the newest turn read, which a cut before gives back.
-    The caller commits."""
+                 vectors: dict[str, bytes], top_position: int) -> tuple[list[dict], list[dict]]:
+    """Make the changes of ``plan_memory_changes``, and return the facts that were added and
+    those that now say something else. What it drops is set aside from the newest turn read,
+    which a cut before gives back. The caller commits."""
     for fact_id in changes["delete"]:
         await memories_repo.outdate(db, fact_id, top_position)
+    corrected = []
     for fact_id, content in changes["update"].items():
-        await memories_repo.rewrite(db, fact_id, content, vectors.get(content), top_position)
+        if await memories_repo.rewrite(db, fact_id, content, vectors.get(content), top_position):
+            corrected.append(await memories_repo.get(db, fact_id))
     added = []
     for fact in changes["add"]:
         saved = await memories_repo.add_with_vector(
             db, convo_id, fact["content"], fact["source_position"], vectors.get(fact["content"]))
         if saved:
             added.append(saved)
-    return added
+    return added, corrected
 
 
 async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
@@ -477,11 +480,14 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
                    len(messages))
     messages = messages[:min(writing, max(0, len(messages) - hold_back))]
     existing = await memories_repo.list_for_conversation(db, convo_id)
-    built = build_extraction_payload(character, persona, convo, messages, existing)
+    forgotten = await memories_repo.list_forgotten(db, convo_id)
+    built = build_extraction_payload(character, persona, convo, messages, existing, forgotten)
     if built is None:
-        return {"facts_added": [], "summary": convo.get("summary") or ""}
+        return {"facts_added": [], "facts_corrected": [], "summary": convo.get("summary") or ""}
     payload, turns = built
     top_position = turns[-1]["position"]
+    # The labels the prompt gave: a fact added by hand meanwhile would move them in a new list.
+    labels = fact_labels(existing)
     read = [m["id"] for m in messages]  # the story up to the newest of the turns, at top_position
     told = {(m["id"], m["content"]) for m in turns}  # what the model was told they say
     sent = {(m["id"], m["content"]) for m in existing}
@@ -516,8 +522,12 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
             if not sent <= {(m["id"], m["content"]) for m in now}:
                 raise AppError("A fact changed while the model read the story.", 409,
                                kind=FACTS_CHANGED)
-            changes = plan_memory_changes(parsed, now, top_position)
-            added = await _apply(db, convo_id, changes, vectors, top_position)
+            # Forgotten meanwhile counts too: the person took it out before the answer was kept.
+            taken_out = [m["content"] for m in await memories_repo.list_forgotten(db, convo_id)]
+            changes = plan_memory_changes(parsed, now, top_position, labels=labels,
+                                          first_position=turns[0]["position"],
+                                          forgotten=taken_out)
+            added, corrected = await _apply(db, convo_id, changes, vectors, top_position)
             # A summary typed meanwhile stays where it put the memory: the next pass reads these
             # turns.
             typed = current["summary"] != convo["summary"]
@@ -527,7 +537,7 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
         await _thrown_away(exc, row)
         raise
 
-    return {"facts_added": added,
+    return {"facts_added": added, "facts_corrected": corrected,
             "summary": current["summary"] if typed else changes["summary"] or current["summary"]}
 
 

@@ -34,7 +34,13 @@ const ADAPTERS: Record<string, Adapter> = {
   // The service raises on an answer that cannot be read: the case says null.
   memory_reply: via(["parseLlmJson", "planMemoryChanges"], (i) => {
     const parsed = engine.parseLlmJson(i.text);
-    return parsed === null ? null : engine.planMemoryChanges(parsed, i.existing, i.top_position);
+    return parsed === null
+      ? null
+      : engine.planMemoryChanges(parsed, i.existing, i.top_position, {
+          labels: i.labels,
+          firstPosition: i.first_position,
+          forgotten: i.forgotten,
+        });
   }),
   consolidation_reply: via(["parseLlmJson", "planConsolidation"], (i) =>
     engine.planConsolidation(engine.parseLlmJson(i.text), i.movable),

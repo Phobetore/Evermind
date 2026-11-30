@@ -23,7 +23,7 @@ import {
 } from "./defaults";
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
-import { MAX_TURNS_PER_RUN } from "./memoryChanges";
+import { MAX_TURNS_PER_RUN, factLabels } from "./memoryChanges";
 import { pyStrip } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
@@ -93,19 +93,45 @@ export interface ExtractionInput<M extends ExtractionMessage = ExtractionMessage
   persona: PromptPersona | null;
   conversation: { summary?: string | null; memory_position?: number | null };
   messages: readonly M[];
-  memories: readonly { content: string }[];
+  memories: readonly ExtractionFact[];
+  /** What the person forgot, the newest first. */
+  forgotten?: readonly { content: string }[] | null;
+}
+
+/** A fact as a pass is given it. Only the content is sure to be there. */
+export interface ExtractionFact {
+  id?: string;
+  content: string;
+  source_position?: unknown;
+  source?: string | null;
+  is_pinned?: boolean | null;
+}
+
+export const MAX_FORGOTTEN_SHOWN = 12; // what the person took out that a pass is told not to write again
+
+/** A fact as a pass reads it: its label, the turn it tells of, and whether it is the
+ *  person's, which the pass may not touch. */
+function recordedLine(label: string, memory: ExtractionFact): string {
+  const marks = [`[${label}]`];
+  const position = memory.source_position;
+  if (typeof position === "number" && Number.isInteger(position)) marks.push(`(turn ${position})`);
+  if (memory.is_pinned || (memory.source || "auto") !== "auto") marks.push("(player)");
+  return `${marks.join(" ")} ${memory.content}`;
 }
 
 /** The prompt that reads the turns since the last pass for new facts and a new summary,
  *  and those turns, the newest last: the caller marks the last one's position as read.
  *  Null when there is no turn since, or none in character.
  *
+ *  Each fact is given with the label of `factLabels`, by which the answer names it. What
+ *  the person forgot is listed for the pass not to write again.
+ *
  *  A memory position of 0 means nothing was read, so the first turn is one to read,
  *  unless it is the greeting, which is the card's and not the story's. */
 export function buildExtractionPayload<M extends ExtractionMessage>(
   input: ExtractionInput<M>,
 ): { payload: PlainPayload; turns: M[] } | null {
-  const { character, persona, conversation, messages, memories } = input;
+  const { character, persona, conversation, messages, memories, forgotten } = input;
   const charName = speakingName(character);
   const userName = persona?.name || "User";
   const memoryPosition = conversation.memory_position || 0;
@@ -120,7 +146,12 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
   const newTurns = turns.filter((m) => !isOutOfCharacter(m));
   if (!newTurns.length) return null;
 
-  const factsBlock = memories.map((m) => `- ${m.content}`).join("\n") || "(none yet)";
+  const labels = Object.keys(factLabels(memories));
+  const factsBlock = memories.map((m, i) => recordedLine(labels[i], m)).join("\n") || "(none yet)";
+  const removed = (forgotten ?? []).slice(0, MAX_FORGOTTEN_SHOWN).map((m) => m.content);
+  const removedBlock = removed.length
+    ? "REMOVED BY THE PLAYER:\n" + removed.map((text) => `- ${text}`).join("\n") + "\n\n"
+    : "";
   const turnsBlock = newTurns
     .map(
       (m) =>
@@ -137,6 +168,7 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
         content:
           `CURRENT SUMMARY:\n${conversation.summary || "(empty)"}\n\n` +
           `FACTS ALREADY RECORDED:\n${factsBlock}\n\n` +
+          removedBlock +
           `NEWEST TURNS:\n${turnsBlock}\n\n` +
           "Reply with the JSON now.",
       },

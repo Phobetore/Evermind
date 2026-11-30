@@ -7743,6 +7743,1111 @@
     }
    },
    "expected": false
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a new fact that names the fact it replaces corrects it",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"Old one, changed.\", \"replaces\": \"F3\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {
+     "3": "Old one, changed."
+    },
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a new fact that names an exact text corrects it",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"Old one, changed.\", \"replaces\": \"Old one.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36
+   },
+   "expected": {
+    "add": [],
+    "update": {
+     "3": "Old one, changed."
+    },
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a correction names a fact by its label",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"F4\", \"content\": \"Old two, changed.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {
+     "4": "Old two, changed."
+    },
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a label in brackets, or in small letters, is the same label",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"[F3]\", \"content\": \"Old one, changed.\"}, {\"replaces\": \"f4\", \"content\": \"Old two, changed.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {
+     "3": "Old one, changed.",
+     "4": "Old two, changed."
+    },
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a drop names a fact by its label",
+   "input": {
+    "text": "{\"obsolete_facts\": [\"F5\", \"Old two.\"]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {},
+    "delete": [
+     "5",
+     "4"
+    ],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a correction of the person's fact is refused whole",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"Hand fact, denied.\", \"replaces\": \"F2\"}], \"updated_facts\": [{\"replaces\": \"F1\", \"content\": \"Pinned fact, denied.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: an unknown label adds the fact as new",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"F9\", \"content\": \"Something learned.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    },
+    "first_position": 25
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Something learned.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a label with no table is a text, and adds the fact as new",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"Something learned.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Something learned.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: the table names ids, so a fact added meanwhile moves none",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"F1\", \"content\": \"Old one, changed.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "3",
+     "F2": "4"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {
+     "3": "Old one, changed."
+    },
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "labels: a fact the answer dropped is no longer there to correct",
+   "input": {
+    "text": "{\"obsolete_facts\": [\"F3\"], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"Old one, again.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {},
+    "delete": [
+     "3"
+    ],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "turns: a new fact keeps the turn it gives among those read",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"First read.\", \"turn\": 25}, {\"content\": \"Last read.\", \"turn\": 36}, {\"content\": \"Between.\", \"turn\": 30}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "first_position": 25
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "First read.",
+      "source_position": 25
+     },
+     {
+      "content": "Last read.",
+      "source_position": 36
+     },
+     {
+      "content": "Between.",
+      "source_position": 30
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "turns: a turn outside those read is the last one read",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"Before.\", \"turn\": 24}, {\"content\": \"After.\", \"turn\": 37}, {\"content\": \"Negative.\", \"turn\": -1}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "first_position": 25
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Before.",
+      "source_position": 36
+     },
+     {
+      "content": "After.",
+      "source_position": 36
+     },
+     {
+      "content": "Negative.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "turns: a turn that is not a whole number is the last one read",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"Yes.\", \"turn\": true}, {\"content\": \"Text.\", \"turn\": \"30\"}, {\"content\": \"Half.\", \"turn\": 30.5}, {\"content\": \"Null.\", \"turn\": null}, {\"content\": \"List.\", \"turn\": [30]}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "first_position": 25
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Yes.",
+      "source_position": 36
+     },
+     {
+      "content": "Text.",
+      "source_position": 36
+     },
+     {
+      "content": "Half.",
+      "source_position": 36
+     },
+     {
+      "content": "Null.",
+      "source_position": 36
+     },
+     {
+      "content": "List.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "turns: a whole number written as a float is that turn",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"Float.\", \"turn\": 30.0}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "first_position": 25
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Float.",
+      "source_position": 30
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "turns: with no first turn given, every fact takes the last one read",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"Given.\", \"turn\": 30}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Given.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "turns: a correction to an unknown fact keeps the turn it gives",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"Nothing like it.\", \"content\": \"New.\", \"turn\": 27}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "first_position": 25
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "New.",
+      "source_position": 27
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "forgotten: a new fact the person forgot is refused, whatever its case and spaces",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"  THE OATH  was never sworn. \"}, {\"content\": \"Kept.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "forgotten": [
+     "The oath was never sworn."
+    ]
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "Kept.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "forgotten: a correction to an unknown fact the person forgot is refused",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"F9\", \"content\": \"The oath was never sworn.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    },
+    "forgotten": [
+     "The oath was never sworn."
+    ]
+   },
+   "expected": {
+    "add": [],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "forgotten: a text that only resembles one forgotten is kept",
+   "input": {
+    "text": "{\"facts\": [{\"content\": \"The oath was never sworn, he says.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "forgotten": [
+     "The oath was never sworn."
+    ]
+   },
+   "expected": {
+    "add": [
+     {
+      "content": "The oath was never sworn, he says.",
+      "source_position": 36
+     }
+    ],
+    "update": {},
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
+   "name": "forgotten: a correction of a recorded fact into a text forgotten is still made",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"The oath was never sworn.\"}]}",
+    "existing": [
+     {
+      "id": "1",
+      "content": "Pinned fact.",
+      "is_pinned": true,
+      "source": "auto"
+     },
+     {
+      "id": "2",
+      "content": "Hand fact.",
+      "is_pinned": false,
+      "source": "user"
+     },
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "4",
+      "content": "Old two.",
+      "is_pinned": false,
+      "source": "auto"
+     },
+     {
+      "id": "5",
+      "content": "Old three.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F1": "1",
+     "F2": "2",
+     "F3": "3",
+     "F4": "4",
+     "F5": "5"
+    },
+    "forgotten": [
+     "The oath was never sworn."
+    ]
+   },
+   "expected": {
+    "add": [],
+    "update": {
+     "3": "The oath was never sworn."
+    },
+    "delete": [],
+    "summary": null
+   }
   }
  ]
 }

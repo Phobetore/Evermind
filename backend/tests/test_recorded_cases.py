@@ -33,9 +33,11 @@ from app.services.outlook import reading
 CASES_DIR = Path(__file__).parent / "cases"
 
 
-def memory_reply(text, existing, top_position):
+def memory_reply(text, existing, top_position, labels=None, first_position=None, forgotten=()):
     parsed = llm_json.parse_llm_json(text)
-    return None if parsed is None else plan_memory_changes(parsed, existing, top_position)
+    return None if parsed is None else plan_memory_changes(
+        parsed, existing, top_position, labels=labels, first_position=first_position,
+        forgotten=forgotten)
 
 
 def consolidation_reply(text, movable):

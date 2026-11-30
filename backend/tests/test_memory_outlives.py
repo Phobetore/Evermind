@@ -119,7 +119,7 @@ async def test_a_page_that_stays_gets_the_same_answers_as_before(client, monkeyp
     FakeProvider.script = answers(FACTS)
     done = await client.post(f"{url}/memories/extract")
     assert done.status_code == 200
-    assert set(done.json()) == {"facts_added", "summary", "memories"}
+    assert set(done.json()) == {"facts_added", "facts_corrected", "summary", "memories"}
     assert len(done.json()["memories"]) == 9
     assert (await client.get(url)).json()["memory_error"] is None
 

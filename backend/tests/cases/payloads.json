@@ -1058,11 +1058,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -1274,11 +1274,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -1426,11 +1426,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -1578,11 +1578,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -1706,11 +1706,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 9): late\n\nMira (turn 3): early\n\nAlex (turn 6): middle\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 9): late\n\nMira (turn 3): early\n\nAlex (turn 6): middle\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -2114,11 +2114,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 2): Turn 2 of Mira.\n\nAlex (turn 3): Turn 3 of Mira.\n\nMira (turn 4): Turn 4 of Mira.\n\nAlex (turn 5): Turn 5 of Mira.\n\nMira (turn 6): Turn 6 of Mira.\n\nAlex (turn 7): Turn 7 of Mira.\n\nMira (turn 8): Turn 8 of Mira.\n\nAlex (turn 9): Turn 9 of Mira.\n\nMira (turn 10): Turn 10 of Mira.\n\nAlex (turn 11): Turn 11 of Mira.\n\nMira (turn 12): Turn 12 of Mira.\n\nAlex (turn 13): Turn 13 of Mira.\n\nMira (turn 14): Turn 14 of Mira.\n\nAlex (turn 15): Turn 15 of Mira.\n\nMira (turn 16): Turn 16 of Mira.\n\nAlex (turn 17): Turn 17 of Mira.\n\nMira (turn 18): Turn 18 of Mira.\n\nAlex (turn 19): Turn 19 of Mira.\n\nMira (turn 20): Turn 20 of Mira.\n\nAlex (turn 21): Turn 21 of Mira.\n\nMira (turn 22): Turn 22 of Mira.\n\nAlex (turn 23): Turn 23 of Mira.\n\nMira (turn 24): Turn 24 of Mira.\n\nAlex (turn 25): Turn 25 of Mira.\n\nMira (turn 26): Turn 26 of Mira.\n\nAlex (turn 27): Turn 27 of Mira.\n\nMira (turn 28): Turn 28 of Mira.\n\nAlex (turn 29): Turn 29 of Mira.\n\nMira (turn 30): Turn 30 of Mira.\n\nAlex (turn 31): Turn 31 of Mira.\n\nMira (turn 32): Turn 32 of Mira.\n\nAlex (turn 33): Turn 33 of Mira.\n\nMira (turn 34): Turn 34 of Mira.\n\nAlex (turn 35): Turn 35 of Mira.\n\nMira (turn 36): Turn 36 of Mira.\n\nAlex (turn 37): Turn 37 of Mira.\n\nMira (turn 38): Turn 38 of Mira.\n\nAlex (turn 39): Turn 39 of Mira.\n\nMira (turn 40): Turn 40 of Mira.\n\nAlex (turn 41): Turn 41 of Mira.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 2): Turn 2 of Mira.\n\nAlex (turn 3): Turn 3 of Mira.\n\nMira (turn 4): Turn 4 of Mira.\n\nAlex (turn 5): Turn 5 of Mira.\n\nMira (turn 6): Turn 6 of Mira.\n\nAlex (turn 7): Turn 7 of Mira.\n\nMira (turn 8): Turn 8 of Mira.\n\nAlex (turn 9): Turn 9 of Mira.\n\nMira (turn 10): Turn 10 of Mira.\n\nAlex (turn 11): Turn 11 of Mira.\n\nMira (turn 12): Turn 12 of Mira.\n\nAlex (turn 13): Turn 13 of Mira.\n\nMira (turn 14): Turn 14 of Mira.\n\nAlex (turn 15): Turn 15 of Mira.\n\nMira (turn 16): Turn 16 of Mira.\n\nAlex (turn 17): Turn 17 of Mira.\n\nMira (turn 18): Turn 18 of Mira.\n\nAlex (turn 19): Turn 19 of Mira.\n\nMira (turn 20): Turn 20 of Mira.\n\nAlex (turn 21): Turn 21 of Mira.\n\nMira (turn 22): Turn 22 of Mira.\n\nAlex (turn 23): Turn 23 of Mira.\n\nMira (turn 24): Turn 24 of Mira.\n\nAlex (turn 25): Turn 25 of Mira.\n\nMira (turn 26): Turn 26 of Mira.\n\nAlex (turn 27): Turn 27 of Mira.\n\nMira (turn 28): Turn 28 of Mira.\n\nAlex (turn 29): Turn 29 of Mira.\n\nMira (turn 30): Turn 30 of Mira.\n\nAlex (turn 31): Turn 31 of Mira.\n\nMira (turn 32): Turn 32 of Mira.\n\nAlex (turn 33): Turn 33 of Mira.\n\nMira (turn 34): Turn 34 of Mira.\n\nAlex (turn 35): Turn 35 of Mira.\n\nMira (turn 36): Turn 36 of Mira.\n\nAlex (turn 37): Turn 37 of Mira.\n\nMira (turn 38): Turn 38 of Mira.\n\nAlex (turn 39): Turn 39 of Mira.\n\nMira (turn 40): Turn 40 of Mira.\n\nAlex (turn 41): Turn 41 of Mira.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -2890,11 +2890,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 100): Turn 100 of Mira.\n\nAlex (turn 101): Turn 101 of Mira.\n\nMira (turn 102): Turn 102 of Mira.\n\nAlex (turn 103): Turn 103 of Mira.\n\nMira (turn 104): Turn 104 of Mira.\n\nAlex (turn 105): Turn 105 of Mira.\n\nMira (turn 106): Turn 106 of Mira.\n\nAlex (turn 107): Turn 107 of Mira.\n\nMira (turn 108): Turn 108 of Mira.\n\nAlex (turn 109): Turn 109 of Mira.\n\nMira (turn 110): Turn 110 of Mira.\n\nAlex (turn 111): Turn 111 of Mira.\n\nMira (turn 112): Turn 112 of Mira.\n\nAlex (turn 113): Turn 113 of Mira.\n\nMira (turn 114): Turn 114 of Mira.\n\nAlex (turn 115): Turn 115 of Mira.\n\nMira (turn 116): Turn 116 of Mira.\n\nAlex (turn 117): Turn 117 of Mira.\n\nMira (turn 118): Turn 118 of Mira.\n\nAlex (turn 119): Turn 119 of Mira.\n\nMira (turn 120): Turn 120 of Mira.\n\nAlex (turn 121): Turn 121 of Mira.\n\nMira (turn 122): Turn 122 of Mira.\n\nAlex (turn 123): Turn 123 of Mira.\n\nMira (turn 124): Turn 124 of Mira.\n\nAlex (turn 125): Turn 125 of Mira.\n\nMira (turn 126): Turn 126 of Mira.\n\nAlex (turn 127): Turn 127 of Mira.\n\nMira (turn 128): Turn 128 of Mira.\n\nAlex (turn 129): Turn 129 of Mira.\n\nMira (turn 130): Turn 130 of Mira.\n\nAlex (turn 131): Turn 131 of Mira.\n\nMira (turn 132): Turn 132 of Mira.\n\nAlex (turn 133): Turn 133 of Mira.\n\nMira (turn 134): Turn 134 of Mira.\n\nAlex (turn 135): Turn 135 of Mira.\n\nMira (turn 136): Turn 136 of Mira.\n\nAlex (turn 137): Turn 137 of Mira.\n\nMira (turn 138): Turn 138 of Mira.\n\nAlex (turn 139): Turn 139 of Mira.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nMira (turn 100): Turn 100 of Mira.\n\nAlex (turn 101): Turn 101 of Mira.\n\nMira (turn 102): Turn 102 of Mira.\n\nAlex (turn 103): Turn 103 of Mira.\n\nMira (turn 104): Turn 104 of Mira.\n\nAlex (turn 105): Turn 105 of Mira.\n\nMira (turn 106): Turn 106 of Mira.\n\nAlex (turn 107): Turn 107 of Mira.\n\nMira (turn 108): Turn 108 of Mira.\n\nAlex (turn 109): Turn 109 of Mira.\n\nMira (turn 110): Turn 110 of Mira.\n\nAlex (turn 111): Turn 111 of Mira.\n\nMira (turn 112): Turn 112 of Mira.\n\nAlex (turn 113): Turn 113 of Mira.\n\nMira (turn 114): Turn 114 of Mira.\n\nAlex (turn 115): Turn 115 of Mira.\n\nMira (turn 116): Turn 116 of Mira.\n\nAlex (turn 117): Turn 117 of Mira.\n\nMira (turn 118): Turn 118 of Mira.\n\nAlex (turn 119): Turn 119 of Mira.\n\nMira (turn 120): Turn 120 of Mira.\n\nAlex (turn 121): Turn 121 of Mira.\n\nMira (turn 122): Turn 122 of Mira.\n\nAlex (turn 123): Turn 123 of Mira.\n\nMira (turn 124): Turn 124 of Mira.\n\nAlex (turn 125): Turn 125 of Mira.\n\nMira (turn 126): Turn 126 of Mira.\n\nAlex (turn 127): Turn 127 of Mira.\n\nMira (turn 128): Turn 128 of Mira.\n\nAlex (turn 129): Turn 129 of Mira.\n\nMira (turn 130): Turn 130 of Mira.\n\nAlex (turn 131): Turn 131 of Mira.\n\nMira (turn 132): Turn 132 of Mira.\n\nAlex (turn 133): Turn 133 of Mira.\n\nMira (turn 134): Turn 134 of Mira.\n\nAlex (turn 135): Turn 135 of Mira.\n\nMira (turn 136): Turn 136 of Mira.\n\nAlex (turn 137): Turn 137 of Mira.\n\nMira (turn 138): Turn 138 of Mira.\n\nAlex (turn 139): Turn 139 of Mira.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -3281,11 +3281,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between A\\dex $1 $$ (the player) and Mi\\1ra $& C:\\x.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between A\\dex $1 $$ (the player) and Mi\\1ra $& C:\\x.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nA\\dex $1 $$ (turn 3): I am A\\dex $1 $$.\n\nMi\\1ra $& C:\\x (turn 4): I am Mi\\1ra $& C:\\x.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nA\\dex $1 $$ (turn 3): I am A\\dex $1 $$.\n\nMi\\1ra $& C:\\x (turn 4): I am Mi\\1ra $& C:\\x.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -3401,11 +3401,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n- {{char}} owes {{user}} a boot.  \n- Line one\nline two\n- \n\nNEWEST TURNS:\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n[F1] {{char}} owes {{user}} a boot.  \n[F2] Line one\nline two\n[F3] \n\nNEWEST TURNS:\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -3531,11 +3531,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 1): Thanks. Is Mira the keeper?\n\nMira (turn 2): *She nods.* Sit down, you are dripping.\n\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -3681,11 +3681,11 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
-       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n- Alex lost a boot in the surf.\n- The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
+       "content": "CURRENT SUMMARY:\ns\n\nFACTS ALREADY RECORDED:\n[F1] Alex lost a boot in the surf.\n[F2] (player) The lamp has not failed in forty years.\n\nNEWEST TURNS:\nAlex (turn 3): I sit.\n\nMira (turn 4): Tea?\n\nAlex (turn 5): Please.\n\nReply with the JSON now."
       }
      ],
      "stop": [],
@@ -3911,7 +3911,7 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
@@ -3970,7 +3970,7 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
@@ -4037,7 +4037,7 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
@@ -4691,7 +4691,7 @@
    },
    "expected": {
     "payload": {
-     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Annie.\nYou will receive: the current summary, the list of facts already recorded, and the newest turns of the story.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\"}], \"updated_facts\": [{\"replaces\": \"...\", \"content\": \"...\"}], \"obsolete_facts\": [\"...\"], \"summary\": \"...\"}",
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Annie.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
      "messages": [
       {
        "role": "user",
@@ -5008,6 +5008,719 @@
     ],
     "post_history": "",
     "stats": {}
+   }
+  },
+  {
+   "fn": "build_extraction_payload",
+   "name": "extraction: facts are labelled in the order given, with their turn",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "conversation": {
+     "summary": "Alex came ashore.",
+     "memory_position": 0
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "memories": [
+     {
+      "id": "f1",
+      "content": "Alex lost a boot in the surf.",
+      "source_position": 12,
+      "source": "auto",
+      "is_pinned": false
+     },
+     {
+      "id": "f2",
+      "content": "Mira lit the lamp.",
+      "source_position": 3,
+      "source": "auto",
+      "is_pinned": false
+     },
+     {
+      "id": "f3",
+      "content": "Alex owes Mira a coin.",
+      "source_position": 25,
+      "source": "auto",
+      "is_pinned": false
+     }
+    ]
+   },
+   "expected": {
+    "payload": {
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
+     "messages": [
+      {
+       "role": "user",
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n[F1] (turn 12) Alex lost a boot in the surf.\n[F2] (turn 3) Mira lit the lamp.\n[F3] (turn 25) Alex owes Mira a coin.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): I swear I will come back on Sunday.\n\nMira (turn 2): You never swore anything.\n\nReply with the JSON now."
+      }
+     ],
+     "stop": [],
+     "post_history": "",
+     "stats": {}
+    },
+    "turns": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ]
+   }
+  },
+  {
+   "fn": "build_extraction_payload",
+   "name": "extraction: the person's facts and the pinned ones are marked as the player's",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "conversation": {
+     "summary": "Alex came ashore.",
+     "memory_position": 0
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "memories": [
+     {
+      "id": "f1",
+      "content": "The lamp has not failed in forty years.",
+      "source_position": 0,
+      "source": "user",
+      "is_pinned": true
+     },
+     {
+      "id": "f2",
+      "content": "Mira keeps a log.",
+      "source_position": 4,
+      "source": "auto",
+      "is_pinned": true
+     },
+     {
+      "id": "f3",
+      "content": "Alex hates the sea.",
+      "source_position": 0,
+      "source": "user",
+      "is_pinned": false
+     },
+     {
+      "id": "f4",
+      "content": "Alex lost a boot in the surf.",
+      "source_position": 12,
+      "source": "auto",
+      "is_pinned": false
+     }
+    ]
+   },
+   "expected": {
+    "payload": {
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
+     "messages": [
+      {
+       "role": "user",
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n[F1] (turn 0) (player) The lamp has not failed in forty years.\n[F2] (turn 4) (player) Mira keeps a log.\n[F3] (turn 0) (player) Alex hates the sea.\n[F4] (turn 12) Alex lost a boot in the surf.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): I swear I will come back on Sunday.\n\nMira (turn 2): You never swore anything.\n\nReply with the JSON now."
+      }
+     ],
+     "stop": [],
+     "post_history": "",
+     "stats": {}
+    },
+    "turns": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ]
+   }
+  },
+  {
+   "fn": "build_extraction_payload",
+   "name": "extraction: a fact with no turn, or a turn that is not a whole number, has none",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "conversation": {
+     "summary": "Alex came ashore.",
+     "memory_position": 0
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "memories": [
+     {
+      "id": "a",
+      "content": "No turn.",
+      "source": "auto",
+      "is_pinned": false
+     },
+     {
+      "id": "b",
+      "content": "Turn as text.",
+      "source_position": "7",
+      "source": "auto",
+      "is_pinned": false
+     },
+     {
+      "id": "c",
+      "content": "Turn as a yes.",
+      "source_position": true,
+      "source": "auto",
+      "is_pinned": false
+     },
+     {
+      "id": "d",
+      "content": "Turn as a fraction.",
+      "source_position": 7.5,
+      "source": "auto",
+      "is_pinned": false
+     },
+     {
+      "id": "e",
+      "content": "Turn as a whole float.",
+      "source_position": 7.0,
+      "source": "auto",
+      "is_pinned": false
+     }
+    ]
+   },
+   "expected": {
+    "payload": {
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
+     "messages": [
+      {
+       "role": "user",
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n[F1] No turn.\n[F2] Turn as text.\n[F3] Turn as a yes.\n[F4] Turn as a fraction.\n[F5] (turn 7) Turn as a whole float.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): I swear I will come back on Sunday.\n\nMira (turn 2): You never swore anything.\n\nReply with the JSON now."
+      }
+     ],
+     "stop": [],
+     "post_history": "",
+     "stats": {}
+    },
+    "turns": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ]
+   }
+  },
+  {
+   "fn": "build_extraction_payload",
+   "name": "extraction: what the person forgot is listed, the twelve newest",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "conversation": {
+     "summary": "Alex came ashore.",
+     "memory_position": 0
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "memories": [
+     {
+      "id": "f1",
+      "content": "Alex lost a boot in the surf.",
+      "source_position": 12,
+      "source": "auto",
+      "is_pinned": false
+     }
+    ],
+    "forgotten": [
+     {
+      "id": "g1",
+      "content": "Forgotten fact 1."
+     },
+     {
+      "id": "g2",
+      "content": "Forgotten fact 2."
+     },
+     {
+      "id": "g3",
+      "content": "Forgotten fact 3."
+     },
+     {
+      "id": "g4",
+      "content": "Forgotten fact 4."
+     },
+     {
+      "id": "g5",
+      "content": "Forgotten fact 5."
+     },
+     {
+      "id": "g6",
+      "content": "Forgotten fact 6."
+     },
+     {
+      "id": "g7",
+      "content": "Forgotten fact 7."
+     },
+     {
+      "id": "g8",
+      "content": "Forgotten fact 8."
+     },
+     {
+      "id": "g9",
+      "content": "Forgotten fact 9."
+     },
+     {
+      "id": "g10",
+      "content": "Forgotten fact 10."
+     },
+     {
+      "id": "g11",
+      "content": "Forgotten fact 11."
+     },
+     {
+      "id": "g12",
+      "content": "Forgotten fact 12."
+     },
+     {
+      "id": "g13",
+      "content": "Forgotten fact 13."
+     },
+     {
+      "id": "g14",
+      "content": "Forgotten fact 14."
+     }
+    ]
+   },
+   "expected": {
+    "payload": {
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
+     "messages": [
+      {
+       "role": "user",
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n[F1] (turn 12) Alex lost a boot in the surf.\n\nREMOVED BY THE PLAYER:\n- Forgotten fact 1.\n- Forgotten fact 2.\n- Forgotten fact 3.\n- Forgotten fact 4.\n- Forgotten fact 5.\n- Forgotten fact 6.\n- Forgotten fact 7.\n- Forgotten fact 8.\n- Forgotten fact 9.\n- Forgotten fact 10.\n- Forgotten fact 11.\n- Forgotten fact 12.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): I swear I will come back on Sunday.\n\nMira (turn 2): You never swore anything.\n\nReply with the JSON now."
+      }
+     ],
+     "stop": [],
+     "post_history": "",
+     "stats": {}
+    },
+    "turns": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ]
+   }
+  },
+  {
+   "fn": "build_extraction_payload",
+   "name": "extraction: one fact forgotten, and no fact recorded",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "conversation": {
+     "summary": "Alex came ashore.",
+     "memory_position": 0
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "memories": [],
+    "forgotten": [
+     {
+      "id": "g1",
+      "content": "Mira never swore anything."
+     }
+    ]
+   },
+   "expected": {
+    "payload": {
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
+     "messages": [
+      {
+       "role": "user",
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n(none yet)\n\nREMOVED BY THE PLAYER:\n- Mira never swore anything.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): I swear I will come back on Sunday.\n\nMira (turn 2): You never swore anything.\n\nReply with the JSON now."
+      }
+     ],
+     "stop": [],
+     "post_history": "",
+     "stats": {}
+    },
+    "turns": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ]
+   }
+  },
+  {
+   "fn": "build_extraction_payload",
+   "name": "extraction: an empty list of the forgotten lists nothing",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "conversation": {
+     "summary": "Alex came ashore.",
+     "memory_position": 0
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "memories": [
+     {
+      "id": "f1",
+      "content": "Alex lost a boot in the surf.",
+      "source_position": 12,
+      "source": "auto",
+      "is_pinned": false
+     }
+    ],
+    "forgotten": []
+   },
+   "expected": {
+    "payload": {
+     "system": "You are the memory-keeper of a roleplay between Alex (the player) and Mira.\nYou will receive: the current summary, the recorded facts with their label and turn, any facts the player removed, and the newest turns of the story.\n\nRules:\n- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, \"X lied about ... (F12)\".\n- A fact marked (player) is true: never correct or remove it.\n- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.\n- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.\n\nDo three things:\n1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with \"turn\": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.\n2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in \"replaces\" with the corrected \"content\"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in \"obsolete_facts\". When nothing needs maintenance, return empty lists.\n3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"facts\": [{\"content\": \"...\", \"turn\": 12}], \"updated_facts\": [{\"replaces\": \"F3\", \"content\": \"...\"}], \"obsolete_facts\": [\"F5\"], \"summary\": \"...\"}",
+     "messages": [
+      {
+       "role": "user",
+       "content": "CURRENT SUMMARY:\nAlex came ashore.\n\nFACTS ALREADY RECORDED:\n[F1] (turn 12) Alex lost a boot in the surf.\n\nNEWEST TURNS:\nMira (turn 0): *The lamp turns.* Welcome, Alex.\n\nAlex (turn 1): I swear I will come back on Sunday.\n\nMira (turn 2): You never swore anything.\n\nReply with the JSON now."
+      }
+     ],
+     "stop": [],
+     "post_history": "",
+     "stats": {}
+    },
+    "turns": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I swear I will come back on Sunday."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "You never swore anything."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ]
    }
   }
  ]
