@@ -579,6 +579,17 @@ describe("the lease", () => {
     expect(late).toBe(1);
   });
 
+  test("two pages that finish a reply at once each count one of the wait", async () => {
+    const c = await scene(4);
+    const memory = await c.memory();
+    await c.s.put(`f/${c.id}`, { ...memory, left: 7 });
+    const b = await windowOn(c.store);
+    await Promise.all([c.a.kv.idle(), b.kv.idle()]);
+
+    c.a.pass.scheduleIfDue(c.id);
+    b.pass.scheduleIfDue(c.id);
+    await until(async () => (await c.memory()).left === 5, MINUTE);
+  });
 });
 
 describe("Condense", () => {

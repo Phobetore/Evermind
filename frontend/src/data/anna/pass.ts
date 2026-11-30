@@ -497,8 +497,17 @@ async function passIfDue(id: string): Promise<void> {
   const lease = memory.running;
   if (lease && lease.page !== PAGE && (await fresh(lease.since, lease.ms ?? LEASE_MS))) return;
   if (memory.left > 0) {
-    const { left, waits } = leftAfterReply(memory.left);
-    await changeMemory(id, async (now) => (now.left > 0 ? { memory: { ...now, left } } : undefined));
+    // Counted on the fresh value: two pages that finish a reply at once count two.
+    let waits = false;
+    await changeMemory(id, async (now) => {
+      if (now.left <= 0) {
+        waits = false;
+        return undefined;
+      }
+      const after = leftAfterReply(now.left);
+      waits = after.waits;
+      return { memory: { ...now, left: after.left } };
+    });
     if (waits) return;
   }
   if (!passDue(got.messages, memory.position, app?.value.values?.auto_memory)) return;
