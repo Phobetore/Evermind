@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AssistState } from "../types";
+import { TEXT_MAX } from "./assist";
 import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
+import { sizeOf } from "./kv";
 import { openWindow } from "./fake/window";
 
 const SECOND = 1_000;
@@ -115,13 +117,16 @@ describe("a card written by the assistant", () => {
   });
 
   test("the model is always sent a ceiling, raised to what a whole card needs", async () => {
-    const store = new FakeStore();
-    const a = await windowOn(store);
-    store.model.queue("stream", { pieces: [JSON.stringify(CARD)] });
-    await begin(a);
-    const asked = store.model.streams[0].request.maxTokens;
-    expect(asked).toEqual(expect.any(Number));
-    expect(asked).toBeGreaterThanOrEqual(1024);
+    // A way whose reply is given little room, and one that leaves the room to the model.
+    for (const room of [300, null]) {
+      const store = new FakeStore();
+      const a = await windowOn(store);
+      await settled(a.data.ways.update("balanced", { reply_room: room } as never));
+      store.model.queue("stream", { pieces: [JSON.stringify(CARD)] });
+      await begin(a);
+      // A short brief leaves the host's window room for the most a card is given.
+      expect(store.model.streams[0].request.maxTokens, String(room)).toBe(4096);
+    }
   });
 
   test("a card being written is seen from another window, whose time never goes back", async () => {
@@ -135,6 +140,79 @@ describe("a card written by the assistant", () => {
     for (const [i, s] of states.entries()) if (i > 0) expect(s.seconds).toBeGreaterThanOrEqual(states[i - 1].seconds);
     expect(states.at(-1)).toMatchObject({ running: false, error: null, draft: { name: "Mira" } });
     expect(store.model.streams).toHaveLength(1);
+    // The root is read again only when its listing moved: once per write at most, not per look.
+    const key = `t/assist/${id}`;
+    const reads = b.calls.filter((c) => c.call === "get" && c.key === key).length;
+    const writes = a.calls.filter((c) => c.call === "set" && c.key === key).length;
+    expect(reads).toBeLessThanOrEqual(writes);
+    expect(states.length).toBeGreaterThan(reads + 3);
+  });
+
+  test("a card seen from another window counts its time between two writes of its page", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", slowCard());
+    const id = await begin(a);
+    await until(async () => String((await rootOf(store, id))?.text ?? "").includes('"name"'));
+    // Its page goes silent: the root stays as it was, and fresh, for a while.
+    a.host.halt();
+    const b = await windowOn(store);
+    const first = await stateOf(b, id);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    const later = await stateOf(b, id);
+    expect(later.running).toBe(true);
+    expect(later.seconds - first.seconds).toBeGreaterThanOrEqual(4.9);
+  });
+
+  test("a window that read the root before its page beat again ends nothing, and the card goes on", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", slowCard());
+    const id = await begin(a);
+    const key = `t/assist/${id}`;
+    const b = await windowOn(store);
+    // Seen once, so that its clock is measured against the server's.
+    expect(await stateOf(b, id)).toMatchObject({ running: true });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    let read: number | null = null;
+    b.before = async (call, k) => {
+      if (k !== key) return;
+      if (call === "list" && read === null) {
+        // Listed as if its page had been silent past a minute.
+        read = (await rootOf(store, id))!.beat as number;
+        store.setDate(key, stamp(Date.now() - 2 * MINUTE));
+      } else if (call !== "list" && read !== null) {
+        b.before = null;
+        // Its page beats between this window's read and its end.
+        const seenBeat = read;
+        while (((await rootOf(store, id))!.beat as number) <= seenBeat) await new Promise((r) => setTimeout(r, 100));
+      }
+    };
+    expect(await stateOf(b, id)).toMatchObject({ running: true, error: null });
+    expect(read).not.toBeNull();
+    const end = (await followed(b, id)).at(-1)!;
+    expect(end).toMatchObject({ running: false, error: null, missing: [], draft: { name: "Mira", greeting: "Looking for something?" } });
+    expect(store.model.streams).toHaveLength(1);
+  });
+
+  test("a card another window ended stays ended, its page letting it go at its next beat", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", slowCard());
+    const id = await begin(a);
+    const key = `t/assist/${id}`;
+    await until(async () => String((await rootOf(store, id))?.text ?? "").includes('"tagline"'));
+    const b = await windowOn(store);
+    expect(await stateOf(b, id)).toMatchObject({ running: true });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    // Listed as if its page had been silent past a minute: ended there, its window taken for closed.
+    store.setDate(key, stamp(Date.now() - 2 * MINUTE));
+    expect(await stateOf(b, id)).toMatchObject({ running: false, error: { kind: "window_closed" } });
+    const endedRoot = await rootOf(store, id);
+    expect(endedRoot).toMatchObject({ done: true, text: "" });
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    expect(await rootOf(store, id)).toEqual(endedRoot);
+    expect(await stateOf(a, id)).toMatchObject({ running: false, error: { kind: "window_closed" } });
   });
 
   test("a card's time shown in another window never goes back, when the page writing it is on a slow link", async () => {
@@ -150,7 +228,10 @@ describe("a card written by the assistant", () => {
     const running = states.filter((s) => s.running);
     expect(running.length).toBeGreaterThan(5);
     for (const [i, s] of running.entries()) if (i > 0) expect(s.seconds).toBeGreaterThanOrEqual(running[i - 1].seconds);
-    expect(states.at(-1)).toMatchObject({ running: false, draft: { name: "Mira" } });
+    // A page that beats only every twenty seconds is alive: its card is never ended for it.
+    const end = states.at(-1)!;
+    expect(end).toMatchObject({ running: false, error: null, cut: false, draft: { name: "Mira" } });
+    expect(end.draft!.description).toHaveLength(190_000);
   });
 
   test("the time stops counting when the card is done", async () => {
@@ -310,6 +391,65 @@ describe("a card written by the assistant", () => {
     expect(stopped).toMatchObject({ running: false, stopped: true, error: null, draft: { name: "Mira" } });
   });
 
+  test("stopping a card whose page has been silent past a minute ends it at once, stopped", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", slowCard());
+    const id = await begin(a);
+    await until(async () => String((await rootOf(store, id))?.text ?? "").includes('"tagline"'));
+    a.host.halt();
+    const b = await windowOn(store);
+    expect(await stateOf(b, id)).toMatchObject({ running: true });
+    await vi.advanceTimersByTimeAsync(SECOND);
+    store.setDate(`t/assist/${id}`, stamp(Date.now() - 2 * MINUTE));
+    const at = Date.now();
+    const stopped = await settled(b.data.characters.assist.stop(id));
+    expect(Date.now() - at).toBeLessThan(5 * SECOND);
+    expect(stopped).toMatchObject({ running: false, stopped: true, error: null, draft: { name: "Mira" } });
+  });
+
+  test("the end of a card refused once for a passing reason is written again, whole in every window", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    let sets = 0;
+    a.before = (call, key) => {
+      // The first write makes the root; the next, with a card written at once, is its end: refused
+      // at each of the storage's own attempts, it is refused to the page.
+      if (call === "set" && key.startsWith("t/assist/") && ++sets >= 2 && sets <= 7) a.host.failNext("set", "rate_limited");
+    };
+    store.model.queue("stream", { pieces: [JSON.stringify(CARD)] });
+    const id = await begin(a);
+    await until(async () => (await rootOf(store, id))?.done === true);
+    expect(sets).toBeGreaterThanOrEqual(8);
+    const whole = { running: false, error: null, missing: [], draft: { name: "Mira", greeting: "Looking for something?" } };
+    expect(await stateOf(a, id)).toMatchObject(whole);
+    const b = await windowOn(store);
+    expect(await stateOf(b, id)).toMatchObject(whole);
+  });
+
+  test("an answer of characters of several bytes is cut by its bytes, at a whole character", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const head = `{"name": "Mira", "tagline": "A thief", "description": "`;
+    const characters = Array.from(head + "日😀".repeat(40_000));
+    // The longest run of whole characters whose size, as the storage counts it, is within the bound.
+    let kept = 0;
+    let bytes = 2;
+    for (const character of characters) {
+      if (bytes + sizeOf(character) - 2 > TEXT_MAX) break;
+      bytes += sizeOf(character) - 2;
+      kept++;
+    }
+    expect(bytes).toBeGreaterThan(TEXT_MAX - 4);
+    // One piece that ends just short of the bound, one that would pass it by a few bytes, then the rest.
+    const pieces = [characters.slice(0, kept - 6), characters.slice(kept - 6, kept + 6), characters.slice(kept + 6)].map((p) => p.join(""));
+    store.model.queue("stream", { pieces, every: 200 });
+    const id = await begin(a);
+    const end = (await followed(a, id)).at(-1)!;
+    expect(end).toMatchObject({ running: false, cut: true, error: null, draft: { name: "Mira", tagline: "A thief" } });
+    expect(end.written).toBe(kept);
+  });
+
   test("an answer that reaches 200 KB stops there, and is cut as the server says it", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
@@ -345,3 +485,6 @@ describe("a card written by the assistant", () => {
 });
 
 const STOP_WAIT = MINUTE;
+
+/** A date as the storage writes it. */
+const stamp = (ms: number) => new Date(ms).toISOString().replace("Z", "") + "000";
