@@ -1,0 +1,351 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ChatMessage } from "@/components/chat/ChatMessage";
+import { ConfirmProvider } from "@/components/ui/Confirm";
+import { I18nProvider } from "@/i18n/I18nProvider";
+import { translatorFor } from "@/i18n/variant";
+import { roundHalfEven } from "@/engine/ways";
+import type { Character, Message, TurnState } from "@/types";
+import { FakeHost, FakeStore, type Call } from "./fake/store";
+import { openWindow } from "./fake/window";
+import { thinkingAllowance, type ModelRow } from "./learning";
+import { DEFAULT_MODEL, HOST_WINDOW } from "./model";
+
+// How a reply ends, what is kept with it and what the page says under it, as this edition writes
+// it; and what the host's counts teach the page of its model.
+
+// The page as this edition draws it: its own wording.
+vi.mock("@/data/edition", async (real) => {
+  const actual = await real<typeof import("@/data/edition")>();
+  return { ...actual, data: new Proxy(actual.data, { get: (target, key) => (key === "edition" ? "anna" : Reflect.get(target, key)) }) };
+});
+
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+const t = translatorFor("en", "anna");
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function windowOn(store: FakeStore) {
+  const { host, data } = await openWindow(store);
+  const story = await import("./story");
+  const calls: { call: Call; key: string }[] = [];
+  host.beforeCall = async (call, key) => {
+    calls.push({ call, key });
+  };
+  return { host, data, story, calls };
+}
+type Win = Awaited<ReturnType<typeof windowOn>>;
+
+const server = (store: FakeStore) => new FakeHost(store).storage;
+const valueOf = async <T,>(store: FakeStore, key: string) => (await server(store).get({ key })).value as T;
+const has = async (store: FakeStore, key: string) => (await server(store).get({ key })).exists;
+const ended = async (store: FakeStore, id: string) => (await valueOf<{ turn: unknown }>(store, `t/${id}`)).turn === null;
+
+async function until(done: () => boolean | Promise<boolean>, most = 10 * MINUTE): Promise<void> {
+  for (let ms = 0; ms < most; ms += 100) {
+    if (await done()) return;
+    await vi.advanceTimersByTimeAsync(100);
+  }
+  throw new Error("It never came.");
+}
+
+async function scene(description = "A baker.") {
+  const store = new FakeStore();
+  const a = await windowOn(store);
+  const made = await a.data.characters.create({ name: "Ana", description, greeting: "Welcome." } as never);
+  await a.data.personas.create({ name: "Alex", description: "" } as never);
+  const convo = await a.data.conversations.create({ character_id: made.id, persona_id: null, model_id: null });
+  return { store, a, id: convo.id };
+}
+
+const send = (w: Win, id: string, content: string) => w.data.turns.start({ conversation_id: id, mode: "send", content });
+const regenerate = (w: Win, id: string) => w.data.turns.start({ conversation_id: id, mode: "regenerate" });
+const messagesOf = async (w: Win, id: string) => (await w.story.read(id))!.messages;
+const lastOf = async (w: Win, id: string) => (await messagesOf(w, id)).at(-1)!;
+const learned = (store: FakeStore, name = DEFAULT_MODEL) => valueOf<ModelRow & { _ops?: unknown }>(store, `hm/${name}`);
+
+/** The turn's state as the page reads it once nothing is being written. */
+async function over(w: Win, id: string): Promise<Extract<TurnState, { running: false }>> {
+  const state = await w.data.turns.state(id);
+  if (state.running) throw new Error("Still running.");
+  return state;
+}
+
+/** One message as this edition's page draws it, the last of its story, with what the chat page
+ *  gives it here: no AI of its own whose ceiling could be lifted, the way's length that can be. */
+function drawn(message: Message): string {
+  vi.stubGlobal("document", { activeElement: null, documentElement: {} });
+  const element = createElement(ChatMessage, {
+    message, character: { name: "Ana" } as Character, persona: null, isLast: true, busy: false,
+    onSwipe: () => {}, onRegenerate: () => {}, onContinue: () => {}, onEdit: async () => true,
+    onDeleteFrom: async () => {}, onBranch: async () => {}, onLongHere: async () => {},
+  });
+  return renderToStaticMarkup(
+    createElement(I18nProvider, { initialLocale: "en", children: createElement(ConfirmProvider, null, element) }),
+  ).replace(/&#x27;/g, "'");
+}
+
+describe("how a reply ends, and what is said under it", () => {
+  test("a whole reply keeps what the host counted and the model asked and served, and nothing is said under it", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Fresh ", "bread."], usage: { prompt: 900, completion: 7 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    expect(reply.meta.usage).toEqual({ prompt: 900, completion: 7, model_id: DEFAULT_MODEL, model: DEFAULT_MODEL });
+    expect(reply.meta).not.toHaveProperty("interrupted");
+    expect(reply.meta).not.toHaveProperty("ceiling");
+    expect((await over(a, id)).outcome).toBeNull();
+    const html = drawn(reply);
+    expect(html).toContain("Fresh bread.");
+    expect(html).not.toContain(t("chat.message.interrupted"));
+    expect(html).not.toContain("data-ceiling");
+  });
+
+  test("a reply cut at its ceiling says the room its way keeps was filled, and offers to continue or write long here, never to lift an ai's ceiling", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["She began to "], stop: "maxTokens" });
+    await send(a, id, "Tell me.");
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    const sent = store.model.runs[0].maxTokens;
+    expect(reply.meta.ceiling).toEqual({ "0": sent });
+    expect(reply.meta.cut).toEqual({ "0": { mode: "auto", length: "medium", thought: false, model_id: DEFAULT_MODEL } });
+    expect(reply.meta).not.toHaveProperty("interrupted");
+    const html = drawn(reply);
+    expect(html).toContain(t("chat.message.cutRoom.medium"));
+    expect(html).toContain(t("chat.message.extend"));
+    expect(html).toContain(t("chat.message.longHere"));
+    expect(html).not.toContain(t("ai.notice.letEvermind"));
+    expect(html).not.toMatch(/My AIs/);
+  });
+
+  test("words the host filtered are kept, cut short, and why is said in this edition's words", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["She ", "said"], stop: "contentFilter", usage: { prompt: 900, completion: 2 } });
+    await send(a, id, "Go on.");
+    await until(() => ended(store, id));
+    const messages = await messagesOf(a, id);
+    const reply = messages.at(-1)!;
+    expect(reply).toMatchObject({ role: "assistant", content: "She said", meta: { interrupted: [0] } });
+    // Cut short: it teaches nothing, and the person's message has its reply.
+    expect(await has(store, `hm/${DEFAULT_MODEL}`)).toBe(false);
+    expect(messages.at(-2)!.meta).not.toHaveProperty("unanswered");
+    expect((await over(a, id)).outcome).toMatchObject({ kind: "model_withheld", reason: "contentFilter", mode: "send" });
+    expect(drawn(reply)).toContain(t("chat.message.interrupted"));
+    expect(t("errors.modelWithheld")).not.toContain("contentFilter");
+  });
+
+  test("a reply the host filtered whole leaves the person's message waiting, and says why", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], stop: "contentFilter" });
+    await send(a, id, "Go on.");
+    await until(() => ended(store, id));
+    const last = await lastOf(a, id);
+    expect(last).toMatchObject({ role: "user", meta: { unanswered: { kind: "model_withheld", reason: "contentFilter" } } });
+    expect((await over(a, id)).outcome).toMatchObject({ kind: "model_withheld", reason: "contentFilter" });
+  });
+
+  test("a reply stopped keeps the words shown, cut short, with nothing to tell", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: Array.from({ length: 60 }, (_, i) => `w${i} `), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => ((await valueOf<{ turn: { partial: string } | null }>(store, `t/${id}`)).turn?.partial ?? "").length > 10);
+    await a.data.turns.stop(id);
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    expect(reply.meta.interrupted).toEqual([0]);
+    expect((await over(a, id)).outcome).toBeNull();
+    expect(drawn(reply)).toContain(t("chat.message.interrupted"));
+  });
+
+  test("a reply whose window was closed too long is kept cut short, and the window that comes back says why", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: Array.from({ length: 200 }, (_, i) => `w${i} `), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => ((await valueOf<{ turn: { partial: string } | null }>(store, `t/${id}`)).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(16 * MINUTE);
+    const b = await windowOn(store);
+    let state = await b.data.turns.state(id);
+    await until(async () => {
+      state = await b.data.turns.state(id);
+      return !state.running;
+    }, 5 * MINUTE);
+    expect(state).toMatchObject({ running: false, outcome: { kind: "window_closed" } });
+    const reply = await lastOf(b, id);
+    expect(reply.meta.interrupted).toEqual([0]);
+    expect(drawn(reply)).toContain(t("chat.message.interrupted"));
+    expect(t("errors.windowClosed")).not.toMatch(/server/i);
+  });
+});
+
+describe("the end of a turn carries what the next would read", () => {
+  test("the end of a turn this page saw carries its glance, as an outlook of the current way reads it, and nothing spent", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Fresh bread."] });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const state = await over(a, id);
+    expect(state.glance).toEqual((await a.data.conversations.outlook(id, { only: "current" })).current);
+    expect(state).not.toHaveProperty("spent");
+    // Asked again on the same story: the same, read once.
+    a.calls.length = 0;
+    expect((await over(a, id)).glance).toEqual(state.glance);
+    expect(a.calls.filter((c) => c.call === "get" && c.key.startsWith("c/"))).toEqual([]);
+  });
+
+  test("a window that followed the turn from another page carries its glance too", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: Array.from({ length: 20 }, (_, i) => `w${i} `), every: 500 });
+    await send(a, id, "Talk.");
+    const b = await windowOn(store);
+    let followed = false;
+    void b.data.turns.follow(id, () => {}).then(() => (followed = true));
+    await until(() => followed);
+    await until(() => ended(store, id));
+    const state = await over(b, id);
+    expect(state.glance).toEqual((await b.data.conversations.outlook(id, { only: "current" })).current);
+  });
+
+  test("a turn found over, never seen to run, carries none; and a glance goes once the story moved", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Fresh bread."] });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const b = await windowOn(store);
+    expect((await over(b, id)).glance).toBeUndefined();
+    expect((await over(a, id)).glance).toBeTruthy();
+    const reply = await lastOf(a, id);
+    await a.data.messages.update(reply.id, { content: "Bread, warm." } as never);
+    expect((await over(a, id)).glance).toBeUndefined();
+  });
+});
+
+describe("what the host counts teaches the page its model", () => {
+  test("the ratio learned from a whole reply widens the next prompt as on the server", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["First."] });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const first = (await lastOf(a, id)).meta.context as { used_tokens: number; budget: number; reply_room: number };
+    // Uncounted: nothing learned but that the host said nothing.
+    expect(await learned(store)).toMatchObject({ usage_seen: 0 });
+    expect(first.budget).toBe(Math.max(512, Math.trunc(HOST_WINDOW - first.reply_room - Math.trunc(HOST_WINDOW * 0.06))));
+    // The same story asked again, counted at four fifths of the estimate.
+    const prompt = Math.round(first.used_tokens * 0.8);
+    store.model.queue("run", { pieces: ["Second."], usage: { prompt, completion: 3 } });
+    await regenerate(a, id);
+    await until(() => ended(store, id));
+    const row = await learned(store);
+    expect(row).toMatchObject({ token_ratio: prompt / first.used_tokens, token_ratio_n: 1, fit_margin: null, usage_seen: 1 });
+    expect(row.reply_tokens_avg).toEqual({ medium: { avg: 3, n: 1 } });
+    // The next turn: a margin of 3 % now that a count was measured, and the story counted at the ratio.
+    store.model.queue("run", { pieces: ["Third."] });
+    await send(a, id, "More.");
+    await until(() => ended(store, id));
+    const next = (await lastOf(a, id)).meta.context as { budget: number; reply_room: number };
+    const budget = Math.max(512, Math.trunc((HOST_WINDOW - next.reply_room - Math.trunc(HOST_WINDOW * 0.03)) / row.token_ratio!));
+    expect(next.budget).toBe(budget);
+    expect(next.budget).toBeGreaterThan(first.budget);
+    // And what the conversation is said to read is what that turn read.
+    expect((await a.data.conversations.outlook(id, { only: "current" })).current.budget).toBe(roundHalfEven(budget * row.token_ratio!));
+  });
+
+  test("a cut reply teaches nothing", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: Array.from({ length: 40 }, (_, i) => `w${i} `), every: 500, usage: { prompt: 500, completion: 40 } });
+    await send(a, id, "Talk.");
+    await until(async () => ((await valueOf<{ turn: { partial: string } | null }>(store, `t/${id}`)).turn?.partial ?? "").length > 10);
+    await a.data.turns.stop(id);
+    await until(() => ended(store, id));
+    store.model.queue("run", { pieces: ["w0 ", "w1 ", "w2 "], fail: { code: "APP_PROVIDER_ERROR", after: 2 }, usage: { prompt: 500, completion: 3 } });
+    await regenerate(a, id);
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).meta.interrupted).toEqual([0, 1]);
+    expect(await has(store, `hm/${DEFAULT_MODEL}`)).toBe(false);
+  });
+
+  test("the model served, other than the one asked for, is kept with the reply, learned under its name, and read by the next turn", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Served."], model: "other-model", usage: { prompt: 1000, completion: 2 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect(store.model.runs[0].model).toBe(DEFAULT_MODEL);
+    expect((await lastOf(a, id)).meta.usage).toMatchObject({ model_id: DEFAULT_MODEL, model: "other-model" });
+    expect(await has(store, "hm/other-model")).toBe(true);
+    expect(await has(store, `hm/${DEFAULT_MODEL}`)).toBe(false);
+    a.calls.length = 0;
+    store.model.queue("run", { pieces: ["Again."], model: "other-model" });
+    await send(a, id, "More.");
+    await until(() => ended(store, id));
+    expect(a.calls.some((c) => c.key === "hm/other-model")).toBe(true);
+    // Still asked of the model this edition asks for.
+    expect(store.model.runs[1].model).toBe(DEFAULT_MODEL);
+  });
+
+  test("a model that thinks first is learned to reason: its next turn sends no ceiling and keeps room for its thinking", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["<think>Bread.</think>", "Fresh bread."], usage: { prompt: 1000, completion: 300 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const row = await learned(store);
+    expect(row.reasons).toBe(1);
+    expect(row.reply_tokens_avg).toMatchObject({ thinking: { n: 1 } });
+    store.model.queue("run", { pieces: ["Warm."] });
+    await send(a, id, "More.");
+    await until(() => ended(store, id));
+    expect(store.model.runs[1].maxTokens).toBeNull();
+    expect(((await lastOf(a, id)).meta.context as { reply_room: number }).reply_room).toBe(1024 + thinkingAllowance(row));
+    // The pen is given the same room, as the server gives it.
+    store.model.queue("complete", { pieces: ["I nod."] });
+    let written = false;
+    void a.data.turns.impersonate(id).then(() => (written = true));
+    await until(() => written);
+    expect(store.model.completions.at(-1)!.request).not.toHaveProperty("maxTokens");
+  });
+
+  test("a reply taken over by the next window teaches as the one that sent it would have", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["First."], usage: { prompt: 1000, completion: 2 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const row = await learned(store);
+    expect(row).toMatchObject({ token_ratio_n: 1 });
+    store.model.queue("run", { pieces: Array.from({ length: 40 }, (_, i) => `w${i} `), every: 500, usage: { prompt: 1100, completion: 40 } });
+    await send(a, id, "Talk.");
+    await until(async () => ((await valueOf<{ turn: { partial: string } | null }>(store, `t/${id}`)).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    const b = await windowOn(store);
+    await until(async () => !(await b.data.turns.state(id)).running, 5 * MINUTE);
+    expect(store.model.runs).toHaveLength(2);
+    const reply = await lastOf(b, id);
+    expect(reply.meta.usage).toMatchObject({ prompt: 1100, model_id: DEFAULT_MODEL });
+    // Its prompt read again as the page that sent it built it.
+    const context = reply.meta.context as { budget: number; reply_room: number };
+    expect(context.budget).toBe(Math.max(512, Math.trunc((HOST_WINDOW - context.reply_room - Math.trunc(HOST_WINDOW * 0.03)) / row.token_ratio!)));
+    expect(await learned(store)).toMatchObject({ token_ratio_n: 2 });
+  });
+
+  test("a count far under the story, just under a round size, says the story was read from its end and teaches no ratio", async () => {
+    const { store, a, id } = await scene("A baker. ".repeat(5_000));
+    store.model.queue("run", { pieces: ["Fresh bread."], usage: { prompt: 8_100, completion: 3 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    expect((reply.meta.context as { used_tokens: number }).used_tokens).toBeGreaterThan(8_100 / 0.7);
+    expect(reply.meta.truncated).toEqual({ read: 8_100, window: HOST_WINDOW, version: 0, model_id: DEFAULT_MODEL, model: DEFAULT_MODEL });
+    const row = await learned(store);
+    expect(row).toMatchObject({ usage_seen: 1 });
+    expect(row).not.toHaveProperty("token_ratio");
+  });
+});

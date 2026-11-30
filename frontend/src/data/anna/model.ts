@@ -1,10 +1,11 @@
-import { connectionWithoutAi } from "@/engine/outlook";
+import { replyCeiling } from "@/engine/reserve";
 import { STOPPED_FOR_LENGTH, whyUnwritten } from "@/engine/service";
 import { DataError } from "../errors";
 import {
   connect, type AnnaHost, type Frame, type HistoryMessage, type LlmMessage, type LlmRequest, type RunState, type TaskComplete,
   type Thinking,
 } from "./host";
+import { marginFor, thinkingAllowance, type ModelRow } from "./learning";
 import { WholeCharacters, wellFormed } from "./whole";
 
 /** The one way this edition talks to the host's models: a session for a reply, a plain call for
@@ -23,8 +24,26 @@ export const HOST_WINDOW = 16_384;
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
  *  turn sends (`sent`, none when null) and the connection its prompt is built on, which keeps
  *  the reserve for the reply. The host's model is counted as an AI that leaves its ceiling to
- *  Evermind, with no most it writes and no thinking learned yet. */
-export const hostReply = (room: number | null) => connectionWithoutAi(room, HOST_WINDOW);
+ *  Evermind, with no most it writes, as the server's `call_for` counts one: with what its replies
+ *  taught (`learned`: its ratio, its margin, whether it reasons and how long it thinks), or as
+ *  one never measured. */
+export function hostReply(room: number | null, learned: ModelRow | null = null) {
+  const model = learned ?? {};
+  const { sent, reserve } = replyCeiling(
+    { reply_cap_mode: "auto", reply_cap_tokens: null, reasons: model.reasons === 1 ? 1 : null, output_read: null },
+    "generic", false, room, HOST_WINDOW, thinkingAllowance(model),
+  );
+  return {
+    sent,
+    connection: {
+      context_size: HOST_WINDOW,
+      max_tokens: reserve,
+      margin: marginFor(model, HOST_WINDOW),
+      // The host's count over the engine's estimate, once a reply has measured it.
+      token_ratio: model.token_ratio_n ? (model.token_ratio ?? null) : null,
+    },
+  };
+}
 
 /** The most a plain call may write, as measured. Whether the host refuses a request for more or
  *  holds it to this was never measured: a request is held to it here, so that it never asks. */

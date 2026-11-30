@@ -1,8 +1,7 @@
 /** Conversations as the interface asks for them. A conversation is its story (`c/{id}`, story.ts)
  *  and its memory (`f/{id}`, memories.ts), always made together, the memory first so that a
  *  conversation never lacks one, and read with its card, which it does not outlive. */
-import type { Conversation, Outlook, PlayOverrides } from "@/types";
-import { outlookWithoutAi } from "@/engine/outlook";
+import type { Conversation, PlayOverrides } from "@/types";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
 import { openingGreetings } from "@/engine/chat";
 import type { DataSource } from "../contract";
@@ -11,17 +10,16 @@ import type { Asking, ConversationInput, ConversationPatch } from "../types";
 import { alive, isId, oneOf, shownCard, stamp, textField, withGreetings, type CardRoot } from "./characters";
 import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import { now } from "./host";
-import { HOST_WINDOW } from "./model";
 import * as kv from "./kv";
 import * as media from "./media";
 import { branched, empty, memoryRoot, readMemory, seed, settle, summarySaved, type StoredMemory } from "./memories";
 import { memoryState } from "./pass";
-import { readInputs } from "./prompt";
+import { outlook } from "./prompt";
 import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
-import { chosen, offered, overridesField, overridesKept, PASSAGES_AVAILABLE } from "./ways";
+import { chosen, offered, overridesField, overridesKept } from "./ways";
 
 const notFound = (resource: "conversation" | "character" | "message") =>
   new DataError(
@@ -535,16 +533,6 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
   const old = (replaced as media.Stored | null)?.media;
   if (old && old !== after.wallpaper?.media) kv.later(() => kv.remove(keys.media(old)));
   return opened(id, false);
-}
-
-/** What its next turn would read under its way and under every other, worked out here as the
- *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the
- *  model, so there is no other AI to count. Its story as a turn reads it (`readInputs`). */
-async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
-  const inputs = await readInputs(id);
-  return outlookWithoutAi(inputs, inputs.conversation, {
-    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: HOST_WINDOW,
-  });
 }
 
 export const conversations: DataSource["conversations"] = {

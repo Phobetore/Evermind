@@ -11,20 +11,22 @@ import {
 import { trimReply, type PromptStats } from "@/engine/chat";
 import { buildImpersonatePayload } from "@/engine/payloads";
 import { wayFor } from "@/engine/ways";
-import type { Message, TurnEvent, TurnFailure, TurnState } from "@/types";
+import type { Message, Outlook, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
 import { isId, stamp } from "./characters";
 import { fresh } from "./clock";
 import { mono } from "./host";
+import { countedBefore, learn, readLearned, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
+import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
-  cancelRun, closeSession, complete, DEFAULT_MODEL, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH,
+  cancelRun, closeSession, complete, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH,
   unwritten, type ModelEvent, type Usage,
 } from "./model";
 import { scheduleIfDue } from "./pass";
-import { names, readInputs, sessionPrompt, turnPrompt } from "./prompt";
+import { learnedFor, names, outlook, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
 import * as story from "./story";
 import * as root from "./turnRoot";
@@ -52,6 +54,7 @@ const turnRunning = () => new DataError("A reply is still being written.", { kin
 const SAID: Record<string, string> = {
   model_empty: "The model gave no reply.",
   nothing_added: "The model added nothing.",
+  model_withheld: "The model's answer was withheld.",
 };
 
 const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
@@ -111,6 +114,11 @@ type Leading = {
   stats: PromptStats | null;
   historyLimit: number;
   replyLength: string;
+  /** The story the prompt was read from, what the model's replies had taught then, and the ratio
+   *  the prompt was counted at: what the reply's count is judged against. */
+  story: Message[];
+  learned: ModelRow | null;
+  ratio: number | null;
   /** Characters of the reply already handed to the readers. */
   given: number;
   /** For more of a reply: the version it continues, which the readers are shown it after. */
@@ -134,6 +142,10 @@ const leading = new Map<string, Leading>();
 /** Turns whose end is written and whose root still names them: their release, made again until it
  *  lands. Until then, `state` tells their end from here. */
 const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; attempt: Promise<boolean> | null; unhold: () => void }>();
+/** Conversations whose turn this page saw end, and what their next turn would read then, worked out
+ *  by the first look at how the turn stands after it: carried with that end while the story is the
+ *  one it was worked out on, as the server carries it, so that the page asks nothing more for it. */
+const glances = new Map<string, "due" | { revision: number; glance: Outlook["current"] | null }>();
 
 /** How many characters at the end of `text` may be the start of a cut mark: held back until more
  *  comes, so that no window ever shows a line the reply will lose. */
@@ -342,34 +354,69 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const error = result.kind === "error" ? result.error : null;
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
-  const end = turnOutcome(body, 0, stop, error ? (error.kind ?? "model_error") : null, T.stopped, continues);
+  // Words the host withheld the rest of: kept, cut short, and why told, as a failure in the stream
+  // is told. With none, the engine says it itself.
+  const withheld = result.kind === "done" && body !== "" && whyUnwritten("", 0, stop)?.kind === "model_withheld";
+  const end = turnOutcome(body, 0, stop, error ? (error.kind ?? "model_error") : withheld ? "model_withheld" : null, T.stopped, continues);
   let failure: TurnFailure | null = null;
   if (end.failure) {
     const kind = end.failure.kind;
+    const reason = end.failure.reason ?? error?.reason ?? (withheld ? stop ?? undefined : undefined);
     failure = {
       kind, message: error?.message ?? SAID[kind] ?? kind,
       ...(error?.resource ? { resource: error.resource } : {}),
-      ...((end.failure.reason ?? error?.reason) ? { reason: end.failure.reason ?? error?.reason } : {}),
+      ...(reason ? { reason } : {}),
     };
   }
+  // The model the host served, which is not always the one asked for: the one asked when it says none.
+  const served = (result.kind === "done" ? result.model : null) ?? T.model ?? T.rec.model;
+  /** What a whole reply teaches the model served, against the model as it is kept then. */
+  let lessonOf: ((current: ModelRow) => Partial<ModelRow>) | null = null;
   let reply: story.TurnWrite["reply"] = null;
   if (end.saved === "cut") reply = body ? { body, ending: null, atCeiling: false, sent: null, cut: null } : null;
   else if (end.saved === "whole" && result.kind === "done") {
     const now = mono() / 1000;
     const usage = result.usage;
+    const counts = countsOf({ prompt_tokens: usage.input, completion_tokens: usage.output });
     const ending: Record<string, unknown> = {
       perf: turnPerf(started ?? now, firstAt, now, usage.output === null ? null : { completion_tokens: usage.output }, T.raw),
       // What the prompt was built of, unknown to a page that took the turn over and could not read it.
       ...(T.stats ? { context: turnContext(T.stats as Required<PromptStats>, T.reserve, T.historyLimit) } : {}),
-      // The model the host served, which is not always the one asked for.
-      usage: { prompt: usage.input, completion: usage.output, model_id: null, model: result.model ?? T.model },
+      // What the host counted, the model asked for and the model served: the next replies' counts
+      // are judged against those of the same pair.
+      usage: { prompt: counts?.[0] ?? null, completion: counts?.[1] ?? null, model_id: T.rec.model, model: served },
     };
     const atCeiling = stop === STOPPED_FOR_LENGTH;
+    if (T.stats) {
+      const call = { token_ratio: T.ratio, context_size: HOST_WINDOW };
+      const told = {
+        estimate: T.stats.used_tokens,
+        // One cut at its ceiling, or a continuation, has no length of its own.
+        length: atCeiling || continues ? null : T.replyLength,
+        visible: T.raw,
+        earlier: countedBefore(T.story, { model_id: T.rec.model, model: served }, T.rec.base.target),
+      };
+      // Whether the host read the story whole does not hang on what was learned before.
+      const { cut } = replyLesson(call, T.learned ?? {}, {}, counts, told);
+      if (cut) ending.truncated = { ...cut, version: T.rec.base.index, model_id: T.rec.model, model: served };
+      lessonOf = (current) => replyLesson(call, T.learned ?? {}, current, counts, told).sets;
+    }
     reply = {
       body, ending, atCeiling, sent: atCeiling ? T.ceiling : null,
-      cut: atCeiling ? { mode: "auto", length: T.replyLength, thought: 0, model_id: null } : null,
+      cut: atCeiling ? { mode: "auto", length: T.replyLength, thought: 0, model_id: T.rec.model } : null,
     };
   }
+  // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
+  // leaves room for it; a whole reply teaches the rest. Written while the reply is, and waited for
+  // before the turn is let go, so that the next turn reads it.
+  const thought = (result.kind === "done" && (result.usage.reasoning ?? 0) > 0) || thoughtFirst(T.raw);
+  const lesson = lessonOf;
+  const taught = lesson || thought
+    ? learn(served, (current) => {
+      const base = thought ? { ...current, reasons: 1 } : current;
+      return { ...(thought ? { reasons: 1 } : {}), ...(lesson ? lesson(base) : {}) };
+    })
+    : Promise.resolve();
   const answering = T.rec.base.answering;
   let answered = true;
   let gone = false;
@@ -444,8 +491,10 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // An end is told only while the message it answers is still in the story: otherwise trying again
   // would ask for a reply to another.
   const last = failure && !gone && answered ? { ...failure, mode: T.rec.mode } : null;
+  await taught;
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
   const released = releaseUntil(T.id, T.rec.run_id, last);
+  glances.set(T.id, "due");
   T.done = true;
   T.ended.settle();
   if (leading.get(T.id) === T) leading.delete(T.id);
@@ -641,7 +690,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean): Promise
     raw: rec.partial, final: false, keep: null, stopped: false, dropped: false, finished: false, done: false,
     sent: true, wrote: rec.partial !== "", nextRun: null,
     session: rec.session, streamId: rec.stream_id, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0,
-    replyLength: "medium", given: 0, prefix: "", resumed: true, reader: new AbortController(), accepted: deferred(),
+    replyLength: "medium", story: [], learned: null, ratio: null, given: 0, prefix: "", resumed: true, reader: new AbortController(), accepted: deferred(),
     ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
   };
   if (inputs) {
@@ -652,10 +701,15 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean): Promise
       // sent it would have. A reply is written only while the message it answers, or the reply it
       // writes into, is the last, so the story that gets it is the one its prompt was built of.
       const shape = turnShape(inputs.messages as TurnMessage[], rec.mode, "", rec.client_id, "say");
-      const prompt = turnPrompt(inputs, "refused" in shape || rec.mode === "send" ? inputs.messages : historyOf(inputs.messages, shape) as Message[]);
+      // Read as the page that sent it read it: what was learned is written before a turn is let go.
+      const { learned } = await learnedFor(inputs.messages);
+      const prompt = turnPrompt(
+        inputs, "refused" in shape || rec.mode === "send" ? inputs.messages : historyOf(inputs.messages, shape) as Message[], false, learned,
+      );
       Object.assign(T, {
         ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
+        story: inputs.messages, learned, ratio: prompt.ratio,
       });
     } catch {
       // The end is told without it.
@@ -715,7 +769,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
     wrote: false, nextRun: null,
     session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-    given: 0, prefix: "", resumed: false, reader: new AbortController(), accepted: deferred(), ended: deferred(), failure: null, userMessage: null,
+    story: [], learned: null, ratio: null, given: 0, prefix: "", resumed: false, reader: new AbortController(), accepted: deferred(), ended: deferred(), failure: null, userMessage: null,
     readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
   };
   // In the page before anything is awaited: the same message asked again meanwhile joins it.
@@ -793,7 +847,9 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   let turnContent = "";
   let again: Refold | null = null;
   try {
-    // Read once the turn is taken: nothing another page sends can come between.
+    // Read once the turn is taken: nothing another page sends can come between. What the model
+    // asked for was taught is read with it.
+    const guess = readLearned(T.rec.model);
     const inputs = await readInputs(id);
     const messages = inputs.messages;
     const shape = turnShape(messages as TurnMessage[], mode, content, clientId, messageMode);
@@ -815,11 +871,13 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     const target = shape.target === null ? null : messages.find((m) => m.id === shape.target)!;
     const history = added ? [...messages, added] : (historyOf(messages, shape) as Message[]);
     const who = names(inputs);
-    const prompt = turnPrompt(inputs, history);
+    const { learned } = await learnedFor(messages, guess);
+    const prompt = turnPrompt(inputs, history, false, learned);
     ({ system, content: turnContent } = sessionPrompt(prompt.payload, who));
     Object.assign(T, {
       ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
       historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
+      story: messages, learned, ratio: prompt.ratio,
     });
     T.rec.base = target
       ? { target: target.id, at: target.position, index: shape.index, answering: null, answering_at: null }
@@ -834,7 +892,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     again = {
       firstRole: prompt.payload.messages[0]?.role ?? null,
       build: () => {
-        const folded = turnPrompt(inputs, history, true);
+        const folded = turnPrompt(inputs, history, true, learned);
         return { ...sessionPrompt(folded.payload, who), ceiling: folded.sent, stats: folded.payload.stats };
       },
     };
@@ -941,7 +999,10 @@ async function followRoot(id: string, onEvent: (event: TurnEvent) => void, signa
     } else onEvent({ text });
     shown = text;
   }
-  if (!signal?.aborted) onEvent({ end: true });
+  if (!signal?.aborted) {
+    glances.set(id, "due");
+    onEvent({ end: true });
+  }
 }
 
 async function follow(id: string, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
@@ -966,9 +1027,32 @@ async function follow(id: string, onEvent: (event: TurnEvent) => void, signal?: 
   });
 }
 
+/** How the turn stands, as `standing` says it. Once a turn this page saw has ended, what the next
+ *  would read comes with it, as the server says it, and nothing of what was spent. */
+async function state(id: string, asking?: Asking): Promise<TurnState> {
+  const got = await standing(id, asking);
+  if (got.running) return got;
+  const noted = glances.get(id);
+  if (noted === undefined || got.revision === null) return got;
+  if (noted !== "due") {
+    if (noted.revision === got.revision) return { ...got, glance: noted.glance };
+    // The story moved since: what was worked out was for another.
+    glances.delete(id);
+    return got;
+  }
+  let glance: Outlook["current"] | null = null;
+  try {
+    glance = (await outlook(id, { only: "current" })).current;
+  } catch {
+    // The page reads it itself.
+  }
+  if (glances.get(id) === "due") glances.set(id, { revision: got.revision, glance });
+  return { ...got, glance };
+}
+
 /** How the turn stands, from this page when it leads it, else from its root. A turn whose page is
  *  gone is taken over first, and told from here. */
-async function state(id: string, asking?: Asking): Promise<TurnState> {
+async function standing(id: string, asking?: Asking): Promise<TurnState> {
   const revision = await story.revision(id, asking);
   const here = (): TurnState | null => {
     const T = leading.get(id);
@@ -1113,7 +1197,8 @@ async function impersonate(id: string): Promise<{ text: string }> {
     throw new DataError("Nothing to write: the conversation is empty.", { kind: "conversation_empty", status: 400 });
   }
   const way = wayFor(inputs.conversation, inputs.settings);
-  const { sent, connection } = hostReply(way.reply_room);
+  const { learned } = await learnedFor(inputs.messages);
+  const { sent, connection } = hostReply(way.reply_room, learned);
   const payload = buildImpersonatePayload({
     character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
     messages: inputs.messages, connection, history_limit: way.history_limit,

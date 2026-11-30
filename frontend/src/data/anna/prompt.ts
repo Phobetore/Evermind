@@ -2,18 +2,21 @@
  *  same reading its outlook makes, then the engine's prompt, then that prompt as one turn of a
  *  session of the host. */
 import { buildChatPayload, speakingName, type ChatInput, type PromptPayload } from "@/engine/chat";
-import type { OutlookStory } from "@/engine/outlook";
+import { outlookWithoutAi, type OutlookStory } from "@/engine/outlook";
 import { REMINDER_FIELDS, wayFor, type ReminderFields, type Way } from "@/engine/ways";
-import type { CharacterWithLore, Message } from "@/types";
+import type { CharacterWithLore, Message, Outlook } from "@/types";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
 import { isId, promptCard } from "./characters";
 import { SYSTEM_MAX } from "./host";
 import * as kv from "./kv";
+import { readLearned, servedBefore } from "./hostModel";
+import type { ModelRow } from "./learning";
 import { factsOf, memoryDue, readMemory, settleOwed, type StoredMemory } from "./memories";
-import { hostReply } from "./model";
+import { DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
 import { keys } from "./schema";
 import * as story from "./story";
+import { PASSAGES_AVAILABLE } from "./ways";
 
 const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
@@ -148,13 +151,39 @@ export function chatInput(
 }
 
 /** The prompt of a turn under the conversation's way, with what the host's model is given: the
- *  max tokens the turn sends (null: none) and the room the prompt kept for the reply. */
-export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], fold = false): {
-  payload: PromptPayload; sent: number | null; reserve: number; way: Way;
+ *  max tokens the turn sends (null: none), the room the prompt kept for the reply and the ratio
+ *  it was counted at. `learned`: what the model's replies taught, null for one never measured. */
+export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], fold = false, learned: ModelRow | null = null): {
+  payload: PromptPayload; sent: number | null; reserve: number; ratio: number | null; way: Way;
 } {
   const way = wayFor(inputs.conversation, inputs.settings);
-  const { sent, connection } = hostReply(way.reply_room);
-  return { payload: buildChatPayload(chatInput(inputs, history, { connection, way, fold })), sent, reserve: connection.max_tokens, way };
+  const { sent, connection } = hostReply(way.reply_room, learned);
+  return {
+    payload: buildChatPayload(chatInput(inputs, history, { connection, way, fold })), sent, reserve: connection.max_tokens,
+    ratio: connection.token_ratio, way,
+  };
+}
+
+/** What the host's model of a story's next turn was taught: the model it was last served, as its
+ *  replies say, and what was learned of it. Read on its own: started with the reading of the story
+ *  when the model is the one asked for, as it most often is. */
+export async function learnedFor(messages: readonly Message[], guess: Promise<ModelRow | null> | null = null): Promise<{ served: string; learned: ModelRow | null }> {
+  const served = servedBefore(messages);
+  return { served, learned: await (served === DEFAULT_MODEL && guess ? guess : readLearned(served)) };
+}
+
+/** What its next turn would read under its way and under every other, worked out here as the
+ *  server works it out for a conversation with no AI (`outlookWithoutAi`): the host brings the
+ *  model, so there is no other AI to count; what its replies taught is counted as the turn counts
+ *  it. Its story as a turn reads it (`readInputs`). */
+export async function outlook(id: string, options?: { only?: "current" }): Promise<Outlook> {
+  const guess = readLearned(DEFAULT_MODEL);
+  const inputs = await readInputs(id);
+  const { learned } = await learnedFor(inputs.messages, guess);
+  return outlookWithoutAi(inputs, inputs.conversation, {
+    onlyCurrent: options?.only === "current", passages: PASSAGES_AVAILABLE, window: HOST_WINDOW,
+    given: (room) => hostReply(room, learned),
+  });
 }
 
 /** The heading of the story in a session's system prompt: a session holds one turn, so the turns
