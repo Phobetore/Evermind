@@ -454,6 +454,11 @@ those copied names; only "Clear the history" removes rows.
   `cost_of` gives the cost: what the service reported; else,
   away from home, what the whole price makes; else nothing known. A refusal costs
   zero, never "no price". A price counts only whole (read and written).
+  `cost_upstream` is kept only when the service says the call was made with a key
+  of one's own (`is_byok: true`, in the usage or in OpenRouter's record): on any
+  other call OpenRouter's `upstream_inference_cost` is already inside its `cost`,
+  and every sum adds the two columns (`upstream_of`; migration
+  `024_upstream_counted_once.sql` mended the rows 3.9.0 wrote).
 - **OpenRouter's record completes what it did not say.** A call that ended
   without a cost OpenRouter reported (stopped, cut off, failed midway, or not counted; any use) is
   read from `GET {base}/generation?id=` with the service's key: 20 seconds after
