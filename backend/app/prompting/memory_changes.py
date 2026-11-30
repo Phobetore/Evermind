@@ -16,9 +16,10 @@ MAX_TURNS_PER_RUN = 40  # safety cap on turns fed to one extraction call
 # A summary grows by a paragraph a pass, of at most PARAGRAPH_WORDS as the prompt asks. The
 # memory's own part keeps within SUMMARY_WORDS with that paragraph in: when it would not, the same
 # pass also shortens its start, all but the newest paragraph, to the 200 words the prompt asks.
-# Written to those limits, that start and the two pieces after it hold about 360 words: a
-# shortening every other pass. A model that writes a fifth longer is asked to shorten every pass.
-# The cap holds only as well as the model keeps to them: nothing here cuts what it wrote.
+# Written to those limits, that start and the two pieces after it hold about 360 words, ten under
+# the point that asks for a shortening: a shortening every other pass. A model that writes even a
+# twentieth longer is asked to shorten every pass. The cap holds only as well as the model keeps to
+# the limits: nothing here cuts what it wrote.
 SUMMARY_WORDS = 450
 PARAGRAPH_WORDS = 80
 NEWEST_PARAGRAPHS = 1

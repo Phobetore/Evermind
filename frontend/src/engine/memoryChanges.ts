@@ -15,8 +15,11 @@ export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extractio
 // A summary grows by a paragraph a pass, of at most PARAGRAPH_WORDS as the prompt asks.
 // The memory's own part keeps within SUMMARY_WORDS with that paragraph in: when it
 // would not, the same pass also shortens its start, all but the newest paragraph, to the
-// 200 words the prompt asks. That start and the two pieces after it hold about 360
-// words: a shortening every other pass.
+// 200 words the prompt asks. Written to those limits, that start and the two pieces
+// after it hold about 360 words, ten under the point that asks for a shortening: a
+// shortening every other pass. A model that writes even a twentieth longer is asked to
+// shorten every pass. The cap holds only as well as the model keeps to the limits:
+// nothing here cuts what it wrote.
 export const SUMMARY_WORDS = 450;
 export const PARAGRAPH_WORDS = 80;
 export const NEWEST_PARAGRAPHS = 1;
