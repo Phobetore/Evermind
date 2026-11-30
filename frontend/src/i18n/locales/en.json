@@ -1085,6 +1085,7 @@
     "repriced": "Also applied to your {count} earlier calls, which had no price.",
     "repriced_one": "Also applied to your earlier call, which had no price.",
     "upstream": "of which {money} billed by {name}",
+    "upstreamUnnamed": "of which {money} billed on your own keys",
     "free": {
       "title": "Free",
       "pc": "on this PC",

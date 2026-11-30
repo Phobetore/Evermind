@@ -212,6 +212,18 @@ async def _series(db, p: "Period") -> list[list]:
     return [[p.buckets[r[0]][0], _rounded(r[1]), _rounded(r[2])] for r in rows]
 
 
+async def _billed_by(db, where: str, args: dict) -> dict[str | None, str]:
+    """model_id -> the provider that billed the upstream part of its calls on a key of one's own,
+    when one alone did: two, or one not known, and no name is said rather than one of them."""
+    rows = await _all(db, f"""
+        SELECT c.model_id, MAX(c.upstream)
+        FROM calls c
+        WHERE {IN_PERIOD} AND {where} AND NOT {FREE} AND c.cost_upstream > 0
+        GROUP BY c.model_id
+        HAVING COUNT(c.upstream) = COUNT(*) AND COUNT(DISTINCT c.upstream) = 1""", args)
+    return {r[0]: r[1] for r in rows}
+
+
 async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -> dict:
     """GET /api/spending. The filter of one AI narrows the uses, the characters and the
     conversations, and gives its own total; the total, the period before, the bars, the AIs and
@@ -242,7 +254,7 @@ async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -
     models = await _all(db, f"""
         SELECT c.model_id, COALESCE(m.name, c.model_name), COALESCE(s.name, c.service_name),
                SUM(COALESCE(c.cost, 0)) AS cost, SUM(COALESCE(c.cost_upstream, 0)) AS upstream_cost,
-               c.upstream, COUNT(*), SUM({REPLIES}), SUM(c.tokens_in), SUM(c.tokens_out),
+               NULL, COUNT(*), SUM({REPLIES}), SUM(c.tokens_in), SUM(c.tokens_out),
                SUM({UNPRICED}), m.id IS NULL, MAX(c.started_at) AS last
         FROM calls c LEFT JOIN models m ON m.id = c.model_id
              LEFT JOIN connections s ON s.id = m.connection_id
@@ -260,6 +272,7 @@ async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -
         GROUP BY c.model_id ORDER BY tokens DESC, last DESC""", args)
     cards, cards_rest = await _cards(db, args)
     conversations, conversations_rest = await _conversations(db, args)
+    billed_by = await _billed_by(db, "1", args)
     return {
         "since": counted_from, "currency": "USD",
         "total": _rounded(head[0]),
@@ -271,8 +284,8 @@ async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -
                             "unpriced_calls": head[12] or 0, "free_calls": head[13] or 0},
         "uses": await _uses(db, OF_MODEL, args),
         "series": {"step": p.step, "points": await _series(db, p)},
-        "models": [[r[0], r[1], r[2], _rounded(r[3]), _rounded(r[4]), r[5], r[6], r[7], r[8], r[9],
-                    r[10], bool(r[11])] for r in models],
+        "models": [[r[0], r[1], r[2], _rounded(r[3]), _rounded(r[4]), billed_by.get(r[0]), r[6],
+                    r[7], r[8], r[9], r[10], bool(r[11])] for r in models],
         "free": [[r[0], r[1], r[2], r[3], r[4], r[6]] for r in free],
         "cards": cards, "cards_rest": cards_rest,
         "conversations": conversations, "conversations_rest": conversations_rest,
@@ -313,7 +326,7 @@ async def _detail_of_model(db, key: str, args: dict) -> dict | None:
         return None
     names = await _one(db, f"""
         SELECT COALESCE(m.name, c.model_name), COALESCE(s.name, c.service_name), m.id IS NULL,
-               c.upstream, MAX(c.started_at)
+               MAX(c.started_at)
         FROM calls c LEFT JOIN models m ON m.id = c.model_id
              LEFT JOIN connections s ON s.id = m.connection_id
         WHERE {IN_PERIOD} AND {where}""", args)
@@ -328,7 +341,7 @@ async def _detail_of_model(db, key: str, args: dict) -> dict | None:
         and bool(head[3]),
         "per100": (await per100_all(db, args["key"])).get(args["key"]),
         "cost": _rounded(head[1]), "cost_upstream": _rounded(head[2]),
-        "upstream": names[3], "calls": head[0], "unpriced_calls": head[3],
+        "upstream": (await _billed_by(db, where, args)).get(args["key"]), "calls": head[0], "unpriced_calls": head[3],
         "tokens": {"in": head[4], "out": head[5], "cached": head[6], "reasoning": head[7]},
         "sources": {"reported": _rounded(head[8]), "computed_read": _rounded(head[9]),
                     "computed_typed": _rounded(head[10]), "estimated": _rounded(head[11])},

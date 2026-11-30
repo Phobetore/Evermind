@@ -235,7 +235,7 @@ async def test_a_byok_reply_lands_with_its_upstream(client, monkeypatch):
     _, convo = await hosted_story(client)
     # shape unverified: OpenRouter's cost_details.upstream_inference_cost with a key of one's own.
     usage = {"prompt_tokens": 1000, "completion_tokens": 100, "cost": 0,
-             "cost_details": {"upstream_inference_cost": 0.0123}}
+             "is_byok": True, "cost_details": {"upstream_inference_cost": 0.0123}}
     Model(answered("*She nods.*", usage)).serve(monkeypatch)
     assert await send(client, convo["id"]) is None
 
