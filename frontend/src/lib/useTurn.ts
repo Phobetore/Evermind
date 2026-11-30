@@ -28,6 +28,8 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A message that got no answer, and that the server, answering since, does not have. */
 const NOT_SENT = new DataError("This message was not sent.", { kind: "not_sent" });
+/** The same, while the request that sent it is still on its way: it may yet arrive. */
+const NOT_ARRIVED = new DataError("This message has not arrived yet.", { kind: "not_arrived" });
 /** From when the wait for a first word counts its seconds: a moment is no wait. */
 const COUNTED_FROM_MS = 3_000;
 
@@ -192,9 +194,10 @@ export function useTurn(
         }
         quiet = 0;
         setLost(null);
-        // Not sent while it is still on its way; once it is not, it got there, whoever found it.
-        setRefused((refusal: unknown) => (isUnanswered(refusal) || refusal === NOT_SENT
-          ? (loadSending(id) ? NOT_SENT : null)
+        // Not sent once no request waits for it, and the server does not have it; until then it may
+        // still arrive. Once it is not on its way, it got there, whoever found it.
+        setRefused((refusal: unknown) => (isUnanswered(refusal) || refusal === NOT_SENT || refusal === NOT_ARRIVED
+          ? (loadSending(id) ? (waiting.has(id) ? NOT_ARRIVED : NOT_SENT) : null)
           : refusal));
         if (!state.running) {
           // A turn this pass saw end is told at once. A story found with nothing being written is

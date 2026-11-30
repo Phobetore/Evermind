@@ -171,6 +171,7 @@
       "thinkingFor": "{name} está pensando… {seconds} s",
       "preparing": "{name} está preparando su respuesta…",
       "preparingFor": "{name} está preparando su respuesta… {seconds} s",
+      "notArrived": "Su mensaje todavía no ha llegado. Puede llegar en cualquier momento; Enviar lo vuelve a enviar sin duplicarlo.",
       "replied": "{name} ha respondido."
     },
     "errors": {

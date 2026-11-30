@@ -20,9 +20,10 @@ const send = async (page: Page, text: string) => {
 const said = async (request: APIRequestContext, id: string, text: string) =>
   (await conversation(request, id)).messages.filter((m: { content: string }) => m.content === text).length;
 const notSent = (page: Page) => report(page).filter({ hasText: "was not sent" });
+const notArrived = (page: Page) => report(page).filter({ hasText: "has not arrived yet" });
 const notAnswering = (page: Page) => report(page).filter({ hasText: "Evermind is not answering" });
 /** The page's request for a turn waits until `release` is called, then goes on in the way given. */
-async function held(where: Page | BrowserContext, then: "continue" | "arrive and hang" = "continue") {
+async function held(where: Page | BrowserContext, then: "continue" | "arrive and hang" | "break" = "continue") {
   let release = () => {};
   const released = new Promise<void>((resolve) => { release = resolve; });
   let first = true;
@@ -31,6 +32,7 @@ async function held(where: Page | BrowserContext, then: "continue" | "arrive and
     first = false;
     await released;
     if (then === "continue") return route.continue().catch(() => {});
+    if (then === "break") return route.abort("connectionreset").catch(() => {}); // it never gets there
     await route.fetch().catch(() => {}); // it arrives, and its answer never comes back
   });
   return release;
@@ -41,11 +43,15 @@ test.describe("a message that reaches Evermind late", () => {
     const convo = await conversationWithReply(request);
     await page.goto(`/#/chat/${convo.id}`);
     await expect(box(page)).toBeVisible();
+    const told = await listen(page);
     const release = await held(page);
 
+    // As on a phone over a bad link: past the page's patience, then there at twelve seconds.
+    const sentAt = Date.now();
     await send(page, "En retard.");
-    await expect(notSent(page), "the server answered and the message is not there").toBeVisible({ timeout: 20_000 });
+    await expect(notArrived(page), "its request is still on its way").toBeVisible({ timeout: 20_000 });
     await expect(box(page)).toHaveValue("En retard.");
+    await page.waitForTimeout(Math.max(0, sentAt + 12_000 - Date.now()));
     release();
 
     await expect(box(page), "still offered for sending").toHaveValue("", { timeout: 15_000 });
@@ -53,6 +59,7 @@ test.describe("a message that reaches Evermind late", () => {
     await expect(page.locator("[data-message-id]")).toHaveCount(convo.messages.length + 2);
     await expect(report(page)).toHaveCount(0);
     expect(await said(request, convo.id, "En retard.")).toBe(1);
+    expect((await told()).filter((line) => line.includes("was not sent")), "said not sent while on its way").toEqual([]);
   });
 
   test("is found by asking again when its answer never comes back", async ({ page, request }) => {
@@ -62,7 +69,7 @@ test.describe("a message that reaches Evermind late", () => {
     const release = await held(page, "arrive and hang");
 
     await send(page, "Sans réponse.");
-    await expect(notSent(page)).toBeVisible({ timeout: 20_000 });
+    await expect(notArrived(page)).toBeVisible({ timeout: 20_000 });
     release();
 
     await expect(box(page), "still offered for sending").toHaveValue("", { timeout: 15_000 });
@@ -122,13 +129,13 @@ test.describe("a message that reaches Evermind late", () => {
     });
   }
 
-  test("said not to be sent, then found by another tab, is no longer said so", async ({ page, context, request }) => {
+  test("said not to have arrived, then found by another tab, is no longer said so", async ({ page, context, request }) => {
     const convo = await conversationWithReply(request);
     await page.goto(`/#/chat/${convo.id}`);
     await expect(box(page)).toBeVisible();
     const release = await held(page, "arrive and hang");
     await send(page, "Trouvé par l'autre onglet.");
-    await expect(notSent(page)).toBeVisible({ timeout: 20_000 });
+    await expect(notArrived(page)).toBeVisible({ timeout: 20_000 });
     let readAgain = () => {};
     const readsBack = new Promise<void>((resolve) => { readAgain = resolve; });
     await page.route(`**/api/conversations/${convo.id}`, async (route) => {
@@ -145,8 +152,27 @@ test.describe("a message that reaches Evermind late", () => {
 
     await expect.poll(() => turnRunning(request, convo.id), { timeout: 30_000 }).toBe(false);
     await expect(page.locator("[data-message-id]")).toHaveCount(convo.messages.length + 2);
-    await expect(notSent(page), "said of a message on screen").toHaveCount(0);
+    await expect(report(page), "said of a message on screen").toHaveCount(0);
     await expect(box(page)).toHaveValue("");
+  });
+
+  test("whose request breaks on its way, is then said not to be sent", async ({ page, request }) => {
+    const convo = await conversationWithReply(request);
+    await page.goto(`/#/chat/${convo.id}`);
+    await expect(box(page)).toBeVisible();
+    const release = await held(page, "break");
+    await send(page, "Perdu en route.");
+    await expect(notArrived(page)).toBeVisible({ timeout: 20_000 });
+
+    release();
+
+    await expect(notSent(page), "nothing waits for it any more, and Evermind does not have it").toBeVisible({ timeout: 15_000 });
+    await expect(notArrived(page)).toHaveCount(0);
+    await expect(box(page)).toHaveValue("Perdu en route.");
+    await page.locator('button[title="Send"]').click();
+    await expect(box(page)).toHaveValue("", { timeout: 15_000 });
+    await expect.poll(() => turnRunning(request, convo.id), { timeout: 30_000 }).toBe(false);
+    expect(await said(request, convo.id, "Perdu en route.")).toBe(1);
   });
 
   test("as a Regenerate, is followed once it gets there", async ({ page, request }) => {
