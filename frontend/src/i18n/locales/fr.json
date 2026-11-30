@@ -280,7 +280,7 @@
       },
       "facts": {
         "title": "Faits établis",
-        "consolidateTitle": "Fusionner les faits redondants en un ensemble plus dense",
+        "consolidateTitle": "Fusionner, passe par passe, les faits redondants des tours anciens",
         "consolidateButton": "Condenser",
         "extractTitle": "Lire maintenant les derniers tours\u00a0: retenir les faits nouveaux et mettre le résumé à jour",
         "extractButton": "Mémoriser",
@@ -715,7 +715,7 @@
     "memoryBusy": "Une autre tâche de mémoire est en cours. Rien n'a été modifié\u202f; réessayez dans un instant.",
     "factsChanged": "Les faits ont changé pendant que le modèle travaillait dessus. Rien n'a été conservé\u202f; réessayez.",
     "conversationChanged": "La conversation a changé pendant que le modèle la lisait. Rien n'a été conservé\u202f; réessayez.",
-    "tooFewFacts": "Trop peu de faits à condenser\u00a0: seuls ceux que le modèle a écrits et que personne n'a épinglés sont fusionnés.",
+    "tooFewFacts": "Trop peu de faits à condenser\u00a0: seuls les faits anciens que le modèle a écrits et que personne n'a épinglés sont fusionnés.",
     "fileTooLarge": "Ce fichier est trop volumineux (15 Mo au maximum).",
     "unsupportedImage": "Ce format d'image n'est pas pris en charge. Utilisez PNG, JPEG ou WebP.",
     "conversationEmpty": "Cette conversation ne contient pas encore de message.",

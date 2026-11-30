@@ -280,7 +280,7 @@
       },
       "facts": {
         "title": "Hechos establecidos",
-        "consolidateTitle": "Fusionar los hechos redundantes en un conjunto más denso",
+        "consolidateTitle": "Fusionar, pasada por pasada, los hechos redundantes de los turnos antiguos",
         "consolidateButton": "Condensar",
         "extractTitle": "Leer ahora los últimos turnos: registrar los hechos nuevos y actualizar el resumen",
         "extractButton": "Recordar",
@@ -715,7 +715,7 @@
     "memoryBusy": "Hay otra tarea de memoria en curso. No se ha modificado nada; inténtelo de nuevo en un momento.",
     "factsChanged": "Los hechos han cambiado mientras el modelo trabajaba con ellos. No se ha conservado nada; inténtelo de nuevo.",
     "conversationChanged": "La conversación ha cambiado mientras el modelo la leía. No se ha conservado nada; inténtelo de nuevo.",
-    "tooFewFacts": "Hay muy pocos hechos para condensar: solo se fusionan los que escribió el modelo y nadie fijó.",
+    "tooFewFacts": "Hay muy pocos hechos para condensar: solo se fusionan los hechos antiguos que escribió el modelo y nadie fijó.",
     "fileTooLarge": "Este archivo es demasiado grande (15 MB como máximo).",
     "unsupportedImage": "Este formato de imagen no es compatible. Use PNG, JPEG o WebP.",
     "conversationEmpty": "Esta conversación aún no tiene mensajes.",
