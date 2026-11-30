@@ -16,7 +16,7 @@ from app.providers.base import ProviderEvent
 
 from .conftest import send, setup_conversation
 
-SEEDS, STEPS = 2, 30
+SEEDS, STEPS = range(2), 30
 TABLES = {"conversations": "id", "messages": "conversation_id", "memories": "conversation_id",
           "memory_summaries": "conversation_id"}
 STEP_KINDS = ["talk"] * 3 + ["pass"] * 3 + ["cut"] * 2 + [
@@ -74,7 +74,11 @@ class Memory(Answering):
         # The summary's next paragraph: what the turns it read tell.
         answer = {"facts": [{"content": f"fact @{t}@"} for t in new if t not in tokens(known)],
                   "summary": f"S {say(set(new))}"}
-        movable = [f for f in bullets(known) if f.startswith("fact @")]
+        # The model's own facts as a pass is given them, "F12 t24: ...", and not what the player
+        # removed, listed after them: it may correct or drop those.
+        recorded = known.split("\n\nREMOVED BY THE PLAYER:\n")[0]
+        movable = [line.split(": ", 1)[1] for line in recorded.splitlines()
+                   if re.match(r"F\d+( t\d+)?: fact @", line)]
         if not World.looking and new and movable:
             pick, roll = World.rng.choice(movable), World.rng.random()
             if roll < 0.3:  # corrected by a later turn: it now says something of that turn
@@ -190,7 +194,8 @@ async def walk(client, seed):
             after = await read(client, cid)
             the_persons = {f["id"] for f in facts if f["is_pinned"] or f["source"] == "user"}
             assert the_persons <= {f["id"] for f in after["facts"]}, trace
-            if (convo["summary"] or "").startswith("TYPED"):
+            # Typed, and no pass has added to it since: a cut keeps it as it is.
+            if (convo["summary"] or "").startswith("TYPED") and convo["summary"] == convo["summary_own"]:
                 assert after["convo"]["summary"] == convo["summary"], trace
         elif step == "branch" and messages:
             message = rng.choice(messages)
@@ -199,10 +204,12 @@ async def walk(client, seed):
             assert await read(client, cid) == state, ("a branch changed its source", trace)
             if rng.random() < 0.7:
                 cid, cut = forked.json()["id"], message["position"]
-                # What was forgotten of the story up to the message stays forgotten in the branch.
+                # What was forgotten of the story up to the message stays forgotten in the branch,
+                # as it said before a correction drawn from the turns after it.
                 carried = (await client.get(f"/api/conversations/{cid}/memories?forgotten=1")).json()
                 assert sorted(f["content"] for f in carried) == sorted(
-                    f["content"] for f in forgotten if f["source_position"] <= cut), trace
+                    f["previous_content"] if (f["corrected_at"] or -1) > cut else f["content"]
+                    for f in forgotten if f["source_position"] <= cut), trace
                 forgotten_ids = {f["id"] for f in carried}
         elif step in ("forget", "edit", "pin") and facts:
             fact = rng.choice(facts)
@@ -218,6 +225,6 @@ async def walk(client, seed):
         await check(client, cid, edited, forgotten_ids, kept, trace, cut)
 
 
-@pytest.mark.parametrize("seed", range(SEEDS))
+@pytest.mark.parametrize("seed", SEEDS)
 async def test_a_walk_through_the_memory_of_a_conversation(client, models, seed):
     await walk(client, seed)
