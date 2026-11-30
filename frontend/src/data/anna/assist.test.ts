@@ -323,6 +323,18 @@ describe("a card written by the assistant", () => {
     expect(end.missing).toContain("description");
   });
 
+  test("a card is written even when the server's time cannot be told", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    a.before = (call, key) => {
+      if (call === "set" && key === "meta/clock") a.host.failNext("set", "quota_exceeded");
+    };
+    store.model.queue("stream", { pieces: [JSON.stringify(CARD)] });
+    const id = await begin(a);
+    expect((await followed(a, id)).at(-1)).toMatchObject({ running: false, error: null, draft: { name: "Mira" } });
+    expect(await rootOf(store, id)).toMatchObject({ started: null, done: true });
+  });
+
   test("an unknown card is not found", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
