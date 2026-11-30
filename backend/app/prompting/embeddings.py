@@ -57,13 +57,37 @@ async def warmup() -> bool:
         return False
 
 
+def _prefix(kind: str) -> str:
+    return "query: " if kind == "query" else "passage: "
+
+
+def end_that_fits(text: str, kind: str = "query") -> str:
+    """The end of ``text`` that the model reads whole, its prefix and special tokens counted,
+    as its own tokenizer counts them: past max_seq_length the model drops the end of a text,
+    and of a long reply the end is what the player answers. Without the model, the text as it
+    is (nothing is ranked then)."""
+    if _model is None or not text:
+        return text
+    try:
+        tokenizer = _model.tokenizer
+        room = int(_model.max_seq_length) - len(tokenizer(_prefix(kind))["input_ids"])
+        offsets = tokenizer(text, add_special_tokens=False,
+                            return_offsets_mapping=True)["offset_mapping"]
+        if room <= 0 or len(offsets) <= room:
+            return text
+        return text[offsets[-room][0]:]
+    # A tokenizer that gives no offsets leaves the text to the model, which keeps its start.
+    except Exception:  # noqa: BLE001
+        return text
+
+
 async def embed(texts: list[str], kind: str) -> list[list[float]] | None:
     """Embed texts as L2-normalized vectors. `kind` is 'query' or 'passage'
     (e5 requires these prefixes). Returns None if the model is not loaded —
     never raises, so callers degrade to recency."""
     if _model is None or not texts:
         return None
-    prefix = "query: " if kind == "query" else "passage: "
+    prefix = _prefix(kind)
     prefixed = [prefix + t for t in texts]
     try:
         def _encode():

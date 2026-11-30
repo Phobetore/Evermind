@@ -11,6 +11,7 @@ from app.services import calls, memory_service
 
 from .conftest import (
     FakeProvider,
+    WordsModel,
     extract,
     send,
     setup_conversation,
@@ -920,6 +921,117 @@ async def test_chat_service_passes_relevance_scores(client, fake_provider, monke
     scores = captured.get("relevance_scores")
     assert scores is not None
     assert scores[crypte["id"]] > scores[meteo["id"]]  # crypt-themed scene wins
+
+
+# A story played on a phone, in its own words: the player shows a photograph, the character
+# answers at length about it, then the player asks about the scar on her palm.
+SHOWN = ("*je sors une photo cornée de mon sac et la pose sur la table* C'est mon frère, Lucien. "
+         "Il a disparu en janvier. On m'a dit que vous photographiez les... les choses qu'on voit "
+         "pas. Je veux savoir s'il est mort.")
+ABOUT_THE_PHOTO = (
+    "*Il prend la photographie sans hâte, mais il la prend. Il l'approche de la fenêtre, la "
+    "retourne, l'examine au bord — l'épaisseur du carton, la coupe du coin, la façon dont le "
+    "papier a jauni de biais. C'est un regard de technicien, pas de voyant. Puis il la repose, "
+    "face à vous, et tapote le montant du doigt.*\n\nJe vais être brutal et je vous devrai des "
+    "excuses après, mais vous avez frappé à la mauvaise porte pour la mauvaise raison, et ça "
+    "m'ennuie plus que vous ne pouvez le savoir. Je ne photographie pas les choses qu'on ne voit "
+    "pas. Je photographie des murs, des chaises, des gens assis très droits, et je développe mes "
+    "plaques moi-même dans une pièce que je ne quitte pas des yeux. Les gens qui vous ont dit le "
+    "contraire vous ont vendu une adresse, pas un homme. Ils avaient probablement deux rues et un "
+    "tarif en tête.\n\n*Il se lève, va jusqu'à l'évier, se lave les mains et les essuie "
+    "longuement, le dos tourné.*\n\nCela dit — et c'est la partie qui devrait me faire taire, et "
+    "qui ne me fait pas taire — je ne vous ai pas dit « je ne peux pas ». J'ai dit « je ne fais "
+    "pas ». Ce n'est pas la même phrase, et vous êtes assez fine pour l'avoir entendue. *Il "
+    "revient, s'assoit de nouveau, cette fois sans s'accouder, les mains posées à plat sur les "
+    "cuisses.* Voilà donc ce que je peux faire pour vous, mademoiselle Vautrin, parce que je ne "
+    "peux rien faire pour les morts et je refuse de vous laisser croire le contraire une heure de "
+    "plus. Je peux vous dire tout ce que cette image contient — d'où elle vient, sur quel papier, "
+    "à quelle époque, et si le tirage est contemporain de l'homme ou postérieur à sa disparition. "
+    "C'est peu, c'est sec, et c'est vrai. Le reste dépend d'une chose que je vous demanderai après "
+    "avoir entendu votre réponse à celle-ci : qui vous a donné mon nom, et qu'est-ce que cette "
+    "personne vous a dit que je serais capable de retrouver ?")
+ABOUT_THE_SCAR = ("*je regarde ma paume, la cicatrice rose* Et ça, tu te rappelles comment je me "
+                  "suis fait ça ?")
+SCAR_FACT = ("Élise a cassé par maladresse la plaque numéro deux (mars), posée sur la table, et "
+             "s'est coupé la paume gauche en ramassant les morceaux.")
+PHOTO_FACT = ("Élise a montré à Thomas une photographie cornée de Lucien, dont le coin supérieur a "
+              "été coupé au couteau, là où le photographe apposait son cachet.")
+MEANINGS = {"paume": "hand", "cicatrice": "hand", "photo": "photo", "photographie": "photo",
+            "photographe": "photo", "photographiez": "photo", "image": "photo"}
+
+
+async def _story_up_to_the_scar(client, fake_provider, monkeypatch, model):
+    """Two facts the player wrote, room for one of them, the photograph shown and answered."""
+    from app.prompting import embeddings
+
+    monkeypatch.setattr(embeddings, "_model", model)
+    await client.put("/api/settings", json={"auto_memory": False})
+    convo = await setup_conversation(client)
+    resp = await client.put("/api/ways/balanced", json={"max_facts": 1})
+    assert resp.status_code == 200, resp.text
+    for content in (SCAR_FACT, PHOTO_FACT):
+        await client.post(f"/api/conversations/{convo['id']}/memories", json={"content": content})
+    fake_provider.script = [ProviderEvent(type="delta", text=ABOUT_THE_PHOTO),
+                            ProviderEvent(type="done")]
+    await send(client, convo["id"], content=SHOWN)
+    return convo
+
+
+async def test_the_fact_sent_is_the_one_the_player_asks_about(client, fake_provider, monkeypatch):
+    """A long reply about a photograph, then a question about a scar: the scar's fact is sent,
+    though the reply fills all the model would read of the two together."""
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, WordsModel(MEANINGS))
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+
+    system = FakeProvider.captured["payload"].system
+    assert SCAR_FACT in system and PHOTO_FACT not in system
+
+
+async def test_the_players_line_reaches_the_model_whole(client, fake_provider, monkeypatch):
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    model.read.clear()
+
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert "query: " + ABOUT_THE_SCAR in queries
+    # The reply before it goes as its end, all of which the model reads.
+    answer = next(t for t in queries if t != "query: " + ABOUT_THE_SCAR)
+    assert ABOUT_THE_PHOTO.endswith(answer.removeprefix("query: "))
+    assert len(answer.split()) + 2 == model.max_seq_length
+
+
+async def test_a_continue_ranks_on_the_line_the_reply_answers(client, fake_provider, monkeypatch):
+    """The instruction to go on is no line of the player's: the line is the one the continued
+    reply answers, and that reply is the reply."""
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text=" Il se tait."),
+                            ProviderEvent(type="done")]
+    model.read.clear()
+
+    await send(client, convo["id"], content="", mode="continue")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + SHOWN
+    assert ABOUT_THE_PHOTO.endswith(queries[1].removeprefix("query: "))
+
+
+async def test_an_aside_out_of_character_is_not_the_line(client, fake_provider, monkeypatch):
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+    model.read.clear()
+
+    await send(client, convo["id"], content="pause, I am back in five", message_mode="ooc")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + ABOUT_THE_SCAR
 
 
 async def test_update_content_refreshes_embedding(client, fake_provider, monkeypatch):

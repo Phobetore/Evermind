@@ -7,6 +7,8 @@ from pathlib import Path
 
 from app.prompting import embeddings
 
+from .conftest import WordsModel
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -153,3 +155,39 @@ async def test_warmup_returns_false_on_load_error(monkeypatch):
     monkeypatch.setattr(embeddings.asyncio, "to_thread", boom)
     warmed = await embeddings.warmup()
     assert warmed is False
+
+
+def test_the_end_of_a_long_text_is_what_the_model_reads(monkeypatch):
+    # Ten tokens: its two special ones, "query:", and the last seven words.
+    monkeypatch.setattr(embeddings, "_model", WordsModel({}, max_seq_length=10))
+    text = " ".join(f"w{i}" for i in range(1, 21))
+
+    end = embeddings.end_that_fits(text)
+
+    assert end == "w14 w15 w16 w17 w18 w19 w20"
+    assert len(embeddings._model.tokenizer("query: " + end)["input_ids"]) == 10
+
+
+def test_a_text_that_fits_is_kept_whole(monkeypatch):
+    monkeypatch.setattr(embeddings, "_model", WordsModel({}, max_seq_length=10))
+
+    assert embeddings.end_that_fits("  one two three\n") == "  one two three\n"
+
+
+def test_without_the_model_a_text_is_left_as_it_is(monkeypatch):
+    monkeypatch.setattr(embeddings, "_model", None)
+    text = "word " * 2000
+
+    assert embeddings.end_that_fits(text) == text
+
+
+def test_a_tokenizer_that_fails_leaves_the_text_as_it_is(monkeypatch):
+    class Odd:
+        max_seq_length = 10
+
+        def tokenizer(self, *args, **kwargs):
+            raise TypeError("no offsets from this one")
+
+    monkeypatch.setattr(embeddings, "_model", Odd())
+
+    assert embeddings.end_that_fits("one two three") == "one two three"
