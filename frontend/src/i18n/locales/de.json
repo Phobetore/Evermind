@@ -293,6 +293,8 @@
         "addedCount": "{count} neue(r) Fakt(en) erfasst.",
         "noneNew": "Nichts Neues zu merken.",
         "summaryOnly": "Keine neuen Fakten; die Zusammenfassung wurde aktualisiert.",
+        "addedAndCorrected": "{added} neue(r) Fakt(en), {corrected} korrigiert.",
+        "correctedCount": "{count} Fakt(en) korrigiert.",
         "extractError": "Gedächtnis-Extraktion fehlgeschlagen",
         "consolidated": "Gedächtnis verdichtet: {before} → {after} Fakten.",
         "consolidateError": "Verdichtung fehlgeschlagen",

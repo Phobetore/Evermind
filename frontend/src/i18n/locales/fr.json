@@ -293,6 +293,8 @@
         "addedCount": "{count} nouveau(x) fait(s) retenu(s).",
         "noneNew": "Rien de nouveau à retenir.",
         "summaryOnly": "Aucun fait nouveau\u202f; le résumé a été mis à jour.",
+        "addedAndCorrected": "{added} nouveau(x) fait(s), {corrected} corrigé(s).",
+        "correctedCount": "{count} fait(s) corrigé(s).",
         "extractError": "Échec de la mémorisation",
         "consolidated": "Mémoire condensée\u00a0: {before} → {after} faits.",
         "consolidateError": "Échec de la consolidation",

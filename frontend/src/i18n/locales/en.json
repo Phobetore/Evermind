@@ -293,6 +293,8 @@
         "addedCount": "{count} new fact(s) recorded.",
         "noneNew": "Nothing new to remember.",
         "summaryOnly": "No new facts; the summary was updated.",
+        "addedAndCorrected": "{added} new fact(s), {corrected} corrected.",
+        "correctedCount": "{count} fact(s) corrected.",
         "extractError": "Memory extraction failed",
         "consolidated": "Memory condensed: {before} → {after} facts.",
         "consolidateError": "Consolidation failed",

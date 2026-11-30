@@ -40,6 +40,28 @@ describe("what an extraction says it did", () => {
     ).toBe('chat.panel.facts.addedCount {"count":2}');
   });
 
+  test("how many facts it added and how many it corrected", () => {
+    expect(
+      describeExtraction(
+        { facts_added: [fact, fact], facts_corrected: [fact], summary: "Then.", memories: [] },
+        t,
+        "",
+      ),
+    ).toBe('chat.panel.facts.addedAndCorrected {"added":2,"corrected":1}');
+  });
+
+  test("how many facts it corrected, when it added none", () => {
+    expect(
+      describeExtraction({ facts_added: [], facts_corrected: [fact], summary: "Then.", memories: [] }, t, "Then."),
+    ).toBe('chat.panel.facts.correctedCount {"count":1}');
+  });
+
+  test("only the facts it added, when it corrected none or a source does not say", () => {
+    expect(
+      describeExtraction({ facts_added: [fact], facts_corrected: [], summary: "Then.", memories: [] }, t, ""),
+    ).toBe('chat.panel.facts.addedCount {"count":1}');
+  });
+
   test("that there was nothing new, when it looked and found none", () => {
     expect(describeExtraction({ facts_added: [], summary: "Same.", memories: [] }, t, "Same.")).toBe(
       "chat.panel.facts.noneNew",
@@ -54,6 +76,8 @@ describe("what an extraction says it did", () => {
 
   test.each([
     "chat.panel.facts.addedCount",
+    "chat.panel.facts.addedAndCorrected",
+    "chat.panel.facts.correctedCount",
     "chat.panel.facts.noneNew",
     "chat.panel.facts.summaryOnly",
   ])(
