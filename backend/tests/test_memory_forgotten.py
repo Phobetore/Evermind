@@ -62,17 +62,6 @@ async def test_the_forgotten_come_newest_first(client):
         "Third.", "First.", "Second."]
 
 
-async def test_a_fact_forgotten_twice_keeps_the_moment_it_was_forgotten(client):
-    convo = await setup_conversation(client)
-    fact = await add(client, convo["id"], "Once.")
-    await client.delete(f"/api/memories/{fact['id']}")
-    [first] = await forgotten_of(client, convo["id"])
-
-    assert (await client.delete(f"/api/memories/{fact['id']}")).status_code == 204
-
-    assert await forgotten_of(client, convo["id"]) == [first]
-
-
 async def test_what_is_not_there_is_not_found(client):
     await setup_conversation(client)
 
@@ -166,3 +155,52 @@ async def test_a_fact_set_aside_is_gone_for_a_change(client, column, value, chan
     assert resp.status_code == 404, resp.text
     assert resp.json() == {"error": "Fact not found.", "kind": "not_found", "resource": "fact"}
     assert await row_of(fact["id"]) == before
+
+
+async def test_a_fact_forgotten_again_keeps_the_moment_it_was_first(client):
+    convo = await setup_conversation(client)
+    fact = await add(client, convo["id"], "Once.")
+    await client.delete(f"/api/memories/{fact['id']}")
+    await set_aside(fact["id"], "forgotten_at", "2026-11-30T09:00:00")
+
+    assert (await client.delete(f"/api/memories/{fact['id']}")).status_code == 204
+
+    assert (await row_of(fact["id"]))["forgotten_at"] == "2026-11-30T09:00:00"
+
+
+async def test_giving_back_a_pinned_fact_of_the_models_said_again_meanwhile_keeps_it_pinned(client):
+    convo = await setup_conversation(client)
+    fact = await add(client, convo["id"], "The ring is cursed.", is_pinned=True)
+    await set_aside(fact["id"], "source", "auto")
+    await client.delete(f"/api/memories/{fact['id']}")
+    db = await _connect()
+    try:
+        said = await repo.add(db, convo["id"], "The ring is cursed.", source_position=4)
+    finally:
+        await db.close()
+
+    restored = await client.post(f"/api/memories/{fact['id']}/restore")
+
+    assert restored.status_code == 200, restored.text
+    assert (restored.json()["id"], restored.json()["is_pinned"]) == (said["id"], True)
+    assert await stored_facts(client, convo["id"]) == [("The ring is cursed.", 4, True, "auto")]
+
+
+async def outdate(fact_id, at):
+    db = await _connect()
+    try:
+        await repo.outdate(db, fact_id, at)
+        await db.commit()
+    finally:
+        await db.close()
+
+
+async def test_a_fact_found_out_of_date_again_keeps_the_turn_it_was_first(client):
+    """A cut gives it back from that turn: a later one would bring it back for turns past it."""
+    convo = await setup_conversation(client)
+    fact = await add(client, convo["id"], "Alice is alive.")
+    await outdate(fact["id"], 8)
+
+    await outdate(fact["id"], 16)
+
+    assert (await row_of(fact["id"]))["outdated_at"] == 8
