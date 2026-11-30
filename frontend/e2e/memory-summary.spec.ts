@@ -101,3 +101,37 @@ test("a second save soon after the first keeps its own note for its whole time",
   await page.clock.runFor(800);
   await expect(cleared).toHaveCount(0);
 });
+
+test("a panel that goes before its note ends leaves no timer to run after it", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  await page.clock.install();
+  await inLocale(page, "en");
+  await page.goto(`/#/chat/${convo.id}`);
+  await expect(page.locator("textarea").first()).toBeVisible();
+  // Counts the notes' ends that run once the page has left the conversation.
+  await page.evaluate(() => {
+    const seen = window as unknown as { left: boolean; late: number };
+    seen.left = false;
+    seen.late = 0;
+    const real = window.setTimeout;
+    window.setTimeout = ((run: () => void, ms?: number) =>
+      real(() => {
+        if (seen.left && ms === 1500) seen.late += 1;
+        run();
+      }, ms)) as typeof window.setTimeout;
+  });
+  const panel = await openPanel(page);
+  await panel.getByPlaceholder(t("chat.panel.summary.placeholder")).fill("Alex owes the keeper a boat.");
+  await panel.getByRole("button", { name: t("chat.panel.summary.saveButton") }).click();
+  await expect(panel.getByText(t("chat.panel.summary.saved"), { exact: true })).toBeVisible();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+
+  await page.evaluate(() => {
+    (window as unknown as { left: boolean }).left = true;
+  });
+  await page.goto("/#/");
+  await expect(page.locator("aside:has(textarea)")).toHaveCount(0);
+  await page.clock.runFor(3000);
+
+  expect(await page.evaluate(() => (window as unknown as { late: number }).late)).toBe(0);
+});
