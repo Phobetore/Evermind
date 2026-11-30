@@ -98,6 +98,28 @@ test("a first opening shows the mark and a moving bar until its script has come,
   expect(await policyViolations(page)).toEqual([]);
 });
 
+test("a first opening, for one who asks for less motion, shows the bar whole and only dimming", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+    await released;
+    await route.continue();
+  });
+
+  await page.goto("/#/chat", { waitUntil: "commit" });
+
+  const bar = page.locator("#root .boot-bar");
+  await expect(bar).toBeVisible();
+  const ember = await bar.evaluate((el) => {
+    const after = getComputedStyle(el, "::after");
+    return { animation: after.animationName, width: after.width, bar: getComputedStyle(el).width };
+  });
+  expect(ember.animation, "it still runs across").not.toMatch(/boot-run|none/);
+  expect(ember.width, "it is not whole").toBe(ember.bar);
+  release();
+});
+
 test("the mark beside the name winks once when the pointer comes over the name", { tag: "@desktop" }, async ({ page }, testInfo) => {
   besideTheName(testInfo.project.name);
   await countMotion(page);
