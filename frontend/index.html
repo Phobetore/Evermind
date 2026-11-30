@@ -15,11 +15,14 @@
       content="Immersive roleplay with your own characters and scenarios, powered by the AI model of your choice, running at home."
     />
     <title>Evermind</title>
+    <!-- What draws the first screen, alone: the build puts the main sheet in the body, after it. -->
+    <link rel="stylesheet" href="/boot.css" />
   </head>
   <body>
-    <!-- The first screen, drawn once the stylesheet has come, while the script, far larger, is still
-         on its way over a weak link; the page replaces it. No words: their language is not known
-         yet. Its sizes are attributes, as the policy allows no style written here. -->
+    <!-- The first screen, drawn once its small sheet has come, while the main one and the script, far
+         larger, are still on their way over a weak link; the page replaces it. No words: their
+         language is not known yet. Its sizes are attributes, as the policy allows no style written
+         here. -->
     <div id="root"><div class="boot"><img class="boot-mark" src="/favicon.svg" width="56" height="56" alt="" /><div class="boot-bar"></div></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

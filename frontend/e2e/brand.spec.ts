@@ -98,6 +98,32 @@ test("a first opening shows the mark and a moving bar until its script has come,
   expect(await policyViolations(page)).toEqual([]);
 });
 
+test("a first opening draws its first screen before the main stylesheet has come", async ({ page }) => {
+  await watchPolicy(page);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  // The main sheet, which shares the weak link with the script: the first screen does not wait for it.
+  await page.route(/\/assets\/index-[^/]+\.(css|js)$/, async (route) => {
+    await released;
+    await route.continue();
+  });
+
+  await page.goto("/#/chat", { waitUntil: "commit" });
+
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length),
+    { message: "nothing was painted while the main sheet was on its way" }).toBe(1);
+  const drawn = await page.evaluate(() => ({
+    boot: getComputedStyle(document.querySelector(".boot")!).display,
+    ground: getComputedStyle(document.documentElement).backgroundColor,
+    ember: getComputedStyle(document.querySelector(".boot-bar")!, "::after").animationName,
+  }));
+  // The theme's own dark ground, not a white flash before it.
+  expect(drawn).toEqual({ boot: "flex", ground: "rgb(15, 13, 18)", ember: "boot-run" });
+  release();
+  await expect(page.locator("#root .boot"), "the page did not replace it").toHaveCount(0);
+  expect(await policyViolations(page)).toEqual([]);
+});
+
 test("a first opening, for one who asks for less motion, shows the bar whole and only dimming", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   let release = () => {};

@@ -1,0 +1,48 @@
+/* The first screen (index.html): the mark, and a bar whose ember runs across it, until the page
+   replaces them. A sheet of its own, a few hundred bytes, so that a weak link draws it at once
+   rather than after the main sheet, which shares that link with the script. Its colours are the
+   theme's ink-950, ink-800 and ember-400 (src/styles.css), which is not read yet. */
+html { background-color: #0f0d12; }
+body { margin: 0; }
+.boot {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+}
+.boot-mark { width: 3.5rem; height: 3.5rem; }
+.boot-bar {
+  position: relative;
+  width: min(7rem, 50vw);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #1f1a29;
+}
+.boot-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: #edb05f;
+  animation: boot-run 1.4s ease-in-out infinite;
+}
+@keyframes boot-run {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(250%); }
+}
+/* For one who asks for less motion, the bar is whole and only dims and comes back. */
+@keyframes boot-calm {
+  from { opacity: 1; }
+  to   { opacity: 0.7; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-bar::after {
+    width: 100%;
+    transform: none;
+    animation: boot-calm 1400ms ease-in-out infinite alternate;
+  }
+}

@@ -23,6 +23,25 @@ const withoutShellTags: Plugin = {
     html.replace(/[ \t]*<meta\s+name="(?:viewport|theme-color|description)"[^>]*>\r?\n?/g, ""),
 };
 
+/** The built page's main stylesheet, which Vite links in the head. */
+const MAIN_SHEET = /[ \t]*<link rel="stylesheet"[^>]*href="[^"]*assets\/[^"]+\.css"[^>]*>\r?\n?/;
+
+/** The main sheet moved to the end of the body: in the head, it would hold the first screen back
+ *  until its own kilobytes had come, over a link they share with the script. There, it holds
+ *  nothing above it, and the script, which waits for it, still never draws without it. */
+export function mainSheetLast(html: string): string {
+  const sheet = html.match(MAIN_SHEET);
+  if (!sheet) return html;
+  return html.replace(MAIN_SHEET, "").replace("</body>", `  ${sheet[0].trim()}\n  </body>`);
+}
+
+const firstScreenFirst: Plugin = {
+  name: "evermind-first-screen-first",
+  apply: "build",
+  // After Vite has linked the sheet.
+  transformIndexHtml: { order: "post", handler: mainSheetLast },
+};
+
 /** What is worth a Brotli copy: text, past a kilobyte. Fonts and pictures are compressed already. */
 const BROTLI_WORTH = /\.(js|css|svg|html)$/;
 const BROTLI_FROM_BYTES = 1024;
@@ -60,9 +79,9 @@ function brotliCopies(): Plugin {
   };
 }
 
-/** What each edition adds to the build beyond React and Tailwind. */
+/** What each edition adds to the build beyond React and Tailwind. Both open on the same first screen. */
 export function editionPlugins(anna: boolean): Plugin[] {
-  return anna ? [withoutShellTags] : [brotliCopies()];
+  return [firstScreenFirst, ...(anna ? [withoutShellTags] : [brotliCopies()])];
 }
 
 export default defineConfig(({ mode }) => {
