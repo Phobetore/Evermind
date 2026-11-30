@@ -314,7 +314,8 @@
         "sentMark": "Enviado con la última respuesta",
         "showAll": "Todos ({count})",
         "showSent": "Enviados con la última respuesta ({count})",
-        "addedPinned": "Añadido y fijado: se envía siempre."
+        "addedPinned": "Añadido y fijado: se envía siempre.",
+        "showAdded": "Verlo en la lista"
       },
       "sceneAnchor": {
         "title": "Ancla de escena",

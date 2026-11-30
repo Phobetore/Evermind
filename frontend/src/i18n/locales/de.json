@@ -314,7 +314,8 @@
         "sentMark": "Mit der letzten Antwort gesendet",
         "showAll": "Alle ({count})",
         "showSent": "Mit der letzten Antwort gesendet ({count})",
-        "addedPinned": "Hinzugefügt und angeheftet: wird immer gesendet."
+        "addedPinned": "Hinzugefügt und angeheftet: wird immer gesendet.",
+        "showAdded": "In der Liste zeigen"
       },
       "sceneAnchor": {
         "title": "Szenen-Anker",

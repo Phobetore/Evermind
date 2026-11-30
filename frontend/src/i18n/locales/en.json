@@ -314,7 +314,8 @@
         "sentMark": "Sent with the last reply",
         "showAll": "All ({count})",
         "showSent": "Sent with the last reply ({count})",
-        "addedPinned": "Added and pinned: always sent."
+        "addedPinned": "Added and pinned: always sent.",
+        "showAdded": "Show it in the list"
       },
       "sceneAnchor": {
         "title": "Scene anchor",

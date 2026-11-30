@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 /** Long enough to read a line; with a button, to read it and reach for the button too. */
-export const PLAIN_MS = 4200;
+const PLAIN_MS = 4200;
 export const WITH_ACTION_MS = 9000;
 
 type Action = { label: string; run(): void };

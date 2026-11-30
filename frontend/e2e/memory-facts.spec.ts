@@ -45,7 +45,7 @@ async function opened(page: Page, id: string, locale = "en") {
 async function factsMisfit(page: Page): Promise<string[]> {
   const found: string[] = [];
   for (const part of ["[data-fact-chips]", "[data-fact-editor]", "[data-fact-before]",
-    "[data-fact-words]:has(button[aria-expanded])", "[data-facts-told]", "aside details"]) {
+    "[data-fact-words]:has(button[aria-expanded])", "[data-fact-forgotten]", "[data-facts-told]", "aside details"]) {
     if (await page.locator(part).count()) found.push(...(await misfits(page, part)).map((m) => `${part}: ${m}`));
   }
   return found;
@@ -60,6 +60,9 @@ test("a fact is corrected where it stands, and is the person's from then on", as
   const box = panel.getByRole("textbox", { name: said("editLabel"), exact: true });
   await expect(box).toHaveValue(first.content);
   await expect(box).toBeFocused();
+  // The caret at the end, where a correction most often adds.
+  expect(await box.evaluate((b: HTMLTextAreaElement) => [b.selectionStart, b.selectionEnd]))
+    .toEqual([first.content.length, first.content.length]);
   expect(await factsMisfit(page), "editing, at 390px").toEqual([]);
   await box.fill("Vane trusts the player.");
   await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
@@ -67,6 +70,7 @@ test("a fact is corrected where it stands, and is the person's from then on", as
   const fact = panel.getByRole("button", { name: "Vane trusts the player.", exact: true });
   await expect(fact).toBeVisible();
   await expect(box).toBeHidden();
+  await expect(fact).toBeFocused();
   await expect(panel.getByText(said("yoursNow"), { exact: true })).toBeVisible();
   await expect(fact).toHaveAccessibleDescription(new RegExp(`${said("yoursNow")}$`));
   const saved = (await factsOf(request, convo.id)).find((f) => f.id === first.id)!;
@@ -95,7 +99,8 @@ test("a fact forgotten can be had back for nine seconds, and from the forgotten 
   await page.clock.install();
   const panel = await opened(page, convo.id);
   const fact = panel.getByRole("button", { name: first.content, exact: true });
-  const line = panel.getByRole("status").filter({ hasText: said("forgotten") });
+  // Said where the fact was, which is where the person is looking.
+  const line = panel.locator("[data-fact-forgotten]").filter({ hasText: said("forgotten") });
   const undo = panel.getByRole("button", { name: said("undo"), exact: true });
   const forget = () => panel.getByRole("button", { name: said("forgetAriaLabel") }).first().click();
   await expect(fact).toBeVisible();
@@ -127,6 +132,31 @@ test("a fact forgotten can be had back for nine seconds, and from the forgotten 
   expect(await (await request.get(`${API}/api/conversations/${convo.id}/memories?forgotten=1`)).json()).toEqual([]);
 });
 
+/** A conversation with `count` facts written by hand, none pinned. */
+async function withManyFacts(request: APIRequestContext, count: number) {
+  const convo = await makeConversation(request);
+  for (let n = 1; n <= count; n++) {
+    await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content: `Fact number ${n} of a long list.` } });
+  }
+  return convo;
+}
+
+test("the way back from a fact forgotten is where the fact was, on a small phone with a long list", async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const convo = await withManyFacts(request, 15);
+  const panel = await opened(page, convo.id, "de");
+  // Where a person would touch it: in the middle of the screen, not at its edge.
+  const forget = panel.getByRole("button", { name: said("forgetAriaLabel", undefined, "de") }).first();
+  await forget.evaluate((button) => button.scrollIntoView({ block: "center" }));
+
+  await forget.click();
+
+  await expect(panel.getByRole("button", { name: "Fact number 1 of a long list.", exact: true })).toBeHidden();
+  await expect(panel.getByRole("button", { name: said("undo", undefined, "de"), exact: true })).toBeInViewport();
+  await expect(panel.getByRole("status")).toHaveText(said("forgotten", undefined, "de"));
+  expect(await factsMisfit(page), "forgotten in place, at 320px in de").toEqual([]);
+});
+
 test("a fact the memory corrected says so, shows what it said, and puts that back as the person's", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { convo, facts } = await withFacts(request, { corrected: true });
@@ -150,6 +180,25 @@ test("a fact the memory corrected says so, shows what it said, and puts that bac
   expect([saved.content, saved.source, saved.previous_content]).toEqual([fact.previous_content, "user", null]);
 });
 
+test("a fact put back to the words a later pass wrote again is listed once", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { convo, facts } = await withFacts(request, { corrected: true });
+  const fact = facts.find((f) => f.previous_content)!;
+  expect((await chat(request, { conversation_id: convo.id, mode: "send", content: "Third question." })).ok()).toBe(true);
+  expect((await request.post(`${API}/api/conversations/${convo.id}/memories/extract`, { timeout: 60_000 })).ok()).toBe(true);
+  expect((await factsOf(request, convo.id)).filter((f) => f.content === fact.previous_content),
+    "the third pass writes the old words again").toHaveLength(1);
+  const panel = await opened(page, convo.id);
+
+  await panel.getByRole("button", { name: said("correctedBadge", { turn: fact.corrected_at! }), exact: true }).click();
+  await panel.getByRole("button", { name: said("putBack"), exact: true }).click();
+
+  await expect(panel.getByRole("button", { name: said("putBack"), exact: true })).toBeHidden();
+  await expect(panel.getByRole("button", { name: fact.previous_content!, exact: true })).toHaveCount(1);
+  expect((await factsOf(request, convo.id)).filter((f) => f.content === fact.previous_content)
+    .map((f) => [f.id, f.source])).toEqual([[fact.id, "user"]]);
+});
+
 test("the facts sent with the last reply are marked, and can be shown alone @desktop", async ({ page, request }) => {
   const { convo } = await withFacts(request);
   // Theirs goes with every reply; the pass's two tell of turns the model still reads.
@@ -161,6 +210,8 @@ test("the facts sent with the last reply are marked, and can be shown alone @des
 
   const mark = panel.getByRole("img", { name: said("sentMark"), exact: true });
   await expect(mark).toHaveCount(1);
+  // Heard with the fact, by one who goes from fact to fact.
+  await expect(panel.getByRole("button", { name: theirs.content, exact: true })).toHaveAccessibleDescription(said("sentMark"));
   const all = panel.getByRole("button", { name: said("showAll", { count: 3 }), exact: true });
   const sent = panel.getByRole("button", { name: said("showSent", { count: 1 }), exact: true });
   await expect(all).toHaveAttribute("aria-pressed", "true");
@@ -190,27 +241,49 @@ test("a conversation whose last reply names no facts has no marks and no choice 
   await expect(panel.getByRole("button", { name: said("showAll", { count: 2 }), exact: true })).toHaveCount(0);
 });
 
-test("a fact added by hand is pinned, kept in view, and said to be always sent", async ({ page, request }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const convo = await makeConversation(request);
-  for (let n = 1; n <= 12; n++) {
-    await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content: `Fact number ${n} of a long list.` } });
-  }
+test("a fact added by hand is pinned, and the box stays in view with a way to see it on a long list", async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const convo = await withManyFacts(request, 15);
   const panel = await opened(page, convo.id);
   const input = panel.getByPlaceholder(said("addPlaceholder"));
   await input.scrollIntoViewIfNeeded();
   await input.fill("The bridge fell in the spring.");
   await input.press("Enter");
 
+  // Pinned, it goes to the top of the list, far above: the box and what is said stay where they were.
+  const told = panel.getByRole("status").filter({ hasText: said("addedPinned") });
+  await expect(told).toBeInViewport();
+  await expect(input).toBeInViewport();
+  await expect(input).toBeFocused();
   const fact = panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true });
+  await expect(fact).not.toBeInViewport();
+  expect(await factsMisfit(page), "added, at 320px").toEqual([]);
+
+  await told.getByRole("button", { name: said("showAdded"), exact: true }).click();
   await expect(fact).toBeInViewport();
+  await expect(fact).toBeFocused();
   const row = panel.locator("[data-fact]").filter({ has: page.getByRole("button", { name: "The bridge fell in the spring.", exact: true }) });
-  await expect(row.getByRole("button", { name: said("unpinTitle"), exact: true })).toBeVisible();
   await expect(row).toHaveAttribute("data-just-added", "");
-  await expect(panel.getByRole("status").filter({ hasText: said("addedPinned") })).toBeVisible();
+  await expect(row.getByRole("button", { name: said("unpinTitle"), exact: true })).toBeVisible();
   await expect(row).not.toHaveAttribute("data-just-added", "", { timeout: 5_000 });
   const saved = (await factsOf(request, convo.id)).find((f) => f.content === "The bridge fell in the spring.")!;
   expect([saved.is_pinned, saved.source]).toEqual([true, "user"]);
+});
+
+test("a fact added while only the sent are shown is shown with all the others @desktop", async ({ page, request }) => {
+  const { convo } = await withFacts(request);
+  await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content: "The lamp is never lit." } });
+  expect((await chat(request, { conversation_id: convo.id, mode: "send", content: "Second question." })).ok()).toBe(true);
+  const panel = await opened(page, convo.id);
+  await panel.getByRole("button", { name: said("showSent", { count: 1 }), exact: true }).click();
+
+  const input = panel.getByPlaceholder(said("addPlaceholder"));
+  await input.fill("The bridge fell in the spring.");
+  await input.press("Enter");
+
+  await expect(panel.getByRole("button", { name: said("showAll", { count: 4 }), exact: true })).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("button", { name: said("showAdded"), exact: true }).click();
+  await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeInViewport();
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
