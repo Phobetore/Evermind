@@ -161,6 +161,13 @@ describe("an action left open where a reply was cut", () => {
     expect(closeOpenAction("*She nods.* And then *she turns\n")).toBe("*She nods.* And then *she turns*");
   });
 
+  test("an action opened with no word after it yet is dropped, not doubled", () => {
+    expect(closeOpenAction("She sits. *")).toBe("She sits.");
+    expect(closeOpenAction("She sits. * ")).toBe("She sits.");
+    expect(closeOpenAction("*")).toBe("");
+    expect(closeOpenAction("She sits.\n\n***")).toBe("She sits.");
+  });
+
   test("an action closed, bold, or opened in an earlier paragraph is left alone", () => {
     expect(closeOpenAction("*She nods.* Fine.")).toBe("*She nods.* Fine.");
     expect(closeOpenAction("*She nods.* **Fine**, she says")).toBe("*She nods.* **Fine**, she says");

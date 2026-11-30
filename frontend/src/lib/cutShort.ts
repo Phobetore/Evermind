@@ -104,5 +104,9 @@ export function closeOpenAction(text: string): string {
   const last = trimmed.split(/\n[ \t]*\n/).pop() ?? "";
   // A run of three is bold and italic: one single.
   const singles = (last.replace(/\\\*/g, "").match(/\*+/g) ?? []).reduce((n, run) => n + (run.length % 2), 0);
-  return singles % 2 === 1 ? `${trimmed}*` : text;
+  if (singles % 2 === 0) return text;
+  // Opened with no word after it yet (a stream often sends the `*` alone): closing it would show
+  // `**`, which is no action at all, so it is left out until a word comes.
+  const bare = trimmed.match(/(^|\s)\*+$/);
+  return bare ? trimmed.slice(0, bare.index).trimEnd() : `${trimmed}*`;
 }
