@@ -121,7 +121,8 @@ test("facts are listed as the server lists them: pinned first, then by turn, the
     ({ ...fact, id, is_pinned, source_position, created_at });
   const listed = inListOrder([
     at("late", false, 4, "2026-11-30T10:00:00"),
-    at("added", true, 0, "2026-11-30T12:00:00"),
+    // Pinned, from a turn after every other: first all the same.
+    at("added", true, 6, "2026-11-30T12:00:00"),
     at("early", false, 2, "2026-11-30T11:00:00"),
     at("pinned", true, 0, "2026-11-30T09:00:00"),
     at("twin", false, 2, "2026-11-30T11:30:00"),
