@@ -1963,3 +1963,77 @@ async def test_a_branch_gets_what_a_person_wrote_of_the_summary_at_its_message(
     assert await owns_of(branch["id"]) == [
         row for row in await owns_of(convo["id"]) if row in await owns_of(branch["id"])]
     assert (await conversation(client, convo["id"]))["summary_own"] == "Yours."
+
+
+async def test_a_cut_while_the_newest_summary_is_a_persons_keeps_what_they_wrote(
+        client, fake_provider):
+    """Typed over the pass to 16, then a cut back to the pass to 8: their words stay, on the row
+    the cut goes back to as well, for the next cut to find."""
+    convo = await setup_conversation(client)
+    convo_id = convo["id"]
+    await talk(client, convo_id, 4)
+    await extract(client, convo_id, {"summary": "To 8."})
+    await talk(client, convo_id, 4, first=5)
+    await extract(client, convo_id, {"summary": "To 16."})
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "Mine."})
+    await talk(client, convo_id, 1, first=9)
+
+    await remove_from(client, convo_id, 11)
+
+    read = await conversation(client, convo_id)
+    assert (read["memory_position"], read["summary"], read["summary_own"]) == (8, "Mine.", "Mine.")
+    assert await owns_of(convo_id) == [(8, "Mine.")]
+
+
+async def test_a_short_story_cut_before_every_pass_keeps_nothing_a_person_wrote_of_it(
+        client, fake_provider):
+    """No row before the cut, and the next pass reads all that is left: what they wrote over the
+    pass to 8 told turns that are gone."""
+    convo = await setup_conversation(client)
+    convo_id = convo["id"]
+    await talk(client, convo_id, 4)
+    await extract(client, convo_id, {"summary": "To 8."})
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "Mine."})
+    await talk(client, convo_id, 4, first=5)
+    await extract(client, convo_id, {"summary": "To 16."})
+    assert (await conversation(client, convo_id))["summary_own"] == "Mine."
+
+    await remove_from(client, convo_id, 5)
+
+    read = await conversation(client, convo_id)
+    assert (read["memory_position"], read["summary"], read["summary_own"]) == (0, "", "")
+    assert await owns_of(convo_id) == []
+
+
+async def test_a_long_story_cut_before_every_pass_keeps_what_a_person_wrote_of_the_oldest(
+        client, fake_provider):
+    """Typed over the oldest pass, typed again over a later one: the cut keeps the oldest row,
+    and what the person had written then."""
+    convo_id = await a_story_read_once(client, last=92, read=72)
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "Old."})
+    await read_up_to(convo_id, 80, "To 80.")
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "New."})
+    await read_up_to(convo_id, 84, "To 84.")
+    assert (await conversation(client, convo_id))["summary_own"] == "New."
+
+    await remove_from(client, convo_id, 61)
+
+    read = await conversation(client, convo_id)
+    assert (read["memory_position"], read["summary"], read["summary_own"]) == (0, "Old.", "Old.")
+
+
+async def test_a_branch_gets_what_a_person_had_written_at_its_message_not_since(
+        client, fake_provider):
+    convo = await setup_conversation(client)
+    convo_id = convo["id"]
+    await talk(client, convo_id, 4)
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "Mine."})
+    await extract(client, convo_id, {"summary": "To 8."})
+    await talk(client, convo_id, 4, first=5)
+    await extract(client, convo_id, {"summary": "To 16."})
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "Yours."})
+    await talk(client, convo_id, 1, first=9)
+
+    branch = await branch_at(client, convo_id, 10)
+
+    assert (branch["summary"], branch["summary_own"]) == ("To 8.", "Mine.")
