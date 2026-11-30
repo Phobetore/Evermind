@@ -166,7 +166,7 @@ export function buildConsolidationPayload(input: ConsolidationInput): PlainPaylo
 }
 
 /** What the creator has already written, among the fields a card draft fills. */
-function existingFields(existing: Record<string, unknown> | null): Record<string, unknown> {
+export function existingFields(existing: Record<string, unknown> | null): Record<string, unknown> {
   const filled: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(existing ?? {})) {
     const holds = typeof value === "string" ? value !== "" : Array.isArray(value) && value.length > 0;

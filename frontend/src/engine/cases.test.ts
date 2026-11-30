@@ -86,6 +86,18 @@ const ADAPTERS: Record<string, Adapter> = {
 
   clean_card_draft: via(["cleanCardDraft"], (i) => engine.cleanCardDraft(i.draft)),
   with_room_for_a_card: via(["withRoomForACard"], (i) => engine.withRoomForACard(i.connection, i.payload)),
+  existing_fields: via(["existingFields"], (i) => engine.existingFields(i.existing)),
+  card_progress: via(["cardProgress"], (i) => engine.cardProgress(i.text, i.existing)),
+  // The failure by its kind alone, as the server's is recorded: its words are each edition's.
+  card_job_end: via(["cardJobEnd"], (i) => {
+    const end = engine.cardJobEnd({ ...i, error: i.error && { kind: i.error.kind } });
+    return { draft: end.draft, missing: end.missing, error: end.failure };
+  }),
+  card_brief_fits: via(["cardBriefFits", "buildCardPayload"], (i) => {
+    const brief = i.brief.repeat(i.times);
+    const payload = engine.buildCardPayload({ prompt: brief, kind: i.kind, existing: i.existing });
+    return engine.cardBriefFits(i.connection, payload, brief, i.existing, i.kind);
+  }),
 
   continue_instruction: via([], () => engine.CONTINUE_INSTRUCTION),
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),

@@ -103,6 +103,34 @@ def with_room_for_a_card(connection, payload):
     return card_assistant.with_room_for_a_card(connection, engine.PromptPayload(**payload))
 
 
+def card_progress(text, existing):
+    """What a card job's answer holds so far, as its state reads it."""
+    job = card_assistant.Job("job", None, existing, 0.0, parts=[text], written=len(text))
+    progress = card_assistant._progress(job)
+    return {k: v for k, v in progress.items() if k != "parsed"}
+
+
+def card_job_end(text, thought, stop_reason, stopped, error, existing):
+    """How a card job ends: its draft, what is missing, and its failure by kind, whose English
+    words are the server's own, and each edition says them in its own."""
+    job = card_assistant.Job("job", None, existing, 0.0, parts=[text], written=len(text),
+                             thought=thought, stop_reason=stop_reason, stopped=stopped)
+    card_assistant._end(job, None if error is None else AppError(error["error"], kind=error["kind"]))
+    failure = job.error and {k: v for k, v in job.error.items() if k != "error"}
+    return {"draft": job.draft, "missing": job.missing, "error": failure}
+
+
+def card_brief_fits(connection, brief, times, existing, kind):
+    """Whether a brief, `times` over, is refused before the model, and by what kind and numbers."""
+    request = schemas.CardAssistRequest(prompt=brief * times, kind=kind, existing=existing)
+    payload = payloads.build_card_payload(request.prompt, request.kind, request.existing)
+    try:
+        card_assistant._check_fits(connection, payload, request)
+    except AppError as refusal:
+        return {"kind": refusal.kind, "params": refusal.params}
+    return None
+
+
 def continue_instruction():
     return chat_service._CONTINUE_INSTRUCTION
 
@@ -283,6 +311,7 @@ FUNCTIONS = {f.__name__: f for f in (
     build_card_payload,
     parse_llm_json, partial_json,
     card_assistant.clean_card_draft, with_room_for_a_card,
+    payloads.existing_fields, card_progress, card_job_end, card_brief_fits,
     continue_instruction, auto_title,
     chat_service.turn_shape, chat_service.saved_version, chat_service.continue_joiner,
     chat_service.live_joiner, chat_service.fold_again, turn_outcome, chat_service.turn_perf,
