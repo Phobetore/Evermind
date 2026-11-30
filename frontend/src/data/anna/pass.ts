@@ -332,12 +332,14 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
  *  and what it says written, the lease lifted in that same write. The story is read after the
  *  lease, never before: every change the memory took into account is then in what it reads. The
  *  engine reads the newest MAX_TURNS_PER_RUN of the turns it has not read, as the server's does: a
- *  memory taken back far behind its story reads its end, and what lies before is not read again. */
+ *  memory taken back far behind its story reads its end, and what lies before is not read again.
+ *  Whether the lease is still this page's is told by the renewal before each call and by the
+ *  write at the end, not by the memory read here. */
 async function remember(id: string, op: "pass" | "extract", holdBack: number): Promise<ExtractResult> {
   return underLease(id, op, async (held) => {
     const inputs = await readInputs(id);
     const read = inputs.memory;
-    if (!read || !mine(read, held)) throw busy();
+    if (!read) throw busy();
     if (inputs.incomplete) throw incomplete();
     held.weight = weightOf(read);
     const seen = inputs.story.edit_n ?? 0;
@@ -413,7 +415,7 @@ async function condense(id: string): Promise<ConsolidateResult> {
   return underLease(id, "consolidate", async (held) => {
     const inputs = await readInputs(id);
     const read = inputs.memory;
-    if (!read || !mine(read, held)) throw busy();
+    if (!read) throw busy();
     held.weight = weightOf(read);
     const movable = movableFacts([...read.facts].sort(factOrder));
     if (movable.length < MIN_FACTS_TO_CONSOLIDATE) {

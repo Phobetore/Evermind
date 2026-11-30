@@ -612,6 +612,104 @@ describe("the lease", () => {
   });
 });
 
+describe("what else a pass leaves alone", () => {
+  /** The turn root of the conversation, as the server holds it. */
+  const turnOf = async (c: Awaited<ReturnType<typeof scene>>) => (await c.s.value<{ turn: unknown; last: unknown }>(`t/${c.id}`))!;
+
+  test("a second Remember of the same page while one runs is refused at once, reading nothing", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { ...pass(["Once."]), firstAfter: 20 * SECOND });
+    const first = c.a.data.memories.extract(c.id);
+    await until(() => c.store.model.completions.length === 1);
+    c.a.calls.length = 0;
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "memory_busy" });
+
+    expect(c.a.calls.filter((x) => x.key === `f/${c.id}`)).toEqual([]);
+    await settled(first);
+    expect(c.store.model.completions).toHaveLength(1);
+  });
+
+  test("a Remember that succeeds ends the wait of a failed automatic pass", async () => {
+    const c = await scene(8);
+    c.store.model.queue("complete", { pieces: [], fail: { code: "provider_error", after: 0 } });
+    c.a.pass.scheduleIfDue(c.id);
+    await until(async () => (await c.memory()).left === 7);
+
+    c.store.model.queue("complete", pass(["Asked for."]));
+    await settled(c.a.data.memories.extract(c.id));
+
+    expect((await c.memory()).left).toBe(0);
+  });
+
+  test("a reply finished while a Remember runs counts nothing of the wait, in this page or in another", async () => {
+    const c = await scene(8);
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), left: 3 });
+    const unreadable = { pieces: ["Not a memory."], firstAfter: 30 * SECOND };
+
+    c.store.model.queue("complete", unreadable);
+    const here = refusal(c.a.data.memories.extract(c.id));
+    await until(() => c.store.model.completions.length === 1);
+    c.a.pass.scheduleIfDue(c.id);
+    await settled(c.a.kv.idle());
+    expect((await c.memory()).left).toBe(3);
+    await here;
+
+    const b = await windowOn(c.store);
+    c.store.model.queue("complete", unreadable);
+    const there = refusal(b.data.memories.extract(c.id));
+    await until(() => c.store.model.completions.length === 2);
+    c.a.pass.scheduleIfDue(c.id);
+    await settled(c.a.kv.idle());
+    expect((await c.memory()).left).toBe(3);
+    await there;
+    expect(c.store.model.completions).toHaveLength(2);
+  });
+
+  test("a second ask the host refuses leaves the first answer's failure", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { pieces: ['{"facts": [{"content": "Ha'], stop: "maxTokens" },
+      { pieces: [], fail: { code: "APP_INVALID_REQUEST", after: -1 } });
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_unreadable" });
+
+    expect((await c.memory()).failed?.pass).toMatchObject({ kind: "model_unreadable" });
+  });
+
+  test("a reply that failed, or one the person stopped, makes no pass due", async () => {
+    const c = await scene(8);
+    c.store.model.queue("run", { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
+    await settled(c.a.data.turns.start({ conversation_id: c.id, mode: "send", content: "Again." }));
+    await until(async () => (await turnOf(c)).turn === null);
+    await settled(c.a.kv.idle());
+    expect(c.store.model.completions).toHaveLength(0);
+
+    const d = await scene(8);
+    d.store.model.queue("run", { pieces: ["One ", "two ", "three."], every: 5 * SECOND });
+    await settled(d.a.data.turns.start({ conversation_id: d.id, mode: "send", content: "Again." }));
+    await until(async () => (await turnOf(d)).turn !== null && d.store.model.runs.length === 1);
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    await settled(d.a.data.turns.stop(d.id));
+    await until(async () => (await turnOf(d)).turn === null);
+    await settled(d.a.kv.idle());
+    expect((await d.messages()).at(-1)!.role).toBe("assistant");
+    expect(d.store.model.completions).toHaveLength(0);
+  });
+
+  test("a lease that lapsed says nothing runs, and names no operation", async () => {
+    const c = await scene(3);
+    const since = c.a.clock.serverStamp(c.store.now() - 10 * MINUTE);
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), running: { since, op: "consolidate", page: "another" } });
+    const b = await windowOn(c.store);
+    await settled(b.data.conversations.get(c.id));
+    await settled(b.kv.idle());
+
+    expect(await settled(b.data.conversations.get(c.id))).toMatchObject({
+      memory_running: false, memory_operation: null, memory_error: null,
+    });
+  });
+});
+
 describe("Condense", () => {
   test("merges the model's facts nobody pinned and keeps the person's; fewer than eight are refused", async () => {
     const c = await scene(3);
