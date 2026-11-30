@@ -257,7 +257,7 @@
       "retry": "Try again",
       "longHere": "Long replies here",
       "longHereDone": "Long replies in this conversation.",
-      "editedAbove": "Your message is changed. The reply below still answers the old text.",
+      "editedAbove": "Your message was changed. The reply below still answers the old text.",
       "redoReply": "Redo the reply"
     },
     "truncated": {
