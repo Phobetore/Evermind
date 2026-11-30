@@ -106,6 +106,7 @@ export function ChatSidePanel({
   // The boxes are named by their titles: their placeholders are examples, not names.
   const directiveTitle = useId();
   const summaryTitle = useId();
+  const summaryHelp = useId();
   // The backdrop being asked for, until the server answers: one at a time, so that a second touch
   // while the Wi-Fi wakes up sends nothing.
   const [pending, setPending] = useState<Backdrop | null>(null);
@@ -386,9 +387,9 @@ export function ChatSidePanel({
     }
     write({ summary });
     setSummaryDraft(null);
-    // Long enough to be read: it says what becomes of their words.
-    setNote(t("chat.panel.summary.kept"));
-    setTimeout(() => setNote(null), 5000);
+    // An emptied summary keeps nothing of theirs: what stays of their words is said under it.
+    setNote(t(summary.trim() ? "chat.panel.summary.saved" : "chat.panel.summary.cleared"));
+    setTimeout(() => setNote(null), 1500);
   }
 
   return (
@@ -622,8 +623,13 @@ export function ChatSidePanel({
           }}
           onFocus={() => summaryDraft === null && read()}
           aria-labelledby={summaryTitle}
+          aria-describedby={summaryHelp}
           placeholder={t("chat.panel.summary.placeholder")}
         />
+        {/* Always there: what becomes of their words is said before they type over the memory's. */}
+        <p id={summaryHelp} className="mt-1.5 text-xs leading-relaxed text-mist-dim">
+          {t("chat.panel.summary.help")}
+        </p>
         {summary !== conversation.summary && (
           <button className="btn btn-ghost mt-2 w-full !py-1.5 text-xs" onClick={saveSummary}>
             {t("chat.panel.summary.saveButton")}

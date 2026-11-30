@@ -272,9 +272,11 @@
       },
       "summary": {
         "title": "Resumen de la historia",
-        "placeholder": "Actualizado automáticamente por la memoria. Sus palabras quedan tal cual; la memoria escribe la continuación después de ellas. Se inyecta en cada turno.",
+        "placeholder": "Actualizado automáticamente por la memoria. Se inyecta en cada turno.",
+        "help": "Sus palabras quedan tal cual; la memoria escribe la continuación después de ellas.",
         "saveButton": "Guardar el resumen",
-        "kept": "Sus palabras quedan tal cual; la memoria escribe la continuación después de ellas."
+        "saved": "Resumen guardado.",
+        "cleared": "Resumen borrado."
       },
       "facts": {
         "title": "Hechos establecidos",

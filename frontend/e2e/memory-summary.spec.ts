@@ -19,7 +19,7 @@ test("a summary typed in the panel is still there, whole, after Remember", async
   const typed = "Alex is the keeper's sworn guard.\nShe owes him her life.";
   await summary.fill(typed);
   await panel.getByRole("button", { name: t("chat.panel.summary.saveButton") }).click();
-  await expect(panel.getByText(t("chat.panel.summary.kept"))).toBeVisible();
+  await expect(panel.getByText(t("chat.panel.summary.saved"), { exact: true })).toBeVisible();
 
   const passed = remembered(page);
   await panel.getByRole("button", { name: t("chat.panel.facts.extractButton"), exact: true }).click();
@@ -34,24 +34,43 @@ test("a summary typed in the panel is still there, whole, after Remember", async
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
-  test(`what becomes of the words typed is said, and fits a small phone, in ${locale}`, async ({ page, request }) => {
+  test(`what becomes of the words typed is said under the summary, and fits a small phone, in ${locale}`, async ({ page, request }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     const convo = await makeConversation(request);
+    const memory = "The memory's own piece of the story.";
+    expect((await request.patch(`${API}/api/conversations/${convo.id}`, { data: { summary: memory } })).ok()).toBe(true);
     await inLocale(page, locale);
     await page.goto(`/#/chat/${convo.id}`);
     await expect(page.locator("textarea").first()).toBeVisible();
     const panel = await openPanel(page, locale);
     const placeholder = t("chat.panel.summary.placeholder", undefined, locale);
     const summary = panel.getByPlaceholder(placeholder);
-    await expect(summary).toBeVisible();
+    const help = t("chat.panel.summary.help", undefined, locale);
     // The summary's own part of the panel: its box, its button, and what is said under it.
     const part = `aside div:has(> textarea[placeholder=${JSON.stringify(placeholder)}])`;
     expect(await page.locator(part).count()).toBe(1);
-    await summary.fill("Mine.");
+
+    // Said before anything is typed, under a summary that has words, and read with the box.
+    await expect(summary).toHaveValue(memory);
+    await expect(panel.getByText(help, { exact: true })).toBeVisible();
+    await expect(summary).toHaveAccessibleDescription(help);
+    expect(await misfits(page, part), `read, at 320px in ${locale}`).toEqual([]);
+
+    await summary.fill(`Mine.
+
+${memory}`);
     expect(await misfits(page, part), `typed, at 320px in ${locale}`).toEqual([]);
     await panel.getByRole("button", { name: t("chat.panel.summary.saveButton", undefined, locale) }).click();
-
-    await expect(panel.getByText(t("chat.panel.summary.kept", undefined, locale))).toBeVisible();
+    await expect(panel.getByText(t("chat.panel.summary.saved", undefined, locale), { exact: true })).toBeVisible();
+    await expect(panel.getByText(help, { exact: true })).toHaveCount(1);
     expect(await misfits(page, part), `saved, at 320px in ${locale}`).toEqual([]);
+
+    // Emptied, nothing of theirs is left to stay: it says so, and nothing else twice.
+    await summary.fill("");
+    await panel.getByRole("button", { name: t("chat.panel.summary.saveButton", undefined, locale) }).click();
+    await expect(panel.getByText(t("chat.panel.summary.cleared", undefined, locale), { exact: true })).toBeVisible();
+    await expect(panel.getByText(t("chat.panel.summary.saved", undefined, locale), { exact: true })).toHaveCount(0);
+    await expect(panel.getByText(help, { exact: true })).toHaveCount(1);
+    expect(await misfits(page, part), `emptied, at 320px in ${locale}`).toEqual([]);
   });
 }

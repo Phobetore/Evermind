@@ -272,9 +272,11 @@
       },
       "summary": {
         "title": "Résumé de l'histoire",
-        "placeholder": "Mis à jour automatiquement par la mémoire. Vos mots restent tels quels\u202f; la mémoire écrit la suite après eux. Injecté dans chaque tour.",
+        "placeholder": "Mis à jour automatiquement par la mémoire. Injecté dans chaque tour.",
+        "help": "Vos mots restent tels quels\u202f; la mémoire écrit la suite après eux.",
         "saveButton": "Enregistrer le résumé",
-        "kept": "Vos mots restent tels quels\u202f; la mémoire écrit la suite après eux."
+        "saved": "Résumé enregistré.",
+        "cleared": "Résumé effacé."
       },
       "facts": {
         "title": "Faits établis",
@@ -458,8 +460,8 @@
       "savedElsewhere": "Cette fiche a été modifiée ailleurs depuis que vous l'avez ouverte.",
       "seeSaved": "Voir la version enregistrée",
       "keepMine": "Enregistrer la mienne",
-      "seeSavedQuestion": "Afficher la version enregistrée ? Ce que vous avez tapé ici sera perdu.",
-      "leaveQuestion": "Quitter sans enregistrer ?",
+      "seeSavedQuestion": "Afficher la version enregistrée\u202f? Ce que vous avez tapé ici sera perdu.",
+      "leaveQuestion": "Quitter sans enregistrer\u202f?",
       "leave": "Quitter",
       "stay": "Rester"
     },
