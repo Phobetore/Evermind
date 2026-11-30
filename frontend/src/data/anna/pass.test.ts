@@ -756,6 +756,28 @@ describe("Condense", () => {
     expect(got.memories.map((f) => f.content).sort()).toEqual(["Facts 0 to 8.", theirs.content]);
     expect((await c.memory()).running).toBeNull();
   });
+
+  test("its renewal before the call is longer by the memory the write after it may cut again", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Fact ${i}.`)));
+    await settled(c.a.data.memories.extract(c.id));
+    // The person's own facts are never sent to merge, but the write carries them.
+    for (let i = 0; i < 60; i++) await c.a.data.memories.create(c.id, { content: `Theirs ${i} `.padEnd(1_500, "t"), is_pinned: true });
+    const whole = (await c.a.memories.readMemory(c.id))!.memory;
+    const weight = JSON.stringify({ facts: whole.facts, rows: whole.rows, summary: whole.summary }).length;
+    let lease: Lease | null = null;
+    c.a.before = async (call) => {
+      if (call === "complete") lease = (await c.memory()).running;
+    };
+    c.store.model.queue("complete", { pieces: [JSON.stringify({ facts: [{ content: "Facts 0 to 8." }] })] });
+
+    await settled(c.a.data.memories.consolidate(c.id));
+
+    const { request } = c.store.model.completions.at(-1)!;
+    const up = JSON.stringify({ system: request.systemPrompt, messages: request.messages }).length;
+    expect(lease!.ms! - LEASE_MS).toBeGreaterThanOrEqual(((up + weight) * 1000) / UPLOAD_FLOOR);
+    expect((await c.memory()).running).toBeNull();
+  });
 });
 
 describe("what a pass leaves of what others wrote", () => {
