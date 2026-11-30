@@ -990,17 +990,20 @@ async def test_the_fact_sent_is_the_one_the_player_asks_about(client, fake_provi
 
 
 async def test_the_players_line_reaches_the_model_whole(client, fake_provider, monkeypatch):
+    """Even a line longer than the model reads: it reads the line from its start."""
     model = WordsModel(MEANINGS)
     convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
     fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
     model.read.clear()
+    line = ABOUT_THE_SCAR + " " + SHOWN + " " + SHOWN
+    assert len(line.split()) > model.max_seq_length
 
-    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+    await send(client, convo["id"], content=line)
 
     queries = [t for t in model.read if t.startswith("query: ")]
-    assert "query: " + ABOUT_THE_SCAR in queries
+    assert "query: " + line in queries
     # The reply before it goes as its end, all of which the model reads.
-    answer = next(t for t in queries if t != "query: " + ABOUT_THE_SCAR)
+    answer = next(t for t in queries if t != "query: " + line)
     assert ABOUT_THE_PHOTO.endswith(answer.removeprefix("query: "))
     assert len(answer.split()) + 2 == model.max_seq_length
 
@@ -1032,6 +1035,78 @@ async def test_an_aside_out_of_character_is_not_the_line(client, fake_provider, 
 
     queries = [t for t in model.read if t.startswith("query: ")]
     assert queries[0] == "query: " + ABOUT_THE_SCAR
+
+
+async def test_a_narrated_line_is_the_line(client, fake_provider, monkeypatch):
+    """Narration is the player playing, unlike an aside out of character."""
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    model.read.clear()
+
+    await send(client, convo["id"], content=ABOUT_THE_SCAR, message_mode="narrate")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + ABOUT_THE_SCAR
+
+
+async def test_a_regenerate_ranks_on_the_reply_before_the_line(client, fake_provider, monkeypatch):
+    """The reply being replaced answers nothing yet: the reply is the one the line answers."""
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    replaced = "Cette photo, cette photographie, cette image du photographe."
+    fake_provider.script = [ProviderEvent(type="delta", text=replaced), ProviderEvent(type="done")]
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    model.read.clear()
+
+    await send(client, convo["id"], content="", mode="regenerate")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + ABOUT_THE_SCAR
+    assert ABOUT_THE_PHOTO.endswith(queries[1].removeprefix("query: "))
+    assert not any(replaced in t for t in model.read)
+
+
+# Three old lines of the player's: one about the scar alone, one about the photograph alone,
+# and one about the scar that also names the photograph.
+OLD_SCAR = "*je serre la main* La cicatrice de ma paume me lance encore ce soir, la nuit."
+OLD_PHOTO = "*je reprends la photo* Une photo cornée, une image jaunie, la photo de Lucien."
+OLD_BOTH = "*je serre la main* La cicatrice de ma paume, et sur la table la photo de Lucien."
+
+
+async def test_old_passages_are_ranked_on_the_line_and_the_reply(client, fake_provider,
+                                                                 monkeypatch):
+    """Room for one old passage; the player asks about the scar after a reply that ends on the
+    photograph. The passage that weighs the line three times the reply wins: neither the one
+    nearest the line alone, nor the one nearest the reply alone."""
+    from app.prompting import embeddings
+    from app.prompting.tokens import estimate_tokens
+
+    model = WordsModel({**MEANINGS, "main": "hand"})
+    monkeypatch.setattr(embeddings, "_model", model)
+    await client.put("/api/settings", json={"auto_memory": False})
+    room = max(map(estimate_tokens, (OLD_SCAR, OLD_PHOTO, OLD_BOTH))) + 5
+    resp = await client.put("/api/ways/balanced", json={"history_limit": 4, "passage_cap": room})
+    assert resp.status_code == 200, resp.text
+    convo = await setup_conversation(client)
+    for content in (OLD_SCAR, OLD_PHOTO, OLD_BOTH, "Bonsoir.", "Bonsoir."):
+        fake_provider.script = [ProviderEvent(type="delta", text="Bien."),
+                                ProviderEvent(type="done")]
+        await send(client, convo["id"], content=content)
+    fake_provider.script = [
+        ProviderEvent(type="delta", text=ABOUT_THE_PHOTO + " *Il pousse la photo vers vous.* "
+                      "Regardez cette image, cette photo."),
+        ProviderEvent(type="done")]
+    await send(client, convo["id"], content=SHOWN)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+
+    system = FakeProvider.captured["payload"].system
+    assert "### RELEVANT PAST" in system
+    assert OLD_BOTH in system
+    assert OLD_SCAR not in system and OLD_PHOTO not in system
 
 
 async def test_update_content_refreshes_embedding(client, fake_provider, monkeypatch):
