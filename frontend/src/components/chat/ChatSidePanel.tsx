@@ -485,18 +485,22 @@ export function ChatSidePanel({
     setTold((now) => (now && "forgot" in now && now.forgot.id === memory.id ? null : now));
     try {
       const back = await data.memories.restore!(memory.id);
+      // The server tells apart the facts of the same turn and second, which a pass writes several
+      // of, by an order the page lacks. Undone where it stood, the fact goes back between the same
+      // facts; put back from the forgotten, it goes where the server lists it.
+      const inPlace = undone !== null && back.id === memory.id;
+      const listedNow = inPlace ? null : await data.memories.list(conversation.id).catch(() => null);
       setMemories((prev) => {
+        if (listedNow) return listedNow;
         const others = prev.filter((m) => m.id !== back.id);
-        // Undone where it stood, it goes back between the same facts: the server tells apart those
-        // of the same turn and second, which a pass writes several of, by an order the page lacks.
-        const at = undone && back.id === memory.id
+        const at = undone && inPlace
           ? (undone.next === null ? others.length : others.findIndex((m) => m.id === undone.next))
           : -1;
         if (at < 0) return inListOrder([back, ...others]);
         return [...others.slice(0, at), back, ...others.slice(at)];
       });
       // Its way back has gone from under the finger: the focus goes to the fact, not the page.
-      if (undone) refocus.current = back.id;
+      refocus.current = back.id;
       setForgotten((prev) => prev.filter((m) => m.id !== memory.id));
       setOnlySent(false);
     } catch (e) {

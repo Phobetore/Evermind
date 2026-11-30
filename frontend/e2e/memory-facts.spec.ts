@@ -182,6 +182,33 @@ test("a fact forgotten and undone is back between its neighbours, with the focus
   await expect(words).toBeInViewport();
 });
 
+test("a fact put back from the forgotten stands where the server lists it, with the focus, on a small phone", async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const convo = await withManyFacts(request, 15);
+  const listed = await factsOf(request, convo.id);
+  // One written in the same second as the fact above it: only the order the server keeps tells them apart.
+  const at = [7, 8, 6, 9, 5, 10, 4, 11, 3, 12, 2, 13, 1].find((n) => listed[n].created_at === listed[n - 1].created_at)!;
+  const target = listed[at];
+  const other = listed[at + 1];
+  const panel = await opened(page, convo.id, "de");
+  const forget = (content: string) => panel.locator("[data-fact]")
+    .filter({ has: page.getByRole("button", { name: content, exact: true }) })
+    .getByRole("button", { name: said("forgetAriaLabel", undefined, "de") });
+  // A second one forgotten after it: the way back in the list is that one's, not the first's.
+  await forget(target.content).click();
+  await forget(other.content).click();
+
+  await panel.getByText(said("forgottenList", { count: 2 }, "de"), { exact: true }).click();
+  await panel.getByRole("listitem").filter({ hasText: target.content })
+    .getByRole("button", { name: said("putBack", undefined, "de"), exact: true }).click();
+
+  const words = panel.getByRole("button", { name: target.content, exact: true });
+  await expect(panel.locator("[data-fact-words] button"))
+    .toHaveText(listed.filter((f) => f.id !== other.id).map((f) => f.content));
+  await expect(words).toBeFocused();
+  await expect(words).toBeInViewport();
+});
+
 test("a fact the memory corrected says so, shows what it said, and puts that back as the person's", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { convo, facts } = await withFacts(request, { corrected: true });
