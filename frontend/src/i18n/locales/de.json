@@ -510,7 +510,8 @@
       "connectionWait": "Wartet auf die Verbindung… die Karte wird währenddessen weitergeschrieben.",
       "missing": "Es fehlt noch: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingCut": "Dem Modell ging vor dem Ende der Platz aus. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
-      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben."
+      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "windowClosed": "Das Fenster, das diese Karte schrieb, wurde vor dem Ende geschlossen oder neu geladen: Die fertigen Felder bleiben erhalten."
     }
   },
   "lorebook": {

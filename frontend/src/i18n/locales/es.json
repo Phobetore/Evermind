@@ -510,7 +510,8 @@
       "connectionWait": "Esperando la conexión… mientras tanto la ficha sigue escribiéndose.",
       "missing": "Aún falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
       "missingCut": "Al modelo se le acabó el espacio antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
-      "missingStopped": "Se detuvo antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta."
+      "missingStopped": "Se detuvo antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
+      "windowClosed": "La ventana que escribía esta ficha se cerró o se recargó antes de terminar: se conservan los campos completos."
     }
   },
   "lorebook": {

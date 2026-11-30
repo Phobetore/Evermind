@@ -486,6 +486,13 @@ describe("what is said when a job has ended", () => {
     expect(said({ error })).toBe('errors.modelOnlyThought {"message":"Thought only."}');
   });
 
+  test("a card whose window closed before its end says the fields that were complete are kept", () => {
+    const error = { error: "Closed.", kind: "window_closed" };
+    expect(said({ error, draft: { name: "Mira" }, missing: ["tagline"] })).toBe(
+      'characters.assist.windowClosed characters.assist.missing {"fields":"<tagline>"}',
+    );
+  });
+
   test("a failure with some fields kept is said with what is missing", () => {
     const error = { error: "Reset.", kind: "model_connection_lost" };
     expect(said({ error, draft: { name: "Mira" }, missing: ["tagline"] })).toBe(

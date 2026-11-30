@@ -510,7 +510,8 @@
       "connectionWait": "Waiting for the connection… the card keeps being written meanwhile.",
       "missing": "Still missing: {fields}. Press Generate again to write only what is missing.",
       "missingCut": "The model ran out of room before the end. Missing: {fields}. Press Generate again to write only what is missing.",
-      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing."
+      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing.",
+      "windowClosed": "The window that was writing this card was closed or reloaded before it was done: the fields that were complete are kept."
     }
   },
   "lorebook": {

@@ -510,7 +510,8 @@
       "connectionWait": "En attente de la connexion… la fiche continue de s'écrire entre-temps.",
       "missing": "Il manque encore\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "missingCut": "Le modèle a manqué de place avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
-      "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque."
+      "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
+      "windowClosed": "La fenêtre qui écrivait cette fiche a été fermée ou rechargée avant la fin : les champs complets sont gardés."
     }
   },
   "lorebook": {
