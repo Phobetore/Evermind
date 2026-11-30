@@ -204,3 +204,31 @@ async def test_a_fact_found_out_of_date_again_keeps_the_turn_it_was_first(client
     await outdate(fact["id"], 16)
 
     assert (await row_of(fact["id"]))["outdated_at"] == 8
+
+
+async def test_a_fact_forgotten_while_a_pass_reads_is_not_found_out_of_date_too(client):
+    """Forgotten and out of date, giving it back would leave it in neither list."""
+    convo = await setup_conversation(client)
+    fact = await add(client, convo["id"], "Alice is alive.")
+    await client.delete(f"/api/memories/{fact['id']}")
+
+    await outdate(fact["id"], 8)
+
+    assert (await row_of(fact["id"]))["outdated_at"] is None
+    restored = await client.post(f"/api/memories/{fact['id']}/restore")
+    assert restored.status_code == 200, restored.text
+    assert [m["id"] for m in (await client.get(
+        f"/api/conversations/{convo['id']}/memories")).json()] == [fact["id"]]
+
+
+async def test_a_fact_found_out_of_date_is_gone_for_forgetting(client):
+    """The panel may show it still: forgotten too, giving it back would leave it in neither list."""
+    convo = await setup_conversation(client)
+    fact = await add(client, convo["id"], "Alice is alive.")
+    await outdate(fact["id"], 8)
+
+    resp = await client.delete(f"/api/memories/{fact['id']}")
+
+    assert resp.status_code == 404, resp.text
+    assert (await row_of(fact["id"]))["forgotten_at"] is None
+    assert await forgotten_of(client, convo["id"]) == []

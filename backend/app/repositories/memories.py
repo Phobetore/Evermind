@@ -142,8 +142,9 @@ async def rewrite(db: aiosqlite.Connection, memory_id: str, content: str,
 
 async def outdate(db: aiosqlite.Connection, memory_id: str, at: int) -> None:
     """The model finds a fact out of date, in a pass that read up to ``at``: set aside, for a cut
-    back before that pass to give back. The caller commits."""
-    await db.execute("UPDATE memories SET outdated_at = ? WHERE id = ? AND outdated_at IS NULL",
+    back before that pass to give back. Found out of date again, it keeps the turn it was first;
+    one a person forgot meanwhile stays theirs to give back. The caller commits."""
+    await db.execute(f"UPDATE memories SET outdated_at = ? WHERE id = ? AND {IN_FORCE}",
                      (at, memory_id))
 
 
@@ -154,10 +155,11 @@ async def remove(db: aiosqlite.Connection, memory_id: str) -> None:
 
 async def forget(db: aiosqlite.Connection, memory_id: str) -> bool:
     """A person forgets a fact: set aside until they give it back. Forgotten again, it keeps the
-    moment it was first. Whether there is such a fact."""
+    moment it was first. Whether there is such a fact: one found out of date is gone already, and
+    forgotten too it would be in no list once given back."""
     cursor = await db.execute(
-        "UPDATE memories SET forgotten_at = COALESCE(forgotten_at, ?) WHERE id = ?",
-        (now_iso(), memory_id))
+        "UPDATE memories SET forgotten_at = COALESCE(forgotten_at, ?) WHERE id = ?"
+        " AND outdated_at IS NULL", (now_iso(), memory_id))
     await db.commit()
     return cursor.rowcount > 0
 
