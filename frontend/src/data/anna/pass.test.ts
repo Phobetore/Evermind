@@ -412,16 +412,23 @@ describe("a pass and its story", () => {
     await c.a.memories.rewind(c.id, 9);
     expect((await c.memory()).position).toBe(0);
 
-    const asked: number[][] = [];
-    for (let i = 0; i < 3; i++) {
-      c.store.model.queue("complete", pass([`Part ${i}.`]));
-      await settled(c.a.data.memories.extract(c.id));
-      asked.push(turnsIn(c.asked(i)));
-    }
+    expect((await c.messages()).map((m) => m.position)).toEqual([...Array(101).keys()]);
 
-    // The oldest unread first, forty at a time: nothing in the middle is skipped.
-    expect(asked.map((turns) => [turns[0], turns[turns.length - 1], turns.length])).toEqual([[1, 40, 40], [41, 80, 40], [81, 100, 20]]);
+    // The newest forty unread, as the server reads them after any rewind: one paid call, and the
+    // memory reads to the end again.
+    c.store.model.queue("complete", pass(["The end."]));
+    await settled(c.a.data.memories.extract(c.id));
+    const turns = turnsIn(c.asked(0));
+    expect([turns[0], turns.at(-1), turns.length]).toEqual([61, 100, 40]);
     expect((await c.memory()).position).toBe(100);
+
+    // Nothing is due again before eight more replies.
+    for (let i = 0; i < 7; i++) {
+      await c.talk(1);
+      c.a.pass.scheduleIfDue(c.id);
+      await c.a.kv.idle();
+    }
+    expect(c.store.model.completions).toHaveLength(1);
   });
 
   test("the greeting is the card's, never read by a pass", async () => {

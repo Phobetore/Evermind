@@ -37,7 +37,8 @@ async function rereads(conversationId: string, id: string, position: number, cho
  *  memory is taken back before the story changes, and the change is noted in the story's root for
  *  a memory that read it meanwhile. Stopped between the two, the story is as it was and the memory
  *  has let go of every pass after the message: asked again, the cut puts both right; otherwise the
- *  passes that follow read the story again from there, the oldest unread turns first. */
+ *  next pass reads the newest 40 turns only (MAX_TURNS_PER_RUN), and what the memory let go before
+ *  them is not read again. */
 export const messages: DataSource["messages"] = {
   /** With `content`, `active_index` names the variant the words go into, which is then shown. */
   async update(id, changes) {

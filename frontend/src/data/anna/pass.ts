@@ -2,12 +2,11 @@
  *  pass, what a pass reads, the room it is asked with and the second ask with more, and what a
  *  failure says. Each rule is the server's, held to the same cases. */
 import { parseLlmJson } from "@/engine/llmJson";
-import { MAX_TURNS_PER_RUN, movableFacts, planConsolidation, planMemoryChanges } from "@/engine/memoryChanges";
+import { movableFacts, planConsolidation, planMemoryChanges } from "@/engine/memoryChanges";
 import { buildConsolidationPayload, buildExtractionPayload, MIN_FACTS_TO_CONSOLIDATE } from "@/engine/payloads";
 import { pyStrip } from "@/engine/text";
 import { estimateTokens } from "@/engine/tokens";
 import { wayFor } from "@/engine/ways";
-import type { Message } from "@/types";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { fresh, serverMs, serverStamp, serverTime } from "./clock";
@@ -331,9 +330,9 @@ async function underLease<T>(id: string, op: Operation, work: (held: Held) => Pr
 
 /** A pass: the turns the memory has not read, read by the model for new facts and a new summary,
  *  and what it says written, the lease lifted in that same write. The story is read after the
- *  lease, never before: every change the memory took into account is then in what it reads. A
- *  pass reads the oldest of the turns it has not read first, the engine's bound at a time: a
- *  memory taken back far behind its story reads it all again, a pass a reply, and skips nothing. */
+ *  lease, never before: every change the memory took into account is then in what it reads. The
+ *  engine reads the newest MAX_TURNS_PER_RUN of the turns it has not read, as the server's does: a
+ *  memory taken back far behind its story reads its end, and what lies before is not read again. */
 async function remember(id: string, op: "pass" | "extract", holdBack: number): Promise<ExtractResult> {
   return underLease(id, op, async (held) => {
     const inputs = await readInputs(id);
@@ -344,8 +343,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     const seen = inputs.story.edit_n ?? 0;
     const turn = await turnRoot.read(id);
     const writing = turn?.root.turn?.base.target ?? null;
-    const unread = (m: Message) => m.position > read.position || (read.position === 0 && m.position === 0 && !m.meta?.greeting);
-    const window = passWindow(inputs.messages, writing, holdBack).filter(unread).slice(0, MAX_TURNS_PER_RUN);
+    const window = passWindow(inputs.messages, writing, holdBack);
     const existing = [...read.facts].sort(factOrder);
     const built = buildExtractionPayload({
       character: inputs.character, persona: inputs.persona,
