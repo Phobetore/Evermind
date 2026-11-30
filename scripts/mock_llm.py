@@ -275,6 +275,9 @@ class Handler(BaseHTTPRequestHandler):
         thinks = thinks or (chat and "MOCK_THINKS" in said)
         steps = re.search(r"MOCK_THINKS_(\d+)", said)
         thoughts = int(steps.group(1)) if steps else THOUGHTS
+        # One that writes its reasoning into the reply, between <think> tags, as some local models
+        # do: MOCK_INLINE_THOUGHTS_<n> is n pieces of it, a word's time apart, before the reply.
+        aloud = re.search(r"MOCK_INLINE_THOUGHTS_(\d+)", said) if chat else None
         if chat and "MOCK_REASONS_ONLY" in json.dumps(payload):
             thinks, reply, finish = True, "", "length"
         if chat and "MOCK_HITS_CEILING" in json.dumps(payload):
@@ -305,6 +308,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
             self.wfile.flush()
             time.sleep(delay)
+        if aloud:
+            pieces = ["<think>"] + [f"Step {n + 1}: weighing the voice. "
+                                    for n in range(int(aloud.group(1)))] + ["</think>\n"]
+            for piece in pieces:
+                written += len(piece)
+                chunk = {**named, "choices": [{"delta": {"content": piece}}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                self.wfile.flush()
+                time.sleep(delay)
         words = reply.split(" ") if reply else []
         for number, word in enumerate(words):
             if midway and number == MIDWAY_AFTER:

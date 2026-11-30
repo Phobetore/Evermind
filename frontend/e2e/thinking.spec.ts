@@ -58,6 +58,24 @@ test("a model that thinks before it writes is said to think, with the seconds", 
   expect(said.filter((line) => line.includes("thinking")), "said once, without the count").toEqual(["Vane is thinking…"]);
 });
 
+test("a model that writes its thinking into the reply is said to think, on screen and aloud", async ({ page, request }) => {
+  const convo = await conversationWithReply(request);
+  // Some seconds of <think>… in the reply itself, which the server passes on as words.
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "MOCK_INLINE_THOUGHTS_100" } });
+  await page.goto(`/#/chat/${convo.id}`);
+  await expect(box(page)).toBeVisible();
+  const told = await heard(page);
+
+  await send(page, "Réfléchis tout haut.");
+
+  await expect(waits(page)).toHaveText(/^Vane is thinking…/);
+  await expect(page.getByText("<think>")).toHaveCount(0);
+  await expect(writing(page), "the words never came").toBeVisible({ timeout: 30_000 });
+  await stopTurn(request, convo.id);
+  const said = await told();
+  expect(said.filter((line) => line.includes("thinking")), "a screen reader heard otherwise").toEqual(["Vane is thinking…"]);
+});
+
 test("a model slow over its first word, which does not think, is said to prepare its reply", async ({ page, request }) => {
   const convo = await conversationWithReply(request, { quiet: true });
   await page.goto(`/#/chat/${convo.id}`);

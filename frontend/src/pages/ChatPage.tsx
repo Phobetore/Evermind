@@ -84,15 +84,13 @@ function StreamBubble({ text, character, arriving, thinking, since, onGrow }: {
   text: LiveText;
   character: Character;
   arriving: boolean;
-  /** Its model has said it reasons. */
+  /** Its model reasons, whether it said so apart or writes it into the reply. */
   thinking: boolean;
   /** When the turn began, by this page's clock. */
   since: number | null;
   onGrow: () => void;
 }) {
   const words = useSyncExternalStore(text.subscribe, text.get);
-  // A model that writes its thinking into the reply reasons too.
-  const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
   useEffect(onGrow, [words, onGrow]);
   return (
     <div className="flex gap-3.5 px-1 py-3">
@@ -103,7 +101,7 @@ function StreamBubble({ text, character, arriving, thinking, since, onGrow }: {
           {words ? (
             <RpText text={words} streaming={arriving} />
           ) : (
-            <Waiting name={character.name} thinking={thinking || reasoning} since={since} />
+            <Waiting name={character.name} thinking={thinking} since={since} />
           )}
         </div>
       </div>
@@ -440,7 +438,11 @@ function ChatView({ id }: { id: string }) {
   }, [outlookChanged]);
 
   const turn = useTurn(id, read, add, settled);
-  const { writing, text, thinking, since, lost, outcome, refused, stop, forget } = turn;
+  const { writing, text, since, lost, outcome, refused, stop, forget } = turn;
+  // A model that writes its thinking into the reply reasons too, for the bubble and the screen reader
+  // alike. Only a change of it draws this view again, not each word.
+  const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
+  const thinking = turn.thinking || reasoning;
   const busy = writing !== null;
   const { toast, node: toastNode, heard: toastHeard } = useChatToast(busy);
 

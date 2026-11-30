@@ -161,6 +161,14 @@ def test_a_switch_of_the_replies_and_one_of_the_memory_each_do_their_own(mock, s
         assert facts_of(extracted) == ["Turn 3 happened (MOCK_SLOW_MEMORY)."]
 
 
+def test_a_model_that_thinks_aloud_writes_its_thinking_into_the_reply_first(mock):
+    answer = ask(mock, CHAT, "MOCK_INLINE_THOUGHTS_3")
+    assert answer["reasoning"] == ""
+    thought, _, reply = answer["text"].partition("</think>")
+    assert thought.startswith("<think>") and thought.count("Step ") == 3
+    assert len(reply.split()) > 10 and answer["finish"] == "stop"
+
+
 def test_a_count_is_given_only_when_asked_for(mock):
     asked = ask(mock, CHAT, "Hello", usage=True)
     assert an_ordinary_reply(asked) and counted_as_read(asked)
