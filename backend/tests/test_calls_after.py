@@ -154,6 +154,19 @@ async def test_byok_takes_the_upstream_from_the_record(client, lists, records):
         0.0003, 0.01, "reported")
 
 
+async def test_an_ordinary_record_counts_what_openrouter_charged_once(client, lists, records):
+    # What OpenRouter paid upstream, said on a call made with its own key: inside total_cost.
+    ai = await openrouter_ai(client)
+    records.routes["/api/v1/generation"] = {"data": {
+        **RECORD["data"], "upstream_inference_cost": 0.0042, "is_byok": False}}
+    row = write_row("a", model_id=ai["id"], service_id=ai["service"]["id"])
+    await looked_at(row)
+
+    found = rows()["a"]
+    assert (found["cost"], found["cost_upstream"], found["cost_source"]) == (
+        0.0042, None, "reported")
+
+
 async def test_other_services_are_never_asked(client, lists, records):
     ai = await openrouter_ai(client)
     hosted = await add_model(client, base_url=HOSTED, model="aurore", name="Hosted",
