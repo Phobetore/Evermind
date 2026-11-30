@@ -168,6 +168,14 @@ describe("an action left open where a reply was cut", () => {
     expect(closeOpenAction("She sits. * ")).toBe("She sits.");
     expect(closeOpenAction("*")).toBe("");
     expect(closeOpenAction("She sits.\n\n***")).toBe("She sits.");
+    // Bold opened alone inside an action: the action before it is still open and is closed.
+    expect(closeOpenAction("*She turns **")).toBe("*She turns*");
+  });
+
+  test("bold left open inside an open action is closed with it", () => {
+    expect(closeOpenAction("*She turns **slow")).toBe("*She turns **slow***");
+    expect(closeOpenAction("**Bold *she")).toBe("**Bold *she***");
+    expect(closeOpenAction("*She **nods** and turns")).toBe("*She **nods** and turns*");
   });
 
   test("an action closed, bold, or opened in an earlier paragraph is left alone", () => {

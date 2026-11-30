@@ -102,11 +102,16 @@ export function describeCut(
 export function closeOpenAction(text: string): string {
   const trimmed = text.trimEnd();
   const last = trimmed.split(/\n[ \t]*\n/).pop() ?? "";
-  // A run of three is bold and italic: one single.
-  const singles = (last.replace(/\\\*/g, "").match(/\*+/g) ?? []).reduce((n, run) => n + (run.length % 2), 0);
+  // A run of three is bold and italic: one single and one pair.
+  const runs = last.replace(/\\\*/g, "").match(/\*+/g) ?? [];
+  const singles = runs.reduce((n, run) => n + (run.length % 2), 0);
   if (singles % 2 === 0) return text;
   // Opened with no word after it yet (a stream often sends the `*` alone): closing it would show
-  // `**`, which is no action at all, so it is left out until a word comes.
+  // `**`, which is no action at all, so it is left out until a word comes. What is left may still
+  // hold an open action, as when bold is opened alone inside one.
   const bare = trimmed.match(/(^|\s)\*+$/);
-  return bare ? trimmed.slice(0, bare.index).trimEnd() : `${trimmed}*`;
+  if (bare) return closeOpenAction(trimmed.slice(0, bare.index).trimEnd());
+  // Bold left open inside the action would leave its own `**` shown: `***` closes both.
+  const pairs = runs.reduce((n, run) => n + Math.floor(run.length / 2), 0);
+  return `${trimmed}${pairs % 2 === 1 ? "***" : "*"}`;
 }
