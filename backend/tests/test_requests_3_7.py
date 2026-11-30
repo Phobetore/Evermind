@@ -38,6 +38,7 @@ from .test_requests_before import (
     CALLS,
     Server,
     call_each,
+    context_as_recorded,
     lent_to_every_provider,
     memory_prompt_as_recorded,
     put_seed,
@@ -225,7 +226,9 @@ async def test_what_3_7_0_sent_is_sent_again(tmp_path):
         for conn_id, calls in recorded[variant].items():
             for call in CALLS:
                 assert same_request(calls[call], sent[conn_id][call]), (variant, conn_id, call)
-            assert same_context(calls["turn_context"], sent[conn_id]["turn_context"],
+            # The facts it names as sent are 3.10.0's: checked there, then left out.
+            assert same_context(calls["turn_context"],
+                                context_as_recorded(sent[conn_id]["turn_context"]),
                                 HISTORY[variant]), (variant, conn_id)
 
 

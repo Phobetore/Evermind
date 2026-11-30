@@ -59,8 +59,9 @@ logger = logging.getLogger(__name__)
 # A reply in progress is saved this often: a server going down loses a second of it at most.
 _FLUSH_SECONDS = 1.0
 # What the context bar above the conversation shows of the last reply's prompt.
+# The facts sent go with them, by their ids, for the panel to mark them.
 _CONTEXT_SHOWN = ("used_tokens", "budget", "context_size", "messages_included", "messages_total",
-                  "lore_matched", "parts")
+                  "lore_matched", "parts", "fact_ids")
 _CONTINUE_INSTRUCTION = (
     "[Continue your previous reply exactly where it stopped. Do not repeat anything, "
     "do not start over — just keep going seamlessly.]"
@@ -284,6 +285,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             retrieved_passages=passages,
             fold_leading_assistant=fold_leading_assistant,
             reminders=reminders,
+            fact_ids=True,
         )
 
     payload = _build()  # pass 1 — exposes oldest_visible / fact_positions

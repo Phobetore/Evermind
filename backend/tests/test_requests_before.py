@@ -194,6 +194,15 @@ def memory_prompt_as_recorded(recorded: dict, sent: dict) -> dict:
     return {**sent, "messages": [{**sent["messages"][0], "content": then}, *sent["messages"][1:]]}
 
 
+def context_as_recorded(sent: dict) -> dict:
+    """A turn's meta.context sent, without what 3.10.0 adds to it on purpose: the ids of the facts
+    the turn was sent, for the panel to mark them, which the recorded cases hold (chat.json). They
+    must be there, each a fact's id. Anything else is left as sent."""
+    ids = sent.get("fact_ids")
+    assert isinstance(ids, list) and all(isinstance(i, str) and i for i in ids), sent
+    return {key: value for key, value in sent.items() if key != "fact_ids"}
+
+
 class Server:
     """Every model's server at once: it answers ``answer`` to each request for a reply, and keeps
     the body of each, and OpenRouter's list to whoever reads it."""

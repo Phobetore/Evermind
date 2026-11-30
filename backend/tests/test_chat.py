@@ -180,6 +180,29 @@ async def test_a_reply_says_what_its_prompt_held_and_how_fast_it_came(client, fa
     assert "gen_seconds" in meta["perf"]
 
 
+async def test_a_reply_keeps_which_facts_were_sent_with_it(client, fake_provider):
+    """By their ids, for the panel to show what went: a fact of a turn the model still reads is
+    not one of them."""
+    from app.db import _connect
+    from app.repositories import memories as memories_repo
+
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+    theirs = (await client.post(f"/api/conversations/{convo['id']}/memories",
+                                json={"content": "Serana hates garlic."})).json()
+    db = await _connect()
+    try:
+        echo = await memories_repo.add(db, convo["id"], "Serana smiled.", source_position=2)
+    finally:
+        await db.close()
+    assert echo
+
+    await send(client, convo["id"], content="Again")
+
+    meta = (await messages_of(client, convo["id"]))[-1]["meta"]
+    assert meta["context"]["fact_ids"] == [theirs["id"]]
+
+
 async def test_impersonate_flips_roles(client, fake_provider):
     convo = await setup_conversation(client)
     await send(client, convo["id"])
