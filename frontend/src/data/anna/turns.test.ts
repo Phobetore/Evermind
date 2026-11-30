@@ -568,12 +568,6 @@ describe("the rules of a turn", () => {
     expect(await turnOf(store, branch.id)).toMatchObject({ turn: null, last: null });
   });
 
-  test("writing for the person is not in this build yet", async () => {
-    const { a, id } = await scene();
-    const unavailable = { name: "DataError", kind: "unavailable" };
-    await expect(a.data.turns.impersonate(id)).rejects.toMatchObject(unavailable);
-  });
-
   test("a conversation that is not there has no turn and no revision", async () => {
     const { a } = await scene();
     expect(await a.data.turns.state("f".repeat(32))).toEqual({ running: false, outcome: null, revision: null });
@@ -1174,5 +1168,69 @@ describe("what following a reply costs another window", () => {
     expect(text.length).toBeGreaterThan(0);
     // Trimmed of its last space; past what a message holds, kept as far as it fits.
     expect((await messagesOf(a, id)).at(-1)!.content.length).toBeGreaterThan(size / 2 - 1);
+  });
+});
+
+/** What a call gives, the clock let run until it does. */
+async function settled<T>(work: Promise<T>, most = 10 * MINUTE): Promise<T> {
+  let out: { value: T } | { error: unknown } | null = null;
+  work.then((value) => (out = { value }), (error: unknown) => (out = { error }));
+  await until(() => out !== null, most);
+  const got = out as unknown as { value: T } | { error: unknown };
+  if ("error" in got) throw got.error;
+  return got.value;
+}
+
+describe("write for me", () => {
+  test("write for me gives the person's next message, the names swapped", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("complete", { pieces: ["Alex: I take ", "the bread.\nAna: Thanks."] });
+    expect(await settled(a.data.turns.impersonate(id))).toEqual({ text: "I take the bread." });
+    const [call] = store.model.completions;
+    // The character's turns go as the person's, and the person's as the model's.
+    expect(call.request.messages).toEqual([{ role: "user", content: "Welcome." }]);
+    expect(call.request.systemPrompt).toContain("Alex");
+    expect(call.request.modelPreferences).toEqual({ hints: [{ name: "qwen3.8-flash" }] });
+  });
+
+  test("write for me saves nothing and marks nothing", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("complete", { pieces: ["I wave."] });
+    const before = await server(store).storage.list({ prefix: "" });
+    a.calls.length = 0;
+    await settled(a.data.turns.impersonate(id));
+    expect(count(a, "set")).toBe(0);
+    expect(count(a, "delete")).toBe(0);
+    expect(store.model.completions[0].mark).toBeNull();
+    expect(await server(store).storage.list({ prefix: "" })).toEqual(before);
+    expect(await messagesOf(a, id)).toHaveLength(1);
+  });
+
+  test("write for me with nothing written yet says the conversation is empty", async () => {
+    const { a, card } = await scene({ greeting: "" });
+    const empty = await a.data.conversations.create({ character_id: card, persona_id: null, model_id: null });
+    expect(await messagesOf(a, empty.id)).toEqual([]);
+    await expect(settled(a.data.turns.impersonate(empty.id))).rejects.toMatchObject({ kind: "conversation_empty" });
+  });
+
+  test("write for me that gets an empty answer says so, and one that only ran out of room says that", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("complete", { pieces: ["  "] }, { pieces: ["Alex:"] }, { pieces: [], stop: "maxTokens" });
+    await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_empty", status: 502 });
+    // Nothing left once the person's name is taken off: as empty.
+    await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_empty" });
+    await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_only_thought" });
+  });
+
+  test("write for me is given the ceiling of the conversation's way", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("complete", { pieces: ["I wave."] });
+    await settled(a.data.turns.impersonate(id));
+    expect(store.model.completions[0].request.maxTokens).toEqual(expect.any(Number));
+  });
+
+  test("a conversation that is not there has nothing to write for", async () => {
+    const { a } = await scene();
+    await expect(settled(a.data.turns.impersonate("f".repeat(32)))).rejects.toMatchObject({ kind: "not_found" });
   });
 });

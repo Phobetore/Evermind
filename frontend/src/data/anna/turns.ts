@@ -9,6 +9,8 @@ import {
   type TurnShape,
 } from "@/engine/service";
 import { trimReply, type PromptStats } from "@/engine/chat";
+import { buildImpersonatePayload } from "@/engine/payloads";
+import { wayFor } from "@/engine/ways";
 import type { Message, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
@@ -18,10 +20,10 @@ import { fresh } from "./clock";
 import { mono } from "./host";
 import * as kv from "./kv";
 import {
-  cancelRun, closeSession, DEFAULT_MODEL, openSession, replay, runTurn, STOPPED_FOR_LENGTH, type ModelEvent, type Usage,
+  cancelRun, closeSession, complete, DEFAULT_MODEL, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH,
+  unwritten, type ModelEvent, type Usage,
 } from "./model";
 import { scheduleIfDue } from "./pass";
-import { unavailable } from "./pending";
 import { names, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
 import * as story from "./story";
@@ -1101,10 +1103,40 @@ export async function stopBeforeRemoving(conversationId: string): Promise<void> 
   }
 }
 
+/** The person's next message, written by the model for them to read and change, as the server's
+ *  `impersonate`: from the conversation's recent turns, the roles swapped, by a plain call under
+ *  the way's ceiling. Nothing is kept and no mark is set, as the server keeps nothing of it: the
+ *  line only goes in the box. */
+async function impersonate(id: string): Promise<{ text: string }> {
+  const inputs = await readInputs(id);
+  if (!inputs.messages.length) {
+    throw new DataError("Nothing to write: the conversation is empty.", { kind: "conversation_empty", status: 400 });
+  }
+  const way = wayFor(inputs.conversation, inputs.settings);
+  const { sent, connection } = hostReply(way.reply_room);
+  const payload = buildImpersonatePayload({
+    character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
+    messages: inputs.messages, connection, history_limit: way.history_limit,
+  });
+  const answer = await complete({
+    system: payload.system,
+    messages: payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })),
+    model: DEFAULT_MODEL, maxTokens: sent, mark: null,
+  });
+  const who = names(inputs);
+  // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
+  const text = trimReply(answer.text, who.user, who.char);
+  if (!text) {
+    throw unwritten({ text, thought: answer.usage.reasoning ?? 0, stop: answer.stop })
+      ?? new DataError("The model did not suggest anything. Try again.", { kind: "model_empty", status: 502 });
+  }
+  return { text };
+}
+
 export const turns: DataSource["turns"] = {
   start,
   follow,
   stop,
   state,
-  impersonate: unavailable,
+  impersonate,
 };
