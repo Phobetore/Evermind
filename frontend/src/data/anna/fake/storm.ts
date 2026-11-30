@@ -97,6 +97,7 @@ type Modules = {
   story: typeof import("../story");
   sweep: typeof import("../sweep");
   schema: typeof import("../schema");
+  memories: typeof import("../memories");
 };
 
 /** A window: its own modules, its host, how many calls it made, and the time each of its leaves
@@ -120,8 +121,10 @@ async function windowOn(store: FakeStore, name: string, leafMs: number, id?: str
   // Put in place for each window: under node there is no canvas to make an image with.
   vi.doMock("@/data/anna/media", async (real) => ({ ...(await real<object>()), prepare: fakePrepare }));
   const { data, host } = await openWindow(store, id ? { window: id } : {});
-  const [kv, story, sweep, schema] = await Promise.all([import("../kv"), import("../story"), import("../sweep"), import("../schema")]);
-  const w: Win = { name, data, host, kv, story, sweep, schema, calls: 0, haltAt: 0, halted: false, leafMs, link: Promise.resolve() };
+  const [kv, story, sweep, schema, memories] = await Promise.all([
+    import("../kv"), import("../story"), import("../sweep"), import("../schema"), import("../memories"),
+  ]);
+  const w: Win = { name, data, host, kv, story, sweep, schema, memories, calls: 0, haltAt: 0, halted: false, leafMs, link: Promise.resolve() };
   host.beforeCall = async (call, key) => {
     w.calls++;
     // A slow link: each leaf takes its time, the leaves of a window one after the other.
@@ -234,9 +237,9 @@ export type Result = {
 
 /** What `check` found besides the invariants. */
 export type Checked = {
-  /** The conversations where a pass of the memory landed between the two writes of a cut that was
-   *  then confirmed: there, invariant 5 is read after the next opening has mended the memory. */
-  mended: number;
+  /** The conversations whose memory reads past their story, and that story says what the memory
+   *  owes it: a pass of the memory landed between the two writes of a cut. */
+  owed: number;
 };
 
 /** Plays `steps` operations on three windows of one FakeStore, in an order the seed decides. Gives
@@ -317,7 +320,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
     const id = pick(raw.conversations());
     if (!id) return;
     rec.conv = id;
-    const story = raw.value<{ last_position: number }>(`c/${id}`);
+    const story = raw.value<{ last_position: number; edit_n?: number }>(`c/${id}`);
     const memory = raw.value<{ position: number; rows: { p: number; t: number; k: string }[] }>(`f/${id}`);
     if (!story || !memory || story.last_position < 1 || memory.position >= story.last_position) return;
     const at = story.last_position;
@@ -326,7 +329,11 @@ export async function storm(seed: number, steps: number): Promise<Result> {
     store.apply("set", { key: `fs/${id}/${String(at).padStart(8, "0")}-${k}`, value: { text: `P${rec.id}` } });
     // As the pass will: a person's summary at 0 that it reads past tells turns past its line too.
     const rows = memory.rows.filter((row) => row.p < at).map((row) => (row.p === 0 && row.t === 1 ? { ...row, t: 2 } : row));
-    store.apply("set", { key: `f/${id}`, value: { ...memory, summary: `P${rec.id}`, position: at, rows: [...rows, { p: at, t: 0, k }] } });
+    // It read the story with every change noted in it so far.
+    const seen = story.edit_n ?? 0;
+    store.apply("set", {
+      key: `f/${id}`, value: { ...memory, summary: `P${rec.id}`, position: at, rows: [...rows, { p: at, t: 0, k }], edits_seen: seen },
+    });
   };
 
   /** A card as it was kept before excerpts were: written straight into the server without one, for
@@ -714,25 +721,9 @@ export async function storm(seed: number, steps: number): Promise<Result> {
 
 const kindOf = (error: unknown) => String((error as { kind?: unknown } | null)?.kind ?? (error as Error)?.message ?? error);
 
-/** The conversations where a pass of the memory landed while a cut of theirs that was then
- *  confirmed was under way, between its start and its end. A cut writes twice, the memory taken
- *  back and then the story cut, and a pass of another window may land in between: the memory then
- *  reads past the cut until the next opening mends it (`settle`), which writing replies here will close for good.
- *  The storm keeps that interleaving rather than avoid it. */
-function mendedBy(result: Result): Set<string> {
-  const out = new Set<string>();
-  for (const cut of result.confirmed) {
-    if (cut.kind !== "cut" || !cut.conv || cut.from === undefined) continue;
-    const within = (p: Op) => p.kind === "pass" && p.conv === cut.conv && p.landed !== undefined
-      && p.id > cut.id && p.landed < (cut.settled ?? Infinity);
-    if (result.ops.some(within)) out.add(cut.conv);
-  }
-  return out;
-}
-
 /** Invariants 1 to 5, 7 and 8, and those of the ways, the backdrops and the excerpts, from a fresh
  *  window. */
-async function checkOnce(result: Result, label: string, mended: Set<string>, fail: (s: string) => void): Promise<void> {
+async function checkOnce(result: Result, label: string, owed: Set<string>, fail: (s: string) => void): Promise<void> {
   const { store } = result;
   const raw = server(store);
   const ops = [...result.confirmed, ...result.unknown].sort((x, y) => x.id - y.id);
@@ -740,23 +731,21 @@ async function checkOnce(result: Result, label: string, mended: Set<string>, fai
   const ended = (o: Op) => o.end ?? Infinity;
   const say = (s: string) => fail(`[${label}] ${s}`);
 
-  // 5, and the memory of 7: read in the server, before any read by the interface mends anything,
-  // but where a pass landed inside a cut: there, after the next opening.
-  const pastTheCut = (id: string, how: string) => {
-    const c = raw.value<{ last_position: number }>(`c/${id}`);
-    const f = raw.value<{ position: number }>(`f/${id}`);
-    if (c && f && f.position > Math.max(c.last_position, 0)) {
-      say(`inv5 ${id.slice(0, 6)}${how}: the memory reads to ${f.position}, past ${c.last_position}`);
-    }
-  };
-  for (const o of result.confirmed) {
-    if (o.kind !== "cut" || !o.conv || o.from === undefined || mended.has(o.conv)) continue;
-    pastTheCut(o.conv, "");
-  }
   for (const id of raw.conversations()) if (!raw.has(`f/${id}`)) say(`inv7 ${id.slice(0, 6)} is listed without its memory`);
 
   const w = await windowOn(store, `checker-${label}`, 0);
   const { data } = w;
+
+  // 5, and the memory of 7: read in the server, before any read by the interface mends anything. A
+  // memory may read past its story only where the story says what the memory owes it: a pass
+  // landed between the two writes of a cut, and the next reader takes the memory back.
+  for (const id of raw.conversations()) {
+    const c = raw.value<Parameters<Modules["memories"]["memoryDue"]>[0] & { last_position: number }>(`c/${id}`);
+    const f = raw.value(`f/${id}`) as Parameters<Modules["memories"]["memoryRoot"]>[0] | null;
+    if (!c || !f || f.position <= Math.max(c.last_position, 0)) continue;
+    if (w.memories.memoryDue(c, w.memories.memoryRoot(f))) owed.add(id);
+    else say(`inv5 ${id.slice(0, 6)}: the memory reads to ${f.position}, past ${c.last_position}, and the story owes it nothing`);
+  }
 
   // 1.
   const listed = await data.conversations.list();
@@ -791,10 +780,13 @@ async function checkOnce(result: Result, label: string, mended: Set<string>, fai
     if (typeof picture === "string" && !raw.has(`media/${picture}`)) say(`backdrop ${l.id.slice(0, 6)}: its picture is gone`);
   }
 
-  // 5, where a pass landed inside a cut: the opening above mended the memory, once it is idle.
-  for (const id of mended) await data.conversations.get(id).catch(() => undefined);
+  // 5 again, once the openings above settled what each memory owed.
   await w.kv.idle();
-  for (const id of mended) pastTheCut(id, " (opened)");
+  for (const id of raw.conversations()) {
+    const c = raw.value<{ last_position: number }>(`c/${id}`);
+    const f = raw.value<{ position: number }>(`f/${id}`);
+    if (c && f && f.position > Math.max(c.last_position, 0)) say(`inv5 ${id.slice(0, 6)} (opened): the memory reads to ${f.position}, past ${c.last_position}`);
+  }
 
   // 2.
   for (const o of ops) {
@@ -894,6 +886,19 @@ async function checkOnce(result: Result, label: string, mended: Set<string>, fai
   await w.kv.idle();
 }
 
+/** The lines a memory names, in its root and in its slices. */
+function rowsOf(raw: ReturnType<typeof server>, id: string): { p: number; k: string }[] {
+  const memory = raw.value<{ rows: { p: number; k: string }[]; sliced?: { set: string; count: number } | null }>(`f/${id}`);
+  if (!memory) return [];
+  const sliced: { p: number; k: string }[] = [];
+  if (memory.sliced) {
+    const text = Array.from({ length: memory.sliced.count }, (_, n) =>
+      raw.value<{ s: string }>(`ff/${id}/${memory.sliced!.set}/${String(n).padStart(2, "0")}`)?.s ?? "").join("");
+    if (text) sliced.push(...(JSON.parse(text) as { rows: { p: number; k: string }[] }).rows);
+  }
+  return [...sliced, ...memory.rows];
+}
+
 /** 6. Every key of the server is a root alive or a leaf one names. */
 function leftovers(store: FakeStore, fail: (s: string) => void): void {
   const raw = server(store);
@@ -912,8 +917,10 @@ function leftovers(store: FakeStore, fail: (s: string) => void): void {
     else if (kind === "f" || kind === "t") ok = raw.has(`c/${id}`);
     else if (kind === "m") ok = (raw.value<{ pages: { n: string }[] }>(`c/${id}`)?.pages ?? []).some((p) => p.n === part);
     else if (kind === "fs") {
-      ok = (raw.value<{ rows: { p: number; k: string }[] }>(`f/${id}`)?.rows ?? [])
-        .some((r) => `${String(r.p).padStart(8, "0")}-${r.k}` === part);
+      ok = rowsOf(raw, id).some((r) => `${String(r.p).padStart(8, "0")}-${r.k}` === part);
+    } else if (kind === "ff") {
+      const pointer = raw.value(`f/${id}`)?.sliced;
+      ok = isObject(pointer) && pointer.set === part && Number(n) < Number(pointer.count);
     } else if (kind === "lore" || kind === "card" || kind === "notes") {
       const pointer = raw.value(`char/${id}`)?.[kind];
       ok = isObject(pointer) && pointer.set === part && Number(n) < Number(pointer.count);
@@ -927,14 +934,14 @@ function leftovers(store: FakeStore, fail: (s: string) => void): void {
 export async function check(result: Result): Promise<Checked> {
   const errors: string[] = [...result.faults.map((f) => `[run] ${f}`)];
   const fail = (s: string) => errors.push(s);
-  const mended = mendedBy(result);
-  await checkOnce(result, "first", mended, fail);
+  const owed = new Set<string>();
+  await checkOnce(result, "first", owed, fail);
   vi.setSystemTime(Date.now() + 25 * HOUR);
   const sweeper = await windowOn(result.store, "sweeper", 0);
   await sweeper.sweep.sweep(await sweeper.sweep.serverNow());
   await sweeper.kv.idle();
-  await checkOnce(result, "after", mended, fail);
+  await checkOnce(result, "after", owed, fail);
   leftovers(result.store, fail);
   if (errors.length) throw new Error(`seed ${result.seed}:\n  ${errors.slice(0, 20).join("\n  ")}`);
-  return { mended: mended.size };
+  return { owed: owed.size };
 }

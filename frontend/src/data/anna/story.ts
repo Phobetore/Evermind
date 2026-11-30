@@ -33,8 +33,11 @@ export type Fields = {
   /** The way it plays and what it adjusted of it; a root from before ways has neither (`wayOf`). */
   play_style?: string; play_overrides?: PlayOverrides | null;
 };
+/** `edits`, `edit_n`, `edits_floor`: every change of a message already there, noted by the update
+ *  that makes it (`noted`); a root from before has none. */
 export type Story = { id: string } & Fields &
-  { pages: PageRef[]; tail: StoredMessage[]; last_position: number; recent: { k: string; p: number }[] };
+  { pages: PageRef[]; tail: StoredMessage[]; last_position: number; recent: { k: string; p: number }[] } &
+  { edits?: { n: number; p: number }[]; edit_n?: number; edits_floor?: number };
 /** The line of the list, written in the metadata of c/{id} with every write of the root. */
 export type Line = Pick<Fields, "character_id" | "persona_id" | "title" | "model" | "client_id" | "forked_from"
   | "created_at" | "updated_at"> & { wallpaper: string | null; message_count: number; last_message_at: string | null }
@@ -170,6 +173,28 @@ export function spill(tail: StoredMessage[]): { pages: StoredMessage[][]; tail: 
     out++;
   }
   return { pages: fill(tail.slice(0, out)), tail: tail.slice(out) };
+}
+
+/** The positions whose last change the root keeps: the memory reads them (`memoryDue`) to know
+ *  what of its story changed since it last looked. A list of a few hundred bytes at most. */
+export const EDITS_KEPT = 64;
+
+/** The root with a change of the message at `p` noted: `edit_n` counts it, and `edits` keeps one
+ *  entry per position, the newest change there, the oldest leaving first past EDITS_KEPT, its `n`
+ *  kept in `edits_floor`. An append is never noted: it changes nothing the memory read. Nor is a
+ *  change of the greeting alone (`before`, the message at 0): no pass reads it, and noting it would
+ *  take every memory back to nothing for a typo. A cut from 0 is noted: it takes away turns read. */
+function noted(root: Story, p: number, before?: StoredMessage): Story {
+  if (p === 0 && before && isObject(before.meta) && before.meta.greeting) return root;
+  const n = (Number.isInteger(root.edit_n) ? root.edit_n! : 0) + 1;
+  const kept = Array.isArray(root.edits) ? root.edits.filter((e) => isObject(e) && e.p !== p) : [];
+  let edits = [...kept, { n, p }];
+  let floor = Number.isInteger(root.edits_floor) ? root.edits_floor! : 0;
+  if (edits.length > EDITS_KEPT) {
+    floor = Math.max(floor, edits[0].n);
+    edits = edits.slice(1);
+  }
+  return { ...root, edit_n: n, edits, edits_floor: floor };
 }
 
 /** Whether one more text would still fit in this message (asked before a turn starts). */
@@ -844,7 +869,7 @@ export async function edit(
     got.out = after;
     if (same(after, before)) return undefined;
     got.left = versionsLeft(id, [before], [after]);
-    return tidy(id, await put(id, now, spot, after, leaf), leaf);
+    return tidy(id, noted(await put(id, now, spot, after, leaf), position, before), leaf);
   });
   await dropPages(id, done.before, done.after);
   if (done.changed) await dropVersions(got.left);
@@ -1043,11 +1068,11 @@ export async function writeVersion(id: string, w: VersionWrite): Promise<{ reply
     got.reply = made;
     got.left = versionsLeft(id, [before], [made]);
     const out = await put(id, now, spot, made, leaf);
-    return tidy(id, {
+    return tidy(id, noted({
       ...out, recent: [...out.recent, { k: w.key, p: w.target.at }].slice(-RECENT),
       // Only a whole version dates the conversation, as the server's touch does.
       ...(whole && r.ending !== null ? { updated_at: w.now } : {}),
-    }, leaf);
+    }, w.target.at, before), leaf);
   });
   await dropPages(id, done.before, done.after);
   if (done.changed) await dropVersions(got.left);
@@ -1077,10 +1102,10 @@ export async function cut(id: string, messageId: string, from: number): Promise<
       // The pages after it go, whether they are still there or not.
     }
     const tail = spot.where === "tail" ? now.tail.slice(0, spot.index) : [];
-    return tidy(id, {
+    return tidy(id, noted({
       ...now, pages, tail: placed(tail, tailStart(now)), last_position: from - 1,
       recent: now.recent.filter((r) => r.p < from),
-    }, leaf);
+    }, from), leaf);
   });
   await dropPages(id, done.before, done.after);
   if (done.changed) await dropVersions(left);

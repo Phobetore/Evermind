@@ -26,6 +26,9 @@ export const HOST_WINDOW = 16_384;
  *  Evermind, with no most it writes and no thinking learned yet. */
 export const hostReply = (room: number | null) => connectionWithoutAi(room, HOST_WINDOW);
 
+/** The most a plain call may write, as measured: a request for more is held to it. */
+export const COMPLETE_MAX = 8192;
+
 /** What asks the host for no thinking, as documented. Whether every model heeds it was never
  *  measured: one that thinks anyway spends its ceiling on it, which `unwritten` then says. */
 export const THINKING_OFF: Thinking = false;
@@ -510,7 +513,8 @@ const usageOf = (usage: { inputTokens?: number; outputTokens?: number; reasoning
 export async function complete(a: PlainCall): Promise<{ text: string; stop: string | null; usage: Usage; model: string | null }> {
   const host = await connect();
   try {
-    const answer = await host.llm.complete(requestOf(a), a.mark);
+    const asked = typeof a.maxTokens === "number" ? { ...a, maxTokens: Math.min(a.maxTokens, COMPLETE_MAX) } : a;
+    const answer = await host.llm.complete(requestOf(asked), a.mark);
     return {
       text: wellFormed(typeof answer.content?.text === "string" ? answer.content.text : ""),
       stop: stopOf(answer.stopReason), usage: usageOf(answer.usage),

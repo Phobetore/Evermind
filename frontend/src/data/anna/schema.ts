@@ -23,6 +23,8 @@ export const keys = {
   memory: (id: string) => `f/${id}`,
   summary: (id: string, position: number, tag: string) =>
     `fs/${id}/${String(position).padStart(8, "0")}-${tag}`,
+  /** The facts and the lines of a memory too many for its root, in slices of a set it names. */
+  memorySlice: (id: string, set: string, n: number) => `ff/${id}/${set}/${String(n).padStart(2, "0")}`,
   /** The versions of a message kept apart from it, one or a pack of them: the name a message gives
    *  it starts with its position, so that its owner is found without reading the whole story. */
   variant: (id: string, name: string) => `v/${id}/${name}`,
@@ -35,7 +37,7 @@ export const keys = {
 
 /** What is written once, under a name of its own, and never changed: a slice, an image, a page of
  *  a story, a summary. No page keeps one once it has read it. */
-export const isLeaf = (key: string): boolean => /^(lore|card|notes|greet|media|m|fs|v)\//.test(key);
+export const isLeaf = (key: string): boolean => /^(lore|card|notes|greet|media|m|fs|ff|v)\//.test(key);
 
 type Device = Record<string, { v: string; t: number }>;
 

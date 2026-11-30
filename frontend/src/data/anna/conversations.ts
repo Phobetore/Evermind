@@ -14,7 +14,8 @@ import { now } from "./host";
 import { HOST_WINDOW } from "./model";
 import * as kv from "./kv";
 import * as media from "./media";
-import { branched, empty, seed, settle, summarySaved, type StoredMemory } from "./memories";
+import { branched, empty, memoryRoot, readMemory, seed, settle, summarySaved, type StoredMemory } from "./memories";
+import { memoryState } from "./pass";
 import { readInputs } from "./prompt";
 import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
@@ -141,9 +142,11 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
       ? kv.listed(keys.persona(persona), asking).then((line) => line !== null)
       : Promise.resolve(false),
   ]);
-  // A memory that read past what a cut left, or one missing, is mended for the next reader.
-  kv.later(() => settle(id, root.last_position));
-  const remembered = memory?.value;
+  const remembered = memory ? memoryRoot(memory.value) : null;
+  // A memory that read past what a cut left, or one missing, or one that owes its story what
+  // changed since it read it, is mended for the next reader.
+  kv.later(() => settle(id, root.last_position, root, remembered));
+  const state = await memoryState(remembered);
   const opacity = typeof root.wallpaper_opacity === "number" ? root.wallpaper_opacity : 0.25;
   const out: Conversation = {
     id,
@@ -156,8 +159,9 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
     title: textOf(root.title),
     summary: textOf(remembered?.summary),
     author_note: textOf(root.author_note),
-    memory_running: Boolean(remembered?.running),
-    memory_error: remembered?.error ?? null,
+    memory_running: state.running,
+    memory_operation: state.operation,
+    memory_error: state.error,
     wallpaper_url: wallpaperUrl,
     wallpaper_opacity: opacity,
     forked_from: root.forked_from ?? null,
@@ -258,7 +262,7 @@ function greetingOf(card: CardRoot, personaName: string | null, now: string, con
 async function forget(id: string): Promise<void> {
   try {
     await Promise.all([kv.remove(keys.memory(id)), kv.remove(keys.turn(id))]);
-    const under = await kv.listKeys(`fs/${id}/`);
+    const under = [...(await kv.listKeys(`fs/${id}/`)), ...(await kv.listKeys(`ff/${id}/`))];
     await kv.inBatches(under.map((item) => () => kv.remove(item.key)));
   } catch {
     // For the sweep.
@@ -375,6 +379,9 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
     const before = await madeBefore(clientId);
     if (before) return opened(before, true);
     const { conversationId: source, position } = await story.locate(messageId);
+    // The memory before the story, as a pass reads it: every change the memory took into account
+    // is then in the story read, and what it still owes that story is settled on the copy.
+    const memory = await readMemory(source);
     // Read fresh: another window may have cut the story, and given the position to another message.
     // Every version of each message, those kept apart too: the branch keeps them under names of its
     // own, as a leaf never has two owners.
@@ -410,7 +417,7 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
       created_at: now, updated_at: now,
     };
     const id = await born(
-      () => branched(source, position),
+      () => branched(source, position, memory?.memory ?? null, root),
       (id, guard) => story.create(id, fields, messages, guard, backdrop),
       "start",
     );

@@ -15,12 +15,12 @@ const MOST = 20 * 60_000;
 
 let first: number | null = null;
 let played = 0;
-let mended = 0;
+let owed = 0;
 
 // Written straight out: the runner keeps quiet what a test that passes prints on the console.
 afterAll(() => {
   if (played < SEEDS) process.stdout.write(`storm: ${played} of ${SEEDS} seeds played in twenty minutes\n`);
-  process.stdout.write(`storm: ${mended} conversations had a memory pass land inside a cut, read after their next opening\n`);
+  process.stdout.write(`storm: ${owed} conversations had a memory pass land inside a cut, owed by their story\n`);
 });
 
 it("the same seed plays the same storm", async () => {
@@ -39,7 +39,7 @@ it.for(seeds)("the storm of seed %i keeps every invariant", { timeout: 120_000 }
   first ??= Date.now();
   if (Date.now() - first > MOST) context.skip();
   try {
-    mended += (await check(await storm(seed, STEPS))).mended;
+    owed += (await check(await storm(seed, STEPS))).owed;
   } finally {
     played++;
   }

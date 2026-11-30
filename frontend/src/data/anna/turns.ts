@@ -20,6 +20,7 @@ import * as kv from "./kv";
 import {
   cancelRun, closeSession, DEFAULT_MODEL, openSession, replay, runTurn, STOPPED_FOR_LENGTH, type ModelEvent, type Usage,
 } from "./model";
+import { scheduleIfDue } from "./pass";
 import { unavailable } from "./pending";
 import { names, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
@@ -452,6 +453,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   T.readers.clear();
   await released;
   if (T.session) void closeSession(T.session);
+  // A whole reply kept: the memory may be due a pass, from the page that wrote it, as the server
+  // looks after every whole reply.
+  if (end.saved === "whole" && reply !== null && failure === null && !gone && answered) scheduleIfDue(T.id);
 }
 
 /** The reply read as it comes, the run being sent once. `again`: the prompt of the one second ask

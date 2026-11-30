@@ -1,8 +1,26 @@
 /** The memory keeping itself, as the server's memory service does: the cadence of the automatic
  *  pass, what a pass reads, the room it is asked with and the second ask with more, and what a
  *  failure says. Each rule is the server's, held to the same cases. */
+import { parseLlmJson } from "@/engine/llmJson";
+import { MAX_TURNS_PER_RUN, movableFacts, planConsolidation, planMemoryChanges } from "@/engine/memoryChanges";
+import { buildConsolidationPayload, buildExtractionPayload, MIN_FACTS_TO_CONSOLIDATE } from "@/engine/payloads";
 import { pyStrip } from "@/engine/text";
-import { STOPPED_FOR_LENGTH, unwritten } from "./model";
+import { estimateTokens } from "@/engine/tokens";
+import { wayFor } from "@/engine/ways";
+import type { Message } from "@/types";
+import { DataError } from "../errors";
+import type { ConsolidateResult, ExtractResult } from "../types";
+import { fresh, serverMs, serverStamp, serverTime } from "./clock";
+import * as kv from "./kv";
+import {
+  changeMemory, factOrder, factsOf, memoryDue, newFact, readMemory, remembered, settleOwed, type StoredFact, type StoredMemory,
+} from "./memories";
+import { COMPLETE_MAX, complete, DEFAULT_MODEL, HOST_WINDOW, hostReply, STOPPED_FOR_LENGTH, unwritten } from "./model";
+import { readInputs } from "./prompt";
+import { keys } from "./schema";
+import * as story from "./story";
+import * as turnRoot from "./turnRoot";
+import { PAGE } from "./turnRoot";
 
 /** Unread replies of the character that make a pass due. */
 export const MAINTENANCE_EVERY = 8;
@@ -94,4 +112,396 @@ export function memoryFailure(slots: Slots, succeeded: Operation | null = null):
   if (succeeded !== null) delete kept[slotOf(succeeded)];
   const last = kept.last === "pass" || kept.last === "consolidate" ? kept[kept.last] : undefined;
   return last ?? kept.pass ?? kept.consolidate ?? null;
+}
+
+// ---- The passes themselves.
+
+/** How long a lease holds the memory for its page: at most one plain call runs between two of its
+ *  renewals, which the host gives up after 180 seconds, and the two minutes more cover the reads
+ *  and writes around it on a slow link. Never measured on the platform. */
+export const LEASE_MS = 5 * 60_000;
+/** A call leaves only under a lease this young, so that the call ends before the lease does. */
+const LEASE_CALL_MS = LEASE_MS - 180_000;
+/** The slowest link up a lease is counted for, in bytes a second: a renewal makes the lease
+ *  longer by the time the prompt takes to go up at this rate, as the call only starts once it is
+ *  there. */
+const UPLOAD_FLOOR = 2_000;
+
+/** The lease a renewal sets before a call whose request weighs `bytes`. */
+export const leaseFor = (bytes: number): number => LEASE_MS + Math.ceil((bytes * 1000) / UPLOAD_FLOOR);
+
+/** The room a second ask read with, by model: where the next pass starts, so that a model that
+ *  needs more room pays one call, not two. Kept in this page, lost at its reload, as the server
+ *  loses it at its restart. */
+const learned = new Map<string, number>();
+
+/** The conversations whose memory this page is working on. */
+const working = new Set<string>();
+
+/** Refusals that say nothing failed in the memory: another operation ran, what it read changed,
+ *  there was too little to merge, or it could not be read whole. Whoever asked is told; nothing is
+ *  kept of them. A storage or a clock that did not answer is not the memory's failure either. */
+const NOT_FAILURES = new Set([
+  "memory_busy", "conversation_changed", "facts_changed", "too_few_facts", "not_found", "story_incomplete", "network",
+]);
+
+const busy = () => new DataError("Another memory task is running.", { kind: "memory_busy", status: 409 });
+const changedStory = () =>
+  new DataError("The conversation changed while the model read it.", { kind: "conversation_changed", status: 409 });
+const changedFacts = (what: string) => new DataError(what, { kind: "facts_changed", status: 409 });
+const incomplete = () =>
+  new DataError("A part of the story could not be read.", { kind: "story_incomplete", status: 409 });
+
+/** The words of an answer a pass cannot use, by its kind, in the server's. */
+const UNREADABLE: Record<string, string> = {
+  model_only_thought: "The model only thought, and wrote no memory.",
+  model_withheld: "The model's answer was withheld.",
+  model_no_text: "The model returned no text.",
+};
+
+function unreadable(answer: Answer, said: string): DataError {
+  const why = unreadableKind(answer.text, answer.thought, answer.stop);
+  const message = why.kind === "model_unreadable" ? said : UNREADABLE[why.kind] ?? said;
+  return new DataError(message, { kind: why.kind, status: 502, ...(why.reason ? { reason: why.reason } : {}) });
+}
+
+const kindOf = (error: unknown): string | undefined =>
+  error instanceof DataError ? error.kind : undefined;
+
+/** A failure as it is kept for the conversation: the server's error body and its operation. */
+function bodyOf(error: unknown, operation: Operation): Failed {
+  if (error instanceof DataError && error.kind) {
+    return { error: error.message, kind: error.kind, ...(error.reason ? { reason: error.reason } : {}), operation };
+  }
+  return { error: "The memory task failed.", kind: "internal", operation };
+}
+
+/** The failures once `operation` failed with `body` (kept), or succeeded (`body` null: cleared). */
+function slotsAfter(slots: Slots | null, operation: Operation, body: Failed | null): Slots | null {
+  const slot = slotOf(operation);
+  const out: Slots = { ...(slots ?? {}) };
+  if (body) {
+    out[slot] = body;
+    out.last = slot;
+  } else delete out[slot];
+  return out.pass || out.consolidate ? out : null;
+}
+
+type Answer = { text: string; thought: number; stop: string | null };
+
+/** The lease this page holds, as it last wrote it. */
+type Held = { id: string; op: Operation; since: string };
+
+const mine = (memory: StoredMemory, held: Held) =>
+  memory.running !== null && memory.running.page === PAGE && memory.running.since === held.since;
+
+/** Takes the memory for `op`, by a conditional write: a fresh lease of another refuses
+ *  (`memory_busy`); one older than it holds was left by a page that died, and is taken over. The
+ *  server's time is read before the write, never inside it. */
+async function take(id: string, op: Operation): Promise<Held> {
+  const now = await serverTime();
+  const since = serverStamp(now);
+  let refused = false;
+  await changeMemory(id, async (memory) => {
+    refused = false;
+    const lease = memory.running;
+    const at = lease ? serverMs(lease.since) : null;
+    if (lease && at !== null && now - at < (lease.ms ?? LEASE_MS)) {
+      refused = true;
+      return undefined;
+    }
+    return { memory: { ...memory, running: { since, op, page: PAGE } } };
+  });
+  if (refused) throw busy();
+  return { id, op, since };
+}
+
+/** A new date for the lease before a call whose request weighs `bytes`, only while it is still
+ *  this page's: written again, twice at most, while it came back too late for the call to end
+ *  under it. Then the pass gives up, as a link that slow cannot hold a lease. */
+async function renew(held: Held, bytes: number): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    const since = serverStamp(await serverTime());
+    let kept = false;
+    await changeMemory(held.id, async (memory) => {
+      kept = mine(memory, held);
+      return kept ? { memory: { ...memory, running: { since, op: held.op, page: PAGE, ms: leaseFor(bytes) } } } : undefined;
+    });
+    if (!kept) throw busy();
+    held.since = since;
+    if ((await serverTime()) - serverMs(since)! <= LEASE_CALL_MS) return;
+  }
+  throw new DataError("The link is too slow to keep the memory.", { kind: "network" });
+}
+
+/** Lets go of the lease, with what `then` writes beside it; at best: a lease that cannot be lifted
+ *  lapses by itself. */
+async function lift(held: Held, then: (memory: StoredMemory) => StoredMemory = (m) => m): Promise<void> {
+  try {
+    await changeMemory(held.id, async (memory) =>
+      (mine(memory, held) ? { memory: then({ ...memory, running: null }) } : undefined));
+  } catch {
+    // It lapses by itself.
+  }
+}
+
+/** Keeps a failure beside the lease, which stays: a call whose answer was lost may still be
+ *  running, and paid for, and the lease keeps every other pass away until it lapses. At best. */
+async function keepWith(held: Held, then: (memory: StoredMemory) => StoredMemory): Promise<void> {
+  try {
+    await changeMemory(held.id, async (memory) => (mine(memory, held) ? { memory: then(memory) } : undefined));
+  } catch {
+    // Said by the next pass, or by nothing.
+  }
+}
+
+/** About how many tokens a prompt takes of a model's window, as the server counts it. */
+const promptTokens = (payload: { system: string; messages: { content: string }[] }) =>
+  estimateTokens(payload.system) + payload.messages.reduce((n, m) => n + estimateTokens(m.content || ""), 0);
+
+/** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
+ *  server's `_ask`. The lease is renewed before each call. A call whose answer was lost throws
+ *  `model_connection_lost`, its lease to be kept. */
+async function ask(
+  held: Held, payload: { system: string; messages: { role: string; content: string }[] }, own: number,
+  reads: (text: string) => boolean,
+): Promise<Answer> {
+  const model = DEFAULT_MODEL;
+  // What the host's window leaves beside the prompt, and never past what a plain call may write.
+  const left = Math.min(HOST_WINDOW - promptTokens(payload) - CONTEXT_MARGIN, COMPLETE_MAX);
+  const room = learned.get(model) ?? 0;
+  const messages = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
+  const call = async (maxTokens: number): Promise<Answer> => {
+    const request = { system: payload.system, messages, model, maxTokens: maxTokens || null, mark: keys.memory(held.id) };
+    await renew(held, kv.sizeOf(request));
+    const answer = await complete(request);
+    return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop };
+  };
+  const { first } = secondAsk(own, room, left, null, 0, true, true);
+  const answer = await call(first);
+  const { second } = secondAsk(own, room, left, answer.stop, answer.thought, pyStrip(answer.text) !== "", reads(answer.text));
+  if (second === null) return answer;
+  let again: Answer;
+  try {
+    again = await call(second);
+  } catch (error) {
+    // Refused for the room it asked: the first answer's failure stands.
+    if (kindOf(error) !== "model_connection_lost" && kindOf(error) !== "memory_busy" && kindOf(error) !== "network") return answer;
+    throw error;
+  }
+  if (reads(again.text)) learned.set(model, second);
+  return again;
+}
+
+/** One operation of the memory under its lease, for one conversation at a time in this page. A
+ *  failure is kept for the conversation to tell (`failed`) unless it says nothing failed; an
+ *  automatic pass that failed waits MAINTENANCE_EVERY - 1 whole replies. A call whose answer was
+ *  lost keeps the lease until it lapses. */
+async function underLease<T>(id: string, op: Operation, work: (held: Held) => Promise<T>): Promise<T> {
+  if (working.has(id)) throw busy();
+  working.add(id);
+  let held: Held | null = null;
+  try {
+    held = await take(id, op);
+    return await work(held);
+  } catch (error) {
+    if (held) {
+      const kind = kindOf(error);
+      const kept = kind !== undefined && NOT_FAILURES.has(kind) ? null : bodyOf(error, op);
+      const failedNow = (memory: StoredMemory): StoredMemory => (kept
+        ? { ...memory, failed: slotsAfter(memory.failed, op, kept), ...(op === "pass" ? { left: MAINTENANCE_EVERY - 1 } : {}) }
+        : memory);
+      // Busy: the lease is no longer this page's, and nothing is written.
+      if (kind === "model_connection_lost") await keepWith(held, failedNow);
+      else if (kind !== "memory_busy") await lift(held, failedNow);
+    }
+    throw error;
+  } finally {
+    working.delete(id);
+  }
+}
+
+/** A pass: the turns the memory has not read, read by the model for new facts and a new summary,
+ *  and what it says written, the lease lifted in that same write. The story is read after the
+ *  lease, never before: every change the memory took into account is then in what it reads. A
+ *  pass reads the oldest of the turns it has not read first, the engine's bound at a time: a
+ *  memory taken back far behind its story reads it all again, a pass a reply, and skips nothing. */
+async function remember(id: string, op: "pass" | "extract", holdBack: number): Promise<ExtractResult> {
+  return underLease(id, op, async (held) => {
+    const inputs = await readInputs(id);
+    const read = inputs.memory;
+    if (!read || !mine(read, held)) throw busy();
+    if (inputs.incomplete) throw incomplete();
+    const seen = inputs.story.edit_n ?? 0;
+    const turn = await turnRoot.read(id);
+    const writing = turn?.root.turn?.base.target ?? null;
+    const unread = (m: Message) => m.position > read.position || (read.position === 0 && m.position === 0 && !m.meta?.greeting);
+    const window = passWindow(inputs.messages, writing, holdBack).filter(unread).slice(0, MAX_TURNS_PER_RUN);
+    const existing = [...read.facts].sort(factOrder);
+    const built = buildExtractionPayload({
+      character: inputs.character, persona: inputs.persona,
+      conversation: { summary: read.summary, memory_position: read.position }, messages: window, memories: existing,
+    });
+    if (built === null) {
+      await lift(held);
+      return { facts_added: [], summary: read.summary, memories: factsOf(id, read) };
+    }
+    const top = built.turns[built.turns.length - 1].position;
+    const way = wayFor(inputs.conversation, inputs.settings);
+    const own = passCeiling(hostReply(way.reply_room).sent) ?? 0;
+    const answer = await ask(held, built.payload, own, (text) => parseLlmJson(text) !== null);
+    const parsed = parseLlmJson(answer.text);
+    if (parsed === null) throw unreadable(answer, "Unreadable memory response (JSON expected).");
+
+    let outcome = "written" as "written" | "busy" | "story" | "facts";
+    let added: StoredFact[] = [];
+    const done = await changeMemory(id, async (now) => {
+      outcome = "written";
+      added = [];
+      if (!mine(now, held)) {
+        outcome = "busy";
+        return undefined;
+      }
+      // Another page took the memory back for a change this pass did not read: what it read may
+      // be the old text.
+      if (now.edits_seen > seen) outcome = "story";
+      else if (!existing.every((f) => now.facts.some((x) => x.id === f.id && x.content === f.content))) outcome = "facts";
+      if (outcome !== "written") return { memory: { ...now, running: null } };
+      const plan = planMemoryChanges(parsed, [...now.facts].sort(factOrder), top);
+      const gone = new Set(plan.delete);
+      let facts = now.facts.filter((f) => !gone.has(f.id)).map((f) => {
+        const content = Object.hasOwn(plan.update, f.id) ? plan.update[f.id] : null;
+        // What the model said before is kept, for a cut back before this pass to restore.
+        return content === null || content === f.content ? f : { ...f, previous_content: f.content, content, corrected_at: top };
+      });
+      for (const fact of plan.add) {
+        if (facts.some((f) => f.content === fact.content)) continue;
+        const made = newFact(fact.content, fact.source_position);
+        facts = [...facts, made];
+        added.push(made);
+      }
+      let memory: StoredMemory = { ...now, facts };
+      let texts = new Map<number, string>();
+      // The cursor only over the memory as the pass read it: a rewind landed meanwhile, or a summary
+      // a person typed, stays where it put the memory, and the next pass reads these turns.
+      const asRead = now.position === read.position && now.summary === read.summary && same(now.rows, read.rows);
+      if (asRead) ({ memory, texts } = remembered(memory, top, plan.summary));
+      return {
+        memory: { ...memory, running: null, failed: slotsAfter(now.failed, op, null), left: 0, edits_seen: Math.max(now.edits_seen, seen) },
+        texts,
+      };
+    });
+    if (outcome === "busy") throw busy();
+    if (outcome === "story") throw changedStory();
+    if (outcome === "facts") throw changedFacts("A fact changed while the model read the story.");
+    const after = done.memory as StoredMemory;
+    const shown = factsOf(id, after);
+    return { facts_added: shown.filter((f) => added.some((a) => a.id === f.id)), summary: after.summary, memories: shown };
+  });
+}
+
+/** A Condense: the model's facts nobody pinned, merged into a shorter, denser set, written only
+ *  while each of them is as it was sent. */
+async function condense(id: string): Promise<ConsolidateResult> {
+  return underLease(id, "consolidate", async (held) => {
+    const inputs = await readInputs(id);
+    const read = inputs.memory;
+    if (!read || !mine(read, held)) throw busy();
+    const movable = movableFacts([...read.facts].sort(factOrder));
+    if (movable.length < MIN_FACTS_TO_CONSOLIDATE) {
+      throw new DataError("Too few facts to consolidate: only the model's unpinned facts are merged.", {
+        kind: "too_few_facts", status: 409,
+      });
+    }
+    const payload = buildConsolidationPayload({ character: inputs.character, persona: inputs.persona, movable });
+    const merge = (text: string) => planConsolidation(parseLlmJson(text), movable);
+    const way = wayFor(inputs.conversation, inputs.settings);
+    const own = passCeiling(hostReply(way.reply_room).sent) ?? 0;
+    const answer = await ask(held, payload, own, (text) => merge(text) !== null);
+    const merged = merge(answer.text);
+    if (merged === null) throw unreadable(answer, "Unreadable consolidation — try again.");
+
+    let outcome = "written" as "written" | "busy" | "facts";
+    let before = 0;
+    const done = await changeMemory(id, async (now) => {
+      outcome = "written";
+      if (!mine(now, held)) {
+        outcome = "busy";
+        return undefined;
+      }
+      before = now.facts.length;
+      // Its position counts too: a merged fact takes the oldest of those it replaces, which a cut
+      // may have moved.
+      const still = movableFacts(now.facts);
+      if (!movable.every((m) => still.some((x) => x.id === m.id && x.content === m.content && x.source_position === m.source_position))) {
+        outcome = "facts";
+        return { memory: { ...now, running: null } };
+      }
+      const kept = new Set(merged.facts);
+      let facts = now.facts.filter((f) => !movable.some((m) => m.id === f.id) || kept.has(f.content));
+      // A fact the merge repeats stays as it is: adding it again would say it twice.
+      for (const content of merged.facts) {
+        if (!facts.some((f) => f.content === content)) facts = [...facts, newFact(content, merged.source_position)];
+      }
+      return { memory: { ...now, facts, running: null, failed: slotsAfter(now.failed, "consolidate", null) } };
+    });
+    if (outcome === "busy") throw busy();
+    if (outcome === "facts") throw changedFacts("The facts changed while the model merged them.");
+    const after = done.memory as StoredMemory;
+    return { before, after: after.facts.length, memories: factsOf(id, after) };
+  });
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Remember, asked for: every turn the memory has not read, the newest too. */
+export const extract = (id: string): Promise<ExtractResult> => remember(id, "extract", 0);
+
+/** Condense, asked for. */
+export const consolidate = (id: string): Promise<ConsolidateResult> => condense(id);
+
+/** After a whole reply written by this page: what the memory owes the story settled, then a pass
+ *  when one is due, the newest HOLD_BACK messages left unread. Never throws, and keeps nothing of
+ *  a failure the pass itself does not keep. */
+export function scheduleIfDue(id: string): void {
+  kv.later(() => passIfDue(id).catch(() => undefined));
+}
+
+async function passIfDue(id: string): Promise<void> {
+  // Another operation of this page runs: the next reply asks again, as the server's does.
+  if (working.has(id)) return;
+  const [got, read, app] = await Promise.all([
+    story.read(id, undefined, { listed: true }),
+    readMemory(id, undefined, { listed: true }),
+    kv.readListed<{ values?: Record<string, unknown> }>(keys.settings),
+  ]);
+  if (!got || !read) return;
+  let memory = read.memory;
+  // Counted on the memory once it owes nothing: a change that takes it far back makes a pass due now.
+  if (memoryDue(got.story, memory)) memory = (await settleOwed(id, got.story)) ?? memory;
+  // A lease of another page still holds: the next reply asks again, and the wait counts nothing.
+  const lease = memory.running;
+  if (lease && lease.page !== PAGE && (await fresh(lease.since, lease.ms ?? LEASE_MS))) return;
+  if (memory.left > 0) {
+    const { left, waits } = leftAfterReply(memory.left);
+    await changeMemory(id, async (now) => (now.left > 0 ? { memory: { ...now, left } } : undefined));
+    if (waits) return;
+  }
+  if (!passDue(got.messages, memory.position, app?.value.values?.auto_memory)) return;
+  await remember(id, "pass", HOLD_BACK);
+}
+
+/** What a conversation says of its memory, from its root: an operation under way while its lease
+ *  is fresh, and which; why the pass or a Condense last failed, or, for a Remember whose page
+ *  closed before its answer, that its window was closed (its lease lapsed, nothing written). */
+export async function memoryState(memory: StoredMemory | null): Promise<{
+  running: boolean; operation: Operation | null; error: Failed | null;
+}> {
+  const lease = memory?.running ?? null;
+  const alive = lease !== null && (await fresh(lease.since, lease.ms ?? LEASE_MS));
+  const failed = memory?.failed ? memoryFailure(memory.failed) : null;
+  const lost = lease !== null && !alive && lease.op === "extract"
+    ? { error: "The window that was updating the memory was closed before it was done.", kind: "window_closed", operation: "extract" as const }
+    : null;
+  return { running: alive, operation: alive ? lease.op : null, error: failed ?? lost };
 }

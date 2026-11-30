@@ -10,7 +10,7 @@ import type { Asking } from "../types";
 import { isId, promptCard } from "./characters";
 import { SYSTEM_MAX } from "./host";
 import * as kv from "./kv";
-import { factsOf, type StoredMemory } from "./memories";
+import { factsOf, memoryDue, readMemory, settleOwed, type StoredMemory } from "./memories";
 import { hostReply } from "./model";
 import { keys } from "./schema";
 import * as story from "./story";
@@ -32,6 +32,8 @@ export type TurnInputs = Omit<OutlookStory, "messages"> & {
   /** A page of the story could not be read: the prompt is made of what could. */
   incomplete: boolean;
   character: CharacterWithLore;
+  /** The whole memory, once it owes nothing to the story read. */
+  memory: StoredMemory | null;
   /** What the engine reads of the conversation: its id, the seed of its markers, its summary, its
    *  note and its way. */
   conversation: {
@@ -65,16 +67,19 @@ async function cardOf(id: string, asking?: Asking): Promise<CharacterWithLore | 
 
 /** Everything a turn reads, at once: the story and its pages, its memory, the settings, then its
  *  card with its lorebook and its persona, or the default one. Each root costs a listing when this
- *  page holds it as it is. A card gone, or marked for deletion, is a conversation not there. */
+ *  page holds it as it is. A card gone, or marked for deletion, is a conversation not there. A
+ *  memory that owes the story read something settles it first: no prompt carries the memory of a
+ *  story that is no longer there. */
 export async function readInputs(id: string, asking?: Asking): Promise<TurnInputs> {
   if (!isId(id)) throw notFound();
-  const [got, memory, app] = await Promise.all([
+  const [got, read, app] = await Promise.all([
     story.read(id, asking, { listed: true }),
-    kv.readListed<StoredMemory>(keys.memory(id), asking),
+    readMemory(id, asking, { listed: true }),
     kv.readListed<App>(keys.settings, asking),
   ]);
   if (!got) throw notFound();
   const root = got.story;
+  const memory = read && memoryDue(root, read.memory) ? await settleOwed(id, root) : read?.memory ?? null;
   const [character, persona] = await Promise.all([
     cardOf(root.character_id, asking),
     personaOf(root.persona_id, asking).then((found) => found ?? personaOf(app?.value.default_persona ?? null, asking)),
@@ -88,14 +93,15 @@ export async function readInputs(id: string, asking?: Asking): Promise<TurnInput
     incomplete: got.incomplete,
     character,
     persona,
-    memories: factsOf(id, memory?.value ?? null),
+    memory,
+    memories: factsOf(id, memory),
     lore_entries: character.lore_entries,
     settings: {
       global_instructions: typeof values.global_instructions === "string" ? values.global_instructions : "",
       play_styles: values.play_styles as OutlookStory["settings"]["play_styles"],
       default_play_style: Object.hasOwn(values, "default_play_style") ? (values.default_play_style as string | null) : "balanced",
     },
-    conversation: { id, summary: textOf(memory?.value.summary), author_note: textOf(root.author_note), ...story.wayOf(root) },
+    conversation: { id, summary: textOf(memory?.summary), author_note: textOf(root.author_note), ...story.wayOf(root) },
   };
 }
 

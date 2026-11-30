@@ -251,10 +251,12 @@ describe("conversations, as the server treats them", () => {
     await w.kv.idle();
     const memory = (await server(store).value<StoredMemory>(`f/${made.id}`))!;
     await server(store).put(`f/${made.id}`, {
-      ...memory, summary: "So far.", running: { since: "2026-11-12T10:00:00" }, error: { error: "No model.", kind: "x" },
+      ...memory, summary: "So far.", running: { since: new Date().toISOString().replace("Z", ""), op: "consolidate", page: "p" },
+      failed: { pass: { error: "No model.", kind: "x", operation: "pass" }, last: "pass" },
     });
     expect(await w.data.conversations.get(made.id)).toMatchObject({
-      memory_running: true, memory_error: { error: "No model.", kind: "x" }, summary: "So far.",
+      memory_running: true, memory_operation: "consolidate", memory_error: { error: "No model.", kind: "x", operation: "pass" },
+      summary: "So far.",
     });
     await expect(w.data.conversations.get("b".repeat(32))).rejects.toMatchObject(missing("conversation"));
     await expect(w.data.conversations.withoutMessages("x/y")).rejects.toMatchObject(missing("conversation"));

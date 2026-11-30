@@ -1131,8 +1131,9 @@ describe("what a turn costs", () => {
       after: storage(marks.slice(marks.findLastIndex((m) => m.call === "set" && m.key === `c/${id}`))).map((m) => `${m.call} ${m.key.replace(id, "{id}")}`),
       bytesUp: up,
     };
-    // At the end: the reply, the release, and the session closed.
-    expect(report.after).toEqual([`set c/{id}`, `set t/{id}`]);
+    // At the end: the reply, the release, and the session closed; then whether the memory is due a
+    // pass, three listings when nothing changed since this page read them.
+    expect(report.after).toEqual([`set c/{id}`, `set t/{id}`, `list c/{id}`, `list f/{id}`, `list set/app`]);
     expect(report.hostCalls).toEqual(["session", "run", "remove"]);
     // Before the run: the claim, its first beat, then the message and the session together.
     expect(report.writesBeforeRun).toBeLessThanOrEqual(4);

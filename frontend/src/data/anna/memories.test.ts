@@ -1,5 +1,4 @@
 import { describe, expect, test } from "vitest";
-import { describeFailure } from "@/lib/errors";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import { sizeOf } from "./kv";
@@ -240,7 +239,9 @@ function on(store: FakeStore, first: Win) {
     /** A branch at `position`, as conversations.ts makes one: the memory `branched` gives, seeded under a new
      *  id, then the story up to the message. */
     async branchAt(position: number, id = ID) {
-      const made = await c.w.memories.branched(id, position);
+      const source = await c.w.memories.readMemory(id);
+      const root = (await c.w.story.head(id))!.story;
+      const made = await c.w.memories.branched(id, position, source?.memory ?? null, root);
       const branch = newId();
       await c.w.memories.seed(branch, made.memory, made.texts);
       const kept = (await c.messages(id)).filter((m) => m.position <= position).map((m) => ({ ...storedMessage(m), id: newId() }));
@@ -1171,7 +1172,7 @@ describe("facts and summaries, kept", () => {
 
   test("a branch never goes back to a summary typed over later turns", () => {
     const memory: StoredMemory = {
-      facts: [], summary: "Typed.", position: 8, running: null, error: null, left: 0,
+      facts: [], summary: "Typed.", position: 8, running: null, failed: null, left: 0, edits_seen: 0, sliced: null,
       rows: [{ p: 2, t: 0, k: "a".repeat(12) }, { p: 4, t: 2, k: "b".repeat(12) }, { p: 8, t: 0, k: "c".repeat(12) }],
     };
     const texts: Record<string, string> = { ["a".repeat(12)]: "To 2.", ["b".repeat(12)]: "Typed.", ["c".repeat(12)]: "To 8." };
@@ -1188,7 +1189,7 @@ describe("facts and summaries, kept", () => {
     expect(rewound(typedOnly, 6, { branch: false, textOf }).memory.position).toBe(4);
   });
 
-  test("a memory over 250 KB drops its oldest rows first, then is refused with a sentence", async () => {
+  test("a memory over 250 KB puts its facts and its lines in slices, drops none, and its root keeps only what came after", async () => {
     const c = await scene(40);
     for (let p = 2; p <= 40; p += 2) await c.pass(p, `To ${p}.`);
     // One fact fills the root to 40 bytes short of what a memory may hold.
@@ -1208,23 +1209,31 @@ describe("facts and summaries, kept", () => {
     await c.w.data.memories.create(ID, { content: "One more." });
 
     const after = (await c.s.get<Raw>(`f/${ID}`))!;
-    const kept = after.rows.map((r) => r.k);
-    expect(kept.length).toBeLessThan(all.length);
-    expect(kept.length).toBeGreaterThan(0);
-    expect(kept).toEqual(all.slice(all.length - kept.length));
-    expect(after.facts.map((f) => f.content)).toContain("One more.");
+    expect(after.sliced).toMatchObject({ set: expect.any(String), count: 1 });
+    expect([after.facts, after.rows]).toEqual([[], []]);
     const { _ops, ...root } = after;
     void _ops;
     expect(sizeOf(root)).toBeLessThanOrEqual(MEMORY_MAX);
     await c.w.kv.idle();
-    expect((await c.s.keys(`fs/${ID}/`)).length).toBe(kept.length);
+    // Every line keeps its text, and the facts read back whole.
+    expect((await c.s.keys(`fs/${ID}/`)).length).toBe(all.length);
+    expect([...(await c.names())].sort()).toEqual(["One more.", before.facts[0].content].sort());
 
-    c.w.calls.length = 0;
-    const refused = await c.w.data.memories.create(ID, { content: "y".repeat(2_000) }).catch((error: unknown) => error);
-    expect(refused).toMatchObject({ name: "DataError", kind: "value_too_large", resource: "memory" });
-    expect(describeFailure(refused as Error, (key) => key)).toBe("errors.tooLargeToKeep.memory");
-    expect(writes(c.w)).toEqual([]);
-    expect((await c.s.get<Raw>(`f/${ID}`))!.rows.map((r) => r.k)).toEqual(kept);
+    // What comes after stays in the root, beside the slices it names.
+    await c.w.data.memories.create(ID, { content: "And another." });
+    const then = (await c.s.get<Raw>(`f/${ID}`))!;
+    expect(then.sliced).toEqual(after.sliced);
+    expect(then.facts.map((f) => f.content)).toEqual(["And another."]);
+    expect((await c.names()).size).toBe(3);
+
+    // A sliced fact changed: the set is cut again, the old one goes.
+    const big = [...(await c.w.data.memories.list(ID))].find((f) => f.content.startsWith("xx"))!;
+    await c.w.data.memories.update(big.id, { is_pinned: true });
+    const again = (await c.s.get<Raw>(`f/${ID}`))!;
+    expect(again.sliced?.set).not.toBe(after.sliced?.set);
+    await c.w.kv.idle();
+    expect((await c.s.keys(`ff/${ID}/`)).every((k) => k.startsWith(`ff/${ID}/${again.sliced!.set}/`))).toBe(true);
+    expect((await c.w.data.memories.list(ID)).find((f) => f.id === big.id)?.is_pinned).toBe(true);
   });
 
   test("a summary typed over an older one goes back to the row that holds it, and to the start when no row does", async () => {
@@ -1490,14 +1499,6 @@ describe("facts and summaries, kept", () => {
     expect(await c.s.get(`t/${other}`)).toBeNull();
   });
 
-  test("extracting and consolidating are not in this build yet", async () => {
-    const c = await scene(2);
-
-    const unavailable = { name: "DataError", kind: "unavailable" };
-    await expect(c.w.data.memories.extract(ID)).rejects.toMatchObject(unavailable);
-    await expect(c.w.data.memories.consolidate(ID)).rejects.toMatchObject(unavailable);
-  });
-
   test("a memory seeded with a row whose text it was not given is refused, and nothing is written", async () => {
     const c = await scene(0);
     const branch = newId();
@@ -1711,13 +1712,14 @@ describe("a memory taken back: each rule", () => {
     expect(await c.names()).toEqual(new Set(["Of 8."]));
   });
 
-  test("a branch starts with no pass running, no error and nothing left, and without a row whose text is gone", async () => {
+  test("a branch starts with no pass running, no failure, nothing left, no change read, and without a row whose text is gone", async () => {
     const c = await scene(8);
     for (const position of [2, 4, 6]) await c.pass(position, `To ${position}.`);
     await c.edit((memory) => {
-      memory.running = { since: "2026-11-12T10:00:00+00:00" };
-      memory.error = { error: "The model failed.", kind: "model" };
+      memory.running = { since: "2026-11-12T10:00:00", op: "pass", page: "p" };
+      memory.failed = { pass: { error: "The model failed.", kind: "model", operation: "pass" }, last: "pass" };
       memory.left = 3;
+      memory.edits_seen = 5;
     });
     const two = (await c.s.get<Raw>(`f/${ID}`))!.rows.find((r) => r.p === 2)!;
     await c.s.remove(`fs/${ID}/${pad(2)}-${two.k}`);
@@ -1725,7 +1727,7 @@ describe("a memory taken back: each rule", () => {
     const branch = await c.branchAt(6);
 
     const root = (await c.s.get<Raw>(`f/${branch}`))!;
-    expect([root.running, root.error, root.left]).toEqual([null, null, 0]);
+    expect([root.running, root.failed, root.left, root.edits_seen]).toEqual([null, null, 0, 0]);
     expect(await c.summaries(branch)).toEqual([[4, "To 4."], [6, "To 6."]]);
   });
 

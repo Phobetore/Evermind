@@ -1,0 +1,619 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Message } from "@/types";
+import { FakeHost, FakeStore, type Call } from "./fake/store";
+import type { Script } from "./fake/model";
+import { openWindow } from "./fake/window";
+import type { StoredMemory } from "./memories";
+import type { StoredMessage } from "./story";
+
+// The memory keeping itself in the browser edition: a pass under its lease, the second ask with
+// more room, the cadence after a whole reply, what the memory owes the changes of its story, and
+// what is too large for one value kept in slices.
+
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10) });
+});
+afterEach(() => vi.useRealTimers());
+
+type Hook = (call: Call, key: string) => void | Promise<void>;
+
+/** A window, its modules, and every call it made, with the key each named. */
+async function windowOn(store: FakeStore) {
+  const { host, data } = await openWindow(store);
+  const [memories, story, kv, pass, clock] = await Promise.all([
+    import("./memories"), import("./story"), import("./kv"), import("./pass"), import("./clock"),
+  ]);
+  const calls: { call: Call; key: string }[] = [];
+  const w = { host, data, memories, story, kv, pass, clock, calls, before: null as Hook | null };
+  host.beforeCall = async (call, key) => {
+    calls.push({ call, key });
+    await w.before?.(call, key);
+  };
+  return w;
+}
+
+type Win = Awaited<ReturnType<typeof windowOn>>;
+
+/** The server as a test sees it, with no window in between. */
+function server(store: FakeStore) {
+  const { storage } = new FakeHost(store);
+  return {
+    value: async <T = Record<string, unknown>>(key: string) => {
+      const got = await storage.get({ key });
+      return got.exists ? (got.value as T) : null;
+    },
+    put: (key: string, value: unknown) => storage.set({ key, value }),
+    remove: (key: string) => storage.delete({ key }),
+    keys: async (prefix: string) => (await storage.list({ prefix, limit: 500 })).items.map((i) => i.key),
+  };
+}
+
+/** Lets the clock run, a tenth of a second at a time, until `done` says so, or `most` has passed. */
+async function until(done: () => boolean | Promise<boolean>, most = 10 * MINUTE): Promise<void> {
+  for (let ms = 0; ms < most; ms += 100) {
+    if (await done()) return;
+    await vi.advanceTimersByTimeAsync(100);
+  }
+  throw new Error("It never came.");
+}
+
+/** What a call gives, the clock let run until it does. */
+async function settled<T>(work: Promise<T>, most = 10 * MINUTE): Promise<T> {
+  let out: { value: T } | { error: unknown } | null = null;
+  work.then((value) => (out = { value }), (error: unknown) => (out = { error }));
+  await until(() => out !== null, most);
+  const got = out as unknown as { value: T } | { error: unknown };
+  if ("error" in got) throw got.error;
+  return got.value;
+}
+
+const refusal = (work: Promise<unknown>) => settled(work).then(() => null, (error: unknown) => error);
+
+/** A model's answer to a pass. */
+const pass = (facts: string[], summary: string | null = "So far."): Script => ({
+  pieces: [JSON.stringify({ facts: facts.map((content) => ({ content })), ...(summary === null ? {} : { summary }) })],
+});
+
+let next = 0;
+const newId = () => (++next).toString(16).padStart(32, "0");
+
+/** A card, a conversation with its greeting, and `exchanges` of the person's message then a
+ *  reply, written into the story as a turn leaves them. */
+async function scene(exchanges = 0, text = (p: number) => `Turn number ${p}.`) {
+  const store = new FakeStore();
+  const a = await windowOn(store);
+  const card = await a.data.characters.create({ name: "Ana", description: "A baker.", greeting: "Welcome." } as never);
+  const convo = await a.data.conversations.create({ character_id: card.id, persona_id: null, model_id: null });
+  const c = {
+    store, a, id: convo.id, s: server(store),
+    async talk(n: number, w: Win = a) {
+      let at = (await w.story.head(convo.id))!.story.last_position;
+      for (let i = 0; i < n * 2; i++) {
+        at++;
+        const made: Omit<StoredMessage, "position"> = {
+          id: newId(), role: at % 2 ? "user" : "assistant", variants: [text(at)], active_index: 0, meta: {},
+          created_at: "2026-11-30T10:00:00",
+        };
+        await w.story.append(convo.id, made, made.id);
+      }
+    },
+    memory: async () => (await c.s.value<StoredMemory>(`f/${convo.id}`))!,
+    messages: async (w: Win = a): Promise<Message[]> => (await w.story.read(convo.id))!.messages,
+    asked: (i: number) => store.model.completions[i].request.messages[0].content,
+  };
+  await c.talk(exchanges);
+  return c;
+}
+
+/** The turns a pass's request names, by their position. */
+const turnsIn = (content: string) => [...content.matchAll(/\(turn (\d+)\)/g)].map((m) => Number(m[1]));
+
+describe("a pass asked for", () => {
+  test("Remember reads every turn the memory has not read, writes its facts and its summary, and lifts its lease in that write", async () => {
+    const c = await scene(5);
+    c.store.model.queue("complete", pass(["Ana bakes bread."], "Ana and Alex met."));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(got.facts_added.map((f) => [f.content, f.source_position, f.source])).toEqual([["Ana bakes bread.", 10, "auto"]]);
+    expect(got.summary).toBe("Ana and Alex met.");
+    expect(got.memories).toHaveLength(1);
+    // The greeting is the card's, not a turn of the story.
+    expect(turnsIn(c.asked(0))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const memory = await c.memory();
+    expect([memory.position, memory.summary, memory.running, memory.rows.map((r) => r.p)]).toEqual([10, "Ana and Alex met.", null, [10]]);
+    expect(c.store.model.completions).toHaveLength(1);
+    expect(c.store.model.completions[0]).toMatchObject({ mark: `f/${c.id}`, request: { thinking: false } });
+  });
+
+  test("a window that asks while another's pass waits for the model is refused, and nothing is paid twice", async () => {
+    const c = await scene(4);
+    const b = await windowOn(c.store);
+    c.store.model.queue("complete", { ...pass(["Once."]), firstAfter: 30 * SECOND });
+    const first = c.a.data.memories.extract(c.id);
+    await until(() => c.store.model.completions.length === 1);
+
+    expect(await refusal(b.data.memories.extract(c.id))).toMatchObject({ kind: "memory_busy" });
+
+    await settled(first);
+    expect(c.store.model.completions).toHaveLength(1);
+    expect((await b.data.memories.list(c.id)).map((f) => f.content)).toEqual(["Once."]);
+  });
+
+  test("a pass reads the story after its lease is written, never before", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass([]));
+    c.a.calls.length = 0;
+
+    await settled(c.a.data.memories.extract(c.id));
+
+    const lease = c.a.calls.findIndex((x) => x.call === "set" && x.key === `f/${c.id}`);
+    const story = c.a.calls.findIndex((x) => (x.call === "get" || x.call === "list") && x.key === `c/${c.id}`);
+    expect(lease).toBeGreaterThanOrEqual(0);
+    expect(story).toBeGreaterThan(lease);
+  });
+
+  test("a pass with nothing to read lifts its lease, asks nothing, and the next pass is not refused", async () => {
+    const c = await scene(2);
+    c.store.model.queue("complete", pass(["One."]));
+    await settled(c.a.data.memories.extract(c.id));
+
+    const again = await settled(c.a.data.memories.extract(c.id));
+
+    expect(again.facts_added).toEqual([]);
+    expect(c.store.model.completions).toHaveLength(1);
+    expect((await c.memory()).running).toBeNull();
+    await c.talk(1);
+    const b = await windowOn(c.store);
+    c.store.model.queue("complete", pass(["Two."]));
+    expect((await settled(b.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["Two."]);
+  });
+
+  test("two windows that start a pass together pay for one", async () => {
+    const c = await scene(4);
+    const b = await windowOn(c.store);
+    // Each has told the host's time already: two measures at once refuse each other.
+    await settled(c.a.clock.serverTime());
+    await settled(b.clock.serverTime());
+    c.store.model.answer("complete", () => ({ ...pass(["Once."]), firstAfter: 20 * SECOND }));
+
+    const [one, two] = await Promise.all([refusal(c.a.data.memories.extract(c.id)), refusal(b.data.memories.extract(c.id))]);
+
+    expect(c.store.model.completions).toHaveLength(1);
+    expect([one, two].filter((e) => e === null)).toHaveLength(1);
+    expect([one, two].find((e) => e !== null)).toMatchObject({ kind: "memory_busy", status: 409 });
+    expect((await c.a.data.memories.list(c.id)).map((f) => f.content)).toEqual(["Once."]);
+  });
+
+  test("a call to the model whose answer was lost keeps the lease until it lapses, and no second pass pays meanwhile", async () => {
+    const c = await scene(4);
+    c.store.model.queue("complete", { pieces: [], fail: { code: "transport", after: 0 } });
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_connection_lost" });
+
+    const b = await windowOn(c.store);
+    expect(await refusal(b.data.memories.extract(c.id))).toMatchObject({ kind: "memory_busy" });
+    expect((await c.memory()).running).toMatchObject({ op: "extract" });
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(await refusal(b.data.memories.extract(c.id))).toMatchObject({ kind: "memory_busy" });
+    expect(c.store.model.completions).toHaveLength(1);
+    // Past its lease, the pass runs.
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    c.store.model.queue("complete", pass(["Late."]));
+    expect((await settled(b.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["Late."]);
+  });
+
+  test("a pass cut short by its room is asked once more with more, and the next pass starts there", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { pieces: ['{"facts": [{"content": "Ha'], stop: "maxTokens" }, pass(["Half kept."]));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(got.facts_added.map((f) => f.content)).toEqual(["Half kept."]);
+    const [first, second] = c.store.model.completions;
+    expect([undefined, 2048]).toContain(first.request.maxTokens);
+    expect(second.request.maxTokens).toBe(8192);
+    expect(c.store.model.completions).toHaveLength(2);
+
+    // Learned: one call now, from that room.
+    await c.talk(1);
+    c.store.model.queue("complete", pass(["Third."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect(c.store.model.completions).toHaveLength(3);
+    expect(c.store.model.completions[2].request.maxTokens).toBe(8192);
+  });
+
+  test("a pass whose answer cannot be read says so, and writes nothing but the lifted lease", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { pieces: ["I would rather not."] });
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_unreadable", status: 502 });
+
+    const memory = await c.memory();
+    expect([memory.position, memory.facts, memory.running]).toEqual([0, [], null]);
+    expect(memory.failed?.pass).toMatchObject({ kind: "model_unreadable", operation: "extract" });
+    expect((await c.a.data.conversations.get(c.id)).memory_error).toMatchObject({ kind: "model_unreadable", operation: "extract" });
+    // A Remember that succeeds clears it.
+    c.store.model.queue("complete", pass(["Now."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect((await c.a.data.conversations.get(c.id)).memory_error).toBeNull();
+  });
+
+  test("a fact changed in another window while the model read refuses the pass, and keeps the person's words", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["First."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    const b = await windowOn(c.store);
+    const fact = (await b.data.memories.list(c.id))[0];
+    c.store.model.queue("complete", { ...pass(["Second."]), firstAfter: 10 * SECOND });
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      await b.data.memories.update(fact.id, { content: "Put right." });
+    };
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "facts_changed" });
+
+    expect((await b.data.memories.list(c.id)).map((f) => [f.content, f.source])).toEqual([["Put right.", "user"]]);
+    expect((await c.memory()).running).toBeNull();
+  });
+
+  test("a pass of a story with a page that cannot be read says why, and asks nothing", async () => {
+    const big = (p: number) => `Turn ${p} ` + "x".repeat(30_000);
+    const d = await scene(12, big);
+    const page = (await d.s.keys(`m/${d.id}/`))[0];
+    expect(page).toBeDefined();
+    await d.s.remove(page);
+    const fresh = await windowOn(d.store);
+
+    expect(await refusal(fresh.data.memories.extract(d.id))).toMatchObject({ kind: "story_incomplete" });
+
+    expect(d.store.model.completions).toHaveLength(0);
+    expect((await d.memory()).running).toBeNull();
+    expect((await d.memory()).failed).toBeNull();
+  });
+
+  test("the conversation says its memory is running, and which, only while the lease is fresh", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { ...pass(["Slow."]), firstAfter: 30 * SECOND });
+    const asked = c.a.data.memories.extract(c.id);
+    const b = await windowOn(c.store);
+    await until(() => c.store.model.completions.length === 1);
+
+    expect(await settled(b.data.conversations.get(c.id))).toMatchObject({ memory_running: true, memory_operation: "extract" });
+
+    await settled(asked);
+    expect(await settled(b.data.conversations.get(c.id))).toMatchObject({ memory_running: false, memory_operation: null });
+  });
+
+  test("a Remember whose page closes before its answer is told by the next page, once its lease lapsed", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { ...pass(["Never kept."]), firstAfter: 60 * SECOND });
+    void c.a.data.memories.extract(c.id).catch(() => undefined);
+    await until(() => c.store.model.completions.length === 1);
+    c.a.host.halt();
+
+    const b = await windowOn(c.store);
+    expect(await settled(b.data.conversations.get(c.id))).toMatchObject({ memory_running: true, memory_error: null });
+    await vi.advanceTimersByTimeAsync(8 * MINUTE);
+    const later = await windowOn(c.store);
+    // Opening never waits for the host's time: a page that has not measured it yet takes a lease as
+    // fresh, and measures it behind.
+    await settled(later.data.conversations.get(c.id));
+    await settled(later.kv.idle());
+    const got = await settled(later.data.conversations.get(c.id));
+
+    expect(got).toMatchObject({ memory_running: false, memory_error: { kind: "window_closed", operation: "extract" } });
+    expect((await c.memory()).facts).toEqual([]);
+    // The next pass takes the lapsed lease over, and says nothing more of it once it succeeds.
+    c.store.model.queue("complete", pass(["Kept."]));
+    await settled(later.data.memories.extract(c.id));
+    expect((await settled(later.data.conversations.get(c.id))).memory_error).toBeNull();
+  });
+});
+
+describe("a pass and its story", () => {
+  test("a pass whose turns were cut while the model read keeps nothing of them", async () => {
+    const c = await scene(6);
+    const b = await windowOn(c.store);
+    await b.story.read(c.id);
+    c.store.model.queue("complete", { ...pass(["Of the end."]), firstAfter: 20 * SECOND });
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      const sixth = (await c.messages(b)).find((m) => m.position === 6)!;
+      await b.data.messages.removeFrom(sixth.id);
+    };
+
+    await settled(c.a.data.memories.extract(c.id));
+    // The story goes on past where the memory read, as it did before the cut.
+    await c.talk(5, b);
+
+    // The next reader takes the memory back before the turns that went.
+    const reader = await windowOn(c.store);
+    const read = await settled(reader.data.conversations.get(c.id));
+    await reader.kv.idle();
+    expect(read.messages!.map((m) => m.position)).toEqual([...Array(16).keys()]);
+    const memory = await c.memory();
+    expect(memory.position).toBeLessThanOrEqual(5);
+    expect(memory.facts.filter((f) => f.source_position > 5)).toEqual([]);
+    expect((await reader.data.memories.list(c.id)).map((f) => f.content)).not.toContain("Of the end.");
+  });
+
+  test("an edit whose write of the story lands after the pass is taken back by the next reader", async () => {
+    const c = await scene(6);
+    const b = await windowOn(c.store);
+    const fifth = (await c.messages(b)).find((m) => m.position === 5)!;
+    c.store.model.queue("complete", { ...pass(["Read from the old words."]), firstAfter: 20 * SECOND });
+    let written = () => {};
+    const passWritten = new Promise<void>((resolve) => (written = resolve));
+    const editing: { done: Promise<unknown> | null } = { done: null };
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      // Its write of the story waits until the pass has written.
+      b.before = async (at, key) => {
+        if (at === "set" && key === `c/${c.id}`) await passWritten;
+      };
+      editing.done = b.data.messages.update(fifth.id, { content: "Other words." });
+    };
+
+    await settled(c.a.data.memories.extract(c.id));
+    expect((await c.memory()).position).toBe(12);
+    written();
+    await settled(editing.done!);
+
+    const reader = await windowOn(c.store);
+    const inputs = await settled(reader.data.conversations.outlook(c.id));
+    void inputs;
+    const memory = await c.memory();
+    expect(memory.position).toBeLessThanOrEqual(4);
+    expect(memory.facts.map((f) => f.content)).not.toContain("Read from the old words.");
+    expect(memory.edits_seen).toBe((await c.s.value<{ edit_n: number }>(`c/${c.id}`))!.edit_n);
+  });
+
+  test("a pass that another window took back for an edit it did not read writes nothing", async () => {
+    const c = await scene(6);
+    const b = await windowOn(c.store);
+    const third = (await c.messages(b)).find((m) => m.position === 3)!;
+    c.store.model.queue("complete", pass(["First."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(2);
+    c.store.model.queue("complete", { ...pass(["From the old third."]), firstAfter: 20 * SECOND });
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      await b.data.messages.update(third.id, { content: "Another third." });
+      // A third window reads the story and the memory together, and settles what is owed.
+      const reader = await windowOn(c.store);
+      await reader.data.conversations.outlook(c.id);
+    };
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "conversation_changed" });
+
+    expect((await c.memory()).facts.map((f) => f.content)).not.toContain("From the old third.");
+    expect((await c.memory()).running).toBeNull();
+  });
+
+  test("a cut stopped between the memory and the story loses no turn", async () => {
+    const c = await scene(50);
+    // The memory read the whole story, as passes would have.
+    const s = c.s;
+    const k = "d".repeat(12);
+    await s.put(`fs/${c.id}/${String(100).padStart(8, "0")}-${k}`, { text: "All of it." });
+    const memory = await c.memory();
+    await s.put(`f/${c.id}`, { ...memory, position: 100, summary: "All of it.", rows: [{ p: 100, t: 0, k }] });
+    // A cut at 10 whose page died once the memory was taken back: the story is whole.
+    await c.a.memories.rewind(c.id, 9);
+    expect((await c.memory()).position).toBe(0);
+
+    const asked: number[][] = [];
+    for (let i = 0; i < 3; i++) {
+      c.store.model.queue("complete", pass([`Part ${i}.`]));
+      await settled(c.a.data.memories.extract(c.id));
+      asked.push(turnsIn(c.asked(i)));
+    }
+
+    // The oldest unread first, forty at a time: nothing in the middle is skipped.
+    expect(asked.map((turns) => [turns[0], turns[turns.length - 1], turns.length])).toEqual([[1, 40, 40], [41, 80, 40], [81, 100, 20]]);
+    expect((await c.memory()).position).toBe(100);
+  });
+
+  test("the greeting is the card's, never read by a pass", async () => {
+    const c = await scene(3);
+    const greeting = (await c.messages())[0];
+    expect(greeting.meta).toMatchObject({ greeting: true });
+    c.store.model.queue("complete", pass([]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect(turnsIn(c.asked(0))).not.toContain(0);
+  });
+});
+
+describe("the automatic pass", () => {
+  test("is due after eight whole replies, runs from the page that wrote the last, and leaves the four newest unread", async () => {
+    const c = await scene(7);
+    c.store.model.queue("run", { pieces: ["The eighth."] });
+    c.store.model.queue("complete", pass(["Eight replies in."]));
+
+    await settled(c.a.data.turns.start({ conversation_id: c.id, mode: "send", content: "Again." }));
+    await until(() => c.store.model.completions.length === 1);
+    await until(async () => (await c.memory()).running === null && (await c.memory()).position > 0);
+
+    expect(c.store.model.completions[0].window).toBe(c.a.host.id);
+    // Seventeen messages, the four newest left: up to the twelfth.
+    expect(turnsIn(c.asked(0)).at(-1)).toBe(12);
+    expect((await c.memory()).position).toBe(12);
+  });
+
+  test("is not due after seven, nor ever while the automatic memory is switched off", async () => {
+    const c = await scene(7);
+    c.a.pass.scheduleIfDue(c.id);
+    await c.a.kv.idle();
+    expect(c.store.model.completions).toHaveLength(0);
+
+    await c.talk(1);
+    await c.a.data.settings.update({ auto_memory: false });
+    c.a.pass.scheduleIfDue(c.id);
+    await c.a.kv.idle();
+    expect(c.store.model.completions).toHaveLength(0);
+
+    await c.a.data.settings.update({ auto_memory: true });
+    c.store.model.queue("complete", pass([]));
+    c.a.pass.scheduleIfDue(c.id);
+    await until(() => c.store.model.completions.length === 1);
+  });
+
+  test("a failed automatic pass waits seven whole replies, and the seventh tries again", async () => {
+    const c = await scene(8);
+    c.store.model.queue("complete", { pieces: [], fail: { code: "provider_error", after: 0 } });
+    c.a.pass.scheduleIfDue(c.id);
+    await until(async () => (await c.memory()).failed !== null);
+    expect((await c.memory()).left).toBe(7);
+    expect((await settled(c.a.data.conversations.get(c.id))).memory_error).toMatchObject({ kind: "model_error", operation: "pass" });
+
+    for (let i = 1; i <= 6; i++) {
+      await c.talk(1);
+      c.a.pass.scheduleIfDue(c.id);
+      await c.a.kv.idle();
+    }
+    expect(c.store.model.completions).toHaveLength(1);
+    expect((await c.memory()).left).toBe(1);
+
+    c.store.model.queue("complete", pass(["At last."]));
+    await c.talk(1);
+    c.a.pass.scheduleIfDue(c.id);
+    await until(() => c.store.model.completions.length === 2);
+    await until(async () => (await c.memory()).running === null && (await c.memory()).failed === null);
+  });
+});
+
+describe("Condense", () => {
+  test("merges the model's facts nobody pinned and keeps the person's; fewer than eight are refused", async () => {
+    const c = await scene(3);
+    const theirs = await c.a.data.memories.create(c.id, { content: "Mine.", is_pinned: false });
+    expect(await refusal(c.a.data.memories.consolidate(c.id))).toMatchObject({ kind: "too_few_facts", status: 409 });
+    expect(c.store.model.completions).toHaveLength(0);
+
+    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Fact ${i}.`)));
+    await settled(c.a.data.memories.extract(c.id));
+    c.store.model.queue("complete", { pieces: [JSON.stringify({ facts: [{ content: "Facts 0 to 8." }] })] });
+
+    const got = await settled(c.a.data.memories.consolidate(c.id));
+
+    expect([got.before, got.after]).toEqual([10, 2]);
+    expect(got.memories.map((f) => f.content).sort()).toEqual(["Facts 0 to 8.", theirs.content]);
+    expect((await c.memory()).running).toBeNull();
+  });
+});
+
+describe("what the memory owes its story", () => {
+  test("an edit of a turn the memory read takes it back before that turn at the next reading; one it did not read takes nothing", async () => {
+    const c = await scene(6);
+    c.store.model.queue("complete", pass(["Of six."]));
+    await settled(c.a.data.memories.extract(c.id));
+    const read = (await c.memory()).position;
+    expect(read).toBe(12);
+    await c.talk(2);
+
+    const fourteen = (await c.messages()).find((m) => m.position === 14)!;
+    await c.a.data.messages.update(fourteen.id, { content: "Not read yet." });
+    await settled(c.a.data.conversations.outlook(c.id));
+    expect((await c.memory()).position).toBe(12);
+    expect((await c.memory()).facts.map((f) => f.content)).toEqual(["Of six."]);
+
+    const four = (await c.messages()).find((m) => m.position === 4)!;
+    await c.a.data.messages.update(four.id, { content: "Read, and changed." });
+    await settled(c.a.data.conversations.outlook(c.id));
+    const memory = await c.memory();
+    expect(memory.position).toBeLessThanOrEqual(3);
+    expect(memory.facts).toEqual([]);
+  });
+
+  test("a typo put right in the greeting takes nothing back", async () => {
+    const c = await scene(4);
+    c.store.model.queue("complete", pass(["Kept."]));
+    await settled(c.a.data.memories.extract(c.id));
+    const greeting = (await c.messages())[0];
+    const before = (await c.s.value<{ edit_n?: number }>(`c/${c.id}`))!.edit_n ?? 0;
+
+    await c.a.data.messages.update(greeting.id, { content: "Welcome!" });
+
+    expect((await c.s.value<{ edit_n?: number }>(`c/${c.id}`))!.edit_n ?? 0).toBe(before);
+    await settled(c.a.data.conversations.outlook(c.id));
+    expect((await c.memory()).facts.map((f) => f.content)).toEqual(["Kept."]);
+  });
+
+  test("every change of a message already there is noted in its root, one per position, sixty-four at most; an append is not", async () => {
+    const c = await scene(40);
+    const root = async () => (await c.s.value<{ edits?: { n: number; p: number }[]; edit_n?: number; edits_floor?: number }>(`c/${c.id}`))!;
+    await c.talk(1);
+    expect((await root()).edit_n ?? 0).toBe(0);
+
+    const messages = await c.messages();
+    await c.a.data.messages.update(messages[5].id, { content: "Five." });
+    await c.a.data.messages.update(messages[5].id, { content: "Five again." });
+    expect(await root()).toMatchObject({ edit_n: 2, edits: [{ n: 2, p: 5 }], edits_floor: 0 });
+
+    for (let p = 6; p <= 70; p++) await c.a.data.messages.update(messages[p].id, { content: `Changed ${p}.` });
+    const many = await root();
+    expect(many.edits).toHaveLength(64);
+    expect(many.edits![0]).toEqual({ n: 4, p: 7 });
+    expect(many.edits_floor).toBe(3);
+
+    await c.a.data.messages.removeFrom(messages[80].id);
+    expect((await root()).edits!.at(-1)).toEqual({ n: 68, p: 80 });
+  });
+
+  test("a branch reads its source's memory before its story, and leaves behind what the source owes", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["Of the old fourth."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(3);
+    const fourth = (await c.messages()).find((m) => m.position === 4)!;
+    await c.a.data.messages.update(fourth.id, { content: "Another fourth." });
+    const b = await windowOn(c.store);
+    b.calls.length = 0;
+    const eight = (await c.messages(b)).find((m) => m.position === 8)!;
+    b.calls.length = 0;
+
+    const branch = await settled(b.data.messages.branch(eight.id));
+
+    const memoryRead = b.calls.findIndex((x) => x.key === `f/${c.id}`);
+    const storyRead = b.calls.findIndex((x) => x.key === `c/${c.id}`);
+    expect(memoryRead).toBeGreaterThanOrEqual(0);
+    expect(memoryRead).toBeLessThan(storyRead);
+    expect((await b.data.memories.list(branch.id)).map((f) => f.content)).toEqual([]);
+  });
+});
+
+describe("a memory too large for one value", () => {
+  test("a thousand facts are kept, read and taken back", async () => {
+    const c = await scene(6);
+    await c.a.data.memories.create(c.id, { content: "The person's own." });
+    const thousand = Array.from({ length: 1000 }, (_, i) => `Fact number ${i}: ` + "a detail of the story ".repeat(10).trim());
+    c.store.model.queue("complete", pass(thousand));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(got.facts_added).toHaveLength(1000);
+    const root = await c.memory();
+    expect(root.sliced).not.toBeNull();
+    expect((await c.s.keys(`ff/${c.id}/`)).length).toBe(root.sliced!.count);
+    const other = await windowOn(c.store);
+    const listed = await other.data.memories.list(c.id);
+    expect(listed).toHaveLength(1001);
+    expect(new Set(listed.map((f) => f.content))).toEqual(new Set([...thousand, "The person's own."]));
+
+    // A cut before the turns they came from takes them back; the person's stays.
+    const sixth = (await c.messages(other)).find((m) => m.position === 6)!;
+    await other.data.messages.removeFrom(sixth.id);
+    await other.kv.idle();
+    expect((await other.data.memories.list(c.id)).map((f) => f.content)).toEqual(["The person's own."]);
+    expect(await c.s.keys(`ff/${c.id}/`)).toEqual([]);
+    expect((await c.memory()).sliced).toBeNull();
+  });
+});

@@ -7,7 +7,7 @@ import { finishDeleting, type CardRoot } from "./characters";
 import { pageShown, serverMs, serverNow, told as clock } from "./clock";
 import { now } from "./host";
 import * as kv from "./kv";
-import type { StoredMemory } from "./memories";
+import { readMemory } from "./memories";
 import { opened, keys } from "./schema";
 import * as story from "./story";
 
@@ -73,7 +73,7 @@ async function sweeping(now: string, count: Count): Promise<void> {
   const at = timeOf(now);
   if (at === null) throw new Error(`${now} is not a time of the server.`);
   const listed: Record<string, kv.Listed[]> = {};
-  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "v/", "fs/", "lore/", "card/", "notes/", "greet/", "media/"]) {
+  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "v/", "fs/", "ff/", "lore/", "card/", "notes/", "greet/", "media/"]) {
     listed[prefix] = await kv.listKeys(prefix);
   }
   const aged = (items: kv.Listed[]) => items.filter((item) => old(item, at));
@@ -131,16 +131,20 @@ async function sweeping(now: string, count: Count): Promise<void> {
     await kv.inBatches(leaves.filter((leaf) => !named.has(leaf.key)).map((leaf) => () => drop(leaf.key, count)));
   }));
 
-  // 5. The lines of summaries the memory does not name, then the slices of a card that are not of
-  // the sets it names, each against its root read now.
-  await kv.inBatches([...byOwner(aged(listed["fs/"]))].map(([id, lines]) => async () => {
-    const got = await kv.read<StoredMemory>(keys.memory(id));
-    const rows: unknown[] = got ? got.value.rows : [];
-    // A line that cannot be read names nothing, as the memory reads it.
-    const named = new Set(rows
-      .filter((row): row is { p: number; k: string } => isObject(row) && Number.isInteger(row.p) && typeof row.k === "string")
-      .map((row) => keys.summary(id, row.p, row.k)));
-    await kv.inBatches(lines.filter((line) => !named.has(line.key)).map((line) => () => drop(line.key, count)));
+  // 5. The lines of summaries the memory does not name, in its root or in its slices, and the
+  // slices of a set it does not name; then the slices of a card that are not of the sets it names,
+  // each against its root read now. A memory whose slices cannot be read names what it may: its
+  // lines are left.
+  const ofMemories = byOwner(aged([...listed["fs/"], ...listed["ff/"]]));
+  await kv.inBatches([...ofMemories].map(([id, under]) => async () => {
+    const got = await readMemory(id);
+    const set = got?.root.sliced?.set ?? null;
+    const lost = got?.lost ?? false;
+    const named = new Set((got?.memory.rows ?? []).map((row) => keys.summary(id, row.p, row.k)));
+    const unnamed = under.filter((item) => (item.key.startsWith("ff/")
+      ? item.key.split("/")[2] !== set
+      : !lost && !named.has(item.key)));
+    await kv.inBatches(unnamed.map((item) => () => drop(item.key, count)));
   }));
   const slices = aged([...listed["lore/"], ...listed["card/"], ...listed["notes/"], ...listed["greet/"]]);
   await kv.inBatches([...byOwner(slices)].map(([id, under]) => async () => {
