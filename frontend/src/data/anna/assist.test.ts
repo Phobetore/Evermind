@@ -427,6 +427,25 @@ describe("a card written by the assistant", () => {
     expect(await stateOf(b, id)).toMatchObject(whole);
   });
 
+  test("the end of a card the storage refuses for good is still given in its page, the refusal said", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    let sets = 0;
+    a.before = (call, key) => {
+      if (call === "set" && key.startsWith("t/assist/") && ++sets === 2) a.host.failNext("set", "quota_exceeded");
+    };
+    store.model.queue("stream", { pieces: [JSON.stringify(CARD)] });
+    const id = await begin(a);
+    await until(() => sets >= 2);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    for (const wait of [0, 2 * MINUTE]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(await stateOf(a, id)).toMatchObject({
+        running: false, missing: [], error: { kind: "storage_full" }, draft: { name: "Mira", greeting: "Looking for something?" },
+      });
+    }
+  });
+
   test("an answer of characters of several bytes is cut by its bytes, at a whole character", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

@@ -281,7 +281,8 @@ async function beating(job: Job): Promise<void> {
 }
 
 /** Writes the end of this page's card, for as long as the page lives; nothing once the root is no
- *  longer this page's. */
+ *  longer this page's. An end the storage refuses for good stays this page's to give, the refusal
+ *  said: its draft still reaches the editor, though other windows only see the last beat. */
 async function writeEnd(job: Job, end: AssistRoot): Promise<void> {
   for (;;) {
     try {
@@ -293,8 +294,13 @@ async function writeEnd(job: Job, end: AssistRoot): Promise<void> {
       if (!mine) job.lost = true;
       return;
     } catch (error) {
-      if (kindOf(error) === "not_found" || !passing(error)) {
+      if (kindOf(error) === "not_found") {
         job.lost = true;
+        return;
+      }
+      if (!passing(error)) {
+        const refusal = { kind: (kindOf(error) as string | undefined) ?? "internal", message: (error as Error)?.message };
+        job.end = { ...end, error: end.error ?? bodyOf(refusal) };
         return;
       }
       await pause(END_RETRY_MS);
