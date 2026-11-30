@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { BUILT_IN } from "@/engine/ways";
 import type { Message, TurnEvent } from "@/types";
 import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
 import { openWindow } from "./fake/window";
 import type { Script } from "./fake/model";
+import { hostReply } from "./model";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -1222,11 +1224,21 @@ describe("write for me", () => {
     await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_only_thought" });
   });
 
-  test("write for me is given the ceiling of the conversation's way", async () => {
+  test("write for me follows the conversation's own way: its ceiling, and the turns it reads", async () => {
     const { store, a, id } = await scene();
+    // A way of its own, not the one offered to new conversations: another room, fewer turns read.
+    await settled(a.data.conversations.update(id, { play_style: "light", play_overrides: { history_limit: 2 } } as never));
+    for (const [n, text] of ["One.", "Two.", "Three.", "Four."].entries()) {
+      await a.story.append(id, {
+        id: a.kv.id32(), role: n % 2 ? "user" : "assistant", variants: [text], active_index: 0, meta: {}, created_at: "x",
+      }, `m${n}`);
+    }
     store.model.queue("complete", { pieces: ["I wave."] });
     await settled(a.data.turns.impersonate(id));
-    expect(store.model.completions[0].request.maxTokens).toEqual(expect.any(Number));
+    const { request } = store.model.completions[0];
+    expect(hostReply(BUILT_IN.light.reply_room).sent).not.toBe(hostReply(BUILT_IN.balanced.reply_room).sent);
+    expect(request.maxTokens).toBe(hostReply(BUILT_IN.light.reply_room).sent);
+    expect(request.messages.map((m: { content: string }) => m.content)).toEqual(["Three.", "Four."]);
   });
 
   test("a conversation that is not there has nothing to write for", async () => {
