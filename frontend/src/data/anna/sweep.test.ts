@@ -149,7 +149,17 @@ async function sweptToTheEnd(store: FakeStore): Promise<void> {
 
 /** One kind of leftover: what makes an old one and a young one of it, and the keys a root names next
  *  to them, which are made as old as the old one. */
-type Kind = { name: string; make: (w: Win, store: FakeStore) => Promise<{ old: string; young: string; named?: string[] }> };
+type Kind = {
+  name: string;
+  /** `gone`: keys that are the old one's own, which go with it, made as old as it. */
+  make: (w: Win, store: FakeStore) => Promise<{ old: string; young: string; named?: string[]; gone?: string[] }>;
+};
+
+/** A card being written by the assistant, as its root keeps it. */
+const assistRoot = (existing: { set: string; count: number } | null) => ({
+  client_id: null, page: "p", window: "w", beat: 0, started: null, seconds: 0, existing, text: "", thought: 0,
+  stop_reason: null, stopped: false, done: true, progress: null, draft: null, missing: [], error: null,
+});
 
 const KINDS: Kind[] = [
   {
@@ -223,6 +233,30 @@ const KINDS: Kind[] = [
     },
   })),
   {
+    name: "a card the assistant wrote, and the stop asked for it",
+    async make(_w, store) {
+      const [old, young] = [`t/assist/${newId()}`, `t/assist/${newId()}`];
+      await server(store).put(old, assistRoot(null));
+      await server(store).put(young, assistRoot(null));
+      await server(store).put(`${old}/stop`, { asked: true });
+      return { old, young, gone: [`${old}/stop`] };
+    },
+  },
+  {
+    name: "a slice of what a card began with that its root does not name",
+    async make(_w, store) {
+      const id = newId();
+      const set = newTag();
+      await server(store).put(`t/assist/${id}`, assistRoot({ set, count: 1 }));
+      const named = [`ta/${id}/${set}/00`];
+      await server(store).put(named[0], { f: "e", s: "{}" });
+      const [old, young] = [`ta/${id}/${newTag()}/00`, `ta/${newId()}/${newTag()}/00`];
+      await server(store).put(old, { f: "e", s: "{}" });
+      await server(store).put(young, { f: "e", s: "{}" });
+      return { old, young, named };
+    },
+  },
+  {
     name: "an image",
     async make(_w, store) {
       const [old, young] = [`media/${newId()}`, `media/${newId()}`];
@@ -238,8 +272,8 @@ describe("an orphan older than a day goes, a younger one stays", () => {
     fakeClock();
     const store = new FakeStore();
     const w = await windowOn(store);
-    const { old, young, named = [] } = await kind.make(w, store);
-    age(store, [old, ...named], 24 + 1 / 60);
+    const { old, young, named = [], gone = [] } = await kind.make(w, store);
+    age(store, [old, ...named, ...gone], 24 + 1 / 60);
     age(store, [young], 23);
     const before = await server(store).left();
     expect(await w.sweep.sweepIfDue()).toBeGreaterThan(0);
@@ -250,7 +284,9 @@ describe("an orphan older than a day goes, a younger one stays", () => {
     for (const key of named) expect(await server(store).has(key), key).toBe(true);
     // Nothing else went with it, but what was the old one's own.
     const after = await server(store).left();
-    if (kind.name !== "a conversation without its card") expect(after).toEqual(before.filter((key) => key !== old));
+    if (kind.name !== "a conversation without its card") {
+      expect(after).toEqual(before.filter((key) => key !== old && !gone.includes(key)));
+    }
   });
 });
 

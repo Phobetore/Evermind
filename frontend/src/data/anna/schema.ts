@@ -33,11 +33,17 @@ export const keys = {
   /** A stop asked by another page for the turn of `t/{id}`: a key of its own, so that asking never
    *  races the page that rewrites the root at every beat. */
   turnStop: (id: string) => `t/${id}/stop`,
+  /** A card being written by the assistant, rewritten by the page writing it as a turn's root is. */
+  assist: (id: string) => `t/assist/${id}`,
+  /** A stop asked by another page for that card, in a key of its own for the same reason. */
+  assistStop: (id: string) => `t/assist/${id}/stop`,
+  /** What the person had written when the card began, written once in slices of a set its root names. */
+  assistPart: (id: string, set: string, n: number) => `ta/${id}/${set}/${String(n).padStart(2, "0")}`,
 };
 
 /** What is written once, under a name of its own, and never changed: a slice, an image, a page of
  *  a story, a summary. No page keeps one once it has read it. */
-export const isLeaf = (key: string): boolean => /^(lore|card|notes|greet|media|m|fs|ff|v)\//.test(key);
+export const isLeaf = (key: string): boolean => /^(lore|card|notes|greet|media|m|fs|ff|v|ta)\//.test(key);
 
 type Device = Record<string, { v: string; t: number }>;
 
@@ -65,6 +71,8 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
   [(key) => /^f\/[^/]+$/.test(key), (v) => isList(v.facts) && isList(v.rows) && isInteger(v.position) && isString(v.summary)],
   [(key) => /^t\/[^/]+$/.test(key), (v) => (v.turn === null || isObject(v.turn)) && (v.last === null || isObject(v.last))],
   [(key) => /^t\/[^/]+\/stop$/.test(key), (v) => isString(v.reply)],
+  [(key) => /^t\/assist\/[^/]+$/.test(key), (v) => (v.client_id === null || isString(v.client_id)) && isString(v.page) && isString(v.text) &&
+    typeof v.done === "boolean"],
   [(key) => /^v\/[^/]+\/[^/]+$/.test(key), (v) => isString(v.m) && isObject(v.v) &&
     Object.values(v.v).every((kept) => isObject(kept) && isString(kept.t))],
 ];

@@ -150,14 +150,6 @@ describe("all resources", () => {
     expect(read.tagline).toBe("new");
   });
 
-  test("the card assistant is not in this build yet", async () => {
-    const w = await windowOn(new FakeStore());
-    const unavailable = { name: "DataError", kind: "unavailable" };
-    await expect(
-      w.data.characters.assist.start({ prompt: "x", kind: "character", existing: {}, model_id: null, client_id: "c" }),
-    ).rejects.toMatchObject(unavailable);
-  });
-
   test("an unknown card cannot be deleted", async () => {
     const store = new FakeStore();
     const w = await windowOn(store);

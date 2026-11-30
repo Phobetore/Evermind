@@ -12,7 +12,7 @@ import type { Asking, LoreEntryInput, PortraitSizes, StoredCard } from "../types
 import { checkWritable, lengthWithin, refused, wholeNumber } from "./input";
 import * as kv from "./kv";
 import { placed, prepare, unnamed, whole as wholeImage, type Prepared, type Stored } from "./media";
-import { unavailable } from "./pending";
+import { assist } from "./assist";
 import { keys } from "./schema";
 import { cut, hashOf, join, type Slice } from "./slices";
 import * as story from "./story";
@@ -962,6 +962,5 @@ export const characters: DataSource["characters"] = {
   remove,
   uploadAvatar,
   saveSizes,
-  // The card assistant asks a model, which this build does not reach yet.
-  assist: { start: unavailable, state: unavailable, stop: unavailable },
+  assist,
 };

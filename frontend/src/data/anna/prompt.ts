@@ -42,6 +42,22 @@ export type TurnInputs = Omit<OutlookStory, "messages"> & {
   };
 };
 
+/** What a prompt reads of the settings root: the instructions for every conversation and the ways. */
+function settingsOf(app: App | null): OutlookStory["settings"] {
+  const values = app?.values ?? {};
+  return {
+    global_instructions: typeof values.global_instructions === "string" ? values.global_instructions : "",
+    play_styles: values.play_styles as OutlookStory["settings"]["play_styles"],
+    default_play_style: Object.hasOwn(values, "default_play_style") ? (values.default_play_style as string | null) : "balanced",
+  };
+}
+
+/** The way offered to new conversations, which what is asked outside a conversation is given, as
+ *  the server's `reply_room(None, …)` reads it. */
+export async function wayOffered(asking?: Asking): Promise<Way> {
+  return wayFor(null, settingsOf((await kv.readListed<App>(keys.settings, asking))?.value ?? null));
+}
+
 /** The persona of that id as a prompt reads it, if it is there. */
 async function personaOf(id: string | null, asking?: Asking): Promise<{ id: string; name: string; description: string } | null> {
   if (id === null || !isId(id)) return null;
@@ -85,7 +101,6 @@ export async function readInputs(id: string, asking?: Asking): Promise<TurnInput
     personaOf(root.persona_id, asking).then((found) => found ?? personaOf(app?.value.default_persona ?? null, asking)),
   ]);
   if (!character) throw notFound();
-  const values = app?.value.values ?? {};
   return {
     story: root,
     messages: got.messages,
@@ -96,11 +111,7 @@ export async function readInputs(id: string, asking?: Asking): Promise<TurnInput
     memory,
     memories: factsOf(id, memory),
     lore_entries: character.lore_entries,
-    settings: {
-      global_instructions: typeof values.global_instructions === "string" ? values.global_instructions : "",
-      play_styles: values.play_styles as OutlookStory["settings"]["play_styles"],
-      default_play_style: Object.hasOwn(values, "default_play_style") ? (values.default_play_style as string | null) : "balanced",
-    },
+    settings: settingsOf(app?.value ?? null),
     conversation: { id, summary: textOf(memory?.summary), author_note: textOf(root.author_note), ...story.wayOf(root) },
   };
 }

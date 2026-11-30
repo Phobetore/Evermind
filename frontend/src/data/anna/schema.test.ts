@@ -89,6 +89,8 @@ describe("the shape of a root", () => {
     ["t/a", {}],
     ["t/a", { turn: "x", last: null }],
     ["t/a/stop", { reply: 1 }],
+    ["t/assist/a", { client_id: "c", page: "p", text: "" }],
+    ["t/assist/a", { client_id: 1, page: "p", text: "", done: false }],
   ])("a root of the wrong shape is told as schema, and nothing is written: %s %j", async (key, value) => {
     const store = new FakeStore();
     const { storage } = new FakeHost(store);
@@ -121,6 +123,7 @@ describe("the shape of a root", () => {
     ["t/a", { turn: null, last: null }],
     ["t/a", { turn: { run_id: "r" }, last: { kind: "model_empty" } }],
     ["t/a/stop", { reply: "r" }],
+    ["t/assist/a", { client_id: null, page: "p", text: "", done: false }],
   ])("%s is well formed as %j", async (key, value) => {
     const { wellFormed } = await import("./schema");
     expect(wellFormed(key, value)).toBe(true);

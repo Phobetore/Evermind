@@ -73,7 +73,7 @@ async function sweeping(now: string, count: Count): Promise<void> {
   const at = timeOf(now);
   if (at === null) throw new Error(`${now} is not a time of the server.`);
   const listed: Record<string, kv.Listed[]> = {};
-  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "v/", "fs/", "ff/", "lore/", "card/", "notes/", "greet/", "media/"]) {
+  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "v/", "fs/", "ff/", "lore/", "card/", "notes/", "greet/", "media/", "ta/"]) {
     listed[prefix] = await kv.listKeys(prefix);
   }
   const aged = (items: kv.Listed[]) => items.filter((item) => old(item, at));
@@ -103,11 +103,21 @@ async function sweeping(now: string, count: Count): Promise<void> {
     if (await story.removeStory(id)) count.n++;
   }));
 
-  // 3. A memory or a turn without its conversation, the conversation looked for right before. Taken
-  // only as it was listed: changed since, something is writing it.
+  // 3. A memory or a turn without its conversation, the conversation looked for right before; and
+  // a card the assistant wrote, with the stop asked for it, which nothing reads once its editor has
+  // its draft. Taken only as it was listed: changed since, something is writing it.
+  const cards = (item: kv.Listed) => item.key.startsWith("t/assist/");
   await kv.inBatches(aged([...listed["f/"], ...listed["t/"]]).map((item) => async () => {
-    if (await kv.exists(keys.story(ownerOf(item.key)))) return;
+    if (!cards(item) && (await kv.exists(keys.story(ownerOf(item.key))))) return;
     await drop(item.key, count, item.etag);
+  }));
+
+  // 3b. What the person had written when a card began, in slices of a set its root does not name,
+  // the root read now; all of them when the root is gone.
+  await kv.inBatches([...byOwner(aged(listed["ta/"]))].map(([id, slices]) => async () => {
+    const got = await kv.read<{ existing?: { set?: unknown } | null }>(keys.assist(id));
+    const set = got?.value.existing?.set;
+    await kv.inBatches(slices.filter((slice) => slice.key.split("/")[2] !== set).map((slice) => () => drop(slice.key, count)));
   }));
 
   // 4. Pages the record does not name, read now; all of them when there is no record. A record

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DataError } from "../errors";
+import { checkedAssist } from "./assist";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
 import { checkedPatch, checkedStart, conversationOrder } from "./conversations";
 import { checkWritable } from "./input";
@@ -41,6 +42,7 @@ const CHECKS: Record<string, (body: unknown) => unknown> = {
   CharacterIn: checkedCard,
   MemoryIn: checkedFact,
   PersonaIn: (body) => checkedPersona(body, false),
+  CardAssistRequest: checkedAssist,
 };
 
 /** What the interface reads of a refusal: that it is one (a 422), its kind and its numbers. */
