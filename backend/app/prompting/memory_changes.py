@@ -15,6 +15,8 @@ MAX_TURNS_PER_RUN = 40  # safety cap on turns fed to one extraction call
 
 # How a pass names a fact it was given: [F12], or F12 as most models write it back.
 _LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?")
+# Or the whole line it was given, "F12 t24: ...", which some models copy back.
+_LEADING_LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?(?=[\s:])")
 
 
 def _items(value: object) -> list:
@@ -104,12 +106,17 @@ def plan_memory_changes(parsed: dict, existing: list[dict], top_position: int, *
         adds.append(new)
         known.append({"added": new, "content": content, "movable": True})
 
-    def find(name: object) -> dict | None:
-        wanted = text_of(name)
-        label = _LABEL.fullmatch(wanted)
+    def labelled(label: re.Match | None) -> dict | None:
         if label and (fact_id := named.get(f"F{int(label.group(1))}")) is not None:
             return next((m for m in known if m.get("id") == fact_id), None)
-        return next((m for m in known if m["content"] == wanted), None)
+        return None
+
+    def find(name: object) -> dict | None:
+        wanted = text_of(name)
+        # A line that starts like a label is a fact's text before it is that label's line.
+        return (labelled(_LABEL.fullmatch(wanted))
+                or next((m for m in known if m["content"] == wanted), None)
+                or labelled(_LEADING_LABEL.match(wanted)))
 
     def correct(fact: dict, content: str) -> None:
         fact["content"] = content

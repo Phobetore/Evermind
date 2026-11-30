@@ -8,13 +8,14 @@
 // as its bare text: some models write "facts" as a list of strings.
 
 import { field } from "./llmJson";
-import { PY_WS, pyLower, pyMin, textOf } from "./text";
+import { PY_WS, pyLower, pyMin, pyWords, textOf } from "./text";
 
 export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extraction call
 
 // How a pass names a fact it was given: [F12], or F12 as most models write it back.
 const LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?$`);
-const SPACES = new RegExp(`[${PY_WS}]+`);
+// Or the whole line it was given, "F12 t24: ...", which some models copy back.
+const LEADING_LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?(?=[${PY_WS}:])`);
 
 const items = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
@@ -51,7 +52,7 @@ export const factLabels = (memories: readonly { id?: string }[]): Record<string,
 
 /** A text as it reads whatever its case and its spaces. */
 export const sameWords = (text: string): string =>
-  pyLower(text.split(SPACES).filter((word) => word !== "").join(" "));
+  pyLower(pyWords(text).join(" "));
 
 /** What a pass's answer is read with, beside the facts: the label of each fact it was given
  *  (to its id), the first turn it read, and the texts the person forgot. */
@@ -135,12 +136,19 @@ export function planMemoryChanges(
     known.push({ added, content, movable: true });
   };
 
+  const labelled = (label: RegExpExecArray | null) => {
+    const factId = label ? named.get(`F${BigInt(label[1])}`) : undefined;
+    return factId === undefined || factId === null ? undefined : known.find((m) => m.id === factId);
+  };
+
+  // A line that starts like a label is a fact's text before it is that label's line.
   const find = (name: unknown) => {
     const wanted = textOf(name);
-    const label = LABEL.exec(wanted);
-    const factId = label ? named.get(`F${BigInt(label[1])}`) : undefined;
-    if (factId !== undefined && factId !== null) return known.find((m) => m.id === factId);
-    return known.find((m) => m.content === wanted);
+    return (
+      labelled(LABEL.exec(wanted)) ??
+      known.find((m) => m.content === wanted) ??
+      labelled(LEADING_LABEL.exec(wanted))
+    );
   };
 
   const correct = (fact: Known, content: string) => {
