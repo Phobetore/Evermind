@@ -1163,6 +1163,35 @@ async def forgotten_of(client, convo_id):
     return resp.json()
 
 
+async def test_a_fact_corrected_into_the_words_of_facts_set_aside_leaves_them_aside(
+        client, fake_provider):
+    """Only a fact in force is one with the correction: one forgotten stays for its person to
+    give back, and one a pass found out of date for a cut before that pass."""
+    convo = await setup_conversation(client)
+    convo_id = convo["id"]
+    await told_then_outdated(client, convo_id)
+    db = await _connect()
+    try:
+        outdated = (await (await db.execute(
+            "SELECT id FROM memories WHERE conversation_id = ? AND outdated_at IS NOT NULL",
+            (convo_id,))).fetchone())["id"]
+    finally:
+        await db.close()
+    forgot = (await client.post(f"/api/conversations/{convo_id}/memories",
+                                json={"content": "Alice is alive."})).json()
+    assert (await client.delete(f"/api/memories/{forgot['id']}")).status_code == 204
+    theirs = (await client.post(f"/api/conversations/{convo_id}/memories",
+                                json={"content": "Alice lives."})).json()
+
+    resp = await client.patch(f"/api/memories/{theirs['id']}", json={"content": "Alice is alive."})
+
+    assert resp.status_code == 200, resp.text
+    assert [f["id"] for f in await forgotten_of(client, convo_id)] == [forgot["id"]]
+    await remove_from(client, convo_id, 11)
+    listed = (await client.get(f"/api/conversations/{convo_id}/memories")).json()
+    assert {f["id"] for f in listed if f["content"] == "Alice is alive."} == {theirs["id"], outdated}
+
+
 async def test_a_pinned_fact_drawn_from_removed_turns_stays_at_the_end_of_the_story(
         client, fake_provider):
     """It is the only copy, and only the person may take it away. Its position comes back
