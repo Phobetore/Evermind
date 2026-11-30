@@ -523,7 +523,7 @@ async def consolidate_while(client, monkeypatch, convo_id, meanwhile):
     return await client.post(f"/api/conversations/{convo_id}/memories/consolidate")
 
 
-@pytest.mark.parametrize("change", ["pinned", "edited", "deleted", "replaced"])
+@pytest.mark.parametrize("change", ["pinned", "edited", "deleted", "replaced", "moved"])
 async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhile(
         client, fake_provider, monkeypatch, change):
     """The merge was written from all the facts that were sent: with one of them
@@ -545,6 +545,14 @@ async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhil
             await client.patch(f"/api/memories/{sent}", json={"content": "Movable fact 3, edited."})
         elif change == "deleted":
             await client.delete(f"/api/memories/{sent}")
+        elif change == "moved":
+            # Its text as it was, at another turn, as a cut leaves a fact pinned then and
+            # unpinned since: a merge of it would take the turn it was sent at.
+            db = await _connect()
+            await db.execute("UPDATE memories SET source_position = source_position + 1"
+                             " WHERE id = ?", (sent,))
+            await db.commit()
+            await db.close()
         else:
             # A fact of the same text, made since, is not the one that was sent.
             db = await _connect()
@@ -563,6 +571,7 @@ async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhil
             return row
         return {"pinned": (content, position, True, source),
                 "edited": ("Movable fact 3, edited.", position, pinned, "user"),
+                "moved": (content, position + 1, pinned, source),
                 "deleted": None, "replaced": row}[change]
 
     assert await stored_facts(client, convo["id"]) == sorted(
@@ -633,11 +642,24 @@ async def test_a_consolidation_that_fails_lets_the_next_one_run(
 
 async def test_a_merged_fact_that_repeats_a_fact_sent_leaves_that_fact_in_place(
         client, fake_provider):
-    """Adding it again is refused as a double, so deleting the one sent would lose it."""
+    """Its id, its own turn and its vector stay: written again, it would take the group's newest
+    turn, and a cut between the two would take away a fact of a turn still there."""
+    from app.db import _connect
+
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
+    db = await _connect()
+    try:
+        await db.execute("UPDATE memories SET source_position = 2 * CAST(substr(content, 14, 1)"
+                         " AS INTEGER) WHERE conversation_id = ?", (convo["id"],))
+        await db.commit()
+    finally:
+        await db.close()
     await passes_after_the_facts(convo["id"])
+    sent = {f["content"]: f for f in
+            (await client.get(f"/api/conversations/{convo['id']}/memories")).json()}["Movable fact 3."]
+    assert sent["source_position"] == 6
     fake_provider.script = [ProviderEvent(type="delta", text=merge_answer(["Movable fact 3.", "And more."])),
                             ProviderEvent(type="done")]
 
@@ -645,8 +667,11 @@ async def test_a_merged_fact_that_repeats_a_fact_sent_leaves_that_fact_in_place(
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["before"] == 8 and resp.json()["after"] == 2
-    assert [f[0] for f in await stored_facts(client, convo["id"])] == [
-        "And more.", "Movable fact 3."]
+    kept = {f["content"]: f for f in resp.json()["memories"]}
+    assert set(kept) == {"And more.", "Movable fact 3."}
+    assert kept["And more."]["source_position"] == 14
+    assert (kept["Movable fact 3."]["id"], kept["Movable fact 3."]["source_position"]) == (
+        sent["id"], 6)
 
 
 async def test_extraction_prompt_holds_the_facts_the_turns_and_the_default_persona(
