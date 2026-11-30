@@ -13,7 +13,7 @@ from .text import text_of
 
 MAX_TURNS_PER_RUN = 40  # safety cap on turns fed to one extraction call
 
-# How a pass names a fact it was given: [F12], or F12 as most models write it back.
+# How a pass names a fact it was given: F12, or [F12] as some models write it back.
 _LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?")
 # Or the whole line it was given, "F12 t24: ...", which some models copy back.
 _LEADING_LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?(?=[\s:])")

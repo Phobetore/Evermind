@@ -12,7 +12,7 @@ import { PY_WS, pyLower, pyMin, pyWords, textOf } from "./text";
 
 export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extraction call
 
-// How a pass names a fact it was given: [F12], or F12 as most models write it back.
+// How a pass names a fact it was given: F12, or [F12] as some models write it back.
 const LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?$`);
 // Or the whole line it was given, "F12 t24: ...", which some models copy back.
 const LEADING_LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?(?=[${PY_WS}:])`);

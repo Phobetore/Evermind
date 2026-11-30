@@ -172,8 +172,8 @@ class Handler(BaseHTTPRequestHandler):
                        if m.get("role") == "system"), "")
 
         memory = "memory-keeper" in system
-        # The turns a pass reads, by the number each is given: a recorded fact says its own turn
-        # the same way, above them.
+        # The turns a pass reads, by the number each is given, only under NEWEST TURNS: the text
+        # above them may say a turn too.
         newest_turns = json.dumps(payload).split("NEWEST TURNS:")[-1]
         turns_read = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", newest_turns))))
         # A slow memory: its pass reads the words in the story, and its consolidation in the facts,
