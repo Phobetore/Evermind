@@ -618,6 +618,89 @@ describe("Condense", () => {
   });
 });
 
+describe("what a pass leaves of what others wrote", () => {
+  test("a pass that read an edit its memory had not reached is not taken back for it by the next reader", async () => {
+    const c = await scene(6);
+    c.store.model.queue("complete", pass(["Of six."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(2);
+    const fourteen = (await c.messages()).find((m) => m.position === 14)!;
+    await c.a.data.messages.update(fourteen.id, { content: "Changed before any pass read it." });
+    // Past what the memory read: owed nothing, noted nothing.
+    await settled(c.a.data.conversations.outlook(c.id));
+    expect((await c.memory()).edits_seen).toBe(0);
+
+    c.store.model.queue("complete", pass(["Of sixteen."]));
+    await settled(c.a.data.memories.extract(c.id));
+    const reader = await windowOn(c.store);
+    await settled(reader.data.conversations.outlook(c.id));
+    await reader.kv.idle();
+
+    const memory = await c.memory();
+    expect(memory.position).toBe(16);
+    expect(memory.facts.map((f) => f.content)).toEqual(["Of six.", "Of sixteen."]);
+    expect(c.store.model.completions).toHaveLength(2);
+  });
+
+  test("a summary a person saved while the model read stays theirs, and the pass's facts are kept", async () => {
+    const c = await scene(4);
+    const b = await windowOn(c.store);
+    c.store.model.queue("complete", { ...pass(["Kept as well."], "The model's."), firstAfter: 10 * SECOND });
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      await b.data.conversations.update(c.id, { summary: "Mine.", summary_was: "" });
+    };
+
+    await settled(c.a.data.memories.extract(c.id));
+
+    const memory = await c.memory();
+    expect(memory.summary).toBe("Mine.");
+    expect(memory.position).toBe(0);
+    expect(memory.facts.map((f) => f.content)).toEqual(["Kept as well."]);
+  });
+
+  test("a fact a person changed while the model merged refuses the Condense, and keeps their words", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Fact ${i}.`)));
+    await settled(c.a.data.memories.extract(c.id));
+    const b = await windowOn(c.store);
+    const fact = (await b.data.memories.list(c.id))[0];
+    c.store.model.queue("complete", { pieces: [JSON.stringify({ facts: [{ content: "All of them." }] })], firstAfter: 10 * SECOND });
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      await b.data.memories.update(fact.id, { content: "Put right." });
+    };
+
+    expect(await refusal(c.a.data.memories.consolidate(c.id))).toMatchObject({ kind: "facts_changed" });
+
+    const listed = await b.data.memories.list(c.id);
+    expect(listed).toHaveLength(9);
+    expect(listed.find((f) => f.id === fact.id)).toMatchObject({ content: "Put right.", source: "user" });
+    expect((await c.memory()).running).toBeNull();
+  });
+
+  test("a write while a slice of the memory cannot be read is refused, and loses no fact", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(Array.from({ length: 1000 }, (_, i) => `Fact ${i}: ` + "a detail ".repeat(20))));
+    await settled(c.a.data.memories.extract(c.id));
+    const root = await c.memory();
+    const slices = await c.s.keys(`ff/${c.id}/`);
+    const gone = slices[0];
+    const held = await c.s.value(gone);
+    await c.s.remove(gone);
+
+    const fresh = await windowOn(c.store);
+    expect(await refusal(fresh.data.memories.create(c.id, { content: "One more." }))).not.toBeNull();
+
+    expect(await c.memory()).toEqual(root);
+    expect((await c.s.keys(`ff/${c.id}/`)).sort()).toEqual(slices.filter((k) => k !== gone).sort());
+    await c.s.put(gone, held);
+    expect(await (await windowOn(c.store)).data.memories.list(c.id)).toHaveLength(1000);
+  });
+});
+
 describe("what the memory owes its story", () => {
   test("an edit of a turn the memory read takes it back before that turn at the next reading; one it did not read takes nothing", async () => {
     const c = await scene(6);

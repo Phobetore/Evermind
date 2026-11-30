@@ -400,6 +400,30 @@ describe("the sweep", () => {
     expect(read).not.toHaveProperty("incomplete");
   });
 
+  test("the slices a memory's root names stay, in every set; a set it does not name goes", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card());
+    const convo = await start(w, made.id);
+    // Facts past what the root holds beside its sets, three times over: a set each time.
+    for (let i = 0; i < 60; i++) await w.data.memories.create(convo.id, { content: `Fact ${i} `.padEnd(1_500, "f") });
+    const root = (await server(store).value<{ sliced: { set: string; count: number }[] }>(`f/${convo.id}`))!;
+    expect(root.sliced.length).toBeGreaterThan(1);
+    const named = await server(store).keys(`ff/${convo.id}/`);
+    const orphan = `ff/${convo.id}/${newTag()}/00`;
+    await server(store).put(orphan, { f: "memory", s: "{}" });
+    await ageAll(store, 25);
+
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+
+    expect(await server(store).has(orphan)).toBe(false);
+    expect((await server(store).keys(`ff/${convo.id}/`)).sort()).toEqual([...named].sort());
+    expect(await later.data.memories.list(convo.id)).toHaveLength(60);
+  });
+
   test("a record whose list of pages cannot be read keeps all its pages", async () => {
     fakeClock();
     const store = new FakeStore();
