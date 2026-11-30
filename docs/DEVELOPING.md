@@ -663,8 +663,13 @@ holds files there rather than links (`HF_HUB_DISABLE_SYMLINKS`), since
 `docker compose cp` copies a link as a link, which Windows makes only for an
 administrator or in Developer Mode: a backup would stop at the model. The model
 is only ever loaded by a task at start, so no request can trigger a download.
-Without the extra, `embed()` and `rank()` return `None` and vectors stay `NULL`:
+Without the extra, `embed()` and `scene_query()` return `None` and vectors stay `NULL`:
 recall falls back to recency, and nothing raises.
+
+A turn ranks facts and old passages on two queries: the player's last line in
+character, whole, and the end of the reply before it that e5 reads in its 512
+tokens (`end_that_fits()`); a score is 0.75 of the first closeness and 0.25 of
+the second (`SAID_WEIGHT`).
 
 ## Translations
 
