@@ -10,6 +10,7 @@ import { wayFor } from "@/engine/ways";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { fresh, serverMs, serverStamp, serverTime } from "./clock";
+import { learn } from "./hostModel";
 import * as kv from "./kv";
 import {
   changeMemory, factOrder, factsOf, memoryDue, newFact, readMemory, remembered, settleOwed, type StoredFact, type StoredMemory,
@@ -192,7 +193,8 @@ function slotsAfter(slots: Slots | null, operation: Operation, body: Failed | nu
   return out.pass || out.consolidate ? out : null;
 }
 
-type Answer = { text: string; thought: number; stop: string | null };
+/** `model`: the one the host served, when it said. */
+type Answer = { text: string; thought: number; stop: string | null; model?: string | null };
 
 /** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
  *  write at its end may carry, a new set of slices with them. */
@@ -282,22 +284,28 @@ async function ask(
     // The answer comes down, and its facts go up again in the write after it.
     await renew(held, kv.sizeOf(request) + held.weight + 2 * TOKEN_BYTES * (maxTokens || COMPLETE_MAX));
     const answer = await complete(request);
-    return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop };
+    return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop, model: answer.model };
+  };
+  // An answer that came with reasoning says its model reasons, whether or not it reads: a turn's
+  // next ceiling leaves room for it.
+  const learning = async (answer: Answer) => {
+    if (answer.thought > 0) await learn(answer.model ?? model, () => ({ reasons: 1 }));
+    return answer;
   };
   const { first } = secondAsk(own, room, left, null, 0, true, true);
   const answer = await call(first);
   const { second } = secondAsk(own, room, left, answer.stop, answer.thought, pyStrip(answer.text) !== "", reads(answer.text));
-  if (second === null) return answer;
+  if (second === null) return learning(answer);
   let again: Answer;
   try {
     again = await call(second);
   } catch (error) {
     // Refused for the room it asked: the first answer's failure stands.
-    if (kindOf(error) !== "model_connection_lost" && kindOf(error) !== "memory_busy" && kindOf(error) !== "network") return answer;
+    if (kindOf(error) !== "model_connection_lost" && kindOf(error) !== "memory_busy" && kindOf(error) !== "network") return learning(answer);
     throw error;
   }
   if (reads(again.text)) learned.set(model, second);
-  return again;
+  return learning(again);
 }
 
 /** One operation of the memory under its lease, for one conversation at a time in this page. A

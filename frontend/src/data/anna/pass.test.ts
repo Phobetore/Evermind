@@ -130,6 +130,22 @@ describe("a pass asked for", () => {
     expect(c.store.model.completions[0]).toMatchObject({ mark: `f/${c.id}`, request: { thinking: false } });
   });
 
+  test("a pass whose model counted reasoning teaches the model served it reasons, whether its answer reads or not", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", { ...pass(["Ana bakes bread."]), model: "pass-model", usage: { prompt: 500, completion: 90, reasoning: 30 } });
+    await settled(c.a.data.memories.extract(c.id));
+    expect(await c.s.value("hm/pass-model")).toMatchObject({ reasons: 1 });
+    await c.talk(2);
+    // Cut by its room, it is asked once more with more, and that answer, which thought, does not read.
+    c.store.model.queue(
+      "complete",
+      { pieces: ['{"facts": ['], stop: "maxTokens", model: "other-pass-model" },
+      { pieces: ["Not JSON."], model: "other-pass-model", usage: { prompt: 500, completion: 90, reasoning: 30 } },
+    );
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_unreadable" });
+    expect(await c.s.value("hm/other-pass-model")).toMatchObject({ reasons: 1 });
+  });
+
   test("a window that asks while another's pass waits for the model is refused, and nothing is paid twice", async () => {
     const c = await scene(4);
     const b = await windowOn(c.store);
