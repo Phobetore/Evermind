@@ -101,8 +101,10 @@ export function ChatSidePanel({
   const [madeTheirs, setMadeTheirs] = useState<string | null>(null);
   // A fact forgotten, with a way back where it was in the list for as long as a line with a button
   // stays over the story; or one added by hand, said under the box it was typed in.
-  // `before`: the fact it was listed above, if any.
-  const [told, setTold] = useState<{ forgot: Memory; before: string | null } | { added: string } | null>(null);
+  // `before`: the fact it was shown above, if any; `next`: the one it stood above among them all.
+  const [told, setTold] = useState<
+    { forgot: Memory; before: string | null; next: string | null } | { added: string } | null
+  >(null);
   // A fact added by hand, drawn out for a moment where it went in the list.
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const [onlySent, setOnlySent] = useState(false);
@@ -462,8 +464,8 @@ export function ChatSidePanel({
       if (!keepsForgotten) return;
       const forgot = { ...memory, forgotten_at: new Date().toISOString() };
       setForgotten((prev) => [forgot, ...prev.filter((m) => m.id !== memory.id)]);
-      const next = listedFacts[listedFacts.findIndex((m) => m.id === memory.id) + 1];
-      setTold({ forgot, before: next?.id ?? null });
+      const after = (list: Memory[]) => list[list.findIndex((m) => m.id === memory.id) + 1]?.id ?? null;
+      setTold({ forgot, before: after(listedFacts), next: after(memories) });
       sayFor("told", WITH_ACTION_MS, () => setTold(null));
     } catch (e) {
       failedMemory(e);
@@ -473,10 +475,22 @@ export function ChatSidePanel({
   /** A forgotten fact given back: the server may give back another that says it meanwhile. */
   async function restoreFact(memory: Memory) {
     fail("memory", null);
+    const undone = forgotHere?.forgot.id === memory.id ? forgotHere : null;
     setTold((now) => (now && "forgot" in now && now.forgot.id === memory.id ? null : now));
     try {
       const back = await data.memories.restore!(memory.id);
-      setMemories((prev) => inListOrder([back, ...prev.filter((m) => m.id !== back.id)]));
+      setMemories((prev) => {
+        const others = prev.filter((m) => m.id !== back.id);
+        // Undone where it stood, it goes back between the same facts: the server tells apart those
+        // of the same turn and second, which a pass writes several of, by an order the page lacks.
+        const at = undone && back.id === memory.id
+          ? (undone.next === null ? others.length : others.findIndex((m) => m.id === undone.next))
+          : -1;
+        if (at < 0) return inListOrder([back, ...others]);
+        return [...others.slice(0, at), back, ...others.slice(at)];
+      });
+      // Its way back has gone from under the finger: the focus goes to the fact, not the page.
+      if (undone) refocus.current = back.id;
       setForgotten((prev) => prev.filter((m) => m.id !== memory.id));
       setOnlySent(false);
     } catch (e) {

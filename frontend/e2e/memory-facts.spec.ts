@@ -11,7 +11,10 @@ import { chat, inLocale, makeConversation, misfits, openPanel, t } from "./fixtu
 const said = (key: string, vars?: Record<string, string | number>, locale = "en") =>
   t(`chat.panel.facts.${key}`, vars, locale);
 
-type Fact = { id: string; content: string; source: string; is_pinned: boolean; previous_content: string | null; corrected_at: number | null };
+type Fact = {
+  id: string; content: string; source: string; is_pinned: boolean; previous_content: string | null;
+  corrected_at: number | null; created_at: string;
+};
 
 const factsOf = async (request: APIRequestContext, id: string): Promise<Fact[]> =>
   (await request.get(`${API}/api/conversations/${id}/memories`)).json();
@@ -155,6 +158,28 @@ test("the way back from a fact forgotten is where the fact was, on a small phone
   await expect(panel.getByRole("button", { name: said("undo", undefined, "de"), exact: true })).toBeInViewport();
   await expect(panel.getByRole("status")).toHaveText(said("forgotten", undefined, "de"));
   expect(await factsMisfit(page), "forgotten in place, at 320px in de").toEqual([]);
+});
+
+test("a fact forgotten and undone is back between its neighbours, with the focus, on a small phone", async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const convo = await withManyFacts(request, 15);
+  const listed = await factsOf(request, convo.id);
+  // One written in the same second as the fact above it, as a pass writes several: only the order
+  // the server keeps tells them apart.
+  const at = [7, 8, 6, 9, 5, 10, 4, 11, 3, 12, 2, 13, 1].find((n) => listed[n].created_at === listed[n - 1].created_at)!;
+  const target = listed[at];
+  const panel = await opened(page, convo.id, "de");
+  const words = panel.getByRole("button", { name: target.content, exact: true });
+  const forget = panel.locator("[data-fact]").filter({ has: page.getByRole("button", { name: target.content, exact: true }) })
+    .getByRole("button", { name: said("forgetAriaLabel", undefined, "de") });
+  await forget.evaluate((button) => button.scrollIntoView({ block: "center" }));
+
+  await forget.click();
+  await panel.getByRole("button", { name: said("undo", undefined, "de"), exact: true }).click();
+
+  await expect(panel.locator("[data-fact-words] button")).toHaveText(listed.map((f) => f.content));
+  await expect(words).toBeFocused();
+  await expect(words).toBeInViewport();
 });
 
 test("a fact the memory corrected says so, shows what it said, and puts that back as the person's", async ({ page, request }) => {
