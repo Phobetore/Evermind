@@ -207,6 +207,11 @@ automatic memory wait for the plan that brings the platform's models.
   (automatic, or a Remember) or a Condense last failed, with the `operation` that did, until
   that work succeeds; a Condense that succeeds says nothing of a failed pass, and neither a
   Remember nor a Condense shortens the wait of an automatic pass that failed
+- `DELETE /api/memories/{id}` forgets a fact: it is set aside, listed by
+  `GET /api/conversations/{id}/memories?forgotten=1` (the newest first) and given back by
+  `POST /api/memories/{id}/restore`. A fact a pass finds out of date is set aside too, from the
+  newest turn it read (`outdated_at`): a cut or a branch before that turn gives it back. A fact
+  set aside is in no list, no turn and no pass
 - `GET /api/ways`, `PUT /api/ways/{id}`, `POST /api/ways`, `DELETE /api/ways/{id}`,
   `POST /api/ways/{id}/reset`, `PUT /api/ways/default`: the ways of playing, written field
   by field so that two devices changing two ways do not overwrite each other;

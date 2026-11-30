@@ -446,9 +446,10 @@ async def _vectors_of(texts: Iterable[str]) -> dict[str, bytes]:
 async def _apply(db: aiosqlite.Connection, convo_id: str, changes: dict,
                  vectors: dict[str, bytes], top_position: int) -> list[dict]:
     """Make the changes of ``plan_memory_changes``, and return the facts that were added.
+    What it drops is set aside from the newest turn read, which a cut before gives back.
     The caller commits."""
     for fact_id in changes["delete"]:
-        await memories_repo.remove(db, fact_id)
+        await memories_repo.outdate(db, fact_id, top_position)
     for fact_id, content in changes["update"].items():
         await memories_repo.rewrite(db, fact_id, content, vectors.get(content), top_position)
     added = []

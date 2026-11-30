@@ -263,12 +263,12 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
         # way of playing (what it adjusted of it too) follow.
         await db.execute(
             "INSERT INTO conversations (id, character_id, persona_id, model_id, title,"
-            " summary, author_note, memory_position, forked_from, wallpaper_path,"
+            " summary, summary_own, author_note, memory_position, forked_from, wallpaper_path,"
             " wallpaper_opacity, backdrop, backdrop_strength, play_style, play_overrides,"
             " created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (branch_id, source["character_id"], source["persona_id"],
-             source["model_id"], source["title"], source["summary"],
+             source["model_id"], source["title"], source["summary"], source["summary_own"],
              source["author_note"] or "", source["memory_position"],
              source["id"], source["wallpaper_path"],
              source["wallpaper_opacity"], source["backdrop"], source["backdrop_strength"],
@@ -286,20 +286,21 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
               row["position"], _meta_for_branch(row["meta"]), row["created_at"], row["embedding"])
              for row in messages],
         )
-        # What a person kept from after the fork stays with the story it came from.
+        # What a person kept from after the fork stays with the story it came from. What is set
+        # aside goes too: the cut below gives back what was found out of date after the message.
         facts = await (await db.execute(
             "SELECT * FROM memories WHERE conversation_id = ? AND source_position <= ?",
             (source["id"], position))).fetchall()
         await db.executemany(
             "INSERT INTO memories (id, conversation_id, content, source_position, is_pinned,"
-            " source, created_at, embedding, previous_content, corrected_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " source, created_at, embedding, previous_content, corrected_at, outdated_at,"
+            " forgotten_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(new_id(), branch_id, f["content"], f["source_position"], f["is_pinned"],
               f["source"], f["created_at"], f["embedding"], f["previous_content"],
-              f["corrected_at"]) for f in facts])
+              f["corrected_at"], f["outdated_at"], f["forgotten_at"]) for f in facts])
         await db.execute(
-            "INSERT INTO memory_summaries (conversation_id, position, summary, typed)"
-            " SELECT ?, position, summary, typed FROM memory_summaries WHERE conversation_id = ?",
+            "INSERT INTO memory_summaries (conversation_id, position, summary, typed, own)"
+            " SELECT ?, position, summary, typed, own FROM memory_summaries WHERE conversation_id = ?",
             (branch_id, source["id"]))
         await _rewind_memory(db, branch_id, position, branch=True)
 
@@ -330,11 +331,12 @@ async def _type_summary(db: aiosqlite.Connection, convo_id: str, summary: str,
         ahead = base["typed"] == 2 if base else bool(over or row["summary"]) and not theirs
         await db.execute("DELETE FROM memory_summaries WHERE conversation_id = ? AND position > ?",
                          (convo_id, position))
+        # A summary a person saves is theirs whole, as the update to 3.10 found those typed before.
         await db.execute(
-            "INSERT OR REPLACE INTO memory_summaries (conversation_id, position, summary, typed)"
-            " VALUES (?, ?, ?, ?)", (convo_id, position, summary, 2 if ahead else 1))
-        await db.execute("UPDATE conversations SET summary = ?, memory_position = ? WHERE id = ?",
-                         (summary, position, convo_id))
+            "INSERT OR REPLACE INTO memory_summaries (conversation_id, position, summary, typed, own)"
+            " VALUES (?, ?, ?, ?, ?)", (convo_id, position, summary, 2 if ahead else 1, summary))
+        await db.execute("UPDATE conversations SET summary = ?, summary_own = ?, memory_position = ?"
+                         " WHERE id = ?", (summary, summary, position, convo_id))
 
 
 async def remember(db: aiosqlite.Connection, convo_id: str, position: int,
@@ -348,8 +350,8 @@ async def remember(db: aiosqlite.Connection, convo_id: str, position: int,
     await db.execute("UPDATE memory_summaries SET typed = 2"
                      " WHERE conversation_id = ? AND position = 0 AND typed = 1", (convo_id,))
     await db.execute(
-        "INSERT OR REPLACE INTO memory_summaries (conversation_id, position, summary, typed)"
-        " SELECT id, ?, COALESCE(?, summary), ? FROM conversations WHERE id = ?",
+        "INSERT OR REPLACE INTO memory_summaries (conversation_id, position, summary, typed, own)"
+        " SELECT id, ?, COALESCE(?, summary), ?, summary_own FROM conversations WHERE id = ?",
         (position, summary, summary is None and bool(newest and newest["typed"]), convo_id))
     await db.execute(
         "UPDATE conversations SET memory_position = ?, summary = COALESCE(?, summary),"
@@ -361,7 +363,8 @@ async def _rewind_memory(db: aiosqlite.Connection, convo_id: str, cut: int,
                          branch: bool = False) -> None:
     """Take what a conversation remembers back to a story that now ends with the turn at
     ``cut``, as the last pass at or before it left it: the model's later facts go, its later
-    corrections are undone, and what a person wrote, pinned or typed stays. Does not commit."""
+    corrections are undone, what it found out of date later is given back, and what a person
+    wrote, pinned, typed or forgot stays. Does not commit."""
     await db.execute(
         "DELETE FROM memories WHERE conversation_id = ? AND source = 'auto' AND is_pinned = 0"
         " AND source_position > ?", (convo_id, cut))
@@ -374,12 +377,16 @@ async def _rewind_memory(db: aiosqlite.Connection, convo_id: str, cut: int,
         "UPDATE memories SET previous_content = NULL, corrected_at = NULL WHERE conversation_id = ?"
         " AND corrected_at > ?", (convo_id, cut))
     await db.execute(
+        "UPDATE memories SET outdated_at = NULL WHERE conversation_id = ? AND outdated_at > ?",
+        (convo_id, cut))
+    await db.execute(
         "UPDATE memories SET source_position = ? WHERE conversation_id = ? AND source_position > ?",
         (max(cut, 0), convo_id, cut))
     row = await (await db.execute(
-        "SELECT memory_position, summary FROM conversations WHERE id = ?", (convo_id,))).fetchone()
+        "SELECT memory_position, summary, summary_own FROM conversations WHERE id = ?",
+        (convo_id,))).fetchone()
     passes = await (await db.execute(
-        "SELECT position, summary, typed FROM memory_summaries WHERE conversation_id = ?"
+        "SELECT position, summary, typed, own FROM memory_summaries WHERE conversation_id = ?"
         " ORDER BY position DESC", (convo_id,))).fetchall()
     # A branch goes back to no summary of turns past its row: they may come after its message.
     back = next((p for p in passes if p["position"] <= cut and not (branch and p["typed"] == 2)), None)
@@ -388,24 +395,25 @@ async def _rewind_memory(db: aiosqlite.Connection, convo_id: str, cut: int,
     position = back["position"] if back else 0
     await db.execute("DELETE FROM memory_summaries WHERE conversation_id = ? AND position > ?",
                      (convo_id, position if back else -1))
+    # What a person wrote of the summary follows the rows as the summary does.
     if branch:  # what the memory had at the message, and nothing of what came after it
-        summary = back["summary"] if back else ""
+        summary, own = (back["summary"], back["own"]) if back else ("", "")
     elif passes and passes[0]["typed"]:  # what a person wrote stays theirs, part stale
-        summary = row["summary"]
+        summary, own = row["summary"], row["summary_own"]
         if not back or back["summary"] != summary:  # typed over a later row: of turns past this one
             # Only removing the whole story reaches a newest row at 0: it goes back as it was.
             typed = 2 if passes[0]["position"] else passes[0]["typed"]
             await db.execute(
-                "INSERT OR REPLACE INTO memory_summaries (conversation_id, position, summary, typed)"
-                " VALUES (?, ?, ?, ?)", (convo_id, position, summary, typed))
+                "INSERT OR REPLACE INTO memory_summaries (conversation_id, position, summary, typed,"
+                " own) VALUES (?, ?, ?, ?, ?)", (convo_id, position, summary, typed, own))
     elif back:
-        summary = back["summary"]
+        summary, own = back["summary"], back["own"]
     elif cut + 1 <= MAX_TURNS_PER_RUN:  # the next pass reads all that is left of the story
-        summary = ""
+        summary, own = "", ""
     else:  # the oldest: every pass after it read only turns the cut removes
-        summary = passes[-1]["summary"]
-    await db.execute("UPDATE conversations SET memory_position = ?, summary = ? WHERE id = ?",
-                     (position, summary, convo_id))
+        summary, own = passes[-1]["summary"], passes[-1]["own"]
+    await db.execute("UPDATE conversations SET memory_position = ?, summary = ?, summary_own = ?"
+                     " WHERE id = ?", (position, summary, own, convo_id))
 
 
 async def delete_message(db: aiosqlite.Connection, message_id: str) -> bool:

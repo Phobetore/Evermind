@@ -16,9 +16,13 @@ def _no_text() -> AppError:
 
 
 @router.get("/conversations/{convo_id}/memories")
-async def list_memories(convo_id: str, db: aiosqlite.Connection = Depends(get_db)):
+async def list_memories(convo_id: str, forgotten: bool = False,
+                        db: aiosqlite.Connection = Depends(get_db)):
+    """The facts in force, or with ``forgotten`` those a person forgot, the newest first."""
     if not await convo_repo.get(db, convo_id, with_messages=False):
         raise NotFoundError("Conversation not found.", "conversation")
+    if forgotten:
+        return await repo.list_forgotten(db, convo_id)
     return await repo.list_for_conversation(db, convo_id)
 
 
@@ -65,5 +69,15 @@ async def patch_memory(memory_id: str, payload: MemoryPatch,
 
 @router.delete("/memories/{memory_id}", status_code=204)
 async def delete_memory(memory_id: str, db: aiosqlite.Connection = Depends(get_db)):
-    if not await repo.delete(db, memory_id):
+    """Forgets the fact: set aside, for ``restore`` to give back."""
+    if not await repo.forget(db, memory_id):
         raise NotFoundError("Fact not found.", "fact")
+
+
+@router.post("/memories/{memory_id}/restore")
+async def restore_memory(memory_id: str, db: aiosqlite.Connection = Depends(get_db)):
+    """A forgotten fact given back: the fact in force that says it, which may be another."""
+    restored = await repo.restore(db, memory_id)
+    if not restored:
+        raise NotFoundError("Fact not found.", "fact")
+    return restored

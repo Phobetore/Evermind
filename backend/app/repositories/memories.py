@@ -11,18 +11,32 @@ def to_out(row) -> dict:
     return out
 
 
+# A fact the memory found out of date, or a person forgot, is set aside: kept, for a cut or the
+# person to give back, and seen by nothing else.
+IN_FORCE = "outdated_at IS NULL AND forgotten_at IS NULL"
+
+
 async def list_for_conversation(db: aiosqlite.Connection, convo_id: str) -> list[dict]:
+    """The facts in force."""
     rows = await (await db.execute(
-        "SELECT * FROM memories WHERE conversation_id = ?"
+        f"SELECT * FROM memories WHERE conversation_id = ? AND {IN_FORCE}"
         " ORDER BY is_pinned DESC, source_position ASC, created_at ASC, rowid ASC",
         (convo_id,))).fetchall()
     return [to_out(r) for r in rows]
 
 
+async def list_forgotten(db: aiosqlite.Connection, convo_id: str) -> list[dict]:
+    """What a person forgot, the newest first."""
+    rows = await (await db.execute(
+        "SELECT * FROM memories WHERE conversation_id = ? AND forgotten_at IS NOT NULL"
+        " ORDER BY forgotten_at DESC, rowid DESC", (convo_id,))).fetchall()
+    return [to_out(r) for r in rows]
+
+
 async def _says(db: aiosqlite.Connection, convo_id: str, content: str) -> bool:
-    """Exact-content dedup within the conversation."""
+    """Exact-content dedup within the conversation, among the facts in force."""
     return await (await db.execute(
-        "SELECT id FROM memories WHERE conversation_id = ? AND content = ?",
+        f"SELECT id FROM memories WHERE conversation_id = ? AND content = ? AND {IN_FORCE}",
         (convo_id, content))).fetchone() is not None
 
 
@@ -30,29 +44,41 @@ async def add(db: aiosqlite.Connection, convo_id: str, content: str,
               source_position: int = 0, is_pinned: bool = False,
               source: str = "auto") -> dict | None:
     """A new fact, or None for a text said already. What a person writes that only the model has
-    said makes the model's fact theirs."""
+    said makes the model's fact theirs; what they forgot, written again, comes back as theirs."""
     content = (content or "").strip()
     if not content:
         return None
     said = await (await db.execute(
-        "SELECT id, source FROM memories WHERE conversation_id = ? AND content = ?"
+        f"SELECT id, source FROM memories WHERE conversation_id = ? AND content = ? AND {IN_FORCE}"
         " ORDER BY source = 'user' DESC LIMIT 1", (convo_id, content))).fetchone()
-    if said:
-        if source != "user" or said["source"] == "user":
-            return None
-        # Unless a pass corrected or dropped it since: theirs is then a fact of its own.
-        made_theirs = await db.execute(
-            "UPDATE memories SET source = 'user', is_pinned = MAX(is_pinned, ?), previous_content = NULL,"
-            " corrected_at = NULL WHERE id = ? AND content = ?", (int(is_pinned), said["id"], content))
+    if said and (source != "user" or said["source"] == "user"):
+        return None
+    if not said and source == "user":
+        said = await (await db.execute(
+            "SELECT id FROM memories WHERE conversation_id = ? AND content = ?"
+            " AND forgotten_at IS NOT NULL ORDER BY forgotten_at DESC LIMIT 1",
+            (convo_id, content))).fetchone()
+    # Unless a pass corrected or set it aside since: theirs is then a fact of its own.
+    if said and await _make_theirs(db, said["id"], content, is_pinned):
         await db.commit()
-        if made_theirs.rowcount:
-            return await get(db, said["id"])
+        return await get(db, said["id"])
     vectors = await embeddings.embed([content], kind="passage")
     saved = await add_with_vector(db, convo_id, content, source_position,
                                   embeddings.pack(vectors[0]) if vectors else None,
                                   is_pinned=is_pinned, source=source)
     await db.commit()
     return saved
+
+
+async def _make_theirs(db: aiosqlite.Connection, memory_id: str, content: str,
+                       is_pinned: bool) -> bool:
+    """A fact that says ``content``, in force or forgotten, made the person's and in force.
+    Whether it still said it, and no pass had found it out of date. The caller commits."""
+    made = await db.execute(
+        "UPDATE memories SET source = 'user', is_pinned = MAX(is_pinned, ?), previous_content = NULL,"
+        " corrected_at = NULL, forgotten_at = NULL WHERE id = ? AND content = ?"
+        " AND outdated_at IS NULL", (int(is_pinned), memory_id, content))
+    return made.rowcount > 0
 
 
 async def add_with_vector(db: aiosqlite.Connection, convo_id: str, content: str,
@@ -112,30 +138,66 @@ async def rewrite(db: aiosqlite.Connection, memory_id: str, content: str,
         " embedding = ? WHERE id = ? AND content <> ?", (at, content, blob, memory_id, content))
 
 
+async def outdate(db: aiosqlite.Connection, memory_id: str, at: int) -> None:
+    """The model finds a fact out of date, in a pass that read up to ``at``: set aside, for a cut
+    back before that pass to give back. The caller commits."""
+    await db.execute("UPDATE memories SET outdated_at = ? WHERE id = ? AND outdated_at IS NULL",
+                     (at, memory_id))
+
+
 async def remove(db: aiosqlite.Connection, memory_id: str) -> None:
-    """The model drops or merges a fact. The caller commits."""
+    """The model merges a fact into another. The caller commits."""
     await db.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
 
 
-async def delete(db: aiosqlite.Connection, memory_id: str) -> bool:
-    cursor = await db.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+async def forget(db: aiosqlite.Connection, memory_id: str) -> bool:
+    """A person forgets a fact: set aside until they give it back. Forgotten again, it keeps the
+    moment it was first. Whether there is such a fact."""
+    cursor = await db.execute(
+        "UPDATE memories SET forgotten_at = COALESCE(forgotten_at, ?) WHERE id = ?",
+        (now_iso(), memory_id))
     await db.commit()
     return cursor.rowcount > 0
+
+
+async def restore(db: aiosqlite.Connection, memory_id: str) -> dict | None:
+    """A forgotten fact given back. When its text was said again meanwhile, the fact in force
+    stays, made the person's if the forgotten one was theirs: there is no double."""
+    fact = await get(db, memory_id)
+    if not fact or not fact["forgotten_at"]:
+        return fact
+    said = await (await db.execute(
+        f"SELECT id FROM memories WHERE conversation_id = ? AND content = ? AND {IN_FORCE}"
+        " ORDER BY source = 'user' DESC LIMIT 1",
+        (fact["conversation_id"], fact["content"]))).fetchone()
+    if not said:
+        await db.execute("UPDATE memories SET forgotten_at = NULL WHERE id = ?", (memory_id,))
+        await db.commit()
+        return await get(db, memory_id)
+    if fact["source"] == "user":
+        await _make_theirs(db, said["id"], fact["content"], fact["is_pinned"])
+    else:
+        await db.execute("UPDATE memories SET is_pinned = MAX(is_pinned, ?) WHERE id = ?",
+                         (int(fact["is_pinned"]), said["id"]))
+    await db.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+    await db.commit()
+    return await get(db, said["id"])
 
 
 async def list_embeddings(db: aiosqlite.Connection, convo_id: str) -> dict[str, bytes]:
     """{memory_id: blob} for facts of this conversation that carry a vector."""
     rows = await (await db.execute(
         "SELECT id, embedding FROM memories"
-        " WHERE conversation_id = ? AND embedding IS NOT NULL",
+        f" WHERE conversation_id = ? AND embedding IS NOT NULL AND {IN_FORCE}",
         (convo_id,))).fetchall()
     return {r["id"]: r["embedding"] for r in rows}
 
 
 async def list_missing_embeddings(db: aiosqlite.Connection) -> list[dict]:
-    """Facts with no vector yet, across all conversations (for fill_vectors)."""
+    """Facts in force with no vector yet, across all conversations (for fill_vectors). One given
+    back later gets its own at the start after."""
     rows = await (await db.execute(
-        "SELECT id, content FROM memories WHERE embedding IS NULL")).fetchall()
+        f"SELECT id, content FROM memories WHERE embedding IS NULL AND {IN_FORCE}")).fetchall()
     return [dict(r) for r in rows]
 
 

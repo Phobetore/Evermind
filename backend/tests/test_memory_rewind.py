@@ -1017,7 +1017,7 @@ async def test_a_fact_a_person_writes_as_a_pass_changes_the_models_copy_is_their
             if change == "corrected":
                 await memories_repo.rewrite(other, held["id"], "The ring was cursed, then broken.", None, 8)
             else:
-                await memories_repo.remove(other, held["id"])
+                await memories_repo.outdate(other, held["id"], 8)
             await other.commit()
         finally:
             await other.close()
@@ -1059,6 +1059,61 @@ async def test_a_fact_forgotten_does_not_come_back_with_a_rewind(client, fake_pr
     await remove_from(client, convo["id"], 11)
 
     assert await names(client, convo["id"]) == set()
+    forgotten = (await client.get(f"/api/conversations/{convo['id']}/memories?forgotten=1")).json()
+    assert [f["content"] for f in forgotten] == ["Alice is alive."]
+
+
+async def told_then_outdated(client, convo_id):
+    """Talk to 8, a pass adds two facts; talk to 16, a pass finds one out of date; talk to 20."""
+    await talk(client, convo_id, 4)
+    await extract(client, convo_id, {"facts": [{"content": "Alice is alive."},
+                                               {"content": "The bridge stands."}],
+                                     "summary": "To 8."})
+    await talk(client, convo_id, 4, first=5)
+    await extract(client, convo_id, {"obsolete_facts": ["Alice is alive."], "summary": "To 16."})
+    await talk(client, convo_id, 2, first=9)
+
+
+@pytest.mark.parametrize(("first_removed", "back"), [(17, False), (11, True), (9, True)])
+async def test_a_fact_a_pass_found_out_of_date_comes_back_with_a_cut_before_that_pass(
+        client, fake_provider, first_removed, back):
+    """Set aside from the turn the pass had read to: a story cut before that turn never said
+    otherwise, and a pass that reads it again decides once more."""
+    convo = await setup_conversation(client)
+    await told_then_outdated(client, convo["id"])
+    assert await names(client, convo["id"]) == {"The bridge stands."}
+
+    await remove_from(client, convo["id"], first_removed)
+
+    assert await names(client, convo["id"]) == {"The bridge stands."} | (
+        {"Alice is alive."} if back else set())
+    if back:
+        assert (await fact_named(client, convo["id"], "Alice is alive."))["outdated_at"] is None
+
+
+@pytest.mark.parametrize(("fork", "back"), [(18, False), (16, False), (10, True)])
+async def test_a_branch_carries_what_was_set_aside_and_gives_back_what_its_message_comes_before(
+        client, fake_provider, fork, back):
+    convo = await setup_conversation(client)
+    convo_id = convo["id"]
+    await told_then_outdated(client, convo_id)
+    await client.delete(f"/api/memories/{(await fact_named(client, convo_id, 'The bridge stands.'))['id']}")
+    source = (await stored_facts(client, convo_id), await forgotten_of(client, convo_id))
+
+    branch = await branch_at(client, convo_id, fork)
+
+    assert await names(client, branch["id"]) == ({"Alice is alive."} if back else set())
+    assert [f["content"] for f in await forgotten_of(client, branch["id"])] == ["The bridge stands."]
+    assert (await stored_facts(client, convo_id), await forgotten_of(client, convo_id)) == source
+    if not back:  # set aside in the branch too, for a cut in it to give back
+        await remove_from(client, branch["id"], 11)
+        assert await names(client, branch["id"]) == {"Alice is alive."}
+
+
+async def forgotten_of(client, convo_id):
+    resp = await client.get(f"/api/conversations/{convo_id}/memories?forgotten=1")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
 
 
 async def test_a_pinned_fact_drawn_from_removed_turns_stays_at_the_end_of_the_story(
@@ -1180,7 +1235,7 @@ AN_ANSWER = {"facts": [{"content": "New."}],
 @pytest.mark.parametrize("trigger", [
     "BEFORE INSERT ON memories WHEN new.content = 'New.'",
     "BEFORE UPDATE OF content ON memories",
-    "BEFORE DELETE ON memories",
+    "BEFORE UPDATE OF outdated_at ON memories",
     "BEFORE UPDATE OF memory_position ON conversations",
     "BEFORE INSERT ON memory_summaries",
 ], ids=["add", "correct", "drop", "position", "summary"])
@@ -1845,3 +1900,66 @@ async def test_a_summary_typed_while_a_pass_reads_comes_back_past_the_next_pass(
 
     read = await conversation(client, convo_id)
     assert (read["memory_position"], read["summary"]) == (4, SERANA)
+
+
+async def owns_of(convo_id):
+    db = await _connect()
+    try:
+        rows = await (await db.execute(
+            "SELECT position, own FROM memory_summaries WHERE conversation_id = ? ORDER BY position",
+            (convo_id,))).fetchall()
+        return [tuple(r) for r in rows]
+    finally:
+        await db.close()
+
+
+async def typed_then_passed(client, convo_id):
+    """Typed at the start, a pass to 8, typed over it at 16, a pass to 16."""
+    await talk(client, convo_id, 4)
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "Mine."})
+    await extract(client, convo_id, {"summary": "To 8."})
+    await talk(client, convo_id, 4, first=5)
+    await client.patch(f"/api/conversations/{convo_id}", json={"summary": "Yours."})
+    await extract(client, convo_id, {"summary": "To 16."})
+
+
+async def test_what_a_person_wrote_of_the_summary_is_kept_with_each_pass_after_it(
+        client, fake_provider):
+    convo = await setup_conversation(client)
+
+    await typed_then_passed(client, convo["id"])
+
+    read = await conversation(client, convo["id"])
+    assert (read["summary"], read["summary_own"]) == ("To 16.", "Yours.")
+    assert await summaries_of(convo["id"]) == [(0, "Mine."), (8, "Yours."), (16, "To 16.")]
+    assert await owns_of(convo["id"]) == [(0, "Mine."), (8, "Yours."), (16, "Yours.")]
+
+
+@pytest.mark.parametrize(("first_removed", "summary", "own"), [
+    (17, "To 16.", "Yours."), (11, "Yours.", "Yours."), (5, "Mine.", "Mine.")])
+async def test_what_a_person_wrote_of_the_summary_goes_back_with_a_cut_as_the_summary_does(
+        client, fake_provider, first_removed, summary, own):
+    convo = await setup_conversation(client)
+    await typed_then_passed(client, convo["id"])
+    await talk(client, convo["id"], 1, first=9)
+
+    await remove_from(client, convo["id"], first_removed)
+
+    read = await conversation(client, convo["id"])
+    assert (read["summary"], read["summary_own"]) == (summary, own)
+
+
+@pytest.mark.parametrize(("fork", "summary", "own"), [
+    (18, "To 16.", "Yours."), (10, "Yours.", "Yours."), (6, "", "")])
+async def test_a_branch_gets_what_a_person_wrote_of_the_summary_at_its_message(
+        client, fake_provider, fork, summary, own):
+    convo = await setup_conversation(client)
+    await typed_then_passed(client, convo["id"])
+    await talk(client, convo["id"], 1, first=9)
+
+    branch = await branch_at(client, convo["id"], fork)
+
+    assert (branch["summary"], branch["summary_own"]) == (summary, own)
+    assert await owns_of(branch["id"]) == [
+        row for row in await owns_of(convo["id"]) if row in await owns_of(branch["id"])]
+    assert (await conversation(client, convo["id"]))["summary_own"] == "Yours."

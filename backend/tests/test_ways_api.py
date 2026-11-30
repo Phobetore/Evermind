@@ -483,7 +483,10 @@ def before_ways(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "MIGRATIONS_DIR", folder)
 
     def update():
-        shutil.copy(real / MIGRATION, folder / MIGRATION)
+        # This update and every one since: the code that then plays is today's.
+        for path in real.glob("*.sql"):
+            if path.name >= MIGRATION:
+                shutil.copy(path, folder / path.name)
 
     return update
 

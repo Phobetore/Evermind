@@ -36,8 +36,9 @@ def bullets(text):
 
 
 class World:
-    """What the models need of a walk, and what it saw that excuses a fact being missing."""
-    rng, count, looking, excused = None, 0, False, set()
+    """What the models need of a walk, and what it saw that excuses a fact being missing: for
+    good, or while the turns of the pass that found it out of date are there."""
+    rng, count, looking, excused, outdated = None, 0, False, set(), []
 
     @classmethod
     def token(cls, prefix):
@@ -77,9 +78,9 @@ class Memory(Answering):
             pick, roll = World.rng.choice(movable), World.rng.random()
             if roll < 0.3:  # corrected by a later turn: it now says something of that turn
                 answer["updated_facts"] = [{"replaces": pick, "content": f"{pick} @{new[-1]}@"}]
-            elif roll < 0.5:  # dropped because of a later turn, for good: no cut brings it back
+            elif roll < 0.5:  # out of date: a cut before the turns this pass read brings it back
                 answer["obsolete_facts"] = [pick]
-                World.excused |= tokens(pick)
+                World.outdated.append((tokens(pick), set(new)))
             elif roll < 0.6:
                 del answer["summary"]
         return json.dumps(answer)
@@ -130,6 +131,10 @@ async def check(client, cid, edited, forgotten_ids, kept, trace, cut):
     state = await read(client, cid)
     convo = state["convo"]
     alive = set().union(*(tokens(m["content"]) for m in convo["messages"]))
+    if cut is not None:  # a cut that removed a turn a pass had read gives back what it set aside
+        World.outdated = [(said, read) for said, read in World.outdated if read <= alive]
+    forgotten = (await client.get(f"/api/conversations/{cid}/memories?forgotten=1")).json()
+    assert not {f["id"] for f in forgotten} & {f["id"] for f in state["facts"]}, trace
     last = max((m["position"] for m in convo["messages"]), default=0)
     assert convo["memory_position"] <= last, trace
     assert all(position <= last for position, _ in state["summaries"]), trace
@@ -146,12 +151,13 @@ async def check(client, cid, edited, forgotten_ids, kept, trace, cut):
     unread = [m for m in convo["messages"] if m["position"] > (convo["memory_position"] or -1)]
     World.excused |= set().union(*(tokens(m["content"]) for m in unread[:-MAX_TURNS_PER_RUN]))
     held = set().union(*(tokens(f["content"]) for f in await facts_after_a_pass(client, cid)))
-    assert not alive - held - World.excused, ("a turn that nothing will read again", trace)
+    excused = World.excused.union(*(said for said, _ in World.outdated))
+    assert not alive - held - excused, ("a turn that nothing will read again", trace)
 
 
 async def walk(client, seed):
     rng = World.rng = random.Random(seed)
-    World.count, World.excused = 0, set()
+    World.count, World.excused, World.outdated = 0, set(), []
     await client.put("/api/settings", json={"auto_memory": False})
     cid = (await setup_conversation(client, greeting="Hello." if seed % 2 else ""))["id"]
     edited, forgotten_ids, kept, trace = {}, set(), set(), []
@@ -187,10 +193,16 @@ async def walk(client, seed):
                 assert after["convo"]["summary"] == convo["summary"], trace
         elif step == "branch" and messages:
             message = rng.choice(messages)
+            forgotten = (await client.get(f"{base}/memories?forgotten=1")).json()
             forked = await client.post(f"/api/messages/{message['id']}/branch")
             assert await read(client, cid) == state, ("a branch changed its source", trace)
             if rng.random() < 0.7:
                 cid, cut = forked.json()["id"], message["position"]
+                # What was forgotten of the story up to the message stays forgotten in the branch.
+                carried = (await client.get(f"/api/conversations/{cid}/memories?forgotten=1")).json()
+                assert sorted(f["content"] for f in carried) == sorted(
+                    f["content"] for f in forgotten if f["source_position"] <= cut), trace
+                forgotten_ids = {f["id"] for f in carried}
         elif step in ("forget", "edit", "pin") and facts:
             fact = rng.choice(facts)
             if step == "forget":
