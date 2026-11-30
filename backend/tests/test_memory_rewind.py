@@ -349,7 +349,7 @@ async def test_the_next_pass_reads_the_turns_that_came_after_a_removal(client, f
 
     shown = fake_provider.captured["payload"].messages[0]["content"]
     assert "CURRENT SUMMARY:\nThe first four exchanges." in shown
-    assert "(turn 8) Learned early." in shown
+    assert "t8: Learned early." in shown
     assert "Learned in removed turns." not in shown
     assert "(turn 9): old exchange 5" in shown
     assert "(turn 11): new exchange 1" in shown

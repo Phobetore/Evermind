@@ -661,8 +661,8 @@ async def test_extraction_prompt_holds_the_facts_the_turns_and_the_default_perso
     content = payload.messages[0]["content"]
     assert "CURRENT SUMMARY:\nThey met in a crypt.\n\n" in content
     # Written by a person: the pass is told they are the player's.
-    assert "[F1] (turn 0) (player) Serana owes Alex a boot." in content
-    assert "[F2] (turn 0) (player) The crypt is cold." in content
+    assert "F1 (player): Serana owes Alex a boot." in content
+    assert "F2 (player): The crypt is cold." in content
     assert "(none yet)" not in content
     # The conversation has no persona of its own: the default one is the player.
     assert "Alex (turn 1): I broke the seal." in content
