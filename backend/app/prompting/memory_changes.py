@@ -13,10 +13,13 @@ from .text import text_of
 
 MAX_TURNS_PER_RUN = 40  # safety cap on turns fed to one extraction call
 
-# A summary grows by a paragraph a pass. Past this many words of the memory's own, a pass also
-# shortens its start, all but the newest paragraphs, which tell what it has just read.
+# A summary grows by a paragraph a pass, of at most PARAGRAPH_WORDS as the prompt asks. The
+# memory's own part keeps within SUMMARY_WORDS with that paragraph in: when it would not, the same
+# pass also shortens its start, all but the newest paragraph, to the 200 words the prompt asks.
+# That start and the two pieces after it hold about 360 words: a shortening every other pass.
 SUMMARY_WORDS = 450
-NEWEST_PARAGRAPHS = 2
+PARAGRAPH_WORDS = 80
+NEWEST_PARAGRAPHS = 1
 
 # How a pass names a fact it was given: F12, or [F12] as some models write it back.
 _LABEL = re.compile(r"\[?\s*[Ff]([0-9]+)\s*\]?")
@@ -191,12 +194,13 @@ def _word_count(paragraphs: Iterable[str]) -> int:
 
 def summary_blocks(summary: str | None, own: str | None) -> dict:
     """A conversation's summary as a pass reads it: what the person wrote (``own``), which starts
-    it and stays as it is, then the memory's paragraphs. Once these pass ``SUMMARY_WORDS``, all but
-    the ``NEWEST_PARAGRAPHS`` are ``earlier``, for the pass to shorten; the rest are ``latest``."""
+    it and stays as it is, then the memory's paragraphs. Once these and a pass's paragraph would
+    pass ``SUMMARY_WORDS``, all but the ``NEWEST_PARAGRAPHS`` are ``earlier``, for the pass to
+    shorten; the rest are ``latest``."""
     summary, own = summary or "", own or ""
     paragraphs = _paragraphs(summary.removeprefix(own))
     cut = 0
-    if _word_count(paragraphs) > SUMMARY_WORDS:
+    if _word_count(paragraphs) + PARAGRAPH_WORDS > SUMMARY_WORDS:
         cut = max(0, len(paragraphs) - NEWEST_PARAGRAPHS)
     return {"own": own if own.strip() else "", "earlier": paragraphs[:cut],
             "latest": paragraphs[cut:]}

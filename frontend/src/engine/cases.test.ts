@@ -80,6 +80,16 @@ const ADAPTERS: Record<string, Adapter> = {
   answer_texts: via(["answerTexts"], (i) => engine.answerTexts(i.parsed)),
   unreadable_facts: via(["unreadableFacts"], (i) => engine.unreadableFacts(i.parsed)),
   summary_after: via(["summaryAfter"], (i) => engine.summaryAfter(i.summary, i.own, i.parsed)),
+  summary_passes: via(["summaryAfter"], (i) => {
+    let summary: string = i.summary;
+    const words: number[] = [];
+    for (const parsed of i.answers) {
+      summary = engine.summaryAfter(summary, i.own, parsed);
+      const memory = summary.startsWith(i.own) ? summary.slice(i.own.length) : summary;
+      words.push(memory.split(/\s+/).filter(Boolean).length);
+    }
+    return { memory_words: words, summary };
+  }),
 
   build_impersonate_payload: via(["buildImpersonatePayload"], (i) => engine.buildImpersonatePayload(i)),
   build_extraction_payload: via(["buildExtractionPayload"], (i) => engine.buildExtractionPayload(i)),

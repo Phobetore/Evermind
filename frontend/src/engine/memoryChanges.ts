@@ -12,11 +12,14 @@ import { PY_WS, pyLower, pyMin, pyStrip, pyWords, textOf } from "./text";
 
 export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extraction call
 
-// A summary grows by a paragraph a pass. Past this many words of the memory's own, a
-// pass also shortens its start, all but the newest paragraphs, which tell what it has
-// just read.
+// A summary grows by a paragraph a pass, of at most PARAGRAPH_WORDS as the prompt asks.
+// The memory's own part keeps within SUMMARY_WORDS with that paragraph in: when it
+// would not, the same pass also shortens its start, all but the newest paragraph, to the
+// 200 words the prompt asks. That start and the two pieces after it hold about 360
+// words: a shortening every other pass.
 export const SUMMARY_WORDS = 450;
-export const NEWEST_PARAGRAPHS = 2;
+export const PARAGRAPH_WORDS = 80;
+export const NEWEST_PARAGRAPHS = 1;
 
 // How a pass names a fact it was given: F12, or [F12] as some models write it back.
 const LABEL = new RegExp(String.raw`^\[?[${PY_WS}]*[Ff]([0-9]+)[${PY_WS}]*\]?$`);
@@ -235,14 +238,15 @@ const wordCount = (texts: readonly string[]): number =>
 export type SummaryBlocks = { own: string; earlier: string[]; latest: string[] };
 
 /** A conversation's summary as a pass reads it: what the person wrote (`own`), which
- *  starts it and stays as it is, then the memory's paragraphs. Once these pass
- *  `SUMMARY_WORDS`, all but the `NEWEST_PARAGRAPHS` are `earlier`, for the pass to
- *  shorten; the rest are `latest`. */
+ *  starts it and stays as it is, then the memory's paragraphs. Once these and a pass's
+ *  paragraph would pass `SUMMARY_WORDS`, all but the `NEWEST_PARAGRAPHS` are `earlier`,
+ *  for the pass to shorten; the rest are `latest`. */
 export function summaryBlocks(summary: string | null | undefined, own: string | null | undefined): SummaryBlocks {
   const whole = summary || "";
   const mine = own || "";
   const found = paragraphs(whole.startsWith(mine) ? whole.slice(mine.length) : whole);
-  const cut = wordCount(found) > SUMMARY_WORDS ? Math.max(0, found.length - NEWEST_PARAGRAPHS) : 0;
+  const cut =
+    wordCount(found) + PARAGRAPH_WORDS > SUMMARY_WORDS ? Math.max(0, found.length - NEWEST_PARAGRAPHS) : 0;
   return { own: pyStrip(mine) ? mine : "", earlier: found.slice(0, cut), latest: found.slice(cut) };
 }
 

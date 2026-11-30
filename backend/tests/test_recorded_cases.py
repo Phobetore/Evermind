@@ -44,6 +44,15 @@ def consolidation_reply(text, movable):
     return plan_consolidation(llm_json.parse_llm_json(text), movable)
 
 
+def summary_passes(summary, own, answers):
+    """A summary through pass after pass: the words of the memory's part after each, and the end."""
+    words = []
+    for parsed in answers:
+        summary = memory_changes.summary_after(summary, own, parsed)
+        words.append(len(summary.removeprefix(own).split()))
+    return {"memory_words": words, "summary": summary}
+
+
 def default_prompts():
     return {n: v for n, v in vars(defaults).items() if n.isupper() and isinstance(v, str)}
 
@@ -224,7 +233,7 @@ def library_order(filenames):
 
 
 FUNCTIONS = {f.__name__: f for f in (
-    memory_reply, consolidation_reply, default_prompts,
+    memory_reply, consolidation_reply, summary_passes, default_prompts,
     build_chat_payload,
     engine.match_lore, engine.select_facts, engine.active_content, engine.is_out_of_character,
     engine.split_examples, engine.speaking_name, engine.opening_greetings,
