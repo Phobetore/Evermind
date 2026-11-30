@@ -24,11 +24,6 @@ export function timeAgo(
   return t("time.yearsAgo", { count: Math.floor(months / 12) });
 }
 
-// Made once a language and a kind: one made for each day drawn would cost more than the day.
-const dayMonths = new Map<string, Intl.DateTimeFormat>();
-
-/** A day as a sentence says it, "6 octobre", on the device's own calendar; with its year when it is
- *  not this one. A bare date (YYYY-MM-DD) is that day wherever the device is, not UTC's midnight. */
 type Placed = Pick<Conversation, "created_at" | "updated_at" | "last_message_at" | "active_at">;
 
 /** The moment the list shows for a conversation, the one it is placed by: the server's
@@ -40,6 +35,11 @@ export function conversationShownAt(c: Placed): string {
   return last > c.created_at ? last : c.created_at;
 }
 
+// Made once a language and a kind: one made for each day drawn would cost more than the day.
+const dayMonths = new Map<string, Intl.DateTimeFormat>();
+
+/** A day as a sentence says it, "6 octobre", on the device's own calendar; with its year when it is
+ *  not this one. A bare date (YYYY-MM-DD) is that day wherever the device is, not UTC's midnight. */
 export function dayMonth(iso: string, locale: string, today: Date = new Date()): string {
   const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   const day = bare ? new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3]), 12) : new Date(iso);
