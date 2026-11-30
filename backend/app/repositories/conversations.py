@@ -23,6 +23,18 @@ def message_to_out(row) -> dict:
     return out
 
 
+def facts_named_by_the_newest_only(messages: list[dict]) -> list[dict]:
+    """A read's messages, with only the newest reply naming the facts it was sent with: each keeps
+    them, for the one before to say its own once a cut takes the newest, but the page reads no
+    other, and on every reply of a long story they would weigh on each read."""
+    newest = next((m for m in reversed(messages) if m["role"] == "assistant"), None)
+    for message in messages:
+        context = message["meta"].get("context")
+        if message is not newest and isinstance(context, dict):
+            context.pop("fact_ids", None)
+    return messages
+
+
 def convo_to_out(row) -> dict:
     out = dict(row)
     # Frozen at the update, for the release before: a conversation names its AI.
@@ -244,11 +256,16 @@ async def update_message(db: aiosqlite.Connection, message_id: str,
     return await get_message(db, message_id)
 
 
-def _meta_for_branch(raw: str | None) -> str:
-    """A message's meta in a branch: nothing was sent there, so nothing waits for a reply."""
+def _meta_for_branch(raw: str | None, copies: dict[str, str]) -> str:
+    """A message's meta in a branch: nothing was sent there, so nothing waits for a reply. The
+    facts a reply was sent with are named by their copies in the branch (``copies``: the source's
+    id to the copy's), and one with no copy, merged away since, is named no more."""
     meta = loads(raw, {})
     meta.pop("unanswered", None)
     meta.pop("client_id", None)
+    context = meta.get("context")
+    if isinstance(context, dict) and isinstance(context.get("fact_ids"), list):
+        context["fact_ids"] = [copies[i] for i in context["fact_ids"] if i in copies]
     return dumps(meta)
 
 
@@ -283,6 +300,20 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
              source["play_style"], source["play_overrides"], now, now),
         )
 
+        # What a person kept from after the fork stays with the story it came from. What is set
+        # aside goes too: the cut below gives back what was found out of date after the message.
+        facts = await (await db.execute(
+            "SELECT * FROM memories WHERE conversation_id = ? AND source_position <= ?",
+            (source["id"], position))).fetchall()
+        copies = {f["id"]: new_id() for f in facts}
+        await db.executemany(
+            "INSERT INTO memories (id, conversation_id, content, source_position, is_pinned,"
+            " source, created_at, embedding, previous_content, corrected_at, earlier_corrections,"
+            " outdated_at, forgotten_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(copies[f["id"]], branch_id, f["content"], f["source_position"], f["is_pinned"],
+              f["source"], f["created_at"], f["embedding"], f["previous_content"],
+              f["corrected_at"], f["earlier_corrections"], f["outdated_at"], f["forgotten_at"])
+             for f in facts])
         messages = await (await db.execute(
             "SELECT * FROM messages WHERE conversation_id = ? AND position <= ?"
             " ORDER BY position ASC", (source["id"], position))).fetchall()
@@ -291,22 +322,10 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
             "INSERT INTO messages (id, conversation_id, role, variants, active_index,"
             " position, meta, created_at, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(new_id(), branch_id, row["role"], row["variants"], row["active_index"],
-              row["position"], _meta_for_branch(row["meta"]), row["created_at"], row["embedding"])
+              row["position"], _meta_for_branch(row["meta"], copies), row["created_at"],
+              row["embedding"])
              for row in messages],
         )
-        # What a person kept from after the fork stays with the story it came from. What is set
-        # aside goes too: the cut below gives back what was found out of date after the message.
-        facts = await (await db.execute(
-            "SELECT * FROM memories WHERE conversation_id = ? AND source_position <= ?",
-            (source["id"], position))).fetchall()
-        await db.executemany(
-            "INSERT INTO memories (id, conversation_id, content, source_position, is_pinned,"
-            " source, created_at, embedding, previous_content, corrected_at, earlier_corrections,"
-            " outdated_at, forgotten_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [(new_id(), branch_id, f["content"], f["source_position"], f["is_pinned"],
-              f["source"], f["created_at"], f["embedding"], f["previous_content"],
-              f["corrected_at"], f["earlier_corrections"], f["outdated_at"], f["forgotten_at"])
-             for f in facts])
         await db.execute(
             "INSERT INTO memory_summaries (conversation_id, position, summary, typed, own)"
             " SELECT ?, position, summary, typed, own FROM memory_summaries WHERE conversation_id = ?",

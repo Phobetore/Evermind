@@ -203,6 +203,56 @@ async def test_a_reply_keeps_which_facts_were_sent_with_it(client, fake_provider
     assert meta["context"]["fact_ids"] == [theirs["id"]]
 
 
+def facts_named(messages: list[dict]) -> list:
+    """What each reply of a read names of the facts it was sent with, None where it names none."""
+    return [(m["meta"].get("context") or {}).get("fact_ids")
+            for m in messages if m["role"] == "assistant"]
+
+
+async def test_a_read_gives_only_the_newest_reply_the_facts_it_was_sent_with(client, fake_provider):
+    """Each reply keeps them, but the panel reads only the newest's: carried on every reply, they
+    would make every read of a long story heavier. Once the newest goes, the one before says its own."""
+    convo = await setup_conversation(client)
+    theirs = (await client.post(f"/api/conversations/{convo['id']}/memories",
+                                json={"content": "Serana hates garlic."})).json()
+    await send(client, convo["id"])
+    await send(client, convo["id"], content="Again")
+    messages = await messages_of(client, convo["id"])
+    named = facts_named(messages)
+
+    assert named[-1] == [theirs["id"]]
+    assert named[:-1] == [None] * (len(named) - 1)
+
+    assert (await client.delete(f"/api/messages/{messages[-1]['id']}")).status_code == 204
+    assert facts_named(await messages_of(client, convo["id"]))[-1] == [theirs["id"]]
+
+
+async def test_a_branch_names_the_facts_its_replies_were_sent_with_by_their_own_ids(
+        client, fake_provider):
+    """A branch's facts are copies with ids of their own: its replies name those copies, or the
+    panel would find none of what the newest went with. One merged away since has no copy to name."""
+    from app.db import _connect
+
+    convo = await setup_conversation(client)
+    for content in ("Serana hates garlic.", "Merged away since."):
+        await client.post(f"/api/conversations/{convo['id']}/memories", json={"content": content})
+    await send(client, convo["id"])
+    await send(client, convo["id"], content="Again")
+    newest = (await messages_of(client, convo["id"]))[-1]
+    assert len(newest["meta"]["context"]["fact_ids"]) == 2
+    db = await _connect()
+    try:
+        await db.execute("DELETE FROM memories WHERE content = 'Merged away since.'")
+        await db.commit()
+    finally:
+        await db.close()
+
+    branch = (await client.post(f"/api/messages/{newest['id']}/branch")).json()
+
+    [copy] = (await client.get(f"/api/conversations/{branch['id']}/memories")).json()
+    assert facts_named(await messages_of(client, branch["id"]))[-1] == [copy["id"]]
+
+
 async def test_impersonate_flips_roles(client, fake_provider):
     convo = await setup_conversation(client)
     await send(client, convo["id"])
