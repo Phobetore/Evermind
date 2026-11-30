@@ -29,11 +29,13 @@ test("an entry typed and not added goes with the card, made or saved again @desk
   expect(made).toHaveLength(1);
   expect(await loreOf(request, made[0].id)).toEqual([{ keys: ["harbour"], content: "The harbour freezes in winter." }]);
 
-  // Edited: a word still in its box, never made a tag, counts as the keyword.
+  // Edited: a word still in its box, never made a tag, counts as the keyword. The save is reached
+  // with the box still focused, as a tap does on iOS Safari: no blur makes the word a tag first.
   await page.getByRole("link", { name: "Edit" }).click();
-  await keys(page).fill("bell");
   await content(page).fill("The bell rings at noon.");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await keys(page).fill("bell");
+  await expect(keys(page)).toBeFocused();
+  await page.getByRole("button", { name: "Save", exact: true }).dispatchEvent("click");
   await expect(page).toHaveURL(new RegExp(`#/characters/${made[0].id}$`));
   expect(await loreOf(request, made[0].id)).toEqual([
     { keys: ["harbour"], content: "The harbour freezes in winter." },
@@ -51,6 +53,12 @@ test("an entry with no keyword stops the save, which says so, until it is finish
   await expect(keys(page)).toBeFocused();
   await expect(page).toHaveURL(new RegExp(`#/characters/${card.id}/edit$`));
   expect(await loreOf(request, card.id)).toEqual([{ keys: ["gate"], content: "The gate shuts at dusk." }]);
+
+  // Stopped again, it is said again: a new alert, which a screen reader announces anew.
+  const first = await page.getByRole("alert").filter({ hasText: t("lorebook.draftUnfinished") }).elementHandle();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => first!.evaluate((node) => node.isConnected)).toBe(false);
+  await expect(page.getByRole("alert").filter({ hasText: t("lorebook.draftUnfinished") })).toHaveCount(1);
 
   await page.getByRole("button", { name: t("lorebook.clearDraftButton") }).click();
   await expect(content(page)).toHaveValue("");
@@ -104,9 +112,15 @@ for (const locale of ["en", "fr", "de", "es"]) {
     await page.goto(`/#/characters/${card.id}/edit`);
     await page.getByPlaceholder(t("lorebook.keysPlaceholder", undefined, locale)).fill("bell");
     await page.getByPlaceholder(t("lorebook.keysPlaceholder", undefined, locale)).press("Enter");
-    await page.getByRole("button", { name: t("common.save", undefined, locale), exact: true }).click();
+    // Opened, the advanced settings put the save button a screen or more below the lorebook.
+    await page.getByRole("button", { name: t("characters.form.advancedSettingsToggle", undefined, locale) }).click();
+    const save = page.getByRole("button", { name: t("common.save", undefined, locale), exact: true });
+    await save.scrollIntoViewIfNeeded();
+    await expect(page.getByPlaceholder(t("lorebook.contentPlaceholder", undefined, locale))).not.toBeInViewport();
+    await save.click();
     const said = page.getByRole("alert").filter({ hasText: t("lorebook.draftUnfinished", undefined, locale) });
     await expect(said).toBeVisible();
+    await expect(said).toBeInViewport();
     // The content is what it lacks this time.
     await expect(page.getByPlaceholder(t("lorebook.contentPlaceholder", undefined, locale))).toBeFocused();
     // Brought into view with its way out, wherever the save button was.
