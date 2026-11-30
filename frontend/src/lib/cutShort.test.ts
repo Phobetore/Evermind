@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { ceilingTokens, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutShort } from "./cutShort";
+import { describe, expect, test } from "vitest";
+import { ceilingTokens, closeOpenAction, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutShort } from "./cutShort";
 import { translate } from "@/i18n/translate";
 
 test("the version on screen is one the server says was cut short", () => {
@@ -153,4 +153,23 @@ test("the ceiling that can be lifted is the one that cut the version on screen",
   expect(cutAtCeilingOf({ meta: cut, active_index: 1 }, fixed("b", 300))).toBe(true);
   // Cut where no ceiling was sent: nothing of the AI's to lift.
   expect(cutAtCeilingOf({ meta: { ceiling: { "0": null } }, active_index: 0 }, fixed("a", 300))).toBe(false);
+});
+
+describe("an action left open where a reply was cut", () => {
+  test("is closed in its last paragraph, after the spaces at its end", () => {
+    expect(closeOpenAction("She sits.\n\n*She turns to the door ")).toBe("She sits.\n\n*She turns to the door*");
+    expect(closeOpenAction("*She nods.* And then *she turns\n")).toBe("*She nods.* And then *she turns*");
+  });
+
+  test("an action closed, bold, or opened in an earlier paragraph is left alone", () => {
+    expect(closeOpenAction("*She nods.* Fine.")).toBe("*She nods.* Fine.");
+    expect(closeOpenAction("*She nods.* **Fine**, she says")).toBe("*She nods.* **Fine**, she says");
+    expect(closeOpenAction("*She turns\n\nto the door")).toBe("*She turns\n\nto the door");
+    expect(closeOpenAction("A star \\* is no action")).toBe("A star \\* is no action");
+  });
+
+  test("a text with nothing open stays as it is, spaces at its end and all", () => {
+    expect(closeOpenAction("")).toBe("");
+    expect(closeOpenAction("*She nods.*  \n")).toBe("*She nods.*  \n");
+  });
 });

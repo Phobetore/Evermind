@@ -2,7 +2,7 @@ import { RpText } from "@/components/chat/RpText";
 import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
 import { useT } from "@/i18n/useT";
-import { describeCut, isCutAtCeiling, isCutShort, type CutAction } from "@/lib/cutShort";
+import { closeOpenAction, describeCut, isCutAtCeiling, isCutShort, type CutAction } from "@/lib/cutShort";
 import { copyText, nothingFocused, smallPortrait } from "@/lib/utils";
 import type { Character, Message, Persona } from "@/types";
 import { clsx } from "clsx";
@@ -274,7 +274,8 @@ export function ChatMessage({
               {message.content}
             </p>
           ) : (
-            <RpText text={message.content} />
+            // A version cut in the middle of an action shows it closed, not a bare asterisk.
+            <RpText text={interrupted || isCutAtCeiling(message) ? closeOpenAction(message.content) : message.content} />
           )}
         </div>
 

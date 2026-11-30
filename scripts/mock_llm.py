@@ -278,6 +278,10 @@ class Handler(BaseHTTPRequestHandler):
         # One that writes its reasoning into the reply, between <think> tags, as some local models
         # do: MOCK_INLINE_THOUGHTS_<n> is n pieces of it, a word's time apart, before the reply.
         aloud = re.search(r"MOCK_INLINE_THOUGHTS_(\d+)", said) if chat else None
+        # A reply that is one action, between asterisks, as roleplay writes one: cut midway, it
+        # leaves the action open.
+        if chat and "MOCK_ACTS" in json.dumps(payload) and reply:
+            reply = f"*{reply.replace('*', '')}*"
         if chat and "MOCK_REASONS_ONLY" in json.dumps(payload):
             thinks, reply, finish = True, "", "length"
         if chat and "MOCK_HITS_CEILING" in json.dumps(payload):

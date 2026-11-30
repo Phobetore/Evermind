@@ -126,11 +126,13 @@ export async function makeConversation(request: APIRequestContext, fields: Recor
  *  and sleeps tuned to one machine fail on another. */
 export async function conversationWithReply(
   request: APIRequestContext,
-  { slowly = false, failing = false, failsMidway = false, silent = false, quiet = false, says }: {
+  { slowly = false, failing = false, failsMidway = false, acts = false, silent = false, quiet = false, says }: {
     slowly?: boolean;
     failing?: boolean;
     /** The model writes four words and the connection to it breaks. */
     failsMidway?: boolean;
+    /** The reply is one action, between asterisks. */
+    acts?: boolean;
     /** The model ends its reply without a word. */
     silent?: boolean;
     /** The model takes eight seconds over its first word. */
@@ -147,6 +149,7 @@ export async function conversationWithReply(
     slowly && "SLOWLY",
     failing && "MOCK_FAILS", // a model that refuses a couple of seconds into a turn
     failsMidway && "MOCK_FAILS_MIDWAY",
+    acts && "MOCK_ACTS",
     silent && "MOCK_SILENT",
     quiet && "MOCK_QUIET",
     says && `MOCK_SAYS_${says}`,

@@ -104,8 +104,15 @@ def withholds(answer):
     return answer["status"] == 200 and answer["text"] == "" and answer["finish"] == "content_filter"
 
 
+def acts(answer):
+    """One action, as roleplay writes one: between two asterisks, and none inside."""
+    text = answer["text"].strip()
+    return (an_ordinary_reply(answer) and text.startswith("*") and text.endswith("*")
+            and text.count("*") == 2)
+
+
 CHAT_SWITCHES = {"MOCK_REASONS_ONLY": reasons_only, "MOCK_HITS_CEILING": hits_ceiling,
-                 "MOCK_WITHHOLDS": withholds}
+                 "MOCK_WITHHOLDS": withholds, "MOCK_ACTS": acts}
 
 
 @pytest.mark.parametrize("switch", sorted(CHAT_SWITCHES))

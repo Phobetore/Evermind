@@ -21,7 +21,7 @@ import { useT } from "@/i18n/useT";
 import { answering, sizeTold } from "@/lib/ai";
 import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
-import { cutAtCeilingOf, describeCut } from "@/lib/cutShort";
+import { closeOpenAction, cutAtCeilingOf, describeCut } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
@@ -99,7 +99,8 @@ function StreamBubble({ text, character, arriving, thinking, since, onGrow }: {
         <span className="chat-name font-display font-semibold text-ember-300">{character.name}</span>
         <div className="mt-1">
           {words ? (
-            <RpText text={words} streaming={arriving} />
+            // An action still being written shows closed, not as a bare asterisk.
+            <RpText text={closeOpenAction(words)} streaming={arriving} />
           ) : (
             <Waiting name={character.name} thinking={thinking} since={since} />
           )}
