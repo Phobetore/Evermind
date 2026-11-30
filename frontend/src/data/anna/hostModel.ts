@@ -11,7 +11,8 @@ import { keys } from "./schema";
 
 /** The storage refuses a segment of a key past 128 characters, and a key past 1,024: a name the
  *  host gives that could not be a key is learned nothing of, and its turns are built as for a
- *  model never measured. */
+ *  model never measured. A name with a slash, as `vendor/model`, is a key one level deeper under
+ *  `hm/`: read by its whole key, it is never taken for another. */
 const SEGMENT_MOST = 128;
 const NAME_MOST = 1_000;
 

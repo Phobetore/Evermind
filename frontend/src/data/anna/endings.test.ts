@@ -5,6 +5,7 @@ import { ChatMessage } from "@/components/chat/ChatMessage";
 import { ConfirmProvider } from "@/components/ui/Confirm";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { translatorFor } from "@/i18n/variant";
+import { estimateTokens } from "@/engine/tokens";
 import { roundHalfEven } from "@/engine/ways";
 import type { Character, Message, TurnState } from "@/types";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -276,20 +277,125 @@ describe("what the host counts teaches the page its model", () => {
 
   test("the model served, other than the one asked for, is kept with the reply, learned under its name, and read by the next turn", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("run", { pieces: ["Served."], model: "other-model", usage: { prompt: 1000, completion: 2 } });
+    // It thinks first: learned of the model served, which the one asked for is not.
+    store.model.queue("run", { pieces: ["<think>Hm.</think>", "Served."], model: "other-model", usage: { prompt: 1000, completion: 2 } });
     await send(a, id, "Hello.");
     await until(() => ended(store, id));
     expect(store.model.runs[0].model).toBe(DEFAULT_MODEL);
+    expect(store.model.runs[0].maxTokens).not.toBeNull();
     expect((await lastOf(a, id)).meta.usage).toMatchObject({ model_id: DEFAULT_MODEL, model: "other-model" });
-    expect(await has(store, "hm/other-model")).toBe(true);
+    expect(await learned(store, "other-model")).toMatchObject({ reasons: 1 });
     expect(await has(store, `hm/${DEFAULT_MODEL}`)).toBe(false);
-    a.calls.length = 0;
     store.model.queue("run", { pieces: ["Again."], model: "other-model" });
     await send(a, id, "More.");
     await until(() => ended(store, id));
-    expect(a.calls.some((c) => c.key === "hm/other-model")).toBe(true);
+    // Built as for the model served: one that reasons is sent no ceiling.
+    expect(store.model.runs[1].maxTokens).toBeNull();
     // Still asked of the model this edition asks for.
     expect(store.model.runs[1].model).toBe(DEFAULT_MODEL);
+  });
+
+  test("replies of one length move its average, each counted on the last", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["First."], usage: { prompt: 900, completion: 7 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    store.model.queue("run", { pieces: ["Second."], usage: { prompt: 950, completion: 11 } });
+    await send(a, id, "More.");
+    await until(() => ended(store, id));
+    expect((await learned(store)).reply_tokens_avg).toEqual({ medium: { avg: 9, n: 2 } });
+  });
+
+  test("a model that reasons is given twice what its thinking took on average, its replies' visible words taken off", async () => {
+    const { store, a, id } = await scene();
+    const first = "<think>Bread.</think>Fresh bread.";
+    store.model.queue("run", { pieces: [first], usage: { prompt: 900, completion: 1000 + estimateTokens(first) } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect((await learned(store)).reply_tokens_avg).toMatchObject({ thinking: { avg: 1000, n: 1 } });
+    const second = "Warm bread, and butter.";
+    store.model.queue("run", { pieces: [second], usage: { prompt: 950, completion: 2000 + estimateTokens(second) } });
+    await send(a, id, "More.");
+    await until(() => ended(store, id));
+    expect((await learned(store)).reply_tokens_avg).toMatchObject({ thinking: { avg: 1500, n: 2 } });
+    store.model.queue("run", { pieces: ["Still warm."] });
+    await send(a, id, "And?");
+    await until(() => ended(store, id));
+    // The reply's own room, then twice the 1,500 its thinking took.
+    expect(((await lastOf(a, id)).meta.context as { reply_room: number }).reply_room).toBe(1024 + 3000);
+  });
+
+  test("three counts that stay flat while the story grows say the story was read from its end, and teach no ratio", async () => {
+    const { store, a, id } = await scene();
+    const long = "Tell me about the bread, and the oven, and the morning. ".repeat(60);
+    for (const [n, prompt] of [[0, 1000], [1, 1004], [2, 1002]] as const) {
+      store.model.queue("run", { pieces: [`Reply ${n}.`], model: "other-model", usage: { prompt, completion: 3 } });
+      const before = await has(store, "hm/other-model") ? await learned(store, "other-model") : null;
+      await send(a, id, long);
+      await until(() => ended(store, id));
+      const reply = await lastOf(a, id);
+      if (n < 2) {
+        expect(reply.meta, String(n)).not.toHaveProperty("truncated");
+        continue;
+      }
+      expect(reply.meta.truncated).toEqual({ read: 1002, window: HOST_WINDOW, version: 0, model_id: DEFAULT_MODEL, model: "other-model" });
+      const row = await learned(store, "other-model");
+      expect(row.token_ratio_n).toBe(before!.token_ratio_n);
+      expect(row.token_ratio).toBe(before!.token_ratio);
+    }
+  });
+
+  test("a reply cut at its ceiling, and its continuation, teach no average of a length", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["She began to "], stop: "maxTokens", usage: { prompt: 900, completion: 40 } });
+    await send(a, id, "Tell me.");
+    await until(() => ended(store, id));
+    expect(await learned(store)).toMatchObject({ usage_seen: 1, reply_tokens_avg: {} });
+    store.model.queue("run", { pieces: ["walk home."], usage: { prompt: 950, completion: 4 } });
+    await a.data.turns.start({ conversation_id: id, mode: "continue" });
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).content).toBe("She began to walk home.");
+    expect((await learned(store)).reply_tokens_avg).toEqual({});
+  });
+
+  test("what a reply taught is written before its turn is let go: the next turn reads it", async () => {
+    const { store, a, id } = await scene();
+    let letThrough = () => {};
+    const held = new Promise<void>((resolve) => (letThrough = resolve));
+    let holding = false;
+    a.host.beforeCall = async (call, key) => {
+      if (call === "set" && key.startsWith("hm/")) {
+        holding = true;
+        await held;
+      }
+    };
+    store.model.queue("run", { pieces: ["First."], usage: { prompt: 900, completion: 2 } });
+    await send(a, id, "Hello.");
+    await until(() => holding);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(await ended(store, id)).toBe(false);
+    const refused = await send(a, id, "Again.").then(() => null, (error: unknown) => error);
+    expect(refused).toMatchObject({ kind: "turn_running" });
+    letThrough();
+    await until(() => ended(store, id));
+    expect(await learned(store)).toMatchObject({ usage_seen: 1 });
+  });
+
+  test("a model whose name could not be a key learns nothing, and its reply is kept whole", async () => {
+    const { store, a, id } = await scene();
+    const name = `vendor/${"m".repeat(200)}`;
+    // The storage refuses such a key, as the platform does.
+    await expect(server(store).set({ key: `hm/${name}`, value: {} })).rejects.toMatchObject({ code: "invalid_path" });
+    a.calls.length = 0;
+    store.model.queue("run", { pieces: ["<think>Hm.</think>", "Fresh bread."], model: name, usage: { prompt: 900, completion: 7 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    expect(reply).toMatchObject({ role: "assistant", content: "Fresh bread." });
+    expect(reply.meta).not.toHaveProperty("interrupted");
+    expect(reply.meta.usage).toMatchObject({ model: name });
+    expect(a.calls.filter((c) => c.key.startsWith(`hm/${name.slice(0, 10)}`))).toEqual([]);
+    expect((await over(a, id)).outcome).toBeNull();
   });
 
   test("a model that thinks first is learned to reason: its next turn sends no ceiling and keeps room for its thinking", async () => {
