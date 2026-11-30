@@ -49,6 +49,11 @@ SAID = {
          "*Il marche sans se retourner.* Le premier soir, je ne vous ai rien juré."),
 }
 
+ARRIVAL = ("Élise Vautrin est venue pour son portrait mais surtout pour retrouver son frère Lucien, "
+           "disparu en janvier.")
+# What the pass that read her confession made of it.
+BORN = ("Élise, née Fournier et veuve Vautrin, est venue pour son portrait mais surtout pour "
+        "retrouver son frère Lucien, disparu en janvier.")
 BUTTON = ("Élise n'a pu offrir que trois sous et un bouton, faute des douze francs ; elle paiera "
           "samedi quand Madame Roux la paiera.")
 PLEDGE = ("Élise a donné à Thomas le médaillon d'argent de sa mère comme gage ; Thomas l'a "
@@ -58,10 +63,10 @@ OATH = ("Thomas a juré d'être dimanche 11 novembre à dix heures à l'entrée 
 DENIAL = ("Thomas n'a jamais juré de serment le premier soir à l'atelier : il a seulement dit "
           "qu'il ne retouchait pas les morts.")
 
-# What the pass that read up to each turn wrote: three facts, each with the turn it tells of.
+# What the pass that read up to each turn wrote: three or four facts, each with the turn it
+# tells of.
 FACTS = {
-    12: [(("Élise Vautrin est venue pour son portrait mais surtout pour retrouver son frère Lucien, "
-           "disparu en janvier."), 4),
+    12: [(ARRIVAL, 4),
          (("Élise a montré à Thomas une photographie cornée de Lucien, dont le coin supérieur a été "
            "coupé au couteau."), 6),
          (("Depuis mars, onze plaques de Thomas portent une silhouette qui n'était pas dans la "
@@ -72,7 +77,9 @@ FACTS = {
            "bandée."), 20),
          ("Le père d'Élise était tailleur ; le père de Thomas était pasteur.", 22)],
     36: [(BUTTON, 26), (PLEDGE, 28), (OATH, 36)],
-    48: [("Élise a apporté du pain et du fromage pour la journée au cimetière.", 42),
+    # One told of a turn before 41, among the others of after: a cut at 41 falls inside the pass.
+    48: [("Thomas a promis d'apporter au cimetière son trépied et deux plaques vierges.", 40),
+         ("Élise a apporté du pain et du fromage pour la journée au cimetière.", 42),
          ("La tombe sans nom est derrière le grand saule du cimetière de Montmartre.", 46),
          (("Thomas a demandé à Élise la permission de tirer une reproduction de la photographie "
            "de Lucien."), 48)],
@@ -121,11 +128,13 @@ class Story:
 
 
 class Memory:
-    """The model of the memory: a pass writes what ``answer`` says; Condense merges the facts it
-    is given, each pass's into one where it is given them by pass, three by three in the order
-    given where it is given them in one list."""
+    """The model of the memory: a pass writes what ``answer`` says, and corrects each fact of
+    ``corrects`` it is given, by its label; Condense merges the facts it is given, each pass's
+    into one where it is given them by pass, three by three in the order given where it is given
+    them in one list."""
 
     answer: ClassVar[dict] = {}
+    corrects: ClassVar[dict] = {}
 
     def __init__(self, connection):
         pass
@@ -143,14 +152,18 @@ class Memory:
                 facts = re.findall(r"^- (.*)$", text, re.MULTILINE)
                 said = {"facts": [" ".join(facts[i:i + 3]) for i in range(0, len(facts), 3)]}
         else:
-            said = Memory.answer
+            lines = {content: label for label, content in re.findall(
+                r"^(F\d+) t\d+: (.*)$", text, re.MULTILINE)}
+            said = {**Memory.answer, "facts": [*Memory.answer.get("facts", []), *(
+                {"replaces": lines[old], "content": new}
+                for old, new in Memory.corrects.items() if old in lines)]}
         yield ProviderEvent(type="delta", text=json.dumps(said, ensure_ascii=False))
         yield ProviderEvent(type="done")
 
 
 @pytest.fixture()
 def models(monkeypatch):
-    Memory.answer = {}
+    Memory.answer, Memory.corrects = {}, {}
     monkeypatch.setattr("app.services.chat_service.get_provider", Story)
     monkeypatch.setattr("app.services.memory_service.get_provider", Memory)
     monkeypatch.setattr("app.services.memory_service.schedule_if_due", lambda convo_id: None)
@@ -219,6 +232,9 @@ async def test_a_cut_at_41_after_condense_takes_the_facts_of_the_turns_it_remove
     assert OATH in " ".join(facts)
     for fact in facts:
         assert max(told_of(fact)) <= 40, fact
+    # The merge of the pass the cut falls in was at its newest turn: it goes, the promise of
+    # turn 40 with it, for the next pass to read again.
+    assert "trépied" not in " ".join(facts)
 
 
 async def test_a_summary_put_right_by_hand_stays_whole_at_its_start_after_two_passes(
@@ -252,17 +268,46 @@ async def test_a_fact_from_the_start_of_a_pass_is_sent_once_its_turn_leaves_the_
     assert PLEDGE not in Story.system and OATH not in Story.system
 
 
-async def test_a_fact_forgotten_by_hand_is_not_written_again_and_the_oath_stays(client, models):
+async def test_a_fact_a_pass_corrects_is_as_it_was_on_a_branch_before_that_pass(client, models):
+    convo_id = await a_story(client)
+    await play(client, convo_id, 1, 41)
+    Memory.corrects = {ARRIVAL: BORN}
+
+    # The pass that reads her confession puts right what she said of herself at turn 4.
+    await play(client, convo_id, 42, 42)
+
+    facts = await facts_of(client, convo_id)
+    assert BORN in facts and ARRIVAL not in facts
+    branch = await branch_at(client, convo_id, 82)
+    facts = await facts_of(client, branch["id"])
+    assert ARRIVAL in facts and BORN not in facts
+    assert BORN in await facts_of(client, convo_id)
+
+
+async def test_a_fact_forgotten_by_hand_is_not_written_again_and_given_back_is_sent(
+        client, models):
     convo_id = await a_story(client)
     await play(client, convo_id, 1, 66)
     facts = (await client.get(f"/api/conversations/{convo_id}/memories")).json()
     denial = next(f for f in facts if f["content"] == DENIAL)
     assert (await client.delete(f"/api/memories/{denial['id']}")).status_code == 204
+    # A reply written again said it once more, and the next passes wrote it again.
+    passes = {**FACTS, 144: [(DENIAL, 134),
+                             ("Élise a pleuré et ri en même temps en revoyant Lucien.", 138)],
+              156: [(DENIAL, 146)]}
 
-    # A reply written again said it once more, and the next pass wrote it again.
-    await play(client, convo_id, 67, 72, passes={**FACTS, 144: [
-        (DENIAL, 134), ("Élise a pleuré et ri en même temps en revoyant Lucien.", 138)]})
+    await play(client, convo_id, 67, 77, passes=passes)
 
     facts = await facts_of(client, convo_id)
     assert DENIAL not in facts
     assert OATH in facts
+    # Turn 128 has left the messages the reply reads: only being forgotten kept it out.
+    assert DENIAL not in Story.system
+
+    restored = await client.post(f"/api/memories/{denial['id']}/restore")
+    assert restored.status_code == 200, restored.text
+    await play(client, convo_id, 78, 78, passes=passes)
+
+    assert DENIAL in Story.system
+    facts = (await client.get(f"/api/conversations/{convo_id}/memories")).json()
+    assert [f["id"] for f in facts if f["content"] == DENIAL] == [denial["id"]]
