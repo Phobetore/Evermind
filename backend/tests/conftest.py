@@ -242,6 +242,30 @@ async def extract(client, convo_id, reply):
     return resp.json()
 
 
+async def passes_after_the_facts(convo_id):
+    """As if a pass had written every fact of the conversation, and two more had come after it:
+    Condense, which leaves the two newest passes alone, may merge them all, as one group."""
+    from app.db import _connect
+
+    db = await _connect()
+    try:
+        row = await (await db.execute(
+            "SELECT COALESCE(MAX(source_position), 0) AS p FROM memories WHERE conversation_id = ?",
+            (convo_id,))).fetchone()
+        await db.executemany(
+            "INSERT OR IGNORE INTO memory_summaries (conversation_id, position, summary)"
+            " VALUES (?, ?, '')", [(convo_id, row["p"] + n) for n in range(3)])
+        await db.commit()
+    finally:
+        await db.close()
+
+
+def merge_answer(*groups: list[str]) -> str:
+    """A Condense's answer: the facts each group, numbered from 1, is merged into."""
+    return json.dumps({"groups": [{"group": number, "facts": facts}
+                                  for number, facts in enumerate(groups, start=1)]})
+
+
 async def stored_facts(client, convo_id):
     """What the conversation remembers, as one comparable list."""
     rows = (await client.get(f"/api/conversations/{convo_id}/memories")).json()

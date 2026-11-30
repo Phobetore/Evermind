@@ -169,6 +169,14 @@ async def turns_through(db: aiosqlite.Connection, convo_id: str,
     return [(m["id"], m["content"]) for m in map(message_to_out, rows)]
 
 
+async def pass_positions(db: aiosqlite.Connection, convo_id: str) -> list[int]:
+    """Where each pass the memory kept had read to, oldest first: the bounds of what each wrote."""
+    rows = await (await db.execute(
+        "SELECT position FROM memory_summaries WHERE conversation_id = ? ORDER BY position",
+        (convo_id,))).fetchall()
+    return [r["position"] for r in rows]
+
+
 async def next_position(db: aiosqlite.Connection, convo_id: str) -> int:
     row = await (await db.execute(
         "SELECT COALESCE(MAX(position), -1) AS p FROM messages WHERE conversation_id = ?",

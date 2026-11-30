@@ -18,6 +18,7 @@ export {
   buildImpersonatePayload,
   buildExtractionPayload,
   buildConsolidationPayload,
+  consolidationGroups,
   buildCardPayload,
   words,
   MIN_FACTS_TO_CONSOLIDATE,

@@ -176,6 +176,9 @@ class Handler(BaseHTTPRequestHandler):
         # above them may say a turn too.
         newest_turns = json.dumps(payload).split("NEWEST TURNS:")[-1]
         turns_read = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", newest_turns))))
+        # The groups a Condense is given, by their numbers: it answers for each.
+        groups = [int(n) for m in payload.get("messages", []) if isinstance(m.get("content"), str)
+                  for n in re.findall(r"^GROUP (\d+) \(turns", m["content"], re.MULTILINE)]
         # A slow memory: its pass reads the words in the story, and its consolidation in the facts,
         # which the pass writes with the words in them. MOCK_MEMORY_HELD_<n> gives the same answers
         # held n seconds instead: a test that only needs facts to merge need not wait for them.
@@ -217,8 +220,14 @@ class Handler(BaseHTTPRequestHandler):
                 "tags": ["fantasy", "mystery"],
             }, ensure_ascii=False)
         elif slow_memory and "consolidating" in system:
-            # Everything merged into one fact, which shows the merge was made.
-            reply = json.dumps({"facts": [{"content": "The whole story so far, in one line."}]})
+            # Each group merged into one fact, the first into the line that shows the merge was made.
+            reply = json.dumps({"groups": [
+                {"group": n, "facts": ["The whole story so far, in one line." if n == 1
+                                       else f"Group {n} of the story, in one line."]}
+                for n in groups]})
+        elif "consolidating" in system:
+            reply = json.dumps({"groups": [{"group": n, "facts": [f"What group {n} told, in one line."]}
+                                           for n in groups]})
         elif slow_memory:
             # A fact for each turn read, as many as it takes to be worth consolidating.
             reply = json.dumps({

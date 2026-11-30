@@ -13,6 +13,8 @@ from .conftest import (
     FakeProvider,
     WordsModel,
     extract,
+    merge_answer,
+    passes_after_the_facts,
     send,
     setup_conversation,
     stored_facts,
@@ -434,15 +436,13 @@ async def test_consolidate_merges_facts(client, fake_provider):
     # moves them, with spread-out positions to check the merged stamp
     from app.db import _connect
     db = await _connect()
-    await db.execute("UPDATE memories SET source='auto', source_position=30 WHERE is_pinned=0")
-    await db.execute("UPDATE memories SET source_position=5 WHERE content LIKE '%number 3%'")
+    await db.execute("UPDATE memories SET source='auto', source_position=5 WHERE is_pinned=0")
+    await db.execute("UPDATE memories SET source_position=30 WHERE content LIKE '%number 3%'")
     await db.commit()
     await db.close()
+    await passes_after_the_facts(convo["id"])
 
-    merged = json.dumps({"facts": [
-        {"content": "Three facts merged into a single dense one."},
-        {"content": "A second synthesized fact."},
-    ]})
+    merged = merge_answer(["Three facts merged into a single dense one.", "A second synthesized fact."])
     fake_provider.script = [ProviderEvent(type="delta", text=merged), ProviderEvent(type="done")]
     resp = await client.post(f"/api/conversations/{convo['id']}/memories/consolidate")
     assert resp.status_code == 200, resp.text
@@ -451,9 +451,9 @@ async def test_consolidate_merges_facts(client, fake_provider):
     contents = {m["content"] for m in body["memories"]}
     assert "Crucial pinned fact." in contents  # pinned survived
     assert "Three facts merged into a single dense one." in contents
-    # merged facts take the oldest source position of those they replace
+    # merged facts take the newest source position of those they replace
     merged_rows = [m for m in body["memories"] if m["source"] == "auto"]
-    assert merged_rows and all(m["source_position"] == 5 for m in merged_rows)
+    assert merged_rows and all(m["source_position"] == 30 for m in merged_rows)
 
 
 async def test_consolidate_skips_when_few_facts(client, fake_provider):
@@ -464,7 +464,7 @@ async def test_consolidate_skips_when_few_facts(client, fake_provider):
     assert resp.json()["kind"] == "too_few_facts"
 
 
-MERGED = json.dumps({"facts": [{"content": "All of it, merged."}]})
+MERGED = merge_answer(["All of it, merged."])
 
 
 async def add_facts(client, convo_id, contents, *, pinned=False, by_the_model=False):
@@ -492,14 +492,15 @@ async def test_consolidation_prompt_holds_only_the_facts_it_may_merge(client, fa
     # Pinned though the model wrote it, and unpinned though written by hand.
     await add_facts(client, convo["id"], ["Pinned fact."], pinned=True, by_the_model=True)
     await add_facts(client, convo["id"], ["Hand-written fact."])
+    await passes_after_the_facts(convo["id"])
     fake_provider.script = [ProviderEvent(type="delta", text=MERGED), ProviderEvent(type="done")]
 
     resp = await client.post(f"/api/conversations/{convo['id']}/memories/consolidate")
 
     assert resp.status_code == 200, resp.text
     content = fake_provider.captured["payload"].messages[0]["content"]
-    assert content.startswith("FACTS TO CONSOLIDATE:\n- ")
-    assert all(f"- {fact}" in content for fact in movable)
+    assert content.startswith("FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0\u20130):\nF1 t0: ")
+    assert all(f": {fact}" in content for fact in movable)
     assert "Pinned fact." not in content
     assert "Hand-written fact." not in content
     # Only what was merged is replaced: the pinned and the hand-written ones stay.
@@ -532,6 +533,7 @@ async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhil
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     before = await stored_facts(client, convo["id"])
     sent = {f["content"]: f["id"] for f in
             (await client.get(f"/api/conversations/{convo['id']}/memories")).json()}["Movable fact 3."]
@@ -572,6 +574,7 @@ async def test_a_second_pass_while_a_consolidation_runs_changes_nothing_and_asks
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     started, release, asked = waiting_provider(monkeypatch)
     FakeProvider.script = [ProviderEvent(type="delta", text=MERGED), ProviderEvent(type="done")]
     url = f"/api/conversations/{convo['id']}/memories"
@@ -606,6 +609,7 @@ async def test_a_consolidation_that_fails_lets_the_next_one_run(
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     url = f"/api/conversations/{convo['id']}/memories/consolidate"
 
     if failure == "raised":
@@ -633,8 +637,8 @@ async def test_a_merged_fact_that_repeats_a_fact_sent_leaves_that_fact_in_place(
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
-    merged = {"facts": [{"content": "Movable fact 3."}, {"content": "And more."}]}
-    fake_provider.script = [ProviderEvent(type="delta", text=json.dumps(merged)),
+    await passes_after_the_facts(convo["id"])
+    fake_provider.script = [ProviderEvent(type="delta", text=merge_answer(["Movable fact 3.", "And more."])),
                             ProviderEvent(type="done")]
 
     resp = await client.post(f"/api/conversations/{convo['id']}/memories/consolidate")
@@ -1251,6 +1255,7 @@ async def test_a_remember_or_a_condense_neither_shortens_nor_clears_a_failed_pas
     await db.execute("UPDATE memories SET source='auto'")
     await db.commit()
     await db.close()
+    await passes_after_the_facts(convo["id"])
     every = memory_service.MAINTENANCE_EVERY
 
     async def reply(n):
@@ -1271,7 +1276,7 @@ async def test_a_remember_or_a_condense_neither_shortens_nor_clears_a_failed_pas
     await reply(every)
     assert FakeProvider.captured == {}, "a failed Condense started the automatic pass at once"
 
-    FakeProvider.script = [ProviderEvent(type="delta", text=json.dumps({"facts": [{"content": "All merged."}]})),
+    FakeProvider.script = [ProviderEvent(type="delta", text=merge_answer(["All merged."])),
                            ProviderEvent(type="done")]
     assert (await client.post(f"{url}/memories/consolidate")).status_code == 200
     # The pass still fails, and is still told.

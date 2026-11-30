@@ -7,8 +7,8 @@
 // an array is a list: a string would be read letter by letter. A new fact may be written
 // as its bare text: some models write "facts" as a list of strings.
 
-import { field } from "./llmJson";
-import { PY_WS, pyLower, pyMin, pyStrip, pyWords, textOf } from "./text";
+import { field, isRecord } from "./llmJson";
+import { PY_WS, pyLower, pyStrip, pyWords, textOf } from "./text";
 
 export const MAX_TURNS_PER_RUN = 40; // safety cap on turns fed to one extraction call
 
@@ -274,18 +274,67 @@ export function summaryAfter(
   return [blocks.own, ...memory, more].filter((part) => part !== "").join("\n\n");
 }
 
-/** The facts that replace `movable` once the model has merged them, or null when its
- *  answer holds none that can be read. They take the oldest position of those they
- *  replace: a recent one would read as covered by the visible history, and keep them
- *  from the model for dozens of turns. Two may say the same thing: adding them drops
- *  the second. */
+/** The label an answer names a fact by: F12, [F12], or the whole line it was given. */
+function labelOf(name: unknown): string | undefined {
+  const wanted = textOf(name);
+  const found = LABEL.exec(wanted) ?? LEADING_LABEL.exec(wanted);
+  return found ? `F${BigInt(found[1])}` : undefined;
+}
+
+export type ConsolidationPlan = {
+  groups: { group: number; replaces: string[]; facts: string[]; source_position: number }[];
+  outdated: { id: string; at: number }[];
+};
+
+/** What a Condense's answer changes, given the `groups` of `consolidationGroups` it was
+ *  sent, or null when it holds no group that can be read. A group it gives back, by its
+ *  number, with a fact that can be read, has its facts replace those it was sent
+ *  (`replaces`), at the newest turn among them: a cut or a branch then takes them away
+ *  when it would have taken the newest away, and the next pass reads again what that
+ *  cut leaves of the group's turns. A group it left out, or wrote nothing readable for,
+ *  keeps its facts. Two may say the same thing: adding them drops the second. A fact it
+ *  names as made false by a fact of a newer group (`outdated`) is set aside from that
+ *  fact's turn, or from that of what replaced it, unless its own group was replaced. */
 export function planConsolidation(
   parsed: Record<string, unknown> | null,
-  movable: { source_position: number }[],
-): { facts: string[]; source_position: number } | null {
-  const facts = items(field(parsed, "facts"))
-    .map(factText)
-    .filter((text) => text !== "");
-  if (!facts.length) return null;
-  return { facts, source_position: pyMin(movable.map((m) => m.source_position), 0) };
+  groups: readonly { group: number; facts: readonly { id: string; source_position: number }[] }[],
+): ConsolidationPlan | null {
+  const sent = new Map(groups.map((group) => [group.group, group]));
+  const merged = new Map<number, string[]>();
+  for (const item of items(field(parsed, "groups"))) {
+    // A number it was sent: JSON gives 2.0 as 2, which Python reads as 2 too.
+    const number = field(item, "group");
+    if (typeof number !== "number" || !sent.has(number) || merged.has(number)) continue;
+    const texts = items(field(item, "facts"))
+      .map(factText)
+      .filter((text) => text !== "");
+    if (texts.length) merged.set(number, texts);
+  }
+  if (!merged.size) return null;
+  const placed = groups
+    .filter((group) => merged.has(group.group))
+    .map((group) => ({
+      group: group.group,
+      replaces: group.facts.map((m) => m.id),
+      facts: merged.get(group.group) as string[],
+      source_position: Math.max(...group.facts.map((m) => m.source_position)),
+    }));
+  const at = new Map(placed.map((entry) => [entry.group, entry.source_position]));
+  const facts = groups.flatMap((group) => group.facts.map((m) => [group.group, m] as const));
+  const labels = Object.keys(factLabels(facts.map(([, m]) => m)));
+  const labelled = new Map(labels.map((label, i) => [label, facts[i]]));
+  const outdated: ConsolidationPlan["outdated"] = [];
+  for (const item of items(field(parsed, "outdated"))) {
+    if (!isRecord(item)) continue;
+    const factLabel = labelOf(field(item, "fact"));
+    const byLabel = labelOf(field(item, "by"));
+    const old = factLabel === undefined ? undefined : labelled.get(factLabel);
+    const by = byLabel === undefined ? undefined : labelled.get(byLabel);
+    // A newer group tells of later turns than an older one: a fact older than the other.
+    if (!old || !by || merged.has(old[0]) || old[0] >= by[0]) continue;
+    if (outdated.every((o) => o.id !== old[1].id)) {
+      outdated.push({ id: old[1].id, at: at.get(by[0]) ?? by[1].source_position });
+    }
+  }
+  return { groups: placed, outdated };
 }

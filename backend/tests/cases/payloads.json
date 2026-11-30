@@ -4086,36 +4086,37 @@
      "name": "Alex",
      "description": "A courier with a limp."
     },
-    "movable": [
+    "groups": [
      {
-      "id": "f1",
-      "content": "Fact 1.",
-      "source_position": 1,
-      "is_pinned": false,
-      "source": "auto"
-     },
-     {
-      "id": "f2",
-      "content": "Fact 2.",
-      "source_position": 2,
-      "is_pinned": false,
-      "source": "auto"
-     },
-     {
-      "id": "f3",
-      "content": "Fact 3.",
-      "source_position": 3,
-      "is_pinned": false,
-      "source": "auto"
+      "group": 1,
+      "first": 0,
+      "last": 3,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 1
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 2
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 3
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "system": "You are the memory-keeper of a roleplay between Alex and Mira. The list of recorded facts has grown long and needs consolidating.\nMerge and compress the facts below into a SHORTER list that loses NO important information: combine related facts into single dense sentences, drop pure redundancy, and keep every consequential event, relationship state, promise, injury, death and revelation. Preserve chronology. Aim for at most 20 facts. Write each as one short past-tense sentence in the language of the facts.\nReply with ONLY this JSON object, no other text:\n{\"facts\": [{\"content\": \"...\"}]}",
+    "system": "You are the memory-keeper of a roleplay between Alex and Mira. The list of recorded facts has grown long and needs consolidating.\nYou will receive the older facts in groups, each the facts one reading of the story recorded, as \"GROUP 3 (turns 25–36)\", and each fact as \"F12 t24: ...\", its label and the turn it tells of.\n\nRules:\n- Merge facts of the same group only, never facts of two groups.\n- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.\n- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.\n- Write in the language and the tense of the facts given.\n- When two facts of a group contradict each other, keep the newer one.\n- When a fact is made false by a fact of a newer group, list its label in \"outdated\", with the label of that newer fact in \"by\".\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"groups\": [{\"group\": 1, \"facts\": [\"...\"]}], \"outdated\": [{\"fact\": \"F7\", \"by\": \"F31\"}]}",
     "messages": [
      {
       "role": "user",
-      "content": "FACTS TO CONSOLIDATE:\n- Fact 1.\n- Fact 2.\n- Fact 3.\n\nReply with the JSON now."
+      "content": "FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0–3):\nF1 t1: Fact 1.\nF2 t2: Fact 2.\nF3 t3: Fact 3.\n\nReply with the JSON now."
      }
     ],
     "stop": [],
@@ -4141,14 +4142,14 @@
      "name": "Alex",
      "description": "A courier with a limp."
     },
-    "movable": []
+    "groups": []
    },
    "expected": {
-    "system": "You are the memory-keeper of a roleplay between Alex and Mira. The list of recorded facts has grown long and needs consolidating.\nMerge and compress the facts below into a SHORTER list that loses NO important information: combine related facts into single dense sentences, drop pure redundancy, and keep every consequential event, relationship state, promise, injury, death and revelation. Preserve chronology. Aim for at most 20 facts. Write each as one short past-tense sentence in the language of the facts.\nReply with ONLY this JSON object, no other text:\n{\"facts\": [{\"content\": \"...\"}]}",
+    "system": "You are the memory-keeper of a roleplay between Alex and Mira. The list of recorded facts has grown long and needs consolidating.\nYou will receive the older facts in groups, each the facts one reading of the story recorded, as \"GROUP 3 (turns 25–36)\", and each fact as \"F12 t24: ...\", its label and the turn it tells of.\n\nRules:\n- Merge facts of the same group only, never facts of two groups.\n- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.\n- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.\n- Write in the language and the tense of the facts given.\n- When two facts of a group contradict each other, keep the newer one.\n- When a fact is made false by a fact of a newer group, list its label in \"outdated\", with the label of that newer fact in \"by\".\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"groups\": [{\"group\": 1, \"facts\": [\"...\"]}], \"outdated\": [{\"fact\": \"F7\", \"by\": \"F31\"}]}",
     "messages": [
      {
       "role": "user",
-      "content": "FACTS TO CONSOLIDATE:\n\n\nReply with the JSON now."
+      "content": "FACTS TO CONSOLIDATE:\n\n\n\nReply with the JSON now."
      }
     ],
     "stop": [],
@@ -4173,36 +4174,37 @@
     "persona": {
      "name": "A\\dex $1 $$"
     },
-    "movable": [
+    "groups": [
      {
-      "id": "f1",
-      "content": "Fact 1.",
-      "source_position": 1,
-      "is_pinned": false,
-      "source": "auto"
-     },
-     {
-      "id": "f2",
-      "content": "Fact 2.",
-      "source_position": 2,
-      "is_pinned": false,
-      "source": "auto"
-     },
-     {
-      "id": "f3",
-      "content": "Fact 3.",
-      "source_position": 3,
-      "is_pinned": false,
-      "source": "auto"
+      "group": 1,
+      "first": 0,
+      "last": 3,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 1
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 2
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 3
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "system": "You are the memory-keeper of a roleplay between A\\dex $1 $$ and Mi\\1ra $& C:\\x. The list of recorded facts has grown long and needs consolidating.\nMerge and compress the facts below into a SHORTER list that loses NO important information: combine related facts into single dense sentences, drop pure redundancy, and keep every consequential event, relationship state, promise, injury, death and revelation. Preserve chronology. Aim for at most 20 facts. Write each as one short past-tense sentence in the language of the facts.\nReply with ONLY this JSON object, no other text:\n{\"facts\": [{\"content\": \"...\"}]}",
+    "system": "You are the memory-keeper of a roleplay between A\\dex $1 $$ and Mi\\1ra $& C:\\x. The list of recorded facts has grown long and needs consolidating.\nYou will receive the older facts in groups, each the facts one reading of the story recorded, as \"GROUP 3 (turns 25–36)\", and each fact as \"F12 t24: ...\", its label and the turn it tells of.\n\nRules:\n- Merge facts of the same group only, never facts of two groups.\n- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.\n- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.\n- Write in the language and the tense of the facts given.\n- When two facts of a group contradict each other, keep the newer one.\n- When a fact is made false by a fact of a newer group, list its label in \"outdated\", with the label of that newer fact in \"by\".\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"groups\": [{\"group\": 1, \"facts\": [\"...\"]}], \"outdated\": [{\"fact\": \"F7\", \"by\": \"F31\"}]}",
     "messages": [
      {
       "role": "user",
-      "content": "FACTS TO CONSOLIDATE:\n- Fact 1.\n- Fact 2.\n- Fact 3.\n\nReply with the JSON now."
+      "content": "FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0–3):\nF1 t1: Fact 1.\nF2 t2: Fact 2.\nF3 t3: Fact 3.\n\nReply with the JSON now."
      }
     ],
     "stop": [],
@@ -4228,22 +4230,27 @@
      "name": "Alex",
      "description": "A courier with a limp."
     },
-    "movable": [
+    "groups": [
      {
-      "id": "a",
-      "content": "Kept.",
-      "source_position": 7,
-      "is_pinned": false,
-      "source": "auto"
+      "group": 1,
+      "first": 0,
+      "last": 7,
+      "facts": [
+       {
+        "id": "a",
+        "content": "Kept.",
+        "source_position": 7
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "system": "You are the memory-keeper of a roleplay between Alex and Mira. The list of recorded facts has grown long and needs consolidating.\nMerge and compress the facts below into a SHORTER list that loses NO important information: combine related facts into single dense sentences, drop pure redundancy, and keep every consequential event, relationship state, promise, injury, death and revelation. Preserve chronology. Aim for at most 20 facts. Write each as one short past-tense sentence in the language of the facts.\nReply with ONLY this JSON object, no other text:\n{\"facts\": [{\"content\": \"...\"}]}",
+    "system": "You are the memory-keeper of a roleplay between Alex and Mira. The list of recorded facts has grown long and needs consolidating.\nYou will receive the older facts in groups, each the facts one reading of the story recorded, as \"GROUP 3 (turns 25–36)\", and each fact as \"F12 t24: ...\", its label and the turn it tells of.\n\nRules:\n- Merge facts of the same group only, never facts of two groups.\n- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.\n- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.\n- Write in the language and the tense of the facts given.\n- When two facts of a group contradict each other, keep the newer one.\n- When a fact is made false by a fact of a newer group, list its label in \"outdated\", with the label of that newer fact in \"by\".\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"groups\": [{\"group\": 1, \"facts\": [\"...\"]}], \"outdated\": [{\"fact\": \"F7\", \"by\": \"F31\"}]}",
     "messages": [
      {
       "role": "user",
-      "content": "FACTS TO CONSOLIDATE:\n- Kept.\n\nReply with the JSON now."
+      "content": "FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0–7):\nF1 t7: Kept.\n\nReply with the JSON now."
      }
     ],
     "stop": [],
@@ -4818,42 +4825,1232 @@
      "name": "Alex",
      "description": "A courier with a limp."
     },
-    "movable": [
+    "groups": [
      {
-      "id": "f1",
-      "content": "Fact 1.",
-      "source_position": 1,
-      "is_pinned": false,
-      "source": "auto"
-     },
-     {
-      "id": "f2",
-      "content": "Fact 2.",
-      "source_position": 2,
-      "is_pinned": false,
-      "source": "auto"
-     },
-     {
-      "id": "f3",
-      "content": "Fact 3.",
-      "source_position": 3,
-      "is_pinned": false,
-      "source": "auto"
+      "group": 1,
+      "first": 0,
+      "last": 3,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 1
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 2
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 3
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "system": "You are the memory-keeper of a roleplay between Alex and Annie. The list of recorded facts has grown long and needs consolidating.\nMerge and compress the facts below into a SHORTER list that loses NO important information: combine related facts into single dense sentences, drop pure redundancy, and keep every consequential event, relationship state, promise, injury, death and revelation. Preserve chronology. Aim for at most 20 facts. Write each as one short past-tense sentence in the language of the facts.\nReply with ONLY this JSON object, no other text:\n{\"facts\": [{\"content\": \"...\"}]}",
+    "system": "You are the memory-keeper of a roleplay between Alex and Annie. The list of recorded facts has grown long and needs consolidating.\nYou will receive the older facts in groups, each the facts one reading of the story recorded, as \"GROUP 3 (turns 25–36)\", and each fact as \"F12 t24: ...\", its label and the turn it tells of.\n\nRules:\n- Merge facts of the same group only, never facts of two groups.\n- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.\n- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.\n- Write in the language and the tense of the facts given.\n- When two facts of a group contradict each other, keep the newer one.\n- When a fact is made false by a fact of a newer group, list its label in \"outdated\", with the label of that newer fact in \"by\".\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"groups\": [{\"group\": 1, \"facts\": [\"...\"]}], \"outdated\": [{\"fact\": \"F7\", \"by\": \"F31\"}]}",
     "messages": [
      {
       "role": "user",
-      "content": "FACTS TO CONSOLIDATE:\n- Fact 1.\n- Fact 2.\n- Fact 3.\n\nReply with the JSON now."
+      "content": "FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0–3):\nF1 t1: Fact 1.\nF2 t2: Fact 2.\nF3 t3: Fact 3.\n\nReply with the JSON now."
      }
     ],
     "stop": [],
     "post_history": "",
     "stats": {}
    }
+  },
+  {
+   "fn": "build_consolidation_payload",
+   "name": "consolidation: two groups, each fact labelled across them with its turn",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 4,
+        "is_pinned": false,
+        "source": "auto"
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 8,
+        "is_pinned": false,
+        "source": "auto"
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 12,
+        "is_pinned": false,
+        "source": "auto"
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "f4",
+        "content": "Fact 4.",
+        "source_position": 26,
+        "is_pinned": false,
+        "source": "auto"
+       },
+       {
+        "id": "f5",
+        "content": "Fact 5.",
+        "source_position": 30,
+        "is_pinned": false,
+        "source": "auto"
+       },
+       {
+        "id": "f6",
+        "content": "Fact 6.",
+        "source_position": 36,
+        "is_pinned": false,
+        "source": "auto"
+       },
+       {
+        "id": "f7",
+        "content": "Fact 7.",
+        "source_position": 36,
+        "is_pinned": false,
+        "source": "auto"
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are the memory-keeper of a roleplay between Alex and Mira. The list of recorded facts has grown long and needs consolidating.\nYou will receive the older facts in groups, each the facts one reading of the story recorded, as \"GROUP 3 (turns 25–36)\", and each fact as \"F12 t24: ...\", its label and the turn it tells of.\n\nRules:\n- Merge facts of the same group only, never facts of two groups.\n- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.\n- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.\n- Write in the language and the tense of the facts given.\n- When two facts of a group contradict each other, keep the newer one.\n- When a fact is made false by a fact of a newer group, list its label in \"outdated\", with the label of that newer fact in \"by\".\n\nReply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:\n{\"groups\": [{\"group\": 1, \"facts\": [\"...\"]}], \"outdated\": [{\"fact\": \"F7\", \"by\": \"F31\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0–12):\nF1 t4: Fact 1.\nF2 t8: Fact 2.\nF3 t12: Fact 3.\n\nGROUP 2 (turns 25–36):\nF4 t26: Fact 4.\nF5 t30: Fact 5.\nF6 t36: Fact 6.\nF7 t36: Fact 7.\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: the facts of each pass, oldest first, but those of the two newest passes",
+   "input": {
+    "memories": [
+     {
+      "id": "m4-0",
+      "content": "At 4.",
+      "source_position": 4,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m8-0",
+      "content": "At 8.",
+      "source_position": 8,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m12-0",
+      "content": "At 12.",
+      "source_position": 12,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m16-0",
+      "content": "At 16.",
+      "source_position": 16,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m20-0",
+      "content": "At 20.",
+      "source_position": 20,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m24-0",
+      "content": "At 24.",
+      "source_position": 24,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m28-0",
+      "content": "At 28.",
+      "source_position": 28,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m32-0",
+      "content": "At 32.",
+      "source_position": 32,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m36-0",
+      "content": "At 36.",
+      "source_position": 36,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m40-0",
+      "content": "At 40.",
+      "source_position": 40,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m44-0",
+      "content": "At 44.",
+      "source_position": 44,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m48-0",
+      "content": "At 48.",
+      "source_position": 48,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": [
+     12,
+     24,
+     36,
+     48,
+     60
+    ]
+   },
+   "expected": [
+    {
+     "group": 1,
+     "first": 0,
+     "last": 12,
+     "facts": [
+      {
+       "id": "m4-0",
+       "content": "At 4.",
+       "source_position": 4,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m8-0",
+       "content": "At 8.",
+       "source_position": 8,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m12-0",
+       "content": "At 12.",
+       "source_position": 12,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    },
+    {
+     "group": 2,
+     "first": 13,
+     "last": 24,
+     "facts": [
+      {
+       "id": "m16-0",
+       "content": "At 16.",
+       "source_position": 16,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m20-0",
+       "content": "At 20.",
+       "source_position": 20,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m24-0",
+       "content": "At 24.",
+       "source_position": 24,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    },
+    {
+     "group": 3,
+     "first": 25,
+     "last": 36,
+     "facts": [
+      {
+       "id": "m28-0",
+       "content": "At 28.",
+       "source_position": 28,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m32-0",
+       "content": "At 32.",
+       "source_position": 32,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m36-0",
+       "content": "At 36.",
+       "source_position": 36,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: a pass of fewer than three facts is not given, and the numbers follow those given",
+   "input": {
+    "memories": [
+     {
+      "id": "m4-0",
+      "content": "At 4.",
+      "source_position": 4,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m8-0",
+      "content": "At 8.",
+      "source_position": 8,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m12-0",
+      "content": "At 12.",
+      "source_position": 12,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m16-0",
+      "content": "At 16.",
+      "source_position": 16,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m20-0",
+      "content": "At 20.",
+      "source_position": 20,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m28-0",
+      "content": "At 28.",
+      "source_position": 28,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m32-0",
+      "content": "At 32.",
+      "source_position": 32,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m36-0",
+      "content": "At 36.",
+      "source_position": 36,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": [
+     12,
+     24,
+     36,
+     48,
+     60
+    ]
+   },
+   "expected": [
+    {
+     "group": 1,
+     "first": 0,
+     "last": 12,
+     "facts": [
+      {
+       "id": "m4-0",
+       "content": "At 4.",
+       "source_position": 4,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m8-0",
+       "content": "At 8.",
+       "source_position": 8,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m12-0",
+       "content": "At 12.",
+       "source_position": 12,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    },
+    {
+     "group": 2,
+     "first": 25,
+     "last": 36,
+     "facts": [
+      {
+       "id": "m28-0",
+       "content": "At 28.",
+       "source_position": 28,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m32-0",
+       "content": "At 32.",
+       "source_position": 32,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m36-0",
+       "content": "At 36.",
+       "source_position": 36,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: a pinned fact, one written by hand and one a pass corrected are left out",
+   "input": {
+    "memories": [
+     {
+      "id": "m2-0",
+      "content": "At 2.",
+      "source_position": 2,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m4-0",
+      "content": "At 4.",
+      "source_position": 4,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m6-0",
+      "content": "At 6.",
+      "source_position": 6,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m8-1",
+      "content": "At 8.",
+      "source_position": 8,
+      "is_pinned": true,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m10-0",
+      "content": "At 10.",
+      "source_position": 10,
+      "is_pinned": false,
+      "source": "user",
+      "corrected_at": null
+     },
+     {
+      "id": "m12-1",
+      "content": "At 12.",
+      "source_position": 12,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": 30
+     },
+     {
+      "id": "m14-0",
+      "content": "At 14.",
+      "source_position": 14,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m16-0",
+      "content": "At 16.",
+      "source_position": 16,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m18-0",
+      "content": "At 18.",
+      "source_position": 18,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": [
+     12,
+     24,
+     36,
+     48
+    ]
+   },
+   "expected": [
+    {
+     "group": 1,
+     "first": 0,
+     "last": 12,
+     "facts": [
+      {
+       "id": "m2-0",
+       "content": "At 2.",
+       "source_position": 2,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m4-0",
+       "content": "At 4.",
+       "source_position": 4,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m6-0",
+       "content": "At 6.",
+       "source_position": 6,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    },
+    {
+     "group": 2,
+     "first": 13,
+     "last": 24,
+     "facts": [
+      {
+       "id": "m14-0",
+       "content": "At 14.",
+       "source_position": 14,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m16-0",
+       "content": "At 16.",
+       "source_position": 16,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m18-0",
+       "content": "At 18.",
+       "source_position": 18,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: a fact on a pass's turn is that pass's, and one at 0 the first's",
+   "input": {
+    "memories": [
+     {
+      "id": "m0-0",
+      "content": "At 0.",
+      "source_position": 0,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m0-1",
+      "content": "At 0.",
+      "source_position": 0,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null,
+      "a": 1
+     },
+     {
+      "id": "m0-2",
+      "content": "At 0.",
+      "source_position": 0,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null,
+      "a": 1,
+      "b": 2
+     },
+     {
+      "id": "m1-0",
+      "content": "At 1.",
+      "source_position": 1,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m5-0",
+      "content": "At 5.",
+      "source_position": 5,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m5-1",
+      "content": "At 5.",
+      "source_position": 5,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null,
+      "a": 1
+     },
+     {
+      "id": "m6-0",
+      "content": "At 6.",
+      "source_position": 6,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m9-0",
+      "content": "At 9.",
+      "source_position": 9,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m9-1",
+      "content": "At 9.",
+      "source_position": 9,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null,
+      "a": 1
+     }
+    ],
+    "passes": [
+     0,
+     5,
+     9,
+     12,
+     15
+    ]
+   },
+   "expected": [
+    {
+     "group": 1,
+     "first": 0,
+     "last": 0,
+     "facts": [
+      {
+       "id": "m0-0",
+       "content": "At 0.",
+       "source_position": 0,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m0-1",
+       "content": "At 0.",
+       "source_position": 0,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null,
+       "a": 1
+      },
+      {
+       "id": "m0-2",
+       "content": "At 0.",
+       "source_position": 0,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null,
+       "a": 1,
+       "b": 2
+      }
+     ]
+    },
+    {
+     "group": 2,
+     "first": 1,
+     "last": 5,
+     "facts": [
+      {
+       "id": "m1-0",
+       "content": "At 1.",
+       "source_position": 1,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m5-0",
+       "content": "At 5.",
+       "source_position": 5,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m5-1",
+       "content": "At 5.",
+       "source_position": 5,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null,
+       "a": 1
+      }
+     ]
+    },
+    {
+     "group": 3,
+     "first": 6,
+     "last": 9,
+     "facts": [
+      {
+       "id": "m6-0",
+       "content": "At 6.",
+       "source_position": 6,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m9-0",
+       "content": "At 9.",
+       "source_position": 9,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m9-1",
+       "content": "At 9.",
+       "source_position": 9,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null,
+       "a": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: no pass gives no group",
+   "input": {
+    "memories": [
+     {
+      "id": "m1-0",
+      "content": "At 1.",
+      "source_position": 1,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m2-0",
+      "content": "At 2.",
+      "source_position": 2,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m3-0",
+      "content": "At 3.",
+      "source_position": 3,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": []
+   },
+   "expected": []
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: two passes give no group",
+   "input": {
+    "memories": [
+     {
+      "id": "m1-0",
+      "content": "At 1.",
+      "source_position": 1,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m2-0",
+      "content": "At 2.",
+      "source_position": 2,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m3-0",
+      "content": "At 3.",
+      "source_position": 3,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": [
+     12,
+     24
+    ]
+   },
+   "expected": []
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: a fact past the newest pass is in none",
+   "input": {
+    "memories": [
+     {
+      "id": "m1-0",
+      "content": "At 1.",
+      "source_position": 1,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m2-0",
+      "content": "At 2.",
+      "source_position": 2,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m3-0",
+      "content": "At 3.",
+      "source_position": 3,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m20-0",
+      "content": "At 20.",
+      "source_position": 20,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m21-0",
+      "content": "At 21.",
+      "source_position": 21,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m22-0",
+      "content": "At 22.",
+      "source_position": 22,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": [
+     4,
+     8,
+     12
+    ]
+   },
+   "expected": [
+    {
+     "group": 1,
+     "first": 0,
+     "last": 4,
+     "facts": [
+      {
+       "id": "m1-0",
+       "content": "At 1.",
+       "source_position": 1,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m2-0",
+       "content": "At 2.",
+       "source_position": 2,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m3-0",
+       "content": "At 3.",
+       "source_position": 3,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: passes given twice or out of order are read once, in order",
+   "input": {
+    "memories": [
+     {
+      "id": "m4-0",
+      "content": "At 4.",
+      "source_position": 4,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m8-0",
+      "content": "At 8.",
+      "source_position": 8,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m12-0",
+      "content": "At 12.",
+      "source_position": 12,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m14-0",
+      "content": "At 14.",
+      "source_position": 14,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m18-0",
+      "content": "At 18.",
+      "source_position": 18,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m24-0",
+      "content": "At 24.",
+      "source_position": 24,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": [
+     24,
+     12,
+     12,
+     36,
+     48
+    ]
+   },
+   "expected": [
+    {
+     "group": 1,
+     "first": 0,
+     "last": 12,
+     "facts": [
+      {
+       "id": "m4-0",
+       "content": "At 4.",
+       "source_position": 4,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m8-0",
+       "content": "At 8.",
+       "source_position": 8,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m12-0",
+       "content": "At 12.",
+       "source_position": 12,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    },
+    {
+     "group": 2,
+     "first": 13,
+     "last": 24,
+     "facts": [
+      {
+       "id": "m14-0",
+       "content": "At 14.",
+       "source_position": 14,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m18-0",
+       "content": "At 18.",
+       "source_position": 18,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m24-0",
+       "content": "At 24.",
+       "source_position": 24,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: no fact gives no group",
+   "input": {
+    "memories": [],
+    "passes": [
+     12,
+     24,
+     36,
+     48
+    ]
+   },
+   "expected": []
+  },
+  {
+   "fn": "consolidation_groups",
+   "name": "groups: a pass given twice is one pass of the two newest",
+   "input": {
+    "memories": [
+     {
+      "id": "m4",
+      "content": "At 4.",
+      "source_position": 4,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m8",
+      "content": "At 8.",
+      "source_position": 8,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m12",
+      "content": "At 12.",
+      "source_position": 12,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m16",
+      "content": "At 16.",
+      "source_position": 16,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m20",
+      "content": "At 20.",
+      "source_position": 20,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     },
+     {
+      "id": "m24",
+      "content": "At 24.",
+      "source_position": 24,
+      "is_pinned": false,
+      "source": "auto",
+      "corrected_at": null
+     }
+    ],
+    "passes": [
+     12,
+     24,
+     36,
+     36
+    ]
+   },
+   "expected": [
+    {
+     "group": 1,
+     "first": 0,
+     "last": 12,
+     "facts": [
+      {
+       "id": "m4",
+       "content": "At 4.",
+       "source_position": 4,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m8",
+       "content": "At 8.",
+       "source_position": 8,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      },
+      {
+       "id": "m12",
+       "content": "At 12.",
+       "source_position": 12,
+       "is_pinned": false,
+       "source": "auto",
+       "corrected_at": null
+      }
+     ]
+    }
+   ]
   },
   {
    "fn": "build_impersonate_payload",

@@ -19,7 +19,15 @@ from app.repositories import connections as connections_repo
 from app.repositories import models as models_repo
 from app.services import limits, turns
 
-from .conftest import FakeProvider, assist, messages_of, send, setup_conversation, sse
+from .conftest import (
+    FakeProvider,
+    assist,
+    messages_of,
+    passes_after_the_facts,
+    send,
+    setup_conversation,
+    sse,
+)
 from .helpers import add_model, cap
 from .test_memory import EXTRACTION_JSON
 from .test_memory_room import chunk, finish, thinking, writing
@@ -886,6 +894,7 @@ async def test_a_memory_pass_that_thinks_teaches_that_the_model_reasons(client, 
         await conn.commit()
     finally:
         await conn.close()
+    await passes_after_the_facts(convo["id"])
 
     # It thought, then wrote what is not JSON: the pass fails, and still learns.
     model.answers = [thinking_then("Not a memory at all.")]

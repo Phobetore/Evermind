@@ -43,6 +43,7 @@ from ..prompting.payloads import (
     MIN_FACTS_TO_CONSOLIDATE,
     build_consolidation_payload,
     build_extraction_payload,
+    consolidation_groups,
     movable_facts,
     prompt_tokens,
 )
@@ -375,8 +376,8 @@ def _unreadable(answer: Answer, what: str, said: str) -> AppError:
 
 
 async def consolidate(db: aiosqlite.Connection, convo_id: str) -> dict:
-    """Merge the model's unpinned facts into a shorter, denser set.
-    Returns {"before": n, "after": n, "memories": [...]}."""
+    """Merge the model's unpinned facts of older passes, each pass's among themselves, into a
+    shorter, denser set. Returns {"before": n, "after": n, "memories": [...]}."""
     return await one_at_a_time(convo_id, lambda: _consolidate(db, convo_id), "consolidate")
 
 
@@ -389,15 +390,16 @@ async def _consolidate(db: aiosqlite.Connection, convo_id: str) -> dict:
     persona = await personas_repo.for_conversation(db, convo)
 
     all_facts = await memories_repo.list_for_conversation(db, convo_id)
-    movable = movable_facts(all_facts)
-    if len(movable) < MIN_FACTS_TO_CONSOLIDATE:
-        raise AppError("Too few facts to consolidate: only the model's unpinned facts are merged.",
-                       409, kind=TOO_FEW_FACTS)
+    groups = consolidation_groups(all_facts, await convo_repo.pass_positions(db, convo_id))
+    sent = [m for group in groups for m in group["facts"]]
+    if len(sent) < MIN_FACTS_TO_CONSOLIDATE:
+        raise AppError("Too few facts to consolidate: only the model's unpinned facts of older"
+                       " passes are merged.", 409, kind=TOO_FEW_FACTS)
 
-    payload = build_consolidation_payload(character, persona, movable)
+    payload = build_consolidation_payload(character, persona, groups)
 
     def merge(text: str) -> dict | None:
-        return plan_consolidation(parse_llm_json(text), movable)
+        return plan_consolidation(parse_llm_json(text), groups)
 
     what = "consolidation"
     answer, row = await _ask(connection, payload, lambda text: merge(text) is not None, what,
@@ -408,27 +410,33 @@ async def _consolidate(db: aiosqlite.Connection, convo_id: str) -> dict:
         await calls.discard(row)
         raise _unreadable(answer, what, "Unreadable consolidation — try again.")
 
-    vectors = await _vectors_of(merged["facts"])
+    vectors = await _vectors_of(text for group in merged["groups"] for text in group["facts"])
+    originals = {m["id"]: m for m in sent}
 
     # Refused when a fact sent changed since: its old text may be inside a merged one. Its position
-    # counts too, as a merged fact takes the oldest of those it replaces, which a cut may have moved.
+    # counts too, as a merged fact takes the newest of those it replaces, which a cut may have moved.
     try:
         async with write_transaction(db):
             now = await memories_repo.list_for_conversation(db, convo_id)
             still = {(m["id"], m["content"], m["source_position"]) for m in movable_facts(now)}
-            if any((m["id"], m["content"], m["source_position"]) not in still for m in movable):
+            if any((m["id"], m["content"], m["source_position"]) not in still for m in sent):
                 raise AppError("The facts changed while the model merged them.", 409,
                                kind=FACTS_CHANGED)
 
-            # A fact the merge repeats stays as it is: adding it again is refused as a double.
-            for content in merged["facts"]:
-                await memories_repo.add_with_vector(db, convo_id, content,
-                                                    merged["source_position"],
-                                                    vectors.get(content))
-            kept = set(merged["facts"])
-            for m in movable:
-                if m["content"] not in kept:
-                    await memories_repo.remove(db, m["id"])
+            # A fact its group's merge repeats stays as it is. The others go, and those found out
+            # of date are set aside, before the merged facts come: one of them that says the same
+            # is no double of a fact that is going.
+            for group in merged["groups"]:
+                for fact_id in group["replaces"]:
+                    if originals[fact_id]["content"] not in group["facts"]:
+                        await memories_repo.remove(db, fact_id)
+            for fact in merged["outdated"]:
+                await memories_repo.outdate(db, fact["id"], fact["at"])
+            for group in merged["groups"]:
+                for content in group["facts"]:
+                    await memories_repo.add_with_vector(db, convo_id, content,
+                                                        group["source_position"],
+                                                        vectors.get(content))
             remaining = await memories_repo.list_for_conversation(db, convo_id)
     except AppError as exc:
         await _thrown_away(exc, row)

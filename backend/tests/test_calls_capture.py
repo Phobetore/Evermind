@@ -14,7 +14,7 @@ from app.config import db_path
 from app.providers.base import AUTH_REFUSED
 from app.services import calls, memory_service, turns
 
-from .conftest import messages_of, send, sse, within
+from .conftest import merge_answer, messages_of, passes_after_the_facts, send, sse, within
 from .helpers import add_model, cap
 from .test_calls_record import rows
 from .test_learning import OPENAI_TOO_LONG, a_story, long_story
@@ -375,6 +375,7 @@ async def facts_changed_while_asked(client, monkeypatch, path: str, answer: str)
     await send(client, convo["id"])
     await add_facts(client, convo["id"], [f"Redundant fact number {i}." for i in range(10)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     fact = (await client.get(f"/api/conversations/{convo['id']}/memories")).json()[0]
     started, release = asyncio.Event(), asyncio.Event()
     model.answers = [lambda: httpx.Response(200, stream=Released(started, release,
@@ -396,8 +397,8 @@ async def test_a_memory_pass_refused_for_a_fact_changed_is_discarded(client, mon
 
 
 async def test_a_consolidation_refused_for_a_fact_changed_is_discarded(client, monkeypatch):
-    merged = json.dumps({"facts": [{"content": "One dense fact."}]})
-    answered = await facts_changed_while_asked(client, monkeypatch, "/memories/consolidate", merged)
+    answered = await facts_changed_while_asked(client, monkeypatch, "/memories/consolidate",
+                                               merge_answer(["One dense fact."]))
     assert answered["kind"] == "facts_changed"
     assert [r["outcome"] for r in await recorded("consolidation")] == ["discarded"]
 
@@ -406,10 +407,11 @@ async def test_consolidation_is_counted_apart(client, monkeypatch):
     _, convo = await hosted_story(client)
     await add_facts(client, convo["id"], [f"Redundant fact number {i}." for i in range(10)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     model = Model(writing("Not JSON.")).serve(monkeypatch)
     consolidate = f"/api/conversations/{convo['id']}/memories/consolidate"
     assert (await client.post(consolidate)).json()["kind"] == "model_unreadable"
-    model.answers = [writing(json.dumps({"facts": [{"content": "One dense fact."}]}))]
+    model.answers = [writing(merge_answer(["One dense fact."]))]
     assert (await client.post(consolidate)).status_code == 200
 
     found = [(r["purpose"], r["outcome"], r["conversation_id"]) for r in await recorded()]

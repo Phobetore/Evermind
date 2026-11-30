@@ -29,6 +29,8 @@ from app.services import memory_service
 from .conftest import (
     FakeProvider,
     extract,
+    merge_answer,
+    passes_after_the_facts,
     send,
     setup_conversation,
     stored_facts,
@@ -1418,6 +1420,7 @@ async def test_a_fact_the_story_moved_back_while_the_model_merges_stops_the_merg
     await talk(client, convo_id, 4)  # positions 0 to 8
     await extract(client, convo_id, {"facts": [{"content": f"Fact {n}."}
                                                for n in range(8)]})
+    await passes_after_the_facts(convo_id)
     facts = (await client.get(f"/api/conversations/{convo_id}/memories")).json()
 
     async def pin_cut_unpin():
@@ -1428,8 +1431,8 @@ async def test_a_fact_the_story_moved_back_while_the_model_merges_stops_the_merg
             await client.patch(f"/api/memories/{fact['id']}", json={"is_pinned": False})
 
     while_the_model_answers(monkeypatch, pin_cut_unpin)
-    fake_provider.script = [ProviderEvent(type="delta", text=json.dumps(
-        {"facts": [{"content": "All of it, merged."}]})), ProviderEvent(type="done")]
+    fake_provider.script = [ProviderEvent(type="delta", text=merge_answer(["All of it, merged."])),
+                            ProviderEvent(type="done")]
 
     answered = await client.post(f"/api/conversations/{convo_id}/memories/consolidate")
 

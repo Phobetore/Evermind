@@ -23,13 +23,15 @@ import {
 } from "./defaults";
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
-import { MAX_TURNS_PER_RUN, factLabels, summaryBlocks } from "./memoryChanges";
+import { MAX_TURNS_PER_RUN, factLabels, isMovable, summaryBlocks } from "./memoryChanges";
 import { pyStrip, pyWords } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
 export { words };
 
 export const MIN_FACTS_TO_CONSOLIDATE = 8; // fewer than this and merging them is not worth a call
+export const NEWEST_GROUPS_KEPT = 2; // the facts of the newest passes still tell of what is close at hand
+export const MIN_GROUP_FACTS = 3; // a pass's facts are worth merging among themselves from three on
 
 const CARD_FIELDS: readonly string[] = [...TEXT_FIELDS, ...LIST_FIELDS];
 
@@ -205,21 +207,80 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
   return { payload, turns };
 }
 
+/** A fact as Condense may be given it: the model's own, in force. */
+export interface CondensedFact extends ExtractionFact {
+  id: string;
+  source_position: number;
+  source: string;
+  is_pinned: boolean;
+  corrected_at?: number | null;
+}
+
+/** The facts of one pass that Condense is given, between the turns it read. */
+export interface ConsolidationGroup<F extends CondensedFact = CondensedFact> {
+  group: number;
+  first: number;
+  last: number;
+  facts: F[];
+}
+
+/** The facts Condense is given, by the pass that wrote them, oldest first: those of
+ *  `memories` that the model may merge, whose turn is after one pass's position
+ *  (`passes`, as the summary rows hold them) and up to the next one's. A fact a pass
+ *  corrected is left as it is, for a cut to undo the correction. The groups of the
+ *  `NEWEST_GROUPS_KEPT` newest passes, and those of fewer than `MIN_GROUP_FACTS` facts,
+ *  are not given. Numbered from 1. */
+export function consolidationGroups<F extends CondensedFact>(
+  memories: readonly F[],
+  passes: readonly number[],
+): ConsolidationGroup<F>[] {
+  const bounds = [...new Set(passes)].sort((a, b) => a - b);
+  const byPass = new Map<number, F[]>();
+  for (const memory of memories) {
+    if (!isMovable(memory) || (memory.corrected_at !== undefined && memory.corrected_at !== null)) continue;
+    const found = bounds.findIndex((bound) => bound >= memory.source_position);
+    const index = found === -1 ? bounds.length : found;
+    byPass.set(index, [...(byPass.get(index) ?? []), memory]);
+  }
+  const groups: ConsolidationGroup<F>[] = [];
+  for (let index = 0; index < bounds.length - NEWEST_GROUPS_KEPT; index++) {
+    const facts = byPass.get(index) ?? [];
+    if (facts.length >= MIN_GROUP_FACTS) {
+      groups.push({
+        group: groups.length + 1,
+        first: index ? bounds[index - 1] + 1 : 0,
+        last: bounds[index],
+        facts,
+      });
+    }
+  }
+  return groups;
+}
+
 export interface ConsolidationInput {
   character: PromptCharacter;
   persona: PromptPersona | null;
-  movable: readonly { content: string }[];
+  groups: readonly { group: number; first: number; last: number; facts: readonly ExtractionFact[] }[];
 }
 
-/** The prompt that merges these facts into a shorter, denser set. */
+/** The prompt that merges the facts of each group among themselves. Each fact is given
+ *  as a pass reads it, with the label of `factLabels` over the facts of all the groups,
+ *  by which the answer names a fact that a newer one makes false. */
 export function buildConsolidationPayload(input: ConsolidationInput): PlainPayload {
-  const { character, persona, movable } = input;
+  const { character, persona, groups } = input;
   const charName = speakingName(character);
   const userName = persona?.name || "User";
-  const factsBlock = movable.map((m) => `- ${m.content}`).join("\n");
+  const facts = groups.flatMap((group) => group.facts);
+  const labels = Object.keys(factLabels(facts));
+  let next = 0;
+  const blocks = groups.map(
+    (group) =>
+      `GROUP ${group.group} (turns ${group.first}\u2013${group.last}):\n` +
+      group.facts.map((m) => recordedLine(labels[next++], m)).join("\n"),
+  );
   return plain(
     substitute(MEMORY_CONSOLIDATION_PROMPT, charName, userName),
-    [{ role: "user", content: `FACTS TO CONSOLIDATE:\n${factsBlock}\n\nReply with the JSON now.` }],
+    [{ role: "user", content: "FACTS TO CONSOLIDATE:\n\n" + blocks.join("\n\n") + "\n\nReply with the JSON now." }],
     [],
   );
 }

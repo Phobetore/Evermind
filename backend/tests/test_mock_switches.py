@@ -41,10 +41,12 @@ def mock():
 def ask(url: str, system: str, said: str, *, usage: bool = False) -> dict:
     """What the mock answered a request whose story says ``said``: its status, words, reasoning,
     how it ended, its count, and how long it took. ``usage`` asks for its count, as Evermind
-    does."""
+    does. A Condense is given ``said`` as the one fact of the one group it merges."""
     began = time.monotonic()
+    given = (f"FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0\u20133):\nF1 t3: {said}" if system == CONSOLIDATE
+             else f"(turn 3) {said}")
     body = {"model": "evermind-demo", "stream": True, "messages": [
-        {"role": "system", "content": system}, {"role": "user", "content": f"(turn 3) {said}"}]}
+        {"role": "system", "content": system}, {"role": "user", "content": given}]}
     if usage:
         body["stream_options"] = {"include_usage": True}
     text = reasoning = ""
@@ -67,7 +69,7 @@ def ask(url: str, system: str, said: str, *, usage: bool = False) -> dict:
             finish = choice.get("finish_reason") or finish
     took = time.monotonic() - began
     return {"status": 200, "text": text, "reasoning": reasoning, "finish": finish,
-            "usage": counted, "took": took, "read": len(system) + len(f"(turn 3) {said}")}
+            "usage": counted, "took": took, "read": len(system) + len(given)}
 
 
 def an_ordinary_reply(answer: dict) -> bool:
@@ -85,6 +87,12 @@ def counted_as_read(answer: dict) -> bool:
 def facts_of(answer: dict) -> list[str]:
     assert answer["status"] == 200, answer
     return [f["content"] for f in json.loads(answer["text"])["facts"]]
+
+
+def merged_of(answer: dict) -> list[str]:
+    """The facts a Condense's answer merges each group into."""
+    assert answer["status"] == 200, answer
+    return [fact for group in json.loads(answer["text"])["groups"] for fact in group["facts"]]
 
 
 def a_quick_memory(answer: dict) -> bool:
@@ -124,7 +132,7 @@ def test_a_slow_memory_alone_is_slow_and_leaves_the_replies_be(mock):
     extracted = ask(mock, EXTRACT, "MOCK_SLOW_MEMORY")
     assert extracted["took"] >= SLOW
     assert facts_of(extracted) == ["Turn 3 happened (MOCK_SLOW_MEMORY)."]
-    assert facts_of(ask(mock, CONSOLIDATE, "MOCK_SLOW_MEMORY")) == ["The whole story so far, in one line."]
+    assert merged_of(ask(mock, CONSOLIDATE, "MOCK_SLOW_MEMORY")) == ["The whole story so far, in one line."]
     reply = ask(mock, CHAT, "MOCK_SLOW_MEMORY")
     assert an_ordinary_reply(reply) and reply["took"] < SLOW
 
@@ -137,7 +145,7 @@ def test_a_held_memory_has_the_slow_shape_and_waits_the_seconds_it_names(mock):
     assert held["took"] >= 1 and facts_of(held) == ["Turn 3 happened (MOCK_SLOW_MEMORY)."]
     # The facts it writes say MOCK_SLOW_MEMORY: their merge is slow, unless it names a hold too.
     named = ask(mock, CONSOLIDATE, "Turn 3 happened (MOCK_SLOW_MEMORY). MOCK_MEMORY_HELD_0")
-    assert named["took"] < SLOW and facts_of(named) == ["The whole story so far, in one line."]
+    assert named["took"] < SLOW and merged_of(named) == ["The whole story so far, in one line."]
     reply = ask(mock, CHAT, "MOCK_MEMORY_HELD_1")
     assert an_ordinary_reply(reply) and reply["took"] < SLOW
 

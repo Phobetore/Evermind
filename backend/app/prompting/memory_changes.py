@@ -225,13 +225,56 @@ def summary_after(summary: str | None, own: str | None, parsed: dict) -> str:
     return "\n\n".join([part for part in (blocks["own"], *memory, more) if part])
 
 
-def plan_consolidation(parsed: dict | None, movable: list[dict]) -> dict | None:
-    """The facts that replace ``movable`` once the model has merged them, or None when its answer
-    holds none that can be read. They take the oldest position of those they replace: a recent
-    one would read as covered by the visible history, and keep them from the model for dozens of
-    turns. Two may say the same thing: adding them drops the second."""
-    facts = [text for item in _items((parsed or {}).get("facts")) if (text := _fact_text(item))]
-    if not facts:
+def _whole(value: object) -> int | None:
+    """A whole number, 3.0 included, which a browser cannot tell from 3."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not float(value).is_integer():
         return None
-    return {"facts": facts,
-            "source_position": min((m["source_position"] for m in movable), default=0)}
+    return int(value)
+
+
+def _label_of(name: object) -> str | None:
+    """The label an answer names a fact by: F12, [F12], or the whole line it was given."""
+    wanted = text_of(name)
+    found = _LABEL.fullmatch(wanted) or _LEADING_LABEL.match(wanted)
+    return f"F{int(found.group(1))}" if found else None
+
+
+def plan_consolidation(parsed: dict | None, groups: list[dict]) -> dict | None:
+    """What a Condense's answer changes, given the ``groups`` of ``consolidation_groups`` it was
+    sent, or None when it holds no group that can be read. A group it gives back, by its number,
+    with a fact that can be read, has its facts replace those it was sent (``replaces``), at the
+    newest turn among them: a cut or a branch then takes them away when it would have taken the
+    newest away, and the next pass reads again what that cut leaves of the group's turns. A group
+    it left out, or wrote nothing readable for, keeps its facts. Two may say the same thing:
+    adding them drops the second. A fact it names as made false by a fact of a newer group
+    (``outdated``) is set aside from that fact's turn, or from that of what replaced it, unless
+    its own group was replaced. ``{"groups": [{"group", "replaces": [id], "facts": [str],
+    "source_position"}], "outdated": [{"id", "at"}]}``."""
+    parsed = parsed if isinstance(parsed, dict) else {}
+    sent = {group["group"]: group for group in groups}
+    merged: dict[int, list[str]] = {}
+    for item in _items(parsed.get("groups")):
+        number = _whole(item.get("group")) if isinstance(item, dict) else None
+        texts = [] if number is None else [t for f in _items(item.get("facts")) if (t := _fact_text(f))]
+        if number in sent and number not in merged and texts:
+            merged[number] = texts
+    if not merged:
+        return None
+    placed = [{"group": number, "replaces": [m["id"] for m in group["facts"]],
+               "facts": merged[number],
+               "source_position": max(m["source_position"] for m in group["facts"])}
+              for number, group in sent.items() if number in merged]
+    at = {entry["group"]: entry["source_position"] for entry in placed}
+    facts = [(group["group"], m) for group in groups for m in group["facts"]]
+    labelled = dict(zip(fact_labels(m for _, m in facts), facts, strict=True))
+    outdated: list[dict] = []
+    for item in _items(parsed.get("outdated")):
+        if not isinstance(item, dict):
+            continue
+        old, by = labelled.get(_label_of(item.get("fact"))), labelled.get(_label_of(item.get("by")))
+        # A newer group tells of later turns than an older one: a fact older than the other.
+        if old is None or by is None or old[0] in merged or old[0] >= by[0]:
+            continue
+        if all(o["id"] != old[1]["id"] for o in outdated):
+            outdated.append({"id": old[1]["id"], "at": at.get(by[0], by[1]["source_position"])})
+    return {"groups": placed, "outdated": outdated}

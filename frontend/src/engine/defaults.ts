@@ -61,9 +61,18 @@ Reply with ONLY this JSON object. No markdown fences, no commentary before or af
 {"name": "...", "tagline": "...", "description": "...", "personality": "...", "scenario": "...", "greeting": "...", "alternate_greetings": ["..."], "example_dialogues": "...", "tags": ["..."], "lore_entries": [{"keys": ["...", "..."], "content": "..."}]}`;
 
 export const MEMORY_CONSOLIDATION_PROMPT = `You are the memory-keeper of a roleplay between {{user}} and {{char}}. The list of recorded facts has grown long and needs consolidating.
-Merge and compress the facts below into a SHORTER list that loses NO important information: combine related facts into single dense sentences, drop pure redundancy, and keep every consequential event, relationship state, promise, injury, death and revelation. Preserve chronology. Aim for at most 20 facts. Write each as one short past-tense sentence in the language of the facts.
-Reply with ONLY this JSON object, no other text:
-{"facts": [{"content": "..."}]}`;
+You will receive the older facts in groups, each the facts one reading of the story recorded, as "GROUP 3 (turns 25–36)", and each fact as "F12 t24: ...", its label and the turn it tells of.
+
+Rules:
+- Merge facts of the same group only, never facts of two groups.
+- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.
+- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.
+- Write in the language and the tense of the facts given.
+- When two facts of a group contradict each other, keep the newer one.
+- When a fact is made false by a fact of a newer group, list its label in "outdated", with the label of that newer fact in "by".
+
+Reply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:
+{"groups": [{"group": 1, "facts": ["..."]}], "outdated": [{"fact": "F7", "by": "F31"}]}`;
 
 export const MEMORY_EXTRACTION_PROMPT = `You are the memory-keeper of a roleplay between {{user}} (the player) and {{char}}.
 You will receive: the story so far, the recorded facts (each as "F12 t24: ...", its label and the turn it tells of), any facts the player removed, and the newest turns of the story.

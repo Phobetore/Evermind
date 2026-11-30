@@ -6357,537 +6357,862 @@
    "fn": "consolidation_reply",
    "name": "a merge",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Three facts in one.\", \"kind\": \"fact\"}, {\"content\": \"A second one.\", \"kind\": \"event\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Three facts in one.\", \"kind\": \"fact\"}, {\"content\": \"A second one.\", \"kind\": \"event\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Three facts in one.",
-     "A second one."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Three facts in one.",
+       "A second one."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "30 facts are kept",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Merged 0.",
-     "Merged 1.",
-     "Merged 2.",
-     "Merged 3.",
-     "Merged 4.",
-     "Merged 5.",
-     "Merged 6.",
-     "Merged 7.",
-     "Merged 8.",
-     "Merged 9.",
-     "Merged 10.",
-     "Merged 11.",
-     "Merged 12.",
-     "Merged 13.",
-     "Merged 14.",
-     "Merged 15.",
-     "Merged 16.",
-     "Merged 17.",
-     "Merged 18.",
-     "Merged 19.",
-     "Merged 20.",
-     "Merged 21.",
-     "Merged 22.",
-     "Merged 23.",
-     "Merged 24.",
-     "Merged 25.",
-     "Merged 26.",
-     "Merged 27.",
-     "Merged 28.",
-     "Merged 29."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Merged 0.",
+       "Merged 1.",
+       "Merged 2.",
+       "Merged 3.",
+       "Merged 4.",
+       "Merged 5.",
+       "Merged 6.",
+       "Merged 7.",
+       "Merged 8.",
+       "Merged 9.",
+       "Merged 10.",
+       "Merged 11.",
+       "Merged 12.",
+       "Merged 13.",
+       "Merged 14.",
+       "Merged 15.",
+       "Merged 16.",
+       "Merged 17.",
+       "Merged 18.",
+       "Merged 19.",
+       "Merged 20.",
+       "Merged 21.",
+       "Merged 22.",
+       "Merged 23.",
+       "Merged 24.",
+       "Merged 25.",
+       "Merged 26.",
+       "Merged 27.",
+       "Merged 28.",
+       "Merged 29."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "31 facts are all kept",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}, {\"content\": \"Merged 30.\", \"kind\": \"fact\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}, {\"content\": \"Merged 30.\", \"kind\": \"fact\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Merged 0.",
-     "Merged 1.",
-     "Merged 2.",
-     "Merged 3.",
-     "Merged 4.",
-     "Merged 5.",
-     "Merged 6.",
-     "Merged 7.",
-     "Merged 8.",
-     "Merged 9.",
-     "Merged 10.",
-     "Merged 11.",
-     "Merged 12.",
-     "Merged 13.",
-     "Merged 14.",
-     "Merged 15.",
-     "Merged 16.",
-     "Merged 17.",
-     "Merged 18.",
-     "Merged 19.",
-     "Merged 20.",
-     "Merged 21.",
-     "Merged 22.",
-     "Merged 23.",
-     "Merged 24.",
-     "Merged 25.",
-     "Merged 26.",
-     "Merged 27.",
-     "Merged 28.",
-     "Merged 29.",
-     "Merged 30."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Merged 0.",
+       "Merged 1.",
+       "Merged 2.",
+       "Merged 3.",
+       "Merged 4.",
+       "Merged 5.",
+       "Merged 6.",
+       "Merged 7.",
+       "Merged 8.",
+       "Merged 9.",
+       "Merged 10.",
+       "Merged 11.",
+       "Merged 12.",
+       "Merged 13.",
+       "Merged 14.",
+       "Merged 15.",
+       "Merged 16.",
+       "Merged 17.",
+       "Merged 18.",
+       "Merged 19.",
+       "Merged 20.",
+       "Merged 21.",
+       "Merged 22.",
+       "Merged 23.",
+       "Merged 24.",
+       "Merged 25.",
+       "Merged 26.",
+       "Merged 27.",
+       "Merged 28.",
+       "Merged 29.",
+       "Merged 30."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "40 facts are all kept, in the order given",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}, {\"content\": \"Merged 30.\", \"kind\": \"fact\"}, {\"content\": \"Merged 31.\", \"kind\": \"fact\"}, {\"content\": \"Merged 32.\", \"kind\": \"fact\"}, {\"content\": \"Merged 33.\", \"kind\": \"fact\"}, {\"content\": \"Merged 34.\", \"kind\": \"fact\"}, {\"content\": \"Merged 35.\", \"kind\": \"fact\"}, {\"content\": \"Merged 36.\", \"kind\": \"fact\"}, {\"content\": \"Merged 37.\", \"kind\": \"fact\"}, {\"content\": \"Merged 38.\", \"kind\": \"fact\"}, {\"content\": \"Merged 39.\", \"kind\": \"fact\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}, {\"content\": \"Merged 30.\", \"kind\": \"fact\"}, {\"content\": \"Merged 31.\", \"kind\": \"fact\"}, {\"content\": \"Merged 32.\", \"kind\": \"fact\"}, {\"content\": \"Merged 33.\", \"kind\": \"fact\"}, {\"content\": \"Merged 34.\", \"kind\": \"fact\"}, {\"content\": \"Merged 35.\", \"kind\": \"fact\"}, {\"content\": \"Merged 36.\", \"kind\": \"fact\"}, {\"content\": \"Merged 37.\", \"kind\": \"fact\"}, {\"content\": \"Merged 38.\", \"kind\": \"fact\"}, {\"content\": \"Merged 39.\", \"kind\": \"fact\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Merged 0.",
-     "Merged 1.",
-     "Merged 2.",
-     "Merged 3.",
-     "Merged 4.",
-     "Merged 5.",
-     "Merged 6.",
-     "Merged 7.",
-     "Merged 8.",
-     "Merged 9.",
-     "Merged 10.",
-     "Merged 11.",
-     "Merged 12.",
-     "Merged 13.",
-     "Merged 14.",
-     "Merged 15.",
-     "Merged 16.",
-     "Merged 17.",
-     "Merged 18.",
-     "Merged 19.",
-     "Merged 20.",
-     "Merged 21.",
-     "Merged 22.",
-     "Merged 23.",
-     "Merged 24.",
-     "Merged 25.",
-     "Merged 26.",
-     "Merged 27.",
-     "Merged 28.",
-     "Merged 29.",
-     "Merged 30.",
-     "Merged 31.",
-     "Merged 32.",
-     "Merged 33.",
-     "Merged 34.",
-     "Merged 35.",
-     "Merged 36.",
-     "Merged 37.",
-     "Merged 38.",
-     "Merged 39."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Merged 0.",
+       "Merged 1.",
+       "Merged 2.",
+       "Merged 3.",
+       "Merged 4.",
+       "Merged 5.",
+       "Merged 6.",
+       "Merged 7.",
+       "Merged 8.",
+       "Merged 9.",
+       "Merged 10.",
+       "Merged 11.",
+       "Merged 12.",
+       "Merged 13.",
+       "Merged 14.",
+       "Merged 15.",
+       "Merged 16.",
+       "Merged 17.",
+       "Merged 18.",
+       "Merged 19.",
+       "Merged 20.",
+       "Merged 21.",
+       "Merged 22.",
+       "Merged 23.",
+       "Merged 24.",
+       "Merged 25.",
+       "Merged 26.",
+       "Merged 27.",
+       "Merged 28.",
+       "Merged 29.",
+       "Merged 30.",
+       "Merged 31.",
+       "Merged 32.",
+       "Merged 33.",
+       "Merged 34.",
+       "Merged 35.",
+       "Merged 36.",
+       "Merged 37.",
+       "Merged 38.",
+       "Merged 39."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "29 facts are kept",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Merged 0.",
-     "Merged 1.",
-     "Merged 2.",
-     "Merged 3.",
-     "Merged 4.",
-     "Merged 5.",
-     "Merged 6.",
-     "Merged 7.",
-     "Merged 8.",
-     "Merged 9.",
-     "Merged 10.",
-     "Merged 11.",
-     "Merged 12.",
-     "Merged 13.",
-     "Merged 14.",
-     "Merged 15.",
-     "Merged 16.",
-     "Merged 17.",
-     "Merged 18.",
-     "Merged 19.",
-     "Merged 20.",
-     "Merged 21.",
-     "Merged 22.",
-     "Merged 23.",
-     "Merged 24.",
-     "Merged 25.",
-     "Merged 26.",
-     "Merged 27.",
-     "Merged 28."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Merged 0.",
+       "Merged 1.",
+       "Merged 2.",
+       "Merged 3.",
+       "Merged 4.",
+       "Merged 5.",
+       "Merged 6.",
+       "Merged 7.",
+       "Merged 8.",
+       "Merged 9.",
+       "Merged 10.",
+       "Merged 11.",
+       "Merged 12.",
+       "Merged 13.",
+       "Merged 14.",
+       "Merged 15.",
+       "Merged 16.",
+       "Merged 17.",
+       "Merged 18.",
+       "Merged 19.",
+       "Merged 20.",
+       "Merged 21.",
+       "Merged 22.",
+       "Merged 23.",
+       "Merged 24.",
+       "Merged 25.",
+       "Merged 26.",
+       "Merged 27.",
+       "Merged 28."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "what cannot be read is left out, and every other fact is kept",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"\"}, {\"content\": [\"a\"]}, \"line\", null, 5, {\"kind\": \"event\"}, {\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}, {\"content\": \"Merged 30.\", \"kind\": \"fact\"}, {\"content\": \"Merged 31.\", \"kind\": \"fact\"}, {\"content\": \"Merged 32.\", \"kind\": \"fact\"}, {\"content\": \"Merged 33.\", \"kind\": \"fact\"}, {\"content\": \"Merged 34.\", \"kind\": \"fact\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"\"}, {\"content\": [\"a\"]}, \"line\", null, 5, {\"kind\": \"event\"}, {\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}, {\"content\": \"Merged 29.\", \"kind\": \"fact\"}, {\"content\": \"Merged 30.\", \"kind\": \"fact\"}, {\"content\": \"Merged 31.\", \"kind\": \"fact\"}, {\"content\": \"Merged 32.\", \"kind\": \"fact\"}, {\"content\": \"Merged 33.\", \"kind\": \"fact\"}, {\"content\": \"Merged 34.\", \"kind\": \"fact\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "line",
-     "Merged 0.",
-     "Merged 1.",
-     "Merged 2.",
-     "Merged 3.",
-     "Merged 4.",
-     "Merged 5.",
-     "Merged 6.",
-     "Merged 7.",
-     "Merged 8.",
-     "Merged 9.",
-     "Merged 10.",
-     "Merged 11.",
-     "Merged 12.",
-     "Merged 13.",
-     "Merged 14.",
-     "Merged 15.",
-     "Merged 16.",
-     "Merged 17.",
-     "Merged 18.",
-     "Merged 19.",
-     "Merged 20.",
-     "Merged 21.",
-     "Merged 22.",
-     "Merged 23.",
-     "Merged 24.",
-     "Merged 25.",
-     "Merged 26.",
-     "Merged 27.",
-     "Merged 28.",
-     "Merged 29.",
-     "Merged 30.",
-     "Merged 31.",
-     "Merged 32.",
-     "Merged 33.",
-     "Merged 34."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "line",
+       "Merged 0.",
+       "Merged 1.",
+       "Merged 2.",
+       "Merged 3.",
+       "Merged 4.",
+       "Merged 5.",
+       "Merged 6.",
+       "Merged 7.",
+       "Merged 8.",
+       "Merged 9.",
+       "Merged 10.",
+       "Merged 11.",
+       "Merged 12.",
+       "Merged 13.",
+       "Merged 14.",
+       "Merged 15.",
+       "Merged 16.",
+       "Merged 17.",
+       "Merged 18.",
+       "Merged 19.",
+       "Merged 20.",
+       "Merged 21.",
+       "Merged 22.",
+       "Merged 23.",
+       "Merged 24.",
+       "Merged 25.",
+       "Merged 26.",
+       "Merged 27.",
+       "Merged 28.",
+       "Merged 29.",
+       "Merged 30.",
+       "Merged 31.",
+       "Merged 32.",
+       "Merged 33.",
+       "Merged 34."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "doubles among many facts are all kept, for adding them to drop the second",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Same.\"}, {\"content\": \"Same.\"}, {\"content\": \"Same.\"}, {\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Same.\"}, {\"content\": \"Same.\"}, {\"content\": \"Same.\"}, {\"content\": \"Merged 0.\", \"kind\": \"fact\"}, {\"content\": \"Merged 1.\", \"kind\": \"fact\"}, {\"content\": \"Merged 2.\", \"kind\": \"fact\"}, {\"content\": \"Merged 3.\", \"kind\": \"fact\"}, {\"content\": \"Merged 4.\", \"kind\": \"fact\"}, {\"content\": \"Merged 5.\", \"kind\": \"fact\"}, {\"content\": \"Merged 6.\", \"kind\": \"fact\"}, {\"content\": \"Merged 7.\", \"kind\": \"fact\"}, {\"content\": \"Merged 8.\", \"kind\": \"fact\"}, {\"content\": \"Merged 9.\", \"kind\": \"fact\"}, {\"content\": \"Merged 10.\", \"kind\": \"fact\"}, {\"content\": \"Merged 11.\", \"kind\": \"fact\"}, {\"content\": \"Merged 12.\", \"kind\": \"fact\"}, {\"content\": \"Merged 13.\", \"kind\": \"fact\"}, {\"content\": \"Merged 14.\", \"kind\": \"fact\"}, {\"content\": \"Merged 15.\", \"kind\": \"fact\"}, {\"content\": \"Merged 16.\", \"kind\": \"fact\"}, {\"content\": \"Merged 17.\", \"kind\": \"fact\"}, {\"content\": \"Merged 18.\", \"kind\": \"fact\"}, {\"content\": \"Merged 19.\", \"kind\": \"fact\"}, {\"content\": \"Merged 20.\", \"kind\": \"fact\"}, {\"content\": \"Merged 21.\", \"kind\": \"fact\"}, {\"content\": \"Merged 22.\", \"kind\": \"fact\"}, {\"content\": \"Merged 23.\", \"kind\": \"fact\"}, {\"content\": \"Merged 24.\", \"kind\": \"fact\"}, {\"content\": \"Merged 25.\", \"kind\": \"fact\"}, {\"content\": \"Merged 26.\", \"kind\": \"fact\"}, {\"content\": \"Merged 27.\", \"kind\": \"fact\"}, {\"content\": \"Merged 28.\", \"kind\": \"fact\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Same.",
-     "Same.",
-     "Same.",
-     "Merged 0.",
-     "Merged 1.",
-     "Merged 2.",
-     "Merged 3.",
-     "Merged 4.",
-     "Merged 5.",
-     "Merged 6.",
-     "Merged 7.",
-     "Merged 8.",
-     "Merged 9.",
-     "Merged 10.",
-     "Merged 11.",
-     "Merged 12.",
-     "Merged 13.",
-     "Merged 14.",
-     "Merged 15.",
-     "Merged 16.",
-     "Merged 17.",
-     "Merged 18.",
-     "Merged 19.",
-     "Merged 20.",
-     "Merged 21.",
-     "Merged 22.",
-     "Merged 23.",
-     "Merged 24.",
-     "Merged 25.",
-     "Merged 26.",
-     "Merged 27.",
-     "Merged 28."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Same.",
+       "Same.",
+       "Same.",
+       "Merged 0.",
+       "Merged 1.",
+       "Merged 2.",
+       "Merged 3.",
+       "Merged 4.",
+       "Merged 5.",
+       "Merged 6.",
+       "Merged 7.",
+       "Merged 8.",
+       "Merged 9.",
+       "Merged 10.",
+       "Merged 11.",
+       "Merged 12.",
+       "Merged 13.",
+       "Merged 14.",
+       "Merged 15.",
+       "Merged 16.",
+       "Merged 17.",
+       "Merged 18.",
+       "Merged 19.",
+       "Merged 20.",
+       "Merged 21.",
+       "Merged 22.",
+       "Merged 23.",
+       "Merged 24.",
+       "Merged 25.",
+       "Merged 26.",
+       "Merged 27.",
+       "Merged 28."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "two facts that say the same are both returned",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Same.\", \"kind\": \"event\"}, {\"content\": \"  Same.  \", \"kind\": \"state\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Same.\", \"kind\": \"event\"}, {\"content\": \"  Same.  \", \"kind\": \"state\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Same.",
-     "Same."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Same.",
+       "Same."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "every allowed kind",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"A fact.\", \"kind\": \"fact\"}, {\"content\": \"A event.\", \"kind\": \"event\"}, {\"content\": \"A relationship.\", \"kind\": \"relationship\"}, {\"content\": \"A promise.\", \"kind\": \"promise\"}, {\"content\": \"A state.\", \"kind\": \"state\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"A fact.\", \"kind\": \"fact\"}, {\"content\": \"A event.\", \"kind\": \"event\"}, {\"content\": \"A relationship.\", \"kind\": \"relationship\"}, {\"content\": \"A promise.\", \"kind\": \"promise\"}, {\"content\": \"A state.\", \"kind\": \"state\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "A fact.",
-     "A event.",
-     "A relationship.",
-     "A promise.",
-     "A state."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "A fact.",
+       "A event.",
+       "A relationship.",
+       "A promise.",
+       "A state."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "a kind that is not allowed becomes a fact",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Kind 0.\", \"kind\": \"Event\"}, {\"content\": \"Kind 1.\", \"kind\": \" event\"}, {\"content\": \"Kind 2.\", \"kind\": \"\"}, {\"content\": \"Kind 3.\", \"kind\": \"junk\"}, {\"content\": \"Kind 4.\", \"kind\": null}, {\"content\": \"Kind 5.\", \"kind\": 3}, {\"content\": \"Kind 6.\", \"kind\": [\"event\"]}, {\"content\": \"Kind 7.\", \"kind\": {\"a\": 1}}, {\"content\": \"Kind 8.\", \"kind\": true}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Kind 0.\", \"kind\": \"Event\"}, {\"content\": \"Kind 1.\", \"kind\": \" event\"}, {\"content\": \"Kind 2.\", \"kind\": \"\"}, {\"content\": \"Kind 3.\", \"kind\": \"junk\"}, {\"content\": \"Kind 4.\", \"kind\": null}, {\"content\": \"Kind 5.\", \"kind\": 3}, {\"content\": \"Kind 6.\", \"kind\": [\"event\"]}, {\"content\": \"Kind 7.\", \"kind\": {\"a\": 1}}, {\"content\": \"Kind 8.\", \"kind\": true}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Kind 0.",
-     "Kind 1.",
-     "Kind 2.",
-     "Kind 3.",
-     "Kind 4.",
-     "Kind 5.",
-     "Kind 6.",
-     "Kind 7.",
-     "Kind 8."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Kind 0.",
+       "Kind 1.",
+       "Kind 2.",
+       "Kind 3.",
+       "Kind 4.",
+       "Kind 5.",
+       "Kind 6.",
+       "Kind 7.",
+       "Kind 8."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "no kind",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"No kind.\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"No kind.\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "No kind."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "No kind."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "a content is stripped",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"  Padded.\\n\"}, {\"content\": \"\u00a0Nbsp.\u00a0\"}, {\"content\": \"\u0085Nel.\u0085\"}, {\"content\": \"\ufeffBom.\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"  Padded.\\n\"}, {\"content\": \"\u00a0Nbsp.\u00a0\"}, {\"content\": \"\u0085Nel.\u0085\"}, {\"content\": \"\ufeffBom.\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Padded.",
-     "Nbsp.",
-     "Nel.",
-     "\ufeffBom."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Padded.",
+       "Nbsp.",
+       "Nel.",
+       "\ufeffBom."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "a content that is not text is not a fact",
    "input": {
-    "text": "{\"facts\": [{\"content\": [\"a\"]}, {\"content\": 12}, {\"content\": true}, {\"content\": null}, {\"content\": {\"a\": 1}}, {\"content\": \"Kept.\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": [\"a\"]}, {\"content\": 12}, {\"content\": true}, {\"content\": null}, {\"content\": {\"a\": 1}}, {\"content\": \"Kept.\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Kept."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Kept."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "only facts that are not text",
    "input": {
-    "text": "{\"facts\": [{\"content\": [\"a\"]}, {\"content\": 12}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": [\"a\"]}, {\"content\": 12}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -6897,16 +7222,29 @@
    "fn": "consolidation_reply",
    "name": "only empty facts",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"\"}, {\"content\": \"   \"}, {\"kind\": \"event\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"\"}, {\"content\": \"   \"}, {\"kind\": \"event\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -6916,40 +7254,77 @@
    "fn": "consolidation_reply",
    "name": "facts that are not objects",
    "input": {
-    "text": "{\"facts\": [\"a\", 5, null, [\"b\"], true]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"a\", 5, null, [\"b\"], true]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "a"
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "a"
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "no facts",
    "input": {
-    "text": "{\"facts\": []}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": []}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -6959,16 +7334,29 @@
    "fn": "consolidation_reply",
    "name": "no facts key",
    "input": {
-    "text": "{\"summary\": \"No facts.\"}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"summary\": \"No facts.\"}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -6978,16 +7366,29 @@
    "fn": "consolidation_reply",
    "name": "facts that are a string",
    "input": {
-    "text": "{\"facts\": \"abc\"}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": \"abc\"}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -6997,16 +7398,29 @@
    "fn": "consolidation_reply",
    "name": "facts that are an object",
    "input": {
-    "text": "{\"facts\": {\"content\": \"x\"}}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": {\"content\": \"x\"}}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7016,16 +7430,29 @@
    "fn": "consolidation_reply",
    "name": "facts that are a number",
    "input": {
-    "text": "{\"facts\": 5}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": 5}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7035,16 +7462,29 @@
    "fn": "consolidation_reply",
    "name": "facts that are null",
    "input": {
-    "text": "{\"facts\": null}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": null}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7054,16 +7494,29 @@
    "fn": "consolidation_reply",
    "name": "an answer that is a list",
    "input": {
-    "text": "[{\"content\": \"x\"}]",
-    "movable": [
+    "text": "[{\"group\": 1, \"facts\": [\"x\"]}]",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7074,15 +7527,28 @@
    "name": "an answer that cannot be read",
    "input": {
     "text": "I could not merge them.",
-    "movable": [
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7093,15 +7559,28 @@
    "name": "an empty answer",
    "input": {
     "text": "",
-    "movable": [
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7111,173 +7590,308 @@
    "fn": "consolidation_reply",
    "name": "an answer in a fence",
    "input": {
-    "text": "Merged:\n```json\n{\"facts\": [{\"content\": \"Fenced.\", \"kind\": \"promise\",},],}\n```",
-    "movable": [
+    "text": "Merged:\n```json\n{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Fenced.\", \"kind\": \"promise\",},],},],}\n```",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Fenced."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Fenced."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
-   "name": "the oldest position of the facts replaced",
+   "name": "the newest position of the facts replaced",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"One.\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"One.\"}]}]}",
+    "groups": [
      {
-      "source_position": 30
-     },
-     {
-      "source_position": 5
-     },
-     {
-      "source_position": 5
-     },
-     {
-      "source_position": 12
+      "group": 1,
+      "first": 0,
+      "last": 30,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 30
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 5
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 5
+       },
+       {
+        "id": "f4",
+        "content": "Fact 4.",
+        "source_position": 12
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "One."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3",
+       "f4"
+      ],
+      "facts": [
+       "One."
+      ],
+      "source_position": 30
+     }
     ],
-    "source_position": 5
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "a single fact replaced",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"One.\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"One.\"}]}]}",
+    "groups": [
      {
+      "group": 1,
+      "first": 0,
+      "last": 7,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 7
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1"
+      ],
+      "facts": [
+       "One."
+      ],
       "source_position": 7
      }
-    ]
-   },
-   "expected": {
-    "facts": [
-     "One."
     ],
-    "source_position": 7
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
-   "name": "no fact replaced",
+   "name": "a group that was not sent is not read",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"One.\"}]}",
-    "movable": []
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"One.\"}]}]}",
+    "groups": []
    },
-   "expected": {
-    "facts": [
-     "One."
-    ],
-    "source_position": 0
-   }
+   "expected": null
   },
   {
    "fn": "consolidation_reply",
-   "name": "a position of zero is the oldest",
+   "name": "a position of zero is not the newest",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"One.\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"One.\"}]}]}",
+    "groups": [
      {
-      "source_position": 9
-     },
-     {
-      "source_position": 0
+      "group": 1,
+      "first": 0,
+      "last": 9,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 9
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 0
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "One."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2"
+      ],
+      "facts": [
+       "One."
+      ],
+      "source_position": 9
+     }
     ],
-    "source_position": 0
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "movable facts with more fields than the plan reads",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"One.\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"One.\"}]}]}",
+    "groups": [
      {
-      "id": "x",
-      "content": "Old.",
-      "source_position": 8,
-      "is_pinned": false,
-      "source": "auto"
-     },
-     {
-      "id": "y",
-      "content": "Older.",
-      "source_position": 2,
-      "is_pinned": false,
-      "source": "auto"
+      "group": 1,
+      "first": 0,
+      "last": 8,
+      "facts": [
+       {
+        "id": "x",
+        "content": "Old.",
+        "source_position": 8
+       },
+       {
+        "id": "y",
+        "content": "Older.",
+        "source_position": 2
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "One."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "x",
+       "y"
+      ],
+      "facts": [
+       "One."
+      ],
+      "source_position": 8
+     }
     ],
-    "source_position": 2
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "NaN in a field that is ignored",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Kept.\", \"weight\": NaN}], \"x\": -Infinity}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Kept.\", \"weight\": NaN}], \"x\": -Infinity}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Kept."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Kept."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "nothing readable beside NaN",
    "input": {
-    "text": "{\"facts\": [{\"content\": NaN}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": NaN}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7287,40 +7901,77 @@
    "fn": "consolidation_reply",
    "name": "a merged fact that cannot be written is left out",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"\\ud800\"}, {\"content\": \"Kept.\"}, {\"content\": \"Lone \\ude00\", \"kind\": \"event\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"\\ud800\"}, {\"content\": \"Kept.\"}, {\"content\": \"Lone \\ude00\", \"kind\": \"event\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Kept."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Kept."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "only merged facts that cannot be written",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"\\ud800\"}, {\"content\": \"\\ude00\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"\\ud800\"}, {\"content\": \"\\ude00\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
@@ -7330,48 +7981,96 @@
    "fn": "consolidation_reply",
    "name": "a merged fact that is a surrogate pair is kept",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"\\ud83d\\ude00\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"\\ud83d\\ude00\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "😀"
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "😀"
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "a kind that cannot be written is no kind",
    "input": {
-    "text": "{\"facts\": [{\"content\": \"Kept.\", \"kind\": \"\\ud800\"}]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [{\"content\": \"Kept.\", \"kind\": \"\\ud800\"}]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "Kept."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "Kept."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
@@ -7479,50 +8178,1761 @@
    "fn": "consolidation_reply",
    "name": "a merged fact written as a plain string",
    "input": {
-    "text": "{\"facts\": [\"One dense fact.\", {\"content\": \"Another.\"}, \" \", 5]}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"One dense fact.\", {\"content\": \"Another.\"}, \" \", 5]}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "One dense fact.",
-     "Another."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "One dense fact.",
+       "Another."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
    }
   },
   {
    "fn": "consolidation_reply",
    "name": "merged facts that are all plain strings",
    "input": {
-    "text": "{\n  \"facts\": [\n    \"First.\",\n    \"Second.\"\n  ]\n}",
-    "movable": [
+    "text": "{\"groups\": [{\"group\": 1, \n  \"facts\": [\n    \"First.\",\n    \"Second.\"\n  ]\n}]}",
+    "groups": [
      {
-      "source_position": 12
-     },
-     {
-      "source_position": 4
-     },
-     {
-      "source_position": 9
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "f1",
+        "content": "Fact 1.",
+        "source_position": 12
+       },
+       {
+        "id": "f2",
+        "content": "Fact 2.",
+        "source_position": 4
+       },
+       {
+        "id": "f3",
+        "content": "Fact 3.",
+        "source_position": 9
+       }
+      ]
      }
     ]
    },
    "expected": {
-    "facts": [
-     "First.",
-     "Second."
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "f1",
+       "f2",
+       "f3"
+      ],
+      "facts": [
+       "First.",
+       "Second."
+      ],
+      "source_position": 12
+     }
     ],
-    "source_position": 4
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: each group merged takes the newest turn of its own facts",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"Old, merged.\"]}, {\"group\": 3, \"facts\": [\"New, merged.\", \"And more.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "a1",
+       "a2",
+       "a3"
+      ],
+      "facts": [
+       "Old, merged."
+      ],
+      "source_position": 12
+     },
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged.",
+       "And more."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: a group left out keeps its facts",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 2, \"facts\": [\"Mid, merged.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 2,
+      "replaces": [
+       "b1",
+       "b2",
+       "b3"
+      ],
+      "facts": [
+       "Mid, merged."
+      ],
+      "source_position": 24
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: a group with nothing readable keeps its facts, beside one merged",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"\", \"  \", {\"content\": 5}]}, {\"group\": 2, \"facts\": [\"Mid, merged.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 2,
+      "replaces": [
+       "b1",
+       "b2",
+       "b3"
+      ],
+      "facts": [
+       "Mid, merged."
+      ],
+      "source_position": 24
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: a number that was not sent is not read, and alone reads as nothing",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 4, \"facts\": [\"Four.\"]}, {\"group\": 0, \"facts\": [\"Zero.\"]}, {\"group\": -1, \"facts\": [\"Less.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": null
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: a number written as 2.0 is read, as a string, a fraction or true it is not",
+   "input": {
+    "text": "{\"groups\": [{\"group\": \"1\", \"facts\": [\"x\"]}, {\"group\": true, \"facts\": [\"y\"]}, {\"group\": 2.5, \"facts\": [\"z\"]}, {\"group\": 2.0, \"facts\": [\"Mid, merged.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 2,
+      "replaces": [
+       "b1",
+       "b2",
+       "b3"
+      ],
+      "facts": [
+       "Mid, merged."
+      ],
+      "source_position": 24
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: a group given twice is read the first time it can be",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"\"]}, {\"group\": 1, \"facts\": [\"First.\"]}, {\"group\": 1, \"facts\": [\"Second.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "a1",
+       "a2",
+       "a3"
+      ],
+      "facts": [
+       "First."
+      ],
+      "source_position": 12
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: one that is not an object, or whose facts are not a list, is not read",
+   "input": {
+    "text": "{\"groups\": [\"x\", 5, null, {\"group\": 1, \"facts\": \"Old.\"}, {\"group\": 3}, {\"group\": 2, \"facts\": [\"Mid, merged.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 2,
+      "replaces": [
+       "b1",
+       "b2",
+       "b3"
+      ],
+      "facts": [
+       "Mid, merged."
+      ],
+      "source_position": 24
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: groups that are not a list read as nothing",
+   "input": {
+    "text": "{\"groups\": {\"group\": 1, \"facts\": [\"Old.\"]}}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": null
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "groups: a merged fact may say what one of its group said",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"Old two.\", \"Old one and three.\"]}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "a1",
+       "a2",
+       "a3"
+      ],
+      "facts": [
+       "Old two.",
+       "Old one and three."
+      ],
+      "source_position": 12
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: a fact of a group kept, made false by one of a newer group merged, is set aside from the merge's turn",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a2",
+      "at": 36
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: made false by a fact of a newer group kept, it is set aside from that fact's turn",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F5\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a2",
+      "at": 20
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: a fact of a group merged is gone already",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"Old, merged.\"]}, {\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "a1",
+       "a2",
+       "a3"
+      ],
+      "facts": [
+       "Old, merged."
+      ],
+      "source_position": 12
+     },
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: only a fact of a newer group makes one false",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F5\", \"by\": \"F2\"}, {\"fact\": \"F4\", \"by\": \"F6\"}, {\"fact\": \"F8\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: facts are named as a pass names them, and a label not given or no label is nothing",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"[F2]\", \"by\": \" F8 \"}, {\"fact\": \"F4 t16: Mid one.\", \"by\": \"f9\"}, {\"fact\": \"F10\", \"by\": \"F9\"}, {\"fact\": \"Old three.\", \"by\": \"F9\"}, {\"fact\": \"F0\", \"by\": \"F9\"}, \"F1\", {\"fact\": \"F1\"}, {\"by\": \"F9\"}, {\"fact\": 1, \"by\": \"F9\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a2",
+      "at": 36
+     },
+     {
+      "id": "b1",
+      "at": 36
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: a fact named twice is set aside once, from the first that reads",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F1\", \"by\": \"F99\"}, {\"fact\": \"F1\", \"by\": \"F8\"}, {\"fact\": \"F1\", \"by\": \"F5\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a1",
+      "at": 36
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: with no group that reads, nothing is set aside either",
+   "input": {
+    "text": "{\"groups\": [], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": null
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: not a list, nothing is set aside",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": {\"fact\": \"F2\", \"by\": \"F8\"}}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": []
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: a byte order mark beside a label is no whitespace of Python's",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F2\\ufeff\", \"by\": \"F8\"}, {\"fact\": \"F1\\u0085\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a1",
+      "at": 36
+     }
+    ]
    }
   },
   {

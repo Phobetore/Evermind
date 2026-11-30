@@ -3,6 +3,8 @@ extracting and consolidating the memory, and drafting a card. Pure: no database,
 """
 
 import json
+from bisect import bisect_left
+from collections.abc import Iterable
 
 from .defaults import (
     CARD_ASSISTANT_PROMPT,
@@ -26,6 +28,8 @@ from .tokens import estimate_tokens
 CONTEXT_MARGIN = 128
 
 MIN_FACTS_TO_CONSOLIDATE = 8  # fewer than this and merging them is not worth a call
+NEWEST_GROUPS_KEPT = 2  # the facts of the newest passes still tell of what is close at hand
+MIN_GROUP_FACTS = 3  # a pass's facts are worth merging among themselves from three on
 
 MAX_FORGOTTEN_SHOWN = 12  # what the person took out that a pass is told not to write again
 FORGOTTEN_WORDS = 25  # of each, enough to know it by
@@ -169,16 +173,43 @@ def movable_facts(memories: list[dict]) -> list[dict]:
     return [m for m in memories if is_movable(m)]
 
 
+def consolidation_groups(memories: list[dict], passes: Iterable[int]) -> list[dict]:
+    """The facts Condense is given, by the pass that wrote them, oldest first: those of
+    ``memories`` that the model may merge, whose turn is after one pass's position (``passes``, as
+    the summary rows hold them) and up to the next one's. A fact a pass corrected is left as it
+    is, for a cut to undo the correction. The groups of the ``NEWEST_GROUPS_KEPT`` newest passes,
+    and those of fewer than ``MIN_GROUP_FACTS`` facts, are not given. Each is
+    ``{"group": n, "first": turn, "last": turn, "facts": [...]}``, numbered from 1."""
+    bounds = sorted(set(passes))
+    by_pass: dict[int, list[dict]] = {}
+    for memory in memories:
+        if is_movable(memory) and memory.get("corrected_at") is None:
+            by_pass.setdefault(bisect_left(bounds, memory["source_position"]), []).append(memory)
+    groups = []
+    for index in range(len(bounds) - NEWEST_GROUPS_KEPT):
+        facts = by_pass.get(index, [])
+        if len(facts) >= MIN_GROUP_FACTS:
+            groups.append({"group": len(groups) + 1,
+                           "first": bounds[index - 1] + 1 if index else 0,
+                           "last": bounds[index], "facts": facts})
+    return groups
+
+
 def build_consolidation_payload(character: dict, persona: dict | None,
-                                movable: list[dict]) -> PromptPayload:
-    """The prompt that merges these facts into a shorter, denser set."""
+                                groups: list[dict]) -> PromptPayload:
+    """The prompt that merges the facts of each group among themselves. Each fact is given as a
+    pass reads it, with the label of ``fact_labels`` over the facts of all the groups, by which the
+    answer names a fact that a newer one makes false."""
     char_name = speaking_name(character)
     user_name = (persona or {}).get("name") or "User"
-    facts_block = "\n".join(f"- {m['content']}" for m in movable)
+    facts = [m for group in groups for m in group["facts"]]
+    lines = iter(_recorded_line(label, m) for label, m in zip(fact_labels(facts), facts, strict=True))
+    blocks = [f"GROUP {group['group']} (turns {group['first']}\u2013{group['last']}):\n"
+              + "\n".join(next(lines) for _ in group["facts"]) for group in groups]
     return PromptPayload(
         system=substitute(MEMORY_CONSOLIDATION_PROMPT, char_name=char_name, user_name=user_name),
-        messages=[{"role": "user",
-                   "content": f"FACTS TO CONSOLIDATE:\n{facts_block}\n\nReply with the JSON now."}],
+        messages=[{"role": "user", "content": "FACTS TO CONSOLIDATE:\n\n" + "\n\n".join(blocks)
+                   + "\n\nReply with the JSON now."}],
         stop=[],
     )
 

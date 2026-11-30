@@ -21,12 +21,19 @@ CASES = Path(__file__).resolve().parent / "cases"
 # itself, and every prompt it builds.
 _LABELLED = ("the pass is given each fact with its label, its turn and whose it is, and reads the"
              " summary as STORY SO FAR")
+# Condense is given the facts of each older pass as a group, labelled as a pass reads them, and
+# answers by group: what it merges takes the newest turn of the facts it replaces.
+_GROUPED = "Condense is given the facts by the pass that wrote them, labelled with their turn"
+_BY_GROUP = ("Condense answers by group: a group's facts replace its own, at the newest turn among"
+             " them, and a fact a newer one makes false is set aside")
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
 CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
     ("defaults.json", "default_prompts", "every default prompt"):
         "the pass's prompt: a character's lapse is no fact, a change is a correction named by"
         " its label, at most 8 new facts of 30 words, each with its turn; the summary's next"
-        " paragraph of 80 words, and its start shortened when asked",
+        " paragraph of 80 words, and its start shortened when asked. Condense's prompt: facts"
+        " merged within the group of the pass that wrote them, at most half, of 35 words, and a"
+        " fact a newer group makes false named as outdated",
     **{("payloads.json", "build_extraction_payload", f"extraction: {name}"): _LABELLED for name in (
         "turns since the last pass",
         "the first turn is read when nothing was read yet",
@@ -43,6 +50,32 @@ CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
         "no summary yet",
         "a role that is not the player's is the character's",
         "a card on the rules of community cards is read under its nickname",
+    )},
+    **{("payloads.json", "build_consolidation_payload", f"consolidation: {name}"): _GROUPED for name in (
+        "a few facts",
+        "no facts",
+        "names with what a substitution reads",
+        "only the content is read",
+        "a card on the rules of community cards is read under its nickname",
+    )},
+    **{("memory_changes.json", "consolidation_reply", name): _BY_GROUP for name in (
+        "a merge", "30 facts are kept", "31 facts are all kept",
+        "40 facts are all kept, in the order given", "29 facts are kept",
+        "what cannot be read is left out, and every other fact is kept",
+        "doubles among many facts are all kept, for adding them to drop the second",
+        "two facts that say the same are both returned", "every allowed kind",
+        "a kind that is not allowed becomes a fact", "no kind", "a content is stripped",
+        "a content that is not text is not a fact", "only facts that are not text",
+        "only empty facts", "facts that are not objects", "no facts", "no facts key",
+        "facts that are a string", "facts that are an object", "facts that are a number",
+        "facts that are null", "an answer that is a list", "an answer that cannot be read",
+        "an empty answer", "an answer in a fence", "the oldest position of the facts replaced",
+        "a single fact replaced", "no fact replaced", "a position of zero is the oldest",
+        "movable facts with more fields than the plan reads", "NaN in a field that is ignored",
+        "nothing readable beside NaN", "a merged fact that cannot be written is left out",
+        "only merged facts that cannot be written", "a merged fact that is a surrogate pair is kept",
+        "a kind that cannot be written is no kind", "a merged fact written as a plain string",
+        "merged facts that are all plain strings",
     )},
 }
 

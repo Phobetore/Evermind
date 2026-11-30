@@ -43,7 +43,7 @@ const ADAPTERS: Record<string, Adapter> = {
         });
   }),
   consolidation_reply: via(["parseLlmJson", "planConsolidation"], (i) =>
-    engine.planConsolidation(engine.parseLlmJson(i.text), i.movable),
+    engine.planConsolidation(engine.parseLlmJson(i.text), i.groups),
   ),
   // The names come from defaults.ts, the texts from index.ts: one it stopped offering
   // would read as undefined, and fail the case.
@@ -77,6 +77,7 @@ const ADAPTERS: Record<string, Adapter> = {
   words: via(["words"], (i) => engine.words(i.value)),
   is_movable: via(["isMovable"], (i) => engine.isMovable(i.fact)),
   movable_facts: via(["movableFacts"], (i) => engine.movableFacts(i.memories)),
+  consolidation_groups: via(["consolidationGroups"], (i) => engine.consolidationGroups(i.memories, i.passes)),
   answer_texts: via(["answerTexts"], (i) => engine.answerTexts(i.parsed)),
   unreadable_facts: via(["unreadableFacts"], (i) => engine.unreadableFacts(i.parsed)),
   summary_after: via(["summaryAfter"], (i) => engine.summaryAfter(i.summary, i.own, i.parsed)),
