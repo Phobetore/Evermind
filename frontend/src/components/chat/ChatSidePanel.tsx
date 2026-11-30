@@ -1,3 +1,4 @@
+import { PLAIN_MS, WITH_ACTION_MS } from "@/components/chat/ChatToast";
 import type { ConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
@@ -5,7 +6,7 @@ import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
 import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
-import { describeConsolidation, describeExtraction } from "@/lib/consolidation";
+import { describeConsolidation, describeExtraction, inListOrder } from "@/lib/consolidation";
 import { backdropOf, useDisplay } from "@/lib/display";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { PATIENCE_MS } from "@/lib/useTurn";
@@ -13,7 +14,7 @@ import { cardText, smallPortrait } from "@/lib/utils";
 import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
 import { BrainCircuit, Image as ImageIcon, Layers, Loader2, Megaphone, Pin, Plus, RotateCcw, SlidersHorizontal, Type, X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type SetStateAction } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Link } from "react-router";
 
 type Where = "directive" | "summary" | "memory";
@@ -30,6 +31,7 @@ export function ChatSidePanel({
   persona,
   storyCuts = 0,
   spent = null,
+  sentFacts = null,
   takeFocus = false,
   onClose,
   onConversationChange,
@@ -45,6 +47,8 @@ export function ChatSidePanel({
   /** What the conversation has cost, as the last turn's end said it: the line follows it while the
    *  panel is open, and reads its own as it opens. */
   spent?: SpentTotal | null;
+  /** The facts the last reply was sent with, by their ids; null when it does not say. */
+  sentFacts?: readonly string[] | null;
   /** Opened by hand: the focus starts on its close button. */
   takeFocus?: boolean;
   onClose: () => void;
@@ -65,11 +69,18 @@ export function ChatSidePanel({
   useEffect(() => () => clearTimeout(noteEnd.current), []);
   const [errors, setErrors] = useState<Partial<Record<Where, string>>>({});
   const [memories, setFacts] = useState<Memory[]>([]);
+  // What the person forgot, where the source keeps it to give back: none, where it does not.
+  const [forgotten, setForgottenFacts] = useState<Memory[]>([]);
+  const keepsForgotten = !!(data.memories.forgotten && data.memories.restore);
   // Each read of the facts, and each change made here, outdates the reads sent before it.
   const listed = useRef(0);
   const setMemories = (change: SetStateAction<Memory[]>) => {
     listed.current++;
     setFacts(change);
+  };
+  const setForgotten = (change: SetStateAction<Memory[]>) => {
+    listed.current++;
+    setForgottenFacts(change);
   };
   const readFacts = useCallback(() => {
     const sent = ++listed.current;
@@ -77,7 +88,47 @@ export function ChatSidePanel({
       .list(conversation.id)
       .then((facts) => sent === listed.current && setFacts(facts))
       .catch(() => {});
+    data.memories
+      .forgotten?.(conversation.id)
+      .then((facts) => sent === listed.current && setForgottenFacts(facts))
+      .catch(() => {});
   }, [conversation.id]);
+  // The fact being corrected, and what is typed in it.
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  // The fact the memory corrected whose earlier words are shown.
+  const [before, setBefore] = useState<string | null>(null);
+  // What is said under a fact just made the person's, until another is said or its time is up.
+  const [madeTheirs, setMadeTheirs] = useState<string | null>(null);
+  // What is said under the list: a fact forgotten, with a way back for as long as a line with a
+  // button stays over the story, or one added by hand.
+  const [told, setTold] = useState<{ forgot: Memory } | { added: string } | null>(null);
+  // A fact added by hand, drawn out for a moment where it went in the list.
+  const [justAdded, setJustAdded] = useState<string | null>(null);
+  const [onlySent, setOnlySent] = useState(false);
+  const [showForgotten, setShowForgotten] = useState(false);
+  const factEnds = useRef<Partial<Record<"theirs" | "told" | "added", ReturnType<typeof setTimeout>>>>({});
+  useEffect(() => () => Object.values(factEnds.current).forEach(clearTimeout), []);
+  /** Shows a word about the facts for its time, a new one in its place taking all of its own. */
+  const sayFor = (which: "theirs" | "told" | "added", ms: number, end: () => void) => {
+    clearTimeout(factEnds.current[which]);
+    factEnds.current[which] = setTimeout(end, ms);
+  };
+  const factButtons = useRef(new Map<string, HTMLButtonElement>());
+  const factRows = useRef(new Map<string, HTMLDivElement>());
+  // The fact the focus goes back to once its box has gone.
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (refocus.current === null || editing) return;
+    factButtons.current.get(refocus.current)?.focus();
+    refocus.current = null;
+  });
+  useEffect(() => {
+    if (justAdded) factRows.current.get(justAdded)?.scrollIntoView({ block: "nearest" });
+  }, [justAdded]);
+  const sent = useMemo(() => (sentFacts ? new Set(sentFacts) : null), [sentFacts]);
+  const sentCount = sent ? memories.filter((m) => sent.has(m.id)).length : 0;
+  const listedFacts = sent && onlySent ? memories.filter((m) => sent.has(m.id)) : memories;
+  const madeTheirsId = useId();
   const [newFact, setNewFact] = useState("");
   const [memorizing, setMemorizing] = useState(false);
   const [memoryNote, setMemoryNote] = useState<string | null>(null);
@@ -340,9 +391,16 @@ export function ChatSidePanel({
     fail("memory", null);
     try {
       const saved = await data.memories.create(conversation.id, { content, is_pinned: true });
-      // The model's fact of the same words, if it had one, is theirs now.
-      setMemories((prev) => [saved, ...prev.filter((m) => m.id !== saved.id)]);
+      // The model's fact of the same words, if it had one, is theirs now. It goes where the server
+      // lists it, which may be far up a long list: the list is taken there, and the fact drawn out.
+      setMemories((prev) => inListOrder([saved, ...prev.filter((m) => m.id !== saved.id)]));
+      setForgotten((prev) => prev.filter((m) => m.id !== saved.id));
       setNewFact("");
+      setOnlySent(false);
+      setJustAdded(saved.id);
+      sayFor("added", 1600, () => setJustAdded(null));
+      setTold({ added: saved.id });
+      sayFor("told", PLAIN_MS, () => setTold(null));
     } catch (e) {
       failedMemory(e, t("chat.panel.facts.addError"));
     }
@@ -375,6 +433,58 @@ export function ChatSidePanel({
     try {
       await data.memories.remove(memory.id);
       setMemories((prev) => prev.filter((m) => m.id !== memory.id));
+      if (editing?.id === memory.id) setEditing(null);
+      // Where the source keeps it, it can be had back: at once, and from the forgotten after.
+      if (!keepsForgotten) return;
+      const forgot = { ...memory, forgotten_at: new Date().toISOString() };
+      setForgotten((prev) => [forgot, ...prev.filter((m) => m.id !== memory.id)]);
+      setTold({ forgot });
+      sayFor("told", WITH_ACTION_MS, () => setTold(null));
+    } catch (e) {
+      failedMemory(e);
+    }
+  }
+
+  /** A forgotten fact given back: the server may give back another that says it meanwhile. */
+  async function restoreFact(memory: Memory) {
+    fail("memory", null);
+    setTold((now) => (now && "forgot" in now && now.forgot.id === memory.id ? null : now));
+    try {
+      const back = await data.memories.restore!(memory.id);
+      setMemories((prev) => inListOrder([back, ...prev.filter((m) => m.id !== back.id)]));
+      setForgotten((prev) => prev.filter((m) => m.id !== memory.id));
+      setOnlySent(false);
+    } catch (e) {
+      failedMemory(e);
+    }
+  }
+
+  function startEditing(memory: Memory) {
+    setEditing({ id: memory.id, text: memory.content });
+    setBefore(null);
+  }
+
+  function stopEditing() {
+    if (!editing) return;
+    refocus.current = editing.id;
+    setEditing(null);
+  }
+
+  /** New words for a fact, the person's or what it said before the memory corrected it: from
+   *  then on it is theirs, which no pass changes. */
+  async function rewriteFact(memory: Memory, content: string) {
+    const text = content.trim();
+    if (!text) return;
+    if (text === memory.content) return stopEditing();
+    fail("memory", null);
+    try {
+      const updated = await data.memories.update(memory.id, { content: text });
+      setMemories((prev) => prev.map((m) => (m.id === memory.id ? updated : m)));
+      refocus.current = memory.id;
+      setEditing(null);
+      setBefore(null);
+      setMadeTheirs(memory.id);
+      sayFor("theirs", 6000, () => setMadeTheirs(null));
     } catch (e) {
       failedMemory(e);
     }
@@ -680,46 +790,217 @@ export function ChatSidePanel({
         <p className="mb-2 text-xs leading-relaxed text-mist-dim">
           {t("chat.panel.facts.description")}
         </p>
-        <div className="flex flex-col gap-1.5">
-          {memories.map((memory) => (
-            <div
-              key={memory.id}
-              // On a touch screen the row is as tall as the thumb, so that its two small
-              // controls, centred, have the room their reachable areas need.
-              className="group/fact flex items-start gap-1.5 rounded-lg border border-ink-700 bg-ink-900/60 px-2.5 py-1.5 pointer-coarse:min-h-11 pointer-coarse:items-center"
-            >
+        {/* Only where the last reply says what it was sent. */}
+        {sent && memories.length > 0 && (
+          <div data-fact-chips className="mb-2 flex flex-wrap gap-1.5">
+            {([
+              [false, t("chat.panel.facts.showAll", { count: memories.length })],
+              [true, t("chat.panel.facts.showSent", { count: sentCount })],
+            ] as const).map(([only, label]) => (
               <button
-                onClick={() => togglePin(memory)}
-                title={memory.is_pinned ? t("chat.panel.facts.unpinTitle") : t("chat.panel.facts.pinTitle")}
+                key={String(only)}
+                type="button"
+                aria-pressed={onlySent === only}
+                onClick={() => setOnlySent(only)}
                 className={clsx(
-                  "touch-target mt-0.5 shrink-0 transition-colors pointer-coarse:mt-0",
-                  memory.is_pinned ? "text-ember-400" : "text-mist-dim hover:text-parchment",
+                  "touch-target max-w-full whitespace-normal rounded-full border px-2.5 py-1 text-left text-xs transition-colors pointer-coarse:min-h-11",
+                  onlySent === only ? "border-ember-600 bg-ember-glow text-parchment" : "border-ink-700 text-mist hover:border-ink-500",
                 )}
               >
-                <Pin className={clsx("h-3.5 w-3.5", memory.is_pinned && "fill-current")} />
+                {label}
               </button>
-              <span className="min-w-0 flex-1 break-words text-[0.82rem] leading-snug text-parchment-dim">
-                {memory.content}
-                {memory.source_position > 0 && (
-                  <span className="ml-1 text-[0.68rem] text-mist-dim">{t("chat.panel.facts.turnBadge", { turn: memory.source_position })}</span>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-col gap-1.5">
+          {listedFacts.map((memory) => {
+            const corrected = memory.previous_content && memory.corrected_at != null;
+            const beforeId = `${madeTheirsId}-before-${memory.id}`;
+            return (
+              <div
+                key={memory.id}
+                ref={(row) => {
+                  if (row) factRows.current.set(memory.id, row);
+                  else factRows.current.delete(memory.id);
+                }}
+                data-fact
+                data-just-added={justAdded === memory.id ? "" : undefined}
+                // On a touch screen the row is as tall as the thumb, so that its two small
+                // controls, centred, have the room their reachable areas need.
+                className={clsx(
+                  "group/fact flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors duration-500 pointer-coarse:min-h-11 pointer-coarse:items-center",
+                  // Its words take the row's height there themselves.
+                  editing?.id !== memory.id && "pointer-coarse:py-0",
+                  justAdded === memory.id ? "border-ember-600 bg-ember-glow" : "border-ink-700 bg-ink-900/60",
                 )}
-              </span>
-              <button
-                onClick={() => removeFact(memory)}
-                // Shown with the row on hover; where there is no hover, always.
-                className="hover-actions touch-target mt-0.5 shrink-0 text-mist-dim hover:text-blood pointer-coarse:mt-0"
-                aria-label={t("chat.panel.facts.forgetAriaLabel")}
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
+                <button
+                  onClick={() => togglePin(memory)}
+                  title={memory.is_pinned ? t("chat.panel.facts.unpinTitle") : t("chat.panel.facts.pinTitle")}
+                  className={clsx(
+                    "touch-target mt-0.5 shrink-0 self-start transition-colors pointer-coarse:mt-0 pointer-coarse:self-center",
+                    memory.is_pinned ? "text-ember-400" : "text-mist-dim hover:text-parchment",
+                  )}
+                >
+                  <Pin className={clsx("h-3.5 w-3.5", memory.is_pinned && "fill-current")} />
+                </button>
+                <div className="min-w-0 flex-1 text-[0.82rem] leading-snug text-parchment-dim">
+                  {editing?.id === memory.id ? (
+                    <div data-fact-editor>
+                      <textarea
+                        className="field min-h-20 text-sm"
+                        value={editing.text}
+                        autoFocus
+                        aria-label={t("chat.panel.facts.editLabel")}
+                        onChange={(e) => setEditing({ id: memory.id, text: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Escape") return;
+                          e.preventDefault();
+                          stopEditing();
+                        }}
+                      />
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          className="btn btn-primary !px-2.5 !py-1 text-xs"
+                          disabled={!editing.text.trim()}
+                          onClick={() => void rewriteFact(memory, editing.text)}
+                        >
+                          {t("common.save")}
+                        </button>
+                        <button type="button" className="btn btn-ghost !px-2.5 !py-1 text-xs" onClick={stopEditing}>
+                          {t("common.cancel")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div data-fact-words className="flex items-start gap-1.5">
+                      {sent?.has(memory.id) && (
+                        <span
+                          role="img"
+                          aria-label={t("chat.panel.facts.sentMark")}
+                          title={t("chat.panel.facts.sentMark")}
+                          className="mt-1.5 size-1.5 shrink-0 rounded-full bg-ember-400 pointer-coarse:mt-[1.15rem]"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        {/* The words are the button: touched, they open in place to be corrected. On a
+                            touch screen it is as tall as the row, for a thumb to find it anywhere on it. */}
+                        <button
+                          type="button"
+                          ref={(button) => {
+                            if (button) factButtons.current.set(memory.id, button);
+                            else factButtons.current.delete(memory.id);
+                          }}
+                          title={t("chat.panel.facts.editTitle")}
+                          aria-describedby={[
+                            memory.source_position > 0 ? `${beforeId}-turn` : "",
+                            madeTheirs === memory.id ? madeTheirsId : "",
+                          ].join(" ").trim() || undefined}
+                          onClick={() => startEditing(memory)}
+                          className="flex w-full items-center text-left transition-colors hover:text-parchment pointer-coarse:min-h-11 pointer-coarse:py-1"
+                        >
+                          {/* A word as long as a handle breaks where it must rather than push the row wide. */}
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            {memory.content}
+                            {/* Not part of its name, which is its words: said after them, as their turn. */}
+                            {memory.source_position > 0 && (
+                              <span id={`${beforeId}-turn`} aria-hidden className="ml-1 text-[0.68rem] text-mist-dim">
+                                {t("chat.panel.facts.turnBadge", { turn: memory.source_position })}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                        {corrected && (
+                          <button
+                            type="button"
+                            aria-expanded={before === memory.id}
+                            aria-controls={beforeId}
+                            title={t("chat.panel.facts.correctedTitle")}
+                            onClick={() => setBefore((open) => (open === memory.id ? null : memory.id))}
+                            className="touch-target mb-1 text-left text-[0.68rem] text-arcane-300 underline decoration-dotted underline-offset-2 hover:text-parchment"
+                          >
+                            {t("chat.panel.facts.correctedBadge", { turn: memory.corrected_at! })}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {corrected && before === memory.id && editing?.id !== memory.id && (
+                    <div id={beforeId} data-fact-before className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-mist">
+                      <span className="min-w-0 break-words">{t("chat.panel.facts.before", { text: memory.previous_content! })}</span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost touch-target max-w-full whitespace-normal !px-2 !py-0.5 text-xs"
+                        onClick={() => void rewriteFact(memory, memory.previous_content!)}
+                      >
+                        {t("chat.panel.facts.putBack")}
+                      </button>
+                    </div>
+                  )}
+                  {madeTheirs === memory.id && editing?.id !== memory.id && (
+                    <p id={madeTheirsId} className="mt-1 break-words text-xs text-moss">{t("chat.panel.facts.yoursNow")}</p>
+                  )}
+                </div>
+                <button
+                  onClick={() => removeFact(memory)}
+                  // Shown with the row on hover; where there is no hover, always.
+                  className="hover-actions touch-target mt-0.5 shrink-0 self-start text-mist-dim hover:text-blood pointer-coarse:mt-0 pointer-coarse:self-center"
+                  aria-label={t("chat.panel.facts.forgetAriaLabel")}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
           {memories.length === 0 && (
             <p className="text-xs italic text-mist-dim">
               {t("chat.panel.facts.empty")}
             </p>
           )}
         </div>
+        {/* Always there, so that what comes into it is heard. */}
+        <div role="status" data-facts-told className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-parchment-dim [&:not(:empty)]:mt-1.5">
+          {told && "forgot" in told && (
+            <>
+              <span className="min-w-0 break-words">{t("chat.panel.facts.forgotten")}</span>
+              <button
+                type="button"
+                className="btn btn-ghost touch-target max-w-full whitespace-normal !py-1 text-xs"
+                onClick={() => void restoreFact(told.forgot)}
+              >
+                {t("chat.panel.facts.undo")}
+              </button>
+            </>
+          )}
+          {told && "added" in told && <span className="min-w-0 break-words text-moss">{t("chat.panel.facts.addedPinned")}</span>}
+        </div>
+        {keepsForgotten && forgotten.length > 0 && (
+          // Drawn only once opened: the forgotten of a long story are many, and folded they are no part of the list.
+          <details
+            className="mt-2 rounded-lg border border-ink-700 px-2.5 py-1"
+            open={showForgotten}
+            onToggle={(e) => setShowForgotten(e.currentTarget.open)}
+          >
+            <summary className="cursor-pointer py-2 text-xs text-mist hover:text-parchment pointer-coarse:py-3">
+              {t("chat.panel.facts.forgottenList", { count: forgotten.length })}
+            </summary>
+            {showForgotten && <ul className="flex flex-col gap-1.5 pb-1.5">
+              {forgotten.map((memory) => (
+                <li key={memory.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="min-w-0 flex-1 break-words text-[0.82rem] leading-snug text-mist">{memory.content}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost touch-target max-w-full shrink-0 whitespace-normal !px-2 !py-0.5 text-xs"
+                    onClick={() => void restoreFact(memory)}
+                  >
+                    {t("chat.panel.facts.putBack")}
+                  </button>
+                </li>
+              ))}
+            </ul>}
+          </details>
+        )}
         <div className="mt-2 flex gap-1.5">
           <input
             className="field flex-1 !py-1.5 text-sm"
