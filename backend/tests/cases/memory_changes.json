@@ -9135,6 +9135,33 @@
   },
   {
    "fn": "memory_reply",
+   "name": "labels: a whole line given back reads its label through Python's whitespace, U+001C and U+0085 included",
+   "input": {
+    "text": "{\"updated_facts\": [{\"replaces\": \"[\\u001cF3\u0085] t30: Old one.\", \"content\": \"New one.\"}]}",
+    "existing": [
+     {
+      "id": "3",
+      "content": "Old one.",
+      "is_pinned": false,
+      "source": "auto"
+     }
+    ],
+    "top_position": 36,
+    "labels": {
+     "F3": "3"
+    }
+   },
+   "expected": {
+    "add": [],
+    "update": {
+     "3": "New one."
+    },
+    "delete": [],
+    "summary": null
+   }
+  },
+  {
+   "fn": "memory_reply",
    "name": "labels: a line given back of the person's fact is refused whole",
    "input": {
     "text": "{\"facts\": [{\"content\": \"Changed.\", \"replaces\": \"F2 (player): Hand fact.\"}], \"obsolete_facts\": [\"F1 t4 (player): Pinned fact.\"]}",
