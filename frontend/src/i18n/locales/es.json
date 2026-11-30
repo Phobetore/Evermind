@@ -524,6 +524,8 @@
     "contentPlaceholder": "Lo que el modelo debe saber cuando aparecen estas palabras…",
     "addEntryButton": "Añadir entrada",
     "entryRequiredError": "Una entrada necesita al menos una palabra clave y algo de contenido.",
+    "draftUnfinished": "Esta entrada no está terminada: necesita al menos una palabra clave y un contenido. Termínela, o bórrela para guardar la ficha sin ella.",
+    "clearDraftButton": "Borrar este borrador",
     "titleLabel": "Título",
     "titlePlaceholder": "Título de la entrada (opcional)",
     "settingsButton": "Ajustes",

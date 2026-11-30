@@ -524,6 +524,8 @@
     "contentPlaceholder": "Ce que le modèle doit savoir quand ces mots apparaissent…",
     "addEntryButton": "Ajouter l'entrée",
     "entryRequiredError": "Une entrée demande au moins un mot-clé et un contenu.",
+    "draftUnfinished": "Cette entrée n'est pas finie\u00a0: il lui faut au moins un mot déclencheur et un contenu. Finissez-la, ou effacez-la pour enregistrer la fiche sans elle.",
+    "clearDraftButton": "Effacer ce brouillon",
     "titleLabel": "Titre",
     "titlePlaceholder": "Titre de l'entrée (facultatif)",
     "settingsButton": "Réglages",

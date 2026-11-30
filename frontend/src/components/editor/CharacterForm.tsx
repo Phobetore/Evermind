@@ -16,7 +16,7 @@ import {
   rememberJob, rememberedJob, scopeOf,
 } from "@/lib/assist";
 import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard, type RereadMode } from "@/lib/cards";
-import { newLoreEntry } from "@/lib/loreEntry";
+import { newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { savePortrait } from "@/lib/portraitSizes";
 import { describeError, isUnanswered } from "@/lib/errors";
@@ -113,6 +113,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const [ais, setAis] = useState<Ai[]>([]);
   const [assistAiId, setAssistAiId] = useState("");
   const [loreEntries, setLoreEntries] = useState<LoreEntry[]>(initial?.lore_entries ?? []);
+  // The entry typed under the lorebook and not added: the save keeps it, or stops and says why.
+  const [loreDraft, setLoreDraft] = useState<LoreDraft>(NO_LORE_DRAFT);
+  const [loreRefused, setLoreRefused] = useState(0);
   // A card made before cards were kept whole: the card it came from, looked for once (undefined
   // until then), and what a choice made in the banner leaves for the save to keep.
   const [original, setOriginal] = useState<FoundCard | null | undefined>(undefined);
@@ -124,7 +127,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   // The form as it opened: a form that still holds it loses nothing when it is left.
   const [asOpened] = useState(() => JSON.stringify([edited(start), initial?.lore_entries ?? []]));
   const typed = useMemo(() => JSON.stringify([edited(draft), loreEntries]), [draft, loreEntries]);
-  const letGo = useAskBeforeLeaving(typed !== asOpened || avatarFile !== null || pendingCard !== null);
+  const letGo = useAskBeforeLeaving(
+    typed !== asOpened || readLoreDraft(loreDraft).kind !== "none" || avatarFile !== null || pendingCard !== null,
+  );
   const fileInput = useRef<HTMLInputElement>(null);
   // A save whose portrait fails has made the new card already.
   const created = useRef("");
@@ -324,19 +329,30 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       setError(t("personas.nameRequired"));
       return;
     }
+    const fromDraft = readLoreDraft(loreDraft);
+    // Half an entry cannot be saved, and saving without it would lose it unsaid: the person chooses.
+    if (fromDraft.kind === "unfinished") {
+      setLoreRefused((n) => n + 1);
+      return;
+    }
+    const entries = fromDraft.kind === "entry" ? [...loreEntries, { ...fromDraft.entry, id: newId() }] : loreEntries;
     setSaving(true);
     setError(null);
     setStale(false);
     try {
       const id = initial?.id || created.current;
       // The card a choice in the banner found goes with the save, kept with its reading.
-      const card = { ...edited(draft), lore_entries: loreEntries, ...(pendingCard ? { card: pendingCard } : {}) };
+      const card = { ...edited(draft), lore_entries: entries, ...(pendingCard ? { card: pendingCard } : {}) };
       const since = !mine && readAt.current !== undefined ? { unchanged_since: readAt.current } : {};
       const saved = id
         ? await data.characters.update(id, { ...card, ...since })
         : await data.characters.create({ ...card, assist_jobs: jobIdsOf("new") });
       // Saved again from here, after a portrait that failed, the card is this save's.
       readAt.current = saved.updated_at;
+      // The draft is an entry of the card now: a save made again does not add it twice.
+      setLoreEntries(entries);
+      setLoreDraft(NO_LORE_DRAFT);
+      setLoreRefused(0);
       // Claimed: the next new card starts with none.
       if (!id) forgetJobIds("new");
       created.current = saved.id;
@@ -710,7 +726,18 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           />
         </Field>
 
-        <LorebookSection entries={loreEntries} onChange={setLoreEntries} rules={draft.card_rules} />
+        <LorebookSection
+          entries={loreEntries}
+          onChange={setLoreEntries}
+          rules={draft.card_rules}
+          draft={loreDraft}
+          onDraftChange={(changed) => {
+            setLoreDraft(changed);
+            // Finished or cleared, the draft no longer stops a save: what was said of it goes.
+            if (readLoreDraft(changed).kind !== "unfinished") setLoreRefused(0);
+          }}
+          refused={loreRefused}
+        />
 
         <button
           type="button"

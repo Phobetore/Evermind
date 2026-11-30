@@ -524,6 +524,8 @@
     "contentPlaceholder": "Was das Modell wissen soll, wenn diese Wörter auftauchen…",
     "addEntryButton": "Eintrag hinzufügen",
     "entryRequiredError": "Ein Eintrag braucht mindestens ein Stichwort und etwas Inhalt.",
+    "draftUnfinished": "Dieser Eintrag ist nicht fertig: Er braucht mindestens ein Auslösewort und einen Inhalt. Stellen Sie ihn fertig, oder löschen Sie ihn, um die Karte ohne ihn zu speichern.",
+    "clearDraftButton": "Diesen Entwurf löschen",
     "titleLabel": "Titel",
     "titlePlaceholder": "Titel des Eintrags (optional)",
     "settingsButton": "Einstellungen",

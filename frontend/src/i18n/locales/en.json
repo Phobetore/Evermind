@@ -524,6 +524,8 @@
     "contentPlaceholder": "What the model should know when these words appear…",
     "addEntryButton": "Add entry",
     "entryRequiredError": "An entry needs at least one keyword and some content.",
+    "draftUnfinished": "This entry is not finished: it needs at least one trigger word and some content. Finish it, or clear it to save the card without it.",
+    "clearDraftButton": "Clear this draft",
     "titleLabel": "Title",
     "titlePlaceholder": "Title of the entry (optional)",
     "settingsButton": "Settings",
