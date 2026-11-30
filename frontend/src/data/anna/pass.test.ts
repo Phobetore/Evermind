@@ -574,6 +574,35 @@ describe("the lease", () => {
     expect((await settled(b.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["Late."]);
   });
 
+  /** Another page's lease, taken past LEASE_MS ago, that still holds by its own length. */
+  const longLease = (c: Awaited<ReturnType<typeof scene>>, op: Lease["op"]): Lease => ({
+    since: c.a.clock.serverStamp(c.store.now() - LEASE_MS - MINUTE), op, page: "another", ms: LEASE_MS + 5 * MINUTE,
+  });
+
+  test("a reply that ends under another page's lease, past LEASE_MS but within its own length, counts nothing of the wait", async () => {
+    const c = await scene(8);
+    await settled(c.a.clock.serverTime());
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), left: 3, running: longLease(c, "pass") });
+
+    c.a.pass.scheduleIfDue(c.id);
+    await settled(c.a.kv.idle());
+
+    expect((await c.memory()).left).toBe(3);
+    expect(c.store.model.completions).toHaveLength(0);
+  });
+
+  test("a Remember of another page, past LEASE_MS but within its own length, is said to run", async () => {
+    const c = await scene(3);
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), running: longLease(c, "extract") });
+    const b = await windowOn(c.store);
+    await settled(b.data.conversations.get(c.id));
+    await settled(b.kv.idle());
+
+    expect(await settled(b.data.conversations.get(c.id))).toMatchObject({
+      memory_running: true, memory_operation: "extract", memory_error: null,
+    });
+  });
+
   test("a renewal that lands too late is written again, and a third too late gives the pass up", async () => {
     const c = await scene(3);
     let late = 0;
