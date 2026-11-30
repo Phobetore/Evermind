@@ -215,3 +215,21 @@ async def test_a_merged_fact_that_says_what_a_fact_of_another_group_going_said_i
     assert answered.status_code == 200, answered.text
     kept = {f["content"]: f["source_position"] for f in await facts_of(client, convo_id)}
     assert kept["Fact of turn 16."] == 12 and kept["Turns 20 and 24."] == 24
+
+
+async def test_a_fact_made_false_that_its_group_merge_repeats_stays_set_aside(client, models):
+    """A merge that writes again, word for word, a fact it names as made false does not bring it
+    back: it is set aside, once, and a cut before the newer turn gives it back once."""
+    convo_id = await five_passes(client)
+
+    answered = await condense(client, convo_id, {
+        "groups": [{"group": 1, "facts": ["Fact of turn 8.", "Turns 4 and 12."]},
+                   {"group": 3, "facts": ["Turns 28 to 36."]}],
+        "outdated": [{"fact": "F2", "by": "F8"}]})
+
+    assert answered.status_code == 200, answered.text
+    contents = [f["content"] for f in await facts_of(client, convo_id)]
+    assert "Fact of turn 8." not in contents and "Turns 4 and 12." in contents
+    await remove_from(client, convo_id, 35)
+    kept = [(f["content"], f["source_position"]) for f in await facts_of(client, convo_id)]
+    assert [k for k in kept if k[0] == "Fact of turn 8."] == [("Fact of turn 8.", 8)]

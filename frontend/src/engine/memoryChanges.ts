@@ -281,6 +281,8 @@ function labelOf(name: unknown): string | undefined {
   return found ? `F${BigInt(found[1])}` : undefined;
 }
 
+type ConsolidationFact = { id: string; content: string; source_position: number };
+
 export type ConsolidationPlan = {
   groups: { group: number; replaces: string[]; facts: string[]; source_position: number }[];
   outdated: { id: string; at: number }[];
@@ -295,10 +297,10 @@ export type ConsolidationPlan = {
  *  keeps its facts. Two may say the same thing: adding them drops the second. A fact it
  *  names as made false by a fact of a newer group (`outdated`) is set aside from that
  *  fact's turn, or from that of what replaced it, and its own group's merge does not
- *  replace it. */
+ *  replace it; no merge writes its words again. */
 export function planConsolidation(
   parsed: Record<string, unknown> | null,
-  groups: readonly { group: number; facts: readonly { id: string; source_position: number }[] }[],
+  groups: readonly { group: number; facts: readonly ConsolidationFact[] }[],
 ): ConsolidationPlan | null {
   const sent = new Map(groups.map((group) => [group.group, group]));
   const merged = new Map<number, string[]>();
@@ -312,6 +314,28 @@ export function planConsolidation(
     if (texts.length) merged.set(number, texts);
   }
   if (!merged.size) return null;
+  const facts = groups.flatMap((group) => group.facts.map((m) => [group.group, m] as const));
+  const labels = Object.keys(factLabels(facts.map(([, m]) => m)));
+  const labelled = new Map(labels.map((label, i) => [label, facts[i]]));
+  const found: [ConsolidationFact, (typeof facts)[number]][] = [];
+  for (const item of items(field(parsed, "outdated"))) {
+    if (!isRecord(item)) continue;
+    const factLabel = labelOf(field(item, "fact"));
+    const byLabel = labelOf(field(item, "by"));
+    const old = factLabel === undefined ? undefined : labelled.get(factLabel);
+    const by = byLabel === undefined ? undefined : labelled.get(byLabel);
+    // A newer group tells of later turns than an older one: a fact older than the other.
+    if (!old || !by || old[0] >= by[0]) continue;
+    if (found.every(([o]) => o.id !== old[1].id)) found.push([old[1], by]);
+  }
+  // A merge that writes again what it found false would bring it back as a new fact: those
+  // words are not written, and a merge left with nothing is no merge.
+  const falseTexts = new Set(found.map(([o]) => o.content));
+  for (const [number, texts] of [...merged]) {
+    const kept = texts.filter((text) => !falseTexts.has(text));
+    if (kept.length) merged.set(number, kept);
+    else merged.delete(number);
+  }
   const placed = groups
     .filter((group) => merged.has(group.group))
     .map((group) => ({
@@ -321,22 +345,10 @@ export function planConsolidation(
       source_position: Math.max(...group.facts.map((m) => m.source_position)),
     }));
   const at = new Map(placed.map((entry) => [entry.group, entry.source_position]));
-  const facts = groups.flatMap((group) => group.facts.map((m) => [group.group, m] as const));
-  const labels = Object.keys(factLabels(facts.map(([, m]) => m)));
-  const labelled = new Map(labels.map((label, i) => [label, facts[i]]));
-  const outdated: ConsolidationPlan["outdated"] = [];
-  for (const item of items(field(parsed, "outdated"))) {
-    if (!isRecord(item)) continue;
-    const factLabel = labelOf(field(item, "fact"));
-    const byLabel = labelOf(field(item, "by"));
-    const old = factLabel === undefined ? undefined : labelled.get(factLabel);
-    const by = byLabel === undefined ? undefined : labelled.get(byLabel);
-    // A newer group tells of later turns than an older one: a fact older than the other.
-    if (!old || !by || old[0] >= by[0]) continue;
-    if (outdated.every((o) => o.id !== old[1].id)) {
-      outdated.push({ id: old[1].id, at: at.get(by[0]) ?? by[1].source_position });
-    }
-  }
+  const outdated: ConsolidationPlan["outdated"] = found.map(([old, by]) => ({
+    id: old.id,
+    at: at.get(by[0]) ?? by[1].source_position,
+  }));
   // Set aside rather than merged away: a cut or a branch before the newer turn gives it back.
   const gone = new Set(outdated.map((o) => o.id));
   for (const entry of placed) entry.replaces = entry.replaces.filter((id) => !gone.has(id));

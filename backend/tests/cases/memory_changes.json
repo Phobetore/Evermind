@@ -9386,6 +9386,392 @@
   },
   {
    "fn": "consolidation_reply",
+   "name": "outdated: a fact made false that its group's merge writes again word for word is not written",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"Old two.\", \"Old, merged.\"]}, {\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 1,
+      "replaces": [
+       "a1",
+       "a3"
+      ],
+      "facts": [
+       "Old, merged."
+      ],
+      "source_position": 12
+     },
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a2",
+      "at": 36
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: a merge that only writes again a fact made false is no merge",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"Old two.\"]}, {\"group\": 3, \"facts\": [\"New, merged.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a2",
+      "at": 36
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: a newer group's merge that writes again a fact made false does not write it",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"New, merged.\", \"Old two.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [
+     {
+      "group": 3,
+      "replaces": [
+       "c1",
+       "c2",
+       "c3"
+      ],
+      "facts": [
+       "New, merged."
+      ],
+      "source_position": 36
+     }
+    ],
+    "outdated": [
+     {
+      "id": "a2",
+      "at": 36
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
+   "name": "outdated: made false by a group whose merge only wrote it again, it is set aside from that fact's turn",
+   "input": {
+    "text": "{\"groups\": [{\"group\": 3, \"facts\": [\"Old two.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F8\"}]}",
+    "groups": [
+     {
+      "group": 1,
+      "first": 0,
+      "last": 12,
+      "facts": [
+       {
+        "id": "a1",
+        "content": "Old one.",
+        "source_position": 4
+       },
+       {
+        "id": "a2",
+        "content": "Old two.",
+        "source_position": 8
+       },
+       {
+        "id": "a3",
+        "content": "Old three.",
+        "source_position": 12
+       }
+      ]
+     },
+     {
+      "group": 2,
+      "first": 13,
+      "last": 24,
+      "facts": [
+       {
+        "id": "b1",
+        "content": "Mid one.",
+        "source_position": 16
+       },
+       {
+        "id": "b2",
+        "content": "Mid two.",
+        "source_position": 20
+       },
+       {
+        "id": "b3",
+        "content": "Mid three.",
+        "source_position": 24
+       }
+      ]
+     },
+     {
+      "group": 3,
+      "first": 25,
+      "last": 36,
+      "facts": [
+       {
+        "id": "c1",
+        "content": "New one.",
+        "source_position": 28
+       },
+       {
+        "id": "c2",
+        "content": "New two.",
+        "source_position": 32
+       },
+       {
+        "id": "c3",
+        "content": "New three.",
+        "source_position": 36
+       }
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "groups": [],
+    "outdated": [
+     {
+      "id": "a2",
+      "at": 32
+     }
+    ]
+   }
+  },
+  {
+   "fn": "consolidation_reply",
    "name": "outdated: a fact of a group merged, made false by a fact of a group kept, is set aside from that fact's turn",
    "input": {
     "text": "{\"groups\": [{\"group\": 1, \"facts\": [\"Old, merged.\"]}], \"outdated\": [{\"fact\": \"F2\", \"by\": \"F5\"}]}",
