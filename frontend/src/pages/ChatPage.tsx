@@ -649,9 +649,16 @@ function ChatView({ id }: { id: string }) {
   }
 
   async function edit(message: Message, content: string, index: number) {
+    // The reply under the person's last message was written to the words it had: said, with the
+    // way to redo it (the reply before kept beside it), once its words really changed.
+    const answered = message.role === "user" && messages.at(-2)?.id === message.id
+      && messages.at(-1)?.role === "assistant" && !busy;
     const updated = await data.messages.update(message.id, { content, active_index: index });
     changesByHand.current += 1;
     setMessages((prev) => prev.map((m) => (m.id === message.id ? updated : m)));
+    if (answered && updated.content !== message.content) {
+      toast(t("chat.message.editedAbove"), { label: t("chat.message.redoReply"), run: () => void ask({ mode: "regenerate" }) });
+    }
   }
 
   /** The server ends a reply being written before it cuts the story. */

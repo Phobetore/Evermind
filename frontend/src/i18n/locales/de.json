@@ -256,7 +256,9 @@
       "extend": "Fortsetzen",
       "retry": "Erneut versuchen",
       "longHere": "Hier lange Antworten",
-      "longHereDone": "Lange Antworten in dieser Unterhaltung."
+      "longHereDone": "Lange Antworten in dieser Unterhaltung.",
+      "editedAbove": "Ihre Nachricht ist geändert. Die Antwort darunter antwortet noch auf den alten Text.",
+      "redoReply": "Antwort neu schreiben"
     },
     "truncated": {
       "text": "{name} hat nur das Ende der Geschichte gelesen. Die KI liest weniger als erwartet: ≈ {read:grouped} Tokens, nicht {window:grouped}.",

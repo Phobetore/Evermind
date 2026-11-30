@@ -256,7 +256,9 @@
       "extend": "Prolonger",
       "retry": "Réessayer",
       "longHere": "Réponses longues ici",
-      "longHereDone": "Réponses longues dans cette conversation."
+      "longHereDone": "Réponses longues dans cette conversation.",
+      "editedAbove": "Votre message est modifié. La réponse en dessous répond encore à l'ancien texte.",
+      "redoReply": "Refaire la réponse"
     },
     "truncated": {
       "text": "{name} n'a lu que la fin de l'histoire. Elle lit moins que prévu\u00a0: ≈ {read:grouped} tokens, et non {window:grouped}.",
