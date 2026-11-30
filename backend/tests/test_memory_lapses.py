@@ -150,6 +150,55 @@ async def test_the_pass_is_told_which_facts_are_the_persons_and_their_turns(clie
     assert recorded.splitlines() == [f"[F1] (turn 0) (player) {OATH}", f"[F2] (turn 1) {PLEDGE}"]
 
 
+async def test_a_turn_that_is_true_is_not_the_first_turn(client, fake_provider):
+    # A pass that reads from turn 1, where True would be read as 1.
+    convo = await setup_conversation(client)
+    await talk(client, convo["id"], 2)  # turns 1 to 4
+
+    await extract(client, convo["id"], {"facts": [{"content": OATH, "turn": True}], "summary": "S."})
+
+    assert [p for _, p, _, _ in await stored_facts(client, convo["id"])] == [4]
+
+
+async def test_a_fact_restated_word_for_word_is_not_corrected(client, fake_provider):
+    convo = await setup_conversation(client)
+    await talk(client, convo["id"], 1)
+    await extract(client, convo["id"], {"facts": [{"content": PLEDGE}], "summary": "S."})
+    await talk(client, convo["id"], 1, first=2)
+
+    answered = await extract(client, convo["id"], {
+        "updated_facts": [{"replaces": "F1", "content": PLEDGE}], "summary": "S."})
+
+    assert answered["facts_corrected"] == []
+    [fact] = (await client.get(f"/api/conversations/{convo['id']}/memories")).json()
+    assert (fact["content"], fact["previous_content"], fact["corrected_at"]) == (PLEDGE, None, None)
+
+
+async def test_a_fact_added_and_forgotten_during_the_pass_is_not_written(client, fake_provider,
+                                                                          monkeypatch):
+    convo = await setup_conversation(client)
+    await talk(client, convo["id"], 1)
+
+    class ForgetsMeanwhile(FakeProvider):
+        async def stream_chat(self, payload):
+            # The pass was not told of it: only what is forgotten when its answer is kept is.
+            added = (await client.post(f"/api/conversations/{convo['id']}/memories",
+                                       json={"content": DENIAL})).json()
+            await client.delete(f"/api/memories/{added['id']}")
+            async for event in super().stream_chat(payload):
+                yield event
+
+    FakeProvider.script = [ProviderEvent(type="delta", text=json.dumps(
+        {"facts": [{"content": DENIAL}], "summary": "S."})), ProviderEvent(type="done")]
+    monkeypatch.setattr("app.services.memory_service.get_provider", ForgetsMeanwhile)
+    resp = await client.post(f"/api/conversations/{convo['id']}/memories/extract")
+    assert resp.status_code == 200, resp.text
+
+    assert "REMOVED BY THE PLAYER" not in told(fake_provider)
+    assert resp.json()["facts_added"] == []
+    assert await stored_facts(client, convo["id"]) == []
+
+
 async def test_a_correction_of_the_persons_fact_is_refused_whole(client, fake_provider):
     convo = await setup_conversation(client)
     await client.post(f"/api/conversations/{convo['id']}/memories", json={"content": OATH})
