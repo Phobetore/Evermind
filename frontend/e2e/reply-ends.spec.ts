@@ -96,6 +96,24 @@ test("a reply cut by the max tokens says why under it, and Continue carries it t
   await noSidewaysScroll(page);
 });
 
+test("a reply cut by the max tokens in the middle of an action shows it closed, its words kept as they came", async ({
+  page, request,
+}) => {
+  const convo = await endingWith(request, "MOCK_HITS_CEILING MOCK_ACTS", { reply_cap: { mode: "fixed", tokens: 1024 } });
+  await sendFromTheBox(page, convo.id);
+
+  const reply = page.locator("[data-message-id]").last();
+  await expect(reply.locator("[data-ceiling]")).toBeVisible();
+  // Cut by its ceiling, not by anyone: nothing says it was interrupted.
+  await expect(reply).not.toContainText("interrupted");
+  const body = reply.locator(".rp-prose");
+  await expect(body.locator("em")).toHaveCount(1);
+  await expect(body).not.toContainText("*");
+  const read = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
+  const stored = read.messages.at(-1).variants.at(-1);
+  expect(stored.startsWith("*") && !stored.endsWith("*")).toBe(true);
+});
+
 test("a reply cut at a ceiling of its ai's offers to let Evermind set it", async ({ page, request }) => {
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "fixed", tokens: 1024 } });
   const aiId = (await (await request.get(`${API}/api/conversations/${convo.id}`)).json()).model_id;
