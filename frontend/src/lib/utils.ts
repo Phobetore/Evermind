@@ -1,7 +1,7 @@
 import { substitute } from "@/engine";
 // Not offered by the engine's door, which offers only what the recorded cases reach: display only.
 import { describeMarkers } from "@/engine/macros";
-import type { Character } from "@/types";
+import type { Character, Conversation } from "@/types";
 
 export function timeAgo(
   iso: string | null | undefined,
@@ -29,6 +29,17 @@ const dayMonths = new Map<string, Intl.DateTimeFormat>();
 
 /** A day as a sentence says it, "6 octobre", on the device's own calendar; with its year when it is
  *  not this one. A bare date (YYYY-MM-DD) is that day wherever the device is, not UTC's midnight. */
+type Placed = Pick<Conversation, "created_at" | "updated_at" | "last_message_at" | "active_at">;
+
+/** The moment the list shows for a conversation, the one it is placed by: the server's
+ *  `active_at`, else as its order goes: the last message, or the last change when there is none,
+ *  never before it was made (a branch's copied messages are older than it). */
+export function conversationShownAt(c: Placed): string {
+  if (c.active_at) return c.active_at;
+  const last = c.last_message_at ?? c.updated_at;
+  return last > c.created_at ? last : c.created_at;
+}
+
 export function dayMonth(iso: string, locale: string, today: Date = new Date()): string {
   const bare = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   const day = bare ? new Date(Number(bare[1]), Number(bare[2]) - 1, Number(bare[3]), 12) : new Date(iso);

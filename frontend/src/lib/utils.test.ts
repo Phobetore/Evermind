@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { SHOWN_TEXT_BOUND, cardText, firstCodePoints, isolated, mediumPortrait, namesFit, previewMacros, smallPortrait } from "./utils";
+import { SHOWN_TEXT_BOUND, cardText, conversationShownAt, firstCodePoints, isolated, mediumPortrait, namesFit, previewMacros, smallPortrait } from "./utils";
 
 describe("a card's text for people", () => {
   test("a card's own text is shown as its rules have it", () => {
@@ -98,5 +98,19 @@ describe("a name in a sentence", () => {
 
   test("an empty name stays empty: nothing is drawn around nothing", () => {
     expect(isolated("")).toBe("");
+  });
+});
+
+describe("the moment a conversation shows in the list", () => {
+  const branch = { created_at: "2026-11-12T10:00:20+00:00", updated_at: "2026-11-12T10:00:20+00:00", last_message_at: "2026-11-12T10:00:03+00:00" };
+
+  test("is the one the server places it by, when it says it", () => {
+    expect(conversationShownAt({ ...branch, active_at: "2026-11-12T10:00:50.120+00:00" })).toBe("2026-11-12T10:00:50.120+00:00");
+  });
+
+  // The rest is played against the server by the cases of list_orders.json.
+  test("is placed as the server places it when it does not say it", () => {
+    expect(conversationShownAt(branch)).toBe("2026-11-12T10:00:20+00:00");
+    expect(conversationShownAt({ ...branch, last_message_at: null, updated_at: "2026-11-12T10:00:30+00:00" })).toBe("2026-11-12T10:00:30+00:00");
   });
 });

@@ -174,6 +174,26 @@ def conversations_order(conversations):
     return _in_a_database(fill, conversations_repo.list_all)
 
 
+def conversation_shown_at(conversation):
+    """The moment the list shows for a conversation: the one it is placed by."""
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await db.execute("INSERT INTO characters (id, name, created_at, updated_at)"
+                             " VALUES ('c', 'C', '', '')")
+            await db.execute("INSERT INTO conversations (id, character_id, created_at, updated_at)"
+                             " VALUES ('v', 'c', ?, ?)",
+                             (conversation["created_at"], conversation["updated_at"]))
+            if conversation["last_message_at"] is not None:
+                await db.execute("INSERT INTO messages (id, conversation_id, role, position,"
+                                 " created_at) VALUES ('m', 'v', 'user', 0, ?)",
+                                 (conversation["last_message_at"],))
+            await db.commit()
+            [listed] = await conversations_repo.list_all(db)
+            return listed["active_at"]
+    return asyncio.run(run_it())
+
+
 def facts_order(facts):
     async def fill(db):
         await db.execute("INSERT INTO characters (id, name, created_at, updated_at) VALUES ('c', 'C', '', '')")
@@ -241,8 +261,8 @@ FUNCTIONS = {f.__name__: f for f in (
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
     outlook_without_ai,
-    input_refusal, cards_order, conversations_order, facts_order, personas_order, library_order,
-    card_save,
+    input_refusal, cards_order, conversations_order, conversation_shown_at, facts_order,
+    personas_order, library_order, card_save,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

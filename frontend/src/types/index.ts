@@ -218,6 +218,9 @@ export interface Conversation {
   messages?: Message[];
   message_count?: number;
   last_message_at?: string | null;
+  /** The moment the list places it by and shows, on a list; an edition that does not say it is
+   *  placed as the server places it (lib/utils, conversationShownAt). */
+  active_at?: string;
   /** Part of it could not be read back. Only the Anna edition ever sets it. */
   incomplete?: boolean;
 }

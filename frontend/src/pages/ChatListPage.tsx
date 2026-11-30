@@ -8,7 +8,7 @@ import { data } from "@/data";
 import { useT } from "@/i18n/useT";
 import { clearDraft, pruneDrafts } from "@/lib/drafts";
 import { describeError } from "@/lib/errors";
-import { isolated, smallPortrait, timeAgo } from "@/lib/utils";
+import { conversationShownAt, isolated, smallPortrait, timeAgo } from "@/lib/utils";
 import type { Conversation, Persona } from "@/types";
 import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -163,7 +163,7 @@ export function ChatListPage() {
                   )}
                   {/* Below sm on the second line, where the title gives way to it, not the name. */}
                   <span className="hidden shrink-0 text-xs text-mist-dim sm:inline">
-                    {timeAgo(convo.last_message_at ?? convo.updated_at, t)}
+                    {timeAgo(conversationShownAt(convo), t)}
                   </span>
                 </div>
                 {renamingId === convo.id ? (
@@ -181,7 +181,7 @@ export function ChatListPage() {
                   />
                 ) : (
                   <p className="truncate text-sm text-mist">
-                    <span className="sm:hidden">{timeAgo(convo.last_message_at ?? convo.updated_at, t)} · </span>
+                    <span className="sm:hidden">{timeAgo(conversationShownAt(convo), t)} · </span>
                     {convo.title || t("chatList.newConversationFallback")} ·{" "}
                     {t("chatList.messageCount", { count: convo.message_count ?? 0 })}
                   </p>

@@ -72,17 +72,27 @@ async def get(db: aiosqlite.Connection, convo_id: str, with_messages: bool = Tru
     return convo
 
 
+# A reply written again or carried on is no new message, but the end of its call says when.
+_REWRITTEN_AT = ("(SELECT MAX(k.ended_at) FROM calls k WHERE k.conversation_id = c.id"
+                 " AND k.purpose IN ('regenerate', 'continue') AND k.outcome = 'whole')")
+
+
 async def list_all(db: aiosqlite.Connection, character_id: str | None = None) -> list[dict]:
+    """Newest first by ``active_at``, the moment the list shows: the last message, or the last
+    change when there is none, and a reply written again since; never before the conversation
+    was made, as a branch's copied messages are. A change of its fields does not move up a
+    conversation with messages."""
     sql = (
-        "SELECT c.*, COUNT(m.id) AS message_count, MAX(m.created_at) AS last_message_at"
+        "SELECT c.*, COUNT(m.id) AS message_count, MAX(m.created_at) AS last_message_at,"
+        f" MAX(COALESCE(MAX(m.created_at), c.updated_at), c.created_at,"
+        f" COALESCE({_REWRITTEN_AT}, '')) AS active_at"
         " FROM conversations c LEFT JOIN messages m ON m.conversation_id = c.id"
     )
     params: list = []
     if character_id:
         sql += " WHERE c.character_id = ?"
         params.append(character_id)
-    sql += (" GROUP BY c.id"
-            " ORDER BY MAX(COALESCE(MAX(m.created_at), c.updated_at), c.created_at) DESC")
+    sql += " GROUP BY c.id ORDER BY active_at DESC"
     rows = await (await db.execute(sql, params)).fetchall()
     out = []
     for row in rows:
