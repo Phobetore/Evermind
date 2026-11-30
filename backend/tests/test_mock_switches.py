@@ -214,9 +214,12 @@ def events_of(url: str, said: str) -> list[dict]:
 
 
 def test_a_cost_is_said_as_openrouter_says_it(mock):
-    assert ask(mock, CHAT, "MOCK_COSTS_2100", usage=True)["usage"]["cost"] == 0.0021
+    # An ordinary call: what OpenRouter charged, and what it paid upstream, inside that charge.
+    ordinary = ask(mock, CHAT, "MOCK_COSTS_2100", usage=True)["usage"]
+    assert (ordinary["cost"], ordinary["is_byok"]) == (0.0021, False)
+    assert ordinary["cost_details"]["upstream_inference_cost"] == 0.0021
     byok = ask(mock, CHAT, "MOCK_BYOK_12300", usage=True)["usage"]
-    assert byok["cost"] == 0
+    assert (byok["cost"], byok["is_byok"]) == (0, True)
     assert byok["cost_details"]["upstream_inference_cost"] == 0.0123
     assert "cost" not in ask(mock, CHAT, "Hello", usage=True)["usage"]
 

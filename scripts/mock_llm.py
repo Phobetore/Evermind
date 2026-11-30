@@ -319,15 +319,18 @@ class Handler(BaseHTTPRequestHandler):
         else:
             end["usage"] = {"total_tokens": 42}
         # What the reply cost, as OpenRouter says it in its count: MOCK_COSTS_<n> is n millionths
-        # of a dollar; MOCK_BYOK_<n> is nothing to OpenRouter and n millionths to the service
-        # whose key is one's own.
+        # of a dollar, and OpenRouter says it paid as much upstream, an amount already inside its
+        # charge; MOCK_BYOK_<n> is nothing to OpenRouter and n millionths to the service whose
+        # key is one's own.
         costs = re.search(r"MOCK_COSTS_(\d+)", said)
         byok = re.search(r"MOCK_BYOK_(\d+)", said)
         if "usage" in end and costs:
-            end["usage"]["cost"] = int(costs.group(1)) / 1e6
+            charged = int(costs.group(1)) / 1e6
+            end["usage"].update(cost=charged, is_byok=False,
+                                cost_details={"upstream_inference_cost": charged})
         elif "usage" in end and byok:
-            end["usage"]["cost"] = 0
-            end["usage"]["cost_details"] = {"upstream_inference_cost": int(byok.group(1)) / 1e6}
+            end["usage"].update(cost=0, is_byok=True, cost_details={
+                "upstream_inference_cost": int(byok.group(1)) / 1e6})
         self.wfile.write(f"data: {json.dumps(end)}\n\n".encode())
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
