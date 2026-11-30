@@ -23,8 +23,9 @@ import { cut, join, type Slice } from "./slices";
 import { ALIVE_MS, beatEvery, PAGE, WINDOW } from "./turnRoot";
 
 /** The most bytes of the answer the root carries, as the host counts them: with the rest of the
- *  root, well under what one value holds. An answer that would grow past it is cut there, and the
- *  card ends as one the model ran out of room for. */
+ *  root, well under what one value holds. An answer that would grow past it is cut there, at a
+ *  whole character, and the card ends as one the model ran out of room for. The ceiling a card is
+ *  sent keeps its answer well below this, so only a model that writes past its ceiling meets it. */
 export const TEXT_MAX = 200_000;
 /** A write that ends a card, refused for a passing reason, is made again this much later, for as
  *  long as the page lives. */
