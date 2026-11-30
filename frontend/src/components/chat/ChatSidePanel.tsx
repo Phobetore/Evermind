@@ -107,6 +107,12 @@ export function ChatSidePanel({
   >(null);
   // A fact added by hand, drawn out for a moment where it went in the list.
   const [justAdded, setJustAdded] = useState<string | null>(null);
+  // The line under the box: a browser brings only the box into view, and on a phone the line and
+  // its way to the fact would stay under the screen's edge, or the keyboard.
+  const toldLine = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (told && "added" in told) toldLine.current?.scrollIntoView({ block: "nearest" });
+  }, [told]);
   const [onlySent, setOnlySent] = useState(false);
   const [showForgotten, setShowForgotten] = useState(false);
   const factEnds = useRef<Partial<Record<"theirs" | "told" | "added", ReturnType<typeof setTimeout>>>>({});
@@ -1071,7 +1077,7 @@ export function ChatSidePanel({
         </div>
         {/* Always there, so that what comes into it is heard; under the box, in view while typing.
             A fact forgotten is heard here and seen where it was, with its way back. */}
-        <div role="status" data-facts-told className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs [&:not(:empty)]:mt-1.5">
+        <div ref={toldLine} role="status" data-facts-told className="scroll-mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs [&:not(:empty)]:mt-1.5">
           {forgotHere && <span className="sr-only">{t("chat.panel.facts.forgotten")}</span>}
           {told && "added" in told && (
             <>

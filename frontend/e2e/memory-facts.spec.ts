@@ -269,27 +269,30 @@ test("a conversation whose last reply names no facts has no marks and no choice 
 test("a fact added by hand is pinned, and the box stays in view with a way to see it on a long list", async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const convo = await withManyFacts(request, 15);
-  const panel = await opened(page, convo.id);
-  const input = panel.getByPlaceholder(said("addPlaceholder"));
-  await input.scrollIntoViewIfNeeded();
+  const panel = await opened(page, convo.id, "de");
+  const de = (key: string) => said(key, undefined, "de");
+  const input = panel.getByPlaceholder(de("addPlaceholder"));
+  // At the bottom edge of the screen, as a phone leaves the box it brings up the keyboard for.
+  await input.evaluate((box) => box.scrollIntoView({ block: "end" }));
   await input.fill("The bridge fell in the spring.");
   await input.press("Enter");
 
-  // Pinned, it goes to the top of the list, far above: the box and what is said stay where they were.
-  const told = panel.getByRole("status").filter({ hasText: said("addedPinned") });
-  await expect(told).toBeInViewport();
-  await expect(input).toBeInViewport();
+  // Pinned, it goes to the top of the list, far above: the box and what is said stay in view.
+  const told = panel.getByRole("status").filter({ hasText: de("addedPinned") });
+  await expect(told.getByRole("button", { name: de("showAdded"), exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(told).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
   await expect(input).toBeFocused();
   const fact = panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true });
   await expect(fact).not.toBeInViewport();
-  expect(await factsMisfit(page), "added, at 320px").toEqual([]);
+  expect(await factsMisfit(page), "added, at 320px in de").toEqual([]);
 
-  await told.getByRole("button", { name: said("showAdded"), exact: true }).click();
+  await told.getByRole("button", { name: de("showAdded"), exact: true }).click();
   await expect(fact).toBeInViewport();
   await expect(fact).toBeFocused();
   const row = panel.locator("[data-fact]").filter({ has: page.getByRole("button", { name: "The bridge fell in the spring.", exact: true }) });
   await expect(row).toHaveAttribute("data-just-added", "");
-  await expect(row.getByRole("button", { name: said("unpinTitle"), exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: de("unpinTitle"), exact: true })).toBeVisible();
   await expect(row).not.toHaveAttribute("data-just-added", "", { timeout: 5_000 });
   const saved = (await factsOf(request, convo.id)).find((f) => f.content === "The bridge fell in the spring.")!;
   expect([saved.is_pinned, saved.source]).toEqual([true, "user"]);
