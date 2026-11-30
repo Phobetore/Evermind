@@ -28,6 +28,7 @@ export {
   isMovable,
   movableFacts,
   answerTexts,
+  unreadableFacts,
   MAX_TURNS_PER_RUN,
 } from "./memoryChanges";
 export { parseLlmJson, partialJson } from "./llmJson";

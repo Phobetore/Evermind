@@ -8,6 +8,24 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.9.0 to 3.9.1
+
+This update asks only for a restart. The database does not change.
+
+- **Facts a model writes as plain text are kept.** Some models, now and then,
+  write the facts of the automatic memory as bare lines of text rather than in
+  the form Evermind asks for. Those facts were dropped without a word; they are
+  now kept, by the automatic memory, by Remember and by Condense.
+- **A memory answer that cannot be used no longer counts its turns as read.**
+  When every fact an answer names is unreadable, the conversation's memory says
+  that the model's answer could not be read, the summary stays as it was, and
+  the next pass reads the same turns again. An answer that finds nothing new is
+  still a success.
+- **What was lost stays lost.** Facts dropped before this update, in turns that
+  already count as read, are not recovered by it. Remember reads only the turns
+  after them.
+- **No request sent to an AI changes.**
+
 ## From 3.8.x to 3.9.0
 
 This update asks for a restart and a reload of your pages. The database changes
