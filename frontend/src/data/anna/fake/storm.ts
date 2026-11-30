@@ -233,6 +233,9 @@ export type Result = {
   ops: Op[];
   /** What went wrong while it played: a fault of the code, never one the storm asked for. */
   faults: string[];
+  /** The cuts a pass of the memory landed inside, between their two writes, each checked as the
+   *  story was written: the memory then reads past it, and the story owes it. */
+  inside: number;
 };
 
 /** What `check` found besides the invariants. */
@@ -314,27 +317,31 @@ export async function storm(seed: number, steps: number): Promise<Result> {
   const sizeDraw = () => (rng() < 0.9 ? 1_000 + Math.floor(rng() * 7_000) : 20_000 + Math.floor(rng() * 130_000));
   const charOfConv = (conv: string) => raw.value<{ character_id: string }>(`c/${conv}`)?.character_id;
 
-  /** A pass of the memory, as the turns will make it once replies are written here: the memory reads to the newest message, with one
-   *  line and its text, written straight into the server. */
-  const pass = (rec: Op) => {
-    const id = pick(raw.conversations());
-    if (!id) return;
-    rec.conv = id;
+  /** A pass of the memory, as a page's would leave it: the memory reads to the newest message, with
+   *  one line and its text, written straight into the server. Whether it landed. */
+  const passOn = (id: string): boolean => {
     const story = raw.value<{ last_position: number; edit_n?: number }>(`c/${id}`);
     const memory = raw.value<{ position: number; rows: { p: number; t: number; k: string }[] }>(`f/${id}`);
-    if (!story || !memory || story.last_position < 1 || memory.position >= story.last_position) return;
+    if (!story || !memory || story.last_position < 1 || memory.position >= story.last_position) return false;
     const at = story.last_position;
     const k = hex(12);
-    rec.landed = ++events;
-    store.apply("set", { key: `fs/${id}/${String(at).padStart(8, "0")}-${k}`, value: { text: `P${rec.id}` } });
+    store.apply("set", { key: `fs/${id}/${String(at).padStart(8, "0")}-${k}`, value: { text: `P${k}` } });
     // As the pass will: a person's summary at 0 that it reads past tells turns past its line too.
     const rows = memory.rows.filter((row) => row.p < at).map((row) => (row.p === 0 && row.t === 1 ? { ...row, t: 2 } : row));
     // It read the story with every change noted in it so far.
     const seen = story.edit_n ?? 0;
     store.apply("set", {
-      key: `f/${id}`, value: { ...memory, summary: `P${rec.id}`, position: at, rows: [...rows, { p: at, t: 0, k }], edits_seen: seen },
+      key: `f/${id}`, value: { ...memory, summary: `P${k}`, position: at, rows: [...rows, { p: at, t: 0, k }], edits_seen: seen },
     });
+    return true;
   };
+  const pass = (rec: Op) => {
+    const id = pick(raw.conversations());
+    if (!id) return;
+    rec.conv = id;
+    if (passOn(id)) rec.landed = ++events;
+  };
+  let inside = 0;
 
   /** A card as it was kept before excerpts were: written straight into the server without one, for
    *  the next home page to work it out. */
@@ -474,7 +481,34 @@ export async function storm(seed: number, steps: number): Promise<Result> {
         if (messages.length < 2) return;
         const from = 1 + Math.floor(rng() * (messages.length - 1));
         rec.from = messages[from].position;
-        await data.messages.removeFrom(messages[from].id);
+        // Half the time, a pass of another page lands between the cut's two steps: once the memory
+        // is taken back, as the story's write leaves, before it lands. The story written then must
+        // say what the memory owes it, which reads past it.
+        const before = w.host.beforeCall;
+        let landed = false;
+        if (rng() < 0.5) {
+          w.host.beforeCall = async (call, key) => {
+            await before?.(call, key);
+            if (!landed && call === "set" && key === `c/${id}`) landed = passOn(id);
+          };
+          w.host.afterCall = (call, key) => {
+            if (!landed || call !== "set" || key !== `c/${id}`) return;
+            w.host.afterCall = null;
+            const c = raw.value<Parameters<Modules["memories"]["memoryDue"]>[0] & { last_position: number }>(`c/${id}`);
+            const f = raw.value(`f/${id}`) as Parameters<Modules["memories"]["memoryRoot"]>[0] | null;
+            if (!c || !f || f.position <= Math.max(c.last_position, 0)) return;
+            inside++;
+            if (!w.memories.memoryDue(c, w.memories.memoryRoot(f))) {
+              faults.push(`op${rec.id} cut: a pass landed inside it, and the story it wrote owes the memory nothing`);
+            }
+          };
+        }
+        try {
+          await data.messages.removeFrom(messages[from].id);
+        } finally {
+          w.host.beforeCall = before;
+          w.host.afterCall = null;
+        }
         return;
       }
       case "branch": {
@@ -713,7 +747,7 @@ export async function storm(seed: number, steps: number): Promise<Result> {
   store.hold = false;
   for (const slot of slots) await slot.w.kv.idle();
   return {
-    seed, store, faults, ops,
+    seed, store, faults, ops, inside,
     confirmed: ops.filter((o) => o.status === "confirmed"),
     unknown: ops.filter((o) => o.status === "unknown"),
   };
