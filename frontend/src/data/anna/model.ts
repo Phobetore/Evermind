@@ -82,8 +82,10 @@ export type ModelEvent =
   /** The model the host serves, and the turn's stream once the host has named it. */
   | { type: "meta"; model: string | null; streamId: string | null }
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
-  /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status. */
-  | { type: "failed"; error: DataError; atStart?: true };
+  /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status.
+   *  `usage` and `model`: what the host said at an end that has no words, whose reasoning still
+   *  teaches what the model does. */
+  | { type: "failed"; error: DataError; atStart?: true; usage?: Usage; model?: string | null };
 
 export type PlainCall = { system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null };
 
@@ -569,7 +571,7 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
         const usage = usageOf(frame.usage);
         const why = unwritten({ text, thought: usage.reasoning ?? 0, stop });
         const model = typeof frame.model === "string" && frame.model ? frame.model : null;
-        yield why ? { type: "failed", error: why } : { type: "done", stop, usage, model };
+        yield why ? { type: "failed", error: why, usage, model } : { type: "done", stop, usage, model };
         return;
       }
     }

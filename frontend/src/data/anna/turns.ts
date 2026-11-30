@@ -81,8 +81,9 @@ type Refold = {
 /** How the reading of a turn ended. */
 type Result =
   | { kind: "done"; stop: string | null; usage: Usage; model: string | null }
-  /** `atStart`: the host refused the run before saying anything of it. */
-  | { kind: "error"; error: DataError; atStart?: true }
+  /** `atStart`: the host refused the run before saying anything of it. `usage` and `model`: what
+   *  the host said at an end with no words. */
+  | { kind: "error"; error: DataError; atStart?: true; usage?: Usage; model?: string | null }
   | { kind: "stopped" };
 
 /** A turn this page leads, while it leads it. */
@@ -373,7 +374,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     };
   }
   // The model the host served, which is not always the one asked for: the one asked when it says none.
-  const served = (result.kind === "done" ? result.model : null) ?? T.model ?? T.rec.model;
+  const served = (result.kind === "stopped" ? null : result.model) ?? T.model ?? T.rec.model;
   /** What a whole reply teaches the model served, against the model as it is kept then. */
   let lessonOf: ((current: ModelRow) => Partial<ModelRow>) | null = null;
   let reply: story.TurnWrite["reply"] = null;
@@ -413,7 +414,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
   // leaves room for it; a whole reply teaches the rest. Written while the reply is, and waited for
   // before the turn is let go, so that the next turn reads it.
-  const thought = (result.kind === "done" && (result.usage.reasoning ?? 0) > 0) || thoughtFirst(T.raw);
+  const thought = (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0) || thoughtFirst(T.raw);
   const lesson = lessonOf;
   const taught = lesson || thought
     ? learn(served, (current) => {
@@ -552,7 +553,12 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Re
           break;
         }
       } else if (event.type === "done") result = { kind: "done", stop: event.stop, usage: event.usage, model: event.model ?? T.model };
-      else result = { kind: "error", error: event.error, ...(event.atStart ? { atStart: true as const } : {}) };
+      else {
+        result = {
+          kind: "error", error: event.error, ...(event.atStart ? { atStart: true as const } : {}),
+          ...(event.usage ? { usage: event.usage } : {}), ...(event.model ? { model: event.model } : {}),
+        };
+      }
     }
   } catch (error) {
     result = { kind: "error", error: error instanceof DataError ? error : new DataError("The model's answer stopped coming.", { kind: "model_connection_lost", cause: error }) };

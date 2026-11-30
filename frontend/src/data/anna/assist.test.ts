@@ -116,6 +116,19 @@ describe("a card written by the assistant", () => {
     expect(await rootOf(store, id)).toMatchObject({ done: true, text: "" });
   });
 
+  test("a card whose model counted reasoning teaches the model served it reasons, however the card ended", async () => {
+    for (const pieces of [[JSON.stringify(CARD)], []]) {
+      const store = new FakeStore();
+      const a = await windowOn(store);
+      store.model.queue("stream", { pieces, model: "card-model", usage: { prompt: 500, completion: 900, reasoning: 300 } });
+      const id = await begin(a);
+      const end = (await followed(a, id)).at(-1)!;
+      expect(end.error === null, String(pieces.length)).toBe(pieces.length > 0);
+      await until(async () => (await server(store).value("hm/card-model")) !== null, MINUTE);
+      expect(await server(store).value("hm/card-model")).toMatchObject({ reasons: 1 });
+    }
+  });
+
   test("the model is always sent a ceiling, raised to what a whole card needs", async () => {
     // A way whose reply is given little room, and one that leaves the room to the model.
     for (const room of [300, null]) {

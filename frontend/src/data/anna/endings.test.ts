@@ -410,6 +410,17 @@ describe("what the host counts teaches the page its model", () => {
     expect((await over(a, id)).outcome).toBeNull();
   });
 
+  test("a turn written by a plain stream, where the host gave no session, teaches its model reasons when it only thought", async () => {
+    const { store, a, id } = await scene();
+    a.host.failNext("session", "permission_denied");
+    store.model.queue("stream", { pieces: [], model: "stream-model", usage: { prompt: 500, completion: 40, reasoning: 40 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect(store.model.streams).toHaveLength(1);
+    expect((await over(a, id)).outcome).toMatchObject({ kind: "model_only_thought" });
+    expect(await learned(store, "stream-model")).toMatchObject({ reasons: 1 });
+  });
+
   test("a pen whose model counted reasoning teaches it reasons, words or none: the next turn sends no ceiling", async () => {
     const { store, a, id } = await scene();
     store.model.queue("complete", { pieces: [], usage: { prompt: 500, completion: 40, reasoning: 40 } });

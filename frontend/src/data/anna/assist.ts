@@ -14,6 +14,7 @@ import type { AssistField, AssistResult, AssistState, Asking } from "../types";
 import { textField } from "./characters";
 import { fresh, serverStamp, serverTime } from "./clock";
 import { mono } from "./host";
+import { learn } from "./hostModel";
 import { checkWritable, lengthWithin, refused } from "./input";
 import * as kv from "./kv";
 import { DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH } from "./model";
@@ -312,14 +313,21 @@ async function writeEnd(job: Job, end: AssistRoot): Promise<void> {
 /** Writes the card from the model's stream, then its end once. */
 async function write(job: Job, request: Parameters<typeof stream>[0], root: AssistRoot): Promise<void> {
   const beats = beating(job);
+  // Whether the model showed reasoning, however the card ends, and the model the host served.
+  let reasoned = false;
+  let served: string | null = null;
   try {
     for await (const event of stream(request, job.reader.signal)) {
       if (event.type === "delta") take(job, event.text);
       else if (event.type === "done") {
         job.stop = event.stop;
         job.thought = event.usage.reasoning ?? 0;
+        reasoned = job.thought > 0;
+        served = event.model;
       } else if (event.type === "failed") {
         job.failure = { kind: event.error.kind ?? "model_error", reason: event.error.reason, message: event.error.message };
+        reasoned = (event.usage?.reasoning ?? 0) > 0;
+        served = event.model ?? null;
       }
     }
   } catch (error) {
@@ -327,6 +335,9 @@ async function write(job: Job, request: Parameters<typeof stream>[0], root: Assi
   }
   job.running = false;
   job.wake();
+  // Its next ceiling leaves room for it, in a turn as in a card. Not waited for: the card's end
+  // does not hang on it.
+  if (reasoned) void learn(served ?? request.model ?? DEFAULT_MODEL, () => ({ reasons: 1 }));
   await beats;
   const end = ended(root, {
     text: job.text, thought: job.thought, stop: job.stop, stopped: job.stopped, seconds: pyRound((mono() - job.startedAt) / 1000, 1),
