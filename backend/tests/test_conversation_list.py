@@ -2,6 +2,10 @@
 or carried on moves its conversation up as a new one does. The rest of its order is held by the
 recorded cases of list_orders.json."""
 
+import sqlite3
+
+from app.config import db_path
+
 from .conftest import send
 from .helpers import add_model
 from .test_calls_capture import recorded
@@ -13,6 +17,19 @@ async def listed(client) -> list[dict]:
     resp = await client.get("/api/conversations")
     assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+def talked_at(convo: dict, moment: str) -> None:
+    """It and its messages written at ``moment``: the list's seconds would otherwise tie."""
+    conn = sqlite3.connect(db_path())
+    try:
+        conn.execute("UPDATE messages SET created_at = ? WHERE conversation_id = ?",
+                     (moment, convo["id"]))
+        conn.execute("UPDATE conversations SET created_at = ?, updated_at = ? WHERE id = ?",
+                     (moment, moment, convo["id"]))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 async def order(client, *named: tuple[str, dict]) -> list[str]:
@@ -27,6 +44,8 @@ async def test_a_reply_written_again_or_carried_on_moves_its_conversation_up(cli
     model = Model(writing("*She nods.*")).serve(monkeypatch)
     await send(client, first["id"])
     await send(client, second["id"])
+    talked_at(first, "2026-11-12T10:00:01+00:00")
+    talked_at(second, "2026-11-12T10:00:02+00:00")
     assert await order(client, ("first", first), ("second", second)) == ["second", "first"]
 
     # The pen writes nothing into the story, and a refusal writes no version.
