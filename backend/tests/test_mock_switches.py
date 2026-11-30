@@ -232,3 +232,13 @@ def test_each_piece_names_its_generation_and_the_model_asked(mock):
         assert events[0]["id"].startswith("gen-mock-")
         assert {e["model"] for e in events} == {"evermind-demo-fast"}
     assert first[0]["id"] != second[0]["id"]
+
+
+def test_a_pass_gives_each_fact_the_newest_turn_it_read_and_not_a_facts_turn(mock):
+    # A recorded fact says its turn as a turn does: only the turns under NEWEST TURNS are read.
+    said = ("FACTS ALREADY RECORDED:\n[F1] (turn 40) Vane owes Alex a coin.\n\n"
+            "NEWEST TURNS:\nAlex (turn 5): Hello.\n\nVane (turn 6): Hi.")
+    answer = ask(mock, EXTRACT, said)
+    reply = json.loads(answer["text"])
+    assert [fact["turn"] for fact in reply["facts"]] == [6, 6]
+    assert reply["summary"].endswith("Read to turn 6.")

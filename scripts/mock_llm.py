@@ -172,6 +172,10 @@ class Handler(BaseHTTPRequestHandler):
                        if m.get("role") == "system"), "")
 
         memory = "memory-keeper" in system
+        # The turns a pass reads, by the number each is given: a recorded fact says its own turn
+        # the same way, above them.
+        newest_turns = json.dumps(payload).split("NEWEST TURNS:")[-1]
+        turns_read = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", newest_turns))))
         # A slow memory: its pass reads the words in the story, and its consolidation in the facts,
         # which the pass writes with the words in them. MOCK_MEMORY_HELD_<n> gives the same answers
         # held n seconds instead: a test that only needs facts to merge need not wait for them.
@@ -217,21 +221,21 @@ class Handler(BaseHTTPRequestHandler):
             reply = json.dumps({"facts": [{"content": "The whole story so far, in one line."}]})
         elif slow_memory:
             # A fact for each turn read, as many as it takes to be worth consolidating.
-            turns = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", json.dumps(payload)))))
             reply = json.dumps({
                 "facts": [{"content": f"Turn {n} happened (MOCK_SLOW_MEMORY).", "kind": "event"}
-                          for n in turns],
-                "summary": f"Read slowly to turn {max(turns, default=0)}.",
+                          for n in turns_read],
+                "summary": f"Read slowly to turn {max(turns_read, default=0)}.",
             })
         elif "memory-keeper" in system:
             # memory extraction request -> strict JSON, a summary of its own for each pass
-            newest = max(map(int, re.findall(r"\(turn (\d+)\)", json.dumps(payload))), default=0)
+            # Each fact at the newest turn read, which it writes as a model is asked to.
+            newest = max(turns_read, default=0)
             reply = json.dumps({
                 "facts": [
                     {"content": f"{char} met the player in a sealed crypt.",
-                     "kind": "event"},
+                     "kind": "event", "turn": newest},
                     {"content": f"{char} remains wary of the player.",
-                     "kind": "relationship"},
+                     "kind": "relationship", "turn": newest},
                 ],
                 "summary": "The player woke the character in a crypt; introductions "
                            f"have been made and mistrust still dominates. Read to turn {newest}.",
