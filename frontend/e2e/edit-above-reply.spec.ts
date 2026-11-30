@@ -26,7 +26,10 @@ test("a message changed above the last reply offers to redo it, and only then", 
   // A message further up, and the last one saved as it was: nothing to say.
   await rewrite(page, first.id, "Tell me everything.");
   await rewrite(page, last.id, last.content);
-  await expect(toastOf(page)).toHaveCount(0);
+  // The line, were it said, comes with the new words on screen. Looked for once they are, and not
+  // waited on: it goes by itself after a few seconds.
+  await expect(page.locator(`[data-message-id="${first.id}"]`)).toContainText("Tell me everything.");
+  expect(await toastOf(page).count()).toBe(0);
 
   await rewrite(page, last.id, "And then, at the door?");
   await expect(toastOf(page)).toContainText(t("chat.message.editedAbove"));
@@ -52,8 +55,29 @@ test("nothing is said while a reply is being written", async ({ page, request })
 
   await rewrite(page, last.id, "Something else.");
 
-  await expect(toastOf(page)).toHaveCount(0);
+  // The line, were it said, comes with the new words on screen. Looked for once they are, and not
+  // waited on: it goes by itself after a few seconds.
+  await expect(page.locator(`[data-message-id="${last.id}"]`)).toContainText("Something else.");
+  expect(await toastOf(page).count()).toBe(0);
   await stopTurn(request, convo.id);
+});
+
+test("nothing is said when no reply follows the message changed", async ({ page, request }) => {
+  const convo = await conversationWithReply(request, { failing: true });
+  // Two messages whose replies failed: the person's, one after the other, under a reply.
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "And then?" });
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "Hello?" });
+  const [answered, first, second] = (await conversation(request, convo.id)).messages.slice(-3);
+  expect([answered.role, first.role, second.role]).toEqual(["assistant", "user", "user"]);
+  await page.goto(`/#/chat/${convo.id}`);
+
+  // Followed by another of the person's, then by none.
+  await rewrite(page, first.id, "And then, at the door?");
+  await expect(page.locator(`[data-message-id="${first.id}"]`)).toContainText("And then, at the door?");
+  expect(await toastOf(page).count()).toBe(0);
+  await rewrite(page, second.id, "Are you there?");
+  await expect(page.locator(`[data-message-id="${second.id}"]`)).toContainText("Are you there?");
+  expect(await toastOf(page).count()).toBe(0);
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
