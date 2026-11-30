@@ -5,11 +5,13 @@ import errno
 import logging
 import mimetypes
 import os
+import stat
 from urllib.parse import quote
 
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
-from starlette.responses import RedirectResponse, Response
-from starlette.staticfiles import StaticFiles
+from starlette.responses import FileResponse, RedirectResponse, Response
+from starlette.staticfiles import NotModifiedResponse, StaticFiles
 from starlette.types import Scope
 
 # Vite puts a hash of the content in the name of everything under /assets/, so a
@@ -44,8 +46,27 @@ mimetypes.add_type("text/javascript", ".mjs")
 mimetypes.add_type("text/css", ".css")
 
 
+def _takes_brotli(headers: Headers) -> bool:
+    """Whether the request accepts Brotli, which a "br;q=0" refuses."""
+    for part in headers.get("accept-encoding", "").split(","):
+        name, _, params = part.partition(";")
+        if name.strip().lower() == "br":
+            quality = params.strip().lower().removeprefix("q=")
+            try:
+                return not params.strip() or float(quality) > 0
+            except ValueError:
+                return False
+    return False
+
+
 class UIFiles(StaticFiles):
-    """Static files with the cache rules above, and the old links sent to the new routes."""
+    """Static files with the cache rules above, and the old links sent to the new routes.
+
+    The build writes a Brotli copy beside each file worth it (vite.config.ts): a fifth smaller than
+    gzip on the script, which a phone on a weak link waits for. It goes to a request that takes
+    Brotli and the whole file, as that file, with its type and cache rules; any other gets the file
+    as before, which the gzip middleware compresses on the way. Browsers ask for Brotli over HTTPS,
+    not over plain HTTP on a home network."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         top = path.split(os.sep, 1)[0]  # ``path`` is normalised: parts are joined by os.sep
@@ -66,4 +87,26 @@ class UIFiles(StaticFiles):
         # Only a file that was found may be called immutable.
         found = top == "assets" and response.status_code in (200, 304)
         response.headers["Cache-Control"] = IMMUTABLE if found else REVALIDATE
+        return response
+
+    def file_response(self, full_path, stat_result: os.stat_result, scope: Scope,
+                      status_code: int = 200) -> Response:
+        compressed = f"{full_path}.br"
+        try:
+            # Beside the file the lookup found inside the folder, and not a link out of it.
+            beside = os.stat(compressed) if os.path.realpath(compressed) == compressed else None
+        except OSError:
+            beside = None
+        if beside is None or not stat.S_ISREG(beside.st_mode) or status_code != 200:
+            return super().file_response(full_path, stat_result, scope, status_code)
+        request = Headers(scope=scope)
+        if not _takes_brotli(request) or "range" in request:
+            return super().file_response(full_path, stat_result, scope, status_code)
+        # Vary: a cache must not hand this body to a browser that cannot read it. Its own tag, from
+        # its own file, so that the two bodies are never taken for one another either.
+        response = FileResponse(compressed, stat_result=beside,
+                                media_type=mimetypes.guess_type(str(full_path))[0],
+                                headers={"Content-Encoding": "br", "Vary": "Accept-Encoding"})
+        if self.is_not_modified(response.headers, request):
+            return NotModifiedResponse(response.headers)
         return response
