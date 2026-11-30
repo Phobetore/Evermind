@@ -249,6 +249,12 @@ class Handler(BaseHTTPRequestHandler):
                 "summary": "The player woke the character in a crypt; introductions "
                            f"have been made and mistrust still dominates. Read to turn {newest}.",
             }, ensure_ascii=False)
+            # A conversation that says MOCK_CORRECTS has its pass correct the first fact it is given.
+            if "MOCK_CORRECTS" in said:
+                corrected = json.loads(reply)
+                corrected["updated_facts"] = [{"replaces": "F1",
+                                               "content": f"{char} trusts the player now."}]
+                reply = json.dumps(corrected, ensure_ascii=False)
         else:
             reply = random.choice(REPLIES).replace("{char}", char)
 

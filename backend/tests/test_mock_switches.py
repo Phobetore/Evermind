@@ -252,3 +252,13 @@ def test_a_pass_gives_each_fact_the_newest_turn_it_read_and_not_a_facts_turn(moc
     reply = json.loads(answer["text"])
     assert [fact["turn"] for fact in reply["facts"]] == [6, 6]
     assert reply["summary"].endswith("Read to turn 6.")
+
+
+def test_a_pass_told_to_correct_corrects_the_first_fact_it_is_given_and_only_then(mock):
+    said = ("FACTS ALREADY RECORDED:\nF1 t2: Vane distrusts Alex.\nF2 t2: The door is shut.\n\n"
+            "NEWEST TURNS:\nAlex (turn 3): MOCK_CORRECTS\n\nVane (turn 4): Fine.")
+    reply = json.loads(ask(mock, EXTRACT, said)["text"])
+    [correction] = reply["updated_facts"]
+    assert correction["replaces"] == "F1" and correction["content"].endswith(" trusts the player now.")
+    plain = json.loads(ask(mock, EXTRACT, said.replace("MOCK_CORRECTS", "Hello."))["text"])
+    assert "updated_facts" not in plain
