@@ -16,7 +16,7 @@ export type Script = {
   firstAfter?: number;
   /** Ms between two pieces; 50 by default. */
   every?: number;
-  stop?: "endTurn" | "maxTokens" | "contentFilter";
+  stop?: "endTurn" | "maxTokens" | "contentFilter" | "toolUse";
   /** A refusal at the start (`after: -1`), or a failure after `after` pieces. `queue_timeout` and
    *  `task_cancelled` come as a frame of their own, any other code as an error frame, then the end.
    *  `transport`: no code at all; in a turn, the window's link drops after `after` pieces while

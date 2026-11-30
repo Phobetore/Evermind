@@ -145,6 +145,18 @@ describe("how a reply ends, and what is said under it", () => {
     expect(t("errors.modelWithheld")).not.toContain("contentFilter");
   });
 
+  test("a reply with words that ends for another reason than a filter is kept whole, as the server keeps it", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["She ", "said"], stop: "toolUse", usage: { prompt: 900, completion: 2 } });
+    await send(a, id, "Go on.");
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    expect(reply).toMatchObject({ role: "assistant", content: "She said" });
+    expect(reply.meta).not.toHaveProperty("interrupted");
+    expect((await over(a, id)).outcome).toBeNull();
+    expect(await learned(store)).toMatchObject({ usage_seen: 1 });
+  });
+
   test("a reply the host filtered whole leaves the person's message waiting, and says why", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [], stop: "contentFilter" });

@@ -57,6 +57,9 @@ const SAID: Record<string, string> = {
   model_withheld: "The model's answer was withheld.",
 };
 
+/** How the host says its filter stopped a reply. */
+const FILTERED = "contentFilter";
+
 const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
 const passing = (error: unknown) => ["network", "conflict", "rate_limited"].includes(kindOf(error) as string);
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -354,9 +357,10 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const error = result.kind === "error" ? result.error : null;
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
-  // Words the host withheld the rest of: kept, cut short, and why told, as a failure in the stream
-  // is told. With none, the engine says it itself.
-  const withheld = result.kind === "done" && body !== "" && whyUnwritten("", 0, stop)?.kind === "model_withheld";
+  // Words the host's filter withheld the rest of: kept, cut short, and why told, as a failure in
+  // the stream is told. With none, the engine says it itself. Words that end for any other reason
+  // are the reply, whole, as the server keeps them.
+  const withheld = result.kind === "done" && body !== "" && stop === FILTERED;
   const end = turnOutcome(body, 0, stop, error ? (error.kind ?? "model_error") : withheld ? "model_withheld" : null, T.stopped, continues);
   let failure: TurnFailure | null = null;
   if (end.failure) {
