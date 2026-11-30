@@ -3,9 +3,9 @@
  *  line per summary a pass or a person left at a position, as the server's `memory_summaries`. The
  *  text of a line is a leaf, `fs/{id}/{position on 8 digits}-{k}`, written once by `leaf` in the
  *  update that adds the line: the root stays small however long the summaries grow. Facts and lines
- *  too many for the root go into slices it names (`ff/{id}/{set}/{nn}`), written by the update that
- *  names them, as a card's notes: the root then holds only those that came after, and nothing is
- *  ever dropped for room. */
+ *  past ROOT_OWN_MAX go into sets of slices the root names, the oldest first (`ff/{id}/{set}/{nn}`),
+ *  each written by the update that names it, as a card's notes: the root then holds only those that
+ *  came after the newest set, and nothing is ever dropped for room. */
 import { MAX_TURNS_PER_RUN } from "@/engine/memoryChanges";
 import { pyStrip } from "@/engine/text";
 import type { Memory } from "@/types";
@@ -33,12 +33,14 @@ export type Row = { p: number; t: number; k: string };
 export type Lease = { since: string; op: Operation; page: string; ms?: number };
 /** A set of slices: its name and how many there are. */
 export type Sliced = { set: string; count: number };
+/** What one set of slices holds: facts and lines that follow those of the sets before it. */
+type Chunk = { facts: StoredFact[]; rows: Row[] };
 /** `failed`: why the pass or a Condense last failed, until that work succeeds; `left`: how many
  *  whole replies the automatic pass still waits after a failure. `edits_seen`: the newest change of
  *  the story (`edit_n` of its root) the memory has taken into account. */
 export type StoredMemory = {
   facts: StoredFact[]; summary: string; position: number; rows: Row[];
-  running: Lease | null; failed: Slots | null; left: number; edits_seen: number; sliced: Sliced | null;
+  running: Lease | null; failed: Slots | null; left: number; edits_seen: number; sliced: Sliced[];
 };
 
 /** The most turns a pass reads: the engine's own bound, so the two never part. */
@@ -47,6 +49,12 @@ export { MAX_TURNS_PER_RUN };
 /** In bytes, as `kv.sizeOf` counts them: what is left of a value once `update` adds its list of
  *  writes. Past it, the facts and the lines go into slices. */
 export const MEMORY_MAX = 250_000;
+
+/** In bytes: the most of facts and lines the root holds beside the sets it names. Every write of a
+ *  lease rewrites the root, a few times a pass: kept this small, it goes up in seconds on the
+ *  slowest link a lease is counted for, whatever the memory weighs. Past it, what the root holds
+ *  becomes a new set, so that a set is written once and the memory grows by what is added. */
+export const ROOT_OWN_MAX = 24_000;
 
 /** The most characters of a fact, as `MemoryIn` and `MemoryPatch` take them. */
 const FACT_MAX = 2000;
@@ -61,7 +69,7 @@ const exists = () => new DataError("This fact already exists.", { kind: "fact_ex
 
 export function empty(): StoredMemory {
   return {
-    facts: [], summary: "", position: 0, rows: [], running: null, failed: null, left: 0, edits_seen: 0, sliced: null,
+    facts: [], summary: "", position: 0, rows: [], running: null, failed: null, left: 0, edits_seen: 0, sliced: [],
   };
 }
 
@@ -122,9 +130,11 @@ export function memoryRoot(raw: StoredMemory): StoredMemory {
   return normalized(raw);
 }
 
+const isSliced = (s: unknown): s is Sliced => isObject(s) && typeof s.set === "string" && Number.isInteger(s.count);
+
 function normalized(raw: StoredMemory): StoredMemory {
-  const sliced = isObject(raw.sliced) && typeof raw.sliced.set === "string" && Number.isInteger(raw.sliced.count)
-    ? { set: raw.sliced.set, count: raw.sliced.count } : null;
+  const sliced = (Array.isArray(raw.sliced) ? (raw.sliced as unknown[]) : []).filter(isSliced)
+    .map((s) => ({ set: s.set, count: s.count }));
   const { error: legacy, ...rest } = raw as StoredMemory & { error?: unknown };
   void legacy;
   return {
@@ -325,10 +335,10 @@ async function leaves(writes: (() => Promise<void>)[]): Promise<void> {
 /** Slices of facts and lines read or written in this page, by key: a slice never changes. */
 const sliceCache = new Map<string, Slice>();
 
-/** The facts and the lines a set of slices holds, or null when one of them is not there. */
-async function slicedOf(id: string, sliced: Sliced, asking?: Asking): Promise<{ facts: StoredFact[]; rows: Row[] } | null> {
-  const got = await kv.inBatches(Array.from({ length: sliced.count }, (_, n) => async () => {
-    const key = keys.memorySlice(id, sliced.set, n);
+/** What each set of slices holds, in order, or null when one of their slices is not there. */
+async function slicedOf(id: string, sets: Sliced[], asking?: Asking): Promise<Chunk[] | null> {
+  const names = sets.flatMap((s) => Array.from({ length: s.count }, (_, n) => keys.memorySlice(id, s.set, n)));
+  const got = await kv.inBatches(names.map((key) => async () => {
     const known = sliceCache.get(key);
     if (known) return known;
     const read = await kv.read<Slice>(key, asking);
@@ -337,26 +347,36 @@ async function slicedOf(id: string, sliced: Sliced, asking?: Asking): Promise<{ 
     return read.value;
   }));
   if (got.some((slice) => slice === null)) return null;
-  try {
-    const held = JSON.parse(join(got as Slice[]).get("memory") ?? "") as { facts?: unknown; rows?: unknown };
-    if (!Array.isArray(held.facts) || !Array.isArray(held.rows)) return null;
-    return { facts: held.facts.filter(isObject).map(fact), rows: byPosition(held.rows.filter(isRow).map(rowOf)) };
-  } catch {
-    return null;
+  const out: Chunk[] = [];
+  let at = 0;
+  for (const set of sets) {
+    const mine = got.slice(at, at + set.count) as Slice[];
+    at += set.count;
+    try {
+      const held = JSON.parse(join(mine).get("memory") ?? "") as { facts?: unknown; rows?: unknown };
+      if (!Array.isArray(held.facts) || !Array.isArray(held.rows)) return null;
+      out.push({ facts: held.facts.filter(isObject).map(fact), rows: byPosition(held.rows.filter(isRow).map(rowOf)) });
+    } catch {
+      return null;
+    }
   }
+  return out;
 }
 
-/** The whole memory a root names: its slices first, the oldest, then what the root holds. `base`:
- *  what the slices hold; `lost`: a slice is not there, and only the root is given. */
+/** The whole memory a root names: its sets first, the oldest first, then what the root holds.
+ *  `bases`: what each set holds; `lost`: a slice is not there, and only the root is given. */
 async function wholeOf(id: string, root: StoredMemory, asking?: Asking): Promise<{
-  memory: StoredMemory; base: { facts: StoredFact[]; rows: Row[] } | null; lost: boolean;
+  memory: StoredMemory; bases: Chunk[]; lost: boolean;
 }> {
-  if (!root.sliced) return { memory: root, base: null, lost: false };
-  const base = await slicedOf(id, root.sliced, asking);
-  if (!base) return { memory: root, base: null, lost: true };
+  if (!root.sliced.length) return { memory: root, bases: [], lost: false };
+  const bases = await slicedOf(id, root.sliced, asking);
+  if (!bases) return { memory: root, bases: [], lost: true };
   return {
-    memory: { ...root, facts: [...base.facts, ...root.facts], rows: byPosition([...base.rows, ...root.rows]) },
-    base, lost: false,
+    memory: {
+      ...root, facts: [...bases.flatMap((c) => c.facts), ...root.facts],
+      rows: byPosition([...bases.flatMap((c) => c.rows), ...root.rows]),
+    },
+    bases, lost: false,
   };
 }
 
@@ -373,18 +393,20 @@ export async function readMemory(id: string, asking?: Asking, options: { listed?
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const startsWith = <T>(all: readonly T[], head: readonly T[]) =>
-  head.length <= all.length && head.every((item, i) => same(item, all[i]));
-const fits = (root: StoredMemory) => kv.sizeOf(root) <= MEMORY_MAX;
+/** Whether `all` holds `part` from `from` on, as it was. */
+const holds = <T>(all: readonly T[], from: number, part: readonly T[]) =>
+  from + part.length <= all.length && part.every((item, i) => same(item, all[from + i]));
+const fits = (root: StoredMemory) =>
+  kv.sizeOf(root) <= MEMORY_MAX && kv.sizeOf({ facts: root.facts, rows: root.rows }) <= ROOT_OWN_MAX;
 
-/** The last step of every write: the new lines get their names, the root keeps the slices it names
- *  when they still hold what they held and what came after fits beside them; otherwise it holds
- *  everything when everything fits, or everything goes into a new set of slices, written here by
- *  `leaf`. Only then are the texts of the new lines written. `named`, `base`: the set the fresh
- *  root names and what it holds. Gives the root to write and the whole memory it stands for. */
+/** The last step of every write: the new lines get their names; the root keeps the sets it names
+ *  up to the first that no longer holds what it held, and holds what comes after them while it
+ *  fits; otherwise what comes after goes into a new set of slices, written here by `leaf`. Only
+ *  then are the texts of the new lines written. `named`, `bases`: the sets the fresh root names
+ *  and what each holds. Gives the root to write and the whole memory it stands for. */
 async function finished(
   id: string, memory: StoredMemory, texts: Map<number, string>, leaf: kv.Leaf,
-  named: Sliced | null = null, base: { facts: StoredFact[]; rows: Row[] } | null = null,
+  named: Sliced[] = [], bases: Chunk[] = [],
 ): Promise<{ root: StoredMemory; whole: StoredMemory }> {
   const rows = byPosition(memory.rows.map((r) => (r.k ? r : { ...r, k: kv.unique() })));
   const fresh = rows.filter((r) => !memory.rows.some((m) => m.k === r.k));
@@ -393,20 +415,26 @@ async function finished(
   const untold = fresh.find((r) => !texts.has(r.p));
   if (untold) throw new Error(`No text for the summary at ${untold.p}.`);
   const whole = { ...memory, rows };
-  let root: StoredMemory | null = null;
-  if (named && base && startsWith(whole.facts, base.facts) && startsWith(rows, base.rows)) {
-    const kept = { ...whole, facts: whole.facts.slice(base.facts.length), rows: rows.slice(base.rows.length), sliced: named };
-    if (fits(kept)) root = kept;
+  let kept = 0;
+  let facts = 0;
+  let lines = 0;
+  while (kept < named.length && kept < bases.length && holds(whole.facts, facts, bases[kept].facts)
+    && holds(rows, lines, bases[kept].rows)) {
+    facts += bases[kept].facts.length;
+    lines += bases[kept].rows.length;
+    kept++;
   }
-  if (!root && fits({ ...whole, sliced: null })) root = { ...whole, sliced: null };
-  if (!root) {
+  const sets = named.slice(0, kept);
+  const rest: Chunk = { facts: whole.facts.slice(facts), rows: rows.slice(lines) };
+  let root: StoredMemory = { ...whole, ...rest, sliced: sets };
+  if (!fits(root)) {
     const set = kv.unique();
-    const slices = cut([["memory", JSON.stringify({ facts: whole.facts, rows })]]);
+    const slices = cut([["memory", JSON.stringify(rest)]]);
     await leaves(slices.map((slice, n) => async () => {
       await leaf(keys.memorySlice(id, set, n), slice);
       sliceCache.set(keys.memorySlice(id, set, n), slice);
     }));
-    root = { ...whole, facts: [], rows: [], sliced: { set, count: slices.length } };
+    root = { ...whole, facts: [], rows: [], sliced: [...sets, { set, count: slices.length }] };
     // Only the summary and the marks are left in it.
     if (!fits(root)) throw tooLarge();
   }
@@ -419,13 +447,15 @@ async function finished(
 }
 
 /** After a success: the leaves of the lines the memory named before and names no more, and the
- *  slices of a set the root no longer names. One that cannot be deleted now is the sweep's to take. */
+ *  slices of the sets the root no longer names. One that cannot be deleted now is the sweep's to take. */
 async function dropUnnamed(id: string, before: StoredMemory | null, after: StoredMemory | null): Promise<void> {
   if (!before || !after || before === after) return;
   const kept = new Set(after.rows.map((r) => r.k));
   const gone = before.rows.filter((r) => !kept.has(r.k)).map((r) => keys.summary(id, r.p, r.k));
-  if (before.sliced && before.sliced.set !== after.sliced?.set) {
-    for (let n = 0; n < before.sliced.count; n++) gone.push(keys.memorySlice(id, before.sliced.set, n));
+  const sets = new Set(after.sliced.map((s) => s.set));
+  for (const s of before.sliced) {
+    if (sets.has(s.set)) continue;
+    for (let n = 0; n < s.count; n++) gone.push(keys.memorySlice(id, s.set, n));
   }
   await kv.inBatches(gone.map((key) => async () => {
     try {
@@ -459,7 +489,7 @@ export async function changeMemory(
     last = { before: read.memory, after: read.memory };
     const next = await work(read.memory, leaf);
     if (!next) return undefined;
-    const written = await finished(id, next.memory, next.texts ?? new Map(), leaf, root.sliced, read.base);
+    const written = await finished(id, next.memory, next.texts ?? new Map(), leaf, root.sliced, read.bases);
     last = { before: read.memory, after: written.whole };
     return written.root;
   });
@@ -483,7 +513,7 @@ export async function seed(conversationId: string, memory: StoredMemory, texts: 
   await kv.update<StoredMemory>(keys.memory(conversationId), async (cur, leaf) => {
     if (cur) return undefined;
     const rows = memory.rows.map((r) => ({ ...r, k: "" }));
-    return (await finished(conversationId, { ...memory, rows, sliced: null }, texts, leaf)).root;
+    return (await finished(conversationId, { ...memory, rows, sliced: [] }, texts, leaf)).root;
   }, { create: true });
 }
 
@@ -536,7 +566,7 @@ export async function branched(
   const facts = memory.facts.map((f) => ({ ...f, id: kv.id32() }));
   // The failures of a pass and the changes read belong to the source: a branch starts with none.
   return {
-    memory: { ...memory, facts, rows, running: null, failed: null, left: 0, edits_seen: 0, sliced: null }, texts,
+    memory: { ...memory, facts, rows, running: null, failed: null, left: 0, edits_seen: 0, sliced: [] }, texts,
   };
 }
 

@@ -1172,7 +1172,7 @@ describe("facts and summaries, kept", () => {
 
   test("a branch never goes back to a summary typed over later turns", () => {
     const memory: StoredMemory = {
-      facts: [], summary: "Typed.", position: 8, running: null, failed: null, left: 0, edits_seen: 0, sliced: null,
+      facts: [], summary: "Typed.", position: 8, running: null, failed: null, left: 0, edits_seen: 0, sliced: [],
       rows: [{ p: 2, t: 0, k: "a".repeat(12) }, { p: 4, t: 2, k: "b".repeat(12) }, { p: 8, t: 0, k: "c".repeat(12) }],
     };
     const texts: Record<string, string> = { ["a".repeat(12)]: "To 2.", ["b".repeat(12)]: "Typed.", ["c".repeat(12)]: "To 8." };
@@ -1209,7 +1209,7 @@ describe("facts and summaries, kept", () => {
     await c.w.data.memories.create(ID, { content: "One more." });
 
     const after = (await c.s.get<Raw>(`f/${ID}`))!;
-    expect(after.sliced).toMatchObject({ set: expect.any(String), count: 1 });
+    expect(after.sliced).toEqual([{ set: expect.any(String), count: 1 }]);
     expect([after.facts, after.rows]).toEqual([[], []]);
     const { _ops, ...root } = after;
     void _ops;
@@ -1226,13 +1226,13 @@ describe("facts and summaries, kept", () => {
     expect(then.facts.map((f) => f.content)).toEqual(["And another."]);
     expect((await c.names()).size).toBe(3);
 
-    // A sliced fact changed: the set is cut again, the old one goes.
+    // A sliced fact changed: what follows it is cut again, the old set goes.
     const big = [...(await c.w.data.memories.list(ID))].find((f) => f.content.startsWith("xx"))!;
     await c.w.data.memories.update(big.id, { is_pinned: true });
     const again = (await c.s.get<Raw>(`f/${ID}`))!;
-    expect(again.sliced?.set).not.toBe(after.sliced?.set);
+    expect(again.sliced.map((s) => s.set)).not.toContain(after.sliced[0].set);
     await c.w.kv.idle();
-    expect((await c.s.keys(`ff/${ID}/`)).every((k) => k.startsWith(`ff/${ID}/${again.sliced!.set}/`))).toBe(true);
+    expect((await c.s.keys(`ff/${ID}/`)).every((k) => again.sliced.some((s) => k.startsWith(`ff/${ID}/${s.set}/`)))).toBe(true);
     expect((await c.w.data.memories.list(ID)).find((f) => f.id === big.id)?.is_pinned).toBe(true);
   });
 

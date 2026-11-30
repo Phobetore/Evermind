@@ -138,12 +138,14 @@ async function sweeping(now: string, count: Count): Promise<void> {
   const ofMemories = byOwner(aged([...listed["fs/"], ...listed["ff/"]]));
   await kv.inBatches([...ofMemories].map(([id, under]) => async () => {
     const got = await readMemory(id);
-    const set = got?.root.sliced?.set ?? null;
+    const sets = new Map((got?.root.sliced ?? []).map((s) => [s.set, s.count]));
     const lost = got?.lost ?? false;
     const named = new Set((got?.memory.rows ?? []).map((row) => keys.summary(id, row.p, row.k)));
-    const unnamed = under.filter((item) => (item.key.startsWith("ff/")
-      ? item.key.split("/")[2] !== set
-      : !lost && !named.has(item.key)));
+    const unnamed = under.filter((item) => {
+      if (!item.key.startsWith("ff/")) return !lost && !named.has(item.key);
+      const [, , set, n] = item.key.split("/");
+      return !(Number(n) < (sets.get(set) ?? 0));
+    });
     await kv.inBatches(unnamed.map((item) => () => drop(item.key, count)));
   }));
   const slices = aged([...listed["lore/"], ...listed["card/"], ...listed["notes/"], ...listed["greet/"]]);

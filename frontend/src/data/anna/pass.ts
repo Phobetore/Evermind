@@ -116,18 +116,24 @@ export function memoryFailure(slots: Slots, succeeded: Operation | null = null):
 
 // ---- The passes themselves.
 
-/** How long a lease holds the memory for its page: at most one plain call runs between two of its
- *  renewals, which the host gives up after 180 seconds, and the two minutes more cover the reads
- *  and writes around it on a slow link. Never measured on the platform. */
+/** How long a lease holds the memory for its page, besides the bytes it carries: at most one plain
+ *  call runs between two of its renewals, which the host gives up after 180 seconds (CALL_MS); the
+ *  renewal before it has a minute to land (LEASE_CALL_MS), and the read and the write after it a
+ *  minute more. Never measured on the platform. */
 export const LEASE_MS = 5 * 60_000;
-/** A call leaves only under a lease this young, so that the call ends before the lease does. */
-const LEASE_CALL_MS = LEASE_MS - 180_000;
-/** The slowest link up a lease is counted for, in bytes a second: a renewal makes the lease
- *  longer by the time the prompt takes to go up at this rate, as the call only starts once it is
- *  there. */
-const UPLOAD_FLOOR = 2_000;
+/** How long the host lets a plain call run, by its SDK's own delay. */
+const CALL_MS = 180_000;
+/** A call leaves only under a lease renewed this recently: the root it writes is small
+ *  (ROOT_OWN_MAX), and a renewal later than this says a link too slow for the call to end in time. */
+export const LEASE_CALL_MS = LEASE_MS - CALL_MS - 60_000;
+/** The slowest link a lease is counted for, in bytes a second: a renewal makes the lease longer by
+ *  the time the bytes of the call and of the write after it take at this rate. */
+export const UPLOAD_FLOOR = 2_000;
+/** About the most bytes a token of an answer takes, as the tokens are counted here. */
+const TOKEN_BYTES = 4;
 
-/** The lease a renewal sets before a call whose request weighs `bytes`. */
+/** The lease a renewal sets before a call that carries `bytes`: its request, its answer, and the
+ *  memory the write after it may carry. */
 export const leaseFor = (bytes: number): number => LEASE_MS + Math.ceil((bytes * 1000) / UPLOAD_FLOOR);
 
 /** The room a second ask read with, by model: where the next pass starts, so that a model that
@@ -189,8 +195,9 @@ function slotsAfter(slots: Slots | null, operation: Operation, body: Failed | nu
 
 type Answer = { text: string; thought: number; stop: string | null };
 
-/** The lease this page holds, as it last wrote it. */
-type Held = { id: string; op: Operation; since: string };
+/** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
+ *  write at its end may carry, a new set of slices with them. */
+type Held = { id: string; op: Operation; since: string; weight: number };
 
 const mine = (memory: StoredMemory, held: Held) =>
   memory.running !== null && memory.running.page === PAGE && memory.running.since === held.since;
@@ -213,11 +220,11 @@ async function take(id: string, op: Operation): Promise<Held> {
     return { memory: { ...memory, running: { since, op, page: PAGE } } };
   });
   if (refused) throw busy();
-  return { id, op, since };
+  return { id, op, since, weight: 0 };
 }
 
-/** A new date for the lease before a call whose request weighs `bytes`, only while it is still
- *  this page's: written again, twice at most, while it came back too late for the call to end
+/** A new date for the lease before a call that carries `bytes`, only while it is still this
+ *  page's: written again, twice at most, while it came back too late for the call to end
  *  under it. Then the pass gives up, as a link that slow cannot hold a lease. */
 async function renew(held: Held, bytes: number): Promise<void> {
   for (let i = 0; i < 3; i++) {
@@ -273,7 +280,8 @@ async function ask(
   const messages = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
   const call = async (maxTokens: number): Promise<Answer> => {
     const request = { system: payload.system, messages, model, maxTokens: maxTokens || null, mark: keys.memory(held.id) };
-    await renew(held, kv.sizeOf(request));
+    // The answer comes down, and its facts go up again in the write after it.
+    await renew(held, kv.sizeOf(request) + held.weight + 2 * TOKEN_BYTES * (maxTokens || COMPLETE_MAX));
     const answer = await complete(request);
     return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop };
   };
@@ -332,6 +340,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     const read = inputs.memory;
     if (!read || !mine(read, held)) throw busy();
     if (inputs.incomplete) throw incomplete();
+    held.weight = weightOf(read);
     const seen = inputs.story.edit_n ?? 0;
     const turn = await turnRoot.read(id);
     const writing = turn?.root.turn?.base.target ?? null;
@@ -407,6 +416,7 @@ async function condense(id: string): Promise<ConsolidateResult> {
     const inputs = await readInputs(id);
     const read = inputs.memory;
     if (!read || !mine(read, held)) throw busy();
+    held.weight = weightOf(read);
     const movable = movableFacts([...read.facts].sort(factOrder));
     if (movable.length < MIN_FACTS_TO_CONSOLIDATE) {
       throw new DataError("Too few facts to consolidate: only the model's unpinned facts are merged.", {
@@ -453,6 +463,10 @@ async function condense(id: string): Promise<ConsolidateResult> {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The bytes of a memory's facts, lines and summary: what a write may carry when it cuts them into
+ *  a new set of slices. */
+const weightOf = (memory: StoredMemory) => kv.sizeOf({ facts: memory.facts, rows: memory.rows, summary: memory.summary });
 
 /** Remember, asked for: every turn the memory has not read, the newest too. */
 export const extract = (id: string): Promise<ExtractResult> => remember(id, "extract", 0);

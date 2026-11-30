@@ -3,7 +3,8 @@ import type { Message } from "@/types";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import type { Script } from "./fake/model";
 import { openWindow } from "./fake/window";
-import type { StoredMemory } from "./memories";
+import type { Lease, StoredMemory } from "./memories";
+import { LEASE_CALL_MS, LEASE_MS, UPLOAD_FLOOR } from "./pass";
 import type { StoredMessage } from "./story";
 
 // The memory keeping itself in the browser edition: a pass under its lease, the second ask with
@@ -21,8 +22,8 @@ afterEach(() => vi.useRealTimers());
 type Hook = (call: Call, key: string) => void | Promise<void>;
 
 /** A window, its modules, and every call it made, with the key each named. */
-async function windowOn(store: FakeStore) {
-  const { host, data } = await openWindow(store);
+async function windowOn(store: FakeStore, options: Parameters<typeof openWindow>[1] = {}) {
+  const { host, data } = await openWindow(store, options);
   const [memories, story, kv, pass, clock] = await Promise.all([
     import("./memories"), import("./story"), import("./kv"), import("./pass"), import("./clock"),
   ]);
@@ -491,6 +492,95 @@ describe("the automatic pass", () => {
   });
 });
 
+describe("the lease", () => {
+  /** A pass cut short by its room: the first answer, then the second ask's. */
+  const cutThenWhole = (): Script[] => [{ pieces: ['{"facts": [{"content": "Ha'], stop: "maxTokens" }, pass(["Whole."])];
+
+  test("a page whose lease another window took during its call does not make its second ask", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", ...cutThenWhole());
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      // Its lease lapsed while the model wrote, and another window took the memory over.
+      const memory = await c.memory();
+      await c.s.put(`f/${c.id}`, { ...memory, running: { since: c.a.clock.serverStamp(c.store.now()), op: "pass", page: "another" } });
+    };
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "memory_busy" });
+
+    expect(c.store.model.completions).toHaveLength(1);
+    expect((await c.memory()).running).toMatchObject({ page: "another" });
+  });
+
+  test("before each call the lease is written again, longer by what the call carries", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", ...cutThenWhole());
+    const leases: Lease[] = [];
+    c.a.before = async (call) => {
+      if (call === "complete") leases.push((await c.memory()).running!);
+    };
+    c.a.calls.length = 0;
+
+    await settled(c.a.data.memories.extract(c.id));
+
+    expect(leases).toHaveLength(2);
+    const sets = c.a.calls.map((x, i) => (x.call === "set" && x.key === `f/${c.id}` ? i : -1)).filter((i) => i >= 0);
+    const calls = c.a.calls.map((x, i) => (x.call === "complete" ? i : -1)).filter((i) => i >= 0);
+    // The take, then a renewal before each call.
+    expect(sets.filter((i) => i < calls[0])).toHaveLength(2);
+    expect(sets.filter((i) => i > calls[0] && i < calls[1])).toHaveLength(1);
+    leases.forEach((lease, i) => {
+      const { request } = c.store.model.completions[i];
+      const up = (JSON.stringify({ system: request.systemPrompt, messages: request.messages }).length * 1000) / UPLOAD_FLOOR;
+      expect(lease.ms! - LEASE_MS).toBeGreaterThanOrEqual(up);
+    });
+  });
+
+  test("another window is refused while the lease holds by its own length, past LEASE_MS", async () => {
+    const c = await scene(4);
+    c.store.model.queue("complete", { pieces: [], fail: { code: "transport", after: 0 } });
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_connection_lost" });
+    const lease = (await c.memory()).running!;
+    const since = c.a.clock.serverMs(lease.since)!;
+    expect(lease.ms! - LEASE_MS).toBeGreaterThan(4 * SECOND);
+
+    const b = await windowOn(c.store);
+    await vi.advanceTimersByTimeAsync(since + LEASE_MS + 2 * SECOND - c.store.now());
+    expect(await refusal(b.data.memories.extract(c.id))).toMatchObject({ kind: "memory_busy" });
+
+    await vi.advanceTimersByTimeAsync(since + lease.ms! + SECOND - c.store.now());
+    c.store.model.queue("complete", pass(["Late."]));
+    expect((await settled(b.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["Late."]);
+  });
+
+  test("a renewal that lands too late is written again, and a third too late gives the pass up", async () => {
+    const c = await scene(3);
+    let late = 0;
+    let most = 3;
+    let sets = 0;
+    c.a.before = async (call, key) => {
+      if (call !== "set" || key !== `f/${c.id}`) return;
+      // The first is the take.
+      if (++sets === 1 || late >= most) return;
+      late++;
+      await new Promise((resolve) => setTimeout(resolve, LEASE_CALL_MS + 5 * SECOND));
+    };
+
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "network" });
+    expect(late).toBe(3);
+    expect(c.store.model.completions).toHaveLength(0);
+    expect((await c.memory()).running).toBeNull();
+
+    // One late renewal, then one in time: the call leaves.
+    [late, most, sets] = [0, 1, 0];
+    c.store.model.queue("complete", pass(["In time."]));
+    expect((await settled(c.a.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["In time."]);
+    expect(late).toBe(1);
+  });
+
+});
+
 describe("Condense", () => {
   test("merges the model's facts nobody pinned and keeps the person's; fewer than eight are refused", async () => {
     const c = await scene(3);
@@ -601,8 +691,8 @@ describe("a memory too large for one value", () => {
 
     expect(got.facts_added).toHaveLength(1000);
     const root = await c.memory();
-    expect(root.sliced).not.toBeNull();
-    expect((await c.s.keys(`ff/${c.id}/`)).length).toBe(root.sliced!.count);
+    expect(root.sliced.length).toBeGreaterThan(0);
+    expect((await c.s.keys(`ff/${c.id}/`)).length).toBe(root.sliced.reduce((n, s) => n + s.count, 0));
     const other = await windowOn(c.store);
     const listed = await other.data.memories.list(c.id);
     expect(listed).toHaveLength(1001);
@@ -614,6 +704,38 @@ describe("a memory too large for one value", () => {
     await other.kv.idle();
     expect((await other.data.memories.list(c.id)).map((f) => f.content)).toEqual(["The person's own."]);
     expect(await c.s.keys(`ff/${c.id}/`)).toEqual([]);
-    expect((await c.memory()).sliced).toBeNull();
+    expect((await c.memory()).sliced).toEqual([]);
+  });
+
+  test("facts that would fill a whole value leave a small root, and a pass over the slowest link is written", async () => {
+    const c = await scene(3);
+    for (let i = 0; i < 12; i++) {
+      c.store.model.queue("complete", pass(Array.from({ length: i < 11 ? 50 : 30 }, (_, j) => `Fact ${i}.${j}: ` + "a detail of the story ".repeat(10).trim())));
+      await settled(c.a.data.memories.extract(c.id));
+      await c.talk(1);
+    }
+    const root = await c.memory();
+    expect(root.sliced.length).toBeGreaterThan(1);
+    // Every write of the lease rewrites the root: it stays a few pages whatever the memory weighs.
+    expect(JSON.stringify(root).length).toBeLessThan(40_000);
+
+    const whole = (await c.a.memories.readMemory(c.id))!.memory;
+    const weight = JSON.stringify({ facts: whole.facts, rows: whole.rows, summary: whole.summary }).length;
+    const slow = await windowOn(c.store, { link: { rate: UPLOAD_FLOOR, base: 200 } });
+    let lease: Lease | null = null;
+    slow.before = async (call) => {
+      if (call === "complete") lease = (await c.memory()).running;
+    };
+    c.store.model.queue("complete", pass(["The last."]));
+    const got = await settled(slow.data.memories.extract(c.id), 90 * MINUTE);
+
+    // Its length counts the request, and the memory the write after it may cut into a new set.
+    const { request } = c.store.model.completions.at(-1)!;
+    const up = JSON.stringify({ system: request.systemPrompt, messages: request.messages }).length;
+    expect(lease!.ms! - LEASE_MS).toBeGreaterThanOrEqual(((up + weight) * 1000) / UPLOAD_FLOOR);
+    expect(got.facts_added.map((f) => f.content)).toEqual(["The last."]);
+    expect(got.memories).toHaveLength(581);
+    expect(c.store.model.completions).toHaveLength(13);
+    expect((await c.memory()).running).toBeNull();
   });
 });

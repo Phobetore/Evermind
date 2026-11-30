@@ -888,12 +888,12 @@ async function checkOnce(result: Result, label: string, owed: Set<string>, fail:
 
 /** The lines a memory names, in its root and in its slices. */
 function rowsOf(raw: ReturnType<typeof server>, id: string): { p: number; k: string }[] {
-  const memory = raw.value<{ rows: { p: number; k: string }[]; sliced?: { set: string; count: number } | null }>(`f/${id}`);
+  const memory = raw.value<{ rows: { p: number; k: string }[]; sliced?: { set: string; count: number }[] }>(`f/${id}`);
   if (!memory) return [];
   const sliced: { p: number; k: string }[] = [];
-  if (memory.sliced) {
-    const text = Array.from({ length: memory.sliced.count }, (_, n) =>
-      raw.value<{ s: string }>(`ff/${id}/${memory.sliced!.set}/${String(n).padStart(2, "0")}`)?.s ?? "").join("");
+  for (const set of memory.sliced ?? []) {
+    const text = Array.from({ length: set.count }, (_, n) =>
+      raw.value<{ s: string }>(`ff/${id}/${set.set}/${String(n).padStart(2, "0")}`)?.s ?? "").join("");
     if (text) sliced.push(...(JSON.parse(text) as { rows: { p: number; k: string }[] }).rows);
   }
   return [...sliced, ...memory.rows];
@@ -919,8 +919,8 @@ function leftovers(store: FakeStore, fail: (s: string) => void): void {
     else if (kind === "fs") {
       ok = rowsOf(raw, id).some((r) => `${String(r.p).padStart(8, "0")}-${r.k}` === part);
     } else if (kind === "ff") {
-      const pointer = raw.value(`f/${id}`)?.sliced;
-      ok = isObject(pointer) && pointer.set === part && Number(n) < Number(pointer.count);
+      const sets = raw.value(`f/${id}`)?.sliced;
+      ok = Array.isArray(sets) && sets.some((s) => isObject(s) && s.set === part && Number(n) < Number(s.count));
     } else if (kind === "lore" || kind === "card" || kind === "notes") {
       const pointer = raw.value(`char/${id}`)?.[kind];
       ok = isObject(pointer) && pointer.set === part && Number(n) < Number(pointer.count);
