@@ -72,8 +72,12 @@ class Memory(Answering):
         rest = text.split("\n\nFACTS ALREADY RECORDED:\n", 1)[1]
         known, turns = rest.split("\n\nNEWEST TURNS:\n")
         new = sorted(tokens(turns))
+        # Each fact at the turn its token is from: the facts of a pass are spread over its turns.
+        turn_of = {t: int(n) for n, line in re.findall(r"\(turn (\d+)\): (.*)", turns)
+                   for t in tokens(line)}
         # The summary's next paragraph: what the turns it read tell.
-        answer = {"facts": [{"content": f"fact @{t}@"} for t in new if t not in tokens(known)],
+        answer = {"facts": [{"content": f"fact @{t}@", "turn": turn_of[t]}
+                            for t in new if t not in tokens(known)],
                   "summary": f"S {say(set(new))}"}
         # The model's own facts as a pass is given them, "F12 t24: ...", and not what the player
         # removed, listed after them: it may correct or drop those.
@@ -239,10 +243,10 @@ async def test_a_walk_through_the_memory_of_a_conversation(client, models, seed)
 
 
 # Passes enough for Condense to find older ones to merge, and cuts and branches to come after:
-# seeds whose walks condense.
+# seeds whose walks condense, and one (107) that cuts back before a fact's first correction of two.
 CONDENSING = ["talk"] * 4 + ["pass"] * 4 + ["consolidate"] * 2 + ["cut", "branch"]
 
 
-@pytest.mark.parametrize("seed", (1, 5, 9))
+@pytest.mark.parametrize("seed", (1, 5, 9, 107))
 async def test_a_walk_that_condenses_then_cuts_and_branches(client, models, seed):
     await walk(client, seed, CONDENSING, steps=60)
