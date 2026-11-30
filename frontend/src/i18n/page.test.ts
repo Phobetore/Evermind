@@ -44,3 +44,18 @@ test("a start that fails speaks the edition the page is built as", () => {
   const http = renderToString(createElement(StartFailure, { error, locale: "de" }));
   expect(http).toContain(translate("de", "errors.unreachable"));
 });
+
+test("a brief the browser edition cannot take says what helps there, and never sends the person to My AIs", () => {
+  const elsewhere = { en: /My AIs|choose an AI|this AI/i, fr: /Mes IA|choisissez une IA|cette IA/i, de: /Meine KIs|wählen Sie eine KI|diese KI/i, es: /Mis IA|elija una IA|esta IA/i };
+  const said = { needed: 19100, context: 16384 };
+  for (const locale of ["en", "fr", "de", "es"] as const) {
+    for (const key of ["errors.briefTooLong", "errors.cardTooLong", "errors.contextTooSmall"]) {
+      built.data.edition = "http";
+      expect(pageTranslator(locale)(key, said), `${locale} ${key}`).toMatch(elsewhere[locale]);
+      built.data.edition = "anna";
+      const anna = pageTranslator(locale)(key, said);
+      expect(anna, `${locale} ${key}`).not.toMatch(elsewhere[locale]);
+      expect(anna, `${locale} ${key}`).toBe(translate(locale, `${key}@anna`, said));
+    }
+  }
+});
