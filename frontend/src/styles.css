@@ -452,6 +452,42 @@ textarea.field { resize: vertical; min-height: 5.5rem; }
   animation: mark-busy 1300ms infinite;
 }
 
+/* The first screen (index.html): the mark, and a bar whose ember runs across it, until the page
+   replaces them. In the middle of the screen at any width and any size of the system's text. */
+.boot {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+}
+.boot-mark {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+.boot-bar {
+  position: relative;
+  width: min(7rem, 50vw);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--color-ink-800);
+}
+.boot-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--color-ember-400);
+  animation: boot-run 1.4s ease-in-out infinite;
+}
+@keyframes boot-run {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(250%); }
+}
+
 } /* end @layer components */
 
 /* The sizes of a conversation's text, which follow --chat-scale (set on its column). Out of every
@@ -578,6 +614,12 @@ textarea.field { resize: vertical; min-height: 5.5rem; }
     to   { opacity: 0.7; }
   }
   .mark[data-busy="true"] .mark-spark {
+    animation: mark-busy-calm 1400ms ease-in-out infinite alternate !important;
+  }
+  /* The first screen's bar, whole, only dims and comes back while it waits. */
+  .boot-bar::after {
+    width: 100%;
+    transform: none;
     animation: mark-busy-calm 1400ms ease-in-out infinite alternate !important;
   }
 }

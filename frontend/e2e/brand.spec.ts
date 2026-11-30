@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { GATED } from "../playwright.config";
-import { makeCharacter, makeConversation } from "./fixtures";
+import { makeCharacter, makeConversation, policyViolations, watchPolicy } from "./fixtures";
 
 /**
  * Evermind's mark: the tab shows it, it winks when the pointer or the keyboard comes to it, and its
@@ -63,6 +63,39 @@ test("the tab's icon is Evermind's own mark", async ({ request }) => {
   // Its spark: a four-pointed star cut in the mask, which no stock icon draws here.
   expect(drawing).toContain("M45 20.5C48.3 26.7 48.3 26.7 54 30");
   expect(drawing).not.toMatch(/lucide|venetian/i);
+});
+
+test("a first opening shows the mark and a moving bar until its script has come, and no words", async ({ page }) => {
+  await watchPolicy(page);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  // The app's own script, as a weak link brings it: long after the page and its stylesheet.
+  await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+    await released;
+    await route.continue();
+  });
+
+  await page.goto("/#/chat", { waitUntil: "commit" });
+
+  const root = page.locator("#root");
+  const mark = root.locator('img[src$="favicon.svg"]');
+  await expect(mark).toBeVisible();
+  // Its size is its own, before any sheet is read: nothing jumps when the picture arrives.
+  await expect(mark).toHaveAttribute("width", /\d+/);
+  await expect(mark).toHaveAttribute("height", /\d+/);
+  const bar = root.locator(".boot-bar");
+  await expect(bar).toBeVisible();
+  expect(await bar.evaluate((el) => getComputedStyle(el, "::after").animationName), "the bar does not move").not.toBe("none");
+  // The language is not known yet: nothing is said, in any of them.
+  await expect(root).toHaveText("");
+  // Centred in the screen, at any width.
+  const [shown, screen] = [await mark.boundingBox(), page.viewportSize()!];
+  expect(Math.abs(shown!.x + shown!.width / 2 - screen.width / 2)).toBeLessThan(2);
+
+  release();
+  await expect(mark, "the page did not replace it").toHaveCount(0);
+  await expect(root).not.toHaveText("");
+  expect(await policyViolations(page)).toEqual([]);
 });
 
 test("the mark beside the name winks once when the pointer comes over the name", { tag: "@desktop" }, async ({ page }, testInfo) => {
