@@ -436,6 +436,16 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.runs[0].maxTokens).toBeNull();
   });
 
+  test("a pen teaches the model the host served it, not the one the story was served", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("complete", { pieces: ["I nod."], model: "pen-model", usage: { prompt: 500, completion: 40, reasoning: 40 } });
+    let written = false;
+    void a.data.turns.impersonate(id).then(() => (written = true));
+    await until(() => written);
+    expect(await learned(store, "pen-model")).toMatchObject({ reasons: 1 });
+    expect(await has(store, `hm/${DEFAULT_MODEL}`)).toBe(false);
+  });
+
   test("a model that thinks first is learned to reason: its next turn sends no ceiling and keeps room for its thinking", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["<think>Bread.</think>", "Fresh bread."], usage: { prompt: 1000, completion: 300 } });
