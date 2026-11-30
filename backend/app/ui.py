@@ -97,7 +97,7 @@ class UIFiles(StaticFiles):
             beside = os.stat(compressed) if os.path.realpath(compressed) == compressed else None
         except OSError:
             beside = None
-        if beside is None or not stat.S_ISREG(beside.st_mode) or status_code != 200:
+        if beside is None or not stat.S_ISREG(beside.st_mode):
             return super().file_response(full_path, stat_result, scope, status_code)
         request = Headers(scope=scope)
         if not _takes_brotli(request) or "range" in request:
