@@ -676,6 +676,8 @@
     "schema": "Ce qui est enregistré ici a été écrit par une autre version d'Evermind, ou ne peut pas être lu. Rien n'a été modifié.",
     "unavailable": "Ce n'est pas encore disponible dans cette édition.",
     "windowClosed": "La fenêtre qui écrivait cette réponse a été fermée trop longtemps pour la relire.",
+    "windowClosedMemory": "La fenêtre qui mettait la mémoire à jour a été fermée avant la fin. Rien n'a été gardé\u202f; réessayez.",
+    "storyIncomplete": "Une partie de cette histoire n'a pas pu être lue. La mémoire attend de pouvoir la relire\u202f; rien n'a été modifié.",
     "modelError@anna": "Le modèle n'a pas pu écrire cette réponse. Réessayez dans un instant.",
     "modelNoCredit@anna": "Vous n'avez plus assez d'Energy pour cette réponse. Rien d'autre n'est perdu : réessayez quand vous en aurez davantage.",
     "modelRateLimited@anna": "Les modèles d'Anna sont trop sollicités en ce moment. Réessayez dans un instant.",

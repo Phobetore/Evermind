@@ -676,6 +676,8 @@
     "schema": "Lo que hay guardado aquí lo escribió otra versión de Evermind, o no se puede leer. No se ha cambiado nada.",
     "unavailable": "Esto aún no está disponible en esta edición.",
     "windowClosed": "La ventana que escribía esta respuesta estuvo cerrada demasiado tiempo para volver a leerla.",
+    "windowClosedMemory": "La ventana que actualizaba la memoria se cerró antes de terminar. No se guardó nada; inténtelo de nuevo.",
+    "storyIncomplete": "No se pudo leer una parte de esta historia. La memoria espera a poder leerla de nuevo; no se cambió nada.",
     "modelError@anna": "El modelo no ha podido escribir esta respuesta. Inténtelo de nuevo en un momento.",
     "modelNoCredit@anna": "Ya no le queda suficiente Energy para esta respuesta. No se pierde nada más: inténtelo de nuevo cuando tenga más.",
     "modelRateLimited@anna": "Los modelos de Anna reciben demasiadas peticiones en este momento. Inténtelo de nuevo en un momento.",

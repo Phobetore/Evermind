@@ -257,7 +257,7 @@ export function ChatSidePanel({
     errors.memory ??
     (failed
       ? (failedCondense ? `${t("chat.panel.facts.consolidateError")}: ` : "") +
-        describeFailure({ kind: failed.kind, message: failed.error, reason: failed.reason }, t)
+        describeFailure({ kind: failed.kind, message: failed.error, reason: failed.reason, resource: "memory" }, t)
       : null);
 
   const fail = (where: Where, text: string | null) =>

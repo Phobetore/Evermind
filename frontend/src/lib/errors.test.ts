@@ -358,7 +358,7 @@ describe("the sentences exist", () => {
     "nothing_to_continue", "turn_running", "internal", "http_error", "network", "offline", "not_sent",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
     "context_too_small", "value_too_large", "storage_full", "conflict", "schema", "unavailable",
-    "window_closed",
+    "window_closed", "story_incomplete",
   ];
   const tooLarge = [
     "card", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",
@@ -377,6 +377,7 @@ describe("the sentences exist", () => {
       describeError(new DataError("words", { kind: "value_too_large", resource }), record);
     }
     describeError(new DataError("words", { kind: "rate_limited", resource: "storage" }), record);
+    describeError(new DataError("words", { kind: "window_closed", resource: "memory" }), record);
     describeError(new DataError("words", { status: 422 }), record);
     describeError(new DataError("words", { status: 404 }), record);
     describeError(new DataError("words", { status: 500 }), record);
@@ -418,6 +419,14 @@ describe("what the host's models fail by, in the browser edition", () => {
 
   test("a window closed too long has its own sentence", () => {
     expect(describeError(new DataError("words", { kind: "window_closed" }), t)).toBe('errors.windowClosed {"message":"words"}');
+  });
+
+  test.each(["en", "fr", "de", "es"] as const)("in %s, a memory whose window closed, and one that waits for its story, are said as such", (locale) => {
+    const say = translatorFor(locale, "anna");
+    const closed = describeFailure({ kind: "window_closed", message: "words", resource: "memory" }, say);
+    expect(closed).toBe(translate(locale, "errors.windowClosedMemory"));
+    expect(closed).not.toBe(describeFailure({ kind: "window_closed", message: "words" }, say));
+    expect(describeFailure({ kind: "story_incomplete", message: "words" }, say)).toBe(translate(locale, "errors.storyIncomplete"));
   });
 
   test.each(["en", "fr", "de", "es"] as const)("in %s, each is said without a word of the host's, and leads nowhere this edition has not", (locale) => {
