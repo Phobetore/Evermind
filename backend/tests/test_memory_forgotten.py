@@ -157,6 +157,32 @@ async def test_a_fact_set_aside_is_gone_for_a_change(client, column, value, chan
     assert await row_of(fact["id"]) == before
 
 
+@pytest.mark.parametrize("change", [{"content": "She lost the key."},
+                                    {"content": "She lost the key.", "is_pinned": True}])
+async def test_a_fact_set_aside_while_its_new_text_is_read_is_gone_for_the_change(
+        client, monkeypatch, change):
+    """A pass finds it out of date while the vector of the new text is worked out: the change
+    would hold a fact no turn is given."""
+    convo = await setup_conversation(client)
+    fact = await add(client, convo["id"], "She keeps the key.")
+    embed = repo.embeddings.embed
+    before = {}
+
+    async def outdated_meanwhile(texts, **kwargs):
+        await outdate(fact["id"], 8)
+        before.update(await row_of(fact["id"]))
+        return await embed(texts, **kwargs)
+
+    monkeypatch.setattr(repo.embeddings, "embed", outdated_meanwhile)
+
+    resp = await client.patch(f"/api/memories/{fact['id']}", json=change)
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json() == {"error": "Fact not found.", "kind": "not_found", "resource": "fact"}
+    assert before["outdated_at"] == 8
+    assert await row_of(fact["id"]) == before
+
+
 async def test_a_fact_forgotten_again_keeps_the_moment_it_was_first(client):
     convo = await setup_conversation(client)
     fact = await add(client, convo["id"], "Once.")

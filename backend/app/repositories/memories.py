@@ -125,8 +125,12 @@ async def update(db: aiosqlite.Connection, memory_id: str,
         params.append(int(is_pinned))
     if sets:
         params.append(memory_id)
-        await db.execute(f"UPDATE memories SET {', '.join(sets)} WHERE id = ?", params)
+        # A pass may set it aside while the new text's vector is worked out.
+        changed = await db.execute(
+            f"UPDATE memories SET {', '.join(sets)} WHERE id = ? AND {IN_FORCE}", params)
         await db.commit()
+        if not changed.rowcount:
+            return None
     return await get(db, memory_id)
 
 
