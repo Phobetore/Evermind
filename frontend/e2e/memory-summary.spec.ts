@@ -74,3 +74,30 @@ ${memory}`);
     expect(await misfits(page, part), `emptied, at 320px in ${locale}`).toEqual([]);
   });
 }
+
+test("a second save soon after the first keeps its own note for its whole time", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  await page.clock.install();
+  await inLocale(page, "en");
+  await page.goto(`/#/chat/${convo.id}`);
+  await expect(page.locator("textarea").first()).toBeVisible();
+  const panel = await openPanel(page);
+  const summary = panel.getByPlaceholder(t("chat.panel.summary.placeholder"));
+  const save = panel.getByRole("button", { name: t("chat.panel.summary.saveButton") });
+  const saved = panel.getByText(t("chat.panel.summary.saved"), { exact: true });
+  const cleared = panel.getByText(t("chat.panel.summary.cleared"), { exact: true });
+
+  await summary.fill("Alex owes the keeper a boat.");
+  await save.click();
+  await expect(saved).toBeVisible();
+  // A second away from the first note's end, the time stands still while the second is saved.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await summary.fill("");
+  await save.click();
+  await expect(cleared).toBeVisible();
+  // The first note's time runs out: the second note stays until its own does.
+  await page.clock.runFor(800);
+  await expect(cleared).toBeVisible();
+  await page.clock.runFor(800);
+  await expect(cleared).toHaveCount(0);
+});

@@ -60,6 +60,9 @@ export function ChatSidePanel({
   const [summaryDraft, setSummaryDraft] = useState<{ text: string; over: string } | null>(null);
   const [directiveDraft, setDirectiveDraft] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  // A save soon after another says its own note for its whole time: the first one's end is called off.
+  const noteEnd = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(noteEnd.current), []);
   const [errors, setErrors] = useState<Partial<Record<Where, string>>>({});
   const [memories, setFacts] = useState<Memory[]>([]);
   // Each read of the facts, and each change made here, outdates the reads sent before it.
@@ -389,7 +392,8 @@ export function ChatSidePanel({
     setSummaryDraft(null);
     // An emptied summary keeps nothing of theirs: what stays of their words is said under it.
     setNote(t(summary.trim() ? "chat.panel.summary.saved" : "chat.panel.summary.cleared"));
-    setTimeout(() => setNote(null), 1500);
+    clearTimeout(noteEnd.current);
+    noteEnd.current = setTimeout(() => setNote(null), 1500);
   }
 
   return (
