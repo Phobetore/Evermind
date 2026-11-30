@@ -28,8 +28,9 @@ async def chat(request: ChatRequest) -> dict:
 
 @router.get("/conversations/{convo_id}/turn")
 async def turn_state(convo_id: str, db: aiosqlite.Connection = Depends(get_db)) -> dict:
-    """The message being written and all of it so far, or how the last turn failed and what its
-    end carries; first, the revision."""
+    """The message being written and all of it so far, whether its model is reasoning and the
+    seconds since the turn began, or how the last turn failed and what its end carries; first, the
+    revision."""
     row = await (await db.execute(
         "SELECT revision FROM conversations WHERE id = ?", (convo_id,))).fetchone()
     revision = row["revision"] if row else None
@@ -41,7 +42,8 @@ async def turn_state(convo_id: str, db: aiosqlite.Connection = Depends(get_db)) 
             end = {"glance": None, "spent": None}
         return {"running": False, "outcome": turns.outcome_of(convo_id), "revision": revision,
                 "glance": end["glance"], "spent": end["spent"]}
-    return {"running": True, "message_id": turn.message_id, "text": turn.text, "revision": revision}
+    return {"running": True, "message_id": turn.message_id, "text": turn.text, "revision": revision,
+            "thinking": turn.thinking, "seconds": turn.seconds()}
 
 
 @router.get("/conversations/{convo_id}/turn/stream")

@@ -330,6 +330,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                     continue
                 if event.type != "delta":
                     thought += event.count  # reasoning is no word of the reply, nor its first
+                    turn.think()
                     continue
                 first_token_at = first_token_at or time.monotonic()
                 if not chunks and existing[-1:].strip() and event.text[:1].strip():

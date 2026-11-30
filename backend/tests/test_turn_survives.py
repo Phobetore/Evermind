@@ -152,6 +152,103 @@ async def test_the_state_holds_all_of_it_and_never_goes_back(client, unhurried):
     assert reply["content"].startswith(seen.strip())
 
 
+class Pondering:
+    """Reasons until told to write, then writes three words and waits to be stopped."""
+
+    write: asyncio.Event
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    async def stream_chat(self, payload):
+        while not Pondering.write.is_set():
+            yield ProviderEvent(type="thought", count=40)
+            await asyncio.sleep(0.02)
+        for i in range(3):
+            yield ProviderEvent(type="delta", text=f"mot{i} ")
+        await asyncio.sleep(60)
+        yield ProviderEvent(type="done")
+
+
+@pytest.fixture()
+def pondering(monkeypatch):
+    Pondering.write = asyncio.Event()
+    monkeypatch.setattr("app.services.chat_service.get_provider", Pondering)
+
+
+async def _until(check):
+    async def waited():
+        while not check():
+            await asyncio.sleep(0.01)
+
+    await asyncio.wait_for(waited(), timeout=10)
+
+
+async def test_a_reader_is_told_once_that_the_model_thinks_and_nothing_of_what(client, pondering):
+    convo = await setup_conversation(client)
+    turn = await turns.start(_sending(convo["id"]))
+    events = []
+
+    async def read():
+        async for event in turns.follow(turn):
+            events.append(event)
+
+    reading = asyncio.create_task(read())
+    await _until(lambda: turn.thinking)
+    await asyncio.sleep(0.1)  # more reasoning arrives, which says nothing more
+    Pondering.write.set()
+    await _written(turn, 3)
+    await turns.stop(convo["id"])
+    await reading
+
+    assert events[0] == {"text": ""}
+    assert events[1] == {"thinking": True}, "the reasoning was not said, or not first"
+    assert [e for e in events if "thinking" in e] == [{"thinking": True}], "said more than once"
+    assert all(set(e) <= {"text", "delta", "thinking"} for e in events)
+    assert "".join(e.get("delta", "") for e in events) == "mot0 mot1 mot2 "
+
+
+async def test_a_reader_who_comes_once_it_thinks_is_told_at_once(client, pondering):
+    convo = await setup_conversation(client)
+    turn = await turns.start(_sending(convo["id"]))
+    await _until(lambda: turn.thinking)
+    following = turns.follow(turn)
+    try:
+        assert await following.asend(None) == {"text": ""}
+        assert await following.asend(None) == {"thinking": True}
+    finally:
+        await following.aclose()
+        await turns.stop(convo["id"])
+
+
+async def test_the_state_says_whether_the_model_thinks_and_since_when(client, pondering, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr("app.services.turns._now", lambda: clock[0])
+    convo = await setup_conversation(client)
+    url = f"/api/conversations/{convo['id']}/turn"
+    gate = asyncio.Event()
+
+    class Waits(Pondering):
+        async def stream_chat(self, payload):
+            await gate.wait()
+            async for event in super().stream_chat(payload):
+                yield event
+
+    monkeypatch.setattr("app.services.chat_service.get_provider", Waits)
+    turn = await turns.start(_sending(convo["id"]))
+    clock[0] += 2.5
+    state = (await client.get(url)).json()
+    assert (state["thinking"], state["seconds"]) == (False, 2.5)
+
+    gate.set()
+    await _until(lambda: turn.thinking)
+    clock[0] += 10
+    state = (await client.get(url)).json()
+    assert (state["thinking"], state["seconds"]) == (True, 12.5), "counted from the turn's start"
+    assert "thought" not in state
+    await turns.stop(convo["id"])
+
+
 async def test_the_state_says_whether_the_story_changed_as_its_read_does(client, counting):
     """A page that wakes reads the conversation only when it changed, an edit that keeps the
     length included, and knows a read newer than the state it asked before it."""
