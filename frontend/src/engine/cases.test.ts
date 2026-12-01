@@ -34,10 +34,16 @@ const ADAPTERS: Record<string, Adapter> = {
   // The service raises on an answer that cannot be read: the case says null.
   memory_reply: via(["parseLlmJson", "planMemoryChanges"], (i) => {
     const parsed = engine.parseLlmJson(i.text);
-    return parsed === null ? null : engine.planMemoryChanges(parsed, i.existing, i.top_position);
+    return parsed === null
+      ? null
+      : engine.planMemoryChanges(parsed, i.existing, i.top_position, {
+          labels: i.labels,
+          firstPosition: i.first_position,
+          forgotten: i.forgotten,
+        });
   }),
   consolidation_reply: via(["parseLlmJson", "planConsolidation"], (i) =>
-    engine.planConsolidation(engine.parseLlmJson(i.text), i.movable),
+    engine.planConsolidation(engine.parseLlmJson(i.text), i.groups),
   ),
   // The names come from defaults.ts, the texts from index.ts: one it stopped offering
   // would read as undefined, and fail the case.
@@ -71,8 +77,20 @@ const ADAPTERS: Record<string, Adapter> = {
   words: via(["words"], (i) => engine.words(i.value)),
   is_movable: via(["isMovable"], (i) => engine.isMovable(i.fact)),
   movable_facts: via(["movableFacts"], (i) => engine.movableFacts(i.memories)),
+  consolidation_groups: via(["consolidationGroups"], (i) => engine.consolidationGroups(i.memories, i.passes)),
   answer_texts: via(["answerTexts"], (i) => engine.answerTexts(i.parsed)),
   unreadable_facts: via(["unreadableFacts"], (i) => engine.unreadableFacts(i.parsed)),
+  summary_after: via(["summaryAfter"], (i) => engine.summaryAfter(i.summary, i.own, i.parsed)),
+  summary_passes: via(["summaryAfter"], (i) => {
+    let summary: string = i.summary;
+    const words: number[] = [];
+    for (const parsed of i.answers) {
+      summary = engine.summaryAfter(summary, i.own, parsed);
+      const memory = summary.startsWith(i.own) ? summary.slice(i.own.length) : summary;
+      words.push(memory.split(/\s+/).filter(Boolean).length);
+    }
+    return { memory_words: words, summary };
+  }),
 
   build_impersonate_payload: via(["buildImpersonatePayload"], (i) => engine.buildImpersonatePayload(i)),
   build_extraction_payload: via(["buildExtractionPayload"], (i) => engine.buildExtractionPayload(i)),

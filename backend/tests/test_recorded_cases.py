@@ -33,13 +33,24 @@ from app.services.outlook import reading
 CASES_DIR = Path(__file__).parent / "cases"
 
 
-def memory_reply(text, existing, top_position):
+def memory_reply(text, existing, top_position, labels=None, first_position=None, forgotten=()):
     parsed = llm_json.parse_llm_json(text)
-    return None if parsed is None else plan_memory_changes(parsed, existing, top_position)
+    return None if parsed is None else plan_memory_changes(
+        parsed, existing, top_position, labels=labels, first_position=first_position,
+        forgotten=forgotten)
 
 
-def consolidation_reply(text, movable):
-    return plan_consolidation(llm_json.parse_llm_json(text), movable)
+def consolidation_reply(text, groups):
+    return plan_consolidation(llm_json.parse_llm_json(text), groups)
+
+
+def summary_passes(summary, own, answers):
+    """A summary through pass after pass: the words of the memory's part after each, and the end."""
+    words = []
+    for parsed in answers:
+        summary = memory_changes.summary_after(summary, own, parsed)
+        words.append(len(summary.removeprefix(own).split()))
+    return {"memory_words": words, "summary": summary}
 
 
 def default_prompts():
@@ -222,15 +233,16 @@ def library_order(filenames):
 
 
 FUNCTIONS = {f.__name__: f for f in (
-    memory_reply, consolidation_reply, default_prompts,
+    memory_reply, consolidation_reply, summary_passes, default_prompts,
     build_chat_payload,
     engine.match_lore, engine.select_facts, engine.active_content, engine.is_out_of_character,
     engine.split_examples, engine.speaking_name, engine.opening_greetings,
     lorebook.key_matches, lorebook.strip_decorators,
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
-    memory_changes.is_movable, payloads.movable_facts, memory_changes.answer_texts,
-    memory_changes.unreadable_facts,
+    memory_changes.is_movable, payloads.movable_facts, payloads.consolidation_groups,
+    memory_changes.answer_texts,
+    memory_changes.unreadable_facts, memory_changes.summary_after,
     build_impersonate_payload, build_extraction_payload, build_consolidation_payload,
     build_card_payload,
     parse_llm_json, partial_json,

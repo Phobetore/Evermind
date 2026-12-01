@@ -16,7 +16,7 @@ from app.providers.base import ProviderEvent
 
 from .conftest import send, setup_conversation
 
-SEEDS, STEPS = 2, 30
+SEEDS, STEPS = range(2), 30
 TABLES = {"conversations": "id", "messages": "conversation_id", "memories": "conversation_id",
           "memory_summaries": "conversation_id"}
 STEP_KINDS = ["talk"] * 3 + ["pass"] * 3 + ["cut"] * 2 + [
@@ -31,13 +31,10 @@ def say(found):
     return " ".join(f"@{t}@" for t in sorted(found))
 
 
-def bullets(text):
-    return re.findall(r"^- (.*)$", text, re.MULTILINE)
-
-
 class World:
-    """What the models need of a walk, and what it saw that excuses a fact being missing."""
-    rng, count, looking, excused = None, 0, False, set()
+    """What the models need of a walk, and what it saw that excuses a fact being missing: for
+    good, or while the turns of the pass that found it out of date are there."""
+    rng, count, looking, excused, outdated, pinned = None, 0, False, set(), [], set()
 
     @classmethod
     def token(cls, prefix):
@@ -64,22 +61,36 @@ class Memory(Answering):
     def answer(self, messages):
         text = messages[0]["content"]
         if text.startswith("FACTS TO CONSOLIDATE"):
-            facts = bullets(text)
-            return json.dumps({"facts": [{"content": f"merged {say(tokens(' '.join(facts[i:i + 3])))}"}
-                                         for i in range(0, len(facts), 3)]})
-        summary, rest = text.split("CURRENT SUMMARY:\n", 1)[1].split("\n\nFACTS ALREADY RECORDED:\n")
+            # Each group's facts merged three by three, which keeps every token of them.
+            parts = re.split(r"^GROUP (\d+) .*:$", text, flags=re.MULTILINE)[1:]
+            groups = []
+            for number, lines in zip(parts[::2], parts[1::2], strict=True):
+                facts = re.findall(r"^F\d+ t\d+: (.*)$", lines, re.MULTILINE)
+                groups.append({"group": int(number), "facts": [
+                    f"merged {say(tokens(' '.join(facts[i:i + 3])))}" for i in range(0, len(facts), 3)]})
+            return json.dumps({"groups": groups})
+        rest = text.split("\n\nFACTS ALREADY RECORDED:\n", 1)[1]
         known, turns = rest.split("\n\nNEWEST TURNS:\n")
         new = sorted(tokens(turns))
-        answer = {"facts": [{"content": f"fact @{t}@"} for t in new if t not in tokens(known)],
-                  "summary": f"S {say(tokens(summary) | set(new))}"}
-        movable = [f for f in bullets(known) if f.startswith("fact @")]
+        # Each fact at the turn its token is from: the facts of a pass are spread over its turns.
+        turn_of = {t: int(n) for n, line in re.findall(r"\(turn (\d+)\): (.*)", turns)
+                   for t in tokens(line)}
+        # The summary's next paragraph: what the turns it read tell.
+        answer = {"facts": [{"content": f"fact @{t}@", "turn": turn_of[t]}
+                            for t in new if t not in tokens(known)],
+                  "summary": f"S {say(set(new))}"}
+        # The model's own facts as a pass is given them, "F12 t24: ...", and not what the player
+        # removed, listed after them: it may correct or drop those.
+        recorded = known.split("\n\nREMOVED BY THE PLAYER:\n")[0]
+        movable = [line.split(": ", 1)[1] for line in recorded.splitlines()
+                   if re.match(r"F\d+( t\d+)?: fact @", line)]
         if not World.looking and new and movable:
             pick, roll = World.rng.choice(movable), World.rng.random()
             if roll < 0.3:  # corrected by a later turn: it now says something of that turn
                 answer["updated_facts"] = [{"replaces": pick, "content": f"{pick} @{new[-1]}@"}]
-            elif roll < 0.5:  # dropped because of a later turn, for good: no cut brings it back
+            elif roll < 0.5:  # out of date: a cut before the turns this pass read brings it back
                 answer["obsolete_facts"] = [pick]
-                World.excused |= tokens(pick)
+                World.outdated.append((tokens(pick), set(new)))
             elif roll < 0.6:
                 del answer["summary"]
         return json.dumps(answer)
@@ -130,6 +141,10 @@ async def check(client, cid, edited, forgotten_ids, kept, trace, cut):
     state = await read(client, cid)
     convo = state["convo"]
     alive = set().union(*(tokens(m["content"]) for m in convo["messages"]))
+    if cut is not None:  # a cut that removed a turn a pass had read gives back what it set aside
+        World.outdated = [(said, read) for said, read in World.outdated if read <= alive]
+    forgotten = (await client.get(f"/api/conversations/{cid}/memories?forgotten=1")).json()
+    assert not {f["id"] for f in forgotten} & {f["id"] for f in state["facts"]}, trace
     last = max((m["position"] for m in convo["messages"]), default=0)
     assert convo["memory_position"] <= last, trace
     assert all(position <= last for position, _ in state["summaries"]), trace
@@ -142,25 +157,31 @@ async def check(client, cid, edited, forgotten_ids, kept, trace, cut):
     for fact in state["facts"]:
         assert fact["id"] not in forgotten_ids, (fact, trace)
         assert fact["content"].startswith(edited.get(fact["id"], "")), (fact, "lost its edit", trace)
+        # What the memory holds of its own tells only of turns still there: a cut or a branch
+        # takes away what it drew from the turns it removes, merged or not. What a person pinned
+        # they kept on purpose, and it may tell of turns since gone.
+        if fact["source"] == "auto" and not fact["is_pinned"]:
+            assert tokens(fact["content"]) - World.pinned <= alive, (fact, "of a turn gone", trace)
     # A pass reads so many turns at most: what it passes over nothing remembers, for good.
     unread = [m for m in convo["messages"] if m["position"] > (convo["memory_position"] or -1)]
     World.excused |= set().union(*(tokens(m["content"]) for m in unread[:-MAX_TURNS_PER_RUN]))
     held = set().union(*(tokens(f["content"]) for f in await facts_after_a_pass(client, cid)))
-    assert not alive - held - World.excused, ("a turn that nothing will read again", trace)
+    excused = World.excused.union(*(said for said, _ in World.outdated))
+    assert not alive - held - excused, ("a turn that nothing will read again", trace)
 
 
-async def walk(client, seed):
+async def walk(client, seed, kinds=STEP_KINDS, steps=None):
     rng = World.rng = random.Random(seed)
-    World.count, World.excused = 0, set()
+    World.count, World.excused, World.outdated, World.pinned = 0, set(), [], set()
     await client.put("/api/settings", json={"auto_memory": False})
     cid = (await setup_conversation(client, greeting="Hello." if seed % 2 else ""))["id"]
     edited, forgotten_ids, kept, trace = {}, set(), set(), []
-    for _ in range(STEPS):
+    for _ in range(steps or STEPS):
         state = await read(client, cid)
         convo, messages, facts = state["convo"], state["convo"]["messages"], state["facts"]
         base = f"/api/conversations/{cid}"
         unread = [m for m in messages if m["position"] > convo["memory_position"]]
-        step = "pass" if len(unread) > 30 else rng.choice(STEP_KINDS)
+        step = "pass" if len(unread) > 30 else rng.choice(kinds)
         trace.append(step)
         cut = None
         if step == "talk":
@@ -183,14 +204,23 @@ async def walk(client, seed):
             after = await read(client, cid)
             the_persons = {f["id"] for f in facts if f["is_pinned"] or f["source"] == "user"}
             assert the_persons <= {f["id"] for f in after["facts"]}, trace
-            if (convo["summary"] or "").startswith("TYPED"):
+            # Typed, and no pass has added to it since: a cut keeps it as it is.
+            if (convo["summary"] or "").startswith("TYPED") and convo["summary"] == convo["summary_own"]:
                 assert after["convo"]["summary"] == convo["summary"], trace
         elif step == "branch" and messages:
             message = rng.choice(messages)
+            forgotten = (await client.get(f"{base}/memories?forgotten=1")).json()
             forked = await client.post(f"/api/messages/{message['id']}/branch")
             assert await read(client, cid) == state, ("a branch changed its source", trace)
             if rng.random() < 0.7:
                 cid, cut = forked.json()["id"], message["position"]
+                # What was forgotten of the story up to the message stays forgotten in the branch,
+                # as it said before a correction drawn from the turns after it.
+                carried = (await client.get(f"/api/conversations/{cid}/memories?forgotten=1")).json()
+                assert sorted(f["content"] for f in carried) == sorted(
+                    f["previous_content"] if (f["corrected_at"] or -1) > cut else f["content"]
+                    for f in forgotten if f["source_position"] <= cut), trace
+                forgotten_ids = {f["id"] for f in carried}
         elif step in ("forget", "edit", "pin") and facts:
             fact = rng.choice(facts)
             if step == "forget":
@@ -201,10 +231,22 @@ async def walk(client, seed):
                 edited[fact["id"]] = f"{fact['content']} edited"
                 await client.patch(f"/api/memories/{fact['id']}", json={"content": edited[fact["id"]]})
             else:
+                if not fact["is_pinned"]:
+                    World.pinned |= tokens(fact["content"])
                 await client.patch(f"/api/memories/{fact['id']}", json={"is_pinned": not fact["is_pinned"]})
         await check(client, cid, edited, forgotten_ids, kept, trace, cut)
 
 
-@pytest.mark.parametrize("seed", range(SEEDS))
+@pytest.mark.parametrize("seed", SEEDS)
 async def test_a_walk_through_the_memory_of_a_conversation(client, models, seed):
     await walk(client, seed)
+
+
+# Passes enough for Condense to find older ones to merge, and cuts and branches to come after:
+# seeds whose walks condense, and one (107) that cuts back before a fact's first correction of two.
+CONDENSING = ["talk"] * 4 + ["pass"] * 4 + ["consolidate"] * 2 + ["cut", "branch"]
+
+
+@pytest.mark.parametrize("seed", (1, 5, 9, 107))
+async def test_a_walk_that_condenses_then_cuts_and_branches(client, models, seed):
+    await walk(client, seed, CONDENSING, steps=60)

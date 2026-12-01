@@ -59,8 +59,9 @@ logger = logging.getLogger(__name__)
 # A reply in progress is saved this often: a server going down loses a second of it at most.
 _FLUSH_SECONDS = 1.0
 # What the context bar above the conversation shows of the last reply's prompt.
+# The facts sent go with them, by their ids, for the panel to mark them.
 _CONTEXT_SHOWN = ("used_tokens", "budget", "context_size", "messages_included", "messages_total",
-                  "lore_matched", "parts")
+                  "lore_matched", "parts", "fact_ids")
 _CONTINUE_INSTRUCTION = (
     "[Continue your previous reply exactly where it stopped. Do not repeat anything, "
     "do not start over — just keep going seamlessly.]"
@@ -180,6 +181,15 @@ def _cut_why(message: dict) -> dict[str, dict]:
     return (message.get("meta") or {}).get("cut") or {}
 
 
+def _scene(messages: list[dict]) -> tuple[str, str]:
+    """What the player said last in character, and the last reply: an aside out of character
+    asks nothing of the story, and on a continue the reply is the one that goes on."""
+    said = next((active_content(m) for m in reversed(messages)
+                 if m["role"] == "user" and not is_out_of_character(m)), "")
+    answer = next((active_content(m) for m in reversed(messages) if m["role"] == "assistant"), "")
+    return said, answer
+
+
 async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict | None:
     """Writes one reply, and says how it ended if it failed or added nothing. A request it cannot
     run raises before anything is saved."""
@@ -257,10 +267,11 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
 
     memories, lore_entries = story["memories"], story["lore_entries"]
 
-    # Facts ranked by relevance to the last two turns; without semantic memory, by recency.
-    scene = "\n".join(active_content(m) for m in history[-2:])
+    # Facts ranked by relevance to what the player said and the reply before it; without
+    # semantic memory, by recency.
+    query = await retrieval.scene_query(*_scene(messages if continue_mode else history))
     embedding_map = await memories_repo.list_embeddings(db, convo["id"])
-    relevance_scores = await retrieval.rank(scene, embedding_map)
+    relevance_scores = retrieval.rank(query, embedding_map)
 
     def _build(passages=None, fold_leading_assistant=False):
         return build_chat_payload(
@@ -274,13 +285,14 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             retrieved_passages=passages,
             fold_leading_assistant=fold_leading_assistant,
             reminders=reminders,
+            fact_ids=True,
         )
 
     payload = _build()  # pass 1 — exposes oldest_visible / fact_positions
 
     passages = None
     passage_budget = ways.passage_budget(reminders, payload.stats["budget"])
-    if passage_budget and scene:
+    if passage_budget and query is not None:
         candidates = [m for m in history if m["position"] < payload.stats["oldest_visible"]
                       and not is_out_of_character(m)]
         if candidates:
@@ -297,7 +309,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                         if await convo_repo.set_message_embedding(db, m["id"], blob):
                             msg_emb[m["id"]] = blob
             cand_map = {m["id"]: msg_emb[m["id"]] for m in candidates if m["id"] in msg_emb}
-            scores = None if turn.stopped else await retrieval.rank(scene, cand_map)
+            scores = None if turn.stopped else retrieval.rank(query, cand_map)
             if scores:
                 passages = retrieval.select_passages(
                     scores, candidates, passage_budget,

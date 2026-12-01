@@ -119,7 +119,12 @@ export interface DataSource {
     list(conversationId: string): Promise<Memory[]>;
     create(conversationId: string, input: { content: string; is_pinned?: boolean }): Promise<Memory>;
     update(id: string, changes: { content?: string; is_pinned?: boolean }): Promise<Memory>;
+    /** Forgets the fact: where the source has `restore`, it can be given back. */
     remove(id: string): Promise<void>;
+    /** The facts a person forgot, the newest first. Absent, nothing forgotten is kept. */
+    forgotten?(conversationId: string): Promise<Memory[]>;
+    /** A forgotten fact given back: the fact in force that says it, which may be another. */
+    restore?(id: string): Promise<Memory>;
     extract(conversationId: string): Promise<ExtractResult>;
     consolidate(conversationId: string): Promise<ConsolidateResult>;
   };

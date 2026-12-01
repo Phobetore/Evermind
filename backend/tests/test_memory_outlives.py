@@ -17,7 +17,15 @@ from app.prompting import embeddings
 from app.providers.base import ProviderError, ProviderEvent
 from app.services import memory_service
 
-from .conftest import FakeProvider, send, setup_conversation, waiting_provider, within
+from .conftest import (
+    FakeProvider,
+    merge_answer,
+    passes_after_the_facts,
+    send,
+    setup_conversation,
+    waiting_provider,
+    within,
+)
 
 FACTS = {"facts": [{"content": f"Fact number {n}.", "kind": "event"} for n in range(1, 10)],
          "summary": "Read to the end."}
@@ -71,8 +79,9 @@ async def test_a_condense_whose_asker_left_goes_on_and_merges(client, monkeypatc
     monkeypatch.setattr("app.services.memory_service.get_provider", FakeProvider)
     FakeProvider.script = answers(FACTS)
     assert (await client.post(f"/api/conversations/{convo_id}/memories/extract")).status_code == 200
+    await passes_after_the_facts(convo_id)
     started, release, _ = waiting_provider(monkeypatch)
-    FakeProvider.script = answers({"facts": [{"content": "All of it, merged."}]})
+    FakeProvider.script = answers(json.loads(merge_answer(["All of it, merged."])))
     url = f"/api/conversations/{convo_id}"
 
     asking = asyncio.create_task(client.post(f"{url}/memories/consolidate"))
@@ -119,7 +128,7 @@ async def test_a_page_that_stays_gets_the_same_answers_as_before(client, monkeyp
     FakeProvider.script = answers(FACTS)
     done = await client.post(f"{url}/memories/extract")
     assert done.status_code == 200
-    assert set(done.json()) == {"facts_added", "summary", "memories"}
+    assert set(done.json()) == {"facts_added", "facts_corrected", "summary", "memories"}
     assert len(done.json()["memories"]) == 9
     assert (await client.get(url)).json()["memory_error"] is None
 

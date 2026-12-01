@@ -8,6 +8,25 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.9.1 to 3.10.0
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.10.0.db` in the data folder.
+
+- **For a program that calls the API:** `DELETE /api/memories/{id}` now forgets
+  a fact rather than erasing it (still 204). `GET
+  /api/conversations/{id}/memories?forgotten=1` lists the forgotten facts, the
+  newest first, each with its `forgotten_at`, and `POST
+  /api/memories/{id}/restore` gives one back. The list without `forgotten`
+  holds only the facts in force, as before. `PATCH /api/memories/{id}` on a
+  fact forgotten or found out of date answers 404, as for one erased before,
+  and so does `DELETE` on one found out of date.
+  `POST /api/conversations/{id}/memories/extract` also answers
+  `facts_corrected`: the facts the pass corrected, as they read now.
+- **To go back to 3.9.1, start it on the same database**: it shows again the
+  facts you forgot, and those the automatic memory found out of date.
+
 ## From 3.9.0 to 3.9.1
 
 This update asks for a restart and a reload of your pages. The database changes
