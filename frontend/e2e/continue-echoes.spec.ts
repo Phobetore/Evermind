@@ -60,7 +60,7 @@ async function shownWhole(request: APIRequestContext, id: string, shown: Awaited
   for (const text of shown.seen) expect(read(shown.after).startsWith(read(text))).toBe(true);
 }
 
-test("two continues that say the end of the reply again add only what comes after it", async ({ page, request }) => {
+test("two continues that say the end of the reply again add only what comes after it", { tag: "@desktop" }, async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "MOCK_ECHOES" } });
   await page.goto(`/#/chat/${convo.id}`);
