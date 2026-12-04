@@ -22,7 +22,7 @@ import { answering, sizeTold } from "@/lib/ai";
 import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
-import { closeOpenAction, cutAtCeilingOf, describeCut } from "@/lib/cutShort";
+import { closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
@@ -30,7 +30,7 @@ import { PATIENCE_MS, useTurn, waitingLine, type Ended, type LiveText } from "@/
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
 import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
-import { ArrowLeft, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Loader2, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Link, useBlocker, useNavigate, useParams } from "react-router";
@@ -737,6 +737,23 @@ function ChatView({ id }: { id: string }) {
     }
   }
 
+  // The ceiling being lifted before a reply is asked for again: seen to be, and not asked for twice.
+  const [lifting, setLifting] = useState(false);
+  /** The ceiling of its own the AI answering keeps, lifted, then `again` asks for the reply that
+   *  thinking took the room of; if the ceiling stays, why, and nothing is asked. */
+  async function liftAndRetry(ai: Ai, again: () => unknown) {
+    setLifting(true);
+    try {
+      tookAi(await data.connections!.models.update(ai.id, { reply_cap: { mode: "auto" } }));
+    } catch (error) {
+      toast(describeError(error, t));
+      return;
+    } finally {
+      setLifting(false);
+    }
+    await again();
+  }
+
   /** Long replies in this conversation alone, for a reply that filled the room its way keeps: the
    *  conversation as the server saved it, what the next turn reads read again, then said. */
   async function longHere() {
@@ -795,6 +812,21 @@ function ChatView({ id }: { id: string }) {
   const silent = failure?.kind === "unreachable";
   // That another reply is being written, only as long as it is.
   const refusal = refused instanceof DataError && refused.kind === "turn_running" && !busy ? null : refused;
+  // A reply that only thought, under a ceiling typed by hand that still holds: lifting it is what
+  // helps, and Retry alone would fail the same way. Said without the advice on that ceiling where
+  // it was Evermind's, or lifted since, or where the edition keeps no AIs of its own; as before
+  // where the server did not say which ceiling it was.
+  const thought = !lost && !refusal && failure?.kind === "model_only_thought" ? failure : null;
+  const liftable = thought && answeringAi && thoughtUnderCeilingOf(thought, answeringAi) ? answeringAi : null;
+  const handSet = thought?.ceiling?.mode === "fixed" && typeof thought.ceiling.tokens === "number";
+  const thoughtLine = !thought
+    ? null
+    // Until the AIs are read, the figure the server said, without the button.
+    : data.connections && handSet && (liftable || ais === null)
+      ? t("chat.unreplied.thoughtFixed", { tokens: thought.ceiling!.tokens! })
+      : thought.ceiling || !data.connections
+        ? t("chat.unreplied.thought")
+        : null;
   // Refused as too long twice: said with the AI's name where the page knows it, and asked again,
   // which sends less now that the server has said how much it reads.
   const tooLong = !lost && !refusal && failure?.kind === "model_too_long";
@@ -804,7 +836,9 @@ function ChatView({ id }: { id: string }) {
       ? t("chat.tooLong", { name: answeringAi.name })
       : failure?.kind === "nothing_added"
         ? t("chat.errors.nothingAdded")
-        : failure && !silent
+        : thoughtLine
+          ? thoughtLine
+          : failure && !silent
           ? describeFailure(failure, t)
           : unanswered === true
             ? t("chat.errors.noReply")
@@ -815,6 +849,7 @@ function ChatView({ id }: { id: string }) {
   // The plate under the text, only where a picture is drawn: with none, nothing changes.
   const veiled = shown.src !== null && shown.strength > 0;
   const drawnMessages = visibleMessages.slice(-drawn);
+  const leftUnanswered = unansweredMarks(messages);
   const lostLine = chipShown && conversation.model_lost && (
     <div
       data-model-lost
@@ -1020,6 +1055,10 @@ function ChatView({ id }: { id: string }) {
                   onLetEvermind={message.id === last?.id && answeringAi && cutAtCeilingOf(message, answeringAi)
                     ? () => letEvermind(answeringAi)
                     : undefined}
+                  onLetEvermindRetry={message.id === last?.id && answeringAi && cutAtCeilingOf(message, answeringAi)
+                    ? () => liftAndRetry(answeringAi, () => ask({ mode: "regenerate" }))
+                    : undefined}
+                  unanswered={leftUnanswered.has(message.id)}
                   // Not once this conversation already asks for long replies.
                   onLongHere={message.id === last?.id && conversation.play_overrides?.reply_length !== "long"
                     ? longHere
@@ -1035,7 +1074,7 @@ function ChatView({ id }: { id: string }) {
 
               {silent && (
                 <div className="chat-surface mx-1 my-3">
-                  <ModelSilent onRetry={retry} />
+                  <ModelSilent onRetry={retry} hosted={failure?.local === false} />
                 </div>
               )}
 
@@ -1043,8 +1082,18 @@ function ChatView({ id }: { id: string }) {
               {problem && (
                 <div className="chat-banner mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-blood/40 px-4 py-3">
                   <p role="alert" className="min-w-0 flex-[1_1_12rem] text-sm text-blood">{problem}</p>
+                  {!busy && !lost && !refusal && liftable && (
+                    <button
+                      className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs"
+                      disabled={lifting}
+                      onClick={() => void liftAndRetry(liftable, retry)}
+                    >
+                      {lifting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {t("chat.unreplied.letEvermindRetry")}
+                    </button>
+                  )}
                   {!busy && !lost && !refusal && (
-                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" onClick={retry}>
+                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>
                   )}

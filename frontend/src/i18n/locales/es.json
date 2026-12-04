@@ -361,6 +361,13 @@
       "hint@anna": "Puede que no esté disponible en este momento. Vuelva a intentarlo enseguida.",
       "settingsLink": "Mis IA",
       "retry": "Reintentar"
+    },
+    "unreplied": {
+      "thoughtFixed": "La IA ha gastado todo el espacio de su respuesta en pensar: su tope de {tokens:grouped} tokens, fijado a mano en Mis IA, cuenta su razonamiento. Mientras siga en esa cifra, reintentar fallará igual.",
+      "thought": "El modelo ha gastado toda su respuesta en pensar y no ha escrito nada. Inténtelo de nuevo: Evermind sabe ahora que razona y le deja sitio. Si vuelve a pasar, use una IA que razone menos tiempo.",
+      "letEvermindRetry": "Dejar que Evermind lo ajuste y reintentar",
+      "mark": "sin respuesta",
+      "hostedHint": "El servicio de esta IA no responde. Compruebe la conexión a Internet del ordenador donde funciona Evermind y vuelva a intentarlo."
     }
   },
   "characters": {

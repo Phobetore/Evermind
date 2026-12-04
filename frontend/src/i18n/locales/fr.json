@@ -361,6 +361,13 @@
       "hint@anna": "Il est peut-être indisponible pour le moment. Réessayez dans un instant.",
       "settingsLink": "Mes IA",
       "retry": "Réessayer"
+    },
+    "unreplied": {
+      "thoughtFixed": "L'IA a passé toute la place de sa réponse à réfléchir\u00a0: son plafond de {tokens:grouped} tokens, fixé à la main dans Mes IA, compte sa réflexion. Tant qu'il reste à ce chiffre, réessayer échouera de même.",
+      "thought": "L'IA a passé toute sa réponse à réfléchir et n'a rien écrit. Réessayez\u00a0: Evermind sait maintenant qu'elle réfléchit et lui laisse la place. Si cela recommence, prenez une IA qui réfléchit moins longtemps.",
+      "letEvermindRetry": "Laisser Evermind régler et réessayer",
+      "mark": "sans réponse",
+      "hostedHint": "Le service de cette IA ne répond pas. Vérifiez la connexion à Internet de l'ordinateur où tourne Evermind, puis réessayez."
     }
   },
   "characters": {

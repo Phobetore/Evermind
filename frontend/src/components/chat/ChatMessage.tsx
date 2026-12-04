@@ -26,7 +26,9 @@ export function ChatMessage({
   onDeleteFrom,
   onBranch,
   onLetEvermind,
+  onLetEvermindRetry,
   onLongHere,
+  unanswered = false,
 }: {
   message: Message;
   character: Character;
@@ -44,9 +46,14 @@ export function ChatMessage({
   onBranch: () => Promise<unknown>;
   /** Given while the AI answering keeps a ceiling of its own: lifts it, for a reply cut at a figure. */
   onLetEvermind?: () => Promise<unknown>;
+  /** Given with it: lifts that ceiling, then asks for the reply again, for one whose thinking took
+   *  the room under it. */
+  onLetEvermindRetry?: () => Promise<unknown>;
   /** Given where the page can adjust its conversation: long replies here, for a reply that filled
    *  the room its way keeps. */
   onLongHere?: () => Promise<unknown>;
+  /** A message of the person's left without its reply, which another of theirs follows. */
+  unanswered?: boolean;
 }) {
   const t = useT();
   // The version being rewritten: a swipe that lands meanwhile changes the one shown, not this.
@@ -94,12 +101,14 @@ export function ChatMessage({
     retry: busy ? undefined : onRegenerate,
     longHere: busy ? undefined : onLongHere,
     letEvermind: onLetEvermind,
+    letEvermindRetry: busy ? undefined : onLetEvermindRetry,
   };
   const helpWords: Record<CutAction, string> = {
     extend: t("chat.message.extend"),
     retry: t("chat.message.retry"),
     longHere: t("chat.message.longHere"),
     letEvermind: t("ai.notice.letEvermind"),
+    letEvermindRetry: t("chat.unreplied.letEvermindRetry"),
   };
   const offered = cut ? cut.actions.filter((action) => helps[action] !== undefined) : [];
 
@@ -174,6 +183,11 @@ export function ChatMessage({
           )}
           {interrupted && (
             <span className="msg-interrupted text-[0.68rem] uppercase tracking-wide">{t("chat.message.interrupted")}</span>
+          )}
+          {unanswered && (
+            <span data-unanswered-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">
+              {t("chat.unreplied.mark")}
+            </span>
           )}
           {cutAtCeiling && (
             <span data-ceiling-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">

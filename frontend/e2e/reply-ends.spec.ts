@@ -46,12 +46,14 @@ test("a model that only reasoned says so, with what to change", { tag: "@desktop
   const convo = await endingWith(request, "MOCK_REASONS_ONLY", {});
   await sendFromTheBox(page, convo.id);
 
+  // Under a ceiling Evermind set: nothing to say of a ceiling typed by hand, and Retry.
   const said = page.getByRole("alert");
   await expect(said).toHaveText(
-    t("errors.modelOnlyThought"),
+    t("chat.unreplied.thought"),
   );
   await expect(page.getByText("The model returned an empty reply.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("chat.unreplied.letEvermindRetry") })).toHaveCount(0);
   await noSidewaysScroll(page);
 });
 

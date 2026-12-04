@@ -361,6 +361,13 @@
       "hint@anna": "It may be unavailable for the moment. Try again shortly.",
       "settingsLink": "My AIs",
       "retry": "Try again"
+    },
+    "unreplied": {
+      "thoughtFixed": "The AI spent all the room of its reply thinking: its ceiling of {tokens:grouped} tokens, set by hand in My AIs, counts its thinking. As long as it stays at that figure, trying again will fail the same way.",
+      "thought": "The model spent its whole answer thinking and wrote nothing. Try again: Evermind now knows it thinks first and leaves it room. If it happens again, use an AI that does not think as long.",
+      "letEvermindRetry": "Let Evermind set it and try again",
+      "mark": "no reply",
+      "hostedHint": "This AI's service is not answering. Check the Internet connection of the computer Evermind runs on, then try again."
     }
   },
   "characters": {
