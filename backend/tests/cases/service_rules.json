@@ -358,6 +358,51 @@
    "expected": "Elle sourit, comme un homme qui compte ses sous. Il se lève. *Il marche.*"
   },
   {
+   "fn": "join_continuation",
+   "name": "a quote left open before a repeat does not take one glued to the speech it opens",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Il dit :\"Bonjour\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit :\"Bonjour\"."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote that closes a speech just before the reply's last words is not taken for one the repeat opened",
+   "input": {
+    "existing": "Il hoche la tête. Il dit \"Viens.\" comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous.\" Il part."
+   },
+   "expected": "Il hoche la tête. Il dit \"Viens.\" comme un homme qui compte ses sous. Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a guillemet the reply left open keeps its closer in the continuation",
+   "input": {
+    "existing": "Il dit : « Je ne sais vraiment pas ce que",
+    "body": "« vraiment pas ce que je veux. » Il part."
+   },
+   "expected": "Il dit : « Je ne sais vraiment pas ce que je veux. » Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a whole reply said again in guillemets leaves no lone closer",
+   "input": {
+    "existing": "Je ne sais pas ce que je veux",
+    "body": "« Je ne sais pas ce que je veux », dit-elle."
+   },
+   "expected": "Je ne sais pas ce que je veux, dit-elle."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a whole reply said again in asterisks leaves no lone asterisk",
+   "input": {
+    "existing": "Le vent se lève sur la lande",
+    "body": "*Le vent se lève sur la lande* et la pluie suit."
+   },
+   "expected": "Le vent se lève sur la lande et la pluie suit."
+  },
+  {
    "fn": "continuation_settled",
    "name": "a start that may still be the reply's end said again is held",
    "input": {
