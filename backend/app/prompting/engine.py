@@ -655,3 +655,89 @@ def trim_reply(text: str, char_name: str, user_name: str) -> str:
             text = stripped[len(prefix):].lstrip()
             break
     return text.rstrip()
+
+
+# How far back in a reply a continuation is looked for saying it again, and how much it must say
+# again to be a repeat rather than a sentence that begins as the reply ended ("Elle", "Il dit").
+_ECHO_WINDOW = 400
+_ECHO_MIN_CHARS = 12
+_ECHO_MIN_WORDS = 2
+# What a model puts before the words it says again: quotes, asterisks, dashes, ellipses.
+_ECHO_LEAD = frozenset("\"'«»“”„‘’*-–—….")
+
+
+def _squeezed(text: str) -> tuple[str, list[int]]:
+    """The text with each run of spaces as one, and for each of its characters the index in
+    ``text`` just past what it stands for."""
+    out, ends = [], []
+    for index, char in enumerate(text):
+        if char.isspace():
+            if out and out[-1] == " ":
+                ends[-1] = index + 1
+                continue
+            char = " "
+        out.append(char)
+        ends.append(index + 1)
+    return "".join(out), ends
+
+
+def _lead(said: str) -> int:
+    """How many characters at the start of a continuation come before the words it may repeat."""
+    count = 0
+    while count < len(said) and (said[count] == " " or said[count] in _ECHO_LEAD):
+        count += 1
+    return count
+
+
+def _is_echo(said: str) -> bool:
+    return len(said.strip()) >= _ECHO_MIN_CHARS and len(said.split()) >= _ECHO_MIN_WORDS
+
+
+def _echo_end(existing: str, body: str) -> int | None:
+    """Where in ``body`` what comes after the reply begins, when ``body`` first says again the
+    reply's end, or the whole reply from its start; None when it does not."""
+    head = existing.rstrip()
+    whole, _ = _squeezed(head)
+    tail, _ = _squeezed(head[-_ECHO_WINDOW:])
+    said, ends = _squeezed(body)
+    lead = _lead(said)
+    said = said[lead:]
+    if whole and said.startswith(whole) and _is_echo(whole):
+        return ends[lead + len(whole) - 1]
+    for size in range(min(len(tail), len(said)), 0, -1):
+        if tail[-size:] == said[:size]:
+            # The longest overlap: any shorter one is shorter still.
+            return ends[lead + size - 1] if _is_echo(said[:size]) else None
+    return None
+
+
+def join_continuation(existing: str, body: str) -> str:
+    """A reply and the continuation a model wrote for it, as one: a model asked to go on often
+    first says the reply's end again, or the whole reply, and that is left out. Otherwise a
+    space goes between two words that would touch."""
+    end = _echo_end(existing, body)
+    if end is None:
+        joiner = "" if not existing or not body or existing[-1].isspace() or body[0].isspace() else " "
+        return existing + joiner + body
+    rest = body[end:]
+    if not rest.strip():
+        return existing
+    return existing + (rest.lstrip() if existing[-1:].isspace() else rest)
+
+
+def continuation_settled(existing: str, body: str) -> bool:
+    """Whether more of a continuation that begins with ``body`` could change what
+    ``join_continuation`` leaves out of it: until then, what it adds to the reply is not known."""
+    head = existing.rstrip()
+    whole, _ = _squeezed(head)
+    tail, _ = _squeezed(head[-_ECHO_WINDOW:])
+    said, _ = _squeezed(body)
+    said = said[_lead(said):]
+    if whole.startswith(said):
+        return False  # nothing but quotes yet, or the reply told again from its start
+    at = tail.find(said)
+    while at != -1:
+        if at + len(said) < len(tail):
+            return False  # the reply's end may still be what it says again
+        at = tail.find(said, at + 1)
+    return True

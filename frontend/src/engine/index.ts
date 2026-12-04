@@ -12,6 +12,8 @@ export {
   splitExamples,
   stripThought,
   trimReply,
+  joinContinuation,
+  continuationSettled,
 } from "./chat";
 export { keyMatches, stripDecorators } from "./lorebook";
 export {

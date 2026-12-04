@@ -16,7 +16,7 @@ import {
   type LoreEntrySettings,
 } from "./lorebook";
 import { expandMacros, hasOriginalMacro, substitute, substituteOriginal } from "./macros";
-import { PY_WS, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, sliceCodePoints, stripThought } from "./text";
+import { PY_WS, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, pyWords, sliceCodePoints, stripThought } from "./text";
 import { estimateTokens } from "./tokens";
 import { factsBudget, loreBudget, maxFacts, type Parts, type ReminderFields } from "./ways";
 
@@ -849,6 +849,100 @@ export function trimReply(text: string, charName: string, userName: string): str
     }
   }
   return pyRstrip(body);
+}
+
+// How far back in a reply a continuation is looked for saying it again, and how much it must say
+// again to be a repeat rather than a sentence that begins as the reply ended ("Elle", "Il dit").
+const ECHO_WINDOW = 400;
+const ECHO_MIN_CHARS = 12;
+const ECHO_MIN_WORDS = 2;
+// What a model puts before the words it says again: quotes, asterisks, dashes, ellipses.
+const ECHO_LEAD = new Set([..."\"'«»“”„‘’*-–—…."]);
+const A_SPACE = new RegExp(`^[${PY_WS}]$`);
+
+/** The text's code points, each run of spaces as one, and for each the number of code points of
+ *  the text up to just past what it stands for: Python counts and slices by code point. */
+function squeezed(points: string[]): { said: string[]; ends: number[] } {
+  const said: string[] = [];
+  const ends: number[] = [];
+  points.forEach((point, index) => {
+    if (A_SPACE.test(point)) {
+      if (said.at(-1) === " ") {
+        ends[ends.length - 1] = index + 1;
+        return;
+      }
+      point = " ";
+    }
+    said.push(point);
+    ends.push(index + 1);
+  });
+  return { said, ends };
+}
+
+/** How many code points at the start of a continuation come before the words it may repeat. */
+function echoLead(said: string[]): number {
+  let count = 0;
+  while (count < said.length && (said[count] === " " || ECHO_LEAD.has(said[count]))) count++;
+  return count;
+}
+
+const isEcho = (said: string) => [...pyStrip(said)].length >= ECHO_MIN_CHARS && pyWords(said).length >= ECHO_MIN_WORDS;
+
+/** The reply whole and its last ECHO_WINDOW code points, each squeezed, as both functions read it. */
+function replyEnd(existing: string) {
+  const head = [...pyRstrip(existing)];
+  return { whole: squeezed(head).said.join(""), tail: squeezed(head.slice(-ECHO_WINDOW)).said.join("") };
+}
+
+/** Where in `body`, in code points, what comes after the reply begins, when `body` first says
+ *  again the reply's end, or the whole reply from its start; null when it does not. */
+function echoEnd(existing: string, body: string): number | null {
+  const { whole, tail } = replyEnd(existing);
+  const tailPoints = [...tail];
+  const { said: points, ends } = squeezed([...body]);
+  const lead = echoLead(points);
+  const said = points.slice(lead);
+  const wholePoints = [...whole];
+  if (wholePoints.length && said.slice(0, wholePoints.length).join("") === whole && isEcho(whole)) {
+    return ends[lead + wholePoints.length - 1];
+  }
+  for (let size = Math.min(tailPoints.length, said.length); size > 0; size--) {
+    const start = said.slice(0, size).join("");
+    if (tailPoints.slice(-size).join("") === start) {
+      // The longest overlap: any shorter one is shorter still.
+      return isEcho(start) ? ends[lead + size - 1] : null;
+    }
+  }
+  return null;
+}
+
+/** A reply and the continuation a model wrote for it, as one: a model asked to go on often first
+ *  says the reply's end again, or the whole reply, and that is left out. Otherwise a space goes
+ *  between two words that would touch. */
+export function joinContinuation(existing: string, body: string): string {
+  const end = echoEnd(existing, body);
+  if (end === null) {
+    const joiner = !existing || !body || A_SPACE.test(existing.at(-1)!) || A_SPACE.test(body[0]) ? "" : " ";
+    return existing + joiner + body;
+  }
+  const rest = [...body].slice(end).join("");
+  if (!pyStrip(rest)) return existing;
+  return existing + (existing && A_SPACE.test(existing.at(-1)!) ? pyLstrip(rest) : rest);
+}
+
+/** Whether more of a continuation that begins with `body` could change what `joinContinuation`
+ *  leaves out of it: until then, what it adds to the reply is not known. */
+export function continuationSettled(existing: string, body: string): boolean {
+  const { whole, tail } = replyEnd(existing);
+  const points = squeezed([...body]).said;
+  const said = points.slice(echoLead(points)).join("");
+  // Nothing but quotes yet, or the reply told again from its start.
+  if (whole.startsWith(said)) return false;
+  for (let at = tail.indexOf(said); at !== -1; at = tail.indexOf(said, at + 1)) {
+    // The reply's end may still be what it says again.
+    if (at + said.length < tail.length) return false;
+  }
+  return true;
 }
 
 // Python's `\s` in a pattern on text is what `str.isspace()` calls a space.

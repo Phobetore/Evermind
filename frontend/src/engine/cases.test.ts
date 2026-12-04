@@ -108,6 +108,8 @@ const ADAPTERS: Record<string, Adapter> = {
 
   continue_instruction: via([], () => engine.CONTINUE_INSTRUCTION),
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
+  join_continuation: via(["joinContinuation"], (i) => engine.joinContinuation(i.existing, i.body)),
+  continuation_settled: via(["continuationSettled"], (i) => engine.continuationSettled(i.existing, i.body)),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),

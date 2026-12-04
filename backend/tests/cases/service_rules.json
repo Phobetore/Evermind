@@ -7,6 +7,204 @@
    "expected": "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
   },
   {
+   "fn": "join_continuation",
+   "name": "the reply's last words said again after a quote are left out",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Puis il les range, sans un mot."
+   },
+   "expected": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ses sous. Puis il les range, sans un mot."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "the reply's last words said again are left out",
+   "input": {
+    "existing": "*Elle repose la tasse.* Tu n'as pas tort, mais tu oublies une chose : la nuit tombe vite ici, et les loups",
+    "body": "la nuit tombe vite ici, et les loups ne sortent qu'une fois les feux éteints. *Elle se lève.*"
+   },
+   "expected": "*Elle repose la tasse.* Tu n'as pas tort, mais tu oublies une chose : la nuit tombe vite ici, et les loups ne sortent qu'une fois les feux éteints. *Elle se lève.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "the reply's last sentence said again from its start is left out",
+   "input": {
+    "existing": "Il hoche la tête. Tu reviendras demain, quand la neige aura cessé",
+    "body": "Tu reviendras demain, quand la neige aura cessé de tomber. Pas avant."
+   },
+   "expected": "Il hoche la tête. Tu reviendras demain, quand la neige aura cessé de tomber. Pas avant."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "words said again with their spaces and line breaks otherwise are still left out",
+   "input": {
+    "existing": "Elle attend.\n\nLe vent se lève sur la lande",
+    "body": "*Le vent  se lève\nsur la lande*, froid et salé."
+   },
+   "expected": "Elle attend.\n\nLe vent se lève sur la lande*, froid et salé."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a reply told again from its start keeps only what comes after it",
+   "input": {
+    "existing": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures.",
+    "body": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. Enfin, le silence."
+   },
+   "expected": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. Enfin, le silence."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an overlap too short to be a repeat is kept",
+   "input": {
+    "existing": "Il se tait. Elle",
+    "body": "Elle se lève et part."
+   },
+   "expected": "Il se tait. Elle Elle se lève et part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a reply cut in the middle of a word is finished by what follows its repeat",
+   "input": {
+    "existing": "Il compte ses so",
+    "body": "compte ses sous un par un."
+   },
+   "expected": "Il compte ses sous un par un."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a continuation that only says the reply's end again adds nothing",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ses sous.",
+    "body": "...comme un homme qui compte ses sous."
+   },
+   "expected": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a continuation that says nothing again is joined by a space between words",
+   "input": {
+    "existing": "Il sourit.",
+    "body": "Puis il part."
+   },
+   "expected": "Il sourit. Puis il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a continuation that begins with a line break is joined as it is",
+   "input": {
+    "existing": "Il sourit.",
+    "body": "\n\n— Allons-y."
+   },
+   "expected": "Il sourit.\n\n— Allons-y."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a reply that ends on a space is joined without another",
+   "input": {
+    "existing": "Il sourit. ",
+    "body": "Puis il part."
+   },
+   "expected": "Il sourit. Puis il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an empty continuation adds nothing",
+   "input": {
+    "existing": "Il sourit.",
+    "body": ""
+   },
+   "expected": "Il sourit."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "one long word said again is no repeat",
+   "input": {
+    "existing": "Il murmure : extraordinairement",
+    "body": "extraordinairement calme, il attend."
+   },
+   "expected": "Il murmure : extraordinairement extraordinairement calme, il attend."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "two short words said again are no repeat",
+   "input": {
+    "existing": "Il dit oui",
+    "body": "dit oui, puis part."
+   },
+   "expected": "Il dit oui dit oui, puis part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat that begins further back than the end looked at is kept",
+   "input": {
+    "existing": "Puis. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44.",
+    "body": "Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Fin."
+   },
+   "expected": "Puis. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Fin."
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start that may still be the reply's end said again is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\"comme un ho"
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a quote alone is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\""
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "nothing yet is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": ""
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start that the reply's end does not hold is settled",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "Puis il"
+   },
+   "expected": true
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "the reply's end said whole and what follows it is settled",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses"
+   },
+   "expected": true
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start that may still be the reply told again from its start is held",
+   "input": {
+    "existing": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures.",
+    "body": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. "
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start longer than the end looked at is settled",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "expected": true
+  },
+  {
    "fn": "auto_title",
    "name": "the first words of a message",
    "input": {
