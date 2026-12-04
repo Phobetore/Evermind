@@ -21,24 +21,30 @@ async function stored(request: APIRequestContext, id: string): Promise<string> {
 
 /** Continues the last reply: what its bubble showed before, every text it showed meanwhile, and
  *  what it shows at the end. */
-async function continueWatched(page: Page, id: string) {
-  const reply = page.locator("[data-message-id]").last();
+async function continueWatched(request: APIRequestContext, page: Page, id: string) {
+  const convo = await (await request.get(`${API}/api/conversations/${id}`)).json();
+  // Named by its id: while it is continued the page draws it apart, and the last message then is
+  // the person's.
+  const reply = page.locator(`[data-message-id="${convo.messages.at(-1).id}"]`);
   const prose = reply.locator(".rp-prose");
   await page.waitForLoadState("networkidle");
   const before = await prose.innerText();
-  await reply.evaluate((element) => {
+  // The text last in the story, which is the reply's as it is written, then once it is kept.
+  await page.locator("[data-story]").evaluate((story) => {
     const seen: string[] = [];
     (window as unknown as { seen: string[] }).seen = seen;
     const note = () => {
-      const shown = element.querySelector(".rp-prose") as HTMLElement | null;
+      const shown = [...story.querySelectorAll<HTMLElement>(".rp-prose")].at(-1);
       if (shown && seen.at(-1) !== shown.innerText) seen.push(shown.innerText);
     };
-    new MutationObserver(note).observe(element, { subtree: true, childList: true, characterData: true });
+    new MutationObserver(note).observe(story, { subtree: true, childList: true, characterData: true });
   });
   const ends = replyEnds(page, id);
   await reply.locator('button[title="Continue the reply"]').click({ force: true });
   await ends;
   await page.waitForLoadState("networkidle");
+  const kept = await stored(request, id);
+  await expect.poll(async () => read(await prose.innerText())).toBe(read(kept));
   const after = await prose.innerText();
   const seen: string[] = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   return { before, seen, after };
@@ -67,7 +73,7 @@ test("two continues that say the end of the reply again add only what comes afte
 
   for (let round = 0; round < 2; round++) {
     const before = await stored(request, convo.id);
-    const shown = await continueWatched(page, convo.id);
+    const shown = await continueWatched(request, page, convo.id);
     const after = await stored(request, convo.id);
     expect(after.startsWith(before)).toBe(true);
     expect(echoes(before, after.slice(before.length))).toBe(false);
@@ -91,7 +97,7 @@ test("a reply cut at its ceiling, continued by a model that says its end again, 
   const before = await stored(request, convo.id);
 
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "MOCK_ECHOES" } });
-  const shown = await continueWatched(page, convo.id);
+  const shown = await continueWatched(request, page, convo.id);
   const after = await stored(request, convo.id);
   expect(after.startsWith(before)).toBe(true);
   expect(echoes(before, after.slice(before.length))).toBe(false);
