@@ -178,3 +178,32 @@ async def test_a_stop_while_the_start_is_held_keeps_what_arrived_joined(client, 
     assert reply["meta"]["interrupted"] == [0]
     # A page that follows the turn is shown what was kept.
     assert shown[-1] == reply["content"]
+
+
+async def test_a_continuation_that_thinks_first_never_shows_its_thinking(client, paced):
+    convo_id = await answered(client, paced)
+    # A model that writes its thinking into the reply, as an ordinary reply may begin.
+    paced.script = ["<thi", "nk>Il faut qu'il ", "compte encore.</think>", "Puis il ", "les range."]
+    paced.pause = 0.3
+    turn = await turns.start(ChatRequest(conversation_id=convo_id, mode="continue"))
+    shown: list[str] = []
+    thought = False
+
+    async def read():
+        nonlocal thought
+        async for event in turns.follow(turn):
+            if "text" in event:
+                shown.append(event["text"])
+            elif "delta" in event:
+                shown.append(shown[-1] + event["delta"])
+            else:
+                thought = True
+
+    await asyncio.wait_for(read(), 10)
+
+    kept = (await messages_of(client, convo_id))[-1]["content"]
+    assert kept == REPLY + " Puis il les range."
+    assert shown[-1] == kept
+    assert all(kept.startswith(text) for text in shown), shown
+    # Said as an ordinary reply's thinking is: that it thinks, nothing of what.
+    assert thought

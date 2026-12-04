@@ -39,6 +39,7 @@ from ..prompting.engine import (
     is_out_of_character,
     join_continuation,
     speaking_name,
+    strip_thought,
     trim_reply,
 )
 from ..prompting.payloads import build_impersonate_payload, prompt_tokens
@@ -393,9 +394,15 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     def show(ended: bool = False) -> None:
         """Shows what a continuation adds to the reply, joined to it, as far as that is sure:
         nothing while its start is held, unless it has ``ended``; and no space at its end yet, for
-        a closing mark that follows takes it away with it."""
+        a closing mark that follows takes it away with it. Thinking a model writes into it first
+        is never shown, as a reply's is not: the reply it goes on with is shown meanwhile."""
         nonlocal holding, shown
-        body = "".join(chunks)
+        raw = "".join(chunks)
+        body = strip_thought(raw)
+        if not body:
+            if raw.lstrip().startswith("<think>"):
+                turn.think()
+            return
         if holding and not ended and not continuation_settled(existing, body):
             return
         holding = False
