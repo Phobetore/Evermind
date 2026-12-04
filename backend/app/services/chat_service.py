@@ -23,6 +23,7 @@ import aiosqlite
 from ..errors import (
     MODEL_EMPTY,
     MODEL_ERROR,
+    MODEL_ONLY_THOUGHT,
     MODEL_TOO_LONG,
     NO_AI_MESSAGE,
     NO_CONNECTION,
@@ -43,7 +44,8 @@ from ..prompting.engine import (
 from ..prompting.payloads import build_impersonate_payload, prompt_tokens
 from ..prompting.tokens import estimate_tokens
 from ..providers import Answer, ProviderError, complete_answer, get_provider, max_tokens_sent
-from ..providers.base import STOPPED_FOR_LENGTH, CallFigures, unwritten
+from ..providers.base import STOPPED_FOR_LENGTH, UNREACHABLE, CallFigures, unwritten
+from ..providers.catalog import family_of, is_local, is_loopback
 from ..repositories import characters as characters_repo
 from ..repositories import conversations as convo_repo
 from ..repositories import lore as lore_repo
@@ -262,6 +264,34 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         if meta != answering["meta"]:
             answering = await convo_repo.update_message(db, answering["id"], meta=meta) or answering
 
+    async def all_answered() -> None:
+        """The reply answers every message of the person's since the last one, not only the newest:
+        one left without its reply keeps its mark until then."""
+        await say_unanswered(None)
+        for m in reversed(history):
+            if m["role"] != "user":
+                break
+            if m["id"] != answering["id"] and "unanswered" in (m.get("meta") or {}):
+                meta = {k: v for k, v in m["meta"].items() if k != "unanswered"}
+                await convo_repo.update_message(db, m["id"], meta=meta)
+
+    def failed(why: dict) -> dict:
+        """What the person is told of a reply that did not come, with what helps: the ceiling an
+        only-thought reply was written under, and whether an unreachable service is on this
+        network."""
+        if why["kind"] == MODEL_ONLY_THOUGHT:
+            model = ai[0]
+            return {**why, "ceiling": {"mode": model.get("reply_cap_mode") or "auto",
+                                       "tokens": max_tokens_sent(call),
+                                       "model_id": call["model_id"]}}
+        if why["kind"] == UNREACHABLE:
+            service = ai[1]
+            base_url = service.get("base_url") or ""
+            family = family_of(service.get("provider") or "", base_url,
+                               service.get("family") or "generic", service.get("family_url"))
+            return {**why, "local": is_local(family, base_url) or is_loopback(base_url)}
+        return why
+
     if answering is not None:
         await say_unanswered(True)
     turn.user_message = answering
@@ -429,7 +459,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             await convo_repo.add_message(db, convo["id"], "assistant", [body], meta=meta,
                                          message_id=turn.message_id)
             if answering is not None:
-                await say_unanswered(None)
+                await all_answered()
         written = True
 
     # At most three passes. A model that answers nothing to a story opening on the greeting is
@@ -534,7 +564,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     if error is not None and not isinstance(error, ProviderError):
         await save()  # what arrived is kept before whatever broke is told
         raise error
-    failure = {"kind": error.kind, "message": error.message} if error else None
+    failure = failed({"kind": error.kind, "message": error.message}) if error else None
     if turn.stopped or failure is not None:
         # What arrived is the reply as far as it goes, every word of it.
         await save()
@@ -546,6 +576,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             failure = {"kind": why.kind, "message": why.message}
             if why.reason:
                 failure["reason"] = why.reason
+            failure = failed(failure)
         elif continue_mode:
             return {"kind": "nothing_added", "message": "The model had nothing to add."}
         else:
