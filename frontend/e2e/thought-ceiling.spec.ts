@@ -172,10 +172,48 @@ test("a service on the Internet that does not answer says to check the connectio
   await expect(page.getByRole("alert")).not.toContainText(t("chat.modelSilent.hint"));
 
   // On this network, or not said: as before.
-  await page.unrouteAll();
-  await lastUnanswered(page, convo.id, { ...failure, local: true });
+  for (const said of [{ ...failure, local: true }, failure]) {
+    await page.unrouteAll();
+    await lastUnanswered(page, convo.id, said);
+    await page.reload();
+    await expect(page.getByRole("alert")).toContainText(t("chat.modelSilent.hint"));
+    await expect(page.getByRole("alert")).not.toContainText(t("chat.unreplied.hostedHint"));
+  }
+});
+
+test("a reply that only thought, kept from before its ceiling was said, says what it always said", async ({ page, request }) => {
+  const { convo } = await underCeiling(request);
+  await page.goto(`/#/chat/${convo.id}`);
+  await send(page, convo.id, "What now?");
+  await expect(lift(page)).toBeVisible();
+
+  await lastUnanswered(page, convo.id, { kind: "model_only_thought", message: "Only thought." });
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText(t("chat.modelSilent.hint"));
+  await expect(page.getByRole("alert")).toHaveText(t("errors.modelOnlyThought"));
+  await expect(lift(page)).toHaveCount(0);
+  await expect(retry(page)).toBeVisible();
+});
+
+test("while the AIs are read, a reply that only thought says its ceiling, and offers to lift it once they are", async ({ page, request }) => {
+  const { convo } = await underCeiling(request);
+  await page.goto(`/#/chat/${convo.id}`);
+  await send(page, convo.id, "What now?");
+  await expect(lift(page)).toBeVisible();
+
+  let read!: () => void;
+  const held = new Promise<void>((done) => { read = done; });
+  await page.route((url) => url.pathname === "/api/models", async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.fallback();
+  });
+  await page.reload();
+  const said = page.getByRole("alert");
+  await expect(said).toHaveText(t("chat.unreplied.thoughtFixed", { tokens: "400" }));
+  await expect(lift(page)).toHaveCount(0);
+
+  read();
+  await expect(lift(page)).toBeVisible();
+  await expect(said).toHaveText(t("chat.unreplied.thoughtFixed", { tokens: "400" }));
 });
 
 // The note and its two buttons on a phone, in each language, at the largest text.
