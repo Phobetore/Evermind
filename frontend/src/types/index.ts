@@ -385,6 +385,11 @@ export interface TurnFailure {
   resource?: string;
   /** A model server's own word for why it withheld the reply. */
   reason?: string;
+  /** Of a reply that only thought: the ceiling it was written under, set by hand (`fixed`) or by
+   *  Evermind, what was sent (none: null), and the AI it was of. */
+  ceiling?: { mode: "fixed" | "auto" | "unsent"; tokens: number | null; model_id: string };
+  /** Of a model that could not be reached: whether its service is on this network. */
+  local?: boolean;
 }
 
 /** What one AI, one character or one conversation has cost. `free`: it was called, never for money. */
