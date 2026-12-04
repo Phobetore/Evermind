@@ -27,6 +27,11 @@ export function pyStrip(s: string): string {
   return pyRstrip(pyLstrip(s));
 }
 
+const SPACES = new RegExp(`[${PY_WS}]+`);
+
+/** Python's `s.split()`: the words between runs of its whitespace. */
+export const pyWords = (s: string): string[] => s.split(SPACES).filter((word) => word !== "");
+
 const isHigh = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
 const isLow = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
 

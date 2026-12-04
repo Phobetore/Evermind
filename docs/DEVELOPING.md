@@ -207,6 +207,11 @@ automatic memory wait for the plan that brings the platform's models.
   (automatic, or a Remember) or a Condense last failed, with the `operation` that did, until
   that work succeeds; a Condense that succeeds says nothing of a failed pass, and neither a
   Remember nor a Condense shortens the wait of an automatic pass that failed
+- `DELETE /api/memories/{id}` forgets a fact: it is set aside, listed by
+  `GET /api/conversations/{id}/memories?forgotten=1` (the newest first) and given back by
+  `POST /api/memories/{id}/restore`. A fact a pass finds out of date is set aside too, from the
+  newest turn it read (`outdated_at`): a cut or a branch before that turn gives it back. A fact
+  set aside is in no list, no turn and no pass
 - `GET /api/ways`, `PUT /api/ways/{id}`, `POST /api/ways`, `DELETE /api/ways/{id}`,
   `POST /api/ways/{id}/reset`, `PUT /api/ways/default`: the ways of playing, written field
   by field so that two devices changing two ways do not overwrite each other;
@@ -374,6 +379,45 @@ Three things are worth knowing before changing it:
   with the player. It is the weaker shape, since the model reads its own opening
   as instruction rather than as its voice, so it is only ever a fallback.
   Observed on `rocinante-x-12b-v1`; `snowpiercer-15b-v4` handles either.
+
+## The memory of a long story
+
+A conversation remembers by facts and a summary, both tied to the story by message positions.
+What follows is how they hold over a hundred exchanges and more; the tests that hold it on a
+long story told again are `tests/test_memory_long_story.py`, beside one file per rule.
+
+- **A fact tells of a turn.** `source_position` is the turn the fact is from, as the pass writes
+  it (`"turn"`), or the newest turn the pass read when the model says none. A cut or a branch
+  judges a fact by it: a fact of a turn still there stays. A fact written by hand tells of no turn
+  (position 0), and a person's facts and pinned ones never go with a cut.
+- **Nothing the memory drops is erased.** A fact a pass or Condense finds out of date is set
+  aside from a turn (`outdated_at`), and a cut or a branch before that turn gives it back. A fact
+  a person forgets is set aside from a moment (`forgotten_at`), and only they give it back. A fact
+  set aside is sent to no turn, shown in no list but that of the forgotten, read by no pass and
+  merged by no Condense; a pass is told what the person forgot, and what it writes again in those
+  words is not kept. A correction keeps what the fact said before, and each earlier correction,
+  for a cut to undo the newest first. Only the facts a Condense merges are replaced.
+- **A pass reads facts by label.** Each recorded fact is given as `F12 t24: text` (a person's
+  with `(player)`), and the answer names the facts it corrects or drops by that label. It writes
+  at most eight new facts of thirty words, each with its turn.
+- **The summary is written in pieces.** A pass writes the next paragraph only, from the turns it
+  read, and the server adds it. What a person writes of the summary (`summary_own`) stays at its
+  start, whole, and no pass rewrites it. When the memory's own part would pass 450 words with the
+  new paragraph, the same pass is also given all but the newest paragraph to shorten
+  (`"earlier"`), and the line that asks for the answer names that key, its size and the size
+  wanted: a model that copies the shape of the JSON it is shown leaves it out otherwise. A model
+  does not always write it, or write it short: the 450 words are where the asking starts, not a
+  bound. The bound is 900: past it the oldest paragraphs go, all but the first, which tells how
+  the story began. Each pass keeps the summary it left (`memory_summaries`), for a cut back to it.
+- **Condense merges pass by pass.** The model's facts between two passes form a group; a group
+  is merged only within itself, and a merged fact tells of the newest turn of those it replaces,
+  so a cut or a branch treats it as it would have treated them. The two newest passes are left
+  alone. Across groups, Condense may only find an older fact out of date by a newer one.
+- **What a turn is sent.** Of the facts in force, a person's, pinned ones, and those of turns
+  older than the oldest message the reply reads; ranked on the player's line and the end of the
+  reply before it when semantic memory is on, by recency otherwise; then as many as the way's
+  budget holds. The reply keeps the ids of the facts it was sent (`meta.context.fact_ids`), which
+  the panel marks; a read of a conversation gives them for the newest reply only.
 
 ## Services and AIs
 
@@ -557,11 +601,15 @@ Balanced is the engine as it was, figure for figure.
   ```
 
   `cases_kept.py` says that no recorded case of that commit changed its input or
-  its expected output. `test_requests_3_7.py` replays the requests 3.7.0 sent
+  its expected output, but those its `CHANGED_ON_PURPOSE` names, each with why, and
+  each of which must have changed. `test_requests_3_7.py` replays the requests 3.7.0 sent
   (`fixtures/requests_3_7.json`, recorded on the code of 3.7.0, never by hand) and
   allows two exceptions only, each removed by name and checked on its own:
   `stream_options: {"include_usage": true}` in an OpenAI-compatible body, and the
-  wider margin of an AI that has measured nothing.
+  wider margin of an AI that has measured nothing. Every replay, of 3.7.0's, 3.8.0's
+  and the release before's requests, allows one more since 3.10.0: the memory pass's
+  own system prompt, when it is today's for the same names
+  (`memory_prompt_as_recorded`), which the recorded cases hold.
 
 ## Recorded cases
 
@@ -663,8 +711,13 @@ holds files there rather than links (`HF_HUB_DISABLE_SYMLINKS`), since
 `docker compose cp` copies a link as a link, which Windows makes only for an
 administrator or in Developer Mode: a backup would stop at the model. The model
 is only ever loaded by a task at start, so no request can trigger a download.
-Without the extra, `embed()` and `rank()` return `None` and vectors stay `NULL`:
+Without the extra, `embed()` and `scene_query()` return `None` and vectors stay `NULL`:
 recall falls back to recency, and nothing raises.
+
+A turn ranks facts and old passages on two queries: the player's last line in
+character, whole, and the end of the reply before it that e5 reads in its 512
+tokens (`end_that_fits()`); a score is 0.75 of the first closeness and 0.25 of
+the second (`SAID_WEIGHT`).
 
 ## Translations
 

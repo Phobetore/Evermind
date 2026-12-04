@@ -21,6 +21,7 @@ import { useT } from "@/i18n/useT";
 import { answering, sizeTold } from "@/lib/ai";
 import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
+import { factsSent } from "@/lib/consolidation";
 import { closeOpenAction, cutAtCeilingOf, describeCut } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
@@ -30,7 +31,7 @@ import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
 import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
 import { ArrowLeft, SlidersHorizontal } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Link, useBlocker, useNavigate, useParams } from "react-router";
 
@@ -439,6 +440,8 @@ function ChatView({ id }: { id: string }) {
   }, [outlookChanged]);
 
   const turn = useTurn(id, read, add, settled);
+  // The facts the last reply went with, for the panel to mark.
+  const sentFacts = useMemo(() => factsSent(messages), [messages]);
   const { writing, text, since, lost, outcome, refused, stop, forget } = turn;
   // A model that writes its thinking into the reply reasons too, for the bubble and the screen reader
   // alike. Only a change of it draws this view again, not each word.
@@ -1099,6 +1102,7 @@ function ChatView({ id }: { id: string }) {
           persona={persona}
           storyCuts={storyCuts}
           spent={spent}
+          sentFacts={sentFacts}
           takeFocus={panelByHand}
           onClose={() => showPanel(false)}
           onConversationChange={(patch) => {

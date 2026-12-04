@@ -173,6 +173,13 @@ class Handler(BaseHTTPRequestHandler):
                        if m.get("role") == "system"), "")
 
         memory = "memory-keeper" in system
+        # The turns a pass reads, by the number each is given, only under NEWEST TURNS: the text
+        # above them may say a turn too.
+        newest_turns = json.dumps(payload).split("NEWEST TURNS:")[-1]
+        turns_read = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", newest_turns))))
+        # The groups a Condense is given, by their numbers: it answers for each.
+        groups = [int(n) for m in payload.get("messages", []) if isinstance(m.get("content"), str)
+                  for n in re.findall(r"^GROUP (\d+) \(turns", m["content"], re.MULTILINE)]
         # A slow memory: its pass reads the words in the story, and its consolidation in the facts,
         # which the pass writes with the words in them. MOCK_MEMORY_HELD_<n> gives the same answers
         # held n seconds instead: a test that only needs facts to merge need not wait for them.
@@ -217,29 +224,41 @@ class Handler(BaseHTTPRequestHandler):
                    if "MOCK_LORE" in json.dumps(payload) else {}),
             }, ensure_ascii=False)
         elif slow_memory and "consolidating" in system:
-            # Everything merged into one fact, which shows the merge was made.
-            reply = json.dumps({"facts": [{"content": "The whole story so far, in one line."}]})
+            # Each group merged into one fact, the first into the line that shows the merge was made.
+            reply = json.dumps({"groups": [
+                {"group": n, "facts": ["The whole story so far, in one line." if n == 1
+                                       else f"Group {n} of the story, in one line."]}
+                for n in groups]})
+        elif "consolidating" in system:
+            reply = json.dumps({"groups": [{"group": n, "facts": [f"What group {n} told, in one line."]}
+                                           for n in groups]})
         elif slow_memory:
             # A fact for each turn read, as many as it takes to be worth consolidating.
-            turns = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", json.dumps(payload)))))
             reply = json.dumps({
                 "facts": [{"content": f"Turn {n} happened (MOCK_SLOW_MEMORY).", "kind": "event"}
-                          for n in turns],
-                "summary": f"Read slowly to turn {max(turns, default=0)}.",
+                          for n in turns_read],
+                "summary": f"Read slowly to turn {max(turns_read, default=0)}.",
             })
         elif "memory-keeper" in system:
             # memory extraction request -> strict JSON, a summary of its own for each pass
-            newest = max(map(int, re.findall(r"\(turn (\d+)\)", json.dumps(payload))), default=0)
+            # Each fact at the newest turn read, which it writes as a model is asked to.
+            newest = max(turns_read, default=0)
             reply = json.dumps({
                 "facts": [
                     {"content": f"{char} met the player in a sealed crypt.",
-                     "kind": "event"},
+                     "kind": "event", "turn": newest},
                     {"content": f"{char} remains wary of the player.",
-                     "kind": "relationship"},
+                     "kind": "relationship", "turn": newest},
                 ],
                 "summary": "The player woke the character in a crypt; introductions "
                            f"have been made and mistrust still dominates. Read to turn {newest}.",
             }, ensure_ascii=False)
+            # A conversation that says MOCK_CORRECTS has its pass correct the first fact it is given.
+            if "MOCK_CORRECTS" in said:
+                corrected = json.loads(reply)
+                corrected["updated_facts"] = [{"replaces": "F1",
+                                               "content": f"{char} trusts the player now."}]
+                reply = json.dumps(corrected, ensure_ascii=False)
         else:
             reply = random.choice(REPLIES).replace("{char}", char)
 

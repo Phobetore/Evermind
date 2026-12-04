@@ -11,7 +11,10 @@ from app.services import calls, memory_service
 
 from .conftest import (
     FakeProvider,
+    WordsModel,
     extract,
+    merge_answer,
+    passes_after_the_facts,
     send,
     setup_conversation,
     stored_facts,
@@ -433,15 +436,13 @@ async def test_consolidate_merges_facts(client, fake_provider):
     # moves them, with spread-out positions to check the merged stamp
     from app.db import _connect
     db = await _connect()
-    await db.execute("UPDATE memories SET source='auto', source_position=30 WHERE is_pinned=0")
-    await db.execute("UPDATE memories SET source_position=5 WHERE content LIKE '%number 3%'")
+    await db.execute("UPDATE memories SET source='auto', source_position=5 WHERE is_pinned=0")
+    await db.execute("UPDATE memories SET source_position=30 WHERE content LIKE '%number 3%'")
     await db.commit()
     await db.close()
+    await passes_after_the_facts(convo["id"])
 
-    merged = json.dumps({"facts": [
-        {"content": "Three facts merged into a single dense one."},
-        {"content": "A second synthesized fact."},
-    ]})
+    merged = merge_answer(["Three facts merged into a single dense one.", "A second synthesized fact."])
     fake_provider.script = [ProviderEvent(type="delta", text=merged), ProviderEvent(type="done")]
     resp = await client.post(f"/api/conversations/{convo['id']}/memories/consolidate")
     assert resp.status_code == 200, resp.text
@@ -450,9 +451,9 @@ async def test_consolidate_merges_facts(client, fake_provider):
     contents = {m["content"] for m in body["memories"]}
     assert "Crucial pinned fact." in contents  # pinned survived
     assert "Three facts merged into a single dense one." in contents
-    # merged facts take the oldest source position of those they replace
+    # merged facts take the newest source position of those they replace
     merged_rows = [m for m in body["memories"] if m["source"] == "auto"]
-    assert merged_rows and all(m["source_position"] == 5 for m in merged_rows)
+    assert merged_rows and all(m["source_position"] == 30 for m in merged_rows)
 
 
 async def test_consolidate_skips_when_few_facts(client, fake_provider):
@@ -463,7 +464,7 @@ async def test_consolidate_skips_when_few_facts(client, fake_provider):
     assert resp.json()["kind"] == "too_few_facts"
 
 
-MERGED = json.dumps({"facts": [{"content": "All of it, merged."}]})
+MERGED = merge_answer(["All of it, merged."])
 
 
 async def add_facts(client, convo_id, contents, *, pinned=False, by_the_model=False):
@@ -491,14 +492,15 @@ async def test_consolidation_prompt_holds_only_the_facts_it_may_merge(client, fa
     # Pinned though the model wrote it, and unpinned though written by hand.
     await add_facts(client, convo["id"], ["Pinned fact."], pinned=True, by_the_model=True)
     await add_facts(client, convo["id"], ["Hand-written fact."])
+    await passes_after_the_facts(convo["id"])
     fake_provider.script = [ProviderEvent(type="delta", text=MERGED), ProviderEvent(type="done")]
 
     resp = await client.post(f"/api/conversations/{convo['id']}/memories/consolidate")
 
     assert resp.status_code == 200, resp.text
     content = fake_provider.captured["payload"].messages[0]["content"]
-    assert content.startswith("FACTS TO CONSOLIDATE:\n- ")
-    assert all(f"- {fact}" in content for fact in movable)
+    assert content.startswith("FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0\u20130):\nF1 t0: ")
+    assert all(f": {fact}" in content for fact in movable)
     assert "Pinned fact." not in content
     assert "Hand-written fact." not in content
     # Only what was merged is replaced: the pinned and the hand-written ones stay.
@@ -521,7 +523,7 @@ async def consolidate_while(client, monkeypatch, convo_id, meanwhile):
     return await client.post(f"/api/conversations/{convo_id}/memories/consolidate")
 
 
-@pytest.mark.parametrize("change", ["pinned", "edited", "deleted", "replaced"])
+@pytest.mark.parametrize("change", ["pinned", "edited", "deleted", "replaced", "moved"])
 async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhile(
         client, fake_provider, monkeypatch, change):
     """The merge was written from all the facts that were sent: with one of them
@@ -531,6 +533,7 @@ async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhil
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     before = await stored_facts(client, convo["id"])
     sent = {f["content"]: f["id"] for f in
             (await client.get(f"/api/conversations/{convo['id']}/memories")).json()}["Movable fact 3."]
@@ -542,6 +545,14 @@ async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhil
             await client.patch(f"/api/memories/{sent}", json={"content": "Movable fact 3, edited."})
         elif change == "deleted":
             await client.delete(f"/api/memories/{sent}")
+        elif change == "moved":
+            # Its text as it was, at another turn, as a cut leaves a fact pinned then and
+            # unpinned since: a merge of it would take the turn it was sent at.
+            db = await _connect()
+            await db.execute("UPDATE memories SET source_position = source_position + 1"
+                             " WHERE id = ?", (sent,))
+            await db.commit()
+            await db.close()
         else:
             # A fact of the same text, made since, is not the one that was sent.
             db = await _connect()
@@ -560,6 +571,7 @@ async def test_nothing_is_written_when_a_fact_sent_to_the_model_changed_meanwhil
             return row
         return {"pinned": (content, position, True, source),
                 "edited": ("Movable fact 3, edited.", position, pinned, "user"),
+                "moved": (content, position + 1, pinned, source),
                 "deleted": None, "replaced": row}[change]
 
     assert await stored_facts(client, convo["id"]) == sorted(
@@ -571,6 +583,7 @@ async def test_a_second_pass_while_a_consolidation_runs_changes_nothing_and_asks
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     started, release, asked = waiting_provider(monkeypatch)
     FakeProvider.script = [ProviderEvent(type="delta", text=MERGED), ProviderEvent(type="done")]
     url = f"/api/conversations/{convo['id']}/memories"
@@ -605,6 +618,7 @@ async def test_a_consolidation_that_fails_lets_the_next_one_run(
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
+    await passes_after_the_facts(convo["id"])
     url = f"/api/conversations/{convo['id']}/memories/consolidate"
 
     if failure == "raised":
@@ -628,20 +642,36 @@ async def test_a_consolidation_that_fails_lets_the_next_one_run(
 
 async def test_a_merged_fact_that_repeats_a_fact_sent_leaves_that_fact_in_place(
         client, fake_provider):
-    """Adding it again is refused as a double, so deleting the one sent would lose it."""
+    """Its id, its own turn and its vector stay: written again, it would take the group's newest
+    turn, and a cut between the two would take away a fact of a turn still there."""
+    from app.db import _connect
+
     convo = await setup_conversation(client)
     await add_facts(client, convo["id"], [f"Movable fact {i}." for i in range(8)],
                     by_the_model=True)
-    merged = {"facts": [{"content": "Movable fact 3."}, {"content": "And more."}]}
-    fake_provider.script = [ProviderEvent(type="delta", text=json.dumps(merged)),
+    db = await _connect()
+    try:
+        await db.execute("UPDATE memories SET source_position = 2 * CAST(substr(content, 14, 1)"
+                         " AS INTEGER) WHERE conversation_id = ?", (convo["id"],))
+        await db.commit()
+    finally:
+        await db.close()
+    await passes_after_the_facts(convo["id"])
+    sent = {f["content"]: f for f in
+            (await client.get(f"/api/conversations/{convo['id']}/memories")).json()}["Movable fact 3."]
+    assert sent["source_position"] == 6
+    fake_provider.script = [ProviderEvent(type="delta", text=merge_answer(["Movable fact 3.", "And more."])),
                             ProviderEvent(type="done")]
 
     resp = await client.post(f"/api/conversations/{convo['id']}/memories/consolidate")
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["before"] == 8 and resp.json()["after"] == 2
-    assert [f[0] for f in await stored_facts(client, convo["id"])] == [
-        "And more.", "Movable fact 3."]
+    kept = {f["content"]: f for f in resp.json()["memories"]}
+    assert set(kept) == {"And more.", "Movable fact 3."}
+    assert kept["And more."]["source_position"] == 14
+    assert (kept["Movable fact 3."]["id"], kept["Movable fact 3."]["source_position"]) == (
+        sent["id"], 6)
 
 
 async def test_extraction_prompt_holds_the_facts_the_turns_and_the_default_persona(
@@ -658,9 +688,10 @@ async def test_extraction_prompt_holds_the_facts_the_turns_and_the_default_perso
     assert resp.status_code == 200, resp.text
     payload = fake_provider.captured["payload"]
     content = payload.messages[0]["content"]
-    assert "CURRENT SUMMARY:\nThey met in a crypt.\n\n" in content
-    assert "- Serana owes Alex a boot." in content
-    assert "- The crypt is cold." in content
+    assert "STORY SO FAR:\nThey met in a crypt.\n\n" in content
+    # Written by a person: the pass is told they are the player's.
+    assert "F1 (player): Serana owes Alex a boot." in content
+    assert "F2 (player): The crypt is cold." in content
     assert "(none yet)" not in content
     # The conversation has no persona of its own: the default one is the player.
     assert "Alex (turn 1): I broke the seal." in content
@@ -722,9 +753,9 @@ async def test_a_messy_extraction_reply_leaves_the_facts_a_person_would_expect(
 
 
 async def say_the_same(client, convo_id, other, same, positions):
-    """A person edits the fact ``other`` into the text of ``same``: nothing refuses it,
-    and the conversation then holds two facts of one text. ``positions`` are set
-    first, by text, to tell the two apart."""
+    """The fact ``other`` made the person's with the text of ``same``: two facts of one text, as
+    an edit left them before an edit made one fact of them, and as a database may hold them still.
+    ``positions`` are set first, by text, to tell the two apart."""
     from app.db import _connect
 
     db = await _connect()
@@ -732,13 +763,11 @@ async def say_the_same(client, convo_id, other, same, positions):
         for content, position in positions.items():
             await db.execute("UPDATE memories SET source_position = ? WHERE content = ?",
                              (position, content))
+        await db.execute("UPDATE memories SET content = ?, source = 'user' WHERE content = ?",
+                         (same, other))
         await db.commit()
     finally:
         await db.close()
-    facts = (await client.get(f"/api/conversations/{convo_id}/memories")).json()
-    target = next(f for f in facts if f["content"] == other)
-    resp = await client.patch(f"/api/memories/{target['id']}", json={"content": same})
-    assert resp.status_code == 200, resp.text
 
 
 async def test_a_drop_never_reaches_a_hand_written_fact_that_an_edit_repeated(
@@ -922,6 +951,192 @@ async def test_chat_service_passes_relevance_scores(client, fake_provider, monke
     assert scores[crypte["id"]] > scores[meteo["id"]]  # crypt-themed scene wins
 
 
+# A story played on a phone, in its own words: the player shows a photograph, the character
+# answers at length about it, then the player asks about the scar on her palm.
+SHOWN = ("*je sors une photo cornée de mon sac et la pose sur la table* C'est mon frère, Lucien. "
+         "Il a disparu en janvier. On m'a dit que vous photographiez les... les choses qu'on voit "
+         "pas. Je veux savoir s'il est mort.")
+ABOUT_THE_PHOTO = (
+    "*Il prend la photographie sans hâte, mais il la prend. Il l'approche de la fenêtre, la "
+    "retourne, l'examine au bord — l'épaisseur du carton, la coupe du coin, la façon dont le "
+    "papier a jauni de biais. C'est un regard de technicien, pas de voyant. Puis il la repose, "
+    "face à vous, et tapote le montant du doigt.*\n\nJe vais être brutal et je vous devrai des "
+    "excuses après, mais vous avez frappé à la mauvaise porte pour la mauvaise raison, et ça "
+    "m'ennuie plus que vous ne pouvez le savoir. Je ne photographie pas les choses qu'on ne voit "
+    "pas. Je photographie des murs, des chaises, des gens assis très droits, et je développe mes "
+    "plaques moi-même dans une pièce que je ne quitte pas des yeux. Les gens qui vous ont dit le "
+    "contraire vous ont vendu une adresse, pas un homme. Ils avaient probablement deux rues et un "
+    "tarif en tête.\n\n*Il se lève, va jusqu'à l'évier, se lave les mains et les essuie "
+    "longuement, le dos tourné.*\n\nCela dit — et c'est la partie qui devrait me faire taire, et "
+    "qui ne me fait pas taire — je ne vous ai pas dit « je ne peux pas ». J'ai dit « je ne fais "
+    "pas ». Ce n'est pas la même phrase, et vous êtes assez fine pour l'avoir entendue. *Il "
+    "revient, s'assoit de nouveau, cette fois sans s'accouder, les mains posées à plat sur les "
+    "cuisses.* Voilà donc ce que je peux faire pour vous, mademoiselle Vautrin, parce que je ne "
+    "peux rien faire pour les morts et je refuse de vous laisser croire le contraire une heure de "
+    "plus. Je peux vous dire tout ce que cette image contient — d'où elle vient, sur quel papier, "
+    "à quelle époque, et si le tirage est contemporain de l'homme ou postérieur à sa disparition. "
+    "C'est peu, c'est sec, et c'est vrai. Le reste dépend d'une chose que je vous demanderai après "
+    "avoir entendu votre réponse à celle-ci : qui vous a donné mon nom, et qu'est-ce que cette "
+    "personne vous a dit que je serais capable de retrouver ?")
+ABOUT_THE_SCAR = ("*je regarde ma paume, la cicatrice rose* Et ça, tu te rappelles comment je me "
+                  "suis fait ça ?")
+SCAR_FACT = ("Élise a cassé par maladresse la plaque numéro deux (mars), posée sur la table, et "
+             "s'est coupé la paume gauche en ramassant les morceaux.")
+PHOTO_FACT = ("Élise a montré à Thomas une photographie cornée de Lucien, dont le coin supérieur a "
+              "été coupé au couteau, là où le photographe apposait son cachet.")
+MEANINGS = {"paume": "hand", "cicatrice": "hand", "photo": "photo", "photographie": "photo",
+            "photographe": "photo", "photographiez": "photo", "image": "photo"}
+
+
+async def _story_up_to_the_scar(client, fake_provider, monkeypatch, model):
+    """Two facts the player wrote, room for one of them, the photograph shown and answered."""
+    from app.prompting import embeddings
+
+    monkeypatch.setattr(embeddings, "_model", model)
+    await client.put("/api/settings", json={"auto_memory": False})
+    convo = await setup_conversation(client)
+    resp = await client.put("/api/ways/balanced", json={"max_facts": 1})
+    assert resp.status_code == 200, resp.text
+    for content in (SCAR_FACT, PHOTO_FACT):
+        await client.post(f"/api/conversations/{convo['id']}/memories", json={"content": content})
+    fake_provider.script = [ProviderEvent(type="delta", text=ABOUT_THE_PHOTO),
+                            ProviderEvent(type="done")]
+    await send(client, convo["id"], content=SHOWN)
+    return convo
+
+
+async def test_the_fact_sent_is_the_one_the_player_asks_about(client, fake_provider, monkeypatch):
+    """A long reply about a photograph, then a question about a scar: the scar's fact is sent,
+    though the reply fills all the model would read of the two together."""
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, WordsModel(MEANINGS))
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+
+    system = FakeProvider.captured["payload"].system
+    assert SCAR_FACT in system and PHOTO_FACT not in system
+
+
+async def test_the_players_line_reaches_the_model_whole(client, fake_provider, monkeypatch):
+    """Even a line longer than the model reads: it reads the line from its start."""
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    model.read.clear()
+    line = ABOUT_THE_SCAR + " " + SHOWN + " " + SHOWN
+    assert len(line.split()) > model.max_seq_length
+
+    await send(client, convo["id"], content=line)
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert "query: " + line in queries
+    # The reply before it goes as its end, all of which the model reads.
+    answer = next(t for t in queries if t != "query: " + line)
+    assert ABOUT_THE_PHOTO.endswith(answer.removeprefix("query: "))
+    assert len(answer.split()) + 2 == model.max_seq_length
+
+
+async def test_a_continue_ranks_on_the_line_the_reply_answers(client, fake_provider, monkeypatch):
+    """The instruction to go on is no line of the player's: the line is the one the continued
+    reply answers, and that reply is the reply."""
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text=" Il se tait."),
+                            ProviderEvent(type="done")]
+    model.read.clear()
+
+    await send(client, convo["id"], content="", mode="continue")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + SHOWN
+    assert ABOUT_THE_PHOTO.endswith(queries[1].removeprefix("query: "))
+
+
+async def test_an_aside_out_of_character_is_not_the_line(client, fake_provider, monkeypatch):
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+    model.read.clear()
+
+    await send(client, convo["id"], content="pause, I am back in five", message_mode="ooc")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + ABOUT_THE_SCAR
+
+
+async def test_a_narrated_line_is_the_line(client, fake_provider, monkeypatch):
+    """Narration is the player playing, unlike an aside out of character."""
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    model.read.clear()
+
+    await send(client, convo["id"], content=ABOUT_THE_SCAR, message_mode="narrate")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + ABOUT_THE_SCAR
+
+
+async def test_a_regenerate_ranks_on_the_reply_before_the_line(client, fake_provider, monkeypatch):
+    """The reply being replaced answers nothing yet: the reply is the one the line answers."""
+    model = WordsModel(MEANINGS)
+    convo = await _story_up_to_the_scar(client, fake_provider, monkeypatch, model)
+    replaced = "Cette photo, cette photographie, cette image du photographe."
+    fake_provider.script = [ProviderEvent(type="delta", text=replaced), ProviderEvent(type="done")]
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+    model.read.clear()
+
+    await send(client, convo["id"], content="", mode="regenerate")
+
+    queries = [t for t in model.read if t.startswith("query: ")]
+    assert queries[0] == "query: " + ABOUT_THE_SCAR
+    assert ABOUT_THE_PHOTO.endswith(queries[1].removeprefix("query: "))
+    assert not any(replaced in t for t in model.read)
+
+
+# Three old lines of the player's: one about the scar alone, one about the photograph alone,
+# and one about the scar that also names the photograph.
+OLD_SCAR = "*je serre la main* La cicatrice de ma paume me lance encore ce soir, la nuit."
+OLD_PHOTO = "*je reprends la photo* Une photo cornée, une image jaunie, la photo de Lucien."
+OLD_BOTH = "*je serre la main* La cicatrice de ma paume, et sur la table la photo de Lucien."
+
+
+async def test_old_passages_are_ranked_on_the_line_and_the_reply(client, fake_provider,
+                                                                 monkeypatch):
+    """Room for one old passage; the player asks about the scar after a reply that ends on the
+    photograph. The passage that weighs the line three times the reply wins: neither the one
+    nearest the line alone, nor the one nearest the reply alone."""
+    from app.prompting import embeddings
+    from app.prompting.tokens import estimate_tokens
+
+    model = WordsModel({**MEANINGS, "main": "hand"})
+    monkeypatch.setattr(embeddings, "_model", model)
+    await client.put("/api/settings", json={"auto_memory": False})
+    room = max(map(estimate_tokens, (OLD_SCAR, OLD_PHOTO, OLD_BOTH))) + 5
+    resp = await client.put("/api/ways/balanced", json={"history_limit": 4, "passage_cap": room})
+    assert resp.status_code == 200, resp.text
+    convo = await setup_conversation(client)
+    for content in (OLD_SCAR, OLD_PHOTO, OLD_BOTH, "Bonsoir.", "Bonsoir."):
+        fake_provider.script = [ProviderEvent(type="delta", text="Bien."),
+                                ProviderEvent(type="done")]
+        await send(client, convo["id"], content=content)
+    fake_provider.script = [
+        ProviderEvent(type="delta", text=ABOUT_THE_PHOTO + " *Il pousse la photo vers vous.* "
+                      "Regardez cette image, cette photo."),
+        ProviderEvent(type="done")]
+    await send(client, convo["id"], content=SHOWN)
+    fake_provider.script = [ProviderEvent(type="delta", text="ok"), ProviderEvent(type="done")]
+
+    await send(client, convo["id"], content=ABOUT_THE_SCAR)
+
+    system = FakeProvider.captured["payload"].system
+    assert "### RELEVANT PAST" in system
+    assert OLD_BOTH in system
+    assert OLD_SCAR not in system and OLD_PHOTO not in system
+
+
 async def test_update_content_refreshes_embedding(client, fake_provider, monkeypatch):
     from app.db import _connect
     from app.prompting import embeddings
@@ -1063,6 +1278,7 @@ async def test_a_remember_or_a_condense_neither_shortens_nor_clears_a_failed_pas
     await db.execute("UPDATE memories SET source='auto'")
     await db.commit()
     await db.close()
+    await passes_after_the_facts(convo["id"])
     every = memory_service.MAINTENANCE_EVERY
 
     async def reply(n):
@@ -1083,7 +1299,7 @@ async def test_a_remember_or_a_condense_neither_shortens_nor_clears_a_failed_pas
     await reply(every)
     assert FakeProvider.captured == {}, "a failed Condense started the automatic pass at once"
 
-    FakeProvider.script = [ProviderEvent(type="delta", text=json.dumps({"facts": [{"content": "All merged."}]})),
+    FakeProvider.script = [ProviderEvent(type="delta", text=merge_answer(["All merged."])),
                            ProviderEvent(type="done")]
     assert (await client.post(f"{url}/memories/consolidate")).status_code == 200
     # The pass still fails, and is still told.

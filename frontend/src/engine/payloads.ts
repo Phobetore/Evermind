@@ -23,13 +23,15 @@ import {
 } from "./defaults";
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
-import { MAX_TURNS_PER_RUN } from "./memoryChanges";
-import { pyStrip } from "./text";
+import { EARLIER_WORDS, MAX_TURNS_PER_RUN, factLabels, isMovable, summaryBlocks } from "./memoryChanges";
+import { pyStrip, pyWords } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
 export { words };
 
 export const MIN_FACTS_TO_CONSOLIDATE = 8; // fewer than this and merging them is not worth a call
+export const NEWEST_GROUPS_KEPT = 2; // the facts of the newest passes still tell of what is close at hand
+export const MIN_GROUP_FACTS = 3; // a pass's facts are worth merging among themselves from three on
 
 const CARD_FIELDS: readonly string[] = [...TEXT_FIELDS, ...LIST_FIELDS];
 
@@ -91,21 +93,80 @@ export interface ExtractionMessage extends PromptMessage {
 export interface ExtractionInput<M extends ExtractionMessage = ExtractionMessage> {
   character: PromptCharacter;
   persona: PromptPersona | null;
-  conversation: { summary?: string | null; memory_position?: number | null };
+  conversation: { summary?: string | null; summary_own?: string | null; memory_position?: number | null };
   messages: readonly M[];
-  memories: readonly { content: string }[];
+  memories: readonly ExtractionFact[];
+  /** What the person forgot, the newest first. */
+  forgotten?: readonly { content: string }[] | null;
 }
 
-/** The prompt that reads the turns since the last pass for new facts and a new summary,
- *  and those turns, the newest last: the caller marks the last one's position as read.
+/** A fact as a pass is given it. Only the content is sure to be there. */
+export interface ExtractionFact {
+  id?: string;
+  content: string;
+  source_position?: unknown;
+  source?: string | null;
+  is_pinned?: boolean | null;
+}
+
+export const MAX_FORGOTTEN_SHOWN = 12; // what the person took out that a pass is told not to write again
+const FORGOTTEN_WORDS = 25; // of each, enough to know it by
+
+/** A fact as a pass reads it, `F12 t24: ...`: its label, the turn it tells of, and
+ *  whether it is the person's, which the pass may not touch. Short, as it is paid for
+ *  on every fact. */
+function recordedLine(label: string, memory: ExtractionFact): string {
+  const marks = [label];
+  const position = memory.source_position;
+  const written = (memory.source || "auto") !== "auto";
+  // A fact added by hand is at 0, which is no turn it tells of.
+  if (typeof position === "number" && Number.isInteger(position) && !(written && position === 0)) {
+    marks.push(`t${position}`);
+  }
+  if (memory.is_pinned || written) marks.push("(player)");
+  return `${marks.join(" ")}: ${memory.content}`;
+}
+
+/** The start of a text, enough to know it by: a long one would cost its whole length. */
+function firstWords(text: string): string {
+  const words = pyWords(String(text));
+  return words.slice(0, FORGOTTEN_WORDS).join(" ") + (words.length > FORGOTTEN_WORDS ? " …" : "");
+}
+
+/** The summary as a pass reads it, and the line that asks for the answer. A pass only
+ *  adds to it; a long one comes in three parts, and the pass is asked to shorten the
+ *  middle one. */
+function storySoFar(conversation: ExtractionInput["conversation"]): [string, string] {
+  const blocks = summaryBlocks(conversation.summary, conversation.summary_own);
+  if (!blocks.earlier.length) {
+    return [`STORY SO FAR:\n${conversation.summary || "(empty)"}`, "Reply with the JSON now."];
+  }
+  const parts = blocks.own ? [`STORY SO FAR, written by the player, keep as is:\n${blocks.own}`] : [];
+  parts.push(`STORY SO FAR, earlier, shorten this:\n${blocks.earlier.join("\n\n")}`);
+  parts.push(`STORY SO FAR, latest:\n${blocks.latest.join("\n\n")}`);
+  // Named, with its size and the size wanted: the JSON the prompt shows has no "earlier",
+  // and a model that copies its shape leaves the start as long as it was.
+  const words = blocks.earlier.reduce((sum, paragraph) => sum + pyWords(paragraph).length, 0);
+  return [
+    parts.join("\n\n"),
+    'Reply with the JSON now, with one more key, "earlier": the part marked "earlier, shorten ' +
+      `this" (${words} words), rewritten in at most ${EARLIER_WORDS} words.`,
+  ];
+}
+
+/** The prompt that reads the turns since the last pass for new facts and the summary's
+ *  next paragraph, and those turns, the newest last: the caller marks the last one's position as read.
  *  Null when there is no turn since, or none in character.
+ *
+ *  Each fact is given with the label of `factLabels`, by which the answer names it. What
+ *  the person forgot is listed for the pass not to write again.
  *
  *  A memory position of 0 means nothing was read, so the first turn is one to read,
  *  unless it is the greeting, which is the card's and not the story's. */
 export function buildExtractionPayload<M extends ExtractionMessage>(
   input: ExtractionInput<M>,
 ): { payload: PlainPayload; turns: M[] } | null {
-  const { character, persona, conversation, messages, memories } = input;
+  const { character, persona, conversation, messages, memories, forgotten } = input;
   const charName = speakingName(character);
   const userName = persona?.name || "User";
   const memoryPosition = conversation.memory_position || 0;
@@ -120,7 +181,12 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
   const newTurns = turns.filter((m) => !isOutOfCharacter(m));
   if (!newTurns.length) return null;
 
-  const factsBlock = memories.map((m) => `- ${m.content}`).join("\n") || "(none yet)";
+  const labels = Object.keys(factLabels(memories));
+  const factsBlock = memories.map((m, i) => recordedLine(labels[i], m)).join("\n") || "(none yet)";
+  const removed = (forgotten ?? []).slice(0, MAX_FORGOTTEN_SHOWN).map((m) => firstWords(m.content));
+  const removedBlock = removed.length
+    ? "REMOVED BY THE PLAYER:\n" + removed.map((text) => `- ${text}`).join("\n") + "\n\n"
+    : "";
   const turnsBlock = newTurns
     .map(
       (m) =>
@@ -129,16 +195,18 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
     )
     .join("\n\n");
 
+  const [story, ask] = storySoFar(conversation);
   const payload = plain(
     substitute(MEMORY_EXTRACTION_PROMPT, charName, userName),
     [
       {
         role: "user",
         content:
-          `CURRENT SUMMARY:\n${conversation.summary || "(empty)"}\n\n` +
+          `${story}\n\n` +
           `FACTS ALREADY RECORDED:\n${factsBlock}\n\n` +
+          removedBlock +
           `NEWEST TURNS:\n${turnsBlock}\n\n` +
-          "Reply with the JSON now.",
+          ask,
       },
     ],
     [],
@@ -146,21 +214,80 @@ export function buildExtractionPayload<M extends ExtractionMessage>(
   return { payload, turns };
 }
 
+/** A fact as Condense may be given it: the model's own, in force. */
+export interface CondensedFact extends ExtractionFact {
+  id: string;
+  source_position: number;
+  source: string;
+  is_pinned: boolean;
+  corrected_at?: number | null;
+}
+
+/** The facts of one pass that Condense is given, between the turns it read. */
+export interface ConsolidationGroup<F extends CondensedFact = CondensedFact> {
+  group: number;
+  first: number;
+  last: number;
+  facts: F[];
+}
+
+/** The facts Condense is given, by the pass that wrote them, oldest first: those of
+ *  `memories` that the model may merge, whose turn is after one pass's position
+ *  (`passes`, as the summary rows hold them) and up to the next one's. A fact a pass
+ *  corrected is left as it is, for a cut to undo the correction. The groups of the
+ *  `NEWEST_GROUPS_KEPT` newest passes, and those of fewer than `MIN_GROUP_FACTS` facts,
+ *  are not given. Numbered from 1. */
+export function consolidationGroups<F extends CondensedFact>(
+  memories: readonly F[],
+  passes: readonly number[],
+): ConsolidationGroup<F>[] {
+  const bounds = [...new Set(passes)].sort((a, b) => a - b);
+  const byPass = new Map<number, F[]>();
+  for (const memory of memories) {
+    if (!isMovable(memory) || (memory.corrected_at !== undefined && memory.corrected_at !== null)) continue;
+    const found = bounds.findIndex((bound) => bound >= memory.source_position);
+    const index = found === -1 ? bounds.length : found;
+    byPass.set(index, [...(byPass.get(index) ?? []), memory]);
+  }
+  const groups: ConsolidationGroup<F>[] = [];
+  for (let index = 0; index < bounds.length - NEWEST_GROUPS_KEPT; index++) {
+    const facts = byPass.get(index) ?? [];
+    if (facts.length >= MIN_GROUP_FACTS) {
+      groups.push({
+        group: groups.length + 1,
+        first: index ? bounds[index - 1] + 1 : 0,
+        last: bounds[index],
+        facts,
+      });
+    }
+  }
+  return groups;
+}
+
 export interface ConsolidationInput {
   character: PromptCharacter;
   persona: PromptPersona | null;
-  movable: readonly { content: string }[];
+  groups: readonly { group: number; first: number; last: number; facts: readonly ExtractionFact[] }[];
 }
 
-/** The prompt that merges these facts into a shorter, denser set. */
+/** The prompt that merges the facts of each group among themselves. Each fact is given
+ *  as a pass reads it, with the label of `factLabels` over the facts of all the groups,
+ *  by which the answer names a fact that a newer one makes false. */
 export function buildConsolidationPayload(input: ConsolidationInput): PlainPayload {
-  const { character, persona, movable } = input;
+  const { character, persona, groups } = input;
   const charName = speakingName(character);
   const userName = persona?.name || "User";
-  const factsBlock = movable.map((m) => `- ${m.content}`).join("\n");
+  const facts = groups.flatMap((group) => group.facts);
+  const labels = Object.keys(factLabels(facts));
+  let next = 0;
+  const blocks = groups.map(
+    (group) =>
+      `GROUP ${group.group} (turns ${group.first}\u2013${group.last}):\n` +
+      group.facts.map((m) => recordedLine(labels[next++], m)).join("\n"),
+  );
   return plain(
     substitute(MEMORY_CONSOLIDATION_PROMPT, charName, userName),
-    [{ role: "user", content: `FACTS TO CONSOLIDATE:\n${factsBlock}\n\nReply with the JSON now.` }],
+    [{ role: "user", content: "FACTS TO CONSOLIDATE:\n\n" + blocks.join("\n\n") + "\n\nReply with the JSON now." }],
     [],
   );
 }

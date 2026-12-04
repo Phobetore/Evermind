@@ -157,6 +157,9 @@ export const data: DataSource = {
     update: (id: string, changes: { content?: string; is_pinned?: boolean }) =>
       patch<Memory>(`api/memories/${seg(id)}`, changes),
     remove: (id: string) => del(`api/memories/${seg(id)}`),
+    forgotten: (conversationId: string) =>
+      get<Memory[]>(`api/conversations/${seg(conversationId)}/memories?forgotten=1`),
+    restore: (id: string) => post<Memory>(`api/memories/${seg(id)}/restore`),
     extract: (conversationId: string) =>
       post<ExtractResult>(`api/conversations/${seg(conversationId)}/memories/extract`),
     consolidate: (conversationId: string) =>

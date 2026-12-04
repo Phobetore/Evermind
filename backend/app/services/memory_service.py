@@ -1,8 +1,8 @@
 """Self-maintained long-term memory.
 
 A pass is due once MAINTENANCE_EVERY assistant replies are unread: one LLM call (the
-conversation's own connection) extracts new durable facts and rewrites the running summary to
-cover what it read. An automatic pass leaves the newest HOLD_BACK messages unread, and the
+conversation's own connection) extracts new durable facts and adds to the running summary a
+paragraph of what it read. An automatic pass leaves the newest HOLD_BACK messages unread, and the
 replies among them count toward the next one: with the player and the character taking turns,
 the first pass comes after MAINTENANCE_EVERY replies and each later one HOLD_BACK / 2 replies
 earlier, after 8 and then every 6.
@@ -32,8 +32,10 @@ from ..prompting import embeddings
 from ..prompting.engine import PromptPayload, active_content
 from ..prompting.memory_changes import (
     answer_texts,
+    fact_labels,
     plan_consolidation,
     plan_memory_changes,
+    summary_after,
     unreadable_facts,
 )
 from ..prompting.payloads import (
@@ -41,6 +43,7 @@ from ..prompting.payloads import (
     MIN_FACTS_TO_CONSOLIDATE,
     build_consolidation_payload,
     build_extraction_payload,
+    consolidation_groups,
     movable_facts,
     prompt_tokens,
 )
@@ -242,7 +245,7 @@ async def one_at_a_time(convo_id: str, work: Callable[[], Awaitable[dict]],
 async def run_maintenance(db: aiosqlite.Connection, convo_id: str,
                           hold_back: int = HOLD_BACK, operation: str = "pass") -> dict:
     """One extraction+summary pass, which leaves the ``hold_back`` newest messages for the
-    next. Returns {"facts_added": [...], "summary": str}."""
+    next. Returns {"facts_added": [...], "facts_corrected": [...], "summary": str}."""
     async def work() -> dict:
         result = await _run(db, convo_id, hold_back)
         _keep(convo_id, "pass", None, 0)
@@ -373,8 +376,8 @@ def _unreadable(answer: Answer, what: str, said: str) -> AppError:
 
 
 async def consolidate(db: aiosqlite.Connection, convo_id: str) -> dict:
-    """Merge the model's unpinned facts into a shorter, denser set.
-    Returns {"before": n, "after": n, "memories": [...]}."""
+    """Merge the model's unpinned facts of older passes, each pass's among themselves, into a
+    shorter, denser set. Returns {"before": n, "after": n, "memories": [...]}."""
     return await one_at_a_time(convo_id, lambda: _consolidate(db, convo_id), "consolidate")
 
 
@@ -387,15 +390,16 @@ async def _consolidate(db: aiosqlite.Connection, convo_id: str) -> dict:
     persona = await personas_repo.for_conversation(db, convo)
 
     all_facts = await memories_repo.list_for_conversation(db, convo_id)
-    movable = movable_facts(all_facts)
-    if len(movable) < MIN_FACTS_TO_CONSOLIDATE:
-        raise AppError("Too few facts to consolidate: only the model's unpinned facts are merged.",
-                       409, kind=TOO_FEW_FACTS)
+    groups = consolidation_groups(all_facts, await convo_repo.pass_positions(db, convo_id))
+    sent = [m for group in groups for m in group["facts"]]
+    if len(sent) < MIN_FACTS_TO_CONSOLIDATE:
+        raise AppError("Too few facts to consolidate: only the model's unpinned facts of older"
+                       " passes are merged.", 409, kind=TOO_FEW_FACTS)
 
-    payload = build_consolidation_payload(character, persona, movable)
+    payload = build_consolidation_payload(character, persona, groups)
 
     def merge(text: str) -> dict | None:
-        return plan_consolidation(parse_llm_json(text), movable)
+        return plan_consolidation(parse_llm_json(text), groups)
 
     what = "consolidation"
     answer, row = await _ask(connection, payload, lambda text: merge(text) is not None, what,
@@ -406,27 +410,33 @@ async def _consolidate(db: aiosqlite.Connection, convo_id: str) -> dict:
         await calls.discard(row)
         raise _unreadable(answer, what, "Unreadable consolidation — try again.")
 
-    vectors = await _vectors_of(merged["facts"])
+    vectors = await _vectors_of(text for group in merged["groups"] for text in group["facts"])
+    originals = {m["id"]: m for m in sent}
 
     # Refused when a fact sent changed since: its old text may be inside a merged one. Its position
-    # counts too, as a merged fact takes the oldest of those it replaces, which a cut may have moved.
+    # counts too, as a merged fact takes the newest of those it replaces, which a cut may have moved.
     try:
         async with write_transaction(db):
             now = await memories_repo.list_for_conversation(db, convo_id)
             still = {(m["id"], m["content"], m["source_position"]) for m in movable_facts(now)}
-            if any((m["id"], m["content"], m["source_position"]) not in still for m in movable):
+            if any((m["id"], m["content"], m["source_position"]) not in still for m in sent):
                 raise AppError("The facts changed while the model merged them.", 409,
                                kind=FACTS_CHANGED)
 
-            # A fact the merge repeats stays as it is: adding it again is refused as a double.
-            for content in merged["facts"]:
-                await memories_repo.add_with_vector(db, convo_id, content,
-                                                    merged["source_position"],
-                                                    vectors.get(content))
-            kept = set(merged["facts"])
-            for m in movable:
-                if m["content"] not in kept:
-                    await memories_repo.remove(db, m["id"])
+            # A fact its group's merge repeats stays as it is. The others go, and those found out
+            # of date are set aside, before the merged facts come: one of them that says the same
+            # is no double of a fact that is going.
+            for group in merged["groups"]:
+                for fact_id in group["replaces"]:
+                    if originals[fact_id]["content"] not in group["facts"]:
+                        await memories_repo.remove(db, fact_id)
+            for fact in merged["outdated"]:
+                await memories_repo.outdate(db, fact["id"], fact["at"])
+            for group in merged["groups"]:
+                for content in group["facts"]:
+                    await memories_repo.add_with_vector(db, convo_id, content,
+                                                        group["source_position"],
+                                                        vectors.get(content))
             remaining = await memories_repo.list_for_conversation(db, convo_id)
     except AppError as exc:
         await _thrown_away(exc, row)
@@ -444,20 +454,23 @@ async def _vectors_of(texts: Iterable[str]) -> dict[str, bytes]:
 
 
 async def _apply(db: aiosqlite.Connection, convo_id: str, changes: dict,
-                 vectors: dict[str, bytes], top_position: int) -> list[dict]:
-    """Make the changes of ``plan_memory_changes``, and return the facts that were added.
-    The caller commits."""
+                 vectors: dict[str, bytes], top_position: int) -> tuple[list[dict], list[dict]]:
+    """Make the changes of ``plan_memory_changes``, and return the facts that were added and
+    those that now say something else. What it drops is set aside from the newest turn read,
+    which a cut before gives back. The caller commits."""
     for fact_id in changes["delete"]:
-        await memories_repo.remove(db, fact_id)
+        await memories_repo.outdate(db, fact_id, top_position)
+    corrected = []
     for fact_id, content in changes["update"].items():
-        await memories_repo.rewrite(db, fact_id, content, vectors.get(content), top_position)
+        if await memories_repo.rewrite(db, fact_id, content, vectors.get(content), top_position):
+            corrected.append(await memories_repo.get(db, fact_id))
     added = []
     for fact in changes["add"]:
         saved = await memories_repo.add_with_vector(
             db, convo_id, fact["content"], fact["source_position"], vectors.get(fact["content"]))
         if saved:
             added.append(saved)
-    return added
+    return added, corrected
 
 
 async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
@@ -476,11 +489,14 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
                    len(messages))
     messages = messages[:min(writing, max(0, len(messages) - hold_back))]
     existing = await memories_repo.list_for_conversation(db, convo_id)
-    built = build_extraction_payload(character, persona, convo, messages, existing)
+    forgotten = await memories_repo.list_forgotten(db, convo_id)
+    built = build_extraction_payload(character, persona, convo, messages, existing, forgotten)
     if built is None:
-        return {"facts_added": [], "summary": convo.get("summary") or ""}
+        return {"facts_added": [], "facts_corrected": [], "summary": convo.get("summary") or ""}
     payload, turns = built
     top_position = turns[-1]["position"]
+    # The labels the prompt gave: a fact added by hand meanwhile would move them in a new list.
+    labels = fact_labels(existing)
     read = [m["id"] for m in messages]  # the story up to the newest of the turns, at top_position
     told = {(m["id"], m["content"]) for m in turns}  # what the model was told they say
     sent = {(m["id"], m["content"]) for m in existing}
@@ -515,19 +531,25 @@ async def _run(db: aiosqlite.Connection, convo_id: str, hold_back: int) -> dict:
             if not sent <= {(m["id"], m["content"]) for m in now}:
                 raise AppError("A fact changed while the model read the story.", 409,
                                kind=FACTS_CHANGED)
-            changes = plan_memory_changes(parsed, now, top_position)
-            added = await _apply(db, convo_id, changes, vectors, top_position)
+            # Forgotten meanwhile counts too: the person took it out before the answer was kept.
+            taken_out = [m["content"] for m in await memories_repo.list_forgotten(db, convo_id)]
+            changes = plan_memory_changes(parsed, now, top_position, labels=labels,
+                                          first_position=turns[0]["position"],
+                                          forgotten=taken_out)
+            added, corrected = await _apply(db, convo_id, changes, vectors, top_position)
             # A summary typed meanwhile stays where it put the memory: the next pass reads these
             # turns.
             typed = current["summary"] != convo["summary"]
+            summary = current["summary"]
             if not typed:
-                await convo_repo.remember(db, convo_id, top_position, changes["summary"])
+                summary = summary_after(current["summary"], current["summary_own"], parsed)
+                await convo_repo.remember(db, convo_id, top_position,
+                                          None if summary == current["summary"] else summary)
     except AppError as exc:
         await _thrown_away(exc, row)
         raise
 
-    return {"facts_added": added,
-            "summary": current["summary"] if typed else changes["summary"] or current["summary"]}
+    return {"facts_added": added, "facts_corrected": corrected, "summary": summary}
 
 
 # After each vector it stores, the start-up task lets any write waiting on the database go first.

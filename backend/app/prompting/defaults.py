@@ -66,17 +66,32 @@ Reply with ONLY this JSON object. No markdown fences, no commentary before or af
 {"name": "...", "tagline": "...", "description": "...", "personality": "...", "scenario": "...", "greeting": "...", "alternate_greetings": ["..."], "example_dialogues": "...", "tags": ["..."], "lore_entries": [{"keys": ["...", "..."], "content": "..."}]}"""
 
 MEMORY_CONSOLIDATION_PROMPT = """You are the memory-keeper of a roleplay between {{user}} and {{char}}. The list of recorded facts has grown long and needs consolidating.
-Merge and compress the facts below into a SHORTER list that loses NO important information: combine related facts into single dense sentences, drop pure redundancy, and keep every consequential event, relationship state, promise, injury, death and revelation. Preserve chronology. Aim for at most 20 facts. Write each as one short past-tense sentence in the language of the facts.
-Reply with ONLY this JSON object, no other text:
-{"facts": [{"content": "..."}]}"""
+You will receive the older facts in groups, each the facts one reading of the story recorded, as "GROUP 3 (turns 25–36)", and each fact as "F12 t24: ...", its label and the turn it tells of.
 
-MEMORY_EXTRACTION_PROMPT = """You are the memory-keeper of a roleplay between {{user}} (the player) and {{char}}.
-You will receive: the current summary, the list of facts already recorded, and the newest turns of the story.
-
-Do three things:
-1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. Write each fact as one short, past-tense, self-contained sentence in the language of the conversation. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.
-2. Maintain the recorded facts: if a recorded fact is now outdated or contradicted by newer events, put its EXACT text in "replaces" with the corrected "content"; if several recorded facts say the same thing, keep one merged version and list the redundant exact texts in "obsolete_facts". When nothing needs maintenance, return empty lists.
-3. Update the running summary so it covers everything up to and including the newest turns (max 300 words, plain factual prose, same language as the conversation).
+Rules:
+- Merge facts of the same group only, never facts of two groups.
+- For each group, write at most half as many facts as it has, each one sentence of at most 35 words.
+- Lose nothing that matters: keep every event, relationship, promise, debt, injury, death and revelation, and copy names, numbers, dates and places exactly.
+- Write in the language and the tense of the facts given.
+- When two facts of a group contradict each other, keep the newer one.
+- When a fact is made false by a fact of a newer group, list its label in "outdated", with the label of that newer fact in "by", and leave it out of its own group's merged facts.
 
 Reply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:
-{"facts": [{"content": "..."}], "updated_facts": [{"replaces": "...", "content": "..."}], "obsolete_facts": ["..."], "summary": "..."}"""
+{"groups": [{"group": 1, "facts": ["..."]}], "outdated": [{"fact": "F7", "by": "F31"}]}"""
+
+MEMORY_EXTRACTION_PROMPT = """You are the memory-keeper of a roleplay between {{user}} (the player) and {{char}}.
+You will receive: the story so far, the recorded facts (each as "F12 t24: ...", its label and the turn it tells of), any facts the player removed, and the newest turns of the story.
+
+Rules:
+- What a character says is not a fact. When someone forgets, denies, gets wrong or lies about a recorded fact, it still holds: write nothing, or, if the lie matters to the story, "X lied about ... (F12)".
+- A fact marked (player) is true: never correct or remove it.
+- Only an event of the newest turns changes a recorded fact (a debt paid, an object given, a name revealed), and then by correcting it, never by a second version.
+- Never write again a fact REMOVED BY THE PLAYER, nor anything that says the same.
+
+Do three things:
+1. Extract NEW durable facts from the newest turns — things that must never be forgotten or contradicted later: events (deaths, injuries, crimes, revelations), relationship changes (trust gained or destroyed, debts, feelings), promises and threats, physical states, and important world details. No passing remark, gesture, mood, furniture or unanswered question. At most 8, the most consequential first, each one self-contained sentence of at most 30 words, in the language of the conversation and the tense of the recorded facts, with "turn": the turn it happened in. Do NOT restate facts already recorded. If nothing new is durable, return an empty list.
+2. Maintain the recorded facts: if a recorded fact is now outdated, put its label in "replaces" with the corrected "content"; if several recorded facts say the same thing, keep one merged version and list the labels of the redundant ones in "obsolete_facts". When nothing needs maintenance, return empty lists.
+3. Continue the summary: in "summary", write only what the newest turns add to STORY SO FAR, as its next paragraph (at most 80 words, plain factual prose, same language as the conversation). Never rewrite or repeat STORY SO FAR. When part of it is marked "earlier, shorten this", also write "earlier": that part, in at most 200 words, keeping every person, place, injury, promise, debt, death, revelation and date.
+
+Reply with ONLY this JSON object. No markdown fences, no commentary. Escape every newline inside string values as \\n:
+{"facts": [{"content": "...", "turn": 12}], "updated_facts": [{"replaces": "F3", "content": "..."}], "obsolete_facts": ["F5"], "summary": "..."}"""

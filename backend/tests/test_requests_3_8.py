@@ -1,5 +1,7 @@
 """The requests each AI sent in 3.8.0, kept in fixtures/requests_3_8.json so that the update that
-counts every call can be shown to send every model the same ones, with no exception at all.
+counts every call can be shown to send every model the same ones, with two exceptions only: the
+memory pass's own prompt, which 3.10.0 changes on purpose (``memory_prompt_as_recorded``), and
+the facts a turn's meta.context names as sent, which it adds (``context_as_recorded``).
 
 The seed is the one of requests_before.json, brought to 3.8.0 (every migration up to 022 run on
 it), then, by SQL, what 3.8.0 added and the seeds before never meet, in three variants:
@@ -33,7 +35,9 @@ from .test_requests_before import (
     CALLS,
     Server,
     call_each,
+    context_as_recorded,
     lent_to_every_provider,
+    memory_prompt_as_recorded,
     put_seed,
 )
 from .test_requests_before import RECORDED as BEFORE
@@ -160,8 +164,13 @@ async def test_what_3_8_0_sent_is_sent_again(tmp_path):
         await limits.drain()
         assert set(sent) == set(recorded[variant])
         for conn_id, calls in recorded[variant].items():
-            for call in (*CALLS, "turn_context"):
-                assert same(calls[call], sent[conn_id][call]), (variant, conn_id, call)
+            for call in CALLS:
+                # But for the memory pass's own prompt, which 3.10.0 changes on purpose.
+                body = memory_prompt_as_recorded(calls[call], sent[conn_id][call])
+                assert same(calls[call], body), (variant, conn_id, call)
+            # And but for the facts a turn names as sent with it, which 3.10.0 adds.
+            context = context_as_recorded(sent[conn_id]["turn_context"])
+            assert same(calls["turn_context"], context), (variant, conn_id, "turn_context")
 
 
 def test_the_recording_is_whole():
