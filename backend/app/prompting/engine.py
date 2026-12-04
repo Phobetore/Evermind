@@ -670,7 +670,10 @@ _ECHO_CLOSER = {"*": "*", '"': '"', "«": "»", "“": "”", "„": "“"}
 # What may follow a mark that closes, before the space or the end of line after it.
 _CLOSING_PUNCTUATION = frozenset(".,;:!?…)]'’") | frozenset(_ECHO_CLOSER.values())
 # A dash after a mark breaks the sentence there, even glued to the next word: the mark closes.
-_BREAKING_DASHES = frozenset("-–—")
+_BREAKING_DASHES = frozenset("–—")
+# A hyphen may break the sentence too ("sous*-il"), or join what the author wrote ("3*-4",
+# "mot*-ci"): it breaks only when no mark like this one comes later on the line.
+_HYPHEN = "-"
 # The spaces that go with such a closing mark, line breaks aside.
 _INLINE_SPACES = " \t  "
 
@@ -753,12 +756,15 @@ def _echo_end(existing: str, body: str) -> tuple[int, str] | None:
 def _closes_here(line: str, at: int) -> bool:
     """Whether a mark alike on both sides, at ``at`` in the line that follows a repeat, sits as a
     closer: right after a word, and followed by the end of the line, a space or a dash, past any
-    closing punctuation. Placed otherwise (before a word, a digit, an ellipsis glued to a word)
-    it opens something new, or is not a mark at all ("3*4")."""
+    closing punctuation; before a hyphen, only when it is the line's last mark of its kind.
+    Placed otherwise (before a word, a digit, an ellipsis glued to a word) it opens something
+    new, or is not a mark at all ("3*4")."""
     after_word = at == 0 or not line[at - 1].isspace()
     after = at + 1
     while after < len(line) and line[after] in _CLOSING_PUNCTUATION:
         after += 1
+    if after < len(line) and line[after] == _HYPHEN:
+        return after_word and line[at] not in line[after:]
     return after_word and (after == len(line) or line[after].isspace() or line[after] in _BREAKING_DASHES)
 
 

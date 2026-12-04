@@ -865,7 +865,10 @@ const ECHO_CLOSER = new Map(Object.entries({ "*": "*", '"': '"', "«": "»", "�
 // What may follow a mark that closes, before the space or the end of line after it.
 const CLOSING_PUNCTUATION = new Set([...".,;:!?…)]'’", ...ECHO_CLOSER.values()]);
 // A dash after a mark breaks the sentence there, even glued to the next word: the mark closes.
-const BREAKING_DASHES = new Set([..."-–—"]);
+const BREAKING_DASHES = new Set([..."–—"]);
+// A hyphen may break the sentence too ("sous*-il"), or join what the author wrote ("3*-4",
+// "mot*-ci"): it breaks only when no mark like this one comes later on the line.
+const HYPHEN = "-";
 // The spaces that go with such a closing mark, line breaks aside.
 const INLINE_SPACES_AT_END = /[ \t  ]+$/u;
 const A_SPACE = new RegExp(`^[${PY_WS}]$`);
@@ -960,13 +963,14 @@ function echoEnd(existing: string, body: string): { end: number; opened: string[
 
 /** Whether a mark alike on both sides, at `at` in the line that follows a repeat, sits as a
  *  closer: right after a word, and followed by the end of the line, a space or a dash, past any
- *  closing punctuation. Placed otherwise (before a word, a digit, an ellipsis glued to a word)
- *  it opens something new, or is not a mark at all ("3*4"). Every mark and punctuation is one
- *  code unit. */
+ *  closing punctuation; before a hyphen, only when it is the line's last mark of its kind.
+ *  Placed otherwise (before a word, a digit, an ellipsis glued to a word) it opens something
+ *  new, or is not a mark at all ("3*4"). Every mark and punctuation is one code unit. */
 function closesHere(line: string, at: number): boolean {
   const afterWord = at === 0 || !A_SPACE.test(line[at - 1]);
   let after = at + 1;
   while (after < line.length && CLOSING_PUNCTUATION.has(line[after])) after++;
+  if (after < line.length && line[after] === HYPHEN) return afterWord && !line.slice(after).includes(line[at]);
   return afterWord && (after === line.length || A_SPACE.test(line[after]) || BREAKING_DASHES.has(line[after]));
 }
 

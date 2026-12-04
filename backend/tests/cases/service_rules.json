@@ -476,6 +476,24 @@
   },
   {
    "fn": "join_continuation",
+   "name": "an asterisk before a minus sign after a repeat in asterisks is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit 3*-4 font.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit 3*-4 font.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a hyphen with another asterisk after it on the line is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit ce mot*-ci.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit ce mot*-ci.*"
+  },
+  {
+   "fn": "join_continuation",
    "name": "a whole reply said again in guillemets leaves no lone closer",
    "input": {
     "existing": "Je ne sais pas ce que je veux",
