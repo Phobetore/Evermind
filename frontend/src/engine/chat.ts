@@ -954,6 +954,17 @@ function echoEnd(existing: string, body: string): { end: number; opened: string[
   return null;
 }
 
+const A_LETTER = /^\p{L}$/u;
+
+/** Whether a mark alike on both sides, at `at` in the line that follows a repeat, sits as a
+ *  closer: right after a word, not before one. Placed otherwise it opens something new. Every
+ *  mark is one code unit; the letter after it may be two. */
+function closesHere(line: string, at: number): boolean {
+  const afterWord = at === 0 || !A_SPACE.test(line[at - 1]);
+  const next = line.codePointAt(at + 1);
+  return afterWord && !(next !== undefined && A_LETTER.test(String.fromCodePoint(next)));
+}
+
 /** What follows a repeat, without the marks that close those `opened` before it, and the spaces
  *  just before them. Only in its first line, and not one that closes a mark opened after the
  *  repeat. */
@@ -962,7 +973,9 @@ function unpaired(rest: string, marks: string[]): string {
     const closer = ECHO_CLOSER.get(mark)!;
     const line = rest.split("\n", 1)[0];
     const at = line.indexOf(closer);
-    if (at !== -1 && (closer === mark || !line.slice(0, at).includes(mark))) {
+    if (at === -1) continue;
+    if (closer === mark && !closesHere(line, at)) continue;
+    if (closer === mark || !line.slice(0, at).includes(mark)) {
       rest = rest.slice(0, at).replace(INLINE_SPACES_AT_END, "") + rest.slice(at + 1);
     }
   }

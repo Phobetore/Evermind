@@ -746,6 +746,13 @@ def _echo_end(existing: str, body: str) -> tuple[int, str] | None:
     return None
 
 
+def _closes_here(line: str, at: int) -> bool:
+    """Whether a mark alike on both sides, at ``at`` in the line that follows a repeat, sits as a
+    closer: right after a word, not before one. Placed otherwise it opens something new."""
+    after_word = at == 0 or not line[at - 1].isspace()
+    return after_word and not (at + 1 < len(line) and line[at + 1].isalpha())
+
+
 def _unpaired(rest: str, opened: str) -> str:
     """What follows a repeat, without the marks that close those ``opened`` before it, and the
     spaces just before them. Only in its first line, and not one that closes a mark opened
@@ -754,7 +761,11 @@ def _unpaired(rest: str, opened: str) -> str:
         closer = _ECHO_CLOSER[mark]
         line = rest.split("\n", 1)[0]
         at = line.find(closer)
-        if at != -1 and (closer == mark or mark not in line[:at]):
+        if at == -1:
+            continue
+        if closer == mark and not _closes_here(line, at):
+            continue
+        if closer == mark or mark not in line[:at]:
             rest = rest[:at].rstrip(_INLINE_SPACES) + rest[at + 1:]
     return rest
 

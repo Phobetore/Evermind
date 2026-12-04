@@ -331,6 +331,33 @@
    "expected": "Elle sourit, comme un homme qui compte"
   },
   {
+   "fn": "join_continuation",
+   "name": "an asterisk left open before a repeat does not take one that opens an action later",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit \"non\" puis *sourit*."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit \"non\" puis *sourit*."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote left open before a repeat does not take one that opens a speech later",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Puis il dit : \"Bonjour\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Puis il dit : \"Bonjour\"."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk left open before a repeat does not take one that opens the next action",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il se lève. *Il marche.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il se lève. *Il marche.*"
+  },
+  {
    "fn": "continuation_settled",
    "name": "a start that may still be the reply's end said again is held",
    "input": {
