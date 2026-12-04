@@ -859,6 +859,11 @@ const ECHO_MIN_CHARS = 12;
 const ECHO_MIN_WORDS = 2;
 // What a model puts before the words it says again: quotes, asterisks, dashes, ellipses.
 const ECHO_LEAD = new Set([..."\"'«»“”„‘’*-–—…."]);
+// The mark that closes each one a model may open before the words it says again, and closes
+// after them: left in, it would close nothing.
+const ECHO_CLOSER = new Map(Object.entries({ "*": "*", '"': '"', "«": "»", "“": "”", "„": "“" }));
+// The spaces that go with such a closing mark, line breaks aside.
+const INLINE_SPACES_AT_END = /[ \t  ]+$/u;
 const A_SPACE = new RegExp(`^[${PY_WS}]$`);
 
 /** The text's code points, each run of spaces as one, and for each the number of code points of
@@ -895,38 +900,85 @@ function replyEnd(existing: string) {
   return { whole: squeezed(head).said.join(""), tail: squeezed(head.slice(-ECHO_WINDOW)).said.join("") };
 }
 
+const countOf = (text: string, mark: string) => text.split(mark).length - 1;
+
+/** Whether the mark at `at` opens rather than closes: a quote or an asterisk alike on both sides
+ *  opens when those before it are paired. Every mark is one code unit. */
+function opens(text: string, at: number): boolean {
+  const mark = text[at];
+  return ECHO_CLOSER.get(mark) !== mark || countOf(text.slice(0, at), mark) % 2 === 0;
+}
+
+function leftOpen(text: string, mark: string): boolean {
+  const closer = ECHO_CLOSER.get(mark)!;
+  if (closer === mark) return countOf(text, mark) % 2 === 1;
+  return text.lastIndexOf(mark) > text.lastIndexOf(closer);
+}
+
+/** The marks among `marks`, put before the words said again, that the continuation opened
+ *  itself: not the reply's own, said again with its words or left open for it to close. */
+function opened(marks: string[], reply: string, before: string): string[] {
+  const own = new Set<string>();
+  let at = before.length;
+  while (at && (before[at - 1] === " " || ECHO_LEAD.has(before[at - 1]))) {
+    at--;
+    if (ECHO_CLOSER.has(before[at]) && opens(before, at)) own.add(before[at]);
+  }
+  return [...new Set(marks)].filter((mark) => ECHO_CLOSER.has(mark) && !own.has(mark) && !leftOpen(reply, mark));
+}
+
 /** Where in `body`, in code points, what comes after the reply begins, when `body` first says
- *  again the reply's end, or the whole reply from its start; null when it does not. */
-function echoEnd(existing: string, body: string): number | null {
+ *  again the reply's end, or the whole reply from its start, and the marks it opened before
+ *  saying it; null when it does not. */
+function echoEnd(existing: string, body: string): { end: number; opened: string[] } | null {
   const { whole, tail } = replyEnd(existing);
+  const head = pyRstrip(existing);
   const tailPoints = [...tail];
   const { said: points, ends } = squeezed([...body]);
   const lead = echoLead(points);
+  const marks = points.slice(0, lead);
   const said = points.slice(lead);
   const wholePoints = [...whole];
   if (wholePoints.length && said.slice(0, wholePoints.length).join("") === whole && isEcho(whole)) {
-    return ends[lead + wholePoints.length - 1];
+    return { end: ends[lead + wholePoints.length - 1], opened: opened(marks, head, "") };
   }
   for (let size = Math.min(tailPoints.length, said.length); size > 0; size--) {
     const start = said.slice(0, size).join("");
     if (tailPoints.slice(-size).join("") === start) {
       // The longest overlap: any shorter one is shorter still.
-      return isEcho(start) ? ends[lead + size - 1] : null;
+      if (!isEcho(start)) return null;
+      const before = wholePoints.slice(0, wholePoints.length - size).join("");
+      return { end: ends[lead + size - 1], opened: opened(marks, head, before) };
     }
   }
   return null;
 }
 
+/** What follows a repeat, without the marks that close those `opened` before it, and the spaces
+ *  just before them. Only in its first line, and not one that closes a mark opened after the
+ *  repeat. */
+function unpaired(rest: string, marks: string[]): string {
+  for (const mark of marks) {
+    const closer = ECHO_CLOSER.get(mark)!;
+    const line = rest.split("\n", 1)[0];
+    const at = line.indexOf(closer);
+    if (at !== -1 && (closer === mark || !line.slice(0, at).includes(mark))) {
+      rest = rest.slice(0, at).replace(INLINE_SPACES_AT_END, "") + rest.slice(at + 1);
+    }
+  }
+  return rest;
+}
+
 /** A reply and the continuation a model wrote for it, as one: a model asked to go on often first
- *  says the reply's end again, or the whole reply, and that is left out. Otherwise a space goes
- *  between two words that would touch. */
+ *  says the reply's end again, or the whole reply, and that is left out, with the quotes it put
+ *  around it. Otherwise a space goes between two words that would touch. */
 export function joinContinuation(existing: string, body: string): string {
-  const end = echoEnd(existing, body);
-  if (end === null) {
+  const found = echoEnd(existing, body);
+  if (found === null) {
     const joiner = !existing || !body || A_SPACE.test(existing.at(-1)!) || A_SPACE.test(body[0]) ? "" : " ";
     return existing + joiner + body;
   }
-  const rest = [...body].slice(end).join("");
+  const rest = unpaired([...body].slice(found.end).join(""), found.opened);
   if (!pyStrip(rest)) return existing;
   return existing + (existing && A_SPACE.test(existing.at(-1)!) ? pyLstrip(rest) : rest);
 }

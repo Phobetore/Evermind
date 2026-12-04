@@ -35,12 +35,12 @@
   },
   {
    "fn": "join_continuation",
-   "name": "words said again with their spaces and line breaks otherwise are still left out",
+   "name": "a repeat in asterisks leaves no lone asterisk",
    "input": {
     "existing": "Elle attend.\n\nLe vent se lève sur la lande",
     "body": "*Le vent  se lève\nsur la lande*, froid et salé."
    },
-   "expected": "Elle attend.\n\nLe vent se lève sur la lande*, froid et salé."
+   "expected": "Elle attend.\n\nLe vent se lève sur la lande, froid et salé."
   },
   {
    "fn": "join_continuation",
@@ -140,6 +140,195 @@
     "body": "Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Fin."
    },
    "expected": "Puis. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Fin."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by an ellipsis is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "…comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a long dash is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "— comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a short dash is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "– comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a hyphen is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "- comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by an apostrophe is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "'comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a curly apostrophe is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "‘comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a closing curly apostrophe is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "’comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a closing curly quote is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "”comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a closing guillemet is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "»comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in guillemets is left out with its closing one",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "«\u00a0comme un homme qui compte ses sous.\u00a0»"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in guillemets is left out with its closing one and the space before it",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "«\u00a0comme un homme qui compte ses sous.\u00a0» Puis il les range."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Puis il les range."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in curly quotes is left out with its closing one",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "“comme un homme qui compte ses sous.” Puis il les range."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Puis il les range."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in low quotes is left out with its closing one",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "„comme un homme qui compte ses sous.“"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in quotes over an action leaves no lone quote",
+   "input": {
+    "existing": "\"Cartographe, ça, je l'entends. Ce que j'entends aussi, c'est que vous m'avez servi une profession en manière de réponse.\" *Je reprends le tisonnier et je le plante dans le sable de l'âtre, pointe en bas, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous avant de marchander, et qui sait déjà que vous en avez moins que vous ne le dites.\""
+   },
+   "expected": "\"Cartographe, ça, je l'entends. Ce que j'entends aussi, c'est que vous m'avez servi une profession en manière de réponse.\" *Je reprends le tisonnier et je le plante dans le sable de l'âtre, pointe en bas, comme un homme qui compte ses sous avant de marchander, et qui sait déjà que vous en avez moins que vous ne le dites."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote that only closes the repeat leaves nothing to add",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte\""
+   },
+   "expected": "Elle sourit, comme un homme qui compte"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote the reply leaves open is closed after the repeat",
+   "input": {
+    "existing": "Il dit : \"Tu reviendras demain, quand la neige aura cessé",
+    "body": "\"quand la neige aura cessé de tomber.\" Il part."
+   },
+   "expected": "Il dit : \"Tu reviendras demain, quand la neige aura cessé de tomber.\" Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote the reply opens before the words said again is the reply's own",
+   "input": {
+    "existing": "Elle murmure. \"Tu reviendras demain, quand la neige aura cessé.\" Il part",
+    "body": "\"Tu reviendras demain, quand la neige aura cessé.\" Il part sans un mot. \"Adieu.\""
+   },
+   "expected": "Elle murmure. \"Tu reviendras demain, quand la neige aura cessé.\" Il part sans un mot. \"Adieu.\""
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote in a later paragraph is not the repeat's",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous.\n\n\"Adieu\", dit-il."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous.\n\n\"Adieu\", dit-il."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a guillemet closing one opened after the repeat is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "«\u00a0comme un homme qui compte ses sous, «\u00a0les miens\u00a0», dit-il."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous, «\u00a0les miens\u00a0», dit-il."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat after a reply that ends on a space is glued without another",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte ",
+    "body": "comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat followed only by spaces adds nothing",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "comme un homme qui compte   "
+   },
+   "expected": "Elle sourit, comme un homme qui compte"
   },
   {
    "fn": "continuation_settled",

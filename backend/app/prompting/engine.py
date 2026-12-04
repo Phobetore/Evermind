@@ -664,6 +664,11 @@ _ECHO_MIN_CHARS = 12
 _ECHO_MIN_WORDS = 2
 # What a model puts before the words it says again: quotes, asterisks, dashes, ellipses.
 _ECHO_LEAD = frozenset("\"'«»“”„‘’*-–—….")
+# The mark that closes each one a model may open before the words it says again, and closes
+# after them: left in, it would close nothing.
+_ECHO_CLOSER = {"*": "*", '"': '"', "«": "»", "“": "”", "„": "“"}
+# The spaces that go with such a closing mark, line breaks aside.
+_INLINE_SPACES = " \t  "
 
 
 def _squeezed(text: str) -> tuple[str, list[int]]:
@@ -693,33 +698,77 @@ def _is_echo(said: str) -> bool:
     return len(said.strip()) >= _ECHO_MIN_CHARS and len(said.split()) >= _ECHO_MIN_WORDS
 
 
-def _echo_end(existing: str, body: str) -> int | None:
+def _opens(text: str, at: int) -> bool:
+    """Whether the mark at ``at`` opens rather than closes: a quote or an asterisk alike on both
+    sides opens when those before it are paired."""
+    mark = text[at]
+    return _ECHO_CLOSER[mark] != mark or text[:at].count(mark) % 2 == 0
+
+
+def _left_open(text: str, mark: str) -> bool:
+    closer = _ECHO_CLOSER[mark]
+    if closer == mark:
+        return text.count(mark) % 2 == 1
+    return text.rfind(mark) > text.rfind(closer)
+
+
+def _opened(marks: str, reply: str, before: str) -> str:
+    """The marks among ``marks``, put before the words said again, that the continuation opened
+    itself: not the reply's own, said again with its words or left open for it to close."""
+    own = set()
+    at = len(before)
+    while at and (before[at - 1] == " " or before[at - 1] in _ECHO_LEAD):
+        at -= 1
+        if before[at] in _ECHO_CLOSER and _opens(before, at):
+            own.add(before[at])
+    return "".join(mark for mark in dict.fromkeys(marks)
+                   if mark in _ECHO_CLOSER and mark not in own and not _left_open(reply, mark))
+
+
+def _echo_end(existing: str, body: str) -> tuple[int, str] | None:
     """Where in ``body`` what comes after the reply begins, when ``body`` first says again the
-    reply's end, or the whole reply from its start; None when it does not."""
+    reply's end, or the whole reply from its start, and the marks it opened before saying it;
+    None when it does not."""
     head = existing.rstrip()
     whole, _ = _squeezed(head)
     tail, _ = _squeezed(head[-_ECHO_WINDOW:])
     said, ends = _squeezed(body)
     lead = _lead(said)
-    said = said[lead:]
+    marks, said = said[:lead], said[lead:]
     if whole and said.startswith(whole) and _is_echo(whole):
-        return ends[lead + len(whole) - 1]
+        return ends[lead + len(whole) - 1], _opened(marks, head, "")
     for size in range(min(len(tail), len(said)), 0, -1):
         if tail[-size:] == said[:size]:
             # The longest overlap: any shorter one is shorter still.
-            return ends[lead + size - 1] if _is_echo(said[:size]) else None
+            if not _is_echo(said[:size]):
+                return None
+            return ends[lead + size - 1], _opened(marks, head, whole[:len(whole) - size])
     return None
+
+
+def _unpaired(rest: str, opened: str) -> str:
+    """What follows a repeat, without the marks that close those ``opened`` before it, and the
+    spaces just before them. Only in its first line, and not one that closes a mark opened
+    after the repeat."""
+    for mark in opened:
+        closer = _ECHO_CLOSER[mark]
+        line = rest.split("\n", 1)[0]
+        at = line.find(closer)
+        if at != -1 and (closer == mark or mark not in line[:at]):
+            rest = rest[:at].rstrip(_INLINE_SPACES) + rest[at + 1:]
+    return rest
 
 
 def join_continuation(existing: str, body: str) -> str:
     """A reply and the continuation a model wrote for it, as one: a model asked to go on often
-    first says the reply's end again, or the whole reply, and that is left out. Otherwise a
-    space goes between two words that would touch."""
-    end = _echo_end(existing, body)
-    if end is None:
+    first says the reply's end again, or the whole reply, and that is left out, with the quotes
+    it put around it. Otherwise a space goes between two words that would touch."""
+    found = _echo_end(existing, body)
+    if found is None:
         joiner = "" if not existing or not body or existing[-1].isspace() or body[0].isspace() else " "
         return existing + joiner + body
-    rest = body[end:]
+    end, opened = found
+    rest = _unpaired(body[end:], opened)
     if not rest.strip():
         return existing
     return existing + (rest.lstrip() if existing[-1:].isspace() else rest)
