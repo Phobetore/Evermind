@@ -8499,7 +8499,7 @@
      {
       "role": "user",
       "variants": [
-       "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+       "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
       ],
       "active_index": 0,
       "position": 4
@@ -8531,7 +8531,7 @@
      },
      {
       "role": "user",
-      "content": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+      "content": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
      }
     ],
     "stop": [
@@ -8539,7 +8539,7 @@
     ],
     "post_history": "[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1130,
+     "used_tokens": 1157,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 5,

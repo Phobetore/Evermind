@@ -64,9 +64,12 @@ _FLUSH_SECONDS = 1.0
 # The facts sent go with them, by their ids, for the panel to mark them.
 _CONTEXT_SHOWN = ("used_tokens", "budget", "context_size", "messages_included", "messages_total",
                   "lore_matched", "parts", "fact_ids")
+# A turn of its own, not the reply's start given to the model to go on from: not every server
+# takes that, and a model that reasons first often writes a new reply anyway.
 _CONTINUE_INSTRUCTION = (
-    "[Continue your previous reply exactly where it stopped. Do not repeat anything, "
-    "do not start over — just keep going seamlessly.]"
+    "[Your previous reply was cut off. Write only what comes next, as if your words were glued "
+    "to its last word: do not repeat any of it, do not start a new reply, and use the capitals "
+    "and punctuation that fit where it stopped.]"
 )
 
 

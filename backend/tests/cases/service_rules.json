@@ -4,7 +4,7 @@
    "fn": "continue_instruction",
    "name": "the instruction that continues a reply",
    "input": {},
-   "expected": "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+   "expected": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
   },
   {
    "fn": "join_continuation",

@@ -204,8 +204,9 @@ const NOTE_DEPTH = 4; // CharacterIn's default, for a character that says nothin
 
 /** The instruction a continuation sends as the player's turn, after the reply it extends. */
 export const CONTINUE_INSTRUCTION =
-  "[Continue your previous reply exactly where it stopped. Do not repeat anything, " +
-  "do not start over — just keep going seamlessly.]";
+  "[Your previous reply was cut off. Write only what comes next, as if your words were glued " +
+  "to its last word: do not repeat any of it, do not start a new reply, and use the capitals " +
+  "and punctuation that fit where it stopped.]";
 
 /** Python's `sorted(items, key=key, reverse=reverse)`. Stable both ways: equal keys keep
  *  the order they came in, even reversed. The keys are compared, never subtracted, so

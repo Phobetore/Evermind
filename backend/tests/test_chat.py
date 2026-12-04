@@ -3,7 +3,7 @@
 import pytest
 
 from app.providers.base import ProviderError, ProviderEvent
-from app.services import turns
+from app.services import chat_service, turns
 
 from .conftest import FakeProvider, messages_of, send, setup_conversation
 from .helpers import set_ai
@@ -108,7 +108,7 @@ async def test_continue_appends_to_active_variant(client, fake_provider):
     # continue instruction injected as an extra user turn (not persisted)
     payload = fake_provider.captured["payload"]
     assert payload.messages[-1]["role"] == "user"
-    assert "continue" in payload.messages[-1]["content"].lower()
+    assert payload.messages[-1]["content"] == chat_service._CONTINUE_INSTRUCTION
     messages = (await client.get(f"/api/conversations/{convo['id']}")).json()["messages"]
     assert len(messages) == 3
 

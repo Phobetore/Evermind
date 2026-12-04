@@ -17,7 +17,16 @@ from pathlib import Path
 CASES = Path(__file__).resolve().parent / "cases"
 
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
-CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {}
+# What a continuation tells the model: its reply was cut off, and it writes only what comes next,
+# glued to the reply's last word, repeating none of it.
+_CONTINUED = "a continuation is told its reply was cut off, and to write only what comes next"
+CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
+    ("service_rules.json", "continue_instruction", "the instruction that continues a reply"):
+        _CONTINUED,
+    ("chat.json", "build_chat_payload",
+     "a card's note when a reply is continued opens the instruction, the reply left as it stopped"):
+        _CONTINUED,
+}
 
 
 def git(*args: str) -> str:
