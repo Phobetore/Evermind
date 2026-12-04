@@ -277,3 +277,38 @@ def test_a_pass_told_to_correct_corrects_the_first_fact_it_is_given_and_only_the
     assert correction["replaces"] == "F1" and correction["content"].endswith(" trusts the player now.")
     plain = json.loads(ask(mock, EXTRACT, said.replace("MOCK_CORRECTS", "Hello."))["text"])
     assert "updated_facts" not in plain
+
+
+def continued(url: str, reply: str, said: str) -> str:
+    """What the mock writes when asked to go on with ``reply``, in a story that says ``said``."""
+    body = {"model": "evermind-demo", "stream": True, "messages": [
+        {"role": "system", "content": CHAT}, {"role": "user", "content": f"(turn 3) {said}"},
+        {"role": "assistant", "content": reply},
+        {"role": "user", "content": "[Your previous reply was cut off. Write only what comes next.]"}]}
+    text = ""
+    with httpx.stream("POST", url, json=body, timeout=10) as response:
+        for line in response.iter_lines():
+            if line == "data: [DONE]":
+                break
+            if line.startswith("data: "):
+                text += json.loads(line[6:])["choices"][0]["delta"].get("content", "")
+    return text
+
+
+def test_a_continuation_that_echoes_says_the_end_of_its_reply_again_first(mock):
+    reply = "She counts the coins. Then she smiles, like a man who counts his savings"
+    starts = [continued(mock, reply, "MOCK_ECHOES") for _ in range(4)]
+    quoted = [text.startswith('"') for text in starts]
+    assert sorted(quoted) == [False, False, True, True]
+    sentence = "Then she smiles, like a man who counts his savings"
+    whole = [text.lstrip('"').startswith(sentence) for text in starts]
+    assert sorted(whole) == [False, False, True, True]
+    for text in starts:
+        echo = text.lstrip('"')
+        # Its last four to eight words, or its whole last sentence.
+        assert any(echo.startswith(" ".join(reply.split()[-n:]) + " ") for n in range(4, 9)) or \
+            echo.startswith(sentence + " ")
+        assert len(text.split()) > 10
+    # Without the switch, or on a request that goes on with nothing, no echo.
+    assert not continued(mock, reply, "Hello").lstrip('"').startswith(sentence[:10])
+    assert not ask(mock, CHAT, "MOCK_ECHOES")["text"].startswith('"')

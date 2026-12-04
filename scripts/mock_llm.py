@@ -60,6 +60,28 @@ LMSTUDIO_LOADED = 32768
 # The number of each reply, in its generation id: one id for every piece of one stream, as
 # OpenRouter names its generations.
 GENERATIONS = itertools.count(1)
+# The number of each continuation that says its reply's end again: which way it says it.
+ECHOES = itertools.count()
+
+
+def _echo(messages: list[dict]) -> str:
+    """What a continuation in a conversation that says MOCK_ECHOES begins with: the end of the
+    reply it goes on with, said again. One in two is opened by a quote; one in two takes up the
+    whole last sentence rather than its last four to eight words. Nothing on any other request."""
+    if len(messages) < 2 or messages[-1].get("role") != "user" or messages[-2].get("role") != "assistant":
+        return ""
+    if "previous reply" not in str(messages[-1].get("content")):
+        return ""
+    reply = str(messages[-2].get("content") or "").strip()
+    if not reply:
+        return ""
+    turn = next(ECHOES)
+    if turn // 2 % 2:
+        ends = [m.end() for m in re.finditer(r"[.!?…]\*?\s+", reply)]
+        echo = reply[ends[-1]:] if ends else reply
+    else:
+        echo = " ".join(reply.split()[-(4 + turn % 5):])
+    return f'"{echo}' if turn % 2 else echo
 
 
 def _lmstudio_native() -> dict:
@@ -307,6 +329,9 @@ class Handler(BaseHTTPRequestHandler):
             reply, finish = " ".join(reply.split(" ")[:CEILING_AFTER]), "length"
         if chat and "MOCK_WITHHOLDS" in json.dumps(payload):
             reply, finish = "", "content_filter"
+        # A model asked to go on with its reply that first says its end again, as DeepSeek did.
+        if chat and reply and "MOCK_ECHOES" in said and (echo := _echo(payload.get("messages", []))):
+            reply = f"{echo} {reply}"
 
         # A reply that is cut off after a few words. A plain close would read as a normal
         # end, since this sends no length for the stream; the length it promises and does
