@@ -320,3 +320,12 @@ def test_a_continuation_that_echoes_goes_on_with_another_reply_than_the_one_it_c
     for _ in range(6):
         text = continued(mock, cut, "MOCK_ECHOES")
         assert "weighing something" not in text and len(text.split()) > 10, text
+    # Nor a reply it already holds whole, as two continues in a row would.
+    held = ("*A short laugh, entirely without warmth.* Really. *Then, quieter:* Fine. I will follow you"
+            " in this. But the first time it goes wrong, you are the one explaining it. *Vane watches"
+            " you for a moment, weighing something.* Now that is an interesting way to put it. *A"
+            " pause.* Go on. I would rather hear the rest before I decide.")
+    for _ in range(6):
+        text = continued(mock, held, "MOCK_ECHOES")
+        assert "weighing something" not in text and "short laugh" not in text, text
+        assert len(text.split()) > 10, text

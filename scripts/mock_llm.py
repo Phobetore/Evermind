@@ -285,9 +285,10 @@ class Handler(BaseHTTPRequestHandler):
                                                "content": f"{char} trusts the player now."}]
                 reply = json.dumps(corrected, ensure_ascii=False)
         else:
-            # Another reply than the one a continuation that says its end again goes on with: one cut
-            # a few words in, continued by its own start, would say it again with no echo at all.
-            replies = [r for r in REPLIES if not continued.startswith(r.replace("{char}", char)[:20])]
+            # A continuation that says its reply's end again goes on with a reply that one does not
+            # hold yet: continued by its own start or by its last part, it would say it again with no
+            # echo at all.
+            replies = [r for r in REPLIES if r.replace("{char}", char)[:20] not in continued]
             reply = random.choice(replies or REPLIES).replace("{char}", char)
 
         # A conversation that says MOCK_SAYS_word gets a reply of its own, which
