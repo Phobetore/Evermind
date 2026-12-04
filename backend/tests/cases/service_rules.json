@@ -386,6 +386,33 @@
   },
   {
    "fn": "join_continuation",
+   "name": "an asterisk between two digits after a repeat in asterisks is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit 3*4 font douze.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit 3*4 font douze.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote glued to a word and followed by an ellipsis opens a speech after a repeat in quotes",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Il dit :\"...Bonjour\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit :\"...Bonjour\"."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote after a space opens a speech after a repeat in quotes, even before punctuation",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Il murmure : \"… non\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il murmure : \"… non\"."
+  },
+  {
+   "fn": "join_continuation",
    "name": "a whole reply said again in guillemets leaves no lone closer",
    "input": {
     "existing": "Je ne sais pas ce que je veux",

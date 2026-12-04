@@ -862,6 +862,8 @@ const ECHO_LEAD = new Set([..."\"'«»“”„‘’*-–—…."]);
 // The mark that closes each one a model may open before the words it says again, and closes
 // after them: left in, it would close nothing.
 const ECHO_CLOSER = new Map(Object.entries({ "*": "*", '"': '"', "«": "»", "“": "”", "„": "“" }));
+// What may follow a mark that closes, before the space or the end of line after it.
+const CLOSING_PUNCTUATION = new Set([...".,;:!?…", ...ECHO_CLOSER.values()]);
 // The spaces that go with such a closing mark, line breaks aside.
 const INLINE_SPACES_AT_END = /[ \t  ]+$/u;
 const A_SPACE = new RegExp(`^[${PY_WS}]$`);
@@ -954,15 +956,15 @@ function echoEnd(existing: string, body: string): { end: number; opened: string[
   return null;
 }
 
-const A_LETTER = /^\p{L}$/u;
-
 /** Whether a mark alike on both sides, at `at` in the line that follows a repeat, sits as a
- *  closer: right after a word, not before one. Placed otherwise it opens something new. Every
- *  mark is one code unit; the letter after it may be two. */
+ *  closer: right after a word, and followed by the end of the line or a space, past any closing
+ *  punctuation. Placed otherwise (before a word, a digit, an ellipsis glued to a word) it opens
+ *  something new, or is not a mark at all ("3*4"). Every mark and punctuation is one code unit. */
 function closesHere(line: string, at: number): boolean {
   const afterWord = at === 0 || !A_SPACE.test(line[at - 1]);
-  const next = line.codePointAt(at + 1);
-  return afterWord && !(next !== undefined && A_LETTER.test(String.fromCodePoint(next)));
+  let after = at + 1;
+  while (after < line.length && CLOSING_PUNCTUATION.has(line[after])) after++;
+  return afterWord && (after === line.length || A_SPACE.test(line[after]));
 }
 
 /** What follows a repeat, without the marks that close those `opened` before it, and the spaces
