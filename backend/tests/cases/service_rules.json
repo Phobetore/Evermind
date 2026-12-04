@@ -413,6 +413,69 @@
   },
   {
    "fn": "join_continuation",
+   "name": "an asterisk before a closing parenthesis closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit (comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*) Il part."
+   },
+   "expected": "Elle sourit (comme un homme qui compte ses sous) Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a closing bracket closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit [comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*] Il part."
+   },
+   "expected": "Elle sourit [comme un homme qui compte ses sous] Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a straight single quote closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle dit 'comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*' Il part."
+   },
+   "expected": "Elle dit 'comme un homme qui compte ses sous' Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a curly single quote closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle dit ‘comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*’ Il part."
+   },
+   "expected": "Elle dit ‘comme un homme qui compte ses sous’ Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before an em dash closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*—il part."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous—il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before an en dash closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*–il part."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous–il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a hyphen closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*-il part."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous-il part."
+  },
+  {
+   "fn": "join_continuation",
    "name": "a whole reply said again in guillemets leaves no lone closer",
    "input": {
     "existing": "Je ne sais pas ce que je veux",
