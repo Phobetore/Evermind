@@ -22,6 +22,7 @@ class Paced:
 
     script: ClassVar[list[str]] = []
     linger = False
+    pause = 0.02
 
     def __init__(self, connection):
         self.connection = connection
@@ -29,7 +30,7 @@ class Paced:
     async def stream_chat(self, payload):
         for piece in Paced.script:
             yield ProviderEvent(type="delta", text=piece)
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(Paced.pause)
         if Paced.linger:
             await asyncio.sleep(60)
         yield ProviderEvent(type="done")
@@ -37,7 +38,7 @@ class Paced:
 
 @pytest.fixture()
 def paced(monkeypatch):
-    Paced.script, Paced.linger = [REPLY], False
+    Paced.script, Paced.linger, Paced.pause = [REPLY], False, 0.02
     monkeypatch.setattr("app.services.chat_service.get_provider", Paced)
     return Paced
 
@@ -80,7 +81,8 @@ async def test_the_reply_said_again_is_left_out_of_the_reply_kept_and_shown(clie
 
 async def test_a_continuation_that_says_nothing_again_shows_as_it_comes(client, paced):
     convo_id = await answered(client, paced)
-    paced.script = ["Puis il ", "les range ", "un par un."]
+    # Slow enough for the reader, who comes once the turn has begun, to see it grow.
+    paced.script, paced.pause = ["Puis il ", "les range ", "un par un."], 0.3
 
     shown, reading = await followed(convo_id)
     await asyncio.wait_for(reading, 10)
