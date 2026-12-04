@@ -3245,6 +3245,10 @@
       1,
       null
      ],
+     "fact_ids": [
+      "f1",
+      "f2"
+     ],
      "parts": {
       "card": 400,
       "reminders": 50,
@@ -3266,6 +3270,10 @@
      "reminders": 50,
      "history": 750
     },
+    "fact_ids": [
+     "f1",
+     "f2"
+    ],
     "reply_room": 1024,
     "history_limit": 24
    }
@@ -3285,6 +3293,10 @@
      "fact_positions": [
       1,
       null
+     ],
+     "fact_ids": [
+      "f1",
+      "f2"
      ],
      "parts": {
       "card": 400,
@@ -3307,6 +3319,10 @@
      "reminders": 50,
      "history": 750
     },
+    "fact_ids": [
+     "f1",
+     "f2"
+    ],
     "reply_room": 300,
     "history_limit": 0
    }

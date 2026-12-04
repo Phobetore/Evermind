@@ -110,8 +110,9 @@ export function titleGiven(current: string | null, title: string | null): string
 }
 
 // What the context bar above the conversation shows of the last reply's prompt, in this order.
+// The facts sent go with them, by their ids, for the panel to mark them.
 const CONTEXT_SHOWN = [
-  "used_tokens", "budget", "context_size", "messages_included", "messages_total", "lore_matched", "parts",
+  "used_tokens", "budget", "context_size", "messages_included", "messages_total", "lore_matched", "parts", "fact_ids",
 ] as const;
 
 /** What a whole reply keeps of its prompt for the context bar. */
