@@ -38,10 +38,11 @@ def mock():
     server.server_close()
 
 
-def ask(url: str, system: str, said: str, *, usage: bool = False) -> dict:
+def ask(url: str, system: str, said: str, *, usage: bool = False, ceiling: int | None = None) -> dict:
     """What the mock answered a request whose story says ``said``: its status, words, reasoning,
     how it ended, its count, and how long it took. ``usage`` asks for its count, as Evermind
-    does. A Condense is given ``said`` as the one fact of the one group it merges."""
+    does; ``ceiling``, the max tokens sent. A Condense is given ``said`` as the one fact of the one
+    group it merges."""
     began = time.monotonic()
     given = (f"FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0\u20133):\nF1 t3: {said}" if system == CONSOLIDATE
              else f"(turn 3) {said}")
@@ -49,6 +50,8 @@ def ask(url: str, system: str, said: str, *, usage: bool = False) -> dict:
         {"role": "system", "content": system}, {"role": "user", "content": given}]}
     if usage:
         body["stream_options"] = {"include_usage": True}
+    if ceiling is not None:
+        body["max_tokens"] = ceiling
     text = reasoning = ""
     finish = counted = None
     # Read as the server does, to its last line: the stream sends no length, and stays open.
@@ -182,6 +185,14 @@ def test_a_model_that_thinks_aloud_writes_its_thinking_into_the_reply_first(mock
     thought, _, reply = answer["text"].partition("</think>")
     assert thought.startswith("<think>") and thought.count("Step ") == 3
     assert len(reply.split()) > 10 and answer["finish"] == "stop"
+
+
+def test_a_model_that_reasons_under_a_ceiling_thinks_through_any_as_low_and_answers_above(mock):
+    for ceiling in (400, 600):
+        assert reasons_only(ask(mock, CHAT, "MOCK_REASONS_UNDER_600", ceiling=ceiling))
+    for ceiling in (601, None):
+        answer = ask(mock, CHAT, "MOCK_REASONS_UNDER_600", ceiling=ceiling)
+        assert an_ordinary_reply(answer) and answer["reasoning"]
 
 
 def test_a_count_is_given_only_when_asked_for(mock):

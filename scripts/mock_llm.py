@@ -332,6 +332,14 @@ class Handler(BaseHTTPRequestHandler):
             reply = f"*{reply.replace('*', '')}*"
         if chat and "MOCK_REASONS_ONLY" in json.dumps(payload):
             thinks, reply, finish = True, "", "length"
+        # One that reasons before it writes and, under a ceiling of <n> tokens or less, spends it
+        # all on reasoning, as DeepSeek did under a ceiling typed by hand.
+        under = re.search(r"MOCK_REASONS_UNDER_(\d+)", said) if chat else None
+        if under:
+            thinks = True
+            sent = payload.get("max_tokens")
+            if isinstance(sent, int) and sent <= int(under.group(1)):
+                reply, finish = "", "length"
         if chat and "MOCK_HITS_CEILING" in json.dumps(payload):
             reply, finish = " ".join(reply.split(" ")[:CEILING_AFTER]), "length"
         if chat and "MOCK_WITHHOLDS" in json.dumps(payload):
