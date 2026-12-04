@@ -229,18 +229,40 @@ async def test_a_reply_answers_every_message_since_the_last_one(client, model):
     assert [("unanswered" in m["meta"]) for m in asked] == [False] * len(asked)
 
 
+async def test_a_reply_leaves_the_marks_from_before_the_last_reply(client, model):
+    model.scripts = [ends("She nods.", stop="stop"), ends(thought=9000, stop="length"),
+                     ends("She answers.", stop="stop")]
+    convo = await setup_conversation(client)
+    await send(client, convo["id"], content="Older")
+    older = next(m for m in await messages_of(client, convo["id"]) if m["content"] == "Older")
+    # A mark the reply under it did not take off, as one stored before marks were cleared.
+    from app.db import _connect
+    from app.repositories import conversations as convo_repo
+    db = await _connect()
+    await convo_repo.update_message(db, older["id"], meta={**older["meta"], "unanswered": True})
+    await db.close()
+
+    await send(client, convo["id"], content="Second")
+    await send(client, convo["id"], content="Third")
+
+    kept = next(m for m in await messages_of(client, convo["id"]) if m["id"] == older["id"])
+    assert kept["meta"]["unanswered"] is True
+
+
 # A model that could not be reached says whether its service is on this network.
 
-@pytest.mark.parametrize(("base_url", "local"), [
-    ("http://localhost:1234/v1", True),
-    ("http://192.168.1.20:1234/v1", True),
-    ("https://api.example.com/v1", False),
+@pytest.mark.parametrize(("provider", "base_url", "local"), [
+    ("openai-compatible", "http://localhost:1234/v1", True),
+    ("openai-compatible", "http://192.168.1.20:1234/v1", True),
+    ("openai-compatible", "https://api.example.com/v1", False),
+    # A paid service's family reached through a proxy on this PC.
+    ("anthropic", "http://localhost:4000", True),
 ])
-async def test_an_unreachable_model_says_whether_it_is_on_this_network(client, model, base_url,
-                                                                       local):
+async def test_an_unreachable_model_says_whether_it_is_on_this_network(client, model, provider,
+                                                                       base_url, local):
     model.scripts = [[ProviderError(base_url, "unreachable")]]
     convo = await setup_conversation(client)
-    await set_ai(client, base_url=base_url)
+    await set_ai(client, provider=provider, base_url=base_url)
 
     outcome = await send(client, convo["id"])
 
