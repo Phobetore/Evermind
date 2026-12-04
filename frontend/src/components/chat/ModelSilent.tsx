@@ -5,8 +5,9 @@ import { Link } from "react-router";
 
 /** Said when the model did not answer at all, most often because the AI server behind it is not
  *  running; `hosted`, when the server said its service is not on this network, where the
- *  connection to the Internet is what to check. Not the red banner of a fault: nothing is broken, and a warning that looks like damage
- *  sends people looking for damage. Not the hint line either, where it would go unseen. */
+ *  connection to the Internet is what to check. Not the red banner of a fault: nothing is broken,
+ *  and a warning that looks like damage sends people looking for damage. Not the hint line either,
+ *  where it would go unseen. */
 export function ModelSilent({ onRetry, hosted = false }: { onRetry?: () => void; hosted?: boolean }) {
   const t = useT();
   return (

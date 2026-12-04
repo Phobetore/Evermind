@@ -363,7 +363,7 @@
       "retry": "Nochmal"
     },
     "unreplied": {
-      "thoughtFixed": "Die KI hat den ganzen Platz ihrer Antwort mit Nachdenken verbraucht: Ihre Obergrenze von {tokens:grouped} Tokens, von Hand in Meine KIs festgelegt, zählt ihr Nachdenken mit. Solange sie bei diesem Wert bleibt, scheitert ein neuer Versuch genauso.",
+      "thoughtFixed": "Die KI hat den ganzen Platz ihrer Antwort mit Nachdenken verbraucht: ihre Obergrenze von {tokens:grouped} Tokens, von Hand in Meine KIs festgelegt, zählt ihr Nachdenken mit. Solange sie bei diesem Wert bleibt, scheitert ein neuer Versuch genauso.",
       "thought": "Die KI hat ihre ganze Antwort mit Nachdenken verbraucht und nichts geschrieben. Versuchen Sie es noch einmal: Evermind weiß jetzt, dass sie nachdenkt, und lässt ihr Platz. Wenn es wieder passiert, nehmen Sie eine KI, die nicht so lange nachdenkt.",
       "letEvermindRetry": "Evermind einstellen lassen und erneut versuchen",
       "mark": "ohne Antwort",
