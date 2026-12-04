@@ -312,3 +312,11 @@ def test_a_continuation_that_echoes_says_the_end_of_its_reply_again_first(mock):
     # Without the switch, or on a request that goes on with nothing, no echo.
     assert not continued(mock, reply, "Hello").lstrip('"').startswith(sentence[:10])
     assert not ask(mock, CHAT, "MOCK_ECHOES")["text"].startswith('"')
+
+
+def test_a_continuation_that_echoes_goes_on_with_another_reply_than_the_one_it_continues(mock):
+    # A reply cut six words in, as its ceiling cuts it: what follows the echo is never its own start.
+    cut = "*Vane watches you for a moment,"
+    for _ in range(6):
+        text = continued(mock, cut, "MOCK_ECHOES")
+        assert "weighing something" not in text and len(text.split()) > 10, text

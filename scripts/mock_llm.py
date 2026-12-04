@@ -64,17 +64,19 @@ GENERATIONS = itertools.count(1)
 ECHOES = itertools.count()
 
 
-def _echo(messages: list[dict]) -> str:
-    """What a continuation in a conversation that says MOCK_ECHOES begins with: the end of the
-    reply it goes on with, said again. One in two is opened by a quote; one in two takes up the
-    whole last sentence rather than its last four to eight words. Nothing on any other request."""
+def _continued(messages: list[dict]) -> str:
+    """The reply a request asks to go on with, or nothing when it asks for another thing."""
     if len(messages) < 2 or messages[-1].get("role") != "user" or messages[-2].get("role") != "assistant":
         return ""
     if "previous reply" not in str(messages[-1].get("content")):
         return ""
-    reply = str(messages[-2].get("content") or "").strip()
-    if not reply:
-        return ""
+    return str(messages[-2].get("content") or "").strip()
+
+
+def _echo(reply: str) -> str:
+    """What a continuation in a conversation that says MOCK_ECHOES begins with: the end of the
+    reply it goes on with, said again. One in two is opened by a quote; one in two takes up the
+    whole last sentence rather than its last four to eight words."""
     turn = next(ECHOES)
     if turn // 2 % 2:
         ends = [m.end() for m in re.finditer(r"[.!?…]\*?\s+", reply)]
@@ -193,6 +195,7 @@ class Handler(BaseHTTPRequestHandler):
 
         system = next((m["content"] for m in payload.get("messages", [])
                        if m.get("role") == "system"), "")
+        continued = _continued(payload.get("messages", [])) if "MOCK_ECHOES" in said else ""
 
         memory = "memory-keeper" in system
         # The turns a pass reads, by the number each is given, only under NEWEST TURNS: the text
@@ -282,7 +285,10 @@ class Handler(BaseHTTPRequestHandler):
                                                "content": f"{char} trusts the player now."}]
                 reply = json.dumps(corrected, ensure_ascii=False)
         else:
-            reply = random.choice(REPLIES).replace("{char}", char)
+            # Another reply than the one a continuation that says its end again goes on with: one cut
+            # a few words in, continued by its own start, would say it again with no echo at all.
+            replies = [r for r in REPLIES if not continued.startswith(r.replace("{char}", char)[:20])]
+            reply = random.choice(replies or REPLIES).replace("{char}", char)
 
         # A conversation that says MOCK_SAYS_word gets a reply of its own, which
         # can be told apart from another's, and which has a definite end.
@@ -330,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
         if chat and "MOCK_WITHHOLDS" in json.dumps(payload):
             reply, finish = "", "content_filter"
         # A model asked to go on with its reply that first says its end again, as DeepSeek did.
-        if chat and reply and "MOCK_ECHOES" in said and (echo := _echo(payload.get("messages", []))):
+        if chat and reply and continued and (echo := _echo(continued)):
             reply = f"{echo} {reply}"
 
         # A reply that is cut off after a few words. A plain close would read as a normal
