@@ -19,7 +19,15 @@ from app.repositories import connections as connections_repo
 from app.repositories import models as models_repo
 from app.services import limits, turns
 
-from .conftest import FakeProvider, assist, messages_of, send, setup_conversation, sse
+from .conftest import (
+    FakeProvider,
+    assist,
+    messages_of,
+    passes_after_the_facts,
+    send,
+    setup_conversation,
+    sse,
+)
 from .helpers import add_model, cap
 from .test_memory import EXTRACTION_JSON
 from .test_memory_room import chunk, finish, thinking, writing
@@ -29,7 +37,9 @@ from .test_requests_before import (
     RECORDED,
     Server,
     call_each,
+    context_as_recorded,
     lent_to_every_provider,
+    memory_prompt_as_recorded,
     put_seed,
     without_usage_asked,
 )
@@ -186,11 +196,15 @@ async def test_an_update_sends_each_model_the_request_it_sent_before(tmp_path, m
     for conn_id, calls in recorded["requests"].items():
         for call in CALLS:
             # The one field 3.8.0 adds: an OpenAI-compatible server is asked for its counts.
-            body = without_usage_asked(calls[call], sent[conn_id][call])
+            # And the memory pass's own prompt, which 3.10.0 changes on purpose.
+            body = memory_prompt_as_recorded(
+                calls[call], without_usage_asked(calls[call], sent[conn_id][call]))
             assert (json.dumps(body, sort_keys=True)
                     == json.dumps(calls[call], sort_keys=True)), (conn_id, call)
-        # The second: the wider margin of an AI that has measured nothing, and what 3.8.0 adds.
-        assert same_context(calls["turn_context"], sent[conn_id]["turn_context"], 24), conn_id
+        # The second: the wider margin of an AI that has measured nothing, and what 3.8.0 adds;
+        # and the facts it names as sent, which 3.10.0 adds.
+        assert same_context(calls["turn_context"],
+                            context_as_recorded(sent[conn_id]["turn_context"]), 24), conn_id
     assert sent["c-openrouter"]["memory_pass"]["reasoning"] == {"effort": "none"}
 
 
@@ -883,6 +897,7 @@ async def test_a_memory_pass_that_thinks_teaches_that_the_model_reasons(client, 
         await conn.commit()
     finally:
         await conn.close()
+    await passes_after_the_facts(convo["id"])
 
     # It thought, then wrote what is not JSON: the pass fails, and still learns.
     model.answers = [thinking_then("Not a memory at all.")]

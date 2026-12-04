@@ -8,6 +8,10 @@ dependencies = [
     # 0.133 is the first FastAPI that accepts Starlette 1.x; the releases before
     # it cap Starlette below 1.0, which would make the floor below unsatisfiable.
     "fastapi>=0.133",
+    # FastAPI asks for it by itself. 1.46.0 changed how a logger is asked for, and
+    # every FastAPI out today (0.165.1 included) then fails each request with a
+    # TypeError from get_logger(). Lift this once a FastAPI release runs on 1.46.
+    "opentelemetry-api<1.46",
     # Imported directly, and older Starlette releases answer a name with a NUL
     # byte in it (/assets/x%00y) with a 500 instead of a 404. This is the release
     # the tests run on.

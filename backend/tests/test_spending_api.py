@@ -237,6 +237,32 @@ async def test_free_rows_are_never_an_amount(client):
     assert (reply[1], reply[2], reply[7]) == (0.0123, 4, 3)
 
 
+async def test_who_billed_the_upstream_part_is_named_only_when_one_did(client):
+    byok = {"model_id": "ai-byok", "model_name": "Byok", "family": "openrouter", "cost": 0.0006,
+            "cost_source": "reported"}
+    # Served by Brume on a key of one's own; the ordinary calls of the same AI, by others.
+    put_call(**byok, cost_upstream=0.012, upstream="Brume")
+    put_call(**byok, upstream="Lumen", started_at=calls.instant(
+        datetime.now(UTC) + timedelta(seconds=1)))
+    [line] = (await spending(client))["models"]
+    assert line[4:6] == [0.012, "Brume"]
+    assert (await detail(client, "model", "ai-byok"))["upstream"] == "Brume"
+
+    # Two providers billed on a key of one's own, or one that is not known: no name, at every
+    # reading.
+    put_call(**byok, cost_upstream=0.02, upstream="Aube")
+    put_call(model_id="ai-unknown", model_name="Unknown", family="openrouter", cost=0.0006,
+             cost_upstream=0.012, cost_source="reported", upstream=None)
+    put_call(model_id="ai-unknown", model_name="Unknown", family="openrouter", cost=0.0006,
+             cost_upstream=0.012, cost_source="reported", upstream="Brume")
+    for _ in range(5):
+        lines = by_id((await spending(client))["models"])
+        assert lines["ai-byok"][4:6] == [0.032, None]
+        assert lines["ai-unknown"][4:6] == [0.024, None]
+        assert (await detail(client, "model", "ai-byok"))["upstream"] is None
+        assert (await detail(client, "model", "ai-unknown"))["upstream"] is None
+
+
 async def test_refused_calls_are_counted_never_priced(client):
     put_call()
     put_call(outcome="refused", status=429, tokens_in=0, tokens_out=0, cost=0.0,

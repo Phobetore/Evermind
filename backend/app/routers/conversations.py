@@ -91,6 +91,8 @@ async def get_conversation(convo_id: str, messages: bool = True,
     await db.commit()
     if not convo:
         raise NotFoundError("Conversation not found.", "conversation")
+    if messages:
+        repo.facts_named_by_the_newest_only(convo["messages"])
     return {**convo, "memory_error": memory_service.failure_of(convo_id),
             "memory_running": memory_service.is_running(convo_id),
             "memory_operation": memory_service.operation_of(convo_id)}

@@ -72,6 +72,18 @@ describe("what is sent", () => {
     expect(calls[0]).toMatchObject({ url: "api/messages/m1", init: { method: "DELETE" } });
   });
 
+  test("a fact forgotten is listed apart and given back", async () => {
+    replies.push(new Response(null, { status: 204 }), json([]), json({ id: "f1" }));
+    await data.memories.remove("f1");
+    await data.memories.forgotten?.("v 1");
+    expect(await data.memories.restore?.("f1")).toEqual({ id: "f1" });
+    expect(calls.map((c) => [c.init.method ?? "GET", c.url])).toEqual([
+      ["DELETE", "api/memories/f1"],
+      ["GET", "api/conversations/v%201/memories?forgotten=1"],
+      ["POST", "api/memories/f1/restore"],
+    ]);
+  });
+
   test("following a turn reads its stream with the signal it was given", async () => {
     const { signal } = new AbortController();
     replies.push(chunked());

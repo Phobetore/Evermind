@@ -367,6 +367,11 @@ export interface Memory {
   is_pinned: boolean;
   source: "auto" | "user";
   created_at: string;
+  /** When a person forgot it: null on a fact in force. */
+  forgotten_at?: string | null;
+  /** What it said before the memory corrected it, and the turn of that correction. */
+  previous_content?: string | null;
+  corrected_at?: number | null;
 }
 
 /** Why a reply did not come, or came cut short: when a model's server failed, the message is what

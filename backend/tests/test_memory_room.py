@@ -14,7 +14,7 @@ from app.errors import MODEL_ONLY_THOUGHT, MODEL_UNREADABLE, MODEL_WITHHELD
 from app.providers.openai_compat import OpenAICompatProvider
 from app.services import memory_service
 
-from .conftest import send, setup_conversation, sse, within
+from .conftest import merge_answer, passes_after_the_facts, send, setup_conversation, sse, within
 from .helpers import set_ai
 from .test_memory import EXTRACTION_JSON, Said, add_facts
 
@@ -96,7 +96,7 @@ async def test_a_readable_first_answer_is_the_only_request(story):
 
 async def test_a_consolidation_wants_the_least_reasoning(story):
     await facts_to_merge(story)
-    server = story.serve(writing(json.dumps({"facts": [{"content": "One dense fact."}]})))
+    server = story.serve(writing(merge_answer(["One dense fact."])))
     resp = await story.client.post(f"/api/conversations/{story.id}/memories/consolidate")
     assert resp.status_code == 200, resp.text
     assert server.connections[0]["least_reasoning"] is True
@@ -304,13 +304,13 @@ async def test_a_connection_with_no_ceiling_is_asked_again_only_with_the_full_ro
 async def facts_to_merge(story):
     await add_facts(story.client, story.id, [f"Redundant fact number {i}." for i in range(10)],
                     by_the_model=True)
+    await passes_after_the_facts(story.id)
 
 
 async def test_a_consolidation_is_asked_again_with_more_room_and_then_merges(story):
     await story.set_connection(max_tokens=300)
     await facts_to_merge(story)
-    merged = json.dumps({"facts": [{"content": "One dense fact."}]})
-    server = story.serve(thinking(5120), writing(merged))
+    server = story.serve(thinking(5120), writing(merge_answer(["One dense fact."])))
     resp = await story.client.post(f"/api/conversations/{story.id}/memories/consolidate")
     assert resp.status_code == 200, resp.text
     assert server.asked() == [2048, 8192]

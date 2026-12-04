@@ -275,8 +275,12 @@ function OfModel({ detail, money, share, uses, pricing, onPrice, modelId, repric
         {tokens.reasoning > 0 && <p className="text-xs text-mist">{t("spending.detail.reasoning", { count: tokens.reasoning })}</p>}
       </section>
       <Sources sources={sources} money={money} atMost={detail.at_most}>
-        {detail.cost_upstream > 0 && detail.upstream && (
-          <li>{t("spending.upstream", { money: money(detail.cost_upstream), name: isolated(detail.upstream) })}</li>
+        {detail.cost_upstream > 0 && (
+          <li>
+            {detail.upstream
+              ? t("spending.upstream", { money: money(detail.cost_upstream), name: isolated(detail.upstream) })
+              : t("spending.upstreamUnnamed", { money: money(detail.cost_upstream) })}
+          </li>
         )}
       </Sources>
       {uses(detail.uses)}

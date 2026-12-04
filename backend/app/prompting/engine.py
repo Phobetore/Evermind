@@ -389,12 +389,14 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
                        retrieved_passages: list[dict] | None = None,
                        fold_leading_assistant: bool = False,
                        insertions: bool = True,
-                       reminders: dict | None = None) -> PromptPayload:
+                       reminders: dict | None = None,
+                       fact_ids: bool = False) -> PromptPayload:
     """``insertions`` False leaves out what the card says to the character among the turns
     (its note, its entries at a depth): the ghostwriter, who writes as the player, has no use
     for them. ``reminders`` is a way of playing's six reminder fields (ways.py); None gives the
     figures from before ways existed. Given, the stats also say what the card, the reminders
-    and the story each take of what is used ("parts").
+    and the story each take of what is used ("parts"). ``fact_ids`` True: they also name the facts
+    shown, by their ids ("fact_ids"), for a reply to keep what was sent with it.
 
     ``connection`` may also carry the margin kept under the window (200 when absent) and the
     ratio of the server's count to the engine's estimate (1.0 when absent): dividing the budget
@@ -616,6 +618,8 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
         "oldest_visible": visible_oldest,
         "fact_positions": [m.get("source_position") for m in facts_shown],
     }
+    if fact_ids:
+        stats["fact_ids"] = [m.get("id") for m in facts_shown]
     if reminders is not None:
         # The entries said among the turns are reminders too; the character's note is the card's.
         among_turns = sum(estimate_tokens(substitute((entry.get("content") or "").strip(),

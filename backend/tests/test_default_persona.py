@@ -10,7 +10,7 @@ from app import db as app_db
 from app.providers.base import ProviderEvent
 from app.repositories.base import dumps
 
-from .conftest import FakeProvider, send
+from .conftest import FakeProvider, merge_answer, passes_after_the_facts, send
 from .helpers import add_model
 
 SETTING = "default_persona_id"
@@ -115,8 +115,9 @@ async def test_with_none_marked_the_player_is_user_in_the_greeting_and_in_every_
         await client.post(f"/api/conversations/{convo['id']}/memories",
                           json={"content": f"Fact number {i}."})
     await mark_facts_as_the_models()
-    merged = '{"facts": [{"content": "All of it, merged."}]}'
-    fake_provider.script = [ProviderEvent(type="delta", text=merged), ProviderEvent(type="done")]
+    await passes_after_the_facts(convo["id"])
+    fake_provider.script = [ProviderEvent(type="delta", text=merge_answer(["All of it, merged."])),
+                            ProviderEvent(type="done")]
     resp = await client.post(f"/api/conversations/{convo['id']}/memories/consolidate")
     assert resp.status_code == 200, resp.text
     assert "between User and Serana" in fake_provider.captured["payload"].system

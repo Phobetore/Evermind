@@ -568,7 +568,8 @@ def test_the_nickname_is_the_name_the_model_is_told():
     reading, _ = build_extraction_payload(character, PERSONA, {"summary": ""}, said("Hi.", "Hello."), [])
     assert "Sera (turn 1): Hello." in reading.messages[0]["content"]
     assert "Serana" not in str(asdict(reading))
-    merging = build_consolidation_payload(character, PERSONA, [{"content": "A fact."}])
+    merging = build_consolidation_payload(character, PERSONA, [
+        {"group": 1, "first": 0, "last": 4, "facts": [{"content": "A fact.", "source_position": 4}]}])
     assert "Sera" in merging.system and "Serana" not in merging.system
 
     # On Evermind's own rules a nickname changes nothing.

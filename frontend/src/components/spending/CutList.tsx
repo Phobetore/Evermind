@@ -56,8 +56,10 @@ export function CutList({ summary, cut, onOpen }: { summary: Spending; cut: Cut;
               <span className="text-parchment-dim">{money(group.cost, group.unpriced)}</span>
             </h3>
             {group.upstream.map((by) => (
-              <p key={by.name} className="px-3 text-xs text-mist">
-                {t("spending.upstream", { money: money(by.cost, 0), name: isolated(by.name) })}
+              <p key={by.name ?? ""} className="px-3 text-xs text-mist">
+                {by.name === null
+                  ? t("spending.upstreamUnnamed", { money: money(by.cost, 0) })
+                  : t("spending.upstream", { money: money(by.cost, 0), name: isolated(by.name) })}
               </p>
             ))}
             <ul className="flex flex-col gap-1">

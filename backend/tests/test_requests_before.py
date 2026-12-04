@@ -18,6 +18,7 @@ again the same way on origin/main itself.
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -146,6 +147,60 @@ def without_usage_asked(recorded: dict, sent: dict) -> dict:
             or "stream_options" in recorded):
         return sent
     return {key: value for key, value in sent.items() if key != "stream_options"}
+
+
+_KEEPER = re.compile(r"You are the memory-keeper of a roleplay between (.*) \(the player\) and (.*)\.")
+
+
+def memory_prompt_as_recorded(recorded: dict, sent: dict) -> dict:
+    """The body of a memory pass sent, with the system prompt recorded in place of its own when
+    its own is the one 3.10.0 writes for the same two names: the pass is told how to read the
+    facts it is given, their labels and their turns, a change the recorded cases hold
+    (defaults.json, payloads.json). With it, the summary the pass reads is headed "STORY SO FAR"
+    and no longer "CURRENT SUMMARY": a pass adds to it, as payloads.json holds too. Anything else,
+    and any other prompt, is left as sent."""
+    from app.prompting.defaults import MEMORY_EXTRACTION_PROMPT
+    from app.prompting.macros import substitute
+
+    def system_of(body: dict) -> str | None:
+        if "system" in body:
+            return body["system"] if isinstance(body["system"], str) else None
+        first = (body.get("messages") or [{}])[0]
+        return first.get("content") if first.get("role") == "system" else None
+
+    then, now = system_of(recorded), system_of(sent)
+    named = _KEEPER.match(then or "")
+    if not named or now != substitute(MEMORY_EXTRACTION_PROMPT, char_name=named.group(2),
+                                      user_name=named.group(1)):
+        return sent
+
+    def story_as_recorded(was: object, message: object) -> object:
+        # The summary the pass reads is headed as a turn's prompt heads it: the rest is the same.
+        if not (isinstance(was, dict) and isinstance(message, dict)
+                and isinstance(was.get("content"), str) and isinstance(message.get("content"), str)
+                and was["content"].startswith("CURRENT SUMMARY:\n")
+                and message["content"] == "STORY SO FAR:\n"
+                + was["content"].removeprefix("CURRENT SUMMARY:\n")):
+            return message
+        return {**message, "content": was["content"]}
+
+    then_messages, messages = recorded.get("messages") or [], sent.get("messages") or []
+    if len(then_messages) == len(messages):
+        messages = [story_as_recorded(was, message)
+                    for was, message in zip(then_messages, messages, strict=True)]
+        sent = {**sent, "messages": messages}
+    if "system" in sent:
+        return {**sent, "system": then}
+    return {**sent, "messages": [{**sent["messages"][0], "content": then}, *sent["messages"][1:]]}
+
+
+def context_as_recorded(sent: dict) -> dict:
+    """A turn's meta.context sent, without what 3.10.0 adds to it on purpose: the ids of the facts
+    the turn was sent, for the panel to mark them, which the recorded cases hold (chat.json). They
+    must be there, each a fact's id. Anything else is left as sent."""
+    ids = sent.get("fact_ids")
+    assert isinstance(ids, list) and all(isinstance(i, str) and i for i in ids), sent
+    return {key: value for key, value in sent.items() if key != "fact_ids"}
 
 
 class Server:
@@ -290,6 +345,51 @@ async def record() -> dict:
     if len(requests) * len(CALLS) != 20 or missing:
         raise AssertionError(f"not every call sent a body: {missing}")
     return {"seed": seed, "requests": requests}
+
+
+def test_the_memory_prompt_exception_is_the_prompt_of_today_alone():
+    from app.prompting.defaults import MEMORY_EXTRACTION_PROMPT
+    from app.prompting.macros import substitute
+
+    then = ("You are the memory-keeper of a roleplay between Alex (the player) and Serana.\n"
+            "Do three things.")
+    today = substitute(MEMORY_EXTRACTION_PROMPT, char_name="Serana", user_name="Alex")
+    turns = {"role": "user", "content": "NEWEST TURNS"}
+    openai = {"model": "brume:12b", "messages": [{"role": "system", "content": then}, turns]}
+    anthropic = {"model": "aurore-3", "system": then, "messages": [turns]}
+
+    def sent(body: dict, system: str, **more) -> dict:
+        if "system" in body:
+            return {**body, "system": system, **more}
+        return {**body, "messages": [{"role": "system", "content": system}, turns], **more}
+
+    for body in (openai, anthropic):
+        assert memory_prompt_as_recorded(body, sent(body, today)) == body
+        # Anything else that differs still differs.
+        assert memory_prompt_as_recorded(body, sent(body, today, stream=True)) != body
+        # Another prompt, or today's for other names, is no exception.
+        assert memory_prompt_as_recorded(body, sent(body, today + " ")) != body
+        other = substitute(MEMORY_EXTRACTION_PROMPT, char_name="Mira", user_name="Alex")
+        assert memory_prompt_as_recorded(body, sent(body, other)) != body
+    changed_turns = {**openai, "messages": [{"role": "system", "content": today},
+                                            {"role": "user", "content": "OTHER"}]}
+    assert memory_prompt_as_recorded(openai, changed_turns) != openai
+    # The summary it reads is headed STORY SO FAR where it was CURRENT SUMMARY, and only that.
+    told = {"role": "user", "content": "CURRENT SUMMARY:\n(empty)\n\nNEWEST TURNS"}
+    recorded = {**openai, "messages": [openai["messages"][0], told]}
+    for heading, same in (("STORY SO FAR:\n", True), ("STORY SO FAR: \n", False),
+                          ("CURRENT SUMMARY:\n", True)):
+        story = {**told, "content": told["content"].replace("CURRENT SUMMARY:\n", heading)}
+        now = {**openai, "messages": [{"role": "system", "content": today}, story]}
+        assert (memory_prompt_as_recorded(recorded, now) == recorded) is same
+    other_story = {**told, "content": "STORY SO FAR:\n(empty)\n\nOTHER TURNS"}
+    assert memory_prompt_as_recorded(recorded, {**openai, "messages": [
+        {"role": "system", "content": "You are Serana."}, {**told, "content": "STORY SO FAR:\n(empty)\n\nNEWEST TURNS"}]}) != recorded
+    assert memory_prompt_as_recorded(recorded, {**openai, "messages": [
+        {"role": "system", "content": today}, other_story]}) != recorded
+    # A body that is no memory pass's is left as sent.
+    turn = {"model": "brume:12b", "messages": [{"role": "system", "content": "You are Serana."}]}
+    assert memory_prompt_as_recorded(turn, {**turn, "messages": []}) == {**turn, "messages": []}
 
 
 def test_the_recorded_requests_are_whole():

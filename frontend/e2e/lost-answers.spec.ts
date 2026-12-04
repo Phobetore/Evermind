@@ -219,7 +219,7 @@ test("Enter the story whose answer was lost, tried again, makes one conversation
   expect(made).toHaveLength(1);
 });
 
-const SUMMARY = "Updated automatically by memory; freely editable. Injected into every turn.";
+const SUMMARY = t("chat.panel.summary.placeholder");
 
 /** A conversation open with its side panel showing, and a summary from before any pass. */
 async function withThePanel(page: Page, request: APIRequestContext) {

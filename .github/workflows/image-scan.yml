@@ -66,7 +66,7 @@ jobs:
       # Reported rather than failed. This runs on a timer against an image that
       # was already published, so there is no build to stop; the point is that
       # it lands in the Security tab beside CodeQL and Dependabot.
-      - uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: trivy-${{ matrix.image }}.sarif
           category: trivy-${{ matrix.image }}

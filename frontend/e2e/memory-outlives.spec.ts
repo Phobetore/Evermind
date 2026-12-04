@@ -20,6 +20,17 @@ async function slowStory(request: APIRequestContext, memory = "MOCK_SLOW_MEMORY"
   return convo.id as string;
 }
 
+/** Ten facts, one a turn, drawn at once from the story, then two passes more over one exchange
+ *  each: Condense leaves the facts of the two newest passes alone, and merges the ten. */
+async function threePasses(request: APIRequestContext, id: string) {
+  expect((await request.post(`${API}/api/conversations/${id}/memories/extract`)).ok()).toBe(true);
+  for (let n = 6; n <= 7; n++) {
+    const content = `Turn ${n}. MOCK_MEMORY_HELD_0`;
+    expect((await chat(request, { conversation_id: id, mode: "send", content })).ok()).toBe(true);
+    expect((await request.post(`${API}/api/conversations/${id}/memories/extract`)).ok()).toBe(true);
+  }
+}
+
 const running = async (request: APIRequestContext, id: string): Promise<boolean> =>
   (await conversation(request, id)).memory_running;
 
@@ -57,12 +68,10 @@ for (const { name, button, story, before, after } of [
   {
     name: "Condense",
     button: "Condense",
-    // Ten facts, one a turn, enough to merge, drawn at once: they say MOCK_SLOW_MEMORY, so the
-    // merge asked from the page is the one held twelve seconds.
+    // Ten facts, one a turn, enough to merge, and two passes after them: they say
+    // MOCK_SLOW_MEMORY, so the merge asked from the page is the one held twelve seconds.
     story: "MOCK_MEMORY_HELD_0",
-    before: async (request: APIRequestContext, id: string) => {
-      expect((await request.post(`${API}/api/conversations/${id}/memories/extract`)).ok()).toBe(true);
-    },
+    before: threePasses,
     after: "The whole story so far, in one line.",
   },
 ]) {
@@ -137,11 +146,11 @@ test("two conversations are answered at the same time", async ({ request }) => {
   }
 });
 
-/** Ten facts, one a turn, enough to merge, drawn at once. A merge reads the facts and the
- *  character's name, not the story: the name says how long the fake model holds it. */
+/** Ten facts, one a turn, enough to merge, and two passes after them. A merge reads the facts
+ *  and the character's name, not the story: the name says how long the fake model holds it. */
 async function tenFacts(request: APIRequestContext, mergeHeld: number) {
   const id = await slowStory(request, "MOCK_MEMORY_HELD_0");
-  expect((await request.post(`${API}/api/conversations/${id}/memories/extract`)).ok()).toBe(true);
+  await threePasses(request, id);
   const { character_id } = await conversation(request, id);
   const name = `Vane MOCK_MEMORY_HELD_${mergeHeld}`;
   expect((await request.put(`${API}/api/characters/${character_id}`, { data: { name } })).ok()).toBe(true);

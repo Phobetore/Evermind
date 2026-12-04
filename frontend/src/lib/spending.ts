@@ -156,8 +156,9 @@ export interface ServiceGroup {
   unpriced: number;
   /** Those with an amount first, then those with no price, each in the server's order. */
   lines: Spending["models"];
-  /** What the original services billed through a key of one's own, by service. */
-  upstream: { name: string; cost: number }[];
+  /** What the original services billed through a key of one's own, by service; null: an AI whose
+   *  upstream part no single provider billed. */
+  upstream: { name: string | null; cost: number }[];
 }
 
 /** The AIs grouped by service, the dearest service first. */
@@ -170,7 +171,7 @@ export function servicesOf(models: Spending["models"]): ServiceGroup[] {
     group.cost = summed(group.cost, summed(cost, upstreamCost));
     group.unpriced += unpriced;
     group.lines.push(line);
-    if (upstream !== null && upstreamCost > 0) {
+    if (upstreamCost > 0) {
       const by = group.upstream.find((u) => u.name === upstream);
       if (by) by.cost = summed(by.cost, upstreamCost);
       else group.upstream.push({ name: upstream, cost: upstreamCost });

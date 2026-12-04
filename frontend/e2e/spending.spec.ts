@@ -77,9 +77,14 @@ test("real replies are counted and priced", async ({ page, request }) => {
     const dear = await conversationOn(request, ai.id, 2100000);
     for (const content of ["Tell me.", "And then?"]) await chat(request, { conversation_id: dear.id, mode: "send", content });
     await page.reload();
+    // The mock says, as OpenRouter does, what it paid upstream on these ordinary calls: that is
+    // inside its charge, and the page shows the charge once.
     await expect(total(page)).toHaveText("$4.20");
+    await expect(line(page, "Nacre Spent")).toContainText("$4.20");
+    await expect(list(page)).not.toContainText("of which");
     await line(page, "Nacre Spent").click();
     await expect(detail(page)).toContainText("billed by the service: $4.20");
+    await expect(detail(page)).not.toContainText("of which");
   } finally {
     await forgetServices(request, "/many/");
   }
@@ -314,6 +319,19 @@ test("free ais are apart and never an amount", async ({ page }) => {
   const openrouter = list(page).locator("[data-service]").filter({ hasText: "OpenRouter" });
   await expect(openrouter).toContainText("Claude Byok");
   await expect(openrouter).toContainText(`of which $0.01 billed by \u2068Anthropic\u2069`);
+});
+
+test("an upstream part no single provider billed is said without a name", async ({ page }) => {
+  // The AI on a key of one's own, its upstream part billed by two providers: the server names none.
+  const nameless = (): ReturnType<typeof month> => {
+    const said = month();
+    return { ...said, models: said.models.map((m) => (m[0] === "ai-claude" ? [...m.slice(0, 5), null, ...m.slice(6)] : m) as typeof m) };
+  };
+  await answerSpending(page, nameless);
+  await page.goto("/#/spending");
+  const openrouter = list(page).locator("[data-service]").filter({ hasText: "OpenRouter" });
+  await expect(openrouter).toContainText("of which $0.01 billed on your own keys");
+  await expect(openrouter).not.toContainText("Anthropic");
 });
 
 test("the one-ai filter narrows the list, never the total", async ({ page }) => {

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { cleanCardDraft } from "./cardDraft";
 import * as engine from "./index";
 import { parseLlmJson, partialJson } from "./llmJson";
-import { MAX_TURNS_PER_RUN, planMemoryChanges } from "./memoryChanges";
+import { MAX_TURNS_PER_RUN, factLabels, planMemoryChanges } from "./memoryChanges";
 import { pyMin } from "./text";
 
 // What a recorded case cannot hold: how the engine is built, and answers that a case
@@ -31,7 +31,12 @@ describe("the engine", () => {
     const parsed = parseLlmJson('{"__proto__": {"facts": [{"content": "Hidden."}]}, "summary": "S."}') ?? {};
     expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
     expect(Object.hasOwn(parsed, "__proto__")).toBe(true);
-    expect(planMemoryChanges(parsed, [], 3)).toStrictEqual({ add: [], update: {}, delete: [], summary: "S." });
+    expect(planMemoryChanges(parsed, [], 3, { labels: null })).toStrictEqual({
+      add: [],
+      update: {},
+      delete: [],
+      summary: "S.",
+    });
 
     const [fields, writing] = partialJson('{"__proto__": {"name": "Hidden"}, "name": "An');
     expect(Object.getPrototypeOf(fields)).toBe(Object.prototype);
@@ -43,10 +48,29 @@ describe("the engine", () => {
       { updated_facts: [{ replaces: "Old.", content: "New." }] },
       [{ id: "__proto__", content: "Old.", is_pinned: false, source: "auto" }],
       3,
+      { labels: null },
     );
     expect(Object.hasOwn(plan.update, "__proto__")).toBe(true);
     expect(plan.update["__proto__"]).toBe("New.");
     expect(({} as Record<string, unknown>).facts).toBeUndefined();
+  });
+
+  it("a pass's answer is never read without the labels its prompt gave", () => {
+    // The prompt names every fact by a label, and the answer by that label: read without
+    // them, "F3" would be a text, and its correction a second version beside the fact.
+    const parsed = { updated_facts: [{ replaces: "F1", content: "New." }] };
+    const facts = [{ id: "a", content: "Old.", is_pinned: false, source: "auto" }];
+    // Calls that must not compile: typed, never run.
+    const unlabelled = [
+      // @ts-expect-error the labels are required, null only where the prompt gave none
+      () => planMemoryChanges(parsed, facts, 3),
+      // @ts-expect-error the same with the other entries given
+      () => planMemoryChanges(parsed, facts, 3, { firstPosition: 1 }),
+    ];
+    expect(unlabelled).toHaveLength(2);
+    expect(planMemoryChanges(parsed, facts, 3, { labels: factLabels(facts) }).update).toStrictEqual({
+      a: "New.",
+    });
   });
 
   it("a reply nested 100,000 deep is refused without a stack overflow", () => {
@@ -88,8 +112,9 @@ describe("the engine", () => {
   });
 
   it("no summary builder, and the ghostwriter reads no memories", () => {
-    // The summary is the memory pass's to write, and Python has no builder of its own for it.
-    expect(Object.keys(engine).filter((name) => /summar/i.test(name))).toStrictEqual([]);
+    // The summary is the memory pass's to write: the engine only adds a pass's paragraph to it,
+    // as Python's summary_after does, and builds no summary of its own.
+    expect(Object.keys(engine).filter((name) => /summar/i.test(name))).toStrictEqual(["summaryAfter"]);
 
     // A fact would take room from the turns that the ghostwriter reads, and say nothing it uses.
     const input = {

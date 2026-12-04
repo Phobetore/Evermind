@@ -172,6 +172,13 @@ class Handler(BaseHTTPRequestHandler):
                        if m.get("role") == "system"), "")
 
         memory = "memory-keeper" in system
+        # The turns a pass reads, by the number each is given, only under NEWEST TURNS: the text
+        # above them may say a turn too.
+        newest_turns = json.dumps(payload).split("NEWEST TURNS:")[-1]
+        turns_read = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", newest_turns))))
+        # The groups a Condense is given, by their numbers: it answers for each.
+        groups = [int(n) for m in payload.get("messages", []) if isinstance(m.get("content"), str)
+                  for n in re.findall(r"^GROUP (\d+) \(turns", m["content"], re.MULTILINE)]
         # A slow memory: its pass reads the words in the story, and its consolidation in the facts,
         # which the pass writes with the words in them. MOCK_MEMORY_HELD_<n> gives the same answers
         # held n seconds instead: a test that only needs facts to merge need not wait for them.
@@ -213,29 +220,41 @@ class Handler(BaseHTTPRequestHandler):
                 "tags": ["fantasy", "mystery"],
             }, ensure_ascii=False)
         elif slow_memory and "consolidating" in system:
-            # Everything merged into one fact, which shows the merge was made.
-            reply = json.dumps({"facts": [{"content": "The whole story so far, in one line."}]})
+            # Each group merged into one fact, the first into the line that shows the merge was made.
+            reply = json.dumps({"groups": [
+                {"group": n, "facts": ["The whole story so far, in one line." if n == 1
+                                       else f"Group {n} of the story, in one line."]}
+                for n in groups]})
+        elif "consolidating" in system:
+            reply = json.dumps({"groups": [{"group": n, "facts": [f"What group {n} told, in one line."]}
+                                           for n in groups]})
         elif slow_memory:
             # A fact for each turn read, as many as it takes to be worth consolidating.
-            turns = sorted(set(map(int, re.findall(r"\(turn (\d+)\)", json.dumps(payload)))))
             reply = json.dumps({
                 "facts": [{"content": f"Turn {n} happened (MOCK_SLOW_MEMORY).", "kind": "event"}
-                          for n in turns],
-                "summary": f"Read slowly to turn {max(turns, default=0)}.",
+                          for n in turns_read],
+                "summary": f"Read slowly to turn {max(turns_read, default=0)}.",
             })
         elif "memory-keeper" in system:
             # memory extraction request -> strict JSON, a summary of its own for each pass
-            newest = max(map(int, re.findall(r"\(turn (\d+)\)", json.dumps(payload))), default=0)
+            # Each fact at the newest turn read, which it writes as a model is asked to.
+            newest = max(turns_read, default=0)
             reply = json.dumps({
                 "facts": [
                     {"content": f"{char} met the player in a sealed crypt.",
-                     "kind": "event"},
+                     "kind": "event", "turn": newest},
                     {"content": f"{char} remains wary of the player.",
-                     "kind": "relationship"},
+                     "kind": "relationship", "turn": newest},
                 ],
                 "summary": "The player woke the character in a crypt; introductions "
                            f"have been made and mistrust still dominates. Read to turn {newest}.",
             }, ensure_ascii=False)
+            # A conversation that says MOCK_CORRECTS has its pass correct the first fact it is given.
+            if "MOCK_CORRECTS" in said:
+                corrected = json.loads(reply)
+                corrected["updated_facts"] = [{"replaces": "F1",
+                                               "content": f"{char} trusts the player now."}]
+                reply = json.dumps(corrected, ensure_ascii=False)
         else:
             reply = random.choice(REPLIES).replace("{char}", char)
 
@@ -319,15 +338,18 @@ class Handler(BaseHTTPRequestHandler):
         else:
             end["usage"] = {"total_tokens": 42}
         # What the reply cost, as OpenRouter says it in its count: MOCK_COSTS_<n> is n millionths
-        # of a dollar; MOCK_BYOK_<n> is nothing to OpenRouter and n millionths to the service
-        # whose key is one's own.
+        # of a dollar, and OpenRouter says it paid as much upstream, an amount already inside its
+        # charge; MOCK_BYOK_<n> is nothing to OpenRouter and n millionths to the service whose
+        # key is one's own.
         costs = re.search(r"MOCK_COSTS_(\d+)", said)
         byok = re.search(r"MOCK_BYOK_(\d+)", said)
         if "usage" in end and costs:
-            end["usage"]["cost"] = int(costs.group(1)) / 1e6
+            charged = int(costs.group(1)) / 1e6
+            end["usage"].update(cost=charged, is_byok=False,
+                                cost_details={"upstream_inference_cost": charged})
         elif "usage" in end and byok:
-            end["usage"]["cost"] = 0
-            end["usage"]["cost_details"] = {"upstream_inference_cost": int(byok.group(1)) / 1e6}
+            end["usage"].update(cost=0, is_byok=True, cost_details={
+                "upstream_inference_cost": int(byok.group(1)) / 1e6})
         self.wfile.write(f"data: {json.dumps(end)}\n\n".encode())
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()

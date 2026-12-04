@@ -149,6 +149,48 @@ async def client(make_client):
         yield c
 
 
+class WordsModel:
+    """e5 as the ranking sees it, small enough to reason about: a word is a token, each word
+    named in ``meanings`` points one way, a text is the mean of its words, and like e5 it reads
+    at most ``max_seq_length`` tokens of a text, its two special ones included, from the start.
+    ``read`` holds every text it was given."""
+
+    def __init__(self, meanings: dict[str, str], max_seq_length: int = 48):
+        self.axes = sorted(set(meanings.values()))
+        self.meanings, self.max_seq_length, self.read = meanings, max_seq_length, []
+        self.tokenizer = self._tokenize
+
+    def _tokenize(self, text, add_special_tokens=True, return_offsets_mapping=False):
+        import re
+
+        offsets = [(m.start(), m.end()) for m in re.finditer(r"\S+", text)]
+        if add_special_tokens:
+            offsets = [(0, 0), *offsets, (0, 0)]
+        tokens = {"input_ids": list(range(len(offsets)))}
+        if return_offsets_mapping:
+            tokens["offset_mapping"] = offsets
+        return tokens
+
+    def vector(self, text: str):
+        import numpy as np
+
+        words = text.lower().split()[: self.max_seq_length - 2]
+        total = np.zeros(len(self.axes) + 1, dtype=np.float32)
+        for word in words:
+            meaning = self.meanings.get(word.strip(".,;:!?*«»()"))
+            if meaning:
+                total[self.axes.index(meaning)] += 1
+        if not total.any():
+            total[-1] = 1  # a text of no known word points nowhere in particular
+        return total / np.linalg.norm(total)
+
+    def encode(self, texts, normalize_embeddings=False):
+        import numpy as np
+
+        self.read.extend(texts)
+        return np.array([self.vector(t) for t in texts], dtype=np.float32)
+
+
 class FakeProvider:
     """Yields scripted events, and raises a scripted error; records the payload it received."""
 
@@ -198,6 +240,30 @@ async def extract(client, convo_id, reply):
     resp = await client.post(f"/api/conversations/{convo_id}/memories/extract")
     assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+async def passes_after_the_facts(convo_id):
+    """As if a pass had written every fact of the conversation, and two more had come after it:
+    Condense, which leaves the two newest passes alone, may merge them all, as one group."""
+    from app.db import _connect
+
+    db = await _connect()
+    try:
+        row = await (await db.execute(
+            "SELECT COALESCE(MAX(source_position), 0) AS p FROM memories WHERE conversation_id = ?",
+            (convo_id,))).fetchone()
+        await db.executemany(
+            "INSERT OR IGNORE INTO memory_summaries (conversation_id, position, summary)"
+            " VALUES (?, ?, '')", [(convo_id, row["p"] + n) for n in range(3)])
+        await db.commit()
+    finally:
+        await db.close()
+
+
+def merge_answer(*groups: list[str]) -> str:
+    """A Condense's answer: the facts each group, numbered from 1, is merged into."""
+    return json.dumps({"groups": [{"group": number, "facts": facts}
+                                  for number, facts in enumerate(groups, start=1)]})
 
 
 async def stored_facts(client, convo_id):

@@ -218,6 +218,16 @@ describe("the AIs by service", () => {
     expect(groups[1].upstream).toEqual([]);
   });
 
+  test("an upstream part no single provider billed is said without a name, apart from those named", () => {
+    const groups = servicesOf([
+      row("byok", "OpenRouter", 0.001, 0.01, "Anthropic", 0),
+      row("mixed", "OpenRouter", 0.002, 0.02, null, 0),
+      row("other", "OpenRouter", 0.001, 0.005, "Anthropic", 0),
+      row("again", "OpenRouter", 0.001, 0.001, null, 0),
+    ]);
+    expect(groups[0].upstream).toEqual([{ name: "Anthropic", cost: 0.015 }, { name: null, cost: 0.021 }]);
+  });
+
   test("a page is 500 tokens read, rounded", () => {
     expect(pagesOf(250_000)).toBe(500);
     expect(pagesOf(749)).toBe(1);

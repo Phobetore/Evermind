@@ -188,19 +188,26 @@ def _money(value: object) -> float | None:
     return None
 
 
+def upstream_of(said: dict, upstream: object) -> float | None:
+    """What the provider upstream billed on a key of one's own, apart from what OpenRouter
+    charged. On any other call OpenRouter still says what it paid upstream, but that is already
+    inside its own charge: counted again, it would be paid twice."""
+    return _money(upstream) if said.get("is_byok") is True else None
+
+
 def cost_of(figures: CallFigures, tokens: Tokens, pricing: Pricing, *, outcome: Outcome,
             local: bool) -> tuple[float | None, float | None, Literal["reported", "computed", "none"]]:
-    """(cost, cost_upstream, cost_source): what the service said it charged; else, away from
-    home, what its whole price makes; else nothing known. A refusal costs nothing."""
+    """(cost, cost_upstream, cost_source): what the service said it charged, and apart what the
+    provider billed on a key of one's own; else, away from home, what its whole price makes;
+    else nothing known. A refusal costs nothing."""
     if outcome == "refused":
         return 0.0, None, "none"
     usage = figures.usage if isinstance(figures.usage, dict) else {}
     reported = _money(usage.get("cost"))
     if reported is not None:
         details = usage.get("cost_details")
-        upstream = _money(details.get("upstream_inference_cost")) \
-            if isinstance(details, dict) else None
-        return reported, upstream, "reported"
+        upstream = details.get("upstream_inference_cost") if isinstance(details, dict) else None
+        return reported, upstream_of(usage, upstream), "reported"
     if local:
         return None, None, "none"
     if pricing.source is not None:
@@ -549,7 +556,8 @@ async def reconcile_row(row_id: str) -> bool:
             " THEN 'server' ELSE tokens_source END,"
             " reconciled_at = :now"
             " WHERE id = :id AND reconciled_at IS NULL AND cost_source <> 'reported'",
-            {"id": row_id, "cost": cost, "upstream": _money(data.get("upstream_inference_cost")),
+            {"id": row_id, "cost": cost,
+             "upstream": upstream_of(data, data.get("upstream_inference_cost")),
              "now": instant(), **counts})
     except Exception as exc:  # noqa: BLE001
         # A look that fails is looked at again, or left: never worth more than this.

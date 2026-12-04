@@ -3,6 +3,8 @@ extracting and consolidating the memory, and drafting a card. Pure: no database,
 """
 
 import json
+from bisect import bisect_left
+from collections.abc import Iterable
 
 from .defaults import (
     CARD_ASSISTANT_PROMPT,
@@ -18,7 +20,13 @@ from .engine import (
     speaking_name,
 )
 from .macros import substitute
-from .memory_changes import MAX_TURNS_PER_RUN, is_movable
+from .memory_changes import (
+    EARLIER_WORDS,
+    MAX_TURNS_PER_RUN,
+    fact_labels,
+    is_movable,
+    summary_blocks,
+)
 from .text import is_writable
 from .tokens import estimate_tokens
 
@@ -26,6 +34,11 @@ from .tokens import estimate_tokens
 CONTEXT_MARGIN = 128
 
 MIN_FACTS_TO_CONSOLIDATE = 8  # fewer than this and merging them is not worth a call
+NEWEST_GROUPS_KEPT = 2  # the facts of the newest passes still tell of what is close at hand
+MIN_GROUP_FACTS = 3  # a pass's facts are worth merging among themselves from three on
+
+MAX_FORGOTTEN_SHOWN = 12  # what the person took out that a pass is told not to write again
+FORGOTTEN_WORDS = 25  # of each, enough to know it by
 
 
 def prompt_tokens(payload: PromptPayload) -> int:
@@ -69,11 +82,55 @@ def build_impersonate_payload(character: dict, persona: dict | None, conversatio
     return PromptPayload(system=system, messages=flipped, stop=[f"\n{char_name}:"])
 
 
+def _recorded_line(label: str, memory: dict) -> str:
+    """A fact as a pass reads it, ``F12 t24: ...``: its label, the turn it tells of, and whether
+    it is the person's, which the pass may not touch. Short, as it is paid for on every fact."""
+    marks = [label]
+    position = memory.get("source_position")
+    written = (memory.get("source") or "auto") != "auto"
+    # A whole number, 7.0 included, which a browser cannot tell from 7. A fact added by hand is
+    # at 0, which is no turn it tells of.
+    if (isinstance(position, int | float) and not isinstance(position, bool)
+            and float(position).is_integer() and not (written and position == 0)):
+        marks.append(f"t{int(position)}")
+    if memory.get("is_pinned") or written:
+        marks.append("(player)")
+    return f"{' '.join(marks)}: {memory.get('content')}"
+
+
+def _first_words(text: str) -> str:
+    """The start of a text, enough to know it by: a long one would cost its whole length."""
+    words = str(text).split()
+    return " ".join(words[:FORGOTTEN_WORDS]) + (" …" if len(words) > FORGOTTEN_WORDS else "")
+
+
+def _story_so_far(conversation: dict) -> tuple[str, str]:
+    """The summary as a pass reads it, and the line that asks for the answer. A pass only adds to
+    it; a long one comes in three parts, and the pass is asked to shorten the middle one."""
+    blocks = summary_blocks(conversation.get("summary"), conversation.get("summary_own"))
+    if not blocks["earlier"]:
+        return (f"STORY SO FAR:\n{conversation.get('summary') or '(empty)'}",
+                "Reply with the JSON now.")
+    parts = [f"STORY SO FAR, written by the player, keep as is:\n{blocks['own']}"] if blocks["own"] else []
+    parts.append("STORY SO FAR, earlier, shorten this:\n" + "\n\n".join(blocks["earlier"]))
+    parts.append("STORY SO FAR, latest:\n" + "\n\n".join(blocks["latest"]))
+    # Named, with its size and the size wanted: the JSON the prompt shows has no "earlier", and a
+    # model that copies its shape leaves the start as long as it was.
+    return "\n\n".join(parts), (
+        'Reply with the JSON now, with one more key, "earlier": the part marked "earlier, shorten '
+        f'this" ({sum(len(p.split()) for p in blocks["earlier"])} words), rewritten in at most '
+        f'{EARLIER_WORDS} words.')
+
+
 def build_extraction_payload(character: dict, persona: dict | None, conversation: dict,
-                             messages: list[dict],
-                             memories: list[dict]) -> tuple[PromptPayload, list[dict]] | None:
-    """The prompt that reads the turns since the last pass for new facts and a new
-    summary, and those turns, the newest last. None when there is no turn since.
+                             messages: list[dict], memories: list[dict],
+                             forgotten: list[dict] | None = None
+                             ) -> tuple[PromptPayload, list[dict]] | None:
+    """The prompt that reads the turns since the last pass for new facts and the summary's next
+    paragraph, and those turns, the newest last. None when there is no turn since.
+
+    Each fact is given with the label of ``fact_labels``, by which the answer names it. What the
+    person forgot (``forgotten``, the newest first) is listed for the pass not to write again.
 
     A memory position of 0 means nothing was read, so the first turn is one to read, unless
     it is the greeting, which is the card's and not the story's."""
@@ -93,22 +150,28 @@ def build_extraction_payload(character: dict, persona: dict | None, conversation
     if not new_turns:
         return None
 
-    facts_block = "\n".join(f"- {m['content']}" for m in memories) or "(none yet)"
+    facts_block = "\n".join(_recorded_line(label, m) for label, m
+                            in zip(fact_labels(memories), memories, strict=True)) or "(none yet)"
+    removed = [_first_words(m.get("content")) for m in (forgotten or [])[:MAX_FORGOTTEN_SHOWN]]
+    removed_block = ("REMOVED BY THE PLAYER:\n" + "\n".join(f"- {text}" for text in removed)
+                     + "\n\n") if removed else ""
     turns_block = "\n\n".join(
         f"{user_name if m['role'] == 'user' else char_name} (turn {m['position']}): "
         + substitute(active_content(m), char_name=char_name, user_name=user_name)
         for m in new_turns
     )
 
+    story, ask = _story_so_far(conversation)
     payload = PromptPayload(
         system=substitute(MEMORY_EXTRACTION_PROMPT, char_name=char_name, user_name=user_name),
         messages=[{
             "role": "user",
             "content": (
-                f"CURRENT SUMMARY:\n{conversation.get('summary') or '(empty)'}\n\n"
+                f"{story}\n\n"
                 f"FACTS ALREADY RECORDED:\n{facts_block}\n\n"
+                f"{removed_block}"
                 f"NEWEST TURNS:\n{turns_block}\n\n"
-                "Reply with the JSON now."
+                f"{ask}"
             ),
         }],
         stop=[],
@@ -121,16 +184,43 @@ def movable_facts(memories: list[dict]) -> list[dict]:
     return [m for m in memories if is_movable(m)]
 
 
+def consolidation_groups(memories: list[dict], passes: Iterable[int]) -> list[dict]:
+    """The facts Condense is given, by the pass that wrote them, oldest first: those of
+    ``memories`` that the model may merge, whose turn is after one pass's position (``passes``, as
+    the summary rows hold them) and up to the next one's. A fact a pass corrected is left as it
+    is, for a cut to undo the correction. The groups of the ``NEWEST_GROUPS_KEPT`` newest passes,
+    and those of fewer than ``MIN_GROUP_FACTS`` facts, are not given. Each is
+    ``{"group": n, "first": turn, "last": turn, "facts": [...]}``, numbered from 1."""
+    bounds = sorted(set(passes))
+    by_pass: dict[int, list[dict]] = {}
+    for memory in memories:
+        if is_movable(memory) and memory.get("corrected_at") is None:
+            by_pass.setdefault(bisect_left(bounds, memory["source_position"]), []).append(memory)
+    groups = []
+    for index in range(len(bounds) - NEWEST_GROUPS_KEPT):
+        facts = by_pass.get(index, [])
+        if len(facts) >= MIN_GROUP_FACTS:
+            groups.append({"group": len(groups) + 1,
+                           "first": bounds[index - 1] + 1 if index else 0,
+                           "last": bounds[index], "facts": facts})
+    return groups
+
+
 def build_consolidation_payload(character: dict, persona: dict | None,
-                                movable: list[dict]) -> PromptPayload:
-    """The prompt that merges these facts into a shorter, denser set."""
+                                groups: list[dict]) -> PromptPayload:
+    """The prompt that merges the facts of each group among themselves. Each fact is given as a
+    pass reads it, with the label of ``fact_labels`` over the facts of all the groups, by which the
+    answer names a fact that a newer one makes false."""
     char_name = speaking_name(character)
     user_name = (persona or {}).get("name") or "User"
-    facts_block = "\n".join(f"- {m['content']}" for m in movable)
+    facts = [m for group in groups for m in group["facts"]]
+    lines = iter(_recorded_line(label, m) for label, m in zip(fact_labels(facts), facts, strict=True))
+    blocks = [f"GROUP {group['group']} (turns {group['first']}\u2013{group['last']}):\n"
+              + "\n".join(next(lines) for _ in group["facts"]) for group in groups]
     return PromptPayload(
         system=substitute(MEMORY_CONSOLIDATION_PROMPT, char_name=char_name, user_name=user_name),
-        messages=[{"role": "user",
-                   "content": f"FACTS TO CONSOLIDATE:\n{facts_block}\n\nReply with the JSON now."}],
+        messages=[{"role": "user", "content": "FACTS TO CONSOLIDATE:\n\n" + "\n\n".join(blocks)
+                   + "\n\nReply with the JSON now."}],
         stop=[],
     )
 

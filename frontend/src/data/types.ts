@@ -127,10 +127,12 @@ export interface ConversationPatch {
   play_overrides?: PlayOverrides | null;
 }
 
-/** What "memorize now" found: the facts it added, a new summary if the
- *  conversation earned one, and the whole list as it stands afterwards. */
+/** What "memorize now" found: the facts it added, those it corrected (as they read
+ *  now; absent from a source that does not say), a new summary if the conversation
+ *  earned one, and the whole list as it stands afterwards. */
 export interface ExtractResult {
   facts_added: Memory[];
+  facts_corrected?: Memory[];
   summary: string | null;
   memories: Memory[];
 }

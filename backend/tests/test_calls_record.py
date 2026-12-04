@@ -200,12 +200,29 @@ async def test_no_count_is_estimated_from_what_arrived(database):
 def test_a_byok_call_keeps_the_upstream_apart():
     # shape unverified: OpenRouter's cost_details.upstream_inference_cost with a key of one's own.
     figures = CallFigures(usage={"prompt_tokens": 1000, "completion_tokens": 100, "cost": 0,
+                                 "is_byok": True,
                                  "cost_details": {"upstream_inference_cost": 0.0123}},
                           usage_final=True)
     tokens = calls.tokens_of(figures, outcome="whole", prompt_estimate=1)
     none = calls.Pricing(None, None, None, None, None)
     assert calls.cost_of(figures, tokens, none, outcome="whole", local=False) == (
         0.0, 0.0123, "reported")
+
+
+def test_an_ordinary_call_counts_what_openrouter_charged_once():
+    # As OpenRouter answers an ordinary call: what it paid upstream, already inside its cost.
+    figures = CallFigures(usage={"prompt_tokens": 1000, "completion_tokens": 100,
+                                 "cost": 0.001146225, "is_byok": False,
+                                 "cost_details": {"upstream_inference_cost": 0.001146225}},
+                          usage_final=True)
+    tokens = calls.tokens_of(figures, outcome="whole", prompt_estimate=1)
+    none = calls.Pricing(None, None, None, None, None)
+    assert calls.cost_of(figures, tokens, none, outcome="whole", local=False) == (
+        0.001146225, None, "reported")
+    # A service that does not say whether the key was one's own: it was not.
+    del figures.usage["is_byok"]
+    assert calls.cost_of(figures, tokens, none, outcome="whole", local=False) == (
+        0.001146225, None, "reported")
 
 
 async def test_a_ratio_seen_on_no_reply_is_not_applied(database):

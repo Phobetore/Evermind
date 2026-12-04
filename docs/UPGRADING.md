@@ -8,6 +8,69 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.9.1 to 3.10.0
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.10.0.db` in the data folder.
+
+- **For a program that calls the API:** `DELETE /api/memories/{id}` now forgets
+  a fact rather than erasing it (still 204). `GET
+  /api/conversations/{id}/memories?forgotten=1` lists the forgotten facts, the
+  newest first, each with its `forgotten_at`, and `POST
+  /api/memories/{id}/restore` gives one back. The list without `forgotten`
+  holds only the facts in force, as before. `PATCH /api/memories/{id}` on a
+  fact forgotten or found out of date answers 404, as for one erased before,
+  and so does `DELETE` on one found out of date.
+  `POST /api/conversations/{id}/memories/extract` also answers
+  `facts_corrected`: the facts the pass corrected, as they read now.
+- **To go back to 3.9.1, start it on the same database**: it shows again the
+  facts you forgot, and those the automatic memory found out of date.
+
+## From 3.9.0 to 3.9.1
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.9.1.db` in the data folder.
+
+- **Amounts on OpenRouter were counted twice in 3.9.0.** On an ordinary call,
+  OpenRouter says what it charged you and, beside it, what it paid the provider
+  that ran the model, an amount already inside its charge. 3.9.0 added the two,
+  so every amount on Spending, on an AI's page, a character's page, the panel of
+  a conversation and in My AIs ("what your last 100 replies really cost") was
+  about twice what OpenRouter charged. The second amount now counts only on a
+  call made with a key of your own at the provider, where the provider bills
+  that key itself and OpenRouter charges only its fee.
+- **The calls already noted are mended at start-up**, and every amount shows
+  what was charged. A call completed from OpenRouter's record of it (a reply
+  stopped before OpenRouter said its cost) keeps its provider's part only when
+  that part is larger than OpenRouter's own charge, as it is on a key of your
+  own. Other services, and prices Evermind computed, never had the second
+  amount and do not change.
+- **A file exported from Spending under 3.9.0** has both amounts per call, in
+  `cost` and `cost_upstream`. On a row whose `cost_upstream` equals its `cost`,
+  or is smaller, `cost` alone is what was charged; a sum of both columns counts
+  those calls twice. Export again from 3.9.1 for a file where adding `cost` and
+  `cost_upstream` gives what you paid.
+- **To go back to 3.9.0, start it on the same database**: it reads the mended
+  amounts as they are. `evermind.before-3.9.1.db` keeps the amounts as 3.9.0
+  counted them.
+- **Who billed a part on your own key** is named only when one provider billed
+  all of it; when several did, Spending says the amount without a name.
+- **Facts a model writes as plain text are kept.** Some models, now and then,
+  write the facts of the automatic memory as bare lines of text rather than in
+  the form Evermind asks for. Those facts were dropped without a word; they are
+  now kept, by the automatic memory, by Remember and by Condense.
+- **A memory answer that cannot be used no longer counts its turns as read.**
+  When every fact an answer names is unreadable, the conversation's memory says
+  that the model's answer could not be read, the summary stays as it was, and
+  the next pass reads the same turns again. An answer that finds nothing new is
+  still a success.
+- **What was lost stays lost.** Facts dropped before this update, in turns that
+  already count as read, are not recovered by it. Remember reads only the turns
+  after them.
+- **No request sent to an AI changes.**
+
 ## From 3.8.x to 3.9.0
 
 This update asks for a restart and a reload of your pages. The database changes
