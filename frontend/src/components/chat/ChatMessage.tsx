@@ -29,6 +29,7 @@ export function ChatMessage({
   onLetEvermindRetry,
   onLongHere,
   unanswered = false,
+  fadeIn = true,
 }: {
   message: Message;
   character: Character;
@@ -54,6 +55,9 @@ export function ChatMessage({
   onLongHere?: () => Promise<unknown>;
   /** A message of the person's left without its reply, which another of theirs follows. */
   unanswered?: boolean;
+  /** False for the reply that takes the place of the one just being written, already on screen:
+   *  fading in, it would blink. */
+  fadeIn?: boolean;
 }) {
   const t = useT();
   // The version being rewritten: a swipe that lands meanwhile changes the one shown, not this.
@@ -157,7 +161,7 @@ export function ChatMessage({
   return (
     // Named so a test can point at one message rather than at a run of its
     // text, which asterisks turn into several elements.
-    <div data-message-id={message.id} className="group flex gap-3.5 px-1 py-3 animate-fade">
+    <div data-message-id={message.id} className={clsx("group flex gap-3.5 px-1 py-3", fadeIn && "animate-fade")}>
       <Avatar name={name} src={avatarSrc} className="mt-0.5 size-[40px] shrink-0 text-lg" />
       <div className="msg-body min-w-0 flex-1">
         {/* Wraps, for the sake of a touch screen: six buttons of 44px are wider

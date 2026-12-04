@@ -448,6 +448,10 @@ function ChatView({ id }: { id: string }) {
   const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
   const thinking = turn.thinking || reasoning;
   const busy = writing !== null;
+  // The message last written here: it comes back in place of the bubble that showed it written,
+  // and is not faded in again.
+  const [written, setWritten] = useState<string | null>(null);
+  if (writing && writing !== written) setWritten(writing);
   const { toast, node: toastNode, heard: toastHeard } = useChatToast(busy);
 
   // A reply redone by the AI just chosen, said once it is in: not when it failed or was refused.
@@ -1059,6 +1063,7 @@ function ChatView({ id }: { id: string }) {
                     ? () => liftAndRetry(answeringAi, () => ask({ mode: "regenerate" }))
                     : undefined}
                   unanswered={leftUnanswered.has(message.id)}
+                  fadeIn={message.id !== written}
                   // Not once this conversation already asks for long replies.
                   onLongHere={message.id === last?.id && conversation.play_overrides?.reply_length !== "long"
                     ? longHere
