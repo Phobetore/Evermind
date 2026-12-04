@@ -12,6 +12,7 @@ from app.providers.base import ProviderEvent
 from app.services import turns
 
 from .conftest import messages_of, send, setup_conversation
+from .test_calls_capture import recorded
 
 REPLY = "Il fait tinter les pièces dans sa paume, comme un homme qui compte"
 
@@ -94,6 +95,45 @@ async def test_a_continuation_that_says_nothing_again_shows_as_it_comes(client, 
     assert any(text.startswith(REPLY + " Puis") and not text.endswith("un.") for text in shown), shown
 
 
+async def test_a_space_after_the_repeat_is_shown_with_the_words_after_it(client, paced):
+    convo_id = await answered(client, paced)
+    paced.script, paced.pause = ['"comme un homme qui compte', " ", "ses sous."], 0.3
+
+    shown, reading = await followed(convo_id)
+    await asyncio.wait_for(reading, 10)
+
+    kept = (await messages_of(client, convo_id))[-1]["content"]
+    assert kept == REPLY + " ses sous."
+    assert shown[-1] == kept
+    assert all(kept.startswith(text) for text in shown), shown
+
+
+async def test_the_quote_that_closes_a_repeat_is_never_shown(client, paced):
+    convo_id = await answered(client, paced)
+    paced.script, paced.pause = ["“comme un homme qui compte ses sous", ".” Puis", " il part."], 0.3
+
+    shown, reading = await followed(convo_id)
+    await asyncio.wait_for(reading, 10)
+
+    kept = (await messages_of(client, convo_id))[-1]["content"]
+    assert kept == REPLY + " ses sous. Puis il part."
+    assert shown[-1] == kept
+    assert all(kept.startswith(text) for text in shown), shown
+
+
+async def test_the_space_before_a_closing_guillemet_is_never_shown(client, paced):
+    convo_id = await answered(client, paced)
+    paced.script, paced.pause = ["« comme un homme qui compte ses sous. ", "» Puis il part."], 0.3
+
+    shown, reading = await followed(convo_id)
+    await asyncio.wait_for(reading, 10)
+
+    kept = (await messages_of(client, convo_id))[-1]["content"]
+    assert kept == REPLY + " ses sous. Puis il part."
+    assert shown[-1] == kept
+    assert all(kept.startswith(text) for text in shown), shown
+
+
 async def test_a_continuation_that_only_says_the_reply_again_adds_nothing(client, paced):
     convo_id = await answered(client, paced)
     paced.script = ["...comme un homme ", "qui compte"]
@@ -102,6 +142,21 @@ async def test_a_continuation_that_only_says_the_reply_again_adds_nothing(client
 
     assert outcome["kind"] == "nothing_added"
     assert (await messages_of(client, convo_id))[-1]["variants"] == [REPLY]
+    # The call wrote words, but none the reply did not have.
+    assert [row["outcome"] for row in await recorded("continue")] == ["empty"]
+
+
+async def test_a_continuation_that_ends_while_its_start_is_held_shows_it_joined(client, paced):
+    convo_id = await answered(client, paced)
+    arrived = '"comme un homme qui'
+    paced.script = [arrived]
+
+    shown, reading = await followed(convo_id)
+    await asyncio.wait_for(reading, 10)
+
+    kept = (await messages_of(client, convo_id))[-1]["content"]
+    assert kept == join_continuation(REPLY, arrived)
+    assert shown[-1] == kept
 
 
 async def test_a_stop_while_the_start_is_held_keeps_what_arrived_joined(client, paced):
@@ -109,14 +164,17 @@ async def test_a_stop_while_the_start_is_held_keeps_what_arrived_joined(client, 
     arrived = '"comme un homme qui'
     paced.script, paced.linger = [arrived], True
 
-    turn = await turns.start(ChatRequest(conversation_id=convo_id, mode="continue"))
+    shown, reading = await followed(convo_id)
     # Past the moment a reply in progress is saved: held, it is neither shown nor saved, for it
     # may still be the reply's end said again.
     await asyncio.sleep(1.3)
-    assert turn.text == REPLY
+    assert shown == [REPLY]
     assert (await messages_of(client, convo_id))[-1]["content"] == REPLY
     await turns.stop(convo_id)
+    await asyncio.wait_for(reading, 10)
 
     reply = (await messages_of(client, convo_id))[-1]
     assert reply["content"] == join_continuation(REPLY, arrived)
     assert reply["meta"]["interrupted"] == [0]
+    # A page that follows the turn is shown what was kept.
+    assert shown[-1] == reply["content"]

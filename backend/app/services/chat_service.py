@@ -271,6 +271,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     # A continuation's start is held back until what it says again of the reply is known, so that
     # what a page shows is what is kept.
     holding = continue_mode
+    shown = ""  # what a continuation has added to the reply on screen
     turn.accepted.set()
 
     memories, lore_entries = story["memories"], story["lore_entries"]
@@ -341,7 +342,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
 
     async def read_model(provider) -> None:
         """Touches no database, so that a stop, which cancels it, cannot land in a write."""
-        nonlocal usage, first_token_at, stop, thought, holding
+        nonlocal usage, first_token_at, stop, thought
         stop, thought = None, 0
         async with aclosing(provider.stream_chat(payload)) as stream:
             async for event in stream:
@@ -354,22 +355,24 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                     continue
                 first_token_at = first_token_at or time.monotonic()
                 chunks.append(event.text)
-                if holding:
-                    release()
+                if continue_mode:
+                    show()
                 else:
                     turn.add(event.text)
 
-    def release(ended: bool = False) -> None:
-        """Shows the continuation held back, joined to the reply, once its join is sure, or once it
-        has ``ended``. A start that adds nothing yet, a space after a repeat, stays held."""
-        nonlocal holding
+    def show(ended: bool = False) -> None:
+        """Shows what a continuation adds to the reply, joined to it, as far as that is sure:
+        nothing while its start is held, unless it has ``ended``; and no space at its end yet, for
+        a closing mark that follows takes it away with it."""
+        nonlocal holding, shown
         body = "".join(chunks)
-        if not ended and not continuation_settled(existing, body):
+        if holding and not ended and not continuation_settled(existing, body):
             return
-        added = join_continuation(existing, body)[len(existing):]
-        if added or ended:
-            holding = False
-            turn.add(added)
+        holding = False
+        added = join_continuation(existing, body)[len(existing):].rstrip()
+        if len(added) > len(shown):
+            turn.add(added[len(shown):])
+            shown = added
 
     def added_text() -> str:
         """What the turn adds to the message, as it is saved: a continuation joined to its reply."""
@@ -381,7 +384,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         ``at_ceiling``: it ended because the connection's max tokens were reached."""
         nonlocal written
         body = added_text()
-        if not body.strip():
+        if not body:
             return
         marks = sorted(others if ending is not None else others | {index})
         # What the server counted of a version is that version's. Whether it read it whole names
@@ -468,7 +471,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             recording.mark(calls.outcome_of(
                 error, getattr(provider, "figures", None) or CallFigures(),
                 stopped=turn.reading.cancelled(),
-                wrote=bool(added_text().strip())),
+                wrote=bool(added_text())),
                 error=error)
         if not chunks and not turn.stopped and learning.is_too_long(error):
             if asked_shorter:
@@ -526,8 +529,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             limits.schedule_refresh(model["id"], fresh=why == "loaded")
 
     if holding and chunks:
-        release(ended=True)  # the stream ended, or was stopped, while its start was held
-    text = added_text().strip()
+        show(ended=True)  # the stream ended, or was stopped, while its start was held
+    text = added_text()
     if error is not None and not isinstance(error, ProviderError):
         await save()  # what arrived is kept before whatever broke is told
         raise error
