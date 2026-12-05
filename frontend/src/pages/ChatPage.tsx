@@ -12,6 +12,9 @@ import { ConversationTitle } from "@/components/chat/ConversationTitle";
 import { WayChip } from "@/components/chat/WayChip";
 import { WaySheet } from "@/components/chat/WaySheet";
 import { RpText } from "@/components/chat/RpText";
+import { StoryMenu } from "@/components/chat/StoryMenu";
+import { StorySearch } from "@/components/chat/StorySearch";
+import { around, fromStart, rangeOf, withEarlier, withLater, type Span } from "@/components/chat/storyWindow";
 import { useConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { DisplayControls } from "@/components/display/DisplayControls";
 import { Avatar } from "@/components/ui/Avatar";
@@ -34,10 +37,8 @@ import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal
 import { ArrowLeft, Loader2, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { Link, useBlocker, useNavigate, useParams } from "react-router";
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from "react-router";
 
-/** How many messages are drawn at first, and more each time more are asked for. */
-const DRAWN = 100;
 /** Tailwind's `md`, from which the side panel sits beside the conversation rather than over it. */
 const WIDE = "(min-width: 48rem)";
 /** From which it opens there by default: narrower, beside the sidebar, it leaves the story a sliver. */
@@ -46,6 +47,17 @@ const ROOMY = "(min-width: 64rem)";
 /** The header's icon buttons: 44px squares at any width and any size of the system's text. */
 const headerSquare =
   "inline-flex size-[44px] shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-ink-800 hover:text-parchment pointer-coarse:-my-1";
+
+/** Where the view goes once the window is drawn: to the story's end or start, to a message's top, or
+ *  as far from the bottom as it was, earlier messages coming in above. */
+type Place = { to: "end" } | { to: "start" } | { to: "message"; id: string } | { to: "kept"; fromBottom: number };
+/** The window over the story (storyWindow.ts) and where the view goes once it is drawn, applied once. */
+type View = Span & { place: Place | null };
+
+/** How long a message the page was asked to show stays lit. */
+const LIT_MS = 2_500;
+/** What a message shown is given above it: its top in sight, under the story's edge. */
+const ABOVE_FOUND = 16;
 
 /** Keyed by the id, so that a branch starts from its own messages, not from those it was cut from. */
 export function ChatPage() {
@@ -174,7 +186,6 @@ function ChatView({ id }: { id: string }) {
   }, [titleDraft]);
   // Until the next thing is asked for. Not the reply's banner: its Retry asks for a reply.
   const [writeError, setWriteError] = useState<{ error: unknown } | null>(null);
-  const [drawn, setDrawn] = useState(DRAWN);
   // Counts what the person has done to the messages, so that a read sent before one of those
   // does not undo it.
   const changesByHand = useRef(0);
@@ -353,7 +364,11 @@ function ChatView({ id }: { id: string }) {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
-  const fromBottom = useRef<number | null>(null);
+  // Whether the window drawn reaches the story's end, as last drawn: the bottom of a window that
+  // stops short of it is no end to stick to.
+  const followsEnd = useRef(true);
+  // Whether the view is away from the bottom of what is drawn, for the pill that takes it back.
+  const [away, setAway] = useState(false);
 
   // Counts the reads of the summary a closed panel opens on, and the summaries the panel shows.
   const summaries = useRef(0);
@@ -539,12 +554,72 @@ function ChatView({ id }: { id: string }) {
   }, []);
   useEffect(followBottom, [messages, writing, followBottom]);
 
-  // Earlier messages come in above: the place being read stays where it was.
+  // The part of the story drawn: the last messages as the page opens, around the message an address
+  // names (?at=<position>), from the start, around a find. A message being written is drawn from its
+  // words as they arrive, not here.
+  const [view, setView] = useState<View>({ first: null, last: null, place: null });
+  const visibleMessages = useMemo(() => messages.filter((m) => m.id !== writing), [messages, writing]);
+  const [lit, setLit] = useState<{ id: string; times: number } | null>(null);
+  useEffect(() => {
+    if (!lit) return;
+    const off = setTimeout(() => setLit(null), LIT_MS);
+    return () => clearTimeout(off);
+  }, [lit]);
+  const [address] = useSearchParams();
+  const at = address.get("at");
+  // The ?at= the window was last put around, once there are messages to put it around.
+  const [placedAt, setPlacedAt] = useState<string | null>(null);
+  let wanted = view;
+  if (at !== placedAt && visibleMessages.length > 0) {
+    setPlacedAt(at);
+    if (at !== null) {
+      const index = /^\d+$/.test(at) ? visibleMessages.findIndex((m) => m.position === Number(at)) : -1;
+      // A position the story does not have gives its end.
+      if (index < 0) wanted = { first: null, last: null, place: { to: "end" } };
+      else {
+        const found = visibleMessages[index].id;
+        wanted = { ...around(visibleMessages, index), place: { to: "message", id: found } };
+        setLit({ id: found, times: (lit?.times ?? 0) + 1 });
+      }
+    }
+  }
+  const range = rangeOf(visibleMessages, wanted);
+  // Held by its first message from its first drawing: a message that comes then grows the window at
+  // its end rather than push one out at its top, from under someone reading it. A window that reaches
+  // the end follows it, whatever cut the story under it.
+  if (visibleMessages.length > 0 && (!range.held || (range.atEnd && wanted.last !== null))) {
+    wanted = { ...wanted, first: visibleMessages[range.from].position, last: range.atEnd ? null : wanted.last };
+  }
+  if (wanted !== view) setView(wanted);
+  const atEnd = range.atEnd;
+
+  // Each view is placed once, after layout and before paint, once the story is there to place.
+  const placed = useRef<View | null>(null);
   useLayoutEffect(() => {
+    followsEnd.current = atEnd;
     const el = scrollRef.current;
-    if (el && fromBottom.current !== null) el.scrollTop = el.scrollHeight - fromBottom.current;
-    fromBottom.current = null;
-  }, [drawn]);
+    if (!el || placed.current === view) return;
+    placed.current = view;
+    const place = view.place;
+    if (!place) return;
+    if (place.to === "kept") {
+      el.scrollTop = el.scrollHeight - place.fromBottom;
+      return;
+    }
+    if (place.to === "end") {
+      stickToBottom.current = true;
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    // Before the effect that follows the bottom, which the same messages may run.
+    stickToBottom.current = false;
+    if (place.to === "start") {
+      el.scrollTop = 0;
+      return;
+    }
+    const target = el.querySelector(`[data-message-id="${CSS.escape(place.id)}"]`);
+    if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - ABOVE_FOUND;
+  });
 
   // The message being read: the first whose bottom is below the top of the story, and how far
   // above that top its own top is, as a share of its height.
@@ -552,7 +627,9 @@ function ChatView({ id }: { id: string }) {
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    stickToBottom.current = followsEnd.current && bottom;
+    setAway(!bottom);
     const top = el.getBoundingClientRect().top;
     for (const message of el.querySelectorAll<HTMLElement>("[data-message-id]")) {
       const box = message.getBoundingClientRect();
@@ -629,6 +706,8 @@ function ChatView({ id }: { id: string }) {
     keepFocus.current = true;
     setWriteError(null);
     stickToBottom.current = true;
+    // What is asked for here is written at the end: the page goes there.
+    if (!followsEnd.current) setView({ first: null, last: null, place: { to: "end" } });
     if (request.mode !== "send") rewriting.current = true;
     return turn.ask(request);
   }
@@ -699,10 +778,41 @@ function ChatView({ id }: { id: string }) {
     navigate(`/chat/${branch.id}`);
   }
 
+  // Earlier messages come in above: the place being read stays where it was.
   function showEarlier() {
     const el = scrollRef.current;
-    fromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
-    setDrawn((n) => n + DRAWN);
+    setView({ ...withEarlier(visibleMessages, view), place: el ? { to: "kept", fromBottom: el.scrollHeight - el.scrollTop } : null });
+  }
+
+  // Later ones come in below, which moves nothing.
+  function showLater() {
+    setView({ ...withLater(visibleMessages, view), place: null });
+  }
+
+  function toStart() {
+    if (visibleMessages.length) setView({ ...fromStart(visibleMessages), place: { to: "start" } });
+  }
+
+  /** The end of the story: its last messages, as the page opens on, unless the window reaches it already. */
+  function toEnd() {
+    setView(atEnd ? { ...view, place: { to: "end" } } : { first: null, last: null, place: { to: "end" } });
+  }
+
+  /** A find of the search: the window put around it unless it is drawn already, its top in sight, lit. */
+  function showFound(message: Message) {
+    const index = visibleMessages.findIndex((m) => m.id === message.id);
+    if (index < 0) return;
+    const drawnAlready = index >= range.from && index < range.to;
+    setView({ ...(drawnAlready ? view : around(visibleMessages, index)), place: { to: "message", id: message.id } });
+    setLit((before) => ({ id: message.id, times: (before?.times ?? 0) + 1 }));
+  }
+
+  // The search over the story, opened from the header's menu, and the menu's button it gives the focus back to.
+  const [searching, setSearching] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  function closeSearch() {
+    setSearching(false);
+    menuButton.current?.focus();
   }
 
   /** The AI answering from now on, as the server took it; the last reply can be redone by it while
@@ -857,12 +967,12 @@ function ChatView({ id }: { id: string }) {
           : unanswered === true
             ? t("chat.errors.noReply")
             : null;
-  // The message being written is drawn from its words as they arrive.
-  const visibleMessages = messages.filter((m) => m.id !== writing);
   const shown = backdropOf(conversation, character, display);
   // The plate under the text, only where a picture is drawn: with none, nothing changes.
   const veiled = shown.src !== null && shown.strength > 0;
-  const drawnMessages = visibleMessages.slice(-drawn);
+  const drawnMessages = visibleMessages.slice(range.from, range.to);
+  // Back to the end, while the window stops short of it, or a reply is being written under the view.
+  const pill = !atEnd || (busy && away);
   // Where each message stands in the story, for Delete from here to say how many follow it.
   const placeOf = new Map(messages.map((m, at) => [m.id, at]));
   const leftUnanswered = unansweredMarks(messages);
@@ -928,9 +1038,12 @@ function ChatView({ id }: { id: string }) {
         style={{ "--chat-scale": display.text } as React.CSSProperties}
       >
         {/* Its widths in px, which the system's text size leaves alone: under a root of 32px, buttons in
-            rem would leave the name nothing. Only the name and the title follow that size. Under 320px the
-            portrait goes (the panel opens the card in short then) and the gaps and sides narrow. */}
-        <header className="flex items-center gap-[12px] border-b border-ink-700 bg-ink-900 px-[16px] py-3 pointer-coarse:py-[13px] md:bg-ink-900/80 md:backdrop-blur @max-[320px]/column:gap-[4px] @max-[320px]/column:px-[8px]">
+            rem would leave the name nothing. Only the name and the title follow that size. On a phone the
+            gaps narrow, for the name to keep its room beside five buttons; under 320px the portrait goes
+            (the panel opens the card in short then) and the sides narrow too. Narrower than the buttons
+            alone (a page zoomed to 200 %), those on the right go to a line of their own. Over the story,
+            for its menu to open over it. */}
+        <header className="relative z-20 flex flex-wrap items-center gap-[12px] border-b border-ink-700 bg-ink-900 px-[16px] py-3 pointer-coarse:py-[13px] md:bg-ink-900/80 md:backdrop-blur @max-[480px]/column:gap-[4px] @max-[480px]/column:px-[12px] @max-[320px]/column:px-[8px]">
           <Link
             to="/chat"
             // Over the header's padding on a touch screen; the title below the name needs 14px beyond it, hence 13px there.
@@ -950,7 +1063,8 @@ function ChatView({ id }: { id: string }) {
           >
             <Avatar name={character.name} src={smallPortrait(character)} className="size-[36px] text-base" />
           </button>
-          <div className="min-w-0">
+          {/* Whatever room the buttons leave, and none asked for: a long name never sends them to another line. */}
+          <div className="min-w-0 flex-[1_1_0%]">
             <h1 className="truncate font-display font-semibold leading-tight">{character.name}</h1>
             {titleDraft !== null ? (
               <input
@@ -981,7 +1095,7 @@ function ChatView({ id }: { id: string }) {
               </button>
             )}
           </div>
-          <div className="ml-auto flex items-center gap-[12px] @max-[320px]/column:gap-[4px]">
+          <div className="ml-auto flex items-center gap-[12px] @max-[480px]/column:gap-[4px]">
             <button
               ref={displayButton}
               onClick={() => openDisplay(false, () => displayButton.current)}
@@ -1016,8 +1130,12 @@ function ChatView({ id }: { id: string }) {
                 )}
               </button>
             )}
+            <StoryMenu className={headerSquare} buttonRef={menuButton} onStart={toStart} onSearch={() => setSearching(true)} />
           </div>
         </header>
+        {searching && (
+          <StorySearch messages={visibleMessages} square={headerSquare} onFind={showFound} onClose={closeSearch} />
+        )}
 
         {/* The picture takes the story's box exactly, under the part that scrolls: it stays put while
             the text moves, and follows the column as the keyboard opens or the panel takes a share.
@@ -1033,16 +1151,18 @@ function ChatView({ id }: { id: string }) {
             className={clsx("absolute inset-0 overflow-y-auto [overflow-anchor:none]", veiled && "over-backdrop")}
             style={veiled ? ({ "--plate": plateAlpha(shown.strength) } as React.CSSProperties) : undefined}
           >
-            <div className="mx-auto max-w-3xl px-4 py-6">
+            {/* Room under the last message for the pill, which never covers it. */}
+            <div className={clsx("mx-auto max-w-3xl px-4 py-6", pill && "pb-20")}>
               {/* A banner, as a failure below is: readable over a backdrop. */}
               {conversation.incomplete && (
                 <p role="status" className="chat-banner mx-1 mb-3 rounded-xl border border-blood/40 px-4 py-3 text-sm text-blood">
                   {t("errors.incomplete")}
                 </p>
               )}
-              {drawnMessages.length < visibleMessages.length && (
-                <div className="chat-surface mx-auto mb-2 w-fit">
-                  <button className="btn btn-ghost block text-xs" onClick={showEarlier}>
+              {/* Its words go to a second line rather than past a phone's edge under very large text. */}
+              {range.from > 0 && (
+                <div className="chat-surface mx-auto mb-2 w-fit max-w-full">
+                  <button className="btn btn-ghost block max-w-full whitespace-normal text-xs" onClick={showEarlier}>
                     {t("chat.showEarlier")}
                   </button>
                 </div>
@@ -1075,6 +1195,7 @@ function ChatView({ id }: { id: string }) {
                     : undefined}
                   unanswered={leftUnanswered.has(message.id)}
                   fadeIn={message.id !== written}
+                  found={message.id === lit?.id}
                   // Not once this conversation already asks for long replies.
                   onLongHere={message.id === last?.id && conversation.play_overrides?.reply_length !== "long"
                     ? longHere
@@ -1082,20 +1203,30 @@ function ChatView({ id }: { id: string }) {
                 />
               ))}
 
-              {busy && (
+              {/* A window that stops short of the end: what follows it, a hundred at a time. What is at the
+                  story's end (the reply being written, why one failed) is drawn only with the end. */}
+              {!atEnd && (
+                <div className="chat-surface mx-auto mt-2 w-fit max-w-full">
+                  <button className="btn btn-ghost block max-w-full whitespace-normal text-xs" onClick={showLater}>
+                    {t("chat.showLater")}
+                  </button>
+                </div>
+              )}
+
+              {busy && atEnd && (
                 <StreamBubble
                   text={text} character={character} arriving={!lost} thinking={thinking} since={since} onGrow={followBottom}
                 />
               )}
 
-              {silent && (
+              {silent && atEnd && (
                 <div className="chat-surface mx-1 my-3">
                   <ModelSilent onRetry={retry} hosted={failure?.local === false} />
                 </div>
               )}
 
               {/* The sentence takes the width; the button goes under it when both do not fit side by side. */}
-              {problem && (
+              {problem && atEnd && (
                 <div className="chat-banner mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-blood/40 px-4 py-3">
                   <p role="alert" className="min-w-0 flex-[1_1_12rem] text-sm text-blood">{problem}</p>
                   {!busy && !lost && !refusal && liftable && (
@@ -1115,7 +1246,7 @@ function ChatView({ id }: { id: string }) {
                   )}
                 </div>
               )}
-              {branchEnd && !problem && (
+              {branchEnd && !problem && atEnd && (
                 <div
                   data-branch-end
                   className="chat-surface mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-ink-700 px-4 py-3"
@@ -1128,6 +1259,19 @@ function ChatView({ id }: { id: string }) {
               )}
             </div>
           </div>
+          {/* Over the story's foot, out of its scrolling. A reply being written below where the person
+              reads, asked for on another device say, moves nothing: the pill says it with its wheel.
+              Centred by its margins, not by a shift from the middle, which would leave it half the
+              story's width and fold its words over three lines under very large text. */}
+          {pill && (
+            <button
+              className="btn btn-ghost absolute inset-x-0 bottom-3 z-10 mx-auto w-fit max-w-[calc(100%-2rem)] whitespace-normal rounded-full bg-ink-900 !px-3 !py-1.5 text-xs shadow-card hover:bg-ink-800"
+              onClick={toEnd}
+            >
+              {busy && <Loader2 className="size-[14px] shrink-0 animate-spin" aria-hidden />}
+              {t("chat.toEnd")}
+            </button>
+          )}
         </div>
 
         {/* The page's one status line, which says the toasts too: each part is heard as it changes. */}

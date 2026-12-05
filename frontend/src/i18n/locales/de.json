@@ -164,6 +164,17 @@
   "chat": {
     "openingScene": "Die Szene wird eröffnet…",
     "showEarlier": "Frühere Nachrichten anzeigen",
+    "showLater": "Folgende Nachrichten anzeigen",
+    "toStart": "Zum Anfang",
+    "toEnd": "Zurück zum Ende",
+    "browse": "In der Geschichte blättern",
+    "search": {
+      "open": "In dieser Geschichte suchen",
+      "count": "{index} von {count}",
+      "none": "In dieser Geschichte nicht gefunden.",
+      "previous": "Vorheriger Treffer",
+      "next": "Nächster Treffer"
+    },
     "header": {
       "backAriaLabel": "Zurück zu den Unterhaltungen",
       "renameTitle": "Unterhaltung umbenennen",

@@ -503,6 +503,13 @@ textarea.field { resize: vertical; min-height: 5.5rem; }
 .msg-body { border-radius: 0.5rem; }
 .over-backdrop .msg-body { background: rgb(var(--page-rgb) / var(--plate));
   box-shadow: 0 0 0 0.4rem rgb(var(--page-rgb) / var(--plate)); }
+/* The message the page was asked to show (an address with ?at=, a search in the story), lit a moment
+   on a solid tint, over a picture too. No transition back: the plate's own changes are instant. */
+[data-found] > .msg-body,
+.over-backdrop [data-found] > .msg-body {
+  background: color-mix(in srgb, var(--color-ember-500) 18%, var(--color-ink-900));
+  box-shadow: 0 0 0 0.4rem color-mix(in srgb, var(--color-ember-500) 18%, var(--color-ink-900));
+}
 /* The pale tints of a message: today's colour here, a plainer one over a picture. The buttons take
    the colour of their row, so that their own hover colours still win. */
 .msg-actions, .msg-interrupted, .msg-swipes { color: var(--color-mist-dim); }

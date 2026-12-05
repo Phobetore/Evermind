@@ -39,6 +39,7 @@ export function ChatMessage({
   onLongHere,
   unanswered = false,
   fadeIn = true,
+  found = false,
 }: {
   message: Message;
   character: Character;
@@ -69,6 +70,8 @@ export function ChatMessage({
   /** False for the reply that takes the place of the one just being written, already on screen:
    *  fading in, it would blink. */
   fadeIn?: boolean;
+  /** The message the page was asked to show (an address with ?at=, a search), lit a moment. */
+  found?: boolean;
 }) {
   const t = useT();
   // The version being rewritten: a swipe that lands meanwhile changes the one shown, not this.
@@ -175,7 +178,7 @@ export function ChatMessage({
   return (
     // Named so a test can point at one message rather than at a run of its
     // text, which asterisks turn into several elements.
-    <div data-message-id={message.id} className={clsx("group flex gap-3.5 px-1 py-3", fadeIn && "animate-fade")}>
+    <div data-message-id={message.id} data-found={found || undefined} className={clsx("group flex gap-3.5 px-1 py-3", fadeIn && "animate-fade")}>
       <Avatar name={name} src={avatarSrc} className={clsx("mt-0.5 size-[40px] shrink-0 text-lg", AVATAR_ABOVE_WHEN_NARROW)} />
       <div className="msg-body min-w-0 flex-1">
         {/* Wraps, for the sake of a touch screen: six buttons of 44px are wider

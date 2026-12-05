@@ -164,6 +164,17 @@
   "chat": {
     "openingScene": "Opening the scene…",
     "showEarlier": "Show earlier messages",
+    "showLater": "Show the following messages",
+    "toStart": "Go to the start",
+    "toEnd": "Back to the end",
+    "browse": "Browse the story",
+    "search": {
+      "open": "Search this story",
+      "count": "{index} of {count}",
+      "none": "Not found in this story.",
+      "previous": "Previous result",
+      "next": "Next result"
+    },
     "header": {
       "backAriaLabel": "Back to conversations",
       "renameTitle": "Rename conversation",

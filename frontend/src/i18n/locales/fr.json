@@ -164,6 +164,17 @@
   "chat": {
     "openingScene": "Ouverture de la scène…",
     "showEarlier": "Afficher les messages précédents",
+    "showLater": "Afficher les messages suivants",
+    "toStart": "Aller au début",
+    "toEnd": "Revenir à la fin",
+    "browse": "Parcourir l'histoire",
+    "search": {
+      "open": "Chercher dans l'histoire",
+      "count": "{index} sur {count}",
+      "none": "Introuvable dans cette histoire.",
+      "previous": "Résultat précédent",
+      "next": "Résultat suivant"
+    },
     "header": {
       "backAriaLabel": "Retour aux conversations",
       "renameTitle": "Renommer la conversation",
