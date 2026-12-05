@@ -202,13 +202,39 @@ fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`
 at the address the page imports it from, and serves the folder with
 `vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
 the page's `localStorage`, so a reload finds it, and every test has a browser
-context, so a store, of its own: the files run side by side, in well under a minute.
+context, so a store, of its own: the files run side by side, in about a minute.
 A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
 suite as "Anna edition".
 
-It does not write a reply yet: Send, the pen, the card assistant and the
-automatic memory wait for the plan that brings the platform's models.
+It writes its replies through the platform's agent sessions. A turn takes its
+conversation's root in the store (`t/{id}`), opens a session for its prompt and
+stores it before the turn is sent, reads the reply as it streams, and writes the
+words so far into the root as it beats. A window closed or reloaded in the middle
+leaves the host writing on: the next window, or the same one reloaded, reads the
+rest back from the host (the run's status, its frames, then the session's
+history) and never asks the model twice. What can no longer be read back is kept
+as far as it had come, marked cut short. Regenerate keeps every version; continue,
+stop, edit and send again, the pen and the card assistant all work, and so does
+the memory: a pass every eight replies, Remember and Condense by hand, each under
+a lease in the store, so that two passes are never paid at once. A memory pass
+and the pen are plain calls to the platform's models, and a card a plain stream:
+a card whose window goes keeps the fields that were complete.
+
+It does not choose a model yet: it asks for one default, named in one place
+(`DEFAULT_MODEL` in `src/data/anna/model.ts`). It counts no spending, and
+exports nothing to the self-hosted edition.
+
+The suite plays the replies against a stand-in of the host's models
+(`src/data/anna/fake/model.ts`) that writes by the host's clock, so a turn goes
+on while no page reads it. `e2e-anna/fixtures.ts` gives `scriptModel` (what the
+stand-in answers next, for each kind of call), `openTab` (another tab, as another
+window or as the same one), `closeWindow` (a window closed, the host's clock
+moved on before the next one opens), `keep` (how long the host keeps what can be
+read back) and `later`. Before a change to the replies is merged, play the storm
+at 5,000 seeds, as under Tests:
+`STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts`, then its second
+part, with slow links and then with fast ones.
 
 ## Main API surface
 
