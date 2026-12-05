@@ -236,6 +236,8 @@
       "cutAtCeiling": "Respuesta cortada: llegó al tope de respuesta de esta IA, {tokens:grouped} tokens, y su razonamiento cuenta en él. Continúe la respuesta para seguir.",
       "cutAtCeilingUnset": "Respuesta cortada: llegó al máximo que el servidor del modelo deja escribir, y el razonamiento del modelo cuenta en él. Continúe la respuesta para seguir.",
       "cutAtCeilingShort": "cortado en el límite",
+      "cutRepeat": "Esta respuesta se detuvo porque se estaba repitiendo.",
+      "cutRepeatShort": "detenida: se repetía",
       "regenerateTitle": "Regenerar",
       "continueTitle": "Continuar la respuesta",
       "editTitle": "Editar",

@@ -16,6 +16,15 @@ export function isCutAtCeiling(message: Pick<Message, "meta" | "active_index">):
     && Object.hasOwn(marks as object, String(message.active_index));
 }
 
+/** Whether the version of a reply on screen was stopped because it was repeating itself: the server
+ *  marks such a version by its index, with what a model is sent of it, and keeps what came before
+ *  the repeat with its first time. */
+export function isCutForRepeat(message: Pick<Message, "meta" | "active_index">): boolean {
+  const marks = message.meta?.repeated;
+  return Boolean(marks) && typeof marks === "object" && !Array.isArray(marks)
+    && Object.hasOwn(marks as object, String(message.active_index));
+}
+
 /** Why the version of a reply on screen is cut, when the connection's max tokens cut it rather than
  *  anyone: the server marks such a version by its index, with the max tokens it was written under,
  *  or none when the connection set none. Null for any other version. */
@@ -101,11 +110,18 @@ function causeOf(message: Pick<Message, "meta" | "active_index">) {
 /** The line under a cut reply and the buttons that help, by what cut it. A reply cut before the
  *  cause was stored says what it said then; only a figure of the AI's own can be lifted. No amount
  *  is ever said here. "letEvermind" and "letEvermindRetry" are shown only where the page can lift
- *  the AI's ceiling. */
+ *  the AI's ceiling. A reply stopped for repeating itself is offered to be written again, never to
+ *  be continued, and so is one cut at its ceiling whose words repeat (`repeats`, the engine's
+ *  `cutRepeat` of its text, which the caller reads once for each text): continued, it would go on
+ *  with its repeat. */
 export function describeCut(
   message: Pick<Message, "meta" | "active_index">,
   t: Translate,
+  repeats = false,
 ): { text: string; actions: CutAction[] } | null {
+  if (isCutForRepeat(message) || (repeats && isCutAtCeiling(message))) {
+    return { text: t("chat.message.cutRepeat"), actions: ["retry"] };
+  }
   if (!isCutAtCeiling(message)) return null;
   const ceiling = describeCeiling(message, t)!;
   const cause = causeOf(message);

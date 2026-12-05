@@ -1,8 +1,11 @@
 import { RpText } from "@/components/chat/RpText";
 import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
+import { cutRepeat } from "@/engine";
 import { useT } from "@/i18n/useT";
-import { closeOpenAction, describeCut, isCutAtCeiling, isCutShort, type CutAction } from "@/lib/cutShort";
+import {
+  closeOpenAction, describeCut, isCutAtCeiling, isCutForRepeat, isCutShort, type CutAction,
+} from "@/lib/cutShort";
 import { copyText, nothingFocused, smallPortrait } from "@/lib/utils";
 import type { Character, Message, Persona } from "@/types";
 import { clsx } from "clsx";
@@ -10,7 +13,7 @@ import {
   Check, ChevronLeft, ChevronRight, Copy, GitBranch, Loader2, Pencil, RefreshCcw, StepForward,
   Trash2, X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 export function ChatMessage({
   message,
@@ -92,11 +95,20 @@ export function ChatMessage({
   const variants = message.variants;
   const canSwipe = !isUser && variants.length > 1;
   const interrupted = isCutShort(message);
+  // Stopped because it was repeating itself: what came before the repeat is kept, with its first time.
+  const stopped = isCutForRepeat(message);
+  // Whether the words of the last reply repeat themselves, read once for each text: continued, the
+  // reply would go on with its repeat, and the server refuses to.
+  const repeats = useMemo(
+    () => isLast && !isUser && cutRepeat(message.content) !== null,
+    [isLast, isUser, message.content],
+  );
   // Why it is cut when no one cut it, with the buttons that help: its AI's ceiling, the room its
-  // way keeps, or its thinking. Said in full on the last reply, where Continue is; an older one
-  // keeps a mark, as "interrupted".
-  const cut = isLast ? describeCut(message, t) : null;
+  // way keeps, its thinking, or a repeat. Said in full on the last reply, where Continue is; an
+  // older one keeps a mark, as "interrupted".
+  const cut = isLast ? describeCut(message, t, repeats) : null;
   const cutAtCeiling = !isLast && isCutAtCeiling(message);
+  const cutForRepeat = !isLast && stopped;
   // The gesture that was missing the day a reply is cut at 1,024: nobody has to know where the
   // setting is. Each button only where the page can do what it says, and not while a reply is
   // being written.
@@ -198,6 +210,11 @@ export function ChatMessage({
               {t("chat.message.cutAtCeilingShort")}
             </span>
           )}
+          {cutForRepeat && (
+            <span data-repeat-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">
+              {t("chat.message.cutRepeatShort")}
+            </span>
+          )}
 
           {/* Always shown on touch, each button 44px across and the row giving back the height it takes.
               With a pointer too, six that do not fit on a line (a narrow window with very large text)
@@ -212,7 +229,8 @@ export function ChatMessage({
                     <RefreshCcw className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
-                {!isUser && (
+                {/* Not under a reply that repeats itself, or was stopped for it: it is written again. */}
+                {!isUser && !stopped && !repeats && (
                   <IconButton title={t("chat.message.continueTitle")} onClick={onContinue}>
                     <StepForward className="h-3.5 w-3.5" />
                   </IconButton>
@@ -293,7 +311,9 @@ export function ChatMessage({
             </p>
           ) : (
             // A version cut in the middle of an action shows it closed, not a bare asterisk.
-            <RpText text={interrupted || isCutAtCeiling(message) ? closeOpenAction(message.content) : message.content} />
+            <RpText
+              text={interrupted || isCutAtCeiling(message) || stopped ? closeOpenAction(message.content) : message.content}
+            />
           )}
         </div>
 

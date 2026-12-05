@@ -236,6 +236,8 @@
       "cutAtCeiling": "Cut short: this reply reached this AI's reply ceiling of {tokens:grouped} tokens, and its thinking counts toward it. Continue the reply to carry on.",
       "cutAtCeilingUnset": "Cut short: this reply reached the most the model's server lets it write, and the model's thinking counts toward it. Continue the reply to carry on.",
       "cutAtCeilingShort": "cut at the limit",
+      "cutRepeat": "This reply was stopped because it was repeating itself.",
+      "cutRepeatShort": "stopped: it was repeating",
       "regenerateTitle": "Regenerate",
       "continueTitle": "Continue the reply",
       "editTitle": "Edit",

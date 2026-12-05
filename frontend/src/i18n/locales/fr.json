@@ -236,6 +236,8 @@
       "cutAtCeiling": "Réponse coupée\u00a0: elle a atteint le plafond de réponse de cette IA, {tokens:grouped} tokens, et sa réflexion compte dedans. Prolongez la réponse pour continuer.",
       "cutAtCeilingUnset": "Réponse coupée : elle a atteint le maximum que le serveur du modèle laisse écrire, et la réflexion du modèle compte dedans. Prolongez la réponse pour continuer.",
       "cutAtCeilingShort": "coupé à la limite",
+      "cutRepeat": "Cette réponse a été arrêtée parce qu'elle se répétait.",
+      "cutRepeatShort": "arrêtée\u00a0: elle se répétait",
       "regenerateTitle": "Régénérer",
       "continueTitle": "Prolonger la réponse",
       "editTitle": "Modifier",

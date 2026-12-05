@@ -236,6 +236,8 @@
       "cutAtCeiling": "Abgeschnitten: Die Antwort hat die Obergrenze dieser KI von {tokens:grouped} Tokens erreicht, und ihr Nachdenken zählt mit. Setzen Sie die Antwort fort, um weiterzumachen.",
       "cutAtCeilingUnset": "Abgeschnitten: Die Antwort hat das Höchstmaß erreicht, das der Server des Modells schreiben lässt, und das Nachdenken des Modells zählt mit. Setzen Sie die Antwort fort, um weiterzumachen.",
       "cutAtCeilingShort": "am Limit abgeschnitten",
+      "cutRepeat": "Diese Antwort wurde angehalten, weil sie sich wiederholte.",
+      "cutRepeatShort": "angehalten: Wiederholung",
       "regenerateTitle": "Neu generieren",
       "continueTitle": "Antwort fortsetzen",
       "editTitle": "Bearbeiten",

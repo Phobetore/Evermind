@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
-  ceilingTokens, closeOpenAction, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutShort,
-  thoughtUnderCeilingOf, unansweredMarks,
+  ceilingTokens, closeOpenAction, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutForRepeat,
+  isCutShort, thoughtUnderCeilingOf, unansweredMarks,
 } from "./cutShort";
 import { translate } from "@/i18n/translate";
 import type { TurnFailure } from "@/types";
@@ -141,6 +141,41 @@ test.each(["en", "fr", "de", "es"] as const)("in %s, each cause has its words", 
   for (const key of ["extend", "retry", "longHere", "longHereDone"]) {
     expect(tr(`chat.message.${key}`)).not.toContain("chat.message");
   }
+});
+
+describe("a reply that repeats itself", () => {
+  const stopped = (index: string, active: number, more: Record<string, unknown> = {}) =>
+    ({ meta: { repeated: { [index]: { model_id: "a", sent: "She waits." } }, ...more }, active_index: active });
+
+  test("was stopped for it when the server marks the version on screen", () => {
+    expect(isCutForRepeat(stopped("1", 1))).toBe(true);
+    expect(isCutForRepeat(stopped("1", 0))).toBe(false);
+    expect(isCutForRepeat({ meta: {}, active_index: 0 })).toBe(false);
+    expect(isCutForRepeat({ meta: { repeated: [0] }, active_index: 0 })).toBe(false);
+    expect(isCutForRepeat({ meta: { ceiling: { "0": 1024 } }, active_index: 0 })).toBe(false);
+  });
+
+  test("stopped for it, says so and offers to write it again, never to continue it", () => {
+    expect(describeCut(stopped("0", 0), t)).toEqual({ text: "chat.message.cutRepeat", actions: ["retry"] });
+    // Another version was stopped: this one says nothing.
+    expect(describeCut(stopped("1", 0), t)).toBeNull();
+  });
+
+  test("cut at its ceiling, says the same of its words that repeat in place of continuing them", () => {
+    const cut = cutBy({ mode: "fixed", length: "medium", thought: false }, 1024);
+    expect(describeCut(cut, t, true)).toEqual({ text: "chat.message.cutRepeat", actions: ["retry"] });
+    expect(describeCut(cut, t, false)!.actions).toContain("extend");
+    // Whole, it has no line: only Continue goes, which the page takes away.
+    expect(describeCut({ meta: {}, active_index: 0 }, t, true)).toBeNull();
+  });
+
+  test.each(["en", "fr", "de", "es"] as const)("in %s, has its words, a short mark of its own", (locale) => {
+    const tr = (k: string) => translate(locale, k);
+    expect(tr("chat.message.cutRepeat")).not.toContain("chat.message");
+    const mark = tr("chat.message.cutRepeatShort");
+    expect(mark).not.toContain("chat.message");
+    expect(new Set([mark, tr("chat.message.cutAtCeilingShort"), tr("chat.message.interrupted")]).size).toBe(3);
+  });
 });
 
 test("the ceiling that can be lifted is the one that cut the version on screen", () => {
