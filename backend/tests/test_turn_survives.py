@@ -515,7 +515,8 @@ async def test_how_a_reply_failed_is_there_however_long_after(client, monkeypatc
 
 
 async def test_a_branch_does_not_inherit_the_mark_or_the_id(client, monkeypatch):
-    """Nothing was sent to the branch, where ending on that message is what the person chose."""
+    """Nothing was sent to the branch: the failure and the id stay with the story they were sent
+    in. Ending on that message, the branch waits for its reply to be asked for, which is no failure."""
     _refusing(monkeypatch)
     convo = await setup_conversation(client)
     await send(client, convo["id"], content="Personne ?", client_id="un-message")
@@ -523,7 +524,7 @@ async def test_a_branch_does_not_inherit_the_mark_or_the_id(client, monkeypatch)
 
     branch = (await client.post(f"/api/messages/{asked['id']}/branch")).json()
 
-    assert branch["messages"][-1]["meta"] == {}
+    assert branch["messages"][-1]["meta"] == {"unanswered": {"kind": "branch_end"}}
     assert (await messages_of(client, convo["id"]))[-1]["meta"] == asked["meta"]
 
 
