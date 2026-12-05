@@ -773,6 +773,7 @@
     "emptyMessage": "Schreiben Sie zuerst eine Nachricht.",
     "nothingToRegenerate": "Es gibt noch keine Antwort, die neu generiert werden könnte. Senden Sie zuerst eine Nachricht.",
     "nothingToContinue": "Die letzte Nachricht ist keine Antwort, also gibt es nichts fortzusetzen.",
+    "replyRepeats": "Diese Antwort wiederholt sich: Lassen Sie sie besser neu schreiben, statt sie fortzusetzen.",
     "internal": "In Evermind ist etwas schiefgelaufen: {message}",
     "keyNeeded": "Neue Adresse: Geben Sie den Schlüssel erneut ein oder wählen Sie „Ohne Schlüssel“. Evermind schickt ihn nur an die Adresse, für die Sie ihn angegeben haben.",
     "serviceInUse": "Dieser Dienst hat jetzt KIs: Er wurde nicht entfernt.",

@@ -41,6 +41,7 @@ describe("an error the server named", () => {
     ["empty_message", "errors.emptyMessage"],
     ["nothing_to_regenerate", "errors.nothingToRegenerate"],
     ["nothing_to_continue", "errors.nothingToContinue"],
+    ["reply_repeats", "errors.replyRepeats"],
     ["key_needed", "errors.keyNeeded"],
     ["service_in_use", "errors.serviceInUse"],
     ["bad_period", "errors.badPeriod"],
@@ -354,7 +355,8 @@ describe("the sentences exist", () => {
     "conversation_empty", "no_connection", "unreachable", "model_connection_lost",
     "model_auth_refused", "model_not_found", "model_rate_limited", "model_error", "model_no_text",
     "model_empty", "model_unreadable", "model_only_thought", "empty_message", "nothing_to_regenerate",
-    "nothing_to_continue", "turn_running", "internal", "http_error", "network", "offline", "not_sent", "not_arrived",
+    "nothing_to_continue", "reply_repeats", "turn_running", "internal", "http_error", "network", "offline", "not_sent",
+    "not_arrived",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
     "context_too_small", "value_too_large", "storage_full", "conflict", "schema", "unavailable",
   ];

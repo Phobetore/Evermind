@@ -773,6 +773,7 @@
     "emptyMessage": "Escriba primero un mensaje.",
     "nothingToRegenerate": "Todavía no hay ninguna respuesta que regenerar. Envíe primero un mensaje.",
     "nothingToContinue": "El último mensaje no es una respuesta, así que no hay nada que continuar.",
+    "replyRepeats": "Esta respuesta se repite: es mejor volver a escribirla que continuarla.",
     "internal": "Algo ha fallado dentro de Evermind: {message}",
     "keyNeeded": "Nueva dirección: vuelva a escribir la clave, o elija «Sin clave». Evermind solo la envía a la dirección para la que usted la dio.",
     "serviceInUse": "Este servicio tiene ahora IA: no se ha quitado.",

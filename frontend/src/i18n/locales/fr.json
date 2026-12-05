@@ -773,6 +773,7 @@
     "emptyMessage": "Écrivez d'abord un message.",
     "nothingToRegenerate": "Il n'y a pas encore de réponse à régénérer. Envoyez d'abord un message.",
     "nothingToContinue": "Le dernier message n'est pas une réponse\u00a0: il n'y a rien à prolonger.",
+    "replyRepeats": "Cette réponse se répète\u00a0: mieux vaut la réécrire que la prolonger.",
     "internal": "Une erreur est survenue dans Evermind\u00a0: {message}",
     "keyNeeded": "Nouvelle adresse : retapez la clé, ou choisissez « Sans clé ». Evermind ne l'envoie qu'à l'adresse où vous l'avez donnée.",
     "serviceInUse": "Ce service porte maintenant des IA : il n'a pas été retiré.",

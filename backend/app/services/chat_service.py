@@ -43,6 +43,7 @@ from ..prompting.engine import (
     trim_reply,
 )
 from ..prompting.payloads import build_impersonate_payload, prompt_tokens
+from ..prompting.repeats import repeat_start
 from ..prompting.tokens import estimate_tokens
 from ..providers import Answer, ProviderError, complete_answer, get_provider, max_tokens_sent
 from ..providers.base import STOPPED_FOR_LENGTH, UNREACHABLE, CallFigures, unwritten
@@ -183,6 +184,14 @@ def _cut_at_ceiling(message: dict) -> dict[str, int | None]:
 _THOUGHT_TOOK_THE_ROOM = 200
 
 
+def _repeats(message: dict) -> bool:
+    """Whether the version of a reply shown repeats itself: its text loops, or it was stopped for
+    repeating itself (``meta.repeated``), its text then keeping the first time of the repeat."""
+    repeated = (message.get("meta") or {}).get("repeated")
+    return ((isinstance(repeated, dict) and str(message.get("active_index") or 0) in repeated)
+            or repeat_start(active_content(message)) is not None)
+
+
 def _cut_why(message: dict) -> dict[str, dict]:
     """Why each version ``meta.ceiling`` marks was cut, by the same index: ``mode``, the AI's
     ceiling then, ``length``, the way's, and ``thought``, whether its thinking took the room."""
@@ -253,6 +262,11 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             raise AppError("Nothing to continue: the last message is not a reply.",
                            kind="nothing_to_continue")
         target = messages[-1]
+        # A model is sent it cut before its repeat, so what it adds would be glued to a loop the
+        # story still stores: written again, it helps; continued, it would not.
+        if _repeats(target):
+            raise AppError("This reply repeats itself: write it again rather than continue it.",
+                           kind="reply_repeats")
         history = messages + [{"role": "user", "variants": [_CONTINUE_INSTRUCTION],
                                "position": target["position"] + 1}]
 

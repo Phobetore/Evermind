@@ -773,6 +773,7 @@
     "emptyMessage": "Write a message first.",
     "nothingToRegenerate": "There is no reply to regenerate yet. Send a message first.",
     "nothingToContinue": "The last message is not a reply, so there is nothing to continue.",
+    "replyRepeats": "This reply repeats itself: it is better to write it again than to continue it.",
     "internal": "Something went wrong inside Evermind: {message}",
     "keyNeeded": "New address: type the key again, or choose \"No key\". Evermind only sends it to the address you gave it for.",
     "serviceInUse": "This service now holds AIs: it was not removed.",

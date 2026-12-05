@@ -74,6 +74,8 @@ const KIND_KEYS: Record<string, string> = {
   empty_message: "errors.emptyMessage",
   nothing_to_regenerate: "errors.nothingToRegenerate",
   nothing_to_continue: "errors.nothingToContinue",
+  // A reply that repeats itself is sent cut: what a continuation adds would be glued to its loop.
+  reply_repeats: "errors.replyRepeats",
   turn_running: "errors.turnRunning",
   // A text refused for its length, wherever it was typed: `limit` is the bound, `length` its own.
   text_too_long: "errors.textTooLong",
