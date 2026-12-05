@@ -460,14 +460,23 @@ wrote 704 words. `ai_call.pen_ceiling` gives the ceiling it is sent, `PEN_ROOM` 
 not sent is not sent for the pen either, and a model that reasons keeps what it has, its thinking
 would take the room (a pen that spends it all thinking fails as it did and teaches its AI that it
 reasons, so the next is not sent it). Anthropic's pen is sent the room though its reply is sent
-the 4096 it requires. The room is not smaller because the stop needs some 420 tokens of a loop to
-see it (the fake model's, and the one real looping pen measured): at 300 the ceiling would end
-every loop first and the box would be given it. Only `max_tokens` changes in what is sent; the
-story is the one a reply reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CHECK_CHARS` and
-once at the end, `cut_repeat`), closes it at the first repeat and gives the box what the pen
-added before it. With a start typed, the text looked at is the start and the pen's words joined as
-the page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen
-that wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling.
+the 4096 it requires. The room is not smaller because the stop must see a loop inside it: the
+loops measured, the fake model's and the 704 words above, are seen once some 410 to 440 tokens of
+them have come, and their stream is closed before its end from some 470 to 480. At 300 the
+ceiling would end them first and the box would be given them. Only `max_tokens` changes in what
+is sent; the story is the one a reply reads. `chat_service.read_pen` reads the stream as a turn
+does (every `REPEAT_CHECK_CHARS` and once at the end, `cut_repeat`), closes it at the first repeat
+and gives the box what the pen added before it. With a start typed, the text looked at is the
+start and the pen's words joined as the page joins them, and only what the pen adds can be cut.
+Fewer than three words kept is a pen that wrote nothing (`model_empty`). The call's row says
+`cut`, as for a pen cut at its ceiling.
+
+A known limit of the room: a pen that says a passage again only a few times and ends on its own,
+which the detector does not see (the last of the known limits below), is bounded by the room
+alone, and up to 500 tokens of it reach the box. One pen measured does so, a sentence said three
+times in 385 words, ended at 510 tokens. A room of 300 would have cut it before its second time,
+but given the box the start of the 704 words above, a loop the stop cannot see so soon. No room
+serves both; this one is set for the loop that runs to its ceiling.
 
 The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
 replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 106

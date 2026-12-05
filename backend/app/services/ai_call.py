@@ -25,8 +25,10 @@ THINKING_FLOOR = 1024
 ANTHROPIC_FLOOR = 4096
 # What the pen, one short paragraph, is sent as its ceiling at most: some 330 words, four times the
 # longest healthy pen measured (107 tokens), where a reply's room (1024, 2048) lets a pen that
-# loops write on. Not less: the stop needs about 420 tokens of a loop to see it, so a smaller room
-# would end every loop at the ceiling, before the stop acts.
+# loops write on. Not less: the stop sees the loops measured once some 410 to 440 tokens of them
+# have come, and closes their stream early from some 470 to 480; at 300 the ceiling would end them
+# first. A pen that says a passage again a few times and ends, which the stop does not see, is
+# held by this room alone.
 PEN_ROOM = 500
 # A way that leaves the reply's room to the AI: the most the prompt keeps for it.
 OPEN_ROOM = 4096
