@@ -195,6 +195,11 @@ export type Watch = {
   /** The marks each story held when a turn was taken (by its run) or a lease of its memory was (by
    *  its memory's key and the lease's date): what a prompt read after it may carry. */
   heldAtStart: Map<string, Set<string>>;
+  /** When each run was first named by its root, in the count of calls. */
+  claimedAt: Map<string, number>;
+  /** Lines a model read that were gone from the story as its reply was kept, with the run's claim
+   *  and the moment kept: judged once the operations that may have changed them are known. */
+  belowRead: { conv: string; reply: string; line: string; from: number; at: number }[];
   /** Each write of a turn root, told as it lands, to play a seed again with its story. */
   trace?: (line: string) => void;
 };
@@ -223,11 +228,17 @@ function storyMarks(store: FakeStore, conv: string): Set<string> {
 
 /** The marks the memory part of a prompt tells of: in its facts (`F:` and a mark), and in its
  *  summary (`S` and marks). */
+const FACT_MARK = /F:(\[[a-z][0-9a-z]*\.[0-9a-z]+\])/g;
+const SUMMARY_MARKS = /\bS((?: \[[a-z][0-9a-z]*\.[0-9a-z]+\])+)/g;
+
 function memoryMarks(prompt: string): string[] {
-  const facts = [...prompt.matchAll(/F:(\[[a-z][0-9a-z]*\.[0-9a-z]+\])/g)].map((m) => m[1]);
-  const summary = [...prompt.matchAll(/\bS((?: \[[a-z][0-9a-z]*\.[0-9a-z]+\])+)/g)].flatMap((m) => [...m[1].matchAll(MARK)].map((k) => k[0]));
+  const facts = [...prompt.matchAll(FACT_MARK)].map((m) => m[1]);
+  const summary = [...prompt.matchAll(SUMMARY_MARKS)].flatMap((m) => [...m[1].matchAll(MARK)].map((k) => k[0]));
   return [...facts, ...summary];
 }
+
+/** A prompt without its memory: the lines of the story it read. */
+const withoutMemory = (prompt: string) => prompt.replace(FACT_MARK, "").replace(SUMMARY_MARKS, "");
 
 /** T4 in one prompt of `conv`, as its call reaches the model. */
 function promptChecks(store: FakeStore, watch: Watch, conv: string, prompt: string, atStart: Set<string> | undefined): void {
@@ -283,7 +294,10 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     }
     if (call === "delete") watch.roots.delete(key);
     else watch.roots.set(key, { turn: turn && { run_id: turn.run_id, page: turn.page, window: turn.window, partial: turn.partial }, at: now });
-    if (turn && !watch.heldAtStart.has(turn.run_id)) watch.heldAtStart.set(turn.run_id, storyMarks(store, key.slice(2)));
+    if (turn && !watch.heldAtStart.has(turn.run_id)) {
+      watch.heldAtStart.set(turn.run_id, storyMarks(store, key.slice(2)));
+      watch.claimedAt.set(turn.run_id, watch.seq);
+    }
     return;
   }
   if (call === "set" && /^f\/[^/]+$/.test(key)) {
@@ -310,9 +324,25 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
   if (call === "set" && /^c\/[^/]+$/.test(key)) {
     const conv = key.split("/")[1];
     const text = JSON.stringify(store.peek(key) ?? null);
+    watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} set ${key.slice(0, 8)} last ${(store.peek(key) as { last_position?: number } | undefined)?.last_position}\n`);
+    let lines: Set<string> | null = null;
     for (const found of text.matchAll(REPLY)) {
       const name = `${conv}:${found[1]}`;
-      if (!watch.replies.has(name)) watch.replies.set(name, watch.seq);
+      if (watch.replies.has(name)) continue;
+      watch.replies.set(name, watch.seq);
+      // a, as the reply is kept: every line its model read is still in the story above it. A cut
+      // takes the lines from a point on, the person's message with them, and then no reply is
+      // written: a line gone from under a reply was cut before its message was added below. An
+      // edit keeps a line's mark, but for a reply's, which its words take with them: judged at the
+      // end, once the edits are known.
+      const run = store.model.runs.find((r) => r.run_id.startsWith(found[1]));
+      if (!run) continue;
+      lines ??= new Set([...storyMarks(store, conv)].map((mark) => mark.slice(1).split(".")[0]));
+      const read = [...withoutMemory(`${run.system}\n${run.content}`).matchAll(MARK)].map((m) => m[1]);
+      const missing = read.find((line) => !lines!.has(line));
+      if (missing) {
+        watch.belowRead.push({ conv, reply: found[1], line: missing, from: watch.claimedAt.get(run.run_id) ?? 0, at: watch.seq });
+      }
     }
     return;
   }
@@ -609,7 +639,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), trace: options.trace,
+    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), claimedAt: new Map(), belowRead: [], trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -858,19 +888,26 @@ export async function storm(
         return;
       }
       case "cut": {
-        const id = pick(raw.conversations());
+        // Given a conversation by a send it lands inside: its last line, and a stop that never
+        // lands, as a stop whose every write was lost, after which the cut goes on all the same.
+        const crossing = typeof a.conv === "string";
+        const id = crossing ? a.conv as string : pick(raw.conversations());
         if (!id) return;
         rec.conv = id;
         const got = await data.conversations.get(id);
         const messages = got.messages ?? [];
         if (messages.length < 2) return;
-        const from = 1 + Math.floor(rng() * (messages.length - 1));
+        const from = crossing ? messages.length - 1 : 1 + Math.floor(rng() * (messages.length - 1));
         rec.from = messages[from].position;
         // Half the time, a pass of another page lands between the cut's two steps: once the memory
         // is taken back, as the story's write leaves, before it lands. The story written then must
         // say what the memory owes it, which reads past it.
         let landed = false;
-        if (rng() < 0.5) {
+        if (crossing) {
+          w.before = (call, key) => {
+            if (call === "set" && key === `t/${id}/stop`) w.host.failNext("set", "transport");
+          };
+        } else if (rng() < 0.5) {
           w.before = (call, key) => {
             if (!landed && call === "set" && key === `c/${id}`) landed = passOn(id);
           };
@@ -1028,8 +1065,25 @@ export async function storm(
         }
         const request = a.request as { client_id: string; content: string } | undefined;
         rec.clientId = request?.client_id;
-        const out = await data.turns.start({ conversation_id: a.conv, mode: rec.kind, ...(request ?? {}) });
-        if (out.user_message) rec.msgs = [out.user_message.id];
+        // One send in five has another window cut the last line of its story between the page's
+        // read and its add: the cut is drawn as the add leaves, and lands before it. Drawn from the
+        // table alone, the two would rarely meet there.
+        const conv = a.conv;
+        if (rec.kind === "send" && rng() < 0.2) {
+          let crossed = false;
+          w.before = async (call, key) => {
+            if (crossed || call !== "set" || key !== `c/${conv}`) return;
+            crossed = true;
+            const other = pick(slots.filter((s) => s.op === null && s.w !== w && !s.w.sleeping && !s.w.halted));
+            if (other) await Promise.race([startOp(other, { kind: "cut", args: { conv } }), pause(2 * MINUTE)]);
+          };
+        }
+        try {
+          const out = await data.turns.start({ conversation_id: a.conv, mode: rec.kind, ...(request ?? {}) });
+          if (out.user_message) rec.msgs = [out.user_message.id];
+        } finally {
+          w.before = null;
+        }
         return;
       }
       case "stop": {
@@ -1096,10 +1150,14 @@ export async function storm(
     }
   }
 
-  function startOp(slot: Slot): void {
+  /** Starts an operation on `slot`: drawn, or the one given (one that another operation draws to
+   *  land at a moment of its own). Settles once the operation is over. */
+  function startOp(slot: Slot, given?: { kind: Kind; args: Record<string, unknown> }): Promise<void> {
     let rec: Op;
     const base = { window: slot.w.name, start: watch.seq, end: null, status: "running" as const };
-    if (retries.length && (started >= steps || rng() < 0.5)) {
+    if (given) {
+      rec = { ...base, id: ops.length, kind: given.kind, args: given.args, retryOf: null };
+    } else if (retries.length && (started >= steps || rng() < 0.5)) {
       const again = retries.shift()!;
       rec = { ...base, id: ops.length, kind: again.kind, args: again.args, retryOf: again.id };
     } else {
@@ -1114,7 +1172,7 @@ export async function storm(
     // A day goes by before a sweep, now and then: what was left behind is old enough to go. Never
     // while a reply is written or a call is on its way: a day would pass inside them.
     if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing()) vi.setSystemTime(Date.now() + 25 * HOUR);
-    inWindow.run(slot.w, () => runOp(slot, rec)).then(
+    return inWindow.run(slot.w, () => runOp(slot, rec)).then(
       () => {
         if (!rec.halted) rec.status = "confirmed";
       },
@@ -1257,7 +1315,7 @@ export async function storm(
     const free = slots.filter((s) => s.op === null && !s.w.sleeping);
     const canStart = (started < steps || retries.length > 0) && free.length > 0;
     if (canStart && rng() < 0.25) {
-      startOp(pick(free)!);
+      void startOp(pick(free)!);
       continue;
     }
     const ready = store.waiting.map((_, i) => i).filter(deliverable);
@@ -1632,6 +1690,13 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<vo
         }
       }
     });
+  }
+
+  // a: a reply is kept below the story its model read, but for a reply's line an edit took away
+  // while it was written.
+  for (const gone of watch.belowRead) {
+    const edited = gone.line.startsWith("r") && ops.some((o) => o.kind === "edit" && o.conv === gone.conv && o.start <= gone.at && ended(o) >= gone.from);
+    if (!edited) say(`a the reply ${gone.reply.slice(0, 6)} in ${gone.conv.slice(0, 6)} was kept below a story without the line ${gone.line} its model read`);
   }
 
   // T3: a message refused every time it was sent left nothing.
