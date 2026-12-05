@@ -1195,7 +1195,7 @@
       "text": "Una llamada: una petición de Evermind a una IA (una respuesta, un resumen para la memoria, un borrador de ficha). Estos importes son lo que cada servicio dice haber cobrado por sus llamadas, o lo que Evermind calcula con su precio cuando no dice nada. Lo que ha pagado puede diferir: la comisión que cobra el servicio al comprar créditos, los redondeos, las respuestas detenidas sin precio, las IA sin precio y lo que la misma clave hizo fuera de Evermind. En OpenRouter, compare con su página de actividad, no con sus compras de créditos."
     },
     "export": "Exportar (CSV)",
-    "exported": "Archivo guardado: {name}",
+    "exported": "Archivo guardado: {name}. Se abre en una hoja de cálculo; las horas son las de este dispositivo.",
     "clear": {
       "open": "Borrar el historial…",
       "title": "Borrar el historial",
@@ -1204,6 +1204,7 @@
       "choose": "Elija lo que se borra",
       "count": "{count:grouped} llamadas, del {first} al {last}. No se puede deshacer. Sus conversaciones y sus IA no cambian.",
       "count_one": "1 llamada, el {first}. No se puede deshacer. Sus conversaciones y sus IA no cambian.",
+      "countSameDay": "{count:grouped} llamadas, todas del {first}. No se puede deshacer. Sus conversaciones y sus IA no cambian.",
       "none": "No hay nada que borrar antes de esta fecha.",
       "confirm": "Borrar"
     },

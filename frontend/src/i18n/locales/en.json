@@ -1195,7 +1195,7 @@
       "text": "A call: one request from Evermind to an AI (a reply, a summary for the memory, a draft card). These amounts are what each service says it charged for your calls, or what Evermind computes with its price when it says nothing. What you paid can differ: the fee a service takes when you buy credits, rounding, stopped replies it gave no price for, AIs without a price, and whatever the same key did outside Evermind. On OpenRouter, compare with its activity page, not with your credit purchases."
     },
     "export": "Export (CSV)",
-    "exported": "File saved: {name}",
+    "exported": "File saved: {name}. It opens in a spreadsheet; the times are this device's.",
     "clear": {
       "open": "Clear the history…",
       "title": "Clear the history",
@@ -1204,6 +1204,7 @@
       "choose": "Choose what goes",
       "count": "{count:grouped} calls, from {first} to {last}. This cannot be undone. Your conversations and your AIs stay as they are.",
       "count_one": "1 call, on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
+      "countSameDay": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your AIs do not move.",
       "none": "Nothing to clear before this date.",
       "confirm": "Clear"
     },

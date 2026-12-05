@@ -220,6 +220,10 @@ export type AiSaved = Ai & {
  *  today. `model`: the filter of one AI. */
 export interface SpendingQuery { from?: string; to?: string; model?: string }
 
+/** The file of Spending as a spreadsheet on the device opens it: the device's decimal mark, which
+ *  the server pairs with its separator, and the device's times. */
+export interface SheetForm { decimal: "point" | "comma" }
+
 /** What a line of Spending is a line of. */
 export type Cut = "model" | "card" | "conversation" | "use";
 

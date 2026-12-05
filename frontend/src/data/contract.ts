@@ -6,8 +6,8 @@ import type {
 import type {
   AiSaved, Asking, AssistInput, AssistState, BenchmarkResult, CharacterInput, ConsolidateResult,
   ConversationInput, ConversationPatch, Cut, ExtractResult, LoreEntryInput, ModelsCreate, ModelUpdate,
-  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SpendingQuery, StoredCard,
-  TurnRequest,
+  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SheetForm, SpendingQuery,
+  StoredCard, TurnRequest,
 } from "./types";
 
 /** A few words kept on this device and nowhere else. It never throws: a store that cannot keep
@@ -214,8 +214,9 @@ export interface DataSource {
     /** One AI, one character or one conversation, over the last 30 days or since the start; every
      *  call when none is named. */
     total(q: { model?: string; card?: string; conversation?: string; days: 30 | "all" }): Promise<SpentTotal>;
-    /** Every call of the period, one a line: the one view call by call, and it leaves the page. */
-    exportCsv(q: SpendingQuery): Promise<{ blob: Blob; filename: string }>;
+    /** Every call of the period, one a line: the one view call by call, and it leaves the page.
+     *  `sheet`: the form a spreadsheet on the device opens; without it, the form a program reads. */
+    exportCsv(q: SpendingQuery, sheet?: SheetForm): Promise<{ blob: Blob; filename: string }>;
     /** Without `before`, everything. `dryRun`: what would go, and nothing goes. */
     clear(q: { before?: string; dryRun: boolean }): Promise<
       { calls: number; first: string | null; last: string | null } | { deleted: number; since: string }>;

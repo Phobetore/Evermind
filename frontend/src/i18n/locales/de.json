@@ -1195,7 +1195,7 @@
       "text": "Ein Aufruf: eine Anfrage von Evermind an eine KI (eine Antwort, eine Zusammenfassung für das Gedächtnis, ein Kartenentwurf). Diese Beträge sind das, was jeder Dienst nach eigener Angabe für Ihre Aufrufe abgebucht hat, oder was Evermind mit seinem Preis berechnet, wenn er nichts angibt. Was Sie bezahlt haben, kann abweichen: Gebühren des Dienstes beim Kauf von Guthaben, Rundungen, abgebrochene Antworten ohne Preisangabe, KIs ohne Preis und alles, was derselbe Schlüssel außerhalb von Evermind getan hat. Bei OpenRouter vergleichen Sie mit der Aktivitätsseite, nicht mit Ihren Guthabenkäufen."
     },
     "export": "Exportieren (CSV)",
-    "exported": "Datei gespeichert: {name}",
+    "exported": "Datei gespeichert: {name}. Sie lässt sich in einer Tabellenkalkulation öffnen; die Uhrzeiten sind die dieses Geräts.",
     "clear": {
       "open": "Verlauf löschen…",
       "title": "Verlauf löschen",
@@ -1204,6 +1204,7 @@
       "choose": "Wählen Sie, was gelöscht wird",
       "count": "{count:grouped} Aufrufe, vom {first} bis zum {last}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
       "count_one": "1 Aufruf, am {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
+      "countSameDay": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben unberührt.",
       "none": "Vor diesem Datum gibt es nichts zu löschen.",
       "confirm": "Löschen"
     },

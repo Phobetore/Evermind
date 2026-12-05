@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { translate } from "@/i18n/translate";
 import {
-  amountText, daysOf, duringText, keepPeriod, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf, servicesOf,
-  spendingShown, zoneOfDevice,
+  amountText, daysOf, decimalOfDevice, duringText, keepPeriod, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf,
+  servicesOf, spendingShown, zoneOfDevice,
 } from "./spending";
 import { dayMonth } from "./utils";
 
@@ -233,6 +233,20 @@ describe("the one guard", () => {
   test("Spending is shown only by a source that has it", () => {
     expect(spendingShown({})).toBe(false);
     expect(spendingShown({ spending: {} as never })).toBe(true);
+  });
+});
+
+describe("the file a spreadsheet opens", () => {
+  test("takes the device's decimal mark: a comma, or a point for any other", () => {
+    for (const [mark, decimal] of [[".", "point"], [",", "comma"], ["٫", "point"], ["", "point"]] as const) {
+      const parts = vi.spyOn(Intl.NumberFormat.prototype, "formatToParts").mockReturnValue(
+        [{ type: "integer", value: "1" }, ...(mark ? [{ type: "decimal" as const, value: mark }] : []), { type: "fraction", value: "5" }]);
+      try {
+        expect(decimalOfDevice(), mark).toBe(decimal);
+      } finally {
+        parts.mockRestore();
+      }
+    }
   });
 });
 

@@ -1195,7 +1195,7 @@
       "text": "Un appel\u00a0: une demande d'Evermind à une IA (une réponse, un résumé pour la mémoire, un brouillon de fiche). Ces montants sont ce que chaque service dit avoir prélevé pour vos appels, ou ce qu'Evermind calcule avec son prix quand il ne dit rien. Ce que vous avez payé peut s'en écarter\u00a0: les frais que le service prend quand vous achetez des crédits, les arrondis, les réponses arrêtées dont il n'a pas donné le prix, les IA sans prix, et ce que la même clé a fait hors d'Evermind. Chez OpenRouter, comparez avec sa page d'activité, pas avec vos achats de crédits."
     },
     "export": "Exporter (CSV)",
-    "exported": "Fichier enregistré\u00a0: {name}",
+    "exported": "Fichier enregistré\u00a0: {name}. Il s'ouvre dans un tableur\u00a0; les heures sont celles de cet appareil.",
     "clear": {
       "open": "Effacer l'historique…",
       "title": "Effacer l'historique",
@@ -1204,6 +1204,7 @@
       "choose": "Choisissez ce qui part",
       "count": "{count:grouped} appels, du {first} au {last}. Ce n'est pas réversible. Vos conversations et vos IA ne bougent pas.",
       "count_one": "1 appel, le {first}. Ce n'est pas réversible. Vos conversations et vos IA ne bougent pas.",
+      "countSameDay": "{count:grouped} appels, tous du {first}. Ce n'est pas réversible. Vos conversations et vos IA ne bougent pas.",
       "none": "Rien à effacer avant cette date.",
       "confirm": "Effacer"
     },

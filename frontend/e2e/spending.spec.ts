@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { API } from "../playwright.config";
 import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
 import { answerSpending, dayBefore, inWords, month, nothing, year } from "./spending.fixture";
@@ -463,6 +464,67 @@ test("clearing needs a choice and says what goes", async ({ page }) => {
   expect(await page.evaluate(() => [window.scrollY, document.querySelector("main")?.scrollTop ?? 0])).toEqual([0, 0]);
 });
 
+test.describe("on a device in Paris", () => {
+  test.use({ timezoneId: "Europe/Paris" });
+
+  const year = new Date().getFullYear();
+  /** Three calls of 30 November, the last at a quarter past ten at night in Paris. */
+  const oneDay = { calls: 3, first: `${year}-11-30T08:00:00.000+00:00`, last: `${year}-11-30T21:15:00.000+00:00` };
+  /** The clearing's count is what `counted` says when it is asked. */
+  async function countedAs(page: Page, counted: () => typeof oneDay) {
+    await page.route("**/api/spending**", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() !== "DELETE" || url.searchParams.get("dry_run") !== "1") return route.fallback();
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(counted()) });
+    });
+  }
+  const day = (locale: string, month: number, date: number) =>
+    new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(new Date(year, month - 1, date, 12));
+
+  for (const locale of ["en", "fr"] as const) {
+    test(`clearing calls all of one day says that day once, and two days as two, in ${locale}`, async ({ page }) => {
+      await inLocale(page, locale);
+      await answerSpending(page);
+      let counted = oneDay;
+      await countedAs(page, () => counted);
+      await page.goto("/#/spending");
+      await expect(total(page)).toBeVisible();
+      await page.getByRole("button", { name: t("spending.clear.open", undefined, locale) }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("radio", { name: t("spending.clear.all", undefined, locale) }).check();
+      await expect(sheet).toContainText(t("spending.clear.countSameDay", { count: "3", first: day(locale, 11, 30) }, locale));
+
+      // A quarter past midnight in Paris is the next day there, though still the 30th in UTC.
+      counted = { ...oneDay, last: `${year}-11-30T23:15:00.000+00:00` };
+      await sheet.locator("input[type=date]").fill(`${year}-12-02`);
+      await expect(sheet).toContainText(
+        t("spending.clear.count", { count: "3", first: day(locale, 11, 30), last: day(locale, 12, 1) }, locale));
+    });
+  }
+
+  for (const locale of ["en", "fr", "de", "es"] as const) {
+    test(`the export's sentence and one day's clearing fit a phone with a 32 px root, in ${locale}`, async ({ page }) => {
+      await inLocale(page, locale);
+      await rootIs32(page);
+      await page.setViewportSize({ width: 320, height: 640 });
+      await answerSpending(page);
+      await countedAs(page, () => oneDay);
+      await page.goto("/#/spending");
+      await expect(total(page)).toBeVisible();
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: t("spending.export", undefined, locale) }).click();
+      const name = (await download).suggestedFilename();
+      await expect(page.getByRole("status").filter({ hasText: t("spending.exported", { name }, locale) })).toBeVisible();
+      await fits(page);
+      await page.getByRole("button", { name: t("spending.clear.open", undefined, locale) }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("radio", { name: t("spending.clear.all", undefined, locale) }).check();
+      await expect(sheet).toContainText(t("spending.clear.countSameDay", { count: "3", first: day(locale, 11, 30) }, locale));
+      await fits(page);
+    });
+  }
+});
+
 test("the export saves a file and says so", async ({ page }) => {
   await answerSpending(page);
   await page.goto("/#/spending");
@@ -470,8 +532,84 @@ test("the export saves a file and says so", async ({ page }) => {
   await page.getByRole("button", { name: "Export (CSV)" }).click();
   const name = (await download).suggestedFilename();
   expect(name).toMatch(/^evermind-spending-.+\.csv$/);
-  await expect(page.getByRole("status").filter({ hasText: `File saved: ${name}` })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: t("spending.exported", { name }) })).toBeVisible();
 });
+
+// The decimal mark is the device's (Playwright's locale), whatever language the interface speaks:
+// the spreadsheet that opens the file is the one on the device.
+for (const [device, shown, decimal] of [
+  ["en-US", "fr", "point"], ["fr-FR", "en", "comma"], ["de-DE", "en", "comma"], ["es-ES", "en", "comma"],
+] as const) {
+  test.describe(`on a device in ${device}`, () => {
+    test.use({ locale: device });
+
+    test(`the export asks for a sheet with the device's decimal mark, the interface in ${shown}`, async ({ page }) => {
+      await inLocale(page, shown);
+      const asked = await answerSpending(page);
+      await page.goto("/#/spending");
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: t("spending.export", undefined, shown) }).click();
+      await download;
+      const url = asked.exported.at(-1)!;
+      expect([url.searchParams.get("sheet"), url.searchParams.get("decimal")]).toEqual(["1", decimal]);
+      expect(url.searchParams.get("tzo")).toMatch(/^-?\d+$/);
+      // The period shown is the period exported.
+      expect(url.searchParams.get("to")).toBe(dayBefore(0));
+    });
+  });
+}
+
+/** "2026-11-30 21:04:05": an instant as a spreadsheet in `zone` is given it, to the second. */
+function sheetTime(instant: string, zone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    second: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(instant)).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+for (const [device, zone, separator, cost] of [
+  ["en-US", "America/New_York", ",", "0.0312"],
+  ["fr-FR", "Europe/Paris", ";", "0,0312"],
+] as const) {
+  test.describe(`on a device in ${device}, in ${zone}`, () => {
+    test.use({ locale: device, timezoneId: zone });
+
+    test("the file of a real reply opens in its spreadsheet, at its own times", async ({ page, request }) => {
+      await request.delete(`${API}/api/spending`);
+      await forgetServices(request, "/many/");
+      const made = await request.post(`${API}/api/models`, {
+        data: {
+          service: { provider: "openai-compatible", base_url: MANY, api_key: "sk-e2e-sheet", family: "openrouter" },
+          models: [{ model: "nacre/nacre-chat-8b", name: "Nacre Sheet" }],
+        },
+      });
+      expect(made.ok()).toBe(true);
+      const ai = (await made.json()).models[0];
+      try {
+        const convo = await conversationOn(request, ai.id, 31200);
+        await chat(request, { conversation_id: convo.id, mode: "send", content: "Tell me." });
+        // The reply as a program reads it: its id and its start, in UTC.
+        const bare = (await (await request.get(`${API}/api/spending/export.csv`)).text()).split("\r\n");
+        const [id, started] = bare.find((l) => l.split(",")[3] === "reply")!.split(",");
+        expect(started).toMatch(/\+00:00$/);
+
+        await page.goto("/#/spending");
+        const download = page.waitForEvent("download");
+        await page.getByRole("button", { name: t("spending.export", undefined, device.slice(0, 2)) }).click();
+        const bytes = await readFile(await (await download).path());
+        expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+        const [header, ...lines] = bytes.subarray(3).toString("utf8").split("\r\n");
+        expect(header.startsWith(["id", "started_at", "ended_at", "purpose"].join(separator))).toBe(true);
+        const reply = lines.find((l) => l.startsWith(`${id}${separator}`))!;
+        expect(reply.startsWith(`${id}${separator}${sheetTime(started, zone)}${separator}`)).toBe(true);
+        expect(reply).toContain(`${separator}${cost}${separator}`);
+      } finally {
+        await forgetServices(request, "/many/");
+      }
+    });
+  });
+}
 
 test("side by side on a wide screen @desktop", async ({ page }) => {
   await answerSpending(page);
