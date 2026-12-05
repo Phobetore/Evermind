@@ -308,11 +308,10 @@ export function ChatMessage({
         {/* Not live: the page says it once, as the reply comes in, and a screen reader finds it here.
             The buttons go under one another when they do not fit side by side. */}
         {/* In a column narrower than any phone's (beside the side panel, at the largest text), the
-            line and its buttons take the room under the avatar too, and the buttons a thinner side:
-            their words then stand whole where they can. Under 16rem the whole message has that room
-            already. */}
+            buttons take a thinner side: their words then stand whole where they can. The line and
+            its buttons have the message's whole width there, as its text has. */}
         {cut && editing === null && (
-          <div className="mt-1.5 flex flex-col items-start gap-1.5 @min-[16rem]/column:@max-[240px]/column:-ml-[calc(40px+0.875rem)]">
+          <div className="mt-1.5 flex flex-col items-start gap-1.5">
             <p data-ceiling className="text-xs leading-snug text-mist-dim">{cut.text}</p>
             {offered.length > 0 && (
               <div data-cut-actions className="flex max-w-full flex-wrap gap-1.5">

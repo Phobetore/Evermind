@@ -622,6 +622,13 @@ for (const locale of ["fr", "de"]) {
       await expect(panelOpener(page, locale)).toHaveCount(0);
       const column = await page.locator("[data-story]").evaluate((story) => story.getBoundingClientRect().width);
       expect(column, "the column beside the panel").toBeLessThan(240);
+      // Narrow for the size of its text, the message gives its text the whole width: the line under
+      // the reply starts where the reply's text does, not further left.
+      const starts = await reply.evaluate((message) => ({
+        text: message.querySelector(".rp-prose")!.getBoundingClientRect().left,
+        line: message.querySelector("[data-ceiling]")!.getBoundingClientRect().left,
+      }));
+      expect(starts.line, `${cause}: the line under the reply does not start where its text does`).toBeCloseTo(starts.text, 0);
       // Each button within the column, its words broken only where one is wider than the button.
       const story = (await page.locator("[data-story]").boundingBox())!;
       for (const button of await reply.locator("[data-cut-actions] button").all()) {
