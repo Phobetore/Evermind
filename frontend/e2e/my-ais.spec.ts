@@ -390,6 +390,15 @@ test.describe("my ais", () => {
     }
   });
 
+  test("my ais is titled in words its capitals keep, in German", async ({ page }) => {
+    await inLocale(page, "de");
+    await page.goto("/#/settings");
+    const heading = page.getByRole("heading", { name: t("ai.mineHeading", undefined, "de") });
+    await expect(heading).toBeVisible();
+    // Drawn in capitals: "Meine KIs" read "MEINE KIS".
+    expect(await heading.innerText()).toBe("KI-MODELLE");
+  });
+
   test("a price typed is saved as typed, and a negative one is refused and said", async ({ page, request }) => {
     const ai = await lmstudioAi(request, "Price");
     await openPage(page, ai.id);

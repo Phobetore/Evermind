@@ -822,6 +822,7 @@
   },
   "ai": {
     "mine": "Meine KIs",
+    "mineHeading": "KI-Modelle",
     "serviceOnline": "{name}, online",
     "serviceOnThisPc": "{name}, auf diesem PC",
     "serviceOnYourNetwork": "{name}, in Ihrem Netzwerk",
