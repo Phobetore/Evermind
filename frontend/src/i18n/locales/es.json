@@ -1335,6 +1335,7 @@
       "referenceAll": "Cuando la historia llena todo lo que la IA lee de una vez (≈ {count:grouped} páginas). Una historia más corta cuesta menos.",
       "referenceAllUntold": "Cuando la historia llena todo lo que Evermind envía de una vez a esta IA. Una historia más corta cuesta menos.",
       "referenceSome": "Para una historia de {count} mensajes o más: lo que esta forma relee.",
+      "referenceSome_one": "Para una historia de {count} mensaje o más: lo que esta forma relee.",
       "priceNow": "En el punto en que está esta historia; el precio sube con ella.",
       "guessedLength": "La longitud de las respuestas se supone, hasta que las primeras respuestas de esta IA la midan.",
       "noAi": "Añada una IA para ver lo que leería.",

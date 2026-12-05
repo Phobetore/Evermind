@@ -100,6 +100,36 @@ describe("what 100 messages cost under a way", () => {
     expect(shown(BUILT_IN.immersive as WayFields, [small])).toContain("For a story of 8 messages or more: what this way rereads.");
   });
 
+  test.each([
+    ["en", "For a story of 1 message or more: what this way rereads."],
+    ["fr", "Pour une histoire d'au moins 1 message : ce que cette façon relit."],
+    ["de", "Für eine Geschichte ab 1 Nachricht: so viel liest diese Spielweise erneut."],
+    ["es", "Para una historia de 1 mensaje o más: lo que esta forma relee."],
+  ] as const)("of a way that rereads one message, says it as one, in %s", (locale, story) => {
+    const one = { ...BUILT_IN.balanced, history_limit: 1 } as WayFields;
+    const said = renderToStaticMarkup(createElement(I18nProvider, {
+      initialLocale: locale,
+      children: createElement(ReadingCard, { way: one, light: BUILT_IN.light as WayFields, ais: [priced()], hostWindow: null }),
+    })).replace(/&#x27;/g, "'");
+    expect(said).toContain(story);
+    // A capacity nobody told says what the way asks, as one too.
+    const untold = priced({ context: { own: null, read: null, read_kind: null, used: 16_384, source: "size_untold" } });
+    expect(renderToStaticMarkup(createElement(I18nProvider, {
+      initialLocale: locale,
+      children: createElement(ReadingCard, { way: one, light: BUILT_IN.light as WayFields, ais: [untold], hostWindow: null }),
+    })).replace(/&#x27;/g, "'")).toContain(story);
+  });
+
+  test("of a way that rereads nothing of the story, says no story, and still that the length is assumed", () => {
+    // 2,048 read at once: the card and the reminders leave no message room (as estimate.test.ts counts it).
+    const tiny = priced({ context: { own: null, read: 2_048, read_kind: "served", used: 2_048, source: "read" }, margin: 200 });
+    const said = shown(BUILT_IN.immersive as WayFields, [tiny]);
+    expect(said).toMatch(/≈ \$[\d.]+ per 100 messages/);
+    expect(said).toContain("it rereads 0 of the 60 messages asked");
+    expect(said).not.toContain("For a story of");
+    expect(said).toContain(GUESSED);
+  });
+
   test("of an ai whose capacity nobody told, says no pages", () => {
     const untold = priced({ context: { own: null, read: null, read_kind: null, used: 16_384, source: "size_untold" } });
     const said = shown(maximum, [untold]);

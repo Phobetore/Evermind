@@ -1335,6 +1335,7 @@
       "referenceAll": "Once the story fills all the AI reads at once (≈ {count:grouped} pages). A shorter story costs less.",
       "referenceAllUntold": "Once the story fills all Evermind sends this AI at once. A shorter story costs less.",
       "referenceSome": "For a story of {count} messages or more: what this way rereads.",
+      "referenceSome_one": "For a story of {count} message or more: what this way rereads.",
       "priceNow": "At the point this story has reached; the price grows with it.",
       "guessedLength": "The length of the replies is assumed until this AI's first replies have measured it.",
       "noAi": "Add an AI to see what it would read.",

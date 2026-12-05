@@ -1335,6 +1335,7 @@
       "referenceAll": "Quand l'histoire remplit tout ce que l'IA lit à la fois (≈ {count:grouped} pages). Une histoire plus courte coûte moins.",
       "referenceAllUntold": "Quand l'histoire remplit tout ce qu'Evermind envoie à la fois à cette IA. Une histoire plus courte coûte moins.",
       "referenceSome": "Pour une histoire d'au moins {count} messages : ce que cette façon relit.",
+      "referenceSome_one": "Pour une histoire d'au moins {count} message : ce que cette façon relit.",
       "priceNow": "Au point où en est cette histoire ; le prix monte avec elle.",
       "guessedLength": "La longueur des réponses est supposée, jusqu'à ce que les premières réponses de cette IA la mesurent.",
       "noAi": "Ajoutez une IA pour voir ce qu'elle lirait.",

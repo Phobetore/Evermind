@@ -59,27 +59,26 @@ export function ReadingCard({ way, light, ais, hostWindow }: {
     </p>
   );
   // What 100 messages cost with the AI under the way, and of what story: for a way that rereads all,
-  // one filling all the AI reads, the most it costs; for another, one of the messages it rereads.
-  // A capacity nobody told is not said in pages, here either. Free or with no price, nothing of a
-  // story: there is no amount it would be of.
+  // one filling all the AI reads, the most it costs; for another, one of the messages it rereads,
+  // and none when not one fits, which the lines above say. A capacity nobody told is not said in
+  // pages, here either. Free or with no price, nothing of a story: there is no amount it would be of.
   let estimate: React.ReactNode = null;
   if (ai) {
     const reader = readerOfAi(ai);
     const cost = estimateOf(reader, way);
     const told = sizeTold(ai);
+    const reread = told ? (readingOf(reader, way).reread ?? way.history_limit) : way.history_limit;
     const story = way.history_limit === 0
       ? (told ? t("ways.card.referenceAll", { count: pages(ai.context.used) }) : t("ways.card.referenceAllUntold"))
-      : t("ways.card.referenceSome", { count: told ? (readingOf(reader, way).reread ?? way.history_limit) : way.history_limit });
+      : reread > 0 ? t("ways.card.referenceSome", { count: reread }) : null;
+    const notes = [story, lengthGuessed(reader) ? t("ways.card.guessedLength") : null].filter(Boolean).join(" ");
     estimate = (
       <p className="text-sm text-parchment-dim">
         {estimateText(cost, locale, t)}
-        {cost.kind === "amount" && (
+        {cost.kind === "amount" && notes && (
           <>
             {" "}
-            <small className="text-xs text-mist">
-              {story}
-              {lengthGuessed(reader) && ` ${t("ways.card.guessedLength")}`}
-            </small>
+            <small className="text-xs text-mist">{notes}</small>
           </>
         )}
       </p>

@@ -1335,6 +1335,7 @@
       "referenceAll": "Sobald die Geschichte alles füllt, was die KI auf einmal liest (≈ {count:grouped} Seiten). Eine kürzere Geschichte kostet weniger.",
       "referenceAllUntold": "Sobald die Geschichte alles füllt, was Evermind dieser KI auf einmal sendet. Eine kürzere Geschichte kostet weniger.",
       "referenceSome": "Für eine Geschichte ab {count} Nachrichten: so viel liest diese Spielweise erneut.",
+      "referenceSome_one": "Für eine Geschichte ab {count} Nachricht: so viel liest diese Spielweise erneut.",
       "priceNow": "Beim jetzigen Stand dieser Geschichte; der Preis wächst mit ihr.",
       "guessedLength": "Die Länge der Antworten ist angenommen, bis die ersten Antworten dieser KI sie gemessen haben.",
       "noAi": "Fügen Sie eine KI hinzu, um zu sehen, was sie lesen würde.",
