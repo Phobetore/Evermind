@@ -231,7 +231,7 @@ PEN_ROOM_SENT = 500
 _PEN = "You are ghost-writing the PLAYER's next message"
 
 
-def _pen_as_changed(body: dict) -> dict:
+def pen_as_changed(body: dict) -> dict:
     """A pen's request with its own ceiling in place of the reply's."""
     system = _system_of(body)
     sent = body.get("max_tokens")
@@ -274,7 +274,7 @@ def as_changed(recorded):
             recorded = recorded.replace(before, after)
         return recorded
     if isinstance(recorded, dict):
-        recorded = _pen_as_changed(_turn_as_changed(recorded))
+        recorded = pen_as_changed(_turn_as_changed(recorded))
         return {key: as_changed(value) for key, value in recorded.items()}
     if isinstance(recorded, list):
         return [as_changed(value) for value in recorded]
