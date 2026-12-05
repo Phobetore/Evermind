@@ -343,8 +343,8 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       // a, as the reply is kept: every line its model read is still in the story above it. A cut
       // takes the lines from a point on, the person's message with them, and then no reply is
       // written: a line gone from under a reply was cut before its message was added below. An
-      // edit keeps a line's mark, but for a reply's, which its words take with them: judged at the
-      // end, once the edits are known.
+      // edit may take a line's mark with its words (a reply's, or one it read before another edit
+      // landed): judged at the end, once the edits are known.
       const run = store.model.runs.find((r) => r.run_id.startsWith(found[1]));
       if (!run) continue;
       lines ??= new Set([...storyMarks(store, conv)].map((mark) => mark.slice(1).split(".")[0]));
@@ -1702,10 +1702,10 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<vo
     });
   }
 
-  // a: a reply is kept below the story its model read, but for a reply's line an edit took away
-  // while it was written.
+  // a: a reply is kept below the story its model read, but for a line an edit took away while it
+  // was written.
   for (const gone of watch.belowRead) {
-    const edited = gone.line.startsWith("r") && ops.some((o) => o.kind === "edit" && o.conv === gone.conv && o.start <= gone.at && ended(o) >= gone.from);
+    const edited = ops.some((o) => o.kind === "edit" && o.conv === gone.conv && o.start <= gone.at && ended(o) >= gone.from);
     if (!edited) say(`a the reply ${gone.reply.slice(0, 6)} in ${gone.conv.slice(0, 6)} was kept below a story without the line ${gone.line} its model read`);
   }
 
