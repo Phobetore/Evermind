@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { crc32, deflateRawSync, constants } from "node:zlib";
 import { API } from "../playwright.config";
-import { cardPortrait, makeCharacter, PNG, t } from "./fixtures";
+import { cardPortrait, inLocale, makeCharacter, PNG, stamp, t } from "./fixtures";
 
 test("Import explains itself before asking for a file", async ({ page, request }) => {
   await makeCharacter(request);
@@ -274,6 +274,76 @@ test("the import dialog and the lost-answer search ask only for the light list",
     expect(lost).toBe(true);
     expect((await madeSince(request, before)).map((c) => c.name).sort()).toEqual(["Light first", "Light lost"]);
     expect(whole, "the whole list was asked for").toEqual([]);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
+/** The import window, opened from the home page in the language the page is in. */
+async function importWindow(page: import("@playwright/test").Page, locale = "en") {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByTitle(t("home.importTitle", undefined, locale), { exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  return { dialog, input: dialog.locator('input[type="file"]') };
+}
+
+/** A V2 card whose character's note is placed under this role. */
+function notedCard(name: string, role: string) {
+  return Buffer.from(JSON.stringify({
+    spec: "chara_card_v2",
+    spec_version: "2.0",
+    data: { name, description: "A ferryman.", extensions: { depth_prompt: { prompt: "Keep the fare.", depth: 2, role } } },
+  }));
+}
+
+test("the report says a note is slipped in as an author's note, and names a role only when Evermind does not follow it", async ({ page, request }) => {
+  const before = new Set((await listed(request)).map((c) => c.id));
+  try {
+    const { dialog, input } = await importWindow(page);
+    await input.setInputFiles([
+      { name: "system.json", mimeType: "application/json", buffer: notedCard("Noted system", "system") },
+      { name: "user.json", mimeType: "application/json", buffer: notedCard("Noted user", "user") },
+    ]);
+    const note = t("cards.report.characterNote", { count: "2" });
+    const line = (file: string) => dialog.locator("li", { hasText: file }).locator("li", { hasText: note });
+    await expect(line("system.json")).toHaveText(note);
+    await expect(line("user.json")).toHaveText(`${note} ${t("cards.report.roleKept", { role: t("lorebook.role.user") })}`);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
+test("a card's notes in the interface's language are said to be used, and shown first on its page", async ({ page, request }) => {
+  const name = `Ilse ${stamp()}`;
+  const card = {
+    spec: "chara_card_v3",
+    spec_version: "3.0",
+    data: {
+      name, description: "A keeper.", creator_notes: "The keeper of the north light.",
+      creator_notes_multilingual: { fr: "La gardienne de la lumière du nord." },
+    },
+  };
+  const before = new Set((await listed(request)).map((c) => c.id));
+  try {
+    await inLocale(page, "fr");
+    const { dialog, input } = await importWindow(page, "fr");
+    await input.setInputFiles({ name: "ilse.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(card)) });
+    const row = dialog.locator("li", { hasText: "ilse.json" });
+    const notes = t("cards.report.multilingualNotes", { names: "fr" }, "fr");
+    // Under what is used, not under what is only kept: the page shows them.
+    const used = row.locator("div", { has: page.getByText(t("cards.report.used", undefined, "fr"), { exact: true }) }).last();
+    await expect(used).toContainText(notes);
+    await expect(row.getByText(notes)).toHaveCount(1);
+
+    const [made] = await madeSince(request, before);
+    await page.goto(`/#/characters/${made.id}`);
+    const region = page.getByRole("region", { name: t("characters.detail.fromTheAuthor", undefined, "fr") });
+    await expect(region.locator(".card-presentation")).toContainText("La gardienne de la lumière du nord.");
+    const select = page.getByLabel(t("characters.detail.notesLanguage", undefined, "fr"));
+    await expect(select.locator("option:checked")).toHaveText("français");
+    await select.selectOption({ label: t("characters.detail.notesMain", undefined, "fr") });
+    await expect(region.locator(".card-presentation")).toContainText("The keeper of the north light.");
   } finally {
     for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
   }

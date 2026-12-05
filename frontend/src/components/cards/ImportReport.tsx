@@ -51,7 +51,11 @@ export function ImportReport({
   const say = ({ key, line }: Sentence) => {
     // The places of a card are said as the form names them, not by their paths in the file.
     const names = key === "unreadFields" ? unreadLabels(line.names ?? [], read.character, t) : line.names ?? [];
-    return <li key={key}>{t(`cards.report.${key}`, { count: line.count ?? 0, names: names.join(", ") })}</li>;
+    // A role is named only when the card asked for one Evermind does not follow, as the form names it.
+    const roles = line.roles?.length
+      ? ` ${t("cards.report.roleKept", { role: line.roles.map((role) => t(`lorebook.role.${role}`)).join(", ") })}`
+      : "";
+    return <li key={key}>{t(`cards.report.${key}`, { count: line.count ?? 0, names: names.join(", ") })}{roles}</li>;
   };
   const used = sentences(read.report.used);
   const kept = sentences(read.report.kept);
