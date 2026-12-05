@@ -305,13 +305,17 @@ WITH RECURSIVE up(id, forked_from) AS (
 SELECT title FROM story"""
 
 
-def _meta_for_branch(raw: str | None, copies: dict[str, str]) -> str:
-    """A message's meta in a branch: nothing was sent there, so nothing waits for a reply. The
-    facts a reply was sent with are named by their copies in the branch (``copies``: the source's
-    id to the copy's), and one with no copy, merged away since, is named no more."""
+def _meta_for_branch(raw: str | None, copies: dict[str, str], ends_on_theirs: bool) -> str:
+    """A message's meta in a branch: nothing was sent there, so nothing waits for a reply, but the
+    person's message a branch ends on (``ends_on_theirs``), whose reply waits for them to ask for
+    it: no failure. The facts a reply was sent with are named by their copies in the branch
+    (``copies``: the source's id to the copy's), and one with no copy, merged away since, is named
+    no more."""
     meta = loads(raw, {})
     meta.pop("unanswered", None)
     meta.pop("client_id", None)
+    if ends_on_theirs:
+        meta["unanswered"] = {"kind": "branch_end"}
     context = meta.get("context")
     if isinstance(context, dict) and isinstance(context.get("fact_ids"), list):
         context["fact_ids"] = [copies[i] for i in context["fact_ids"] if i in copies]
@@ -375,8 +379,9 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
             "INSERT INTO messages (id, conversation_id, role, variants, active_index,"
             " position, meta, created_at, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(new_id(), branch_id, row["role"], row["variants"], row["active_index"],
-              row["position"], _meta_for_branch(row["meta"], copies), row["created_at"],
-              row["embedding"])
+              row["position"],
+              _meta_for_branch(row["meta"], copies, row["id"] == message_id and row["role"] == "user"),
+              row["created_at"], row["embedding"])
              for row in messages],
         )
         await db.execute(
