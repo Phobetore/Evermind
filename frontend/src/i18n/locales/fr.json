@@ -1232,7 +1232,7 @@
       "length": {
         "short": "Réponses courtes",
         "medium": "Réponses moyennes",
-        "long": "Réponses longues"
+        "long": "Longues réponses"
       },
       "reading": "les {count} derniers messages",
       "reading_one": "le dernier message",

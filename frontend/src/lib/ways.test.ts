@@ -256,4 +256,15 @@ describe("a way's sentence in settings", () => {
       expect(said.size).toBe(15);
     }
   });
+
+  test("a length is worded as the built-in sentences word it, side by side in Settings", () => {
+    for (const t of [en, fr, de, es]) {
+      // Each built-in at its own values says its length first: a way made of the same values says it alike.
+      for (const id of ["light", "immersive"]) {
+        const made = waySummary(way(id, { overridden: true }), t).text;
+        const own = t(`ways.summary.${id}`);
+        expect(made.split(",")[0], id).toBe(own.split(",")[0]);
+      }
+    }
+  });
 });
