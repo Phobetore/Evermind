@@ -834,6 +834,9 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   }
   if (!claimed.claimed) {
     const running = claimed.running;
+    // This ask holds nothing of the turn it found: its own hold would keep a turn of this page that
+    // nothing here leads (a claim whose answer and release were lost) from ever looking gone.
+    T.unhold();
     const line = await kv.listed(keys.turn(id)).catch(() => null);
     const dead = line !== null && (await root.gone(id, running, line.updated_at));
     if (!dead && joinsTurn(running.mode, running.client_id, mode, clientId)) {

@@ -525,6 +525,44 @@ describe("the rules of a turn", () => {
     expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello.", "Hello."]);
   });
 
+  test("a claim whose answer is lost and whose giving back is refused does not hold the page's next send for a minute", async () => {
+    const { store, a, id } = await scene();
+    // The claim lands unanswered, then every read of the root fails, for the claim's own check and
+    // for the release after it, until the link answers again.
+    let claimed = false;
+    let down = true;
+    let lastLost = 0;
+    a.before = async (call, key) => {
+      if (key !== `t/${id}`) return;
+      if (call === "set" && !claimed) {
+        claimed = true;
+        a.host.failNext("set", "transport", { applied: true });
+      } else if (call === "get" && claimed && down) {
+        lastLost = Date.now();
+        a.host.failNext("get", "transport");
+      }
+    };
+    let refused: unknown = null;
+    void send(a, id, "Hello.").catch((error: unknown) => (refused = error));
+    await until(() => refused !== null);
+    // Past the release's own tries: the root still names the turn of this page, which holds nothing of it.
+    await until(() => Date.now() - lastLost > 5 * SECOND);
+    expect((await turnOf(store, id)).turn).toMatchObject({ page: a.root.PAGE });
+    down = false;
+    // The person sends again, once a second: the root is fresh, so only the page's own rule lets
+    // the message go out within seconds rather than a minute.
+    const back = Date.now();
+    let sent = false;
+    while (!sent) {
+      sent = await send(a, id, "Hello.", "c2").then(() => true, () => false);
+      if (!sent) await vi.advanceTimersByTimeAsync(SECOND);
+      expect(Date.now() - back).toBeLessThan(10 * SECOND);
+    }
+    await until(() => ended(store, id));
+    expect(store.model.runs).toHaveLength(1);
+    expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello.", "Hello."]);
+  });
+
   test("a send that crosses the cut of its story does not write its reply", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["Late ", "reply."], firstAfter: 10 * SECOND });

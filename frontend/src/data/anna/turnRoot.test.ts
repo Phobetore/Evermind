@@ -164,13 +164,15 @@ describe("whether the page of a turn is gone", () => {
     const store = new FakeStore();
     const { root } = await windowOn(store);
     const mine = record(root.PAGE, root.WINDOW());
-    expect(await root.gone(ID, mine, null)).toBe(true);
+    // A root written just now: only the page's own rule can say it is gone.
+    const stamp = new Date(store.now()).toISOString().replace("Z", "") + "000";
+    expect(await root.gone(ID, mine, stamp)).toBe(true);
     const done = root.hold(ID, "turn");
     expect(await root.gone(ID, mine, null)).toBe(false);
     done();
     const owed = root.hold(ID, { release: mine.run_id });
     expect(await root.gone(ID, mine, null)).toBe(false);
-    expect(await root.gone(ID, { ...mine, run_id: "2".repeat(32) }, null)).toBe(true);
+    expect(await root.gone(ID, { ...mine, run_id: "2".repeat(32) }, stamp)).toBe(true);
     owed();
   });
 
