@@ -4,8 +4,13 @@
 //
 // A place is an index in UTF-16 units here and in code points there: only the text kept is
 // compared, never a place, and none leaves this file.
+//
+// What is a letter or a digit, a mark or a symbol, and a closing mark is what Unicode 15.1 says
+// (unicodeClasses.ts), never what the browser's Unicode says, which may be older or newer: a
+// character assigned after 15.1 is neither a letter nor a mark, here as in Python.
 
 import { PY_WS } from "./text";
+import { CLOSING_MARKS, LETTERS_AND_NUMBERS, MARKS_AND_SYMBOLS } from "./unicodeClasses";
 
 // A cycle: the same 2 to CYCLE_MAX_PERIOD words, CYCLE_DISTINCT of them different at least, said
 // again with nothing between, CYCLE_TIMES times in a row or more, the repeats covering CYCLE_WORDS
@@ -36,9 +41,18 @@ const LEADING = new Set([
   "et", "mais", "ou", "puis", "and", "but", "or", "then", "y", "pero", "o", "luego", "und", "aber", "oder", "dann",
 ]);
 
-// Python's [^\W_]: its letters and digits are what Unicode calls letters and numbers. An apostrophe
-// between two of them stays in the word.
-const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+/** A table of unicodeClasses.ts as the inside of a RegExp class. */
+function classOf(table: string): string {
+  return table
+    .trim()
+    .split(/\s+/)
+    .map((span) => span.split("-").map((point) => `\\u{${point}}`).join("-"))
+    .join("");
+}
+
+const LETTER = classOf(LETTERS_AND_NUMBERS);
+// An apostrophe between two letters or digits stays in the word.
+const WORD = new RegExp(`[${LETTER}]+(?:['’][${LETTER}]+)*`, "gu");
 // A clause runs up to one of these marks.
 const CLAUSE = /[^,;:.!?…\n*—«»"]+/gu;
 // Spaces, a no-break one and a narrow no-break one included.
@@ -47,9 +61,9 @@ const SPACE = " \t\r\n\u00a0\u202f";
 const TRAILING = SPACE + ",;:";
 // A mark or a symbol, such as opens an action, a line, a list item or a sung line: an emoji
 // included, with the joiner that binds one and the sign that asks for its picture.
-const MARK = /^[\p{P}\p{S}\p{Cf}\uFE0F]$/u;
+const MARK = new RegExp(`^[${classOf(MARKS_AND_SYMBOLS)}\uFE0F]$`, "u");
 // A sentence end, or a mark that closes what comes before it: a bracket, a closing quote.
-const CLOSING = /^[.!?…\p{Pe}\p{Pf}]$/u;
+const CLOSING = new RegExp(`^[.!?…${classOf(CLOSING_MARKS)}]$`, "u");
 // What the text sent back to a model ends on: a sentence end, an asterisk or a guillemet that
 // closes, followed by a space, as Python's \s reads one, or by the end of the text.
 const SENTENCE_END = new RegExp(`[.!?…*»](?=[${PY_WS}]|$)`, "gu");
@@ -87,7 +101,14 @@ type Word = readonly [word: string, at: number];
 type Clause = { opening: string; words: number; at: number };
 
 function wordsOf(text: string): Word[] {
-  return Array.from(text.matchAll(WORD), (m) => [m[0].toLowerCase(), m.index] as const);
+  // exec, not matchAll: matchAll copies the RegExp at each call, and a copy of one this long
+  // costs more than reading a clause, which a long reply does a thousand times.
+  const words: Word[] = [];
+  WORD.lastIndex = 0;
+  for (let found = WORD.exec(text); found !== null; found = WORD.exec(text)) {
+    words.push([found[0].toLowerCase(), found.index]);
+  }
+  return words;
 }
 
 /** The words the signs read in a text, in order. */

@@ -411,6 +411,17 @@ emoji that closes each time stays, and so does a sentence end or a closing mark 
 ("parti ?", "là-bas. »"), unless only spaces, marks and a list's number stand before it on its
 line, or it holds to the word after it ("… il" at the start of a line or after "2)", "»Ich").
 
+What is a letter or a digit, a mark or a symbol (punctuation, symbols, emoji and format
+characters such as the joiner) and a closing mark is what Unicode 15.1 says, from tables both
+engines read, `prompting/unicode_classes.py` and `frontend/src/engine/unicodeClasses.ts`, never
+what the runtime's own Unicode says: Python 3.13 knows 15.1, Python 3.14 and Node 22 know 16.0,
+and a browser may know an older or a newer one. A character Unicode assigned after 15.1 is
+neither a letter nor a mark in either engine, so a letter or an emoji new in Unicode 16 that
+opens each time of a loop stays at the end of the text kept. 15.1 is the version the cases were
+written under, and every letter of it is lowercased alike by Python 3.13 and Node 22. From
+`backend/`, under a Python whose Unicode is 15.1, `python -m tests.test_repeats` writes both
+tables; `tests/test_repeats.py` holds that they are one and that they are 15.1's.
+
 A loop is never sent back to a model: once one is in the story, the replies after it copy it (6
 of 8 replies looped after a story whose last three replies looped, 1 of 8 once those were sent
 cut). `cut_before_repeat` gives what is sent: the repeat left out whole, its first time too, back
@@ -490,9 +501,10 @@ limit" in their name:
 
 - healthy texts that are still cut: a decade of the rosary, ten whole Hail Marys in a row; a
   crowd that shouts a three-word cry 67 times or more; a refrain line sung twenty-five times or
-  more, as in "Old MacDonald" with thirteen animals, and the same way a table or a list that says
-  the same eight words on twenty-five lines, since the sequence counts its times anywhere in a
-  reply; a song that adds a line each verse sung in full, as "There's a Hole in the Bottom of the
+  more, as in "Old MacDonald" with thirteen animals, and the same way a table, a list or a listing
+  of code that says the same eight words on twenty-five lines, since the sequence counts its times
+  anywhere in a reply (forty lines of SQL that each add a column are cut after the first); a
+  song that adds a line each verse sung in full, as "There's a Hole in the Bottom of the
   Sea" to its seventh verse. No threshold clears the rosary without losing a runaway: a cycle that
   needs 415 words or 11 times loses two of the 55 loops, one of them a runaway, and one that reads
   no period as long as the Hail Mary's 46 words loses that runaway;
@@ -788,16 +800,20 @@ Some things cannot be the same between Python and JavaScript:
 - an integer past 2^53, which a double rounds, and one in a model's answer past
   the largest double (about 1.8e308), which JavaScript reads as Infinity;
 - the letters that only Unicode 16 cases, which Node knows and Python 3.13 does not;
-- the letters that only Unicode 16 has (U+A7CB, U+1C89, U+105C0 and some 4,000 more), which
-  Node reads as letters, so as words of a reply that repeats, and Python 3.13 does not. Both
-  lowercase every letter they share alike. The same goes for the 752 marks and symbols only
-  Unicode 16 has, seven emoji among them, which Node can pass over at the end of the text kept
-  of a reply that repeats, and Python cannot;
+- a letter of Unicode 15.1 that has a small form, in a browser whose Unicode is older than that
+  letter: the repeat detector reads it as a letter there too, from its tables, but the browser
+  does not lower it, so a word written in capitals and in small letters is one word in Python
+  and two there;
 - a text that grows past the longest string V8 accepts, such as a name repeated
   by thousands of `{{char}}`;
 - a whole float such as `3.0` given as input, which `JSON.parse` hands back as an
   integer;
 - an object key that reads as an integer, which JavaScript lists first.
+
+What a letter, a digit or a mark is, the repeat detector asks of no runtime: both engines read
+it from the tables of Unicode 15.1 they hold (see "Replies that repeat"), so a letter or an emoji
+Unicode added later, such as U+A7CB or U+1FAE9, is neither, in Python whatever its version and
+in any browser.
 
 ## Cards kept whole
 

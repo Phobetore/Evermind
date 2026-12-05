@@ -15,10 +15,17 @@ moving a threshold without replies to measure it on.
 Words are runs of letters and digits, an apostrophe between two of them included ("j'ai", "I'm"),
 lowercased. A place is an index in the text, in code points here and in UTF-16 units there: the
 cases record the text kept, never a place.
+
+What is a letter or a digit, a mark or a symbol, and a closing mark is what Unicode 15.1 says,
+written out in unicode_classes.py for both engines, never what the runtime's Unicode says: Python
+3.13 knows 15.1, Python 3.14 and Node 22 know 16.0, and a browser may know any. A character
+assigned after 15.1 is neither a letter nor a mark in either engine. 15.1 is the version the cases
+were written under, and every letter of it is lowercased alike by Python 3.13 and Node 22.
 """
 
 import re
-import unicodedata
+
+from .unicode_classes import CLOSING_MARKS, LETTERS_AND_NUMBERS, MARKS_AND_SYMBOLS
 
 # A cycle: the same 2 to CYCLE_MAX_PERIOD words, CYCLE_DISTINCT of them different at least, said
 # again with nothing between, CYCLE_TIMES times in a row or more, the repeats covering CYCLE_WORDS
@@ -54,7 +61,20 @@ BEGIN_SEQUENCE_TIMES = 4
 LEADING = frozenset({"et", "mais", "ou", "puis", "and", "but", "or", "then", "y", "pero", "o",
                      "luego", "und", "aber", "oder", "dann"})
 
-_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+
+def _class(table: str) -> str:
+    """A table of unicode_classes.py as the inside of a regular expression's class."""
+    return "".join("-".join(f"\\U{int(point, 16):08x}" for point in span.split("-"))
+                   for span in table.split())
+
+
+_LETTER = _class(LETTERS_AND_NUMBERS)
+_WORD = re.compile(f"[{_LETTER}]+(?:['’][{_LETTER}]+)*")
+# A mark or a symbol, such as opens an action, a line, a list item or a sung line: an emoji
+# included, with the joiner that binds one and the sign that asks for its picture.
+_MARK = re.compile(f"[{_class(MARKS_AND_SYMBOLS)}\N{VARIATION SELECTOR-16}]")
+# A sentence end, or a mark that closes what comes before it: a bracket, a closing quote.
+_CLOSING = re.compile(f"[.!?…{_class(CLOSING_MARKS)}]")
 # A clause runs up to one of these marks.
 _CLAUSE = re.compile(r"[^,;:.!?…\n*—«»\"]+")
 _SPACE = " \t\r\n\N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}"
@@ -66,15 +86,11 @@ _SENTENCE_END = re.compile(r"[.!?…*»](?=\s|$)")
 
 
 def _mark(ch: str) -> bool:
-    """A mark or a symbol, such as opens an action, a line, a list item or a sung line: an emoji
-    included, with the joiner that binds one and the sign that asks for its picture."""
-    kind = unicodedata.category(ch)
-    return kind[0] in "PS" or kind == "Cf" or ch == "\N{VARIATION SELECTOR-16}"
+    return _MARK.fullmatch(ch) is not None
 
 
 def _closes(ch: str) -> bool:
-    """A sentence end, or a mark that closes what comes before it: a bracket, a closing quote."""
-    return ch in ".!?…" or unicodedata.category(ch) in ("Pe", "Pf")
+    return _CLOSING.fullmatch(ch) is not None
 
 
 def _list_number(text: str, end: int) -> int | None:

@@ -2,20 +2,108 @@
 
 The cases themselves are in cases/repeats.json, run by test_recorded_cases.py and by the TypeScript
 twin. This holds what no case can: the time a long healthy reply takes, since a reply is read
-while it is written, the place the service reads, which no case records, and how often a story
-sent to a model is read for its loops.
+while it is written, the place the service reads, which no case records, how often a story sent
+to a model is read for its loops, and the tables of Unicode 15.1 both engines read it by.
+
+From backend/, under a Python whose Unicode is 15.1 (3.13), ``python -m tests.test_repeats``
+writes those tables, app/prompting/unicode_classes.py and its TypeScript twin.
 """
 
 import json
+import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import pytest
 
-from app.prompting import engine
+from app.prompting import engine, unicode_classes
 from app.prompting.repeats import repeat_start, repeat_words
 
 CASES = json.loads((Path(__file__).parent / "cases" / "repeats.json").read_text(encoding="utf-8"))["cases"]
+
+BACKEND = Path(__file__).resolve().parents[1]
+PYTHON_TABLES = BACKEND / "app" / "prompting" / "unicode_classes.py"
+TYPESCRIPT_TABLES = BACKEND.parent / "frontend" / "src" / "engine" / "unicodeClasses.ts"
+UNICODE = "15.1.0"
+# Each table: the general categories it holds, and what it is.
+TABLES = {
+    "LETTERS_AND_NUMBERS": (("L", "N"), "Letters and numbers (L, N): what words are made of."),
+    "MARKS_AND_SYMBOLS": (("P", "S", "Cf"), ("Punctuation, symbols and format characters"
+                                             " (P, S, Cf): an emoji and its joiner included.")),
+    "CLOSING_MARKS": (("Pe", "Pf"), "Closing brackets and quotes (Pe, Pf)."),
+}
+ABOUT = """What Unicode 15.1 calls a letter or a number, a punctuation mark, a symbol or a format
+character, and a closing mark: what the repeat detector reads a reply by. Both engines
+read these tables rather than their runtime's Unicode, older or newer, so that they read
+a reply alike: a character Unicode assigned after 15.1 is none of these in either.
+
+Code points in hexadecimal, a range written first-last. Never written by hand:
+{command}, run from backend/ under a Python whose Unicode is 15.1, writes
+this file and its {twin} twin, {path}."""
+
+
+def unicode_tables() -> dict[str, list[tuple[int, int]]]:
+    """Each table as this Python's Unicode has it: its ranges of code points."""
+    tables: dict[str, list[tuple[int, int]]] = {name: [] for name in TABLES}
+    for point in range(sys.maxunicode + 1):
+        kind = unicodedata.category(chr(point))
+        for name, (kinds, _) in TABLES.items():
+            if kind in kinds or kind[0] in kinds:
+                spans = tables[name]
+                if spans and spans[-1][1] == point - 1:
+                    spans[-1] = (spans[-1][0], point)
+                else:
+                    spans.append((point, point))
+    return tables
+
+
+def written_tables() -> dict[str, list[tuple[int, int]]]:
+    """Each table as unicode_classes.py writes it."""
+    def spans(table: str) -> list[tuple[int, int]]:
+        bounds = [span.split("-") for span in table.split()]
+        return [(int(bound[0], 16), int(bound[-1], 16)) for bound in bounds]
+    return {name: spans(getattr(unicode_classes, name)) for name in TABLES}
+
+
+def table_text(spans: list[tuple[int, int]]) -> str:
+    lines = [""]
+    for first, last in spans:
+        span = f"{first:x}" if first == last else f"{first:x}-{last:x}"
+        if lines[-1] and len(lines[-1]) + 1 + len(span) > 96:
+            lines.append(span)
+        else:
+            lines[-1] = f"{lines[-1]} {span}".lstrip()
+    return "\n".join(lines)
+
+
+def python_text(tables: dict[str, list[tuple[int, int]]]) -> str:
+    about = ABOUT.format(twin="TypeScript", path="frontend/src/engine/unicodeClasses.ts",
+                         command="``python -m tests.test_repeats``")
+    return f'"""{about}\n"""\n' + "".join(
+        f'\n# {says}\n{name} = """\n{table_text(tables[name])}\n"""\n'
+        for name, (_, says) in TABLES.items())
+
+
+def typescript_text(tables: dict[str, list[tuple[int, int]]]) -> str:
+    about = ABOUT.format(twin="Python", path="backend/app/prompting/unicode_classes.py",
+                         command="`python -m tests.test_repeats`")
+    return "".join(f"// {line}".rstrip() + "\n" for line in about.split("\n")) + "".join(
+        f"\n// {says}\nexport const {name} = `\n{table_text(tables[name])}\n`;\n"
+        for name, (_, says) in TABLES.items())
+
+
+def test_both_engines_read_the_same_tables():
+    # Read as Python and as TypeScript write them from the tables Python reads: a table changed in
+    # one file and not in the other fails here, whatever Unicode this Python knows.
+    tables = written_tables()
+    assert PYTHON_TABLES.read_text(encoding="utf-8") == python_text(tables)
+    assert TYPESCRIPT_TABLES.read_text(encoding="utf-8") == typescript_text(tables)
+
+
+@pytest.mark.skipif(unicodedata.unidata_version != UNICODE, reason="the tables are Unicode 15.1's")
+def test_the_tables_are_unicode_15_1():
+    assert written_tables() == unicode_tables()
 
 
 def case(name):
@@ -98,3 +186,13 @@ def test_what_is_sent_is_kept_for_the_texts_read_last_only(monkeypatch):
         engine.sent_text({"role": "assistant"}, text)
     assert read == [texts[1024], texts[1]]
     assert engine._cut_to_send.cache_info().currsize == 1024
+
+
+if __name__ == "__main__":
+    if unicodedata.unidata_version != UNICODE:
+        sys.exit(f"this Python knows Unicode {unicodedata.unidata_version}, the tables are"
+                 f" {UNICODE}'s")
+    tables = unicode_tables()
+    # Bytes keep LF on Windows, as the repository holds them.
+    PYTHON_TABLES.write_bytes(python_text(tables).encode("utf-8"))
+    TYPESCRIPT_TABLES.write_bytes(typescript_text(tables).encode("utf-8"))
