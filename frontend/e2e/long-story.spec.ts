@@ -1,16 +1,16 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversationWithReply, inLocale, misfits, rootAt, stopTurn, t } from "./fixtures";
+import { conversationWithReply, inLocale, misfits, replyEnds, rootAt, stopTurn, t } from "./fixtures";
 
 /** A long story, gone through: opened at its end, at a message (?at=), at its start, searched. */
 
 type Seeded = { id: string; position: number; content: string; variants: string[]; active_index: number };
 
 /** A conversation of the server's, whose reads the page is given with 201 messages in place of its
- *  own: the greeting and 200 more, as a story played for weeks. Its words are `said(i)`. */
-async function longStory(page: Page, request: APIRequestContext, said = (i: number) => `Message ${i}.`) {
+ *  own, or `length`: the greeting and 200 more, as a story played for weeks. Its words are `said(i)`. */
+async function longStory(page: Page, request: APIRequestContext, said = (i: number) => `Message ${i}.`, length = 201) {
   const convo = await conversationWithReply(request);
-  const many = Array.from({ length: 201 }, (_, i) => ({
+  const many = Array.from({ length }, (_, i) => ({
     ...convo.messages[0], id: `m${i}`, role: i % 2 ? "user" : "assistant", position: i,
     meta: i === 0 ? { greeting: true } : {}, variants: [said(i)], content: said(i), active_index: 0,
   }));
@@ -28,13 +28,15 @@ const lengthy = (i: number) =>
  *  written, which hides Branch. */
 const ROOMY_NAME = "Captain Isolde Marr";
 
-/** A conversation of the server's, `slowly` answered, whose reads come with 200 earlier messages before
- *  its own: what is sent and written in it is the server's, at the end of a long story. Their words
- *  are `said(i)`; the character is called `name`, if one is given. */
+/** A conversation of the server's, `slowly` answered unless said otherwise, whose reads come with 200
+ *  earlier messages before its own: what is sent and written in it is the server's, at the end of a
+ *  long story. Their words are `said(i)`; the character is called `name`, if one is given. */
 async function behindALongStory(
-  page: Page, request: APIRequestContext, { said = (i: number) => `Earlier ${i}.`, name }: { said?: (i: number) => string; name?: string } = {},
+  page: Page,
+  request: APIRequestContext,
+  { said = (i: number) => `Earlier ${i}.`, name, slowly = true }: { said?: (i: number) => string; name?: string; slowly?: boolean } = {},
 ) {
-  const convo = await conversationWithReply(request, { slowly: true });
+  const convo = await conversationWithReply(request, { slowly });
   const earlier = Array.from({ length: 200 }, (_, i) => ({
     ...convo.messages[0], id: `e${i}`, role: i % 2 ? "user" : "assistant", position: i - 200,
     meta: {}, variants: [said(i)], content: said(i), active_index: 0,
@@ -137,6 +139,26 @@ test("a long story opens at its end, and its first message is one choice of the 
   await expect(message(page, "m200")).toBeInViewport();
   await expect(toEnd(page)).toHaveCount(0);
   await expect(later(page)).toHaveCount(0);
+});
+
+test("the following messages that bring in the end come under the place being read, and nothing drawn above it goes", async ({
+  page, request,
+}) => {
+  const { id } = await longStory(page, request, undefined, 150);
+  await page.goto(`/#/chat/${id}`);
+  await expect(message(page, "m149")).toBeInViewport();
+  await browse(page).click();
+  await toStart(page).click();
+  await expect(message(page, "m0")).toBeInViewport();
+  // At the window's foot, reading: the fifty messages that end the story come below.
+  await later(page).scrollIntoViewIfNeeded();
+  const place = await topOf(page, "m99");
+  await later(page).click();
+  await expect(later(page)).toHaveCount(0);
+  await expect(message(page, "m149")).toHaveCount(1);
+  await drawn(page);
+  await expect(message(page, "m0"), "the start went from above the place being read").toHaveCount(1);
+  expect(Math.abs((await topOf(page, "m99")) - place), "the place being read moved").toBeLessThan(2);
 });
 
 test("from the keyboard the header's menu opens on its first choice, and Escape, or Tab past it, closes it", async ({ page, request }) => {
@@ -255,6 +277,22 @@ test("a message sent from the start of a long story brings the page back to its 
   await expect(sent).toBeInViewport();
   await expect(toEnd(page)).toHaveCount(0);
   await stopTurn(request, id);
+});
+
+test("played at its end, a long story keeps to its last hundred messages drawn as turns come", async ({ page, request }) => {
+  const { id } = await behindALongStory(page, request, { slowly: false });
+  await page.goto(`/#/chat/${id}`);
+  await expect(message(page, "e150")).toHaveCount(1);
+  const drawnMessages = page.locator("[data-message-id]");
+  await expect(drawnMessages).toHaveCount(100);
+  for (const words of ["One more.", "Two more.", "Three more."]) {
+    const ends = replyEnds(page, id);
+    await page.locator("textarea").last().fill(words);
+    await page.locator('button[title="Send"]').click();
+    await ends;
+  }
+  await expect(page.locator("[data-message-id]", { hasText: "Three more." })).toBeInViewport();
+  await expect(drawnMessages).toHaveCount(100);
 });
 
 // A phone reloads a tab it dropped in the background: the story opens where it is played, not at the

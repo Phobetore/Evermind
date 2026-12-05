@@ -14,7 +14,7 @@ import { WaySheet } from "@/components/chat/WaySheet";
 import { RpText } from "@/components/chat/RpText";
 import { StoryMenu } from "@/components/chat/StoryMenu";
 import { StorySearch } from "@/components/chat/StorySearch";
-import { around, fromStart, rangeOf, withEarlier, withLater, type Span } from "@/components/chat/storyWindow";
+import { DRAWN, around, fromStart, lastDrawn, rangeOf, withEarlier, withLater, type Span } from "@/components/chat/storyWindow";
 import { useConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { DisplayControls } from "@/components/display/DisplayControls";
 import { Avatar } from "@/components/ui/Avatar";
@@ -380,7 +380,9 @@ function ChatView({ id }: { id: string }) {
   // Whether the window drawn reaches the story's end, as last drawn: the bottom of a window that
   // stops short of it is no end to stick to.
   const followsEnd = useRef(true);
-  // Whether the view is away from the bottom of what is drawn, for the pill that takes it back.
+  // Whether the view, as last scrolled, does not follow the story's end: away from the bottom of what
+  // is drawn, or at the foot of a window that stopped short of the end then. For the pill that takes
+  // it back, and the window, which keeps to the last messages only for a view that follows the end.
   const [away, setAway] = useState(false);
 
   // Counts the reads of the summary a closed panel opens on, and the summaries the panel shows.
@@ -615,6 +617,11 @@ function ChatView({ id }: { id: string }) {
   if (visibleMessages.length > 0 && (!range.held || (range.atEnd && wanted.last !== null))) {
     wanted = { ...wanted, first: visibleMessages[range.from].position, last: range.atEnd ? null : wanted.last };
   }
+  // Followed at the story's foot, where nothing drawn above is read, it keeps to the last messages as
+  // turns come, rather than draw more of them all evening.
+  if (!away && range.atEnd && range.to - range.from > DRAWN) {
+    wanted = { ...lastDrawn(visibleMessages, wanted), place: { to: "end" } };
+  }
   if (wanted !== view) setView(wanted);
   const atEnd = range.atEnd;
 
@@ -668,9 +675,9 @@ function ChatView({ id }: { id: string }) {
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    stickToBottom.current = followsEnd.current && bottom;
-    setAway(!bottom);
+    const following = followsEnd.current && el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    stickToBottom.current = following;
+    setAway(!following);
     const own = ownTop.current !== null && Math.abs(el.scrollTop - ownTop.current) < 1;
     ownTop.current = null;
     if (!own) note();

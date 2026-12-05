@@ -43,6 +43,15 @@ export function around(messages: readonly Message[], index: number): Span {
   return spanFrom(messages, Math.max(0, Math.min(index - DRAWN / 2, messages.length - DRAWN)));
 }
 
+/** The span cut to the story's last DRAWN messages, once it reaches the end with more drawn: for a view
+ *  that follows the end at the story's foot, under which nothing drawn above is being read. Any other
+ *  span is given back as it is. */
+export function lastDrawn(messages: readonly Message[], span: Span): Span {
+  const { from, to, atEnd } = rangeOf(messages, span);
+  if (!atEnd || to - from <= DRAWN) return span;
+  return { first: messages[messages.length - DRAWN].position, last: null };
+}
+
 /** The span with DRAWN more messages before it, its end where it was. */
 export function withEarlier(messages: readonly Message[], span: Span): Span {
   const { from } = rangeOf(messages, span);

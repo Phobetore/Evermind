@@ -1,6 +1,6 @@
 import type { Message } from "@/types";
 import { describe, expect, test } from "vitest";
-import { DRAWN, around, fromStart, rangeOf, withEarlier, withLater } from "./storyWindow";
+import { DRAWN, around, fromStart, lastDrawn, rangeOf, withEarlier, withLater } from "./storyWindow";
 
 /** A story of `count` messages whose positions start at `first`, as a branch's or a cut story's may. */
 function story(count: number, first = 0): Message[] {
@@ -29,6 +29,27 @@ describe("a story opened with nothing asked", () => {
 
   test("a first message the story no longer reaches, cut on another device, gives its last hundred again", () => {
     expect(rangeOf(story(60), { first: 101, last: null })).toEqual({ from: 0, to: 60, atEnd: true, held: false });
+  });
+});
+
+describe("a window followed at the story's foot", () => {
+  test("keeps to the last hundred messages as turns come", () => {
+    const grown = { first: 101, last: null };
+    expect(lastDrawn(story(207), grown)).toEqual({ first: 107, last: null });
+    expect(rangeOf(story(207), lastDrawn(story(207), grown))).toEqual({ from: 107, to: 207, atEnd: true, held: true });
+  });
+
+  test("brought to the end from the start, drops the messages before the last hundred", () => {
+    expect(lastDrawn(long, { first: 0, last: null })).toEqual({ first: 101, last: null });
+  });
+
+  test("of a hundred messages or fewer, or stopping before the end, is left as it is", () => {
+    const held = { first: 101, last: null };
+    expect(lastDrawn(long, held)).toBe(held);
+    const start = fromStart(long);
+    expect(lastDrawn(story(250), start)).toBe(start);
+    const whole = { first: 0, last: null };
+    expect(lastDrawn(story(40), whole)).toBe(whole);
   });
 });
 
