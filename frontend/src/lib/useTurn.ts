@@ -12,6 +12,9 @@ const AFTER_A_CLOSE_MS = 1_000;
 const WAKING_MS = 200;
 /** Failures kept quiet on waking with nothing under way, while the network comes back. */
 const QUIET_FAILURES = 2;
+/** How often a page in sight that follows nothing asks whether a turn has begun elsewhere. A window
+ *  beside another, or a phone left open on the table, is in sight without ever being come back to. */
+export const GLANCE_MS = 5_000;
 
 export type Outcome = Extract<TurnState, { running: false }>["outcome"];
 
@@ -88,6 +91,38 @@ const sending = new Map<string, Promise<void>>();
 /** A message sent from a page left since, while it is on its way. */
 export const onItsWay = (id: string) => sending.get(id);
 
+/** Every GLANCE_MS while the page is in sight and `idle` holds, asks how the turn stands, and hands
+ *  the answer to `seen` if both still hold when it comes. A hidden page asks nothing; a glance not
+ *  answered yet is not asked again; one that fails says nothing, and the next comes at its time,
+ *  not sooner. Returns what ends the glances, and gives up the one on its way. */
+export function glancing(
+  idle: () => boolean,
+  ask: (asking: Asking) => Promise<TurnState>,
+  seen: (state: TurnState) => void,
+  page: { readonly visibilityState: DocumentVisibilityState } | undefined = globalThis.document,
+): () => void {
+  let asking: AbortController | null = null;
+  const inSight = () => page?.visibilityState === "visible";
+  const timer = setInterval(() => {
+    if (asking || !inSight() || !idle()) return;
+    const glance = new AbortController();
+    asking = glance;
+    ask({ signal: glance.signal, within: PATIENCE_MS }).then(
+      (state) => {
+        if (!glance.signal.aborted && inSight() && idle()) seen(state);
+      },
+      () => {},
+    ).finally(() => {
+      if (asking === glance) asking = null;
+    });
+  }, GLANCE_MS);
+  return () => {
+    clearInterval(timer);
+    asking?.abort();
+    asking = null;
+  };
+}
+
 /** Its answer, however late, goes to the page showing the conversation then; settles at it or at patience's end. */
 function askFor(id: string, request: TurnRequest): Promise<void> {
   waiting.set(id, (waiting.get(id) ?? 0) + 1);
@@ -163,86 +198,94 @@ export function useTurn(
     settling.current = settled;
   });
 
-  const watch = useCallback(async (quietly = false) => {
+  /** `seen`: how the turn stands, as a glance has just been told, which is not asked again. */
+  const watch = useCallback(async (quietly = false, seen?: TurnState) => {
     watching.current?.abort();
     const reader = new AbortController();
     watching.current = reader;
     const { signal } = reader;
     const asking = { signal, within: PATIENCE_MS };
     let quiet = quietly ? QUIET_FAILURES : 0;
-    while (!signal.aborted) {
-      const started = Date.now();
-      try {
-        const state = await data.turns.state(id, asking);
-        if (signal.aborted) return;
-        const now = state.running ? state.message_id : null;
-        if (shown.current.behind || now !== shown.current.writing
-          || (!state.running && state.revision !== shown.current.revision)) {
-          const { conversation, show } = await read(asking);
+    let told = seen;
+    try {
+      while (!signal.aborted) {
+        const started = Date.now();
+        try {
+          const state = told ?? await data.turns.state(id, asking);
+          told = undefined;
           if (signal.aborted) return;
-          // Older than a change made by hand meanwhile, it is not shown, and another is sent.
-          if (!show()) continue;
-          owed.current = true;
-          shown.current.behind = false;
-          shown.current.revision = conversation.revision ?? null;
-          if (settleSending(id, conversation.messages ?? [])) {
-            asked.add(id);
-            setRefused(null);
+          const now = state.running ? state.message_id : null;
+          if (shown.current.behind || now !== shown.current.writing
+            || (!state.running && state.revision !== shown.current.revision)) {
+            const { conversation, show } = await read(asking);
+            if (signal.aborted) return;
+            // Older than a change made by hand meanwhile, it is not shown, and another is sent.
+            if (!show()) continue;
+            owed.current = true;
+            shown.current.behind = false;
+            shown.current.revision = conversation.revision ?? null;
+            if (settleSending(id, conversation.messages ?? [])) {
+              asked.add(id);
+              setRefused(null);
+            }
+            // Newer than the state: something began or ended in between, which it says next.
+            if (!state.running && shown.current.revision !== state.revision) continue;
           }
-          // Newer than the state: something began or ended in between, which it says next.
-          if (!state.running && shown.current.revision !== state.revision) continue;
-        }
-        quiet = 0;
-        setLost(null);
-        // Not sent once no request waits for it, and the server does not have it; until then it may
-        // still arrive. Once it is not on its way, it got there, whoever found it.
-        setRefused((refusal: unknown) => (isUnanswered(refusal) || refusal === NOT_SENT || refusal === NOT_ARRIVED
-          ? (loadSending(id) ? (waiting.has(id) ? NOT_ARRIVED : NOT_SENT) : null)
-          : refusal));
-        if (!state.running) {
-          // A turn this pass saw end is told at once. A story found with nothing being written is
-          // not told while a request for a turn is still unanswered, which may be yet to begin
-          // one: it is told on the first pass once none is, and this loop goes on until then.
-          if (owed.current && (shown.current.writing !== null || !waiting.has(id))) {
-            owed.current = false;
-            settling.current(endOf(state, shown.current.writing !== null));
+          quiet = 0;
+          setLost(null);
+          // Not sent once no request waits for it, and the server does not have it; until then it may
+          // still arrive. Once it is not on its way, it got there, whoever found it.
+          setRefused((refusal: unknown) => (isUnanswered(refusal) || refusal === NOT_SENT || refusal === NOT_ARRIVED
+            ? (loadSending(id) ? (waiting.has(id) ? NOT_ARRIVED : NOT_SENT) : null)
+            : refusal));
+          if (!state.running) {
+            // A turn this pass saw end is told at once. A story found with nothing being written is
+            // not told while a request for a turn is still unanswered, which may be yet to begin
+            // one: it is told on the first pass once none is, and this loop goes on until then.
+            if (owed.current && (shown.current.writing !== null || !waiting.has(id))) {
+              owed.current = false;
+              settling.current(endOf(state, shown.current.writing !== null));
+            }
+            shown.current.writing = null;
+            setWriting(null);
+            setThinking(false);
+            setSince(null);
+            text.set("");
+            // How the turn this page asked for ended, while the server keeps it: a newer turn ends that.
+            if (asked.delete(id) || !state.outcome) setOutcome(state.outcome);
+            if (!waiting.has(id) && !(Date.now() < unsure.current && loadSending(id))) return;
+            await pause(AFTER_A_FAILURE_MS); // what was asked for may arrive yet
+            continue;
           }
-          shown.current.writing = null;
-          setWriting(null);
-          setThinking(false);
-          setSince(null);
-          text.set("");
-          // How the turn this page asked for ended, while the server keeps it: a newer turn ends that.
-          if (asked.delete(id) || !state.outcome) setOutcome(state.outcome);
-          if (!waiting.has(id) && !(Date.now() < unsure.current && loadSending(id))) return;
-          await pause(AFTER_A_FAILURE_MS); // what was asked for may arrive yet
-          continue;
+          setOutcome(null);
+          text.set(state.text);
+          shown.current.writing = state.message_id;
+          setWriting(state.message_id);
+          setThinking(state.thinking === true);
+          // The server's count, for a page that joins the turn; one that says none leaves this page's.
+          if (state.seconds !== undefined) setSince(Date.now() - state.seconds * 1000);
+          else setSince((began) => began ?? Date.now());
+          let ended = false;
+          // A stream that breaks is no failure: whether the server can be reached is asked next.
+          await data.turns.follow(id, (event) => {
+            if ("end" in event) ended = true;
+            else if ("thinking" in event) setThinking(true);
+            else if ("text" in event) text.set(event.text);
+            else text.add(event.delta);
+          }, signal).catch(() => {});
+          if (signal.aborted) return;
+          // Given up on by something between here and the server, which is no end to the turn.
+          if (!ended) await pause(AFTER_A_CLOSE_MS);
+        } catch (error) {
+          if (signal.aborted) return;
+          if (quiet > 0) quiet -= 1;
+          else setLost(error);
+          await pause(AFTER_A_FAILURE_MS - (Date.now() - started));
         }
-        setOutcome(null);
-        text.set(state.text);
-        shown.current.writing = state.message_id;
-        setWriting(state.message_id);
-        setThinking(state.thinking === true);
-        // The server's count, for a page that joins the turn; one that says none leaves this page's.
-        if (state.seconds !== undefined) setSince(Date.now() - state.seconds * 1000);
-        else setSince((began) => began ?? Date.now());
-        let ended = false;
-        // A stream that breaks is no failure: whether the server can be reached is asked next.
-        await data.turns.follow(id, (event) => {
-          if ("end" in event) ended = true;
-          else if ("thinking" in event) setThinking(true);
-          else if ("text" in event) text.set(event.text);
-          else text.add(event.delta);
-        }, signal).catch(() => {});
-        if (signal.aborted) return;
-        // Given up on by something between here and the server, which is no end to the turn.
-        if (!ended) await pause(AFTER_A_CLOSE_MS);
-      } catch (error) {
-        if (signal.aborted) return;
-        if (quiet > 0) quiet -= 1;
-        else setLost(error);
-        await pause(AFTER_A_FAILURE_MS - (Date.now() - started));
       }
+    } finally {
+      // Nothing here asks the server any more: a glance may.
+      if (watching.current === reader) watching.current = null;
     }
   }, [id, read, text]);
 
@@ -309,6 +352,18 @@ export function useTurn(
       window.removeEventListener("focus", comingBack);
       document.removeEventListener("visibilitychange", comingBack);
     };
+  }, [id, watch]);
+
+  // A reply asked for on another device, or a story changed there, is seen within seconds by a page
+  // in sight that follows nothing and waits for nothing, quietly, as on waking. The browser
+  // edition's storage is asked nothing more: no other device writes a reply there.
+  useEffect(() => {
+    if (data.edition !== "http") return;
+    return glancing(
+      () => shown.current.writing === null && !waiting.has(id) && watching.current === null,
+      (asking) => data.turns.state(id, asking),
+      (state) => void watch(true, state),
+    );
   }, [id, watch]);
 
   /** Asks for a turn, whose answer this page, or the one showing the conversation by then, hears. */

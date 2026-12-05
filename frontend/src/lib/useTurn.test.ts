@@ -1,6 +1,7 @@
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Asking } from "@/data";
 import type { Outlook, TurnState } from "@/types";
-import { endOf, LiveText, waitingLine } from "./useTurn";
+import { endOf, glancing, LiveText, waitingLine } from "./useTurn";
 
 test("what a model thinks before its reply is not shown, nor the tag that opens it while it arrives", () => {
   const words = new LiveText();
@@ -51,4 +52,118 @@ test("a turn found over, as the page opens or its answer lost, hands nothing: th
   expect(endOf(ended, false)).toEqual({ glance: null, spent: null });
   // A server that carries nothing at its end, as the browser edition.
   expect(endOf({ running: false, outcome: null, revision: 4 }, true)).toEqual({ glance: null, spent: null });
+});
+
+describe("a page in sight that follows nothing glances at the turn", () => {
+  const still: TurnState = { running: false, outcome: null, revision: 4 };
+  const begun: TurnState = { running: true, message_id: "m2", text: "", revision: 5, thinking: true, seconds: 2 };
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("every five seconds while it is in sight, and never while it is hidden", async () => {
+    const page = { visibilityState: "visible" as DocumentVisibilityState };
+    const ask = vi.fn(async () => still);
+    const seen = vi.fn();
+    const stop = glancing(() => true, ask, seen, page);
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(ask).toHaveBeenCalledTimes(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveBeenLastCalledWith(still);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    page.visibilityState = "hidden";
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ask).toHaveBeenCalledTimes(2);
+    page.visibilityState = "visible";
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ask).toHaveBeenCalledTimes(3);
+
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  test("not while a turn is followed or a message is on its way, and what it sees is handed on", async () => {
+    const page = { visibilityState: "visible" as DocumentVisibilityState };
+    let following = true;
+    const ask = vi.fn(async () => begun);
+    const seen = vi.fn();
+    const stop = glancing(() => !following, ask, seen, page);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ask).toHaveBeenCalledTimes(0);
+    following = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    // A turn begun elsewhere, with its thinking and its seconds, for the page to follow.
+    expect(seen).toHaveBeenCalledWith(begun);
+    stop();
+  });
+
+  test("a glance that fails says nothing, and the next comes at its time, not sooner", async () => {
+    const page = { visibilityState: "visible" as DocumentVisibilityState };
+    const ask = vi.fn(async (): Promise<TurnState> => {
+      throw new Error("no network");
+    });
+    const seen = vi.fn();
+    const stop = glancing(() => true, ask, seen, page);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ask).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ask).toHaveBeenCalledTimes(4);
+    expect(seen).not.toHaveBeenCalled();
+    stop();
+  });
+
+  test("a slow glance is not asked twice, and its answer is dropped once the page asks for itself or hides", async () => {
+    const page = { visibilityState: "visible" as DocumentVisibilityState };
+    let idle = true;
+    const answers: ((state: TurnState) => void)[] = [];
+    const signals: AbortSignal[] = [];
+    const ask = vi.fn((asking: Asking) => {
+      signals.push(asking.signal!);
+      return new Promise<TurnState>((answer) => answers.push(answer));
+    });
+    const seen = vi.fn();
+    const stop = glancing(() => idle, ask, seen, page);
+
+    // Unanswered over three of its turns: one question, not three.
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    // A message sent here meanwhile: the page follows that itself.
+    idle = false;
+    answers[0](still);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).not.toHaveBeenCalled();
+
+    idle = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ask).toHaveBeenCalledTimes(2);
+    page.visibilityState = "hidden";
+    answers[1](begun);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).not.toHaveBeenCalled();
+
+    // Left while a glance is on its way: it is given up.
+    page.visibilityState = "visible";
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(ask).toHaveBeenCalledTimes(3);
+    stop();
+    expect(signals[2].aborted).toBe(true);
+    answers[2](begun);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).not.toHaveBeenCalled();
+  });
 });
