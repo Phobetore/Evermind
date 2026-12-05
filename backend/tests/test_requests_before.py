@@ -139,6 +139,46 @@ def _sse(events: list[dict], end: str | None = None) -> httpx.Response:
                           headers={"content-type": "text/event-stream"})
 
 
+# What 3.11.0 sends otherwise than the recordings, each change named, as (what was sent, what is
+# sent now): a recorded body with every one of them made must be what is sent, character for
+# character, so that nothing else moves without a test seeing it.
+NAMED_CHANGES: tuple[tuple[str, str, str], ...] = (
+    ("the keys of a card's lorebook entries name their subject, never an everyday word",
+     ("trigger words a player would actually type — proper nouns and common nouns, include "
+      "spelling variants with and without accents)"),
+     ("trigger words that name THIS subject and almost nothing else: its proper nouns, its "
+      "nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such "
+      "as tavern, café, police, debt or the harbour, unless joined to a name; include spelling "
+      "variants with and without accents)")),
+)
+
+
+def as_changed(recorded):
+    """A recorded body with each named change made in every text it holds."""
+    if isinstance(recorded, str):
+        for _, before, after in NAMED_CHANGES:
+            recorded = recorded.replace(before, after)
+        return recorded
+    if isinstance(recorded, dict):
+        return {key: as_changed(value) for key, value in recorded.items()}
+    if isinstance(recorded, list):
+        return [as_changed(value) for value in recorded]
+    return recorded
+
+
+def test_each_named_change_is_one_the_recordings_hold_and_today_sends():
+    from app.prompting.defaults import CARD_ASSISTANT_PROMPT
+
+    recorded = RECORDED.read_text(encoding="utf-8")
+    for name, before, after in NAMED_CHANGES:
+        assert json.dumps(before)[1:-1] in recorded or before in recorded, name
+        assert before not in CARD_ASSISTANT_PROMPT and after in CARD_ASSISTANT_PROMPT, name
+    # A change made on a body changes its text and nothing else.
+    body = {"messages": [{"role": "system", "content": f"A {NAMED_CHANGES[0][1]} B"}], "n": 1}
+    assert as_changed(body) == {"messages": [{"role": "system",
+                                              "content": f"A {NAMED_CHANGES[0][2]} B"}], "n": 1}
+
+
 def without_usage_asked(recorded: dict, sent: dict) -> dict:
     """The body sent, less the one field 3.8.0 adds to an OpenAI-compatible request: its server is
     asked for its counts. Carried with another value, or by a body Anthropic's (the one with

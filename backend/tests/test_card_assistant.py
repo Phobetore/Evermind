@@ -720,3 +720,11 @@ async def test_an_answer_cut_short_is_not_said_unread(client, fake_provider):
     state = await assist(client)
     assert (state["cut"], state["unread"]) == (True, False)
     assert "example_dialogues" not in state["draft"]
+
+
+def test_the_keys_asked_for_name_their_subject_and_never_an_everyday_word():
+    assert ("`keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper "
+            "nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use "
+            "anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; "
+            "include spelling variants with and without accents)") in CARD_ASSISTANT_PROMPT
+    assert "proper nouns and common nouns" not in CARD_ASSISTANT_PROMPT

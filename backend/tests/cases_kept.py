@@ -20,12 +20,30 @@ CASES = Path(__file__).resolve().parent / "cases"
 # What a continuation tells the model: its reply was cut off, and it writes only what comes next,
 # glued to the reply's last word, repeating none of it.
 _CONTINUED = "a continuation is told its reply was cut off, and to write only what comes next"
+# The keys a card's lorebook entry is given name its subject and almost nothing else: never an
+# everyday word the scene uses anyway, which would wake the entry in every scene.
+_KEYS = "the card prompt asks for keys that name their subject, never an everyday word"
 CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
     ("service_rules.json", "continue_instruction", "the instruction that continues a reply"):
         _CONTINUED,
     ("chat.json", "build_chat_payload",
      "a card's note when a reply is continued opens the instruction, the reply left as it stopped"):
         _CONTINUED,
+    ("defaults.json", "default_prompts", "every default prompt"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: a character from a brief"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: a scenario from a brief"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: a kind that only begins like scenario"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: a brief with the spaces python strips and the one it does not"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: control characters are escaped in lower case"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: emoji and a flag and a joined sequence"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: small fractions, python's positional and exponent forms"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: object keys named like object methods"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: repeated ones appear once, where first seen"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: a bare string of keys is one keyword"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: a number and the same number as text are one"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: booleans are not keywords"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: a keyword that cannot be written is dropped"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: empty ones and ones that are not text or a list are left out"): _KEYS,
 }
 
 

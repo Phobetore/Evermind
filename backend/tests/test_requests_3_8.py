@@ -34,6 +34,7 @@ from app.config import db_path
 from .test_requests_before import (
     CALLS,
     Server,
+    as_changed,
     call_each,
     context_as_recorded,
     lent_to_every_provider,
@@ -167,7 +168,8 @@ async def test_what_3_8_0_sent_is_sent_again(tmp_path):
             for call in CALLS:
                 # But for the memory pass's own prompt, which 3.10.0 changes on purpose.
                 body = memory_prompt_as_recorded(calls[call], sent[conn_id][call])
-                assert same(calls[call], body), (variant, conn_id, call)
+                # And but for the changes 3.11.0 names.
+                assert same(as_changed(calls[call]), body), (variant, conn_id, call)
             # And but for the facts a turn names as sent with it, which 3.10.0 adds.
             context = context_as_recorded(sent[conn_id]["turn_context"])
             assert same(calls["turn_context"], context), (variant, conn_id, "turn_context")
