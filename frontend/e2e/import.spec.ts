@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { crc32, deflateRawSync, constants } from "node:zlib";
 import { API } from "../playwright.config";
-import { cardPortrait, inLocale, makeCharacter, misfits, PNG, rootAt, stamp, t } from "./fixtures";
+import { badGateway, cardPortrait, inLocale, makeCharacter, misfits, PNG, rootAt, stamp, t } from "./fixtures";
 
 test("Import explains itself before asking for a file", async ({ page, request }) => {
   await makeCharacter(request);
@@ -324,6 +324,9 @@ test("a JSON cut short, a PNG whose card is spoiled and a file that is no card e
 /** A name as a sentence of the page holds it: between the marks that keep its direction its own. */
 const isolated = (name: string) => String.fromCodePoint(0x2068) + name + String.fromCodePoint(0x2069);
 
+/** A card's tile on the home page, behind the import window. */
+const tileOf = (page: import("@playwright/test").Page, id: string) => page.locator(`main a.card-tile[href$="/characters/${id}"]`);
+
 test("a file imported again asks first, and each answer does what it says", async ({ page, request }) => {
   const name = `Twice ${stamp()}`;
   const twice = { name: "twice.json", mimeType: "application/json", buffer: harborCard(name) };
@@ -350,13 +353,89 @@ test("a file imported again asks first, and each answer does what it says", asyn
     await row.getByRole("button", { name: t("home.importModal.copyAnyway") }).click();
     await expect(row.getByRole("group", { name })).toBeVisible();
     expect(await named()).toHaveLength(2);
+    // The home page behind the window has it too: closing the window loads nothing again.
+    await dialog.getByRole("button", { name: t("common.close") }).click();
+    await expect(dialog).toHaveCount(0);
+    for (const { id } of await named()) await expect(tileOf(page, id)).toHaveCount(1);
 
     // Once more, and the one there is opens: the first, on its page.
+    await page.getByTitle(t("home.importTitle"), { exact: true }).click();
     await input.setInputFiles(twice);
     await dialog.locator("li", { hasText: "twice.json" }).getByRole("link", { name: t("home.importModal.openMine") }).click();
     await expect(page).toHaveURL(new RegExp(`/characters/${first.id}$`));
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     expect(await named()).toHaveLength(2);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
+test("a file whose twin cannot be asked about now is imported as any other, with no question and no error", async ({ page, request }) => {
+  const name = `Unasked ${stamp()}`;
+  const text = harborCard(name).toString("utf8");
+  const kept = await makeCharacter(request, { name, card: { text, format: "json", read: { name } } });
+  const before = new Set((await listed(request)).map((c) => c.id));
+  try {
+    let asked = 0;
+    await page.route("**/api/characters/same-card", (route) => {
+      asked++;
+      return route.fulfill(badGateway);
+    });
+    const { dialog, input } = await importWindow(page);
+    await input.setInputFiles([
+      { name: "kept.json", mimeType: "application/json", buffer: Buffer.from(text) },
+      { name: "new.json", mimeType: "application/json", buffer: harborCard(`${name}, new`) },
+    ]);
+    await expect(dialog.getByRole("group", { name: `${name}, new` })).toBeVisible();
+    await expect(dialog.locator("li", { hasText: "kept.json" }).getByRole("group", { name })).toBeVisible();
+    expect(asked, "the source was never asked, so this proves nothing").toBe(2);
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.getByRole("link", { name: t("home.importModal.openMine") })).toHaveCount(0);
+    expect((await madeSince(request, before)).map((c) => c.name).sort()).toEqual([name, `${name}, new`]);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+    await request.delete(`${API}/api/characters/${kept.id}`);
+  }
+});
+
+test("a copy whose answer comes after a new drop lands on its own row, never on a row of the new drop", async ({ page, request }) => {
+  const name = `Late ${stamp()}`;
+  const before = new Set((await listed(request)).map((c) => c.id));
+  const named = async () => (await madeSince(request, before)).filter((c) => c.name === name);
+  try {
+    const { dialog, input } = await importWindow(page);
+    const late = { name: "late.json", mimeType: "application/json", buffer: harborCard(name) };
+    await input.setInputFiles(late);
+    await expect(dialog.getByRole("group", { name })).toBeVisible();
+    const [first] = await named();
+    await input.setInputFiles(late);
+    const row = dialog.locator("li", { hasText: "late.json" });
+    await expect(row.getByRole("link", { name: t("home.importModal.openMine") })).toBeVisible();
+
+    // The copy's creation waits, here, until a new drop is in.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let caught = false;
+    await page.route("**/api/characters", async (route) => {
+      if (caught || route.request().method() !== "POST") return route.continue();
+      caught = true;
+      await held;
+      await route.continue();
+    });
+    await row.getByRole("button", { name: t("home.importModal.copyAnyway") }).click();
+    await expect.poll(() => caught).toBe(true);
+    // A file of the same name, holding another card.
+    const other = `${name}, other`;
+    await input.setInputFiles({ ...late, buffer: harborCard(other) });
+    await expect(row.getByRole("group", { name: other, exact: true })).toBeVisible();
+
+    release();
+    await expect.poll(async () => (await named()).length).toBe(2);
+    // Once the home page behind shows the copy, its answer has been dealt with.
+    const copy = (await named()).find((c) => c.id !== first.id)!;
+    await expect(tileOf(page, copy.id)).toHaveCount(1);
+    await expect(row.getByRole("group", { name: other, exact: true })).toBeVisible();
+    await expect(dialog.getByRole("group", { name, exact: true })).toHaveCount(0);
   } finally {
     for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
   }
