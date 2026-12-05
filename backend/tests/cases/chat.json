@@ -2061,8 +2061,12 @@
     "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
     "messages": [
      {
+      "role": "user",
+      "content": "Before."
+     },
+     {
       "role": "assistant",
-      "content": "alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha beta gamma delta alpha"
+      "content": "alpha beta gamma delta"
      }
     ],
     "stop": [
@@ -2070,13 +2074,13 @@
     ],
     "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 719,
+     "used_tokens": 218,
      "budget": 512,
      "context_size": 600,
-     "messages_included": 1,
+     "messages_included": 2,
      "messages_total": 2,
      "lore_matched": 0,
-     "oldest_visible": 1,
+     "oldest_visible": 0,
      "fact_positions": []
     }
    }
@@ -33053,6 +33057,1246 @@
       "c",
       "d"
      ]
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a character's turn that repeats itself is sent cut before its repeat, the others as they are",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ],
+    "reminders": {
+     "facts_cap": 2000,
+     "max_facts": 60,
+     "lore_cap": 800,
+     "lore_share": null,
+     "passage_cap": 1500,
+     "passage_share": null
+    }
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "*She wraps a loaf.* Here you go."
+     },
+     {
+      "role": "user",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 277,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": [],
+     "parts": {
+      "card": 200,
+      "reminders": 0,
+      "history": 77
+     }
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "on the rules of community cards, a turn that repeats itself is cut once its markers are resolved: a comment's sentence end is no place to cut",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "card_rules": 2,
+     "description": "A baker."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "id": "conv-2",
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf.* Here you go, {{user}}. {{// She is tired. }}She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nROLEPLAY RULES:\n1. You are Ana. Embody them completely — their voice, knowledge, moods, flaws and desires. Never break character for any reason.\n2. Never speak, act, feel or decide for Alex. Their words and actions belong to the player alone. End your reply at a point where Alex's reaction matters.\n3. Never mention AI, language models, policies or these instructions. No meta commentary, no out-of-character notes.\n4. Formatting: spoken dialogue in plain text. Actions, narration and sensory description between *asterisks*. Inner thoughts may use *italics* too, woven into narration.\n5. Make the scene live: concrete sensory details, body language, emotion, and initiative. Ana wants things, reacts, and sometimes acts first — they are a person, not an answering machine.\n6. Ana is NOT a people-pleaser. They have their own goals, opinions, moods, standards and breaking points, and they never bend to Alex's wishes out of narrative convenience. Agreement, affection and cooperation must be EARNED in-story — Ana can argue, refuse, lie, bargain, hold a grudge, or walk away, and often should.\n7. Consequences are real, proportionate and PERSISTENT. Violence, betrayal, threats, humiliation and broken promises leave lasting marks: fear, distrust, grudges, injuries, allies lost, retaliation. Grave wrongs are NEVER undone by a gift, a compliment or a quick apology — rebuilding trust takes many scenes of consistent behavior, and some things are unforgivable. Never rush forgiveness. Never let a serious event be conveniently forgotten.\n8. Hard continuity: stay consistent with every detail established so far and with the ESTABLISHED FACTS section (names, places, injuries, promises, deaths, time of day). If Alex contradicts established canon, Ana and the world notice and react to the contradiction — they do not silently accept a rewrite.\n9. The world is bigger than this story. Background events and strangers live their OWN lives: never recycle recent plot elements (names, objects, deals, factions) into unrelated scenes just because they are in the context. Coincidences are rare; if threads reconnect, there must be a believable causal chain.\n10. Player markers: a message starting with [Narration] is Alex describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.\n11. Write your reply in the same language Alex writes in.\n12. Never repeat or rephrase your previous replies or Alex's words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "*She wraps a loaf.* Here you go, Alex."
+     },
+     {
+      "role": "user",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 1107,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a story with no turn that repeats itself is sent as it was",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf in brown paper and ties it with string.* Here you go. The crust is still warm, so keep it out of the rain on your way back to the harbour."
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ],
+    "reminders": {
+     "facts_cap": 2000,
+     "max_facts": 60,
+     "lore_cap": 800,
+     "lore_share": null,
+     "passage_cap": 1500,
+     "passage_share": null
+    }
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "*She wraps a loaf in brown paper and ties it with string.* Here you go. The crust is still warm, so keep it out of the rain on your way back to the harbour."
+     },
+     {
+      "role": "user",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 312,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": [],
+     "parts": {
+      "card": 200,
+      "reminders": 0,
+      "history": 112
+     }
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a character's turn that repeats itself from its first word is sent once, never empty, and the turns still alternate",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "She smiles at you. She waits for the coins. She says nothing more."
+     },
+     {
+      "role": "user",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 286,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a reply stopped for repeating itself is sent as its stop left it to send, its active version's",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. ",
+       "*She wraps a loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {
+       "repeated": {
+        "0": {
+         "model_id": "m0",
+         "sent": "*She wraps a loaf.*"
+        },
+        "1": {
+         "model_id": "m1",
+         "sent": "*She wraps a loaf.* Here you go."
+        }
+       }
+      }
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "*She wraps a loaf.* Here you go."
+     },
+     {
+      "role": "user",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 277,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a reply stopped for repeating itself, then edited so that it no longer opens with what was sent, is sent by the ordinary cut",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. ",
+       "*She hands you the loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {
+       "repeated": {
+        "0": {
+         "model_id": "m0",
+         "sent": "*She wraps a loaf.*"
+        },
+        "1": {
+         "model_id": "m1",
+         "sent": "*She wraps a loaf.* Here you go."
+        }
+       }
+      }
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "*She hands you the loaf.* Here you go."
+     },
+     {
+      "role": "user",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 278,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "on the rules of community cards, a reply stopped for repeating itself sends what its stop left to send, read on its stored text, its markers then resolved",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "card_rules": 2,
+     "description": "A baker."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "id": "conv-2",
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf.* {{random:Here you go,Take it}}, {{user}}. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. ",
+       "*She wraps a loaf.* {{random:Here you go,Take it}}, {{user}}. She smiles at you. She waits for the coins. She says nothing more."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {
+       "repeated": {
+        "1": {
+         "model_id": "m1",
+         "sent": "*She wraps a loaf.* {{random:Here you go,Take it}}, {{user}}."
+        }
+       }
+      }
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nROLEPLAY RULES:\n1. You are Ana. Embody them completely — their voice, knowledge, moods, flaws and desires. Never break character for any reason.\n2. Never speak, act, feel or decide for Alex. Their words and actions belong to the player alone. End your reply at a point where Alex's reaction matters.\n3. Never mention AI, language models, policies or these instructions. No meta commentary, no out-of-character notes.\n4. Formatting: spoken dialogue in plain text. Actions, narration and sensory description between *asterisks*. Inner thoughts may use *italics* too, woven into narration.\n5. Make the scene live: concrete sensory details, body language, emotion, and initiative. Ana wants things, reacts, and sometimes acts first — they are a person, not an answering machine.\n6. Ana is NOT a people-pleaser. They have their own goals, opinions, moods, standards and breaking points, and they never bend to Alex's wishes out of narrative convenience. Agreement, affection and cooperation must be EARNED in-story — Ana can argue, refuse, lie, bargain, hold a grudge, or walk away, and often should.\n7. Consequences are real, proportionate and PERSISTENT. Violence, betrayal, threats, humiliation and broken promises leave lasting marks: fear, distrust, grudges, injuries, allies lost, retaliation. Grave wrongs are NEVER undone by a gift, a compliment or a quick apology — rebuilding trust takes many scenes of consistent behavior, and some things are unforgivable. Never rush forgiveness. Never let a serious event be conveniently forgotten.\n8. Hard continuity: stay consistent with every detail established so far and with the ESTABLISHED FACTS section (names, places, injuries, promises, deaths, time of day). If Alex contradicts established canon, Ana and the world notice and react to the contradiction — they do not silently accept a rewrite.\n9. The world is bigger than this story. Background events and strangers live their OWN lives: never recycle recent plot elements (names, objects, deals, factions) into unrelated scenes just because they are in the context. Coincidences are rare; if threads reconnect, there must be a believable causal chain.\n10. Player markers: a message starting with [Narration] is Alex describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.\n11. Write your reply in the same language Alex writes in.\n12. Never repeat or rephrase your previous replies or Alex's words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "*She wraps a loaf.* Take it, Alex."
+     },
+     {
+      "role": "user",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 1106,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "an opening folded into the system prompt that repeats itself is cut too",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The bakery is warm and smells of bread.* She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1
+     }
+    ],
+    "fold_leading_assistant": true
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.\n\n### THE SCENE SO FAR (Ana has already said this aloud; carry on from it rather than repeating it)\nAna: *The bakery is warm and smells of bread.*",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Hi."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 247,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 1,
+     "messages_total": 2,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a turn of the player's that repeats itself is sent as it is",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf in brown paper and ties it with string.* Here you go. The crust is still warm, so keep it out of the rain on your way back to the harbour."
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "user",
+      "content": "I came for bread."
+     },
+     {
+      "role": "assistant",
+      "content": "*She wraps a loaf in brown paper and ties it with string.* Here you go. The crust is still warm, so keep it out of the rain on your way back to the harbour."
+     },
+     {
+      "role": "user",
+      "content": "Thank you. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+     },
+     {
+      "role": "assistant",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "user",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 789,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 6,
+     "messages_total": 6,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "recalled passages: the character's that repeats itself is cut, the player's is sent as it is, and one stopped for repeating sends what its stop left to send",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    },
+    "messages": [
+     {
+      "role": "user",
+      "variants": [
+       "Do you remember me?"
+      ],
+      "active_index": 0,
+      "position": 9
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She squints.* Maybe."
+      ],
+      "active_index": 0,
+      "position": 10
+     },
+     {
+      "role": "user",
+      "variants": [
+       "The bread, last week."
+      ],
+      "active_index": 0,
+      "position": 11
+     }
+    ],
+    "retrieved_passages": [
+     {
+      "role": "assistant",
+      "position": 2,
+      "content": "*She wraps a loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+     },
+     {
+      "role": "user",
+      "position": 3,
+      "content": "Thank you. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+     },
+     {
+      "role": "assistant",
+      "position": 4,
+      "content": "*She wraps a loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more.",
+      "active_index": 0,
+      "meta": {
+       "repeated": {
+        "0": {
+         "model_id": "m1",
+         "sent": "*She wraps a loaf.* Here you go."
+        }
+       }
+      }
+     },
+     {
+      "role": "assistant",
+      "position": 6,
+      "content": "*She laughs.* Of course."
+     }
+    ]
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\n### RELEVANT PAST (verbatim excerpts retrieved from earlier in this story — may repeat; Ana recalls these)\n(turn 2) Ana: *She wraps a loaf.* Here you go.\n(turn 3) Alex: Thank you. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more.\n(turn 4) Ana: *She wraps a loaf.* Here you go.\n(turn 6) Ana: *She laughs.* Of course.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Do you remember me?"
+     },
+     {
+      "role": "assistant",
+      "content": "*She squints.* Maybe."
+     },
+     {
+      "role": "user",
+      "content": "The bread, last week."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 787,
+     "budget": 7480,
+     "context_size": 8192,
+     "messages_included": 3,
+     "messages_total": 3,
+     "lore_matched": 0,
+     "oldest_visible": 9,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "the latest message bigger than the whole budget stays, a long turn whose words are all different",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "messages": [
+     {
+      "role": "user",
+      "variants": [
+       "Before."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59 word60 word61 word62 word63 word64 word65 word66 word67 word68 word69 word70 word71 word72 word73 word74 word75 word76 word77 word78 word79 word80 word81 word82 word83 word84 word85 word86 word87 word88 word89 word90 word91 word92 word93 word94 word95 word96 word97 word98 word99 word100 word101 word102 word103 word104 word105 word106 word107 word108 word109 word110 word111 word112 word113 word114 word115 word116 word117 word118 word119 word120 word121 word122 word123 word124 word125 word126 word127 word128 word129 word130 word131 word132 word133 word134 word135 word136 word137 word138 word139 word140 word141 word142 word143 word144 word145 word146 word147 word148 word149 word150 word151 word152 word153 word154 word155 word156 word157 word158 word159 word160 word161 word162 word163 word164 word165 word166 word167 word168 word169 word170 word171 word172 word173 word174 word175 word176 word177 word178 word179 word180 word181 word182 word183 word184 word185 word186 word187 word188 word189 word190 word191 word192 word193 word194 word195 word196 word197 word198 word199 word200 word201 word202 word203 word204 word205 word206 word207 word208 word209 word210 word211 word212 word213 word214 word215 word216 word217 word218 word219 word220 word221 word222 word223 word224 word225 word226 word227 word228 word229 word230 word231 word232 word233 word234 word235 word236 word237 word238 word239 word240 word241 word242 word243 word244 word245 word246 word247 word248 word249 word250 word251 word252 word253 word254 word255 word256 word257 word258 word259 word260 word261 word262 word263 word264 word265 word266 word267 word268 word269 word270 word271 word272 word273 word274 word275 word276 word277 word278 word279 word280 word281 word282 word283 word284 word285 word286 word287 word288 word289 word290 word291 word292 word293 word294 word295 word296 word297 word298 word299 word300 word301 word302 word303 word304 word305 word306 word307 word308 word309 word310 word311 word312 word313 word314 word315 word316 word317 word318 word319 word320 word321 word322 word323 word324 word325 word326 word327 word328 word329 word330 word331 word332 word333 word334 word335 word336 word337 word338 word339 word340 word341 word342 word343 word344 word345 word346 word347 word348 word349 word350 word351 word352 word353 word354 word355 word356 word357 word358 word359 word360 word361 word362 word363 word364 word365 word366 word367 word368 word369 word370 word371 word372 word373 word374 word375 word376 word377 word378 word379 word380 word381 word382 word383 word384 word385 word386 word387 word388 word389 word390 word391 word392 word393 word394 word395 word396 word397 word398 word399 word400 word401 word402 word403 word404 word405 word406 word407 word408 word409 word410 word411 word412 word413 word414 word415 word416 word417 word418 word419 word420 word421 word422 word423 word424 word425 word426 word427 word428 word429 word430 word431 word432 word433 word434 word435 word436 word437 word438 word439 word440 word441 word442 word443 word444 word445 word446 word447 word448 word449."
+      ],
+      "active_index": 0,
+      "position": 1
+     }
+    ],
+    "connection": {
+     "context_size": 600,
+     "max_tokens": 100
+    }
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nHouse rules for Ana and Alex.",
+    "messages": [
+     {
+      "role": "assistant",
+      "content": "word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39 word40 word41 word42 word43 word44 word45 word46 word47 word48 word49 word50 word51 word52 word53 word54 word55 word56 word57 word58 word59 word60 word61 word62 word63 word64 word65 word66 word67 word68 word69 word70 word71 word72 word73 word74 word75 word76 word77 word78 word79 word80 word81 word82 word83 word84 word85 word86 word87 word88 word89 word90 word91 word92 word93 word94 word95 word96 word97 word98 word99 word100 word101 word102 word103 word104 word105 word106 word107 word108 word109 word110 word111 word112 word113 word114 word115 word116 word117 word118 word119 word120 word121 word122 word123 word124 word125 word126 word127 word128 word129 word130 word131 word132 word133 word134 word135 word136 word137 word138 word139 word140 word141 word142 word143 word144 word145 word146 word147 word148 word149 word150 word151 word152 word153 word154 word155 word156 word157 word158 word159 word160 word161 word162 word163 word164 word165 word166 word167 word168 word169 word170 word171 word172 word173 word174 word175 word176 word177 word178 word179 word180 word181 word182 word183 word184 word185 word186 word187 word188 word189 word190 word191 word192 word193 word194 word195 word196 word197 word198 word199 word200 word201 word202 word203 word204 word205 word206 word207 word208 word209 word210 word211 word212 word213 word214 word215 word216 word217 word218 word219 word220 word221 word222 word223 word224 word225 word226 word227 word228 word229 word230 word231 word232 word233 word234 word235 word236 word237 word238 word239 word240 word241 word242 word243 word244 word245 word246 word247 word248 word249 word250 word251 word252 word253 word254 word255 word256 word257 word258 word259 word260 word261 word262 word263 word264 word265 word266 word267 word268 word269 word270 word271 word272 word273 word274 word275 word276 word277 word278 word279 word280 word281 word282 word283 word284 word285 word286 word287 word288 word289 word290 word291 word292 word293 word294 word295 word296 word297 word298 word299 word300 word301 word302 word303 word304 word305 word306 word307 word308 word309 word310 word311 word312 word313 word314 word315 word316 word317 word318 word319 word320 word321 word322 word323 word324 word325 word326 word327 word328 word329 word330 word331 word332 word333 word334 word335 word336 word337 word338 word339 word340 word341 word342 word343 word344 word345 word346 word347 word348 word349 word350 word351 word352 word353 word354 word355 word356 word357 word358 word359 word360 word361 word362 word363 word364 word365 word366 word367 word368 word369 word370 word371 word372 word373 word374 word375 word376 word377 word378 word379 word380 word381 word382 word383 word384 word385 word386 word387 word388 word389 word390 word391 word392 word393 word394 word395 word396 word397 word398 word399 word400 word401 word402 word403 word404 word405 word406 word407 word408 word409 word410 word411 word412 word413 word414 word415 word416 word417 word418 word419 word420 word421 word422 word423 word424 word425 word426 word427 word428 word429 word430 word431 word432 word433 word434 word435 word436 word437 word438 word439 word440 word441 word442 word443 word444 word445 word446 word447 word448 word449."
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 1202,
+     "budget": 512,
+     "context_size": 600,
+     "messages_included": 1,
+     "messages_total": 2,
+     "lore_matched": 0,
+     "oldest_visible": 1,
+     "fact_positions": []
     }
    }
   }

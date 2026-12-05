@@ -20,7 +20,17 @@ from pydantic import ValidationError
 from app.db import MIGRATIONS_DIR
 from app.errors import AppError, _length_refusal
 from app.models import schemas
-from app.prompting import defaults, engine, lorebook, macros, memory_changes, payloads, tokens, ways
+from app.prompting import (
+    defaults,
+    engine,
+    lorebook,
+    macros,
+    memory_changes,
+    payloads,
+    repeats,
+    tokens,
+    ways,
+)
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
 from app.repositories import characters as characters_repo
 from app.repositories import conversations as conversations_repo
@@ -265,7 +275,8 @@ FUNCTIONS = {f.__name__: f for f in (
     lorebook.key_matches, lorebook.strip_decorators,
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
-    engine.join_continuation, engine.continuation_settled,
+    engine.join_continuation, engine.continuation_settled, repeats.cut_repeat, repeats.repeat_words,
+    repeats.cut_before_repeat,
     memory_changes.is_movable, payloads.movable_facts, payloads.consolidation_groups,
     memory_changes.answer_texts,
     memory_changes.unreadable_facts, memory_changes.summary_after,

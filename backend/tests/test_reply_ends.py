@@ -15,7 +15,9 @@ from app.providers.base import NO_TEXT, Answer, ProviderError, ProviderEvent, un
 from app.services import turns
 
 from .conftest import assist, messages_of, send, setup_conversation
-from .helpers import add_model, set_ai
+from .helpers import add_model, cap, first_ai, set_ai
+from .test_calls_capture import answered, counted, piece
+from .test_my_ais_api import HOSTED, Model, conversation_on
 
 
 @pytest.mark.parametrize(("answer", "kind", "reason"), [
@@ -126,6 +128,16 @@ async def test_a_reply_the_server_withheld_names_its_word(client, model):
     assert unanswered["reason"] == "content_filter"
 
 
+async def test_a_reply_of_blanks_the_server_withheld_still_names_its_word(client, model):
+    """It wrote, which says only that it did not only think: its server's word stands."""
+    model.scripts = [ends("  \n", stop="content_filter")]
+    convo = await setup_conversation(client)
+
+    outcome = await send(client, convo["id"])
+
+    assert (outcome["kind"], outcome["reason"]) == (MODEL_WITHHELD, "content_filter")
+
+
 async def test_silence_with_no_clue_is_still_an_empty_reply_after_one_retry(client, model):
     model.scripts = [ends(stop="stop"), ends(stop="stop")]
     convo = await setup_conversation(client)
@@ -158,6 +170,71 @@ async def test_a_continuation_with_no_clue_still_has_nothing_to_add(client, mode
     await send(client, convo["id"])
     outcome = await send(client, convo["id"], content=None, mode="continue")
     assert outcome["kind"] == "nothing_added"
+
+
+# A reply that wrote, if nothing of it is kept, did not only think.
+
+# What a model may write up to its ceiling that a reply never keeps: the player's own line, with no
+# persona named; nothing but blanks.
+NOT_KEPT = ["\nUser: Je hoche la tête.", "  \n\n  "]
+
+
+def up_to_its_ceiling(text: str) -> list[str]:
+    return [piece(content=text), counted({"prompt_tokens": 100, "completion_tokens": 1024}, "length"),
+            "[DONE]"]
+
+
+async def hosted_at_1024(client) -> dict:
+    ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore", **cap(1024))
+    return await conversation_on(client, ai["id"])
+
+
+@pytest.mark.parametrize("text", NOT_KEPT, ids=["their-line", "blanks"])
+async def test_a_reply_that_wrote_only_what_is_not_kept_is_an_empty_reply_never_only_thought(
+        client, monkeypatch, text):
+    convo = await hosted_at_1024(client)
+    Model(up_to_its_ceiling(text)).serve(monkeypatch)
+
+    outcome = await send(client, convo["id"])
+
+    assert outcome["kind"] == MODEL_EMPTY
+    asked = (await messages_of(client, convo["id"]))[-1]
+    assert (asked["role"], asked["meta"]["unanswered"]["kind"]) == ("user", MODEL_EMPTY)
+    # Nothing learned: it wrote.
+    assert (await first_ai(client))["reasons"] is None
+
+
+@pytest.mark.parametrize("text", NOT_KEPT, ids=["their-line", "blanks"])
+async def test_a_continuation_that_wrote_only_what_is_not_kept_has_nothing_to_add(
+        client, monkeypatch, text):
+    convo = await hosted_at_1024(client)
+    Model(answered("*Elle sourit.*", {"prompt_tokens": 100, "completion_tokens": 6}),
+          up_to_its_ceiling(text)).serve(monkeypatch)
+    await send(client, convo["id"])
+
+    outcome = await send(client, convo["id"], content=None, mode="continue")
+
+    assert (outcome["kind"], outcome["mode"]) == ("nothing_added", "continue")
+    assert (await messages_of(client, convo["id"]))[-1]["variants"] == ["*Elle sourit.*"]
+    assert (await first_ai(client))["reasons"] is None
+
+
+@pytest.mark.parametrize("text", [
+    "<think>" + " ".join(f"Étape {n} : je pèse la voix et l'enjeu." for n in range(40)),
+    "<think>Je pèse la voix et l'enjeu.</think>\n",
+], ids=["open", "closed"])
+async def test_a_reply_whose_room_ran_out_on_thinking_it_wrote_only_thought_and_learns_it(
+        client, monkeypatch, text):
+    """Thinking some models write into the stream, between <think> tags, is no writing."""
+    convo = await hosted_at_1024(client)
+    Model(up_to_its_ceiling(text)).serve(monkeypatch)
+
+    outcome = await send(client, convo["id"])
+
+    assert (outcome["kind"], outcome["ceiling"]["tokens"]) == (MODEL_ONLY_THOUGHT, 1024)
+    asked = (await messages_of(client, convo["id"]))[-1]
+    assert asked["meta"]["unanswered"]["kind"] == MODEL_ONLY_THOUGHT
+    assert (await first_ai(client))["reasons"] is True
 
 
 # A reply that only thought says under which ceiling it did, so that the page offers what helps.

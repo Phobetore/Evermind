@@ -1,5 +1,5 @@
-// The engine's only door: what the rest of the application may call. Nothing here is
-// called yet; the cases of backend/tests/cases/ reach every function it offers.
+// The engine's only door: what the rest of the application may call. The cases of
+// backend/tests/cases/ reach every function it offers.
 
 export {
   buildChatPayload,
@@ -40,6 +40,7 @@ export { parseLlmJson, partialJson } from "./llmJson";
 export { cleanCardDraft, withRoomForACard, cardFieldsAfter } from "./cardDraft";
 export { substitute, substituteOriginal, hasOriginalMacro, expandMacros } from "./macros";
 export { estimateTokens } from "./tokens";
+export { cutRepeat, cutBeforeRepeat, repeatWords } from "./repeats";
 export { cardExcerpt, cardsFound, EXCERPT_RULE, tagFound } from "./excerpt";
 export { noWallpaper, backdropWrites, newPicture, CLEARED_BACKDROP } from "./backdrop";
 export {
