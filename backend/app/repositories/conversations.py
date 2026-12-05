@@ -89,6 +89,9 @@ async def get(db: aiosqlite.Connection, convo_id: str, with_messages: bool = Tru
 # A reply written again or carried on is no new message, but the end of its call says when.
 _REWRITTEN_AT = ("(SELECT MAX(k.ended_at) FROM calls k WHERE k.conversation_id = c.id"
                  " AND k.purpose IN ('regenerate', 'continue') AND k.outcome = 'whole')")
+# What its memory holds, as its panel shows it, for the window that deletes it to say.
+_FACT_COUNT = ("(SELECT COUNT(*) FROM memories f WHERE f.conversation_id = c.id"
+               " AND f.outdated_at IS NULL AND f.forgotten_at IS NULL)")
 
 
 async def list_all(db: aiosqlite.Connection, character_id: str | None = None) -> list[dict]:
@@ -99,7 +102,7 @@ async def list_all(db: aiosqlite.Connection, character_id: str | None = None) ->
     sql = (
         "SELECT c.*, COUNT(m.id) AS message_count, MAX(m.created_at) AS last_message_at,"
         f" MAX(COALESCE(MAX(m.created_at), c.updated_at), c.created_at,"
-        f" COALESCE({_REWRITTEN_AT}, '')) AS active_at"
+        f" COALESCE({_REWRITTEN_AT}, '')) AS active_at, {_FACT_COUNT} AS fact_count"
         " FROM conversations c LEFT JOIN messages m ON m.conversation_id = c.id"
     )
     params: list = []

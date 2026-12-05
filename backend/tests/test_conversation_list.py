@@ -6,7 +6,7 @@ import sqlite3
 
 from app.config import db_path
 
-from .conftest import send
+from .conftest import send, setup_conversation
 from .helpers import add_model
 from .test_calls_capture import recorded
 from .test_memory_room import writing
@@ -78,3 +78,27 @@ async def test_each_conversation_says_the_moment_it_is_placed_by(client, monkeyp
     by_card = (await client.get("/api/conversations",
                                 params={"character_id": convo["character_id"]})).json()
     assert by_card[0]["active_at"] == shown["active_at"]
+
+
+async def test_each_conversation_counts_its_messages_and_the_facts_its_panel_shows(client):
+    """For the window that deletes it, which says what goes: a fact forgotten or found out of date
+    is set aside, and not one of them."""
+    story = await setup_conversation(client)
+    other = (await client.post("/api/conversations",
+                               json={"character_id": story["character_id"]})).json()
+    url = f"/api/conversations/{story['id']}/memories"
+    facts = [(await client.post(url, json={"content": c})).json() for c in ("A.", "B.", "C.", "D.")]
+    assert (await client.delete(f"/api/memories/{facts[0]['id']}")).status_code == 204
+    conn = sqlite3.connect(db_path())
+    try:
+        conn.execute("UPDATE memories SET outdated_at = '2026-11-12' WHERE id = ?", (facts[1]["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+
+    counts = {c["id"]: (c["message_count"], c["fact_count"]) for c in await listed(client)}
+
+    assert counts == {story["id"]: (1, 2), other["id"]: (1, 0)}
+    by_card = (await client.get("/api/conversations",
+                                params={"character_id": story["character_id"]})).json()
+    assert {c["id"]: c["fact_count"] for c in by_card} == {story["id"]: 2, other["id"]: 0}
