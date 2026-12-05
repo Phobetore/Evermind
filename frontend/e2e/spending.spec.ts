@@ -482,7 +482,7 @@ test.describe("on a device in Paris", () => {
     new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(new Date(year, month - 1, date, 12));
 
   for (const locale of ["en", "fr"] as const) {
-    test(`clearing calls all of one day says that day once, and two days as two, in ${locale}`, async ({ page }) => {
+    test(`clearing calls all of one day says that day once, two days as two, and one call as one, in ${locale}`, async ({ page }) => {
       await inLocale(page, locale);
       await answerSpending(page);
       let counted = oneDay;
@@ -499,6 +499,11 @@ test.describe("on a device in Paris", () => {
       await sheet.locator("input[type=date]").fill(`${year}-12-02`);
       await expect(sheet).toContainText(
         t("spending.clear.count", { count: "3", first: day(locale, 11, 30), last: day(locale, 12, 1) }, locale));
+
+      // One call is one call on its day, not calls all of that day.
+      counted = { calls: 1, first: oneDay.first, last: oneDay.first };
+      await sheet.locator("input[type=date]").fill(`${year}-12-03`);
+      await expect(sheet).toContainText(t("spending.clear.count", { count: "1", first: day(locale, 11, 30) }, locale));
     });
   }
 
