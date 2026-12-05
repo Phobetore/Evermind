@@ -122,8 +122,33 @@ def acts(answer):
             and text.count("*") == 2)
 
 
+LOOP_START = ("*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* "
+              "Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas "
+              "tout, pas encore. Asseyez-vous d'abord. ")
+LOOP_SAID = "Elle nous a frappés. Elle nous a aimés. "
+
+
+def loops(answer, words: int = 400):
+    """Some forty healthy words, then the same two sentences again and again, ``words`` in all,
+    until its room runs out."""
+    text = answer["text"]
+    said = text.removeprefix(LOOP_START)
+    return (answer["status"] == 200 and said != text and len(text.split()) == words
+            and (LOOP_SAID * 200).startswith(said) and answer["finish"] == "length")
+
+
 CHAT_SWITCHES = {"MOCK_REASONS_ONLY": reasons_only, "MOCK_HITS_CEILING": hits_ceiling,
-                 "MOCK_WITHHOLDS": withholds, "MOCK_ACTS": acts}
+                 "MOCK_WITHHOLDS": withholds, "MOCK_ACTS": acts, "MOCK_LOOPS": loops}
+
+
+def test_a_model_that_loops_says_its_two_sentences_up_to_the_ceiling_it_was_sent(mock):
+    for ceiling in (300, 1024):
+        answer = ask(mock, CHAT, "MOCK_LOOPS", usage=True, ceiling=ceiling)
+        # What it wrote counts as the ceiling, give or take its last word.
+        assert ceiling <= answer["usage"]["completion_tokens"] < ceiling + 4
+        assert loops(answer, len(answer["text"].split()))
+    # The pen loops too.
+    assert loops(ask(mock, "You are ghost-writing Alex's next message to Vane.", "MOCK_LOOPS"))
 
 
 @pytest.mark.parametrize("switch", sorted(CHAT_SWITCHES))

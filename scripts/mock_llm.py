@@ -43,6 +43,14 @@ SLOW_MEMORY_FOR = 12.0
 THOUGHTS = 40
 # Words a reply in a conversation that says MOCK_HITS_CEILING gets before its room runs out.
 CEILING_AFTER = 6
+# A reply, a continuation or a pen in a conversation that says MOCK_LOOPS: some forty healthy words,
+# then the same two sentences again and again up to the ceiling it was sent, as a model that loops
+# writes them, or LOOP_WORDS words in all when it was sent none.
+LOOP_START = ("*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* "
+              "Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas "
+              "tout, pas encore. Asseyez-vous d'abord.")
+LOOP_SAID = "Elle nous a frappés. Elle nous a aimés."
+LOOP_WORDS = 400
 
 # The list of models the add flow is tried on, under the addresses /many/, /slow/ and /locked/:
 # OpenRouter's shape, as large as its list was on 14 November 2026 (made up, never copied).
@@ -84,6 +92,23 @@ def _echo(reply: str) -> str:
     else:
         echo = " ".join(reply.split()[-(4 + turn % 5):])
     return f'"{echo}' if turn % 2 else echo
+
+
+def _looping(ceiling: object) -> str:
+    """What a model that loops writes: its healthy start, then its two sentences said again until
+    what it wrote counts as much as ``ceiling`` (a third of its characters, as this server counts),
+    or until LOOP_WORDS words when no ceiling was sent."""
+    words, said = LOOP_START.split(" "), LOOP_SAID.split(" ")
+    begun = len(words)
+
+    def more() -> bool:
+        if isinstance(ceiling, int) and ceiling > 0:
+            return (len(" ".join(words)) + 1) // 3 < ceiling
+        return len(words) < LOOP_WORDS
+
+    while more():
+        words.append(said[(len(words) - begun) % len(said)])
+    return " ".join(words)
 
 
 def _lmstudio_native() -> dict:
@@ -346,6 +371,10 @@ class Handler(BaseHTTPRequestHandler):
             sent = payload.get("max_tokens")
             if isinstance(sent, int) and sent <= int(under.group(1)):
                 reply, finish = "", "length"
+        # A model that loops, in a reply, a continuation or the pen alike: it only ever stops when
+        # its room runs out.
+        if chat and "MOCK_LOOPS" in said:
+            reply, finish = _looping(payload.get("max_tokens")), "length"
         if chat and "MOCK_HITS_CEILING" in json.dumps(payload):
             reply, finish = " ".join(reply.split(" ")[:CEILING_AFTER]), "length"
         if chat and "MOCK_WITHHOLDS" in json.dumps(payload):
