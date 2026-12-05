@@ -60,6 +60,9 @@ _CLAUSE = re.compile(r"[^,;:.!?…\n*—«»\"]+")
 _SPACE = " \t\r\n\N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}"
 # What the text kept does not end on.
 _TRAILING = _SPACE + ",;:"
+# What the text sent back to a model ends on: a sentence end, an asterisk or a guillemet that
+# closes, followed by a space or by the end of the text.
+_SENTENCE_END = re.compile(r"[.!?…*»](?=\s|$)")
 
 
 def _mark(ch: str) -> bool:
@@ -203,9 +206,9 @@ def _sequence(words: list[tuple[str, int]], count: int) -> Place | None:
     return found
 
 
-def _place(text: str) -> Place | None:
-    """Where the repeat in a text that loops begins, its second time, and where its first time
-    does. None when the text does not loop."""
+def _begun(text: str) -> list[Place] | None:
+    """The places the lower signs find in a text that loops, one for each sign that finds one.
+    None when the text does not loop."""
     words = _words(text)
     clauses = _clauses(text)
     loops = (_cycle(words, CYCLE_TIMES, CYCLE_WORDS) is not None
@@ -213,9 +216,17 @@ def _place(text: str) -> Place | None:
              or _sequence(words, SEQUENCE_TIMES) is not None)
     if not loops:
         return None
-    return _earliest(_cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
-                     _chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
-                     _sequence(words, BEGIN_SEQUENCE_TIMES))
+    found = (_cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
+             _chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
+             _sequence(words, BEGIN_SEQUENCE_TIMES))
+    return [place for place in found if place is not None]
+
+
+def _place(text: str) -> Place | None:
+    """Where the repeat in a text that loops begins, its second time, and where its first time
+    does. None when the text does not loop."""
+    begun = _begun(text)
+    return None if begun is None else _earliest(*begun)
 
 
 def repeat_start(text: str) -> int | None:
@@ -255,3 +266,43 @@ def cut_repeat(text: str) -> str | None:
                 or (end != at and not _begins_line(text, mark) and any(_closes(ch) for ch in text[mark:end]))):
             return text[:end]
         end = mark
+
+
+def cut_before_repeat(text: str) -> str | None:
+    """What a model is sent back of a text that loops: what comes before its repeat, the first time
+    left out too, back to the last sentence end before it, since a model sent even one time of its
+    loop goes on with it. The repeat begins at the earliest first time any lower sign finds. A
+    sentence end that opens a line, a list's number or an ellipsis, ends nothing. With no sentence
+    end before, what comes before the first time, without what it would end on: the spaces,
+    commas, semicolons, colons and line breaks, what opens its line, and the marks after a space
+    that open the first time. "" when the loop begins with the text; None when it does not loop."""
+    begun = _begun(text)
+    if begun is None:
+        return None
+    start = min(first for _, first in begun)
+    end = 0
+    for found in _SENTENCE_END.finditer(text):
+        if found.end() > start:
+            break
+        if not _begins_line(text, found.start()):
+            end = found.end()
+    if end:
+        return text[:end]
+    end = start
+    while end:
+        if text[end - 1] in _TRAILING:
+            end -= 1
+            continue
+        # A list's number, a bullet or a quote's mark that opens the line opens the first time.
+        if _begins_line(text, end):
+            end = text.rfind("\n", 0, end) + 1
+            continue
+        # As for the text kept: marks right after a word close what it says, and so does a closing
+        # mark after a space ("« non »"); other marks after a space open the first time.
+        mark = end
+        while mark and _mark(text[mark - 1]):
+            mark -= 1
+        if mark == end or text[mark - 1] not in _SPACE or any(_closes(ch) for ch in text[mark:end]):
+            return text[:end]
+        end = mark
+    return ""

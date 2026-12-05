@@ -276,6 +276,7 @@ FUNCTIONS = {f.__name__: f for f in (
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
     engine.join_continuation, engine.continuation_settled, repeats.cut_repeat, repeats.repeat_words,
+    repeats.cut_before_repeat,
     memory_changes.is_movable, payloads.movable_facts, payloads.consolidation_groups,
     memory_changes.answer_texts,
     memory_changes.unreadable_facts, memory_changes.summary_after,

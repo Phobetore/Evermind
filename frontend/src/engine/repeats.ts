@@ -5,6 +5,8 @@
 // A place is an index in UTF-16 units here and in code points there: only the text kept is
 // compared, never a place, and none leaves this file.
 
+import { PY_WS } from "./text";
+
 // A cycle: the same 2 to CYCLE_MAX_PERIOD words, CYCLE_DISTINCT of them different at least, said
 // again with nothing between, CYCLE_TIMES times in a row or more, the repeats covering CYCLE_WORDS
 // words or more.
@@ -48,6 +50,9 @@ const TRAILING = SPACE + ",;:";
 const MARK = /^[\p{P}\p{S}\p{Cf}\uFE0F]$/u;
 // A sentence end, or a mark that closes what comes before it: a bracket, a closing quote.
 const CLOSING = /^[.!?…\p{Pe}\p{Pf}]$/u;
+// What the text sent back to a model ends on: a sentence end, an asterisk or a guillemet that
+// closes, followed by a space, as Python's \s reads one, or by the end of the text.
+const SENTENCE_END = new RegExp(`[.!?…*»](?=[${PY_WS}]|$)`, "gu");
 
 /** Where the number that opens a line of a list ("2." or "2)") begins, when the text before `end`
  *  ends on one; null otherwise. */
@@ -188,9 +193,9 @@ function sequence(words: readonly Word[], count: number): Place | null {
   return found;
 }
 
-/** Where the repeat in a text that loops begins, the start of its second time so that the first is
- *  kept, and where its first time does. null when the text does not loop. */
-function repeatPlace(text: string): Place | null {
+/** The places the lower signs find in a text that loops, one for each sign that finds one. null
+ *  when the text does not loop. */
+function begun(text: string): Place[] | null {
   const words = wordsOf(text);
   const clauses = clausesOf(text);
   const loops =
@@ -198,11 +203,19 @@ function repeatPlace(text: string): Place | null {
     chain(clauses, CHAIN_CLAUSES, CHAIN_WORDS) !== null ||
     sequence(words, SEQUENCE_TIMES) !== null;
   if (!loops) return null;
-  return earliest(
+  const found = [
     cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
     chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
     sequence(words, BEGIN_SEQUENCE_TIMES),
-  );
+  ];
+  return found.filter((place): place is Place => place !== null);
+}
+
+/** Where the repeat in a text that loops begins, the start of its second time so that the first is
+ *  kept, and where its first time does. null when the text does not loop. */
+function repeatPlace(text: string): Place | null {
+  const places = begun(text);
+  return places === null ? null : earliest(...places);
 }
 
 /** What a text that loops keeps: what comes before the repeat and its first time, without the
@@ -239,4 +252,47 @@ export function cutRepeat(text: string): string | null {
     }
     end = mark;
   }
+}
+
+/** What a model is sent back of a text that loops: what comes before its repeat, the first time
+ *  left out too, back to the last sentence end before it. A sentence end that opens a line ends
+ *  nothing. With no sentence end before, what comes before the first time, without what it would
+ *  end on: the spaces, commas, semicolons, colons and line breaks, what opens its line, and the
+ *  marks after a space that open the first time. "" when the loop begins with the text; null when
+ *  it does not loop. */
+export function cutBeforeRepeat(text: string): string | null {
+  const places = begun(text);
+  if (places === null) return null;
+  const start = Math.min(...places.map(([, first]) => first));
+  let end = 0;
+  for (const found of text.matchAll(SENTENCE_END)) {
+    if (found.index + found[0].length > start) break;
+    if (!beginsLine(text, found.index)) end = found.index + found[0].length;
+  }
+  if (end) return text.slice(0, end);
+  end = start;
+  while (end > 0) {
+    if (TRAILING.includes(text[end - 1])) {
+      end--;
+      continue;
+    }
+    // A list's number, a bullet or a quote's mark that opens the line opens the first time.
+    if (beginsLine(text, end)) {
+      end = text.lastIndexOf("\n", end - 1) + 1;
+      continue;
+    }
+    // As for the text kept: marks right after a word close what it says, and so does a closing
+    // mark after a space ("« non »"); other marks after a space open the first time.
+    let mark = end;
+    while (mark > 0 && MARK.test(charBefore(text, mark))) mark -= charBefore(text, mark).length;
+    if (
+      mark === end ||
+      !SPACE.includes(text[mark - 1]) ||
+      Array.from(text.slice(mark, end)).some((ch) => CLOSING.test(ch))
+    ) {
+      return text.slice(0, end);
+    }
+    end = mark;
+  }
+  return "";
 }
