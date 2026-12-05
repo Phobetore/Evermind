@@ -574,6 +574,34 @@ test.describe("adding AIs", () => {
     expect(await aisOn(request, "/locked/")).toHaveLength(2);
   });
 
+  test("a key asked again for a second account of a service names the service's site, not the account's name", async ({ page, request }) => {
+    await forgetServices(request, "/locked/");
+    // A second Groq account, saved under a numbered name, whose key is refused. The mock refuses a
+    // key only where OpenRouter checks it: the refusal is answered here, as the server words it.
+    const made = await request.post(`${API}/api/models`, {
+      data: {
+        service: { provider: "openai-compatible", base_url: LOCKED, api_key: "sk-e2e-bad", family: "groq", name: "Groq (2)" },
+        models: [{ model: "locked/one" }],
+      },
+    });
+    expect(made.ok()).toBe(true);
+    await page.route("**/api/connections/probe", (route) => route.fulfill({
+      status: 502,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "The key was refused.", kind: "model_auth_refused" }),
+    }));
+    const box = dialog(page);
+
+    await openAdd(page);
+    await box.getByRole("button", { name: /Already connected/ }).filter({ hasText: "Groq (2)" }).click();
+    await expect(box.getByText(t("ai.add.keyRefused", { service: "Groq (2)" }))).toBeVisible();
+    await box.getByRole("button", { name: "Change the key" }).click();
+    // The key is the account's; the keys page and what it needs are the site's.
+    await expect(box.getByText(t("ai.add.keyTitle", { service: "Groq (2)" }))).toBeVisible();
+    await expect(box.getByRole("link", { name: t("ai.add.noKeyYet", { service: "Groq" }) })).toHaveAttribute("href", KEY_PAGES.groq!);
+    await expect(box.getByText(t("ai.add.creditFree", { service: "Groq" }))).toBeVisible();
+  });
+
   test("what a service does not say is asked under the ticked row, and sent", async ({ page, request }) => {
     await forgetServices(request, "/plain/");
     // A list of bare ids, as most servers give: no size, no price.
