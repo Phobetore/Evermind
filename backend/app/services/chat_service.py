@@ -58,7 +58,7 @@ from ..repositories import personas as personas_repo
 from ..repositories import settings as settings_repo
 from ..repositories.base import new_id
 from . import calls, learning, limits, memory_service
-from .ai_call import call_for, for_engine, reply_room
+from .ai_call import call_for, for_engine, pen_ceiling, reply_room
 from .llm_json import describe_answer
 
 logger = logging.getLogger(__name__)
@@ -739,7 +739,8 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
     payload = build_impersonate_payload(
         character, persona, convo, messages, for_engine(call),
         history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
-    provider = get_provider(call)
+    # The budget and the story are those of a reply; what the pen may write is its own room.
+    provider = get_provider({**call, "max_tokens": pen_ceiling(call)})
     async with calls.recording(provider, ai, calls.for_conversation("pen", convo, character),
                                prompt_estimate=prompt_tokens(payload)) as recording:
         answer = await complete_answer(provider, payload)

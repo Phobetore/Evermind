@@ -6,6 +6,7 @@ import pytest
 from app.services import ai_call
 from app.services.ai_call import (
     ASSUMED_WINDOW,
+    PEN_ROOM,
     REPLY_ROOM,
     SIZE_UNTOLD,
     THINKING_ALLOWANCE,
@@ -13,6 +14,7 @@ from app.services.ai_call import (
     ceiling,
     for_engine,
     notices,
+    pen_ceiling,
     reply_room,
     window,
 )
@@ -234,6 +236,38 @@ def test_call_for_reads_the_family_from_the_address_and_a_row_without_one_as_gen
     assert call["max_tokens"] == 1024
     on_openai = {"provider": "openai", "base_url": "https://api.openai.com/v1", "api_key": "k"}
     assert call_for(model, on_openai, room=1024)["max_tokens"] is None
+
+
+@pytest.mark.parametrize(("reasons", "sent", "pen"), [
+    # A ceiling that is sent is the pen's room at most, whatever the service: Anthropic's floor
+    # of 4096 only exists because it refuses a request with none.
+    (0, 1024, PEN_ROOM), (None, 1024, PEN_ROOM), (0, 2048, PEN_ROOM), (0, 4096, PEN_ROOM),
+    (None, 4096, PEN_ROOM),
+    # One that is lower, set by hand, stays its own.
+    (0, 200, 200), (None, PEN_ROOM, PEN_ROOM),
+    # A model that reasons keeps what it has: its thinking would eat the pen's room.
+    (1, 1024, 1024), (1, 5120, 5120),
+    # Nothing sent: nothing sent for the pen either, and only the stop protects it.
+    (0, None, None), (None, None, None), (1, None, None),
+])
+def test_the_pen_is_sent_a_room_of_its_own_and_never_a_longer_one(reasons, sent, pen):
+    assert pen_ceiling({"max_tokens": sent, "reasons": reasons}) == pen
+
+
+def test_the_pen_of_anthropic_is_sent_a_room_where_its_reply_is_sent_the_floor():
+    unset = {"provider": "anthropic", "max_tokens": None}
+    assert pen_ceiling({**unset, "reasons": 0}) == PEN_ROOM
+    assert pen_ceiling({**unset, "reasons": None}) == PEN_ROOM
+    # Reasoning, it keeps what it has: nothing, and the provider's floor then.
+    assert pen_ceiling({**unset, "reasons": 1}) is None
+    assert pen_ceiling({"provider": "openai-compatible", "max_tokens": None, "reasons": 0}) is None
+
+
+def test_the_pen_ceiling_leaves_the_call_it_is_given_as_it_is():
+    call = {"max_tokens": 1024, "reasons": 0}
+    pen_ceiling(call)
+    assert call == {"max_tokens": 1024, "reasons": 0}
+    assert PEN_ROOM == 300
 
 
 def _notice_model(**fields):
