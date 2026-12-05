@@ -734,9 +734,11 @@ async def test_no_price_or_a_price_of_nothing_has_no_ratio(client):
     ai = await measured_ai(client)
     put_calls(reported(ai["id"], 5, 0.03))
     assert await paid_of(client, ai["id"]) is None
+    # A free model whose cost the service says (an OpenRouter ":free" one says 0): its replies are
+    # read, under its own server id, and their price makes nothing to measure against.
     free = await add_model(client, base_url=HOSTED, model="aube", name="Aube", as_added=True,
                            read={"price": {"input": 0.0, "output": 0.0}})
-    put_calls(reported(free["id"], 5, 0.0, price_in=0.0, price_out=0.0))
+    put_calls(reported(free["id"], 5, 0.0, price_in=0.0, price_out=0.0, model_asked="aube"))
     assert await paid_of(client, free["id"]) is None
 
 
