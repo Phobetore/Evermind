@@ -257,11 +257,18 @@ In Evermind, go to **Settings**, then **My AIs**, then **Add**.
 2. For a local model, Evermind asks the server at once. For an online service,
    it first asks for your API key: paste it (on a phone, long press in the
    field, then **Paste**) and click **See the models**. The key is asked once
-   for the whole service, however many models you add from it.
+   for the whole service, however many models you add from it. If you have no
+   key yet, the link under the field (**Create one on OpenRouter's keys page**,
+   for OpenRouter) opens the page of the service's own site where you make one,
+   in another tab; OpenRouter, OpenAI, Anthropic, Groq and Mistral have such a
+   link. Evermind itself sends nothing there.
 3. If you used Docker, the first try fails, with a sentence like "LM Studio does
-   not answer at http://localhost:1234/v1". Inside the box, `localhost` is the
-   box itself. Under that sentence, change the **Server address** to
-   `http://host.docker.internal:1234/v1` and click **Try again**.
+   not answer at http://localhost:1234/v1", and Evermind says that inside its
+   box, `localhost` is the box itself. Click the button it offers under that,
+   **Try http://host.docker.internal:1234/v1**. The **Server address** field
+   below it is for a model that runs somewhere else. On Linux, if this try fails
+   too, your AI's server listens on `127.0.0.1`, for this computer alone, which
+   leaves the box out: let it listen on the network, as Step 2 says.
 4. Evermind then shows the whole list of the server's models (a search field
    appears above it when it is long, 12 models or more). Tick the ones you
    want. You do not type the model's name, and you do not set its size:
