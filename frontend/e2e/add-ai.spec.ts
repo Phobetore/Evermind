@@ -101,6 +101,40 @@ async function answerAsInDocker(page: Page): Promise<string[]> {
   return asked;
 }
 
+/** Each place a text goes to the next line between two letters or digits, as an address cut in its
+ *  port ("…:1143" then "4/v1") or its host's name; a break at a space or a mark is none of them. */
+async function cutInsideWords(target: Locator): Promise<string[]> {
+  return target.evaluate((element) => {
+    const cuts: string[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let line = "";
+    let last: { char: string; top: number } | null = null;
+    let spaced = false;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent ?? "";
+      for (let i = 0; i < text.length; i++) {
+        if (/\s/.test(text[i])) {
+          spaced = true;
+          continue;
+        }
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const box = range.getClientRects()[0];
+        if (!box) continue;
+        if (last && box.top > last.top + 1) {
+          if (!spaced && /[\p{L}\p{N}]/u.test(last.char) && /[\p{L}\p{N}]/u.test(text[i])) cuts.push(`"${line}" then "${text[i]}"`);
+          line = "";
+        }
+        line += (spaced && line ? " " : "") + text[i];
+        last = { char: text[i], top: box.top };
+        spaced = false;
+      }
+    }
+    return cuts;
+  });
+}
+
 /** The row of a model, by its id, which each row prints under its name. */
 const row = (page: Page, id: string) => dialog(page).locator("li").filter({ has: page.getByText(id, { exact: true }) });
 
@@ -727,6 +761,11 @@ test.describe("adding AIs", () => {
     await expect(box.getByRole("alert")).toContainText(t("ai.add.inDocker"));
     const there = box.getByRole("button", { name: t("ai.add.tryAddress", { address: DOCKER_OLLAMA }) });
     expect(await misfits(page, "dialog[open]"), "the failure").toEqual([]);
+    // The address goes to the next line only at its marks: never inside its port or its host's name.
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await cutInsideWords(there), `the address to try, at ${width}px`).toEqual([]);
+    }
     await there.click();
     await expect(row(page, "evermind-demo")).toBeVisible();
     expect(asked).toEqual([LOCAL_OLLAMA, DOCKER_OLLAMA]);
@@ -1031,8 +1070,10 @@ test.describe("adding AIs", () => {
           await page.getByRole("button", { name: say("ai.add.open"), exact: true }).click();
           await box.getByRole("button", { name: "Ollama", exact: true }).click();
           await expect(box.getByText(say("ai.add.inDocker"))).toBeVisible();
-          await expect(box.getByRole("button", { name: say("ai.add.tryAddress", { address: DOCKER_OLLAMA }) })).toBeVisible();
+          const there = box.getByRole("button", { name: say("ai.add.tryAddress", { address: DOCKER_OLLAMA }) });
+          await expect(there).toBeVisible();
           expect(await misfits(page, "dialog[open]"), `the failure in Docker, at ${width}px`).toEqual([]);
+          expect(await cutInsideWords(there), `the address to try, at ${width}px`).toEqual([]);
         }
       });
     }

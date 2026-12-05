@@ -9,6 +9,7 @@ import {
   type FlowEvent,
   type FlowState,
   type Origin,
+  addressParts,
   dockerAddress,
   dockerRetry,
   footOf,
@@ -196,6 +197,13 @@ describe("each step leads to the next", () => {
     const saved = run(initial(SETTINGS), { type: "service", id: "s2", provider: "openai-compatible", base_url: "http://localhost:11434/v1" },
       { type: "failed", error: inDocker });
     expect(dockerRetry(saved)).toBeNull();
+  });
+
+  test("the address to try is cut only at its marks, never inside its port or a name", () => {
+    expect(addressParts("http://host.docker.internal:11434/v1")).toEqual(["http://", "host", ".docker", ".internal:", "11434", "/v1"]);
+    expect(addressParts("https://host.docker.internal/v1/")).toEqual(["https://", "host", ".docker", ".internal", "/v1", "/"]);
+    expect(addressParts("http://host.docker.internal:8080")).toEqual(["http://", "host", ".docker", ".internal:", "8080"]);
+    expect(addressParts("").join("")).toBe("");
   });
 
   test("cancel goes back to the step before the read, with no failure", () => {

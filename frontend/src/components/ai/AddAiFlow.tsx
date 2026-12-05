@@ -10,10 +10,10 @@ import { offeredWay } from "@/lib/ways";
 import type { Ai, Conversation, Family, Service, WayFields } from "@/types";
 import { clsx } from "clsx";
 import { ChevronRight, Loader2 } from "lucide-react";
-import { useEffect, useId, useReducer, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  CHIPS, CREDIT_LINES, HOSTED_FAMILIES, KEY_PAGES, LOCAL_FAMILIES, dockerRetry, footOf, have, initial, priceMissing, pricesUntold,
+  CHIPS, CREDIT_LINES, HOSTED_FAMILIES, KEY_PAGES, LOCAL_FAMILIES, addressParts, dockerRetry, footOf, have, initial, priceMissing, pricesUntold,
   reduce, serviceRef, toCreate, type Chip, type FlowError, type FlowEvent, type FlowState, type Origin,
 } from "./addFlow";
 import { EstimateLine } from "./EstimateLine";
@@ -515,6 +515,21 @@ function AddressStep({ initialAddress, initialKey, onAddress, onBack }: {
   );
 }
 
+/** A sentence whose address goes to the next line only between its pieces (addressParts). */
+function WithAddress({ said, address }: { said: string; address: string }) {
+  const at = said.indexOf(address);
+  if (at < 0) return <>{said}</>;
+  return (
+    <>
+      {said.slice(0, at)}
+      {addressParts(address).map((part, i) => (
+        <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>
+      ))}
+      {said.slice(at + address.length)}
+    </>
+  );
+}
+
 function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEvent(event: FlowEvent): void }) {
   const t = useT();
   const id = useId();
@@ -540,10 +555,12 @@ function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEv
       {there && (
         <button
           type="button"
-          className="btn btn-primary max-w-full whitespace-normal [overflow-wrap:anywhere]"
+          className="btn btn-primary max-w-full whitespace-normal break-words"
+          // Named whole: read from its pieces, the name would be "http:// host .docker …".
+          aria-label={t("ai.add.tryAddress", { address: there })}
           onClick={() => onEvent({ type: "retry", base_url: there })}
         >
-          {t("ai.add.tryAddress", { address: there })}
+          <WithAddress said={t("ai.add.tryAddress", { address: there })} address={there} />
         </button>
       )}
       {state.chip?.local && (

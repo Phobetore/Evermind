@@ -61,6 +61,28 @@ export function dockerAddress(address: string): string | null {
   return parts && parts[2] ? `${parts[1]}${DOCKER_HOST}${parts[3]}` : null;
 }
 
+/** An address in the pieces it may be cut into at the end of a line: after "//" and after a ":"
+ *  that does not open one, before a "." and before a lone "/". Cut anywhere else, "…:1143" then
+ *  "4/v1" reads as another port. */
+export function addressParts(address: string): string[] {
+  const parts: string[] = [];
+  let part = "";
+  for (let i = 0; i < address.length; i++) {
+    const [before, here, after] = [address[i - 1], address[i], address[i + 1]];
+    const cut = address.slice(i - 2, i) === "//"
+      || (before === ":" && here !== "/")
+      || here === "."
+      || (here === "/" && before !== "/" && after !== "/");
+    if (cut && part) {
+      parts.push(part);
+      part = "";
+    }
+    part += here;
+  }
+  if (part) parts.push(part);
+  return parts;
+}
+
 /** The address to try instead, when Evermind runs in Docker and a server on this PC did not answer:
  *  only where the read was of the address on screen, which a saved service's is not. */
 export function dockerRetry(state: FlowState): string | null {
