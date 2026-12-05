@@ -124,16 +124,17 @@ test("a pen sent no ceiling that starts repeating itself is stopped and fills th
   expect(await misfits(page, "[data-story]")).toEqual([]);
 });
 
-test("a pen of an AI that allows 1024 tokens is given a room of 300, and no more", async ({
+test("a pen of an AI that allows 1024 tokens is stopped inside its room, and the box holds no loop", async ({
   page, request,
 }) => {
   const convo = await loopingPen(request, { mode: "fixed", tokens: 1024 });
   const text = await ghostwrite(page, convo.id);
 
-  // Its room is 300 tokens, some 200 words: the 1024 the AI allows would let it write 570.
-  const words = text.split(/\s+/).filter(Boolean).length;
-  expect(words).toBeGreaterThan(100);
-  expect(words).toBeLessThan(250);
+  // The room it is given (500 tokens) is more than the stop needs to see the loop: the box holds
+  // the healthy start and the first sentence, not the second one, which would be the loop.
+  expect(text.split(SAID[0]).length - 1).toBe(1);
+  expect(text).not.toContain(SAID[1]);
+  expect(await misfits(page, "[data-story]")).toEqual([]);
 });
 
 /** Each reply of `older` and the last one, as the server would hold them once stopped for repeating

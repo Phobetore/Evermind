@@ -4,6 +4,10 @@ closed at once, and the box is given what came before the repeat, never the loop
 The detector and its cut are held by the recorded cases (cases/repeats.json) and the turn's stop by
 test_reply_stops_repeating; this holds the pen around them."""
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -12,12 +16,29 @@ from app.prompting.engine import join_continuation
 from app.prompting.repeats import cut_repeat
 from app.repositories import models as models_repo
 from app.services import chat_service, turns
+from app.services.ai_call import PEN_ROOM
 
 from .conftest import messages_of, send, setup_conversation
 from .helpers import add_model, cap, first_ai
 from .test_calls_capture import counted, piece, recorded
 from .test_my_ais_api import HOSTED, Model, conversation_on
 from .test_reply_stops_repeating import KEPT, LOOPING, SAID, START, Lines, Looping, last_reply, writes
+
+
+MOCK = Path(__file__).resolve().parents[2] / "scripts" / "mock_llm.py"
+
+
+def mock_loop(ceiling: int) -> str:
+    """What the fake model writes under MOCK_LOOPS when it is sent this ceiling."""
+    saved = sys.argv
+    sys.argv = ["mock_llm.py"]  # its port comes from the command line, which is pytest's here
+    try:
+        spec = importlib.util.spec_from_file_location("mock_llm_for_the_pen", MOCK)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.argv = saved
+    return module._looping(ceiling)
 
 
 @pytest.fixture()
@@ -54,7 +75,7 @@ async def test_the_pen_is_sent_a_room_of_its_own_where_a_reply_is_sent_the_ways(
 
     reply, pen = served.bodies
     assert reply["max_tokens"] == 1024
-    assert pen["max_tokens"] == 300
+    assert pen["max_tokens"] == PEN_ROOM
     # Only the ceiling differs: the pen is built from the story a reply is.
     assert {k: v for k, v in pen.items() if k != "max_tokens"}.keys() == (
         {k: v for k, v in reply.items() if k != "max_tokens"}.keys())
@@ -80,7 +101,26 @@ async def test_the_pens_story_is_built_with_the_reply_s_budget_and_only_what_is_
     # the budget would keep fewer messages if it were built with the pen's.
     [call] = built
     assert call["max_tokens"] == 1024 and call["reserve"] == 1024
-    assert served.bodies[-1]["max_tokens"] == 300
+    assert served.bodies[-1]["max_tokens"] == PEN_ROOM
+
+
+async def test_a_loop_that_fills_the_pens_room_is_stopped_inside_it(client, model):
+    """The room is no use if the stop cannot act within it: what a looping model writes in the
+    room it is sent is a loop the stop catches, and the box is not given it."""
+    convo = await setup_conversation(client)
+    writes(model, "*She nods.* Fine.")
+    await send(client, convo["id"])
+    loop = mock_loop(PEN_ROOM)
+    assert cut_repeat(loop) is not None
+    writes(model, loop, "length")
+
+    resp = await client.post(pen_url(convo["id"]))
+
+    assert resp.json() == {"text": cut_repeat(loop)}
+    # Its first sentence once, never the second: the loop did not reach the box.
+    assert resp.json()["text"].count("Elle nous a frappés.") == 1
+    assert "Elle nous a aimés." not in resp.json()["text"]
+    assert model.closed and not model.ended
 
 
 async def test_a_ceiling_set_lower_than_the_pens_room_stays_its_own(client, monkeypatch):
@@ -110,8 +150,8 @@ async def test_a_model_that_reasons_keeps_the_ceiling_it_has_for_the_pen(client,
     served = Model(whole("*Je souris.*")).serve(monkeypatch)
     await send(client, convo["id"])
     assert (await client.post(pen_url(convo["id"]))).status_code == 200
-    # Its thinking would eat 300: it is sent what it was before, or nothing.
-    assert served.bodies[-1].get("max_tokens") != 300
+    # Its thinking would eat the pen's room: it is sent what it was before, or nothing.
+    assert served.bodies[-1].get("max_tokens") != PEN_ROOM
 
 
 async def test_a_model_not_known_to_reason_that_spends_the_pen_on_thinking_is_learned_to_reason(
@@ -125,14 +165,14 @@ async def test_a_model_not_known_to_reason_that_spends_the_pen_on_thinking_is_le
 
     resp = await client.post(pen_url(convo["id"]))
 
-    # Today's failure, said as it is said: what the pen sent was 300.
+    # Today's failure, said as it is said: what the pen sent was the pen's room.
     assert (resp.status_code, resp.json()["kind"]) == (502, "model_only_thought")
-    assert served.bodies[-1]["max_tokens"] == 300
+    assert served.bodies[-1]["max_tokens"] == PEN_ROOM
     assert (await first_ai(client))["reasons"] is True
-    # The next pen is no longer sent 300.
+    # The next pen is no longer sent the pen's room.
     served.answers = [whole("*Je souris.*")]
     assert (await client.post(pen_url(convo["id"]))).status_code == 200
-    assert served.bodies[-1].get("max_tokens") != 300
+    assert served.bodies[-1].get("max_tokens") != PEN_ROOM
 
 
 # The stop.

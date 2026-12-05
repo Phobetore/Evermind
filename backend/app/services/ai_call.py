@@ -23,9 +23,11 @@ THINKING_HEADROOM = 2
 THINKING_FLOOR = 1024
 # Anthropic refuses a request with no ceiling, so its provider always sends at least this.
 ANTHROPIC_FLOOR = 4096
-# What the pen, one short paragraph, is sent as its ceiling at most: about 200 words, twice the
-# longest healthy pen measured, where a reply's room (1024, 2048) lets a pen that loops write on.
-PEN_ROOM = 300
+# What the pen, one short paragraph, is sent as its ceiling at most: some 330 words, four times the
+# longest healthy pen measured (107 tokens), where a reply's room (1024, 2048) lets a pen that
+# loops write on. Not less: the stop needs about 420 tokens of a loop to see it, so a smaller room
+# would end every loop at the ceiling, before the stop acts.
+PEN_ROOM = 500
 # A way that leaves the reply's room to the AI: the most the prompt keeps for it.
 OPEN_ROOM = 4096
 # Nothing told, by a hosted service or an unknown server: the default Evermind has always used.

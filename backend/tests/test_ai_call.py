@@ -267,7 +267,7 @@ def test_the_pen_ceiling_leaves_the_call_it_is_given_as_it_is():
     call = {"max_tokens": 1024, "reasons": 0}
     pen_ceiling(call)
     assert call == {"max_tokens": 1024, "reasons": 0}
-    assert PEN_ROOM == 300
+    assert PEN_ROOM == 500
 
 
 def _notice_model(**fields):

@@ -227,7 +227,7 @@ def _changed_parts(body: dict) -> tuple[str, str, str] | None:
 # What the pen is sent as its ceiling since 3.11.1, where it was sent a reply's: its own room, when
 # a ceiling is sent at all. Nothing else of its request moves. The seed's AIs have not been seen
 # to reason.
-PEN_ROOM_SENT = 300
+PEN_ROOM_SENT = 500
 _PEN = "You are ghost-writing the PLAYER's next message"
 
 
@@ -344,8 +344,8 @@ def test_a_pen_s_request_changes_its_ceiling_alone():
         {"role": "user", "content": "Hello."}]}
     anthropic = {"model": "m", "system": f"{_PEN}. Write.", "max_tokens": 4096,
                  "messages": [{"role": "user", "content": "Hello."}]}
-    assert as_changed(pen) == {**pen, "max_tokens": 300}
-    assert as_changed(anthropic) == {**anthropic, "max_tokens": 300}
+    assert as_changed(pen) == {**pen, "max_tokens": 500}
+    assert as_changed(anthropic) == {**anthropic, "max_tokens": 500}
     # A ceiling lower than the pen's room is its own; none sent, none is.
     assert as_changed({**pen, "max_tokens": 200}) == {**pen, "max_tokens": 200}
     without = {k: v for k, v in pen.items() if k != "max_tokens"}
