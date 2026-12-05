@@ -508,6 +508,13 @@ test.describe("the login that says why fits a phone", () => {
         await expect(endedLine(page, locale)).toBeVisible();
         await settled(page);
         const where = `at ${width}px in ${locale}`;
+        // As it arrives, before anyone scrolls: the sentence is read from its start, and the field
+        // has the focus all the same.
+        const arrived = (await endedLine(page, locale).boundingBox())!;
+        expect(arrived.y, `the sentence starts above the screen ${where}`).toBeGreaterThanOrEqual(0);
+        expect(arrived.y, `the sentence starts below the screen ${where}`).toBeLessThan(height);
+        expect(await page.evaluate(() => document.activeElement?.id), `the field does not have the focus ${where}`)
+          .toBe("gate-password");
         expect(await misfits(page), where).toEqual([]);
         for (const part of [
           page.getByRole("heading", { name: "Evermind" }),

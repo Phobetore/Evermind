@@ -5,7 +5,7 @@ import { DataError } from "@/data/errors";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { KeyRound, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 
 /** `from` when it is a path of this app, "/" otherwise. Read as the browser reads an address, which
@@ -32,6 +32,13 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const from = ownPath(params.get("from") ?? "");
+  const field = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    // Below the sentence that says why, the field takes the focus where it is: brought into sight, on
+    // a small screen with very large text it would scroll the start of that sentence off the top.
+    field.current?.focus({ preventScroll: ended });
+  }, [ended]);
 
   // Nothing to unlock: no password is set, or this device is already in.
   if (!data.access || (status && (!status.enabled || status.authenticated))) {
@@ -96,11 +103,11 @@ export function LoginPage() {
             <div className="relative">
               <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-dim" />
               <input
+                ref={field}
                 id="gate-password"
                 type="password"
                 className="field pl-9"
                 value={password}
-                autoFocus
                 autoComplete="current-password"
                 placeholder="••••••••"
                 onChange={(e) => {
