@@ -507,6 +507,14 @@ test.describe("on a device in Paris", () => {
     });
   }
 
+  /** What the export's sentence names in each language: where the file opens, and whose times it holds. */
+  const sheetWords = {
+    en: ["spreadsheet", "this device's"],
+    fr: ["tableur", "cet appareil"],
+    de: ["Tabellenkalkulation", "dieses Geräts"],
+    es: ["hoja de cálculo", "este dispositivo"],
+  } as const;
+
   for (const locale of ["en", "fr", "de", "es"] as const) {
     test(`the export's sentence and one day's clearing fit a phone with a 32 px root, in ${locale}`, async ({ page }) => {
       await inLocale(page, locale);
@@ -519,7 +527,9 @@ test.describe("on a device in Paris", () => {
       const download = page.waitForEvent("download");
       await page.getByRole("button", { name: t("spending.export", undefined, locale) }).click();
       const name = (await download).suggestedFilename();
-      await expect(page.getByRole("status").filter({ hasText: t("spending.exported", { name }, locale) })).toBeVisible();
+      const said = page.getByRole("status").filter({ hasText: t("spending.exported", { name }, locale) });
+      await expect(said).toBeVisible();
+      for (const words of sheetWords[locale]) await expect(said).toContainText(words);
       await fits(page);
       await page.getByRole("button", { name: t("spending.clear.open", undefined, locale) }).click();
       const sheet = page.getByRole("dialog");
@@ -537,7 +547,9 @@ test("the export saves a file and says so", async ({ page }) => {
   await page.getByRole("button", { name: "Export (CSV)" }).click();
   const name = (await download).suggestedFilename();
   expect(name).toMatch(/^evermind-spending-.+\.csv$/);
-  await expect(page.getByRole("status").filter({ hasText: t("spending.exported", { name }) })).toBeVisible();
+  await expect(page.getByRole("status").filter({
+    hasText: `File saved: ${name}. It opens in a spreadsheet; the times are this device's.`,
+  })).toBeVisible();
 });
 
 // The decimal mark is the device's (Playwright's locale), whatever language the interface speaks:
