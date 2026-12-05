@@ -503,7 +503,7 @@ ROLE_REMINDER = "Stay in character as Serana. Write only Serana's next turn."
 REMINDER = f"[{ROLE_REMINDER} {GUARDRAILS[1:]}"
 # The length a way asks for, medium when none is said: read before the scene directive and the
 # card's instructions.
-LENGTH = "[Length: 1 to 3 paragraphs, about 120 to 250 words.]"
+LENGTH = "[Length: 1 to 3 paragraphs, at most 250 words.]"
 
 
 def test_a_card_s_instructions_replace_the_role_reminder_and_keep_the_guardrails():

@@ -204,7 +204,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 60 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -308,7 +308,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -396,14 +396,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1232,
+    "used_tokens": 1230,
     "budget": 29778,
     "context_size": 32768,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1100,
+     "card": 1098,
      "reminders": 0,
      "history": 132
     },
@@ -452,7 +452,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 300 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -537,7 +537,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -618,14 +618,14 @@
     "max_tokens": 4096
    },
    "turn_context": {
-    "used_tokens": 1232,
+    "used_tokens": 1230,
     "budget": 14193,
     "context_size": 19456,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1100,
+     "card": 1098,
      "reminders": 0,
      "history": 132
     },
@@ -671,7 +671,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Length: at most 300 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -759,7 +759,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -840,14 +840,14 @@
     "max_tokens": 4096
    },
    "turn_context": {
-    "used_tokens": 1232,
+    "used_tokens": 1230,
     "budget": 17265,
     "context_size": 19456,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1100,
+     "card": 1098,
      "reminders": 0,
      "history": 132
     },
@@ -893,7 +893,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Length: at most 300 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -984,7 +984,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -1085,14 +1085,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 29778,
     "context_size": 32768,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -1141,7 +1141,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -1239,7 +1239,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -1349,14 +1349,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 11364,
     "context_size": 16384,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -1405,7 +1405,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -1507,7 +1507,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -1595,14 +1595,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 26748,
     "context_size": 32768,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -1651,7 +1651,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -1736,7 +1736,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -1817,14 +1817,14 @@
     "max_tokens": 4096
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 12849,
     "context_size": 19456,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -1870,7 +1870,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -1958,7 +1958,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -2039,14 +2039,14 @@
     "max_tokens": 4096
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 15520,
     "context_size": 19456,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -2092,7 +2092,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -2183,7 +2183,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -2284,14 +2284,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 26748,
     "context_size": 32768,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -2340,7 +2340,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -2438,7 +2438,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -2548,14 +2548,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 11364,
     "context_size": 16384,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -2604,7 +2604,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -2706,7 +2706,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -2794,14 +2794,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 21050,
     "context_size": 32768,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -2850,7 +2850,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -2935,7 +2935,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -3016,14 +3016,14 @@
     "max_tokens": 4096
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 12849,
     "context_size": 19456,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -3069,7 +3069,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -3157,7 +3157,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -3238,14 +3238,14 @@
     "max_tokens": 4096
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 15520,
     "context_size": 19456,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -3291,7 +3291,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]]"
      }
     ],
     "stream": true,
@@ -3382,7 +3382,7 @@
      },
      {
       "role": "user",
-      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "*I hold out a lantern.* Will you come with me?\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,
@@ -3483,14 +3483,14 @@
     }
    },
    "turn_context": {
-    "used_tokens": 1217,
+    "used_tokens": 1216,
     "budget": 26748,
     "context_size": 32768,
     "messages_included": 7,
     "messages_total": 7,
     "lore_matched": 0,
     "parts": {
-     "card": 1085,
+     "card": 1084,
      "reminders": 0,
      "history": 132
     },
@@ -3539,7 +3539,7 @@
      },
      {
       "role": "user",
-      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
+      "content": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]\n\n[Length: at most 150 more words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]"
      }
     ],
     "stream": true,

@@ -101,5 +101,5 @@ def test_the_closing_reminder_is_the_one_every_card_had():
     assert f"[{_ROLE_REMINDER} {_GUARDRAILS}]" == before
     payload = build_chat_payload(CHARACTER, {"name": "Alex"}, {}, [message(1, "Hi.")], SMALL)
     # After the length the way asks for, the last thing read.
-    assert payload.post_history == ("[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n"
+    assert payload.post_history == ("[Length: 1 to 3 paragraphs, at most 250 words.]\n\n"
                                     + substitute(before, char_name="Mira", user_name="Alex"))

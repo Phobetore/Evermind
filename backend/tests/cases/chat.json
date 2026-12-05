@@ -59,9 +59,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1122,
+     "used_tokens": 1120,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -118,9 +118,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as The Lighthouse. Write only The Lighthouse's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave The Lighthouse trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as The Lighthouse. Write only The Lighthouse's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave The Lighthouse trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1087,
+     "used_tokens": 1086,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -172,9 +172,9 @@
     "stop": [
      "\nUser:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide User's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide User's actions.]",
     "stats": {
-     "used_tokens": 195,
+     "used_tokens": 193,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -229,9 +229,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Character. Write only Character's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Character trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Character. Write only Character's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Character trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 223,
+     "used_tokens": 221,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -286,9 +286,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Old. Write only Old's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Old trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Old. Write only Old's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Old trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 191,
+     "used_tokens": 189,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -343,9 +343,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 208,
+     "used_tokens": 206,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -400,9 +400,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1054,
+     "used_tokens": 1052,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -517,9 +517,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something Alex can react to.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 224,
+     "used_tokens": 223,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -633,9 +633,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "Remember: Ana hates rain.\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "Remember: Ana hates rain.\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 217,
+     "used_tokens": 216,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -691,9 +691,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Scene directive from Alex]: Make it rain.\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Scene directive from Alex]: Make it rain.\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 222,
+     "used_tokens": 221,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -774,9 +774,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "Note\n\n[Still true, and Ana has not forgotten any of it:\n- \ufeffFact.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Scene directive from Alex]: Directive\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "Note\n\n[Still true, and Ana has not forgotten any of it:\n- \ufeffFact.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Scene directive from Alex]: Directive\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 330,
+     "used_tokens": 329,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -833,9 +833,9 @@
     "stop": [
      "\n🌙 Moon:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as 🦊 Fox. Write only 🦊 Fox's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave 🦊 Fox trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide 🌙 Moon's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as 🦊 Fox. Write only 🦊 Fox's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave 🦊 Fox trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide 🌙 Moon's actions.]",
     "stats": {
-     "used_tokens": 217,
+     "used_tokens": 216,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -890,9 +890,9 @@
     "stop": [
      "\n$1\\d:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as C:\\new\\1 $&. Write only C:\\new\\1 $&'s next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave C:\\new\\1 $& trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide $1\\d's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as C:\\new\\1 $&. Write only C:\\new\\1 $&'s next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave C:\\new\\1 $& trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide $1\\d's actions.]",
     "stats": {
-     "used_tokens": 227,
+     "used_tokens": 225,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -980,9 +980,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "Card note.\n\n[Still true, and Ana has not forgotten any of it:\n- Ana owns the shop.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Scene directive from Alex]: Make it rain.\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "Card note.\n\n[Still true, and Ana has not forgotten any of it:\n- Ana owns the shop.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Scene directive from Alex]: Make it rain.\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 416,
+     "used_tokens": 414,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -1079,9 +1079,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 243,
+     "used_tokens": 241,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -1162,9 +1162,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 276,
+     "used_tokens": 274,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -1286,9 +1286,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Pinned 1.\n- Pinned 2.\n- Pinned 3.\n- Pinned 4.\n- Pinned 5.\n- Pinned 6.\n- Pinned 7.\n- Pinned 8.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Pinned 1.\n- Pinned 2.\n- Pinned 3.\n- Pinned 4.\n- Pinned 5.\n- Pinned 6.\n- Pinned 7.\n- Pinned 8.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 342,
+     "used_tokens": 341,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -1410,9 +1410,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 260,
+     "used_tokens": 258,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -1519,9 +1519,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Covered but pinned.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Covered but pinned.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 276,
+     "used_tokens": 274,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -1606,9 +1606,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 848,
+     "used_tokens": 846,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -1689,9 +1689,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 848,
+     "used_tokens": 846,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -1766,9 +1766,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 246,
+     "used_tokens": 244,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -2003,9 +2003,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 697,
+     "used_tokens": 695,
      "budget": 700,
      "context_size": 1000,
      "messages_included": 15,
@@ -2068,9 +2068,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 721,
+     "used_tokens": 719,
      "budget": 512,
      "context_size": 600,
      "messages_included": 1,
@@ -2149,9 +2149,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 301,
+     "used_tokens": 299,
      "budget": 6968,
      "context_size": 8192,
      "messages_included": 3,
@@ -2382,9 +2382,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 697,
+     "used_tokens": 695,
      "budget": 700,
      "context_size": 1000,
      "messages_included": 15,
@@ -2472,9 +2472,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 235,
+     "used_tokens": 233,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -2565,9 +2565,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 227,
+     "used_tokens": 225,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 4,
@@ -2646,9 +2646,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 221,
+     "used_tokens": 219,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -2716,9 +2716,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 213,
+     "used_tokens": 211,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -2788,9 +2788,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 226,
+     "used_tokens": 224,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -2860,9 +2860,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 222,
+     "used_tokens": 220,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -2918,9 +2918,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 576,
+     "used_tokens": 574,
      "budget": 700,
      "context_size": 1000,
      "messages_included": 1,
@@ -2976,9 +2976,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 546,
+     "used_tokens": 544,
      "budget": 700,
      "context_size": 1000,
      "messages_included": 1,
@@ -3061,9 +3061,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 672,
+     "used_tokens": 670,
      "budget": 700,
      "context_size": 1000,
      "messages_included": 2,
@@ -3160,9 +3160,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 2250,
+     "used_tokens": 2248,
      "budget": 30800,
      "context_size": 32000,
      "messages_included": 1,
@@ -3408,9 +3408,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 697,
+     "used_tokens": 695,
      "budget": 700,
      "context_size": 1000,
      "messages_included": 15,
@@ -3477,9 +3477,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 716,
+     "used_tokens": 714,
      "budget": 716,
      "context_size": 1016,
      "messages_included": 2,
@@ -3542,9 +3542,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 235,
+     "used_tokens": 233,
      "budget": 700,
      "context_size": 1000,
      "messages_included": 1,
@@ -3608,9 +3608,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 241,
+     "used_tokens": 239,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -3678,9 +3678,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 215,
+     "used_tokens": 213,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -3748,9 +3748,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 213,
+     "used_tokens": 211,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -3864,9 +3864,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 277,
+     "used_tokens": 275,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -3982,9 +3982,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 280,
+     "used_tokens": 278,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -4108,9 +4108,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 277,
+     "used_tokens": 275,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 4,
@@ -4234,9 +4234,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 271,
+     "used_tokens": 269,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 4,
@@ -4267,9 +4267,9 @@
     "stop": [
      "\nUser:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Character. Write only Character's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Character trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide User's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Character. Write only Character's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Character trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide User's actions.]",
     "stats": {
-     "used_tokens": 1025,
+     "used_tokens": 1023,
      "budget": 6968,
      "context_size": 8192,
      "messages_included": 0,
@@ -4319,9 +4319,9 @@
     "stop": [
      "\nUser:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Character. Write only Character's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Character trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide User's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Character. Write only Character's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Character trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide User's actions.]",
     "stats": {
-     "used_tokens": 1029,
+     "used_tokens": 1027,
      "budget": 6968,
      "context_size": 8192,
      "messages_included": 1,
@@ -4411,9 +4411,9 @@
     "stop": [
      "\n\ufeffAlex\u0085:"
     ],
-    "post_history": "[Still true, and \u00a0Ana\u2003 has not forgotten any of it:\n- Pinned.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Scene directive from \ufeffAlex\u0085]: Rain.\ufeff\n\n[Stay in character as \u00a0Ana\u2003. Write only \u00a0Ana\u2003's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave \u00a0Ana\u2003 trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide \ufeffAlex\u0085's actions.]",
+    "post_history": "[Still true, and \u00a0Ana\u2003 has not forgotten any of it:\n- Pinned.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Scene directive from \ufeffAlex\u0085]: Rain.\ufeff\n\n[Stay in character as \u00a0Ana\u2003. Write only \u00a0Ana\u2003's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave \u00a0Ana\u2003 trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide \ufeffAlex\u0085's actions.]",
     "stats": {
-     "used_tokens": 1149,
+     "used_tokens": 1148,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -4471,9 +4471,9 @@
     "stop": [
      "\nBob:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Bob's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Bob's actions.]",
     "stats": {
-     "used_tokens": 205,
+     "used_tokens": 204,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -4555,9 +4555,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1078,
+     "used_tokens": 1076,
      "budget": 6968,
      "context_size": 8192,
      "messages_included": 1,
@@ -4644,9 +4644,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 942,
+     "used_tokens": 940,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -4708,9 +4708,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 214,
+     "used_tokens": 212,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -4772,9 +4772,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 208,
+     "used_tokens": 206,
      "budget": 6971,
      "context_size": 8171,
      "messages_included": 1,
@@ -4930,9 +4930,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 3147,
+     "used_tokens": 3145,
      "budget": 3384,
      "context_size": 4096,
      "messages_included": 5,
@@ -5010,9 +5010,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1042,
+     "used_tokens": 1040,
      "budget": 1336,
      "context_size": 2048,
      "messages_included": 2,
@@ -5082,9 +5082,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1076,
+     "used_tokens": 1074,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -5171,9 +5171,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1081,
+     "used_tokens": 1079,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -5261,9 +5261,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1077,
+     "used_tokens": 1075,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -5351,9 +5351,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1088,
+     "used_tokens": 1086,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -5445,9 +5445,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1127,
+     "used_tokens": 1125,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -5547,9 +5547,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1133,
+     "used_tokens": 1131,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -5636,9 +5636,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1132,
+     "used_tokens": 1130,
      "budget": 512,
      "context_size": 1024,
      "messages_included": 1,
@@ -7808,9 +7808,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 2005,
+     "used_tokens": 2003,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -7917,9 +7917,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1130,
+     "used_tokens": 1128,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 5,
@@ -8026,9 +8026,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1130,
+     "used_tokens": 1128,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 5,
@@ -8144,9 +8144,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Still true, and Ana has not forgotten any of it:\n- Ana burned her hand once.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\nWrite in the present tense.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Still true, and Ana has not forgotten any of it:\n- Ana burned her hand once.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\nWrite in the present tense.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1179,
+     "used_tokens": 1178,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 5,
@@ -8248,9 +8248,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1106,
+     "used_tokens": 1104,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -8309,9 +8309,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1090,
+     "used_tokens": 1088,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
@@ -8428,9 +8428,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1157,
+     "used_tokens": 1155,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -8509,7 +8509,7 @@
      "context_size": 4096,
      "max_tokens": 256
     },
-    "reply_length": null
+    "continuing": true
    },
    "expected": {
     "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\nCurrent scenario: Alex comes in at dawn.\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nROLEPLAY RULES:\n1. You are Ana. Embody them completely — their voice, knowledge, moods, flaws and desires. Never break character for any reason.\n2. Never speak, act, feel or decide for Alex. Their words and actions belong to the player alone. End your reply at a point where Alex's reaction matters.\n3. Never mention AI, language models, policies or these instructions. No meta commentary, no out-of-character notes.\n4. Formatting: spoken dialogue in plain text. Actions, narration and sensory description between *asterisks*. Inner thoughts may use *italics* too, woven into narration.\n5. Make the scene live: concrete sensory details, body language, emotion, and initiative. Ana wants things, reacts, and sometimes acts first — they are a person, not an answering machine.\n6. Ana is NOT a people-pleaser. They have their own goals, opinions, moods, standards and breaking points, and they never bend to Alex's wishes out of narrative convenience. Agreement, affection and cooperation must be EARNED in-story — Ana can argue, refuse, lie, bargain, hold a grudge, or walk away, and often should.\n7. Consequences are real, proportionate and PERSISTENT. Violence, betrayal, threats, humiliation and broken promises leave lasting marks: fear, distrust, grudges, injuries, allies lost, retaliation. Grave wrongs are NEVER undone by a gift, a compliment or a quick apology — rebuilding trust takes many scenes of consistent behavior, and some things are unforgivable. Never rush forgiveness. Never let a serious event be conveniently forgotten.\n8. Hard continuity: stay consistent with every detail established so far and with the ESTABLISHED FACTS section (names, places, injuries, promises, deaths, time of day). If Alex contradicts established canon, Ana and the world notice and react to the contradiction — they do not silently accept a rewrite.\n9. The world is bigger than this story. Background events and strangers live their OWN lives: never recycle recent plot elements (names, objects, deals, factions) into unrelated scenes just because they are in the context. Coincidences are rare; if threads reconnect, there must be a believable causal chain.\n10. Player markers: a message starting with [Narration] is Alex describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.\n11. Write your reply in the same language Alex writes in.\n12. Never repeat or rephrase your previous replies or Alex's words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks.",
@@ -8538,9 +8538,342 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: at most 150 more words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1171,
+     "used_tokens": 1181,
+     "budget": 3640,
+     "context_size": 4096,
+     "messages_included": 5,
+     "messages_total": 5,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a continuation on a short way is told the most it may add",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "scenario": "{{user}} comes in at dawn.",
+     "card_rules": 2,
+     "character_note": "Keep the oven warm for {{user}}.",
+     "character_note_depth": 1,
+     "character_note_role": "system"
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "messages": [
+     {
+      "role": "user",
+      "variants": [
+       "I come in from the cold."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She looks up.* Early again."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Is the bread ready?"
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She opens the oven.* Almost."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "user",
+      "variants": [
+       "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+      ],
+      "active_index": 0,
+      "position": 4
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "continuing": true,
+    "reply_length": "short"
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\nCurrent scenario: Alex comes in at dawn.\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nROLEPLAY RULES:\n1. You are Ana. Embody them completely — their voice, knowledge, moods, flaws and desires. Never break character for any reason.\n2. Never speak, act, feel or decide for Alex. Their words and actions belong to the player alone. End your reply at a point where Alex's reaction matters.\n3. Never mention AI, language models, policies or these instructions. No meta commentary, no out-of-character notes.\n4. Formatting: spoken dialogue in plain text. Actions, narration and sensory description between *asterisks*. Inner thoughts may use *italics* too, woven into narration.\n5. Make the scene live: concrete sensory details, body language, emotion, and initiative. Ana wants things, reacts, and sometimes acts first — they are a person, not an answering machine.\n6. Ana is NOT a people-pleaser. They have their own goals, opinions, moods, standards and breaking points, and they never bend to Alex's wishes out of narrative convenience. Agreement, affection and cooperation must be EARNED in-story — Ana can argue, refuse, lie, bargain, hold a grudge, or walk away, and often should.\n7. Consequences are real, proportionate and PERSISTENT. Violence, betrayal, threats, humiliation and broken promises leave lasting marks: fear, distrust, grudges, injuries, allies lost, retaliation. Grave wrongs are NEVER undone by a gift, a compliment or a quick apology — rebuilding trust takes many scenes of consistent behavior, and some things are unforgivable. Never rush forgiveness. Never let a serious event be conveniently forgotten.\n8. Hard continuity: stay consistent with every detail established so far and with the ESTABLISHED FACTS section (names, places, injuries, promises, deaths, time of day). If Alex contradicts established canon, Ana and the world notice and react to the contradiction — they do not silently accept a rewrite.\n9. The world is bigger than this story. Background events and strangers live their OWN lives: never recycle recent plot elements (names, objects, deals, factions) into unrelated scenes just because they are in the context. Coincidences are rare; if threads reconnect, there must be a believable causal chain.\n10. Player markers: a message starting with [Narration] is Alex describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.\n11. Write your reply in the same language Alex writes in.\n12. Never repeat or rephrase your previous replies or Alex's words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "I come in from the cold."
+     },
+     {
+      "role": "assistant",
+      "content": "*She looks up.* Early again."
+     },
+     {
+      "role": "user",
+      "content": "Is the bread ready?"
+     },
+     {
+      "role": "assistant",
+      "content": "*She opens the oven.* Almost."
+     },
+     {
+      "role": "user",
+      "content": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: at most 60 more words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 1181,
+     "budget": 3640,
+     "context_size": 4096,
+     "messages_included": 5,
+     "messages_total": 5,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a continuation on a medium way is told the most it may add",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "scenario": "{{user}} comes in at dawn.",
+     "card_rules": 2,
+     "character_note": "Keep the oven warm for {{user}}.",
+     "character_note_depth": 1,
+     "character_note_role": "system"
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "messages": [
+     {
+      "role": "user",
+      "variants": [
+       "I come in from the cold."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She looks up.* Early again."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Is the bread ready?"
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She opens the oven.* Almost."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "user",
+      "variants": [
+       "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+      ],
+      "active_index": 0,
+      "position": 4
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "continuing": true,
+    "reply_length": "medium"
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\nCurrent scenario: Alex comes in at dawn.\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nROLEPLAY RULES:\n1. You are Ana. Embody them completely — their voice, knowledge, moods, flaws and desires. Never break character for any reason.\n2. Never speak, act, feel or decide for Alex. Their words and actions belong to the player alone. End your reply at a point where Alex's reaction matters.\n3. Never mention AI, language models, policies or these instructions. No meta commentary, no out-of-character notes.\n4. Formatting: spoken dialogue in plain text. Actions, narration and sensory description between *asterisks*. Inner thoughts may use *italics* too, woven into narration.\n5. Make the scene live: concrete sensory details, body language, emotion, and initiative. Ana wants things, reacts, and sometimes acts first — they are a person, not an answering machine.\n6. Ana is NOT a people-pleaser. They have their own goals, opinions, moods, standards and breaking points, and they never bend to Alex's wishes out of narrative convenience. Agreement, affection and cooperation must be EARNED in-story — Ana can argue, refuse, lie, bargain, hold a grudge, or walk away, and often should.\n7. Consequences are real, proportionate and PERSISTENT. Violence, betrayal, threats, humiliation and broken promises leave lasting marks: fear, distrust, grudges, injuries, allies lost, retaliation. Grave wrongs are NEVER undone by a gift, a compliment or a quick apology — rebuilding trust takes many scenes of consistent behavior, and some things are unforgivable. Never rush forgiveness. Never let a serious event be conveniently forgotten.\n8. Hard continuity: stay consistent with every detail established so far and with the ESTABLISHED FACTS section (names, places, injuries, promises, deaths, time of day). If Alex contradicts established canon, Ana and the world notice and react to the contradiction — they do not silently accept a rewrite.\n9. The world is bigger than this story. Background events and strangers live their OWN lives: never recycle recent plot elements (names, objects, deals, factions) into unrelated scenes just because they are in the context. Coincidences are rare; if threads reconnect, there must be a believable causal chain.\n10. Player markers: a message starting with [Narration] is Alex describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.\n11. Write your reply in the same language Alex writes in.\n12. Never repeat or rephrase your previous replies or Alex's words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "I come in from the cold."
+     },
+     {
+      "role": "assistant",
+      "content": "*She looks up.* Early again."
+     },
+     {
+      "role": "user",
+      "content": "Is the bread ready?"
+     },
+     {
+      "role": "assistant",
+      "content": "*She opens the oven.* Almost."
+     },
+     {
+      "role": "user",
+      "content": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: at most 150 more words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 1181,
+     "budget": 3640,
+     "context_size": 4096,
+     "messages_included": 5,
+     "messages_total": 5,
+     "lore_matched": 0,
+     "oldest_visible": 0,
+     "fact_positions": []
+    }
+   }
+  },
+  {
+   "fn": "build_chat_payload",
+   "name": "a continuation on a long way is told the most it may add",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "scenario": "{{user}} comes in at dawn.",
+     "card_rules": 2,
+     "character_note": "Keep the oven warm for {{user}}.",
+     "character_note_depth": 1,
+     "character_note_role": "system"
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": ""
+    },
+    "messages": [
+     {
+      "role": "user",
+      "variants": [
+       "I come in from the cold."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She looks up.* Early again."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Is the bread ready?"
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She opens the oven.* Almost."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "user",
+      "variants": [
+       "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+      ],
+      "active_index": 0,
+      "position": 4
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "continuing": true,
+    "reply_length": "long"
+   },
+   "expected": {
+    "system": "You are Ana in an endless immersive roleplay with Alex.\n\n### ABOUT ANA\nA baker.\n\nAna's personality: warm\n\nCurrent scenario: Alex comes in at dawn.\n\n### ABOUT ALEX (the player's character)\nA courier.\n\nROLEPLAY RULES:\n1. You are Ana. Embody them completely — their voice, knowledge, moods, flaws and desires. Never break character for any reason.\n2. Never speak, act, feel or decide for Alex. Their words and actions belong to the player alone. End your reply at a point where Alex's reaction matters.\n3. Never mention AI, language models, policies or these instructions. No meta commentary, no out-of-character notes.\n4. Formatting: spoken dialogue in plain text. Actions, narration and sensory description between *asterisks*. Inner thoughts may use *italics* too, woven into narration.\n5. Make the scene live: concrete sensory details, body language, emotion, and initiative. Ana wants things, reacts, and sometimes acts first — they are a person, not an answering machine.\n6. Ana is NOT a people-pleaser. They have their own goals, opinions, moods, standards and breaking points, and they never bend to Alex's wishes out of narrative convenience. Agreement, affection and cooperation must be EARNED in-story — Ana can argue, refuse, lie, bargain, hold a grudge, or walk away, and often should.\n7. Consequences are real, proportionate and PERSISTENT. Violence, betrayal, threats, humiliation and broken promises leave lasting marks: fear, distrust, grudges, injuries, allies lost, retaliation. Grave wrongs are NEVER undone by a gift, a compliment or a quick apology — rebuilding trust takes many scenes of consistent behavior, and some things are unforgivable. Never rush forgiveness. Never let a serious event be conveniently forgotten.\n8. Hard continuity: stay consistent with every detail established so far and with the ESTABLISHED FACTS section (names, places, injuries, promises, deaths, time of day). If Alex contradicts established canon, Ana and the world notice and react to the contradiction — they do not silently accept a rewrite.\n9. The world is bigger than this story. Background events and strangers live their OWN lives: never recycle recent plot elements (names, objects, deals, factions) into unrelated scenes just because they are in the context. Coincidences are rare; if threads reconnect, there must be a believable causal chain.\n10. Player markers: a message starting with [Narration] is Alex describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.\n11. Write your reply in the same language Alex writes in.\n12. Never repeat or rephrase your previous replies or Alex's words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "I come in from the cold."
+     },
+     {
+      "role": "assistant",
+      "content": "*She looks up.* Early again."
+     },
+     {
+      "role": "user",
+      "content": "Is the bread ready?"
+     },
+     {
+      "role": "assistant",
+      "content": "*She opens the oven.* Almost."
+     },
+     {
+      "role": "user",
+      "content": "[Note for the story, not written by Alex: Keep the oven warm for Alex.]\n\n[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     }
+    ],
+    "stop": [
+     "\nAlex:"
+    ],
+    "post_history": "[Length: at most 300 more words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "stats": {
+     "used_tokens": 1181,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 5,
@@ -8653,9 +8986,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1168,
+     "used_tokens": 1166,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 4,
@@ -8758,9 +9091,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1102,
+     "used_tokens": 1100,
      "budget": 1110,
      "context_size": 1566,
      "messages_included": 4,
@@ -8855,9 +9188,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1102,
+     "used_tokens": 1100,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 4,
@@ -8976,9 +9309,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1119,
+     "used_tokens": 1117,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 6,
@@ -9059,9 +9392,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\nWrite in the present tense, Ana.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\nWrite in the present tense, Ana.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1072,
+     "used_tokens": 1071,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -9142,9 +9475,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\nStay in character as Ana. Write only Ana's next turn.\nAnd always in the present tense.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\nStay in character as Ana. Write only Ana's next turn.\nAnd always in the present tense.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1087,
+     "used_tokens": 1086,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -9234,9 +9567,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Ana burned her hand once.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Scene directive from Alex]: It snows outside.\n\nWrite in the present tense.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Ana burned her hand once.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Scene directive from Alex]: It snows outside.\n\nWrite in the present tense.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1141,
+     "used_tokens": 1140,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -9344,9 +9677,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Annie has not forgotten any of it:\n- Annie burned her hand once.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\nStay in character as Annie. Write only Annie's next turn.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Annie trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Annie has not forgotten any of it:\n- Annie burned her hand once.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\nStay in character as Annie. Write only Annie's next turn.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Annie trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1234,
+     "used_tokens": 1232,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -9429,9 +9762,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1119,
+     "used_tokens": 1117,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 3,
@@ -9512,9 +9845,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1109,
+     "used_tokens": 1107,
      "budget": 1557,
      "context_size": 2013,
      "messages_included": 3,
@@ -9614,9 +9947,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\nStay in character as Ana. Write only Ana's next turn. Mention the oven.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\nStay in character as Ana. Write only Ana's next turn. Mention the oven.\n\n[Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1179,
+     "used_tokens": 1178,
      "budget": 7480,
      "context_size": 8192,
      "messages_included": 3,
@@ -9710,9 +10043,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1084,
+     "used_tokens": 1082,
      "budget": 7480,
      "context_size": 8192,
      "messages_included": 4,
@@ -9781,9 +10114,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1085,
+     "used_tokens": 1083,
      "budget": 7480,
      "context_size": 8192,
      "messages_included": 1,
@@ -9840,9 +10173,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1041,
+     "used_tokens": 1039,
      "budget": 7480,
      "context_size": 8192,
      "messages_included": 1,
@@ -9949,9 +10282,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "Stay in the castle. {{roll:20}}{{// hidden }}\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "Stay in the castle. {{roll:20}}{{// hidden }}\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1234,
+     "used_tokens": 1232,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -10097,9 +10430,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "Stay in the castle. {{roll:20}}{{// hidden }}\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "Stay in the castle. {{roll:20}}{{// hidden }}\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1234,
+     "used_tokens": 1232,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -10244,9 +10577,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "Stay in the castle. {{roll:20}}{{// hidden }}\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "Stay in the castle. {{roll:20}}{{// hidden }}\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Serana. Write only Serana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Serana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1234,
+     "used_tokens": 1232,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -10316,9 +10649,9 @@
     "stop": [
      "\n𐵰 Alex:"
     ],
-    "post_history": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as ƛɤꟌ. Write only ƛɤꟌ's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave ƛɤꟌ trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide 𐵰 Alex's actions.]",
+    "post_history": "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as ƛɤꟌ. Write only ƛɤꟌ's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave ƛɤꟌ trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide 𐵰 Alex's actions.]",
     "stats": {
-     "used_tokens": 1129,
+     "used_tokens": 1128,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 2,
@@ -11940,9 +12273,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 2622,
+     "used_tokens": 2620,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -11993,7 +12326,7 @@
       40
      ],
      "parts": {
-      "card": 1044,
+      "card": 1042,
       "reminders": 1198,
       "history": 380
      }
@@ -13611,9 +13944,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 3495,
+     "used_tokens": 3493,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -13683,7 +14016,7 @@
       40
      ],
      "parts": {
-      "card": 1045,
+      "card": 1043,
       "reminders": 2070,
       "history": 380
      }
@@ -15301,9 +15634,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 4698,
+     "used_tokens": 4696,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -15433,7 +15766,7 @@
       40
      ],
      "parts": {
-      "card": 1044,
+      "card": 1042,
       "reminders": 3274,
       "history": 380
      }
@@ -17051,9 +17384,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 6186,
+     "used_tokens": 6184,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -17213,7 +17546,7 @@
       40
      ],
      "parts": {
-      "card": 1045,
+      "card": 1043,
       "reminders": 4761,
       "history": 380
      }
@@ -18833,9 +19166,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 4020,
+     "used_tokens": 4018,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -18886,7 +19219,7 @@
       40
      ],
      "parts": {
-      "card": 1057,
+      "card": 1055,
       "reminders": 2583,
       "history": 380
      }
@@ -20506,9 +20839,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 4403,
+     "used_tokens": 4401,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -20578,7 +20911,7 @@
       40
      ],
      "parts": {
-      "card": 1058,
+      "card": 1056,
       "reminders": 2965,
       "history": 380
      }
@@ -22198,9 +22531,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 5606,
+     "used_tokens": 5604,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -22330,7 +22663,7 @@
       40
      ],
      "parts": {
-      "card": 1057,
+      "card": 1055,
       "reminders": 4169,
       "history": 380
      }
@@ -23950,9 +24283,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 6199,
+     "used_tokens": 6197,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -24112,7 +24445,7 @@
       40
      ],
      "parts": {
-      "card": 1058,
+      "card": 1056,
       "reminders": 4761,
       "history": 380
      }
@@ -25731,9 +26064,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 3495,
+     "used_tokens": 3493,
      "budget": 31376,
      "context_size": 32768,
      "messages_included": 20,
@@ -25803,7 +26136,7 @@
       40
      ],
      "parts": {
-      "card": 1045,
+      "card": 1043,
       "reminders": 2070,
       "history": 380
      }
@@ -27423,9 +27756,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 3495,
+     "used_tokens": 3493,
      "budget": 26960,
      "context_size": 32768,
      "messages_included": 20,
@@ -27495,7 +27828,7 @@
       40
      ],
      "parts": {
-      "card": 1045,
+      "card": 1043,
       "reminders": 2070,
       "history": 380
      }
@@ -29117,9 +29450,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 5606,
+     "used_tokens": 5604,
      "budget": 39430,
      "context_size": 32768,
      "messages_included": 20,
@@ -29249,7 +29582,7 @@
       40
      ],
      "parts": {
-      "card": 1057,
+      "card": 1055,
       "reminders": 4169,
       "history": 380
      }
@@ -30861,9 +31194,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 3495,
+     "used_tokens": 3493,
      "budget": 30761,
      "context_size": 32768,
      "messages_included": 20,
@@ -32549,9 +32882,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Fact 5: the keeper learned one more thing about the sea.\n- Fact 47: the keeper learned one more thing about the sea.]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 4412,
+     "used_tokens": 4410,
      "budget": 31544,
      "context_size": 32768,
      "messages_included": 20,
@@ -32621,7 +32954,7 @@
       40
      ],
      "parts": {
-      "card": 1058,
+      "card": 1056,
       "reminders": 2974,
       "history": 380
      }
@@ -32701,9 +33034,9 @@
     "stop": [
      "\nAlex:"
     ],
-    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalp]\n\n[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
+    "post_history": "[Still true, and Ana has not forgotten any of it:\n- Delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalpha beta gamma delta dalp]\n\n[Length: 1 to 3 paragraphs, at most 250 words.]\n\n[Stay in character as Ana. Write only Ana's next turn. Every line of dialogue and every action must be a COMPLETE sentence — never leave Ana trailing off mid-thought as a tic, and never END your reply on an unfinished line or a lone word followed by '...'. Do NOT reuse phrasings, images or sentence structures from your recent replies — especially not how they ended; vary them. Move the scene forward with something new. Never write or decide Alex's actions.]",
     "stats": {
-     "used_tokens": 1065,
+     "used_tokens": 1064,
      "budget": 3640,
      "context_size": 4096,
      "messages_included": 1,
