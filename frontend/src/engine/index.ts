@@ -59,7 +59,7 @@ export {
 export { replyReserve } from "./reserve";
 export { outlookWithoutAi } from "./outlook";
 export * from "./defaults";
-export { CONTINUE_INSTRUCTION, ROLE_REMINDER, autoTitle, branchTitle } from "./chat";
+export { CONTINUE_INSTRUCTION, ROLE_REMINDER, TITLE_NUMBER, autoTitle, branchTitle } from "./chat";
 export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEntry, GreetingCard } from "./chat";
 export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";

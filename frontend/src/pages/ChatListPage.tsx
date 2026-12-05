@@ -1,4 +1,5 @@
 import { CardSummary } from "@/components/chat/CardSummary";
+import { ConversationTitle } from "@/components/chat/ConversationTitle";
 import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
 import { keptOnDelete } from "@/components/spending/keptOnDelete";
@@ -189,10 +190,12 @@ export function ChatListPage() {
                     }}
                   />
                 ) : (
-                  <p className="truncate text-sm text-mist">
-                    <span className="sm:hidden">{timeAgo(conversationShownAt(convo), t)} · </span>
-                    {convo.title || t("chatList.newConversationFallback")} ·{" "}
-                    {t("chatList.messageCount", { count: convo.message_count ?? 0 })}
+                  <p className="text-sm text-mist">
+                    <ConversationTitle
+                      title={convo.title || t("chatList.newConversationFallback")}
+                      lead={<span className="sm:hidden">{timeAgo(conversationShownAt(convo), t)} · </span>}
+                      tail={` · ${t("chatList.messageCount", { count: convo.message_count ?? 0 })}`}
+                    />
                   </p>
                 )}
               </div>

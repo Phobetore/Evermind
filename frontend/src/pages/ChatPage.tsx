@@ -8,6 +8,7 @@ import { ModelSilent } from "@/components/chat/ModelSilent";
 import { ChatSidePanel } from "@/components/chat/ChatSidePanel";
 import { ChatStatusRow } from "@/components/chat/ChatStatusRow";
 import { useChatToast } from "@/components/chat/ChatToast";
+import { ConversationTitle } from "@/components/chat/ConversationTitle";
 import { WayChip } from "@/components/chat/WayChip";
 import { WaySheet } from "@/components/chat/WaySheet";
 import { RpText } from "@/components/chat/RpText";
@@ -976,9 +977,7 @@ function ChatView({ id }: { id: string }) {
               >
                 {/* No wider than its box (w-full above), with the text cut inside: a wider button spreads its
                     area over what is next to it, and one that clips its text clips its touch area too. */}
-                <span className="block truncate">
-                  {conversation.title || t("chatList.newConversationFallback")}
-                </span>
+                <ConversationTitle title={conversation.title || t("chatList.newConversationFallback")} />
               </button>
             )}
           </div>

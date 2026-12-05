@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { API } from "../playwright.config";
 import {
   answer, chat, conversation, conversationWithReply, errorLine, inLocale, makeConversation, misfits, replyEnds, rootAt,
@@ -8,6 +8,35 @@ import {
 /** A conversation's title is made of whole words, a branch is told apart from the story it came
  *  from by its number, and one that ends on the person's message says so, with what asks for its
  *  reply. */
+
+/** Where `text` is drawn in the element, at its last occurrence: the box of each of its glyphs, and
+ *  whether each lies inside the element and inside every box around it that cuts what overflows. A
+ *  text cut off by an ellipsis is laid out all the same, past the edge, where nobody sees it. */
+async function drawn(scope: Locator, text: string): Promise<{ glyphs: number; inside: boolean }> {
+  await scope.page().evaluate(() => document.fonts.ready);
+  return scope.evaluate((root, wanted) => {
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let found: { node: Node; at: number } | null = null;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      const at = (node.textContent ?? "").lastIndexOf(wanted);
+      if (at >= 0) found = { node, at };
+    }
+    if (!found) return { glyphs: 0, inside: false };
+    const range = document.createRange();
+    range.setStart(found.node, found.at);
+    range.setEnd(found.node, found.at + wanted.length);
+    const glyphs = [...range.getClientRects()].filter((r) => r.width > 0);
+    let inside = true;
+    for (let el = found.node.parentElement; el; el = el.parentElement) {
+      if (el === root || getComputedStyle(el).overflowX !== "visible") {
+        const box = el.getBoundingClientRect();
+        if (glyphs.some((g) => g.left < box.left - 0.5 || g.right > box.right + 0.5)) inside = false;
+      }
+      if (el === root) break;
+    }
+    return { glyphs: glyphs.length, inside };
+  }, text);
+}
 
 test("a first message longer than a title gives one cut at a word, not inside one", async ({ page, request }) => {
   const convo = await makeConversation(request);
@@ -36,6 +65,42 @@ test("two branches of a story are told apart from it in the list by their number
   await expect(row(convo.id)).toContainText(title);
   await expect(row(branches[0].id)).toContainText(`${title} (2)`);
   await expect(row(branches[1].id)).toContainText(`${title} (3)`);
+});
+
+test("a branch's number stays drawn where its title is cut, in the list and over the story, on a phone and a small one with very large text", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  await chat(request, {
+    conversation_id: convo.id, mode: "send",
+    content: "Je pousse la porte de la taverne enfumée et je cherche des yeux le vieux marchand d'épices",
+  });
+  const story = await conversation(request, convo.id);
+  expect([...story.title]).toHaveLength(59);
+  const reply = story.messages.at(-1).id;
+  const branches: { id: string }[] = [];
+  for (let n = 0; n < 2; n++) {
+    branches.push(await (await request.post(`${API}/api/messages/${reply}/branch`, { data: {} })).json());
+  }
+  const numbered = [[branches[0].id, "(2)"], [branches[1].id, "(3)"]] as const;
+
+  await inLocale(page, "fr");
+  for (const [size, root] of [[{ width: 390, height: 844 }, 16], [{ width: 320, height: 640 }, 32]] as const) {
+    if (root !== 16) await page.addInitScript(rootAt, `${root}px`);
+    await page.setViewportSize(size);
+    const said = `${size.width}px`;
+    await page.goto("about:blank");
+    await page.goto("/#/chat");
+    for (const [id, number] of numbered) {
+      const row = page.locator(`main a[href$="/chat/${id}"]`);
+      await expect(row).toContainText(`${story.title} ${number}`);
+      expect(await drawn(row, number), `${number} in its row at ${said}`).toEqual({ glyphs: 1, inside: true });
+    }
+    for (const [id, number] of numbered) {
+      await page.goto(`/#/chat/${id}`);
+      const title = page.getByTitle(t("chat.header.renameTitle", undefined, "fr"), { exact: true });
+      await expect(title).toHaveText(`${story.title} ${number}`);
+      expect(await drawn(title, number), `${number} over the story at ${said}`).toEqual({ glyphs: 1, inside: true });
+    }
+  }
 });
 
 test("a branch made on the person's own message says it stops there, as a note, and asks for the reply", async ({ page, request }) => {
