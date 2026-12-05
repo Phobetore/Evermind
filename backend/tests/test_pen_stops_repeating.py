@@ -11,13 +11,13 @@ from app.db import _connect
 from app.prompting.engine import join_continuation
 from app.prompting.repeats import cut_repeat
 from app.repositories import models as models_repo
-from app.services import turns
+from app.services import chat_service, turns
 
 from .conftest import messages_of, send, setup_conversation
 from .helpers import add_model, cap, first_ai
 from .test_calls_capture import counted, piece, recorded
 from .test_my_ais_api import HOSTED, Model, conversation_on
-from .test_reply_stops_repeating import KEPT, LOOPING, Lines, Looping, last_reply, writes
+from .test_reply_stops_repeating import KEPT, LOOPING, SAID, START, Lines, Looping, last_reply, writes
 
 
 @pytest.fixture()
@@ -58,6 +58,29 @@ async def test_the_pen_is_sent_a_room_of_its_own_where_a_reply_is_sent_the_ways(
     # Only the ceiling differs: the pen is built from the story a reply is.
     assert {k: v for k, v in pen.items() if k != "max_tokens"}.keys() == (
         {k: v for k, v in reply.items() if k != "max_tokens"}.keys())
+
+
+async def test_the_pens_story_is_built_with_the_reply_s_budget_and_only_what_is_sent_differs(
+        client, monkeypatch):
+    _, convo = await hosted(client, **cap(1024))
+    served = Model(whole("*Elle sourit.*"), whole("*Je souris.*")).serve(monkeypatch)
+    built: list[dict] = []
+    build = chat_service.build_impersonate_payload
+
+    def spy(character, persona, convo_, messages, call, **fields):
+        built.append(call)
+        return build(character, persona, convo_, messages, call, **fields)
+
+    monkeypatch.setattr(chat_service, "build_impersonate_payload", spy)
+    await send(client, convo["id"])
+
+    assert (await client.post(pen_url(convo["id"]))).status_code == 200
+
+    # The room the story keeps is the reply's 1024, whatever the pen is sent; a story longer than
+    # the budget would keep fewer messages if it were built with the pen's.
+    [call] = built
+    assert call["max_tokens"] == 1024 and call["reserve"] == 1024
+    assert served.bodies[-1]["max_tokens"] == 300
 
 
 async def test_a_ceiling_set_lower_than_the_pens_room_stays_its_own(client, monkeypatch):
@@ -204,13 +227,55 @@ async def test_a_pen_whose_repeat_begins_after_two_words_is_an_empty_pen(client,
     assert model.closed and not model.ended
 
 
-async def test_a_pen_that_repeats_only_says_it_stopped_never_that_it_thought(client, model):
+async def test_a_pen_that_repeats_only_says_it_stopped_never_that_it_thought(
+        client, model, monkeypatch):
+    # Looked at only once the stream ended on its ceiling: that end alone would say it thought.
+    monkeypatch.setattr("app.services.chat_service.REPEAT_CHECK_CHARS", 10**9)
     convo = await told(client, model)
     writes(model, " ".join(["Elle frappe,"] * 150), "length")
 
     resp = await pen(client, convo["id"])
 
-    assert resp.json()["kind"] != "model_only_thought"
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_empty")
+    assert model.ended
+
+
+async def test_a_pen_is_kept_as_the_box_would_hold_it_without_its_speaker_tag_or_thinking(
+        client, model):
+    convo = await told(client, model)
+    for before in ("Alex: ", "<think>Let me see.</think>"):
+        writes(model, before + LOOPING, "length")
+
+        resp = await pen(client, convo["id"])
+
+        assert resp.json() == {"text": KEPT}, before
+
+
+async def test_a_pen_that_repeats_after_three_words_gives_them(client, model):
+    convo = await told(client, model)
+    writes(model, "Un deux trois. " + " ".join(["Elle frappe,"] * 150), "length")
+
+    resp = await pen(client, convo["id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["text"].startswith("Un deux trois.")
+    assert model.closed and not model.ended
+
+
+async def test_what_is_added_to_a_start_typed_without_a_trailing_space_is_what_follows_it_joined(
+        client, model):
+    convo = await told(client, model)
+    draft = START
+    again = " ".join(SAID.split(" ") * 50)
+    writes(model, again, "length")
+
+    resp = await pen(client, convo["id"], draft=draft)
+
+    # The repeat is placed in the text as the page joins it, and what follows the start is kept.
+    joined = join_continuation(draft, again)
+    assert resp.json()["text"] == cut_repeat(joined)[len(draft):]
+    assert join_continuation(draft, resp.json()["text"]) == cut_repeat(joined)
+
 
 
 # The call.
