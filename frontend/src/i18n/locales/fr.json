@@ -895,7 +895,14 @@
       "done_one": "1 IA ajoutée",
       "doneHint": "Elles sont déjà dans la liste de vos conversations, sous la zone de saisie.",
       "doneHint_one": "Elle est déjà dans la liste de vos conversations, sous la zone de saisie.",
-      "backToSettings": "Retour aux réglages"
+      "backToSettings": "Retour aux réglages",
+      "noKeyYet": "Pas encore de clé ? Créez-en une sur la page des clés de {service}.",
+      "creditOpenRouter": "Un compte gratuit suffit pour ses modèles gratuits ; les autres demandent du crédit.",
+      "creditOther": "{service} ne répond qu'une fois du crédit ou un moyen de paiement ajouté au compte.",
+      "noPrices": "{service} ne donne pas ses prix à Evermind : Dépenses ne pourra pas compter ce que ces IA coûtent tant que leur prix n'est pas saisi, sur la page de chaque IA.",
+      "typePrice": "Saisir son prix",
+      "inDocker": "Evermind tourne dans Docker : vu de là, « localhost » est le conteneur, pas votre PC.",
+      "tryAddress": "Essayer {address}"
     },
     "list": {
       "search": "Chercher un modèle…",

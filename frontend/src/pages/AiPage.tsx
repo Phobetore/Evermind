@@ -21,7 +21,7 @@ import type { Ai, Service, Ways } from "@/types";
 import { clsx } from "clsx";
 import { ArrowLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 
 /** How long "Saved." stays beside the control that was saved. */
 const SAVED_MS = 2000;
@@ -47,6 +47,16 @@ type ReadError = { kind: string; message: string };
 function AiView({ id }: { id: string }) {
   const { t, locale } = useI18n();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Opened from the end of an add to type its price: its field takes the focus, this once, and
+  // not again when the page is come back to.
+  const [priceOpen] = useState(() => (location.state as { price?: unknown } | null)?.price === true);
+  const priceOpened = useRef(false);
+  useEffect(() => {
+    if (!priceOpen || priceOpened.current) return;
+    priceOpened.current = true;
+    navigate(".", { replace: true, state: null });
+  }, [priceOpen, navigate]);
   const confirm = useConfirm();
   const connections = data.connections as NonNullable<typeof data.connections>;
   const [ais, setAis] = useState<Ai[] | null>(null);
@@ -297,7 +307,14 @@ function AiView({ id }: { id: string }) {
 
       {priceAsked && online && (
         <section className="mb-6">
-          <PriceFields ai={ai} t={t} hint={t("ai.list.priceHint", { service: ai.service.name })} onSave={save} said={said} />
+          <PriceFields
+            ai={ai}
+            t={t}
+            hint={t("ai.list.priceHint", { service: ai.service.name })}
+            onSave={save}
+            said={said}
+            open={priceOpen}
+          />
         </section>
       )}
 

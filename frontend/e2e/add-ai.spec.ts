@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { API } from "../playwright.config";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { KEY_PAGES } from "../src/components/ai/addFlow";
 import { BUILT_IN } from "../src/engine";
 import { cheapestKey } from "../src/lib/estimate";
 import { offeredWay } from "../src/lib/ways";
@@ -46,7 +47,7 @@ async function service(request: APIRequestContext, base_url: string, models: str
   expect(made.ok()).toBe(true);
 }
 
-async function aisOn(request: APIRequestContext, fragment: string): Promise<{ model: string }[]> {
+async function aisOn(request: APIRequestContext, fragment: string): Promise<{ id: string; model: string }[]> {
   const ais = await (await request.get(`${API}/api/models`)).json();
   return ais.filter((ai: { service: { base_url: string } }) => ai.service.base_url.includes(fragment));
 }
@@ -74,6 +75,32 @@ async function otherAddress(page: Page, address: string) {
   await dialog(page).getByRole("button", { name: "See the models" }).click();
 }
 
+const LOCAL_OLLAMA = "http://localhost:11434/v1";
+const DOCKER_OLLAMA = "http://host.docker.internal:11434/v1";
+
+/** The server as it answers in a container, where Ollama's own address is the container: the
+ *  probe of LOCAL_OLLAMA fails as test_my_ais_api.py holds it, with the flag the suite's server
+ *  never has; DOCKER_OLLAMA is read at the mock's server at home. The addresses asked, in order. */
+async function answerAsInDocker(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route("**/api/connections/probe", async (route) => {
+    const body = route.request().postDataJSON() as { base_url: string };
+    asked.push(body.base_url);
+    if (body.base_url === LOCAL_OLLAMA) {
+      await route.fulfill({
+        status: 502,
+        contentType: "application/json",
+        body: JSON.stringify({ error: LOCAL_OLLAMA, kind: "unreachable", params: { in_container: 1 } }),
+      });
+      return;
+    }
+    const base_url = body.base_url === DOCKER_OLLAMA ? `${MOCK_ROOT}/home-ollama/v1` : body.base_url;
+    // On to a route set before this one, if any.
+    await route.fallback({ postData: JSON.stringify({ ...body, base_url }) });
+  });
+  return asked;
+}
+
 /** The row of a model, by its id, which each row prints under its name. */
 const row = (page: Page, id: string) => dialog(page).locator("li").filter({ has: page.getByText(id, { exact: true }) });
 
@@ -88,8 +115,11 @@ test.describe("adding AIs", () => {
     await withKey(page, "sk-e2e-once");
     await row(page, first.id).getByRole("checkbox").check();
     await row(page, second.id).getByRole("checkbox").check();
+    // A list that gives its prices says nothing of them, and asks none at the end.
+    await expect(dialog(page).getByText(t("ai.add.noPrices", { service: "OpenRouter" }))).toHaveCount(0);
     await dialog(page).getByRole("button", { name: "Add 2 AIs" }).click();
     await expect(dialog(page).getByText("2 AIs added")).toBeVisible();
+    await expect(dialog(page).getByRole("link", { name: t("ai.add.typePrice") })).toHaveCount(0);
     await dialog(page).getByRole("button", { name: "Back to settings" }).click();
     await expect(dialog(page)).toHaveCount(0);
 
@@ -478,6 +508,8 @@ test.describe("adding AIs", () => {
 
     await otherAddress(page, "http://127.0.0.1:1/v1");
     await expect(box.getByText(t("ai.add.unreachableOther", { service: "The server", address: "http://127.0.0.1:1/v1" }))).toBeVisible();
+    // Not in a container: nothing of one.
+    await expect(box.getByText(t("ai.add.inDocker"))).toHaveCount(0);
     await back();
 
     // A saved service whose key is refused can be given another.
@@ -575,6 +607,98 @@ test.describe("adding AIs", () => {
       expect.objectContaining({ model: "evermind-demo", context_own: 32_000, price_own_in: 0.5, price_own_out: 1.5 }),
     ]);
     await expect(box.getByText("1 AI added")).toBeVisible();
+    // Its price was typed: none is asked again.
+    await expect(box.getByRole("link", { name: t("ai.add.typePrice") })).toHaveCount(0);
+  });
+
+  test("each paid service says under its key where one is made, and what it needs", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // A keys page is only opened when touched: nothing is asked of its host meanwhile.
+    const hosts = new Set(Object.values(KEY_PAGES).map((address) => new URL(address!).host));
+    const elsewhere: string[] = [];
+    page.on("request", (sent) => {
+      if (hosts.has(new URL(sent.url()).host)) elsewhere.push(sent.url());
+    });
+    const box = dialog(page);
+    await openAdd(page);
+    for (const [label, family] of [
+      ["OpenRouter", "openrouter"], ["OpenAI", "openai"], ["Anthropic", "anthropic"], ["Groq", "groq"], ["Mistral", "mistral"],
+    ] as const) {
+      await chip(page, label);
+      await expect(box.getByPlaceholder("Paste the key here")).toBeVisible();
+      const link = box.getByRole("link", { name: t("ai.add.noKeyYet", { service: label }) });
+      await expect(link).toHaveAttribute("href", KEY_PAGES[family]!);
+      await expect(link).toHaveAttribute("target", "_blank");
+      expect((await link.getAttribute("rel"))?.split(/\s+/)).toEqual(expect.arrayContaining(["noopener", "noreferrer"]));
+      await expect(box.getByRole("link")).toHaveCount(1);
+      await expect(box.getByText(
+        family === "openrouter" ? t("ai.add.creditOpenRouter") : t("ai.add.creditOther", { service: label }),
+      )).toBeVisible();
+      expect(await misfits(page, "dialog[open]"), `the key of ${label}`).toEqual([]);
+      await box.getByRole("button", { name: "Back", exact: true }).click();
+    }
+    // Another address has no keys page to name.
+    await box.getByRole("button", { name: "Other address…" }).click();
+    await expect(box.getByLabel("Server address")).toBeVisible();
+    await expect(box.getByRole("link")).toHaveCount(0);
+    expect(elsewhere).toEqual([]);
+  });
+
+  test("a service that prices none of its models says so above its list, and the price is typed on the AI's page", async ({ page, request }) => {
+    await forgetServices(request, "/plain/");
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The mock's plain list says no price, as OpenAI's, Groq's and Mistral's do.
+    await routeServiceTo(page, "https://api.groq.com/openai/v1", PLAIN);
+    const box = dialog(page);
+
+    await openAdd(page);
+    await chip(page, "Groq");
+    await withKey(page, "sk-e2e-any");
+    const untold = box.getByText(t("ai.add.noPrices", { service: "Groq" }));
+    await expect(untold).toBeVisible();
+    // Above the list.
+    expect((await untold.boundingBox())!.y).toBeLessThan((await row(page, "evermind-demo").boundingBox())!.y);
+    expect(await misfits(page, "dialog[open]"), "the list").toEqual([]);
+    await row(page, "evermind-demo").getByRole("checkbox").check();
+    await box.getByRole("button", { name: "Add 1 AI" }).click();
+    await expect(box.getByText("1 AI added")).toBeVisible();
+    const [added] = await aisOn(request, "/plain/");
+    const typePrice = box.getByRole("link", { name: t("ai.add.typePrice") });
+    expect(await misfits(page, "dialog[open]"), "the end").toEqual([]);
+    await typePrice.click();
+    await expect(page).toHaveURL(new RegExp(`#/settings/ai/${added.id}$`));
+    await expect(dialog(page)).toHaveCount(0);
+    // The price's field, open to type in; once: come back to later, the page takes no focus.
+    const priceIn = page.getByLabel(t("ai.list.priceIn"), { exact: true });
+    await expect(priceIn).toBeFocused();
+    await page.goto("/#/settings");
+    await page.goBack();
+    await expect(priceIn).toBeVisible();
+    await expect(priceIn).not.toBeFocused();
+
+    // At home, a server's models cost nothing: nothing is said of their price.
+    await page.unrouteAll();
+    await routeServiceTo(page, "http://localhost:11434/v1", `${MOCK_ROOT}/home-ollama/v1`);
+    await openAdd(page);
+    await chip(page, "Ollama");
+    await expect(row(page, "evermind-demo")).toBeVisible();
+    await expect(box.getByText(t("ai.add.noPrices", { service: "Ollama" }))).toHaveCount(0);
+  });
+
+  test("in Docker, a server on this PC that does not answer is offered at the computer's own address", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const asked = await answerAsInDocker(page);
+    const box = dialog(page);
+
+    await openAdd(page);
+    await chip(page, "Ollama");
+    await expect(box.getByText(t("ai.add.unreachableLocal", { service: "Ollama", address: LOCAL_OLLAMA }))).toBeVisible();
+    await expect(box.getByText(t("ai.add.inDocker"))).toBeVisible();
+    const there = box.getByRole("button", { name: t("ai.add.tryAddress", { address: DOCKER_OLLAMA }) });
+    expect(await misfits(page, "dialog[open]"), "the failure").toEqual([]);
+    await there.click();
+    await expect(row(page, "evermind-demo")).toBeVisible();
+    expect(asked).toEqual([LOCAL_OLLAMA, DOCKER_OLLAMA]);
   });
 
   test("a server at home that does not say its size is told what Evermind counts", async ({ page }) => {
@@ -841,6 +965,43 @@ test.describe("adding AIs", () => {
           const per100 = (words.money.estimate as string).split("{amount}")[1];
           await expect(box.getByText(per100).first()).toBeVisible();
           expect(await misfits(page, "dialog[open]"), `the list, at ${width}px`).toEqual([]);
+        }
+      });
+
+      test(`what a step says of keys, prices and Docker, in ${locale}`, async ({ page, request }) => {
+        test.setTimeout(120_000);
+        const say = (key: string, vars?: Record<string, string | number>) => t(key, vars, locale);
+        await routeServiceTo(page, "https://api.groq.com/openai/v1", PLAIN);
+        await answerAsInDocker(page);
+        await inLocale(page, locale);
+        await page.addInitScript(rootAt, "32px");
+        const box = page.getByRole("dialog");
+        const demo = box.locator("li").filter({ has: page.getByText("evermind-demo", { exact: true }) });
+        for (const [width, height] of [[390, 844], [320, 640]]) {
+          await forgetServices(request, "/plain/");
+          await page.setViewportSize({ width, height });
+          await page.goto("/#/settings");
+          await page.reload();
+          await page.getByRole("button", { name: say("ai.add.open"), exact: true }).click();
+          await box.getByRole("button", { name: "Groq", exact: true }).click();
+          await expect(box.getByRole("link", { name: say("ai.add.noKeyYet", { service: "Groq" }) })).toBeVisible();
+          await expect(box.getByText(say("ai.add.creditOther", { service: "Groq" }))).toBeVisible();
+          expect(await misfits(page, "dialog[open]"), `the key, at ${width}px`).toEqual([]);
+          await box.getByPlaceholder(say("ai.add.keyPlaceholder")).fill("sk-e2e-any");
+          await box.getByRole("button", { name: say("ai.add.seeModels") }).click();
+          await expect(box.getByText(say("ai.add.noPrices", { service: "Groq" }))).toBeVisible();
+          expect(await misfits(page, "dialog[open]"), `the list, at ${width}px`).toEqual([]);
+          await demo.getByRole("checkbox").check();
+          await box.getByRole("button", { name: say("ai.add.addCount", { count: 1 }) }).click();
+          await expect(box.getByRole("link", { name: say("ai.add.typePrice") })).toBeVisible();
+          expect(await misfits(page, "dialog[open]"), `the end, at ${width}px`).toEqual([]);
+          await box.getByRole("button", { name: say("ai.add.backToSettings") }).click();
+
+          await page.getByRole("button", { name: say("ai.add.open"), exact: true }).click();
+          await box.getByRole("button", { name: "Ollama", exact: true }).click();
+          await expect(box.getByText(say("ai.add.inDocker"))).toBeVisible();
+          await expect(box.getByRole("button", { name: say("ai.add.tryAddress", { address: DOCKER_OLLAMA }) })).toBeVisible();
+          expect(await misfits(page, "dialog[open]"), `the failure in Docker, at ${width}px`).toEqual([]);
         }
       });
     }

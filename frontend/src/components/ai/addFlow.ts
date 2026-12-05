@@ -31,6 +31,50 @@ export const CHIPS: Chip[] = [
   { family: "mistral", label: "Mistral", provider: "openai-compatible", base_url: "https://api.mistral.ai/v1", local: false },
 ];
 
+/** The page where each paid service lets its account make a key, on the service's own domain:
+ *  opened in another tab, and only when touched. A service with none here shows no such line. */
+export const KEY_PAGES: Partial<Record<Family, string>> = {
+  openrouter: "https://openrouter.ai/keys",
+  openai: "https://platform.openai.com/api-keys",
+  anthropic: "https://platform.claude.com/settings/keys",
+  groq: "https://console.groq.com/keys",
+  mistral: "https://console.mistral.ai/api-keys",
+};
+
+/** The name Docker gives a container for the computer it runs on. */
+const DOCKER_HOST = "host.docker.internal";
+
+/** The same address with the computer's own name for its host, the rest as typed; null when it is
+ *  not an address. */
+export function dockerAddress(address: string): string | null {
+  const parts = /^([a-z][a-z0-9+.-]*:\/\/)(\[[^\]]*\]|[^:/?#]*)(.*)$/i.exec(address.trim());
+  return parts && parts[2] ? `${parts[1]}${DOCKER_HOST}${parts[3]}` : null;
+}
+
+/** The address to try instead, when Evermind runs in Docker and a server on this PC did not answer:
+ *  only where the read was of the address on screen, which a saved service's is not. */
+export function dockerRetry(state: FlowState): string | null {
+  const { error, draft } = state;
+  if (state.step !== "failed" || error?.kind !== "unreachable" || !error.inContainer || !draft) return null;
+  if (state.serviceId !== null && !state.newKey) return null;
+  return dockerAddress(draft.base_url);
+}
+
+/** A list from a service not at home of which no row says a price, not even a part of one: what
+ *  its AIs cost cannot be counted until it is typed. */
+export function pricesUntold(list: ProbeResult): boolean {
+  return !list.local && list.models.length > 0
+    && list.models.every(({ price }) => price.input === null && price.output === null && !price.varies);
+}
+
+/** An AI whose replies Spending cannot count: online, its price neither read nor typed, and not one
+ *  that the service sets reply by reply. */
+export function priceMissing(ai: Ai): boolean {
+  const { price } = ai;
+  return !ai.service.local && !price.varies
+    && ((price.own_in ?? price.read_in) === null || (price.own_out ?? price.read_out) === null);
+}
+
 export type Step = "where" | "key" | "address" | "reading" | "failed" | "pick" | "done";
 
 /** What the person told of a ticked model that its server did not. */
@@ -43,6 +87,8 @@ export interface Answer {
 export interface FlowError {
   kind: string;
   message: string;
+  /** The server runs in a container and the address was on this PC: "localhost" is the container. */
+  inContainer?: boolean;
 }
 
 export interface FlowState {

@@ -895,7 +895,14 @@
       "done_one": "1 AI added",
       "doneHint": "They are already in the list of your conversations, under the typing area.",
       "doneHint_one": "It is already in the list of your conversations, under the typing area.",
-      "backToSettings": "Back to settings"
+      "backToSettings": "Back to settings",
+      "noKeyYet": "No key yet? Create one on {service}'s keys page.",
+      "creditOpenRouter": "A free account is enough for its free models; the others need credit.",
+      "creditOther": "{service} answers only once the account has credit or a payment method.",
+      "noPrices": "{service} does not tell Evermind its prices: Spending cannot count what these AIs cost until their price is typed, on each AI's page.",
+      "typePrice": "Type its price",
+      "inDocker": "Evermind runs in Docker: from there, “localhost” is the container, not your computer.",
+      "tryAddress": "Try {address}"
     },
     "list": {
       "search": "Search models…",

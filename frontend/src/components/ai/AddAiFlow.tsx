@@ -11,9 +11,10 @@ import type { Ai, Conversation, Family, Service, WayFields } from "@/types";
 import { clsx } from "clsx";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { useEffect, useId, useReducer, useRef, useState } from "react";
+import { Link } from "react-router";
 import {
-  CHIPS, HOSTED_FAMILIES, LOCAL_FAMILIES, footOf, have, initial, reduce, serviceRef, toCreate,
-  type Chip, type FlowError, type FlowEvent, type FlowState, type Origin,
+  CHIPS, HOSTED_FAMILIES, KEY_PAGES, LOCAL_FAMILIES, dockerRetry, footOf, have, initial, priceMissing, pricesUntold,
+  reduce, serviceRef, toCreate, type Chip, type FlowError, type FlowEvent, type FlowState, type Origin,
 } from "./addFlow";
 import { EstimateLine } from "./EstimateLine";
 import { ModelPickList } from "./ModelPickList";
@@ -50,6 +51,8 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
   const [way, setWay] = useState<WayFields | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rereading, setRereading] = useState(false);
+  // The first AI the foot added: its page is where a price not given is typed.
+  const [added, setAdded] = useState<Ai | null>(null);
   // One read at a time: the one asked last is the only one whose answer counts.
   const reading = useRef<AbortController | null>(null);
   // Read before the request is sent: two touches in one frame both arrive before the button is
@@ -78,7 +81,12 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
   useEffect(() => () => reading.current?.abort(), []);
 
   function errorOf(error: unknown): FlowError {
-    return { kind: error instanceof DataError ? error.kind ?? "unexpected" : "unexpected", message: describeError(error, t) };
+    const told = error instanceof DataError ? error : null;
+    return {
+      kind: told?.kind ?? "unexpected",
+      message: describeError(error, t),
+      ...(told?.params?.in_container ? { inContainer: true } : {}),
+    };
   }
 
   /** Asks the server for the list, for the state the flow is now in. */
@@ -134,6 +142,7 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
       } else {
         const result = await connections.models.create(toCreate(state));
         setAis((before) => [...before.filter((ai) => !result.models.some((made) => made.id === ai.id)), ...result.models]);
+        setAdded(result.models.find((ai) => ai.model === state.picked[0]) ?? result.models[0] ?? null);
         dispatch({ type: "added" });
         onAdded(result);
       }
@@ -156,6 +165,7 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
       {state.step === "key" && (
         <KeyStep
           service={name ?? ""}
+          family={family}
           initialKey={state.draft?.api_key ?? ""}
           onKey={(key) => go({ type: "key", key })}
           onBack={() => go({ type: "back" })}
@@ -206,9 +216,21 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
         <div className="flex flex-col items-start gap-3" role="status">
           <p className="font-display text-lg font-semibold">{t("ai.add.done", { count: state.picked.length })}</p>
           <p className="text-sm text-mist">{t("ai.add.doneHint", { count: state.picked.length })}</p>
-          <button type="button" className="btn btn-primary mt-2" onClick={onClose}>
-            {t("ai.add.backToSettings")}
-          </button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {added && priceMissing(added) && (
+              // Its page, with the price's field open: Spending counts nothing of it until then.
+              <Link
+                to={`/settings/ai/${added.id}`}
+                state={{ price: true }}
+                className="btn btn-ghost max-w-full whitespace-normal"
+              >
+                {t("ai.add.typePrice")}
+              </Link>
+            )}
+            <button type="button" className="btn btn-primary max-w-full whitespace-normal" onClick={onClose}>
+              {t("ai.add.backToSettings")}
+            </button>
+          </div>
         </div>
       )}
     </Modal>
@@ -403,8 +425,9 @@ export function KeyField({ value, onChange, placeholder, id }: {
   );
 }
 
-function KeyStep({ service, initialKey, onKey, onBack }: {
+function KeyStep({ service, family, initialKey, onKey, onBack }: {
   service: string;
+  family: Family;
   initialKey: string;
   onKey(key: string): void;
   onBack(): void;
@@ -412,6 +435,9 @@ function KeyStep({ service, initialKey, onKey, onBack }: {
   const t = useT();
   const id = useId();
   const [key, setKey] = useState(initialKey);
+  // Named as the service's site is, whatever name its saved copy was given.
+  const site = CHIPS.find((chip) => chip.family === family)?.label ?? service;
+  const keysPage = KEY_PAGES[family];
   return (
     <form
       className="flex flex-col gap-3"
@@ -422,6 +448,22 @@ function KeyStep({ service, initialKey, onKey, onBack }: {
     >
       <label htmlFor={id} className="font-display text-lg font-semibold">{t("ai.add.keyTitle", { service })}</label>
       <KeyField id={id} value={key} onChange={setKey} placeholder={t("ai.add.keyPlaceholder")} />
+      {keysPage && (
+        // Another tab, which learns nothing of this page; Evermind itself asks nothing of the site.
+        <a
+          className="self-start py-1 text-sm text-ember-400 underline underline-offset-2 hover:text-ember-300"
+          href={keysPage}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t("ai.add.noKeyYet", { service: site })}
+        </a>
+      )}
+      {HOSTED_FAMILIES.has(family) && (
+        <p className="text-sm text-mist">
+          {family === "openrouter" ? t("ai.add.creditOpenRouter") : t("ai.add.creditOther", { service: site })}
+        </p>
+      )}
       <p className="text-sm text-mist">{t("ai.add.keyOnce")}</p>
       <div className="mt-2 flex flex-wrap justify-between gap-2">
         <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={onBack}>{t("ai.add.back")}</button>
@@ -482,6 +524,9 @@ function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEv
   // A local chip's address is put right here: the server may listen elsewhere, or on another PC.
   const [address, setAddress] = useState(state.draft?.base_url ?? "");
   const refused = state.error?.kind === "model_auth_refused";
+  // In Docker, the server on this PC is reached at the computer's own name.
+  const inDocker = state.error?.kind === "unreachable" && state.error.inContainer === true;
+  const there = dockerRetry(state);
   return (
     <form
       className="flex flex-col items-start gap-3"
@@ -490,7 +535,20 @@ function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEv
         onEvent({ type: "retry", ...(state.chip?.local ? { base_url: address } : {}) });
       }}
     >
-      <p role="alert" className="text-sm text-blood">{line}</p>
+      {/* Said with the failure, in the same announcement. */}
+      <div role="alert" className="flex flex-col gap-3">
+        <p className="text-sm text-blood">{line}</p>
+        {inDocker && <p className="text-sm text-parchment-dim">{t("ai.add.inDocker")}</p>}
+      </div>
+      {there && (
+        <button
+          type="button"
+          className="btn btn-primary max-w-full whitespace-normal [overflow-wrap:anywhere]"
+          onClick={() => onEvent({ type: "retry", base_url: there })}
+        >
+          {t("ai.add.tryAddress", { address: there })}
+        </button>
+      )}
       {state.chip?.local && (
         <label className="flex w-full flex-col gap-1.5 text-sm text-parchment-dim" htmlFor={id}>
           {t("ai.add.addressLabel")}
@@ -509,7 +567,9 @@ function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEv
         </label>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="btn btn-primary max-w-full whitespace-normal">{t("ai.add.retry")}</button>
+        <button type="submit" className={clsx("btn max-w-full whitespace-normal", there ? "btn-ghost" : "btn-primary")}>
+          {t("ai.add.retry")}
+        </button>
         {refused && state.serviceId !== null && (
           <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={() => onEvent({ type: "newKey" })}>
             {t("ai.add.changeKey")}
@@ -564,6 +624,9 @@ function Pick({ state, name, family, way, have: already, rereading, failure, onE
           </p>
           <p className="text-sm text-mist">{t("ai.add.which")}</p>
         </div>
+      )}
+      {state.list && pricesUntold(state.list) && (
+        <p className="text-sm text-parchment-dim">{t("ai.add.noPrices", { service: shownName })}</p>
       )}
       {failure && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2">

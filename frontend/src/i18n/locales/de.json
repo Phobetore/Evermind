@@ -895,7 +895,14 @@
       "done_one": "1 KI hinzugefügt",
       "doneHint": "Die KIs stehen schon in der Liste Ihrer Unterhaltungen, unter dem Eingabefeld.",
       "doneHint_one": "Die KI steht schon in der Liste Ihrer Unterhaltungen, unter dem Eingabefeld.",
-      "backToSettings": "Zurück zu den Einstellungen"
+      "backToSettings": "Zurück zu den Einstellungen",
+      "noKeyYet": "Noch kein Schlüssel? Erstellen Sie einen auf der Schlüsselseite von {service}.",
+      "creditOpenRouter": "Für die kostenlosen Modelle genügt ein kostenloses Konto; die anderen brauchen Guthaben.",
+      "creditOther": "{service} antwortet erst, wenn das Konto Guthaben oder ein Zahlungsmittel hat.",
+      "noPrices": "{service} nennt Evermind keine Preise: Ausgaben kann nicht zählen, was diese KIs kosten, solange ihr Preis nicht auf der Seite der jeweiligen KI eingetragen ist.",
+      "typePrice": "Preis eintragen",
+      "inDocker": "Evermind läuft in Docker: Von dort aus ist „localhost“ der Container, nicht Ihr Rechner.",
+      "tryAddress": "{address} versuchen"
     },
     "list": {
       "search": "Modell suchen…",
