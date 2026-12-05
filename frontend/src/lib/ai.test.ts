@@ -394,11 +394,11 @@ describe("the lines of an ai", () => {
     const none = ai().price;
     expect(priceLine(none, true, fr)).toBe("gratuit");
     expect(priceLine({ ...none, read_in: 0, read_out: 0 }, false, fr)).toBe("gratuit");
-    expect(priceLine({ ...none, read_in: 3, read_out: 15 }, false, fr)).toBe("3 $ lus, 15 $ écrits, le million de tokens");
-    expect(priceLine({ ...none, read_in: 5.7, read_out: 0.075 }, false, fr)).toBe("5,70 $ lus, 0,075 $ écrits, le million de tokens");
+    expect(priceLine({ ...none, read_in: 3, read_out: 15 }, false, fr)).toBe("3 $ lus, 15 $ écrits, le million de tokens");
+    expect(priceLine({ ...none, read_in: 5.7, read_out: 0.075 }, false, fr)).toBe("5,70 $ lus, 0,075 $ écrits, le million de tokens");
     expect(priceLine({ ...none, read_in: 5.7, read_out: 0.075 }, false, en)).toBe("$5.70 read, $0.075 written, per million tokens");
-    expect(priceLine({ ...none, own_in: 1, own_out: 2 }, false, fr)).toBe("1 $ lus, 2 $ écrits, le million de tokens");
-    expect(priceLine({ ...none, read_in: 3, read_out: 15, own_in: 1, own_out: 2 }, false, fr)).toBe("1 $ lus, 2 $ écrits, le million de tokens");
+    expect(priceLine({ ...none, own_in: 1, own_out: 2 }, false, fr)).toBe("1 $ lus, 2 $ écrits, le million de tokens");
+    expect(priceLine({ ...none, read_in: 3, read_out: 15, own_in: 1, own_out: 2 }, false, fr)).toBe("1 $ lus, 2 $ écrits, le million de tokens");
     expect(priceLine({ ...none, varies: true }, false, fr)).toBe("prix selon le modèle choisi par le service");
     expect(priceLine(none, false, fr)).toBe("prix non indiqué");
     expect(priceLine({ ...none, read_in: 3 }, false, fr)).toBe("prix non indiqué");
