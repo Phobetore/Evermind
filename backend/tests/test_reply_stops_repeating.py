@@ -447,3 +447,23 @@ async def test_a_reply_stopped_under_mock_loops_is_sent_cut_after_and_never_cont
     assert not any("Elle nous a frappés" in str(m["content"]) for m in sent)
     assert "repeated" not in (await last_reply(client, convo["id"]))["meta"]
 
+
+# The mark, once the version is rewritten.
+
+
+async def test_the_mark_stays_with_its_version_and_goes_when_it_is_rewritten_by_hand(client, model):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+    writes(model, "*She nods.* Fine.")
+    await send(client, convo["id"], content=None, mode="regenerate")
+    reply = await last_reply(client, convo["id"])
+    # The version written again has no mark; the one stopped keeps its own.
+    assert set(reply["meta"]["repeated"]) == {"0"}
+
+    edited = (await client.patch(f"/api/messages/{reply['id']}",
+                                 json={"content": "*She nods.* Fine, then.", "active_index": 1})).json()
+    assert set(edited["meta"]["repeated"]) == {"0"}
+    # Rewritten by hand, what it says is no longer what its stop left: what is sent would be.
+    edited = (await client.patch(f"/api/messages/{reply['id']}",
+                                 json={"content": KEPT + " Puis elle se tait.", "active_index": 0})).json()
+    assert "repeated" not in edited["meta"]
