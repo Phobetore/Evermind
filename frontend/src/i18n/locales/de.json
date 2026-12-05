@@ -1204,7 +1204,7 @@
       "choose": "Wählen Sie, was gelöscht wird",
       "count": "{count:grouped} Aufrufe, vom {first} bis zum {last}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
       "count_one": "1 Aufruf, am {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
-      "countSameDay": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben unberührt.",
+      "countSameDay": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
       "none": "Vor diesem Datum gibt es nichts zu löschen.",
       "confirm": "Löschen"
     },

@@ -1204,7 +1204,7 @@
       "choose": "Choose what goes",
       "count": "{count:grouped} calls, from {first} to {last}. This cannot be undone. Your conversations and your AIs stay as they are.",
       "count_one": "1 call, on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
-      "countSameDay": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your AIs do not move.",
+      "countSameDay": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
       "none": "Nothing to clear before this date.",
       "confirm": "Clear"
     },
