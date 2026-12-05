@@ -22,8 +22,16 @@ from .conftest import messages_of, send, setup_conversation
 from .helpers import add_model, cap, first_ai
 from .test_calls_capture import counted, piece, recorded
 from .test_my_ais_api import HOSTED, Model, conversation_on
-from .test_reply_stops_repeating import KEPT, LOOPING, SAID, START, Lines, Looping, last_reply, writes
-
+from .test_reply_stops_repeating import (
+    KEPT,
+    LOOPING,
+    SAID,
+    START,
+    Lines,
+    Looping,
+    last_reply,
+    writes,
+)
 
 MOCK = Path(__file__).resolve().parents[2] / "scripts" / "mock_llm.py"
 
