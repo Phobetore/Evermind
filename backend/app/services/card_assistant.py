@@ -409,12 +409,12 @@ def _end(job: Job, error: BaseException | None) -> None:
     whole = parse_llm_json(text) is not None
     draft = progress["cleaned"]
     parsed = progress["parsed"]
-    # An answer that ended on its own and still does not read whole: what lies past where its
-    # reading stopped is read again from each field's name on, and the field the stop cut is left
-    # out, to be asked for again.
+    # An answer that does not read whole, however it ended: what lies past where its reading
+    # stopped is read again from each field's name on, and the field the stop cut is left out, to
+    # be asked for again. Only one that ended on its own is said not to have been read.
     unread = (error is None and not job.stopped and not whole and bool(text.strip())
               and job.stop_reason != STOPPED_FOR_LENGTH)
-    if unread:
+    if not whole:
         after, cut_off = card_fields_after(text)
         parsed = {**{k: v for k, v in parsed.items() if k != cut_off}, **after}
         draft = _cleaned(parsed, job.existing)

@@ -720,6 +720,40 @@ async def test_an_answer_cut_short_is_not_said_unread(client, fake_provider):
     state = await assist(client)
     assert (state["cut"], state["unread"]) == (True, False)
     assert "example_dialogues" not in state["draft"]
+    assert "alternate_greetings" not in state["draft"], "an opening cut at a quote is no opening"
+
+
+async def test_an_answer_cut_short_keeps_the_fields_past_an_opening_that_cannot_be_read(
+        client, fake_provider, caplog):
+    await add_connection(client)
+    answer = with_stray_quote({**CARD, "lore_entries": LORE[:1]})
+    answer = answer[:answer.index('"lore_entries"') + 30]
+    fake_provider.script = [ProviderEvent(type="delta", text=answer),
+                            ProviderEvent(type="done", stop="length")]
+    state = await assist(client)
+    assert state["draft"]["example_dialogues"] == CARD["example_dialogues"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert "alternate_greetings" not in state["draft"]
+    assert state["missing"] == ["alternate_greetings", "lore_entries"]
+    assert (state["cut"], state["unread"]) == (True, False)
+    assert warnings_of(caplog) == []
+
+
+async def test_a_stop_past_an_opening_that_cannot_be_read_keeps_what_follows_and_is_no_failure(
+        client, paced, caplog):
+    await add_connection(client)
+    answer = with_stray_quote({**CARD, "lore_entries": LORE[:1]})
+    job_id = await begin(client)
+    await paced(ProviderEvent(type="delta", text=answer[:answer.index('"lore_entries"')]))
+
+    state = (await client.delete(f"/api/characters/assist/{job_id}")).json()
+
+    assert state["draft"]["example_dialogues"] == CARD["example_dialogues"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert "alternate_greetings" not in state["draft"]
+    assert state["missing"] == ["alternate_greetings", "lore_entries"]
+    assert (state["stopped"], state["unread"], state["error"]) == (True, False, None)
+    assert warnings_of(caplog) == []
 
 
 def test_the_keys_asked_for_name_their_subject_and_never_an_everyday_word():
