@@ -743,6 +743,30 @@ describe("other words, more words", () => {
     expect((await messagesOf(a, id))[2].variants).toEqual(["Fresh bread.", "Warm rolls."]);
   });
 
+  test("a message sent again on the page whose turn is still ending, after another window cut it away, is refused and kept nowhere", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    const { user_message } = await send(a, id, "Hello.", "c1");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 20);
+    // The page's end is slow to write: its turn stays in it while another window cuts.
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    a.before = async (call, key) => {
+      if (call === "set" && key === `c/${id}`) await gate;
+    };
+    const b = await windowOn(store);
+    await b.data.conversations.get(id);
+    let cut = false;
+    void b.data.messages.removeFrom(user_message!.id).then(() => (cut = true));
+    await until(() => cut);
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome."]);
+    await expect(send(a, id, "Hello.", "c1")).rejects.toMatchObject({ kind: "turn_running" });
+    a.before = null;
+    open();
+    await until(() => ended(store, id));
+    expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome."]);
+  });
+
   test("edit and send again asks nothing new of the source: the message changed, what followed it cut, and a new reply", async () => {
     const { store, a, id } = await answered();
     const [, person, reply] = await messagesOf(a, id);

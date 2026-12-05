@@ -766,6 +766,13 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     }
     await local.accepted.promise;
     if (local.failure) throw local.failure;
+    // Given back while it is in the story: another window may have cut it away while the turn runs
+    // (a cut whose stop did not land goes on all the same), and a message said kept that is not
+    // would lose the person's words. Read only for a message sent again.
+    if (mode === "send" && local.userMessage) {
+      const message = await sentBefore(id, clientId!).catch(() => null);
+      if (!message) throw turnRunning();
+    }
     return { user_message: local.userMessage };
   }
   const T: Leading = {
