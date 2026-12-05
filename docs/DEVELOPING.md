@@ -471,17 +471,21 @@ wrote 704 words. `ai_call.pen_ceiling` gives the ceiling it is sent, `PEN_ROOM` 
 330 words) at most, under the one the call has: a ceiling set by hand below it stays, one that is
 not sent is not sent for the pen either, and a model that reasons keeps what it has, its thinking
 would take the room (a pen that spends it all thinking fails as it did and teaches its AI that it
-reasons, so the next is not sent it). Anthropic's pen is sent the room though its reply is sent
-the 4096 it requires. The room is not smaller because the stop must see a loop inside it: the
-loops measured, the fake model's and the 704 words above, are seen once some 410 to 440 tokens of
-them have come, and their stream is closed before its end from some 470 to 480. At 300 the
-ceiling would end them first and the box would be given them. Only `max_tokens` changes in what
-is sent; the story is the one a reply reads. `chat_service.read_pen` reads the stream as a turn
-does (every `REPEAT_CHECK_CHARS` and once at the end, `cut_repeat`), closes it at the first repeat
-and gives the box what the pen added before it. With a start typed, the text looked at is the
-start and the pen's words joined as the page joins them, and only what the pen adds can be cut.
-Fewer than three words kept is a pen that wrote nothing (`model_empty`). The call's row says
-`cut`, as for a pen cut at its ceiling.
+reasons, so the next is not sent it). A pen that sends nothing, or only thinking between `<think>`
+tags, and ends on a room of its own, narrower than its AI's, teaches the same: some models reason
+and show none of it. One that wrote, if only blanks, a loop or a line the box is never given, is
+told `model_empty` and teaches nothing; nor does one that ends empty on its AI's own ceiling, and a
+reply learns only from reasoning it shows and, when it wrote, is never told it only thought.
+Anthropic's pen is sent the room though its reply is sent the 4096 it requires. The room is not
+smaller because the stop must see a loop inside it: the loops measured, the fake model's and the
+704 words above, are seen once some 410 to 440 tokens of them have come, and their stream is
+closed before its end from some 470 to 480. At 300 the ceiling would end them first and the box
+would be given them. Only `max_tokens` changes in what is sent; the story is the one a reply
+reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CHECK_CHARS` and
+once at the end, `cut_repeat`), closes it at the first repeat and gives the box what the pen added
+before it. With a start typed, the text looked at is the start and the pen's words joined as the
+page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen that
+wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling.
 
 A known limit of the room: a pen that says a passage again only a few times and ends on its own,
 which the detector does not see (the last of the known limits below), is bounded by the room

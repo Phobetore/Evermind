@@ -254,14 +254,20 @@ async def test_a_pen_sent_its_ais_own_ceiling_that_ends_on_it_empty_teaches_noth
 
 @pytest.mark.parametrize(("written", "reason", "answered"), [
     # It wrote, and its room ran out: the box is given what came.
-    ("*Je souris et", "length", 200),
+    ("*Je souris et", "length", None),
     # It wrote a loop, seen once the stream ended on its room: too little before it to give.
-    (" ".join(["Elle frappe,"] * 150), "length", 502),
+    (" ".join(["Elle frappe,"] * 150), "length", "model_empty"),
+    # It wrote the character's own line up to its room, which the box is never given.
+    ("\nSerana: Elle parle encore…", "length", "model_empty"),
+    # It wrote nothing but blanks up to its room.
+    ("  \n\n  ", "length", "model_empty"),
     # Nothing written, but it ended on its own: no room ran out.
-    ("", "stop", 502),
-], ids=["cut", "looped", "ended"])
+    ("", "stop", "model_empty"),
+], ids=["cut", "looped", "their-line", "blanks", "ended"])
 async def test_a_pen_that_wrote_or_ended_on_its_own_teaches_nothing_of_thinking(
         client, monkeypatch, written, reason, answered):
+    """Whatever the box is then given, a model that wrote did not spend its room thinking, and is
+    never said to have."""
     monkeypatch.setattr("app.services.chat_service.REPEAT_CHECK_CHARS", 10**9)  # no look before
     _, convo = await hosted(client, **cap(1024))
     served = Model(whole("*Elle sourit.*")).serve(monkeypatch)
@@ -271,9 +277,45 @@ async def test_a_pen_that_wrote_or_ended_on_its_own_teaches_nothing_of_thinking(
 
     resp = await client.post(pen_url(convo["id"]))
 
-    assert resp.status_code == answered
+    if answered is None:
+        assert resp.status_code == 200, resp.text
+    else:
+        assert (resp.status_code, resp.json()["kind"]) == (502, answered)
     assert served.bodies[-1]["max_tokens"] == PEN_ROOM
     assert (await first_ai(client))["reasons"] is None
+
+
+async def test_a_pen_of_blanks_its_server_withheld_still_names_its_word(client, monkeypatch):
+    """It wrote, which says only that it did not only think: its server's word stands."""
+    _, convo = await hosted(client, **cap(1024))
+    served = Model(whole("*Elle sourit.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    served.answers = [whole("  \n", "content_filter")]
+
+    resp = await client.post(pen_url(convo["id"]))
+
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_withheld")
+
+
+@pytest.mark.parametrize("written", [
+    "<think>" + " ".join(f"Étape {n} : je pèse la voix et l'enjeu." for n in range(40)),
+    "<think>Je pèse la voix et l'enjeu.</think>\n",
+], ids=["open", "closed"])
+async def test_a_pen_whose_room_ran_out_on_thinking_it_wrote_learns_it_reasons(
+        client, monkeypatch, written):
+    """Thinking some models write into the stream, between <think> tags: all it sent before its
+    room ran out, and no word of the pen's."""
+    _, convo = await hosted(client, **cap(1024))
+    served = Model(whole("*Elle sourit.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    served.answers = [[piece(content=written),
+                       counted({"prompt_tokens": 100, "completion_tokens": 500}, "length"), "[DONE]"]]
+
+    resp = await client.post(pen_url(convo["id"]))
+
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_only_thought")
+    assert served.bodies[-1]["max_tokens"] == PEN_ROOM
+    assert (await first_ai(client))["reasons"] is True
 
 
 # The stop.

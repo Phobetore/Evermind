@@ -678,7 +678,12 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             # It wrote, but only what the reply already said: nothing to add, however long it
             # thought before.
             return {"kind": "nothing_added", "message": "The model had nothing to add."}
-        if why := unwritten(Answer(text, thought, stop)):
+        why = unwritten(Answer(text, thought, stop))
+        if why is not None and why.kind == MODEL_ONLY_THOUGHT and strip_thought("".join(chunks)):
+            # It wrote, read on what arrived: blanks, or a line trimming takes away. It did not
+            # only think, and its room is not what failed.
+            why = None
+        if why is not None:
             failure = {"kind": why.kind, "message": why.message}
             if why.reason:
                 failure["reason"] = why.reason
@@ -810,11 +815,14 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
             # Stopped for repeating itself: what came before the repeat, if that is a few words.
             text = kept if len(repeat_words(kept)) >= PEN_MIN_WORDS else ""
         recording.mark("whole" if text else "empty")
-    # A pen that ran out of a room of its own, narrower than its AI's, with nothing written spent
-    # it on thinking, shown or not: some models reason without a word of it in the stream. Sent
-    # the same room again it would fail at every press; known to reason, it is sent its AI's.
-    ran_out = (not text and kept is None and answer.stop == STOPPED_FOR_LENGTH
-               and room != call["max_tokens"])
+    # Whether the model wrote, read on what it sent rather than on what the box is given: blanks,
+    # a line trimming takes away or a loop the stop cut are words it wrote; thinking between
+    # <think> tags is not.
+    wrote = strip_thought(answer.text) != ""
+    # A pen that ran out of a room of its own, narrower than its AI's, without writing spent it on
+    # thinking, shown or not: some models reason without a word of it in the stream. Sent the
+    # same room again it would fail at every press; known to reason, it is sent its AI's.
+    ran_out = not wrote and answer.stop == STOPPED_FOR_LENGTH and room != call["max_tokens"]
     if answer.thought > 0 or ran_out:
         await learned_it_reasons(db, call)
     if not text:
@@ -823,6 +831,9 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
         if kept is not None:
             # It was stopped, so how its server ended it says nothing of why there is no text.
             raise AppError("The model did not suggest anything. Try again.", 502, kind=MODEL_EMPTY)
-        raise unwritten(Answer(text, answer.thought, answer.stop)) or AppError(
-            "The model did not suggest anything. Try again.", 502, kind=MODEL_EMPTY)
+        why = unwritten(Answer(text, answer.thought, answer.stop))
+        if why is not None and why.kind == MODEL_ONLY_THOUGHT and wrote:
+            why = None  # it wrote, if nothing the box is given: it did not only think
+        raise why or AppError("The model did not suggest anything. Try again.", 502,
+                              kind=MODEL_EMPTY)
     return {"text": text}
