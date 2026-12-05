@@ -380,6 +380,56 @@ Three things are worth knowing before changing it:
   as instruction rather than as its voice, so it is only ever a fallback.
   Observed on `rocinante-x-12b-v1`; `snowpiercer-15b-v4` handles either.
 
+## Replies that repeat
+
+Some models, once they loop, say the same sentence again up to their ceiling, or chain clause
+after clause that opens alike, and every reply after copies them. `prompting/repeats.py` tells
+such a reply and where its repeat begins; `frontend/src/engine/repeats.ts` is its twin, and
+`backend/tests/cases/repeats.json` holds both. `cut_repeat` gives the text kept, or nothing when
+the text does not loop; `repeat_start` gives the place, in Python only, since a place counts code
+points there and UTF-16 units in TypeScript.
+
+The words read are runs of letters and digits, lowercased, an apostrophe between two of them
+included: "j'ai", "c'est", "I'm" are one word (`repeat_words`). Three signs tell a loop:
+
+- **a cycle**: the same 2 to 60 words, 3 of them different at least, said 8 times in a row or
+  more, the repeats covering 80 words or more;
+- **a chain**: 25 clauses in a row or more that open on the same two words, 150 words in all. A
+  clause runs up to `, ; : . ! ? …`, a line break, `*`, `—`, `«`, `»` or `"`; its first word is
+  passed over when it is a conjunction such as "et", "and", "y" or "und", and only the first;
+- **a sequence**: 8 words, 4 of them different at least, said 10 times anywhere in the text, none
+  overlapping the time counted before.
+
+Once a sign tells a loop, the same signs set lower (4 times and 40 words, 12 clauses and 80 words,
+4 times) find where it began, since a loop often starts in a repeat too short to tell one alone.
+The text is cut at the second time of the earliest of them: what came before and the first time
+are kept, never an empty text, without the spaces, commas, semicolons, colons and line breaks it
+would end on, nor an asterisk, quote, guillemet, bracket or dash left after a space to open the
+second time.
+
+The thresholds come from 165 healthy replies of three testers and two models (none is cut), 55
+replies of a model that loops (45 caught, 38 of the 39 that run 600 words or more), and 56
+healthy texts written to repeat on purpose: prayers, refrains, chants, litanies, tables, lists.
+A false alarm is the worst outcome, so they are set high, and a loop missed costs what it cost
+before. A model that loops otherwise, or a healthy reply taken for a loop, is settled with new
+cases in `repeats.json`, never by moving a threshold without replies to measure it on. The known
+limits, the first two recorded as cases with "known limit" in their name:
+
+- two healthy texts are still cut: a crowd that shouts a three-word cry forty times ("Blood for
+  Ares!"), and a decade of the rosary, ten Hail Marys in a row. No threshold clears the rosary
+  without losing loops;
+- a loop of two sentences in a language written without spaces (Chinese, Japanese) is not seen:
+  each sentence is one word there, and a cycle needs three different words. Three sentences or
+  more are seen. The chain and the sequence see nothing there either (no spaces, and `。，` are
+  not clause marks);
+- the sequence counts its ten times anywhere in a reply, so a table or a list that says the same
+  eight words on ten lines or more would be cut;
+- loops that stop on their own after a few repeats (a chain of 9 or 13 clauses, a passage said 4
+  or 5 times) are not caught, nor a reply of 790 words whose clauses that open alike are mixed
+  with others every few clauses: 10 of the 55.
+
+A change that heals one of these changes its case on purpose (`CHANGED_ON_PURPOSE`).
+
 ## The memory of a long story
 
 A conversation remembers by facts and a summary, both tied to the story by message positions.
@@ -649,6 +699,9 @@ Some things cannot be the same between Python and JavaScript:
 - an integer past 2^53, which a double rounds, and one in a model's answer past
   the largest double (about 1.8e308), which JavaScript reads as Infinity;
 - the letters that only Unicode 16 cases, which Node knows and Python 3.13 does not;
+- the letters that only Unicode 16 has (U+A7CB, U+1C89, U+105C0 and some 4,000 more), which
+  Node reads as letters, so as words of a reply that repeats, and Python 3.13 does not. Both
+  lowercase every letter they share alike;
 - a text that grows past the longest string V8 accepts, such as a name repeated
   by thousands of `{{char}}`;
 - a whole float such as `3.0` given as input, which `JSON.parse` hands back as an
