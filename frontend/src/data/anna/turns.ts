@@ -936,7 +936,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     );
     if (added) {
       T.userMessage = await story.append(id, story.stored(added), clientId ?? added.id, {
-        at, after: messages.at(-1)?.id ?? null, title: shape.title, now,
+        at, after: story.newest(inputs.story), title: shape.title, now,
       });
     } else if (answering) {
       // Sent before under this client id and still the last: it waits for its reply again.

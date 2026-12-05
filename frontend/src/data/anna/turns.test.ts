@@ -380,6 +380,32 @@ describe("the rules of a turn", () => {
     expect(count(a, "run")).toBe(0);
   });
 
+  test.for(["a closed page", "the first line of the tail"])(
+    "a story cut from %s, its tail left empty, still takes a message and its reply",
+    async (where) => {
+      const { store, a, id } = await scene();
+      // Long lines: the story spills into pages.
+      for (let i = 0; i < 6; i++) {
+        await a.story.append(id, {
+          id: a.kv.id32(), role: i % 2 ? "assistant" : "user", variants: [String.fromCharCode(97 + i).repeat(70_000)],
+          active_index: 0, meta: {}, created_at: "x",
+        }, `k${i}`);
+      }
+      const root = (await a.story.head(id))!.story;
+      expect(root.pages.length).toBeGreaterThan(0);
+      const from = where === "a closed page" ? root.pages.at(-1)!.f + 1 : root.last_position - root.tail.length + 1;
+      const messages = await messagesOf(a, id);
+      await a.story.cut(id, messages[from].id, from);
+      expect((await a.story.head(id))!.story.tail).toEqual([]);
+      const b = await windowOn(store);
+      store.model.queue("run", { pieces: ["Back again."] });
+      const { user_message } = await send(b, id, "Hello again.");
+      expect(user_message).toMatchObject({ content: "Hello again.", position: from });
+      await until(() => ended(store, id));
+      expect((await messagesOf(b, id)).slice(from).map((m) => m.content)).toEqual(["Hello again.", "Back again."]);
+    },
+  );
+
   test("a storage too full to keep the session sends nothing, and says so", async () => {
     const { store, a, id } = await scene();
     let added = () => {};
