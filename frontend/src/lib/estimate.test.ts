@@ -44,11 +44,18 @@ function brume(over: Partial<Ai> = {}): Ai {
     usage_seen: null,
     anthropic: false,
     conversation_count: 0,
+    speed: null,
     created_at: "2026-11-01T10:00:00Z",
     updated_at: "2026-11-01T10:00:00Z",
     ...over,
   };
 }
+
+/** Its last replies cost `ratio` times what its price makes of them. */
+const paying = (ratio: number, over: Partial<Ai> = {}) => {
+  const ai = brume(over);
+  return { ...ai, price: { ...ai.price, paid: { ratio, n: 10 } } };
+};
 
 function row(over: Partial<ProbeModel> = {}): ProbeModel {
   return {
@@ -228,6 +235,23 @@ describe("what an ai reads of the reference story, and what 100 messages cost", 
     expect(tiny.parts).toEqual({ card: 512, reminders: 0, history: 0, room: 512 });
   });
 
+  test("an ai whose replies cost three times its price is estimated at three times", () => {
+    const estimate = estimateOf(readerOfAi(paying(3)), balanced);
+    if (estimate.kind !== "amount") throw new Error(estimate.kind);
+    // 0.2814 for 100 messages at the price shown, three times that as they are paid.
+    expect(estimate.per100).toBeCloseTo(0.8442, 10);
+    expect(estimateText(estimate, "en", en)).toBe("≈ $0.84 per 100 messages");
+    // With its thinking too, for a model that reasons and has not answered yet.
+    const thinking = estimateOf(readerOfAi(paying(3, { reasons: true })), balanced);
+    if (thinking.kind !== "amount") throw new Error(thinking.kind);
+    expect(thinking.per100).toBeCloseTo(0.8442, 10);
+    expect(thinking.fuller).toBeCloseTo(0.46572 * 3, 10);
+    // Less than its price, less than the price shown.
+    const less = estimateOf(readerOfAi(paying(0.5)), balanced);
+    if (less.kind !== "amount") throw new Error(less.kind);
+    expect(less.per100).toBeCloseTo(0.1407, 10);
+  });
+
   test("the price shown is the price used", () => {
     const typed = brume({ price: { read_in: 0.2, read_out: 0.6, own_in: 1, own_out: 2, varies: false } });
     const estimate = estimateOf(readerOfAi(typed), balanced);
@@ -272,6 +296,19 @@ describe("a model not added yet", () => {
     // at 0.60 is 2.4892; 32,768 - 2,048 - 1,966 = 28,754 at 0.30 and 1,100 at 0.60 is 0.92862.
     expect(cheapestKey(wide, "openrouter", BUILT_IN.maximum)).toBeCloseTo(2.4892, 10);
     expect(cheapestKey(dear, "openrouter", BUILT_IN.maximum)).toBeCloseTo(0.92862, 10);
+  });
+
+  test("a row already among the ais is ranked as that ai: measured, else with what it is paid", () => {
+    const listed = row({ id: "brume/12b" });
+    // Its line in the list says 0.2814, as a model never played.
+    expect(cheapestKey(listed, "openrouter", balanced)).toBeCloseTo(0.2814, 10);
+    // Its replies cost three times its price: three times.
+    expect(cheapestKey(listed, "openrouter", balanced, paying(3))).toBeCloseTo(0.8442, 10);
+    // A hundred of them measured: that figure, whatever the price says.
+    const measured = paying(3, { per100: { cost: 1.25, n: 40, typed: false } });
+    expect(cheapestKey(listed, "openrouter", balanced, measured)).toBe(1.25);
+    // A free one is free, however it was measured.
+    expect(cheapestKey(listed, "openrouter", balanced, brume({ free: true, per100: { cost: 0, n: 40, typed: false } }))).toBe(0);
   });
 
   test("cheapest ranks a thinking row on its fuller figure", () => {

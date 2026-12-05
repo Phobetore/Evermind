@@ -41,6 +41,9 @@ export interface Reader {
   thinkingMeasured: boolean;
   /** null: no AI, or an edition with no AIs of its own. */
   pricing: Pricing | null;
+  /** What its replies were charged for each dollar their price made of them (Ai.price.paid); null
+   *  until five were, and for a model never played. */
+  paidRatio: number | null;
 }
 
 /** As the server's reserve reads it: 1 for a model that reasons, 0 for one that does not, null
@@ -69,6 +72,7 @@ export function readerOfAi(ai: Ai): Reader {
       free: ai.free,
       varies: ai.price.varies,
     },
+    paidRatio: ai.price.paid?.ratio ?? null,
   };
 }
 
@@ -97,6 +101,7 @@ export function readerOfRow(row: ProbeModel, family: Family): Reader {
     // A row has no word of its own for free: its two prices of nothing say it (lib/ai.ts, freeOnly),
     // which estimateOf reads as free.
     pricing: { input: row.price.input, output: row.price.output, free: false, varies: row.price.varies },
+    paidRatio: null,
   };
 }
 
@@ -163,7 +168,8 @@ const PER_MILLION = 1_000_000;
 const MESSAGES = 100;
 
 /** What 100 messages of the reference story would cost: what is read at the input's price, a
- *  reply of the way's length (measured, else guessed) at the output's. */
+ *  reply of the way's length (measured, else guessed) at the output's; times what its replies were
+ *  charged for each dollar of that price, once that is known. */
 export function estimateOf(reader: Reader, way: WayFields): Estimate {
   const pricing = reader.pricing;
   if (pricing === null) return { kind: "none" };
@@ -174,12 +180,14 @@ export function estimateOf(reader: Reader, way: WayFields): Estimate {
   if (input === null || output === null) return { kind: "none" };
   const read = Math.round(readingOf(reader, way).used * reader.ratio);
   const reply = reader.replyTokens[way.reply_length] ?? REPLY_GUESS[way.reply_length];
-  const amount = ((read * input + reply * output) * MESSAGES) / PER_MILLION;
+  const listed = ((read * input + reply * output) * MESSAGES) / PER_MILLION;
   // Until its first reply, what its thinking takes is not known: the figure is a floor.
-  const fuller = reader.reasons === true && !reader.thinkingMeasured
-    ? amount + (THINKING_ALLOWANCE * output * MESSAGES) / PER_MILLION
+  const thinking = reader.reasons === true && !reader.thinkingMeasured
+    ? (THINKING_ALLOWANCE * output * MESSAGES) / PER_MILLION
     : null;
-  return { kind: "amount", per100: amount, fuller };
+  // A service may have a dearer host answer than the one its price is listed for: what it charged.
+  const paid = reader.paidRatio ?? 1;
+  return { kind: "amount", per100: listed * paid, fuller: thinking === null ? null : (listed + thinking) * paid };
 }
 
 const CENT = 0.01;
@@ -202,9 +210,12 @@ export function estimateText(estimate: Estimate, locale: string, t: T): string {
 }
 
 /** What "Cheapest" sorts a list's row on: 100 messages under the way, with its thinking when it
- *  may reason; null without a price, sorted last. */
-export function cheapestKey(row: ProbeModel, family: Family, way: WayFields): number | null {
-  const estimate = estimateOf(readerOfRow(row, family), way);
+ *  may reason; null without a price, sorted last. A row already among the AIs (`ai`) is that AI: its
+ *  measured figure once it has one, as its line shows it, else its own estimate. */
+export function cheapestKey(row: ProbeModel, family: Family, way: WayFields, ai: Ai | null = null): number | null {
+  if (ai?.free) return 0;
+  if (ai?.per100) return ai.per100.cost;
+  const estimate = estimateOf(ai ? readerOfAi(ai) : readerOfRow(row, family), way);
   if (estimate.kind === "free") return 0;
   if (estimate.kind !== "amount") return null;
   return estimate.fuller ?? estimate.per100;

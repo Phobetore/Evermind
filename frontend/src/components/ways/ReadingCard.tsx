@@ -21,6 +21,7 @@ function readerOfWindow(window: number): Reader {
     reasons: null,
     thinkingMeasured: false,
     pricing: null,
+    paidRatio: null,
   };
 }
 

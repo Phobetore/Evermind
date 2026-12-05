@@ -103,12 +103,16 @@ export interface Ai {
   output_read: number | null;
   /** Whether it reasons before it writes; null while nothing has said. */
   reasons: boolean | null;
-  /** USD per million tokens, read from the server or typed. */
-  price: { read_in: number | null; read_out: number | null; own_in: number | null; own_out: number | null; varies: boolean };
+  /** USD per million tokens, read from the server or typed. `paid`: what its last replies were
+   *  charged against what this price makes of them; null under 5 whose cost the service said. Left
+   *  out of a price the page writes itself, as for a row of a service's list. */
+  price: { read_in: number | null; read_out: number | null; own_in: number | null; own_out: number | null; varies: boolean; paid?: Paid | null };
   /** The server's own word: read, never worked out again here. */
   free: boolean;
   /** What a hundred of its replies cost, measured; null under 20 replies whose price is known. */
   per100: Per100 | null;
+  /** How long a reply takes in play, most often, over its last 20; null under 5. */
+  speed: { seconds: number; n: number } | null;
   limits_read_at: string | null;
   reply_cap: { mode: "auto" | "unsent" | "fixed"; tokens: number | null };
   /** Null leaves a setting to the model: it is not sent. */
@@ -450,6 +454,10 @@ export interface Spending {
 
 /** What a hundred replies of an AI cost, from its last ones (at most 100, at least 20). */
 export interface Per100 { cost: number; n: number; typed: boolean }
+
+/** What `n` replies of an AI whose cost the service said were charged, `ratio` times what their
+ *  own price made of them: a service can have a dearer host answer than the one it lists. */
+export interface Paid { ratio: number; n: number }
 
 /** [model_id, name, cost, calls, unpriced_calls, free] */
 export type SpendingModelLine = [model_id: string | null, name: string | null, cost: number, calls: number,

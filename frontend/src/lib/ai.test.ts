@@ -83,6 +83,7 @@ function ai(over: Partial<Ai> = {}): Ai {
     usage_seen: null,
     anthropic: false,
     conversation_count: 0,
+    speed: null,
     created_at: "2026-11-01T10:00:00Z",
     updated_at: "2026-11-01T10:00:00Z",
     ...over,
