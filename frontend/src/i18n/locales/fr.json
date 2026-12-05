@@ -285,7 +285,7 @@
         "extractTitle": "Lire maintenant les derniers tours\u00a0: retenir les faits nouveaux et mettre le résumé à jour",
         "extractButton": "Mémoriser",
         "description": "Le canon que le personnage ne doit pas contredire. À chaque réponse, le modèle reçoit vos faits épinglés, toujours, et les autres une fois leur tour sorti des derniers messages, les plus utiles d'abord, autant qu'il en tient. Épinglez un fait pour qu'il parte toujours. Touchez un fait pour le corriger : un fait que vous avez corrigé ou écrit est le vôtre, et la mémoire ne le change plus.",
-        "description@anna": "Le canon que le personnage ne doit pas contredire. À chaque réponse, le modèle reçoit vos faits épinglés, toujours, et les autres une fois leur tour sorti des derniers messages, les plus récents d'abord, autant qu'il en tient. Épinglez un fait pour qu'il parte toujours. Touchez un fait pour le corriger : un fait que vous avez corrigé ou écrit est le vôtre, et la mémoire ne le change plus.",
+        "description@anna": "Le canon que le personnage ne doit pas contredire. À chaque réponse, le modèle reçoit vos faits épinglés, toujours, et les autres une fois leur tour sorti des derniers messages, les plus récents d'abord, autant qu'il en tient. Épinglez un fait pour qu'il parte toujours. Touchez un fait pour le corriger : un fait que vous avez corrigé ou écrit est le vôtre, et la mémoire ne le change plus.",
         "pinTitle": "Épingler (toujours injecté)",
         "unpinTitle": "Désépingler",
         "turnBadge": "t.{turn}",
