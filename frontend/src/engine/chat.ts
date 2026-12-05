@@ -1043,8 +1043,14 @@ function rstripChars(text: string, chars: Set<string>): string {
 }
 
 const TITLE_LENGTH = 60;
-// Where a sentence ends: its stops, and the quotes or the bracket that close it, before a space.
-const SENTENCE_END = /[.!?…]+["'»”’)]*(?= )/g;
+// Sentences shorter than this are where a message begins, not what it is about: "Hi.", "M.".
+const SHORTEST_SENTENCES = 15;
+// A quote at a title's end, and the one that opens what it closes: it goes only with that one,
+// taken off the title's start, or the title would end on half a pair: 'She whispers, "Run.'.
+const OPENED_BY: Record<string, string> = { '"': '"', "'": "'", "»": "«" };
+// Where a sentence ends: its stops, and the quotes or the bracket that close it, a guillemet after
+// its space too, before a space.
+const SENTENCE_END = /[.!?…]+(?:["'»”’)]| »)*(?= )/g;
 const STOPS_AND_SPACES = new Set([...".!?… "]);
 // What a title cut at a word does not end on: what announces the words that were left out.
 const BEFORE_A_CUT = new Set([..." ,;:-–—«("]);
@@ -1053,22 +1059,35 @@ const BEFORE_A_CUT = new Set([..." ,;:-–—«("]);
 export function autoTitle(content: string): string {
   // Bounded first: these patterns are quadratic on a long run of unclosed brackets.
   const head = sliceCodePoints(content, 1000);
-  let text = head.replace(/\*[^*]*\*/g, " ").replace(/\[[^\]]*\]/g, " ");
-  text = stripChars(text.replace(SPACES, " "), AROUND_A_TITLE);
-  if (!text) text = pyStrip(head.replace(/[*[\]]+/g, " ").replace(SPACES, " "));
-  return shortened(text);
+  const text = head.replace(/\*[^*]*\*/g, " ").replace(/\[[^\]]*\]/g, " ").replace(SPACES, " ");
+  let start = 0;
+  while (start < text.length && AROUND_A_TITLE.has(text[start])) start++;
+  const opened = text.slice(0, start);
+  const title = endTrimmed(text.slice(start), opened);
+  if (!title) return shortened(pyStrip(head.replace(/[*[\]]+/g, " ").replace(SPACES, " ")), "");
+  return shortened(title, opened);
+}
+
+/** `text` without the spaces and marks at its end, but for a quote that closes what nothing taken
+ *  off its start (`opened`) opened. */
+function endTrimmed(text: string, opened: string): string {
+  let end = text.length;
+  while (end > 0 && AROUND_A_TITLE.has(text[end - 1]) && opened.includes(OPENED_BY[text[end - 1]] ?? "")) end--;
+  return text.slice(0, end);
 }
 
 /** A title of 60 characters at most, never cut inside a word: the whole sentences that fit, else
- *  the words before the last space and an ellipsis, else 59 characters of a word too long. */
-function shortened(text: string): string {
+ *  the words before the last space and an ellipsis, else 59 characters of a word too long.
+ *  `opened`: what was taken off the start of the text, whose quotes its end may close. */
+function shortened(text: string, opened: string): string {
   if (codePoints(text) <= TITLE_LENGTH) return text;
   // With the character after the limit: a sentence that ends there is followed by a space.
   const head = sliceCodePoints(text, TITLE_LENGTH + 1);
   const ends = [...head.matchAll(SENTENCE_END)].map((m) => m.index + m[0].length);
   if (ends.length) {
-    const sentences = stripChars(head.slice(0, ends.at(-1)), AROUND_A_TITLE);
-    if (stripChars(sentences, STOPS_AND_SPACES)) return sentences; // dots alone are no sentence
+    const sentences = endTrimmed(head.slice(0, ends.at(-1)), opened);
+    // Dots alone are no sentence either, however many.
+    if (codePoints(sentences) >= SHORTEST_SENTENCES && stripChars(sentences, STOPS_AND_SPACES)) return sentences;
   }
   const space = sliceCodePoints(head, TITLE_LENGTH).lastIndexOf(" ");
   const words = space > 0 ? rstripChars(head.slice(0, space), BEFORE_A_CUT) : "";

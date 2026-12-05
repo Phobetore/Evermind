@@ -689,9 +689,9 @@
    "fn": "auto_title",
    "name": "an ellipsis ends a sentence",
    "input": {
-    "content": "Attends… Je ne suis pas sûr de vouloir entrer dans cette maison abandonnée ce soir."
+    "content": "Je ne suis pas sûr de vouloir entrer… Cette maison est abandonnée depuis des années."
    },
-   "expected": "Attends…"
+   "expected": "Je ne suis pas sûr de vouloir entrer…"
   },
   {
    "fn": "auto_title",
@@ -764,6 +764,86 @@
     "content": "😀 Il fait nuit. La garde passe devant les portes de la tour. Je sors."
    },
    "expected": "😀 Il fait nuit. La garde passe devant les portes de la tour."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a first sentence of one short word is no title: the words before the cut are",
+   "input": {
+    "content": "Hi. I wanted to ask you about the dragon that lives in the mountains to the north."
+   },
+   "expected": "Hi. I wanted to ask you about the dragon that lives in the…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "an abbreviation that opens a message is no sentence to keep",
+   "input": {
+    "content": "M. Dupont entre dans la taverne et demande une chambre pour la nuit au patron."
+   },
+   "expected": "M. Dupont entre dans la taverne et demande une chambre pour…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a word and its ellipsis are no sentence to keep",
+   "input": {
+    "content": "Attends… Je ne suis pas sûr de vouloir entrer dans cette maison abandonnée ce soir."
+   },
+   "expected": "Attends… Je ne suis pas sûr de vouloir entrer dans cette…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences of 15 characters are kept",
+   "input": {
+    "content": "Il fait froid ! Je resserre mon manteau et presse le pas vers la ville."
+   },
+   "expected": "Il fait froid !"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences of 14 characters are not",
+   "input": {
+    "content": "Il fait froid. Je resserre mon manteau et presse le pas vers la ville."
+   },
+   "expected": "Il fait froid. Je resserre mon manteau et presse le pas…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a long run of dots is no sentence to keep either",
+   "input": {
+    "content": "................ Elle attend sous la pluie depuis des heures sans bouger d'un pouce."
+   },
+   "expected": "................ Elle attend sous la pluie depuis des…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a quote closed inside the sentences kept stays with them",
+   "input": {
+    "content": "She whispers, \"Run.\" Then the lights go out and the whole room falls silent at once."
+   },
+   "expected": "She whispers, \"Run.\""
+  },
+  {
+   "fn": "auto_title",
+   "name": "a short message keeps the quote it closes",
+   "input": {
+    "content": "She whispers, \"Run.\""
+   },
+   "expected": "She whispers, \"Run.\""
+  },
+  {
+   "fn": "auto_title",
+   "name": "a short message keeps the single quote it closes",
+   "input": {
+    "content": "He only said 'later.'"
+   },
+   "expected": "He only said 'later.'"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a closing guillemet after its space ends a sentence with its stop",
+   "input": {
+    "content": "Il dit « Partez. » Puis il sort sans un regard pour la salle, qui retient son souffle."
+   },
+   "expected": "Il dit « Partez. »"
   },
   {
    "fn": "branch_title",

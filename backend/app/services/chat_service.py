@@ -83,9 +83,15 @@ def message_sent_as(messages: list[dict], client_id: str | None) -> dict | None:
 
 
 _TITLE_LENGTH = 60
+# Sentences shorter than this are where a message begins, not what it is about: "Hi.", "M.".
+_SHORTEST_SENTENCES = 15
 _AROUND_A_TITLE = " \"'«»*"
-# Where a sentence ends: its stops, and the quotes or the bracket that close it, before a space.
-_SENTENCE_END = re.compile(r"[.!?…]+[\"'»”’)]*(?= )")
+# A quote at a title's end, and the one that opens what it closes: it goes only with that one,
+# taken off the title's start, or the title would end on half a pair: 'She whispers, "Run.'.
+_OPENED_BY = {'"': '"', "'": "'", "»": "«"}
+# Where a sentence ends: its stops, and the quotes or the bracket that close it, a guillemet after
+# its space too, before a space.
+_SENTENCE_END = re.compile(r"[.!?…]+(?:[\"'»”’)]| »)*(?= )")
 # What a title cut at a word does not end on: what announces the words that were left out.
 _BEFORE_A_CUT = " ,;:-–—«("
 
@@ -96,24 +102,39 @@ def _auto_title(content: str) -> str:
     content = content[:1000]
     text = re.sub(r"\*[^*]*\*", " ", content)
     text = re.sub(r"\[[^\]]*\]", " ", text)
-    text = re.sub(r"\s+", " ", text).strip(_AROUND_A_TITLE)
+    text = re.sub(r"\s+", " ", text)
+    body = text.lstrip(_AROUND_A_TITLE)
+    opened = text[:len(text) - len(body)]
+    text = _end_trimmed(body, opened)
     if not text:
         text = re.sub(r"[*\[\]]+", " ", content)
         text = re.sub(r"\s+", " ", text).strip()
-    return _shortened(text)
+        opened = ""
+    return _shortened(text, opened)
 
 
-def _shortened(text: str) -> str:
+def _end_trimmed(text: str, opened: str) -> str:
+    """``text`` without the spaces and marks at its end, but for a quote that closes what nothing
+    taken off its start (``opened``) opened."""
+    end = len(text)
+    while end and text[end - 1] in _AROUND_A_TITLE and _OPENED_BY.get(text[end - 1], "") in opened:
+        end -= 1
+    return text[:end]
+
+
+def _shortened(text: str, opened: str) -> str:
     """A title of 60 characters at most, never cut inside a word: the whole sentences that fit,
-    else the words before the last space and an ellipsis, else 59 characters of a word too long."""
+    else the words before the last space and an ellipsis, else 59 characters of a word too long.
+    ``opened``: what was taken off the start of the text, whose quotes its end may close."""
     if len(text) <= _TITLE_LENGTH:
         return text
     # With the character after the limit: a sentence that ends there is followed by a space.
     head = text[:_TITLE_LENGTH + 1]
     ends = [m.end() for m in _SENTENCE_END.finditer(head)]
     if ends:
-        sentences = head[:ends[-1]].strip(_AROUND_A_TITLE)
-        if sentences.strip(".!?… "):  # dots alone are no sentence
+        sentences = _end_trimmed(head[:ends[-1]], opened)
+        # Dots alone are no sentence either, however many.
+        if len(sentences) >= _SHORTEST_SENTENCES and sentences.strip(".!?… "):
             return sentences
     space = head.rfind(" ", 0, _TITLE_LENGTH)
     words = head[:space].rstrip(_BEFORE_A_CUT) if space > 0 else ""
