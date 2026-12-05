@@ -129,6 +129,7 @@ test("a model that only thinks is said so", async ({ page, request }) => {
   await expect(page.getByText(/The model is thinking/)).toBeVisible();
   await ended;
   await expect(said(page)).toContainText("spent its whole answer thinking");
+  await expect(said(page)).toHaveAttribute("role", "alert");
   await expect(stop(page)).toHaveCount(0);
   await expect(nameField(page)).toHaveValue("");
 });
@@ -221,6 +222,8 @@ test("an opening the AI wrote that cannot be read is said, and the fields after 
   await expect(sentence).toContainText("could not be read");
   await expect(sentence).toContainText("Alternate openings");
   await expect(sentence).not.toContainText("Tags");
+  // Announced by a screen reader once, as it appears.
+  await expect(sentence).toHaveAttribute("role", "status");
 });
 
 /** A card with every field the assistant writes, and a lorebook entry with a key. */
@@ -239,7 +242,7 @@ test("a card that lacks nothing says so before the call, and after it what was a
   await brief(page).fill("A seller of maps MOCK_LORE");
   await generate(page).click();
   await ended;
-  await expect(page.getByText(t("characters.assist.addedLore", { count: 1 }))).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedLore", { count: 1 }) })).toBeVisible();
   await expect(nameField(page)).toHaveValue("Vane");
   await expect(page.getByLabel("Personality")).toHaveValue("Dry.");
 

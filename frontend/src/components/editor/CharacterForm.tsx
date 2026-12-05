@@ -575,13 +575,14 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               onStop={stop}
             />
           )}
+          {/* Each sentence is announced once by a screen reader, as it appears. */}
           {assistNote && (
-            <p className="mt-2 break-words rounded-lg border border-ember-600/35 bg-ink-900/50 px-3 py-2 text-sm text-parchment">
+            <p role="status" className="mt-2 break-words rounded-lg border border-ember-600/35 bg-ink-900/50 px-3 py-2 text-sm text-parchment">
               {assistNote}
             </p>
           )}
           {assistError && (
-            <p className="mt-2 break-words rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood">
+            <p role="alert" className="mt-2 break-words rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood">
               {assistError}
             </p>
           )}
