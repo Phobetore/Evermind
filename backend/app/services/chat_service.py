@@ -668,8 +668,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             await convo_repo.update_message(db, target["id"], variants=target["variants"],
                                             active_index=target["active_index"],
                                             meta=target["meta"], reread=True)
-        return None if turn.stopped else {"kind": "nothing_added",
-                                          "message": "The model had nothing to add."}
+        return {"kind": "nothing_added", "message": "The model had nothing to add."}
     if not text:
         if why := unwritten(Answer(text, thought, stop)):
             failure = {"kind": why.kind, "message": why.message}

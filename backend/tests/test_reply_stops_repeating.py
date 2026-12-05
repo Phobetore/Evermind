@@ -326,6 +326,33 @@ async def test_a_continuation_that_keeps_nothing_leaves_its_reply_as_it_was(
     assert model.closed and not model.ended
 
 
+async def test_a_stop_that_lands_once_a_continuation_kept_nothing_still_says_so(
+        client, model, monkeypatch):
+    """The continuation had ended where its repeat was seen, adding nothing: the person is told
+    so, as without the stop."""
+    writes(model, "*Elle frappe à la porte.*", "length")
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+    before = await last_reply(client, convo["id"])
+    writes(model, " ".join(["Elle frappe,"] * 150), "length")
+    due, closed = limits.due, []
+
+    def stopped_then_due(*args, **kwargs):
+        # Read once the stream has closed, before the turn ends.
+        closed.append(model.closed)
+        turns._running[convo["id"]].stop()
+        return due(*args, **kwargs)
+
+    monkeypatch.setattr(limits, "due", stopped_then_due)
+
+    outcome = await send(client, convo["id"], content=None, mode="continue")
+
+    assert closed == [True]
+    assert outcome["kind"] == "nothing_added"
+    after = await last_reply(client, convo["id"])
+    assert (after["variants"], after["meta"]) == (before["variants"], before["meta"])
+
+
 # The call.
 
 
