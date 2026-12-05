@@ -344,6 +344,31 @@ async def test_the_call_of_a_reply_stopped_for_repeating_itself_says_cut(client,
     assert line["outcome"] == "cut"
 
 
+@pytest.mark.parametrize("stop", ["length", "stop"])
+async def test_a_repeat_seen_only_once_the_stream_ended_is_stopped_all_the_same(
+        client, monkeypatch, stop):
+    """What came since the last look is read once it all came. A server that says the reply ran
+    into its ceiling does not make one stopped for repeating itself a reply cut at its ceiling."""
+    monkeypatch.setattr("app.services.chat_service.REPEAT_CHECK_CHARS", 10**9)  # no look before
+    _, convo = await hosted_story(client)
+    lines = [piece(content=word + " ") for word in LOOPING.split(" ")]
+    lines += [counted({"prompt_tokens": 1200, "completion_tokens": 900}, stop), "[DONE]"]
+    stream = Lines(lines)
+    Model(lambda: httpx.Response(200, stream=stream, headers={"content-type": "text/event-stream"})
+          ).serve(monkeypatch)
+
+    assert await send(client, convo["id"]) is None
+
+    # The server's stream was read to its end: the repeat was seen there, and only there.
+    assert stream.sent == len(lines)
+    reply = await last_reply(client, convo["id"])
+    assert reply["content"] == KEPT
+    assert reply["meta"]["repeated"]["0"]["sent"] == SENT
+    assert not {"interrupted", "ceiling", "cut", "usage", "truncated"} & set(reply["meta"])
+    [row] = await recorded()
+    assert (row["outcome"], row["cut"]) == ("whole", 1)
+
+
 class Counting(Looping):
     """The same model, whose server gives its count of the prompt as it begins, as Anthropic does."""
 

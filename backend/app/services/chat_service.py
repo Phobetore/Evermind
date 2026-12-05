@@ -698,8 +698,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     context.update(reply_room=call["reserve"], history_limit=way["history_limit"])
     ending = {"perf": perf, "context": context}
     if kept is not None:
-        # Stopped for repeating itself: neither cut short by anyone nor at its ceiling. It teaches
-        # nothing: it has no length of its own, and its server never said what it wrote.
+        # Stopped for repeating itself: neither cut short by anyone nor at its ceiling, even when
+        # its server said it ran into it. It teaches nothing: it has no length of its own, and what
+        # its server counted, if it said, holds the repeat that is not kept.
         await save(ending, repeated={"model_id": call["model_id"], "sent": sent})
     else:
         at_ceiling = stop == STOPPED_FOR_LENGTH
