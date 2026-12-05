@@ -115,13 +115,26 @@ describe("the row rule", () => {
     expect(amountText(0.00004, "USD", "fr", fr)).toBe(`moins de 0,0001${NBSP}$`);
   });
 
-  test("the lines of a period add up to its total as both are shown", () => {
-    const lines = [0.012, 0.0084, 0.0006];
-    const total = lines.reduce((a, b) => a + b, 0);
-    const shown = (cost: number) => Number(amountText(cost, "USD", "en", en).replace("$", ""));
-    expect(lines.map((cost) => amountText(cost, "USD", "en", en))).toEqual(["$0.012", "$0.0084", "$0.0006"]);
-    expect(amountText(total, "USD", "en", en)).toBe("$0.021");
-    expect(lines.map(shown).reduce((a, b) => a + b, 0)).toBeCloseTo(shown(total), 10);
+  test("each amount of a period is rounded on its own: its lines and its total part by their roundings alone", () => {
+    const text = (cost: number) => amountText(cost, "USD", "en", en);
+    const shown = (said: string) => Number(said.replace("$", ""));
+    // Half the unit of the last figure written: how far rounding may have moved an amount.
+    const half = (said: string) => 0.5 * 10 ** -(said.split(".")[1]?.length ?? 0);
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    // Two conversations, then six more at 0.002: each line to two figures as the total is, the
+    // nearest, never a floor nor "less than". Written all to the same decimals they would add up
+    // to the figure, but the total would be "$0.0408", three figures, and over ten cents no longer
+    // to the cent.
+    for (const [lines, said, total] of [
+      [[0.0324, 0.0084], ["$0.032", "$0.0084"], "$0.041"],
+      [[0.0324, 0.0084, ...Array(6).fill(0.002)], ["$0.032", "$0.0084", ...Array(6).fill("$0.002")], "$0.053"],
+    ] as const) {
+      expect(lines.map(text)).toEqual(said);
+      expect(text(sum([...lines]))).toBe(total);
+      const gap = Math.abs(sum(said.map(shown)) - shown(total));
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThanOrEqual(half(total) + sum(said.map(half)));
+    }
   });
 });
 
