@@ -1074,3 +1074,17 @@ function shortened(text: string): string {
   const words = space > 0 ? rstripChars(head.slice(0, space), BEFORE_A_CUT) : "";
   return (words || sliceCodePoints(text, TITLE_LENGTH - 1)) + "…";
 }
+
+// A title's own number, as a branch is given one: in ASCII digits, after a space, at its end.
+const NUMBERED = /^([\s\S]*) \(([0-9]+)\)$/;
+
+/** A branch's title: its origin's, without the number it ends on if it has one, then the first
+ *  number from 2 that no title of the same story (`taken`) holds. No title, none. */
+export function branchTitle(title: string, taken: string[]): string {
+  if (!pyStrip(title)) return "";
+  const base = NUMBERED.exec(title)?.[1] ?? title;
+  const held = new Set(taken);
+  let n = 2;
+  while (held.has(`${base} (${n})`)) n++;
+  return `${base} (${n})`;
+}

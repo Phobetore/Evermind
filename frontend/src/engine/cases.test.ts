@@ -108,6 +108,7 @@ const ADAPTERS: Record<string, Adapter> = {
 
   continue_instruction: via([], () => engine.CONTINUE_INSTRUCTION),
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
+  branch_title: via(["branchTitle"], (i) => engine.branchTitle(i.title, i.taken)),
   join_continuation: via(["joinContinuation"], (i) => engine.joinContinuation(i.existing, i.body)),
   continuation_settled: via(["continuationSettled"], (i) => engine.continuationSettled(i.existing, i.body)),
 

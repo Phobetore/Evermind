@@ -1,3 +1,5 @@
+import re
+
 import aiosqlite
 
 from ..db import write_transaction
@@ -266,6 +268,43 @@ async def update_message(db: aiosqlite.Connection, message_id: str,
     return await get_message(db, message_id)
 
 
+# A title's own number, as a branch is given one: in ASCII digits, after a space, at its end.
+_NUMBERED = re.compile(r"(.*) \(([0-9]+)\)", re.DOTALL)
+
+
+def branch_title(title: str, taken: list[str]) -> str:
+    """A branch's title: its origin's, without the number it ends on if it has one, then the
+    first number from 2 that no title of the same story (``taken``) holds. No title, none."""
+    if not title.strip():
+        return ""
+    numbered = _NUMBERED.fullmatch(title)
+    base = numbered.group(1) if numbered else title
+    held = set(taken)
+    n = 2
+    while f"{base} ({n})" in held:
+        n += 1
+    return f"{base} ({n})"
+
+
+# The titles of a story's conversations: up ``forked_from`` to the one it began as, or to its id
+# where it was deleted since, then every branch made from it, and from those.
+_STORY_TITLES = """
+WITH RECURSIVE up(id, forked_from) AS (
+  SELECT id, forked_from FROM conversations WHERE id = ?
+  UNION
+  SELECT c.id, c.forked_from FROM conversations c JOIN up ON c.id = up.forked_from
+), root(id) AS (
+  SELECT COALESCE(forked_from, id) FROM up
+   WHERE forked_from IS NULL OR forked_from NOT IN (SELECT id FROM conversations)
+), story(id, title) AS (
+  SELECT id, title FROM conversations
+   WHERE id IN (SELECT id FROM root) OR forked_from IN (SELECT id FROM root)
+  UNION
+  SELECT c.id, c.title FROM conversations c JOIN story ON c.forked_from = story.id
+)
+SELECT title FROM story"""
+
+
 def _meta_for_branch(raw: str | None, copies: dict[str, str]) -> str:
     """A message's meta in a branch: nothing was sent there, so nothing waits for a reply. The
     facts a reply was sent with are named by their copies in the branch (``copies``: the source's
@@ -291,6 +330,9 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
         if not source:
             return None
         position = fork_point["position"]
+        # Read where the branch is written: two made at once are not given the same number.
+        taken = [row["title"] for row in await (await db.execute(
+            _STORY_TITLES, (source["id"],))).fetchall()]
 
         branch_id = new_id()
         now = now_iso()
@@ -303,7 +345,8 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
             " created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (branch_id, source["character_id"], source["persona_id"],
-             source["model_id"], source["title"], source["summary"], source["summary_own"],
+             source["model_id"], branch_title(source["title"] or "", taken),
+             source["summary"], source["summary_own"],
              source["author_note"] or "", source["memory_position"],
              source["id"], source["wallpaper_path"],
              source["wallpaper_opacity"], source["backdrop"], source["backdrop_strength"],

@@ -740,6 +740,132 @@
     "content": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah ! Qui est là ?"
    },
    "expected": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch takes its story's title and the number 2",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "the next branch takes the first number no conversation of the story holds",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le bal (2)"
+    ]
+   },
+   "expected": "Le bal (3)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch of a branch is numbered from the story's title",
+   "input": {
+    "title": "Le bal (2)",
+    "taken": [
+     "Le bal",
+     "Le bal (2)"
+    ]
+   },
+   "expected": "Le bal (3)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number no conversation holds any more is taken again",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le bal (3)"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch renamed holds no number",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le duel"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "an origin without a title gives a branch without one",
+   "input": {
+    "title": "",
+    "taken": [
+     "",
+     ""
+    ]
+   },
+   "expected": ""
+  },
+  {
+   "fn": "branch_title",
+   "name": "a title of spaces is no title",
+   "input": {
+    "title": "  ",
+    "taken": [
+     "  "
+    ]
+   },
+   "expected": ""
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number inside the title is part of it",
+   "input": {
+    "title": "Chapitre (2) le retour",
+    "taken": [
+     "Chapitre (2) le retour"
+    ]
+   },
+   "expected": "Chapitre (2) le retour (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "only the number at the end is taken off",
+   "input": {
+    "title": "Le bal (2) (5)",
+    "taken": [
+     "Le bal (2) (5)"
+    ]
+   },
+   "expected": "Le bal (2) (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number in other digits is part of the title",
+   "input": {
+    "title": "Le bal (٢)",
+    "taken": [
+     "Le bal (٢)"
+    ]
+   },
+   "expected": "Le bal (٢) (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a title that is only a number keeps it",
+   "input": {
+    "title": "(2)",
+    "taken": [
+     "(2)"
+    ]
+   },
+   "expected": "(2) (2)"
   }
  ]
 }

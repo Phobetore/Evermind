@@ -99,16 +99,38 @@ async def test_branch_copies_up_to_message_and_filters_memories(client, fake_pro
     assert len(original["messages"]) == 5
 
 
-@pytest.mark.parametrize("title", ["Crypt run", ""])
-async def test_a_branch_keeps_the_title_of_its_story(client, title):
-    """The list marks a branch, and says "Untitled" in the person's language."""
-    convo = await setup_conversation(client)
-    await client.patch(f"/api/conversations/{convo['id']}", json={"title": title})
-    greeting = (await client.get(f"/api/conversations/{convo['id']}")).json()["messages"][0]
+async def branch_at(client, convo_id: str, index: int = 0) -> dict:
+    message = (await client.get(f"/api/conversations/{convo_id}")).json()["messages"][index]
+    return (await client.post(f"/api/messages/{message['id']}/branch")).json()
 
-    branch = (await client.post(f"/api/messages/{greeting['id']}/branch")).json()
 
-    assert branch["title"] == title
+async def test_a_branch_takes_its_story_s_title_and_the_first_number_no_conversation_of_it_holds(
+        client):
+    """Told apart from where it came from by more than a badge in the list: a branch of a branch
+    counts in the same story, and another story of the same card counts on its own."""
+    story = await setup_conversation(client)
+    await client.patch(f"/api/conversations/{story['id']}", json={"title": "Crypt run"})
+
+    first = await branch_at(client, story["id"])
+    second = await branch_at(client, story["id"])
+    of_the_first = await branch_at(client, first["id"])
+
+    assert [first["title"], second["title"], of_the_first["title"]] == [
+        "Crypt run (2)", "Crypt run (3)", "Crypt run (4)"]
+    other = (await client.post("/api/conversations",
+                               json={"character_id": story["character_id"]})).json()
+    await client.patch(f"/api/conversations/{other['id']}", json={"title": "Crypt run"})
+    assert (await branch_at(client, other["id"]))["title"] == "Crypt run (2)"
+    # The conversation the story began as deleted, its branches are still one story.
+    assert (await client.delete(f"/api/conversations/{story['id']}")).status_code == 204
+    assert (await branch_at(client, first["id"]))["title"] == "Crypt run (5)"
+
+
+async def test_a_branch_of_a_story_without_a_title_has_none(client):
+    """The list says "Untitled" in the person's language, and its first message gives it one."""
+    story = await setup_conversation(client)
+
+    assert (await branch_at(client, story["id"]))["title"] == ""
 
 
 async def test_a_new_branch_comes_first_in_the_list(client):

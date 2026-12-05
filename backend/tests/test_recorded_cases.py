@@ -268,7 +268,7 @@ FUNCTIONS = {f.__name__: f for f in (
     build_card_payload,
     parse_llm_json, partial_json,
     card_assistant.clean_card_draft, with_room_for_a_card,
-    continue_instruction, auto_title,
+    continue_instruction, auto_title, conversations_repo.branch_title,
     card_text.card_excerpt, card_text.cards_found,
     backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
