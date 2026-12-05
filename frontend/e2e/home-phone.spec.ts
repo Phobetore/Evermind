@@ -33,8 +33,16 @@ async function phone(page: Page, locale: string, size: { width: number; height: 
   await page.setViewportSize(size);
 }
 
-const at32 = async (page: Page) =>
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
+const atRoot = async (page: Page, root: number) =>
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${root}px`);
+const at32 = (page: Page) => atRoot(page, 32);
+
+/** Just past where a 320px column turns narrow for its text (16rem, at a root of 20px). The name's
+ *  line and the gap under it are then shorter than the avatar: where the name is alone on its row,
+ *  as over the reply being written, only the height the row keeps holds the text under the avatar.
+ *  A message's own buttons make its row taller still. At 390px the column turns narrow at a root of
+ *  24.4px, where the name's line is tall enough by itself. */
+const NEAR_NARROW = 21;
 
 /** Each of the three by its title: by its name, German's would also find the empty page's link to
  *  the library, which says "Bibliothek" too. */
@@ -179,7 +187,7 @@ async function tenMessages(request: APIRequestContext) {
 }
 
 /** Where each message's text begins from the message's own left edge, whether its avatar is beside
- *  it, and whether its avatar and its name are drawn above it. */
+ *  it, whether its avatar and its name are drawn above it, and whether its name stays off its avatar. */
 const shapes = (page: Page) => page.locator("[data-message-id]").evaluateAll((messages) => messages.map((el) => {
   const edge = el.getBoundingClientRect();
   const text = el.querySelector(".rp-prose")!.getBoundingClientRect();
@@ -190,6 +198,8 @@ const shapes = (page: Page) => page.locator("[data-message-id]").evaluateAll((me
     avatarBeside: avatar.right <= text.left + 0.5,
     avatarAbove: avatar.bottom <= text.top + 0.5,
     nameAbove: name.bottom <= text.top + 0.5,
+    nameOffAvatar: name.left >= avatar.right - 0.5 || name.right <= avatar.left + 0.5
+      || name.top >= avatar.bottom - 0.5 || name.bottom <= avatar.top + 0.5,
   };
 }));
 
@@ -213,42 +223,63 @@ for (const locale of LOCALES) {
     }));
     expect(await markAbove(), "the line 'no reply' went under the text").toEqual([true, true]);
 
-    await page.addInitScript(rootAt, "32px");
-    for (const size of [PHONE, SMALLEST]) {
+    // A root set later runs after one set earlier, and wins.
+    for (const [size, root] of [[PHONE, 32], [SMALLEST, NEAR_NARROW], [SMALLEST, 32]] as const) {
+      const at = `at ${size.width}px with a root of ${root}px`;
+      await page.addInitScript(rootAt, `${root}px`);
       await page.setViewportSize(size);
       await page.reload();
-      await at32(page);
+      await atRoot(page, root);
       await expect(page.locator("[data-message-id]")).toHaveCount(10);
       for (const shape of await shapes(page)) {
-        expect(shape.indent, `at ${size.width}px the text begins past the avatar's gutter`).toBeLessThanOrEqual(60);
-        expect(shape.avatarAbove, `at ${size.width}px the avatar is not above the text`).toBe(true);
-        expect(shape.nameAbove, `at ${size.width}px the name is not above the text`).toBe(true);
+        expect(shape.indent, `${at} the text begins past the avatar's gutter`).toBeLessThanOrEqual(60);
+        expect(shape.avatarAbove, `${at} the avatar is not above the text`).toBe(true);
+        expect(shape.nameAbove, `${at} the name is not above the text`).toBe(true);
+        expect(shape.nameOffAvatar, `${at} the name is drawn over the avatar`).toBe(true);
       }
-      expect(await markAbove(), `at ${size.width}px the line 'no reply' went under the text`).toEqual([true, true]);
-      expect(await misfits(page), `at ${size.width}px`).toEqual([]);
+      expect(await markAbove(), `${at} the line 'no reply' went under the text`).toEqual([true, true]);
+      expect(await misfits(page), at).toEqual([]);
     }
   });
 }
 
-test("under very large text the reply being written takes the whole width as well", async ({ page, request }) => {
-  const convo = await conversationWithReply(request, { slowly: true });
-  await phone(page, "en", PHONE, 32);
-  await page.goto(`/#/chat/${convo.id}`);
-  await at32(page);
-  // By the box rather than its example, which the largest text cuts short.
-  await page.locator("textarea").first().fill("And then?");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  try {
-    // Its words, as they arrive: the bubble that the reply then takes the place of.
-    const words = page.locator(".stream-caret");
-    await expect(words).toBeVisible();
-    const indent = await words.evaluate((text) =>
-      text.getBoundingClientRect().left - text.closest(".msg-body")!.parentElement!.getBoundingClientRect().left);
-    expect(indent, "the reply being written keeps the avatar's gutter").toBeLessThanOrEqual(60);
-  } finally {
-    await stopTurn(request, convo.id);
+for (const locale of LOCALES) {
+  for (const [size, root] of [[PHONE, 32], [SMALLEST, NEAR_NARROW], [SMALLEST, 32]] as const) {
+    test(`under very large text the reply being written takes the whole width as well, in ${locale} at ${size.width}px with a root of ${root}px`, async ({ page, request }) => {
+      const convo = await conversationWithReply(request, { slowly: true });
+      await phone(page, locale, size, root);
+      await page.goto(`/#/chat/${convo.id}`);
+      await atRoot(page, root);
+      // By the box rather than its example, which the largest text cuts short.
+      await page.locator("textarea").first().fill("And then?");
+      await page.getByRole("button", { name: t("chat.input.sendTitle", undefined, locale), exact: true }).click();
+      try {
+        // Its words, as they arrive: the bubble that the reply then takes the place of.
+        const words = page.locator(".stream-caret");
+        await expect(words).toBeVisible();
+        const shape = await words.evaluate((prose) => {
+          const bubble = prose.closest(".msg-body")!.parentElement!;
+          const avatar = bubble.firstElementChild!.getBoundingClientRect();
+          const name = bubble.querySelector(".chat-name")!.getBoundingClientRect();
+          const text = prose.getBoundingClientRect();
+          return {
+            indent: Math.round(text.left - bubble.getBoundingClientRect().left),
+            avatarAbove: avatar.bottom <= text.top + 0.5,
+            nameAbove: name.bottom <= text.top + 0.5,
+            nameOffAvatar: name.left >= avatar.right - 0.5 || name.right <= avatar.left + 0.5
+              || name.top >= avatar.bottom - 0.5 || name.bottom <= avatar.top + 0.5,
+          };
+        });
+        expect(shape.indent, "the reply being written keeps the avatar's gutter").toBeLessThanOrEqual(60);
+        expect(shape.avatarAbove, "the avatar is not above its words").toBe(true);
+        expect(shape.nameAbove, "the name is not above its words").toBe(true);
+        expect(shape.nameOffAvatar, "the name is drawn over the avatar").toBe(true);
+      } finally {
+        await stopTurn(request, convo.id);
+      }
+    });
   }
-});
+}
 
 for (const locale of LOCALES) {
   test(`at 320 pixels a tile's badge leaves its star the room, in ${locale}`, async ({ page, request }) => {
