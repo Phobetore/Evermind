@@ -93,7 +93,13 @@
     "confirmDeleteMemory": "Das Gedächtnis dieser Unterhaltung ({facts}, die Zusammenfassung) wird endgültig gelöscht.",
     "factCount": "{count} Fakten",
     "factCount_one": "{count} Fakt",
-    "untitled": "Ohne Titel"
+    "untitled": "Ohne Titel",
+    "searchPlaceholder": "Titel, Figuren und Nachrichten durchsuchen…",
+    "searchPlaceholder@anna": "Titel und Figuren durchsuchen…",
+    "searchingMessages": "Nachrichten werden durchsucht…",
+    "noMatch": "Keine Unterhaltung enthält diese Wörter.",
+    "noTitleMatch": "Kein Titel und keine Figur enthält diese Wörter.",
+    "searchFailed": "Die Nachrichten konnten nicht durchsucht werden: nur die Titel und die Figuren."
   },
   "personas": {
     "subtitle": "Wer sind Sie in Ihren Geschichten?",

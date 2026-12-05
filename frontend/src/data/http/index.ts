@@ -1,5 +1,5 @@
 import type {
-  Ai, Character, CharacterTile, CharacterWithLore, Conversation, Installation, LibraryItem, Memory,
+  Ai, Character, CharacterTile, CharacterWithLore, Conversation, ConversationFound, Installation, LibraryItem, Memory,
   Message, Outlook, Persona, ProbeResult, Service, Settings, Spending, SpendingDetail, SpentTotal, TurnEvent,
   TurnState, WayFields, WayListed, Ways,
 } from "@/types";
@@ -119,6 +119,9 @@ export const data: DataSource = {
       get<Conversation[]>(
         "api/conversations" + (query?.character_id ? `?character_id=${seg(query.character_id)}` : ""),
       ),
+    // Past the cache: a message written since may hold the words.
+    search: (text: string, asking?: Asking) =>
+      fresh<ConversationFound[]>(`api/conversations/search?q=${seg(text)}`, asking),
     get: (id: string, asking?: Asking) => fresh<Conversation>(`api/conversations/${seg(id)}`, asking),
     /** All but the messages, which make a long story megabytes, for a read of what goes with them. */
     withoutMessages: (id: string, asking?: Asking) =>

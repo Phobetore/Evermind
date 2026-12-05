@@ -93,7 +93,13 @@
     "confirmDeleteMemory": "Sa mémoire ({facts}, son résumé) sera effacée pour de bon.",
     "factCount": "{count} faits",
     "factCount_one": "{count} fait",
-    "untitled": "Sans titre"
+    "untitled": "Sans titre",
+    "searchPlaceholder": "Chercher un titre, un personnage, un message…",
+    "searchPlaceholder@anna": "Chercher un titre, un personnage…",
+    "searchingMessages": "Recherche dans les messages…",
+    "noMatch": "Aucune conversation ne contient ces mots.",
+    "noTitleMatch": "Aucun titre ni personnage ne contient ces mots.",
+    "searchFailed": "Les messages n'ont pas pu être fouillés\u00a0: seuls les titres et les personnages l'ont été."
   },
   "personas": {
     "subtitle": "Qui êtes-vous dans vos histoires\u202f?",

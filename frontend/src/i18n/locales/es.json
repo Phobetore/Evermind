@@ -93,7 +93,13 @@
     "confirmDeleteMemory": "Su memoria ({facts}, su resumen) se borrará definitivamente.",
     "factCount": "{count} hechos",
     "factCount_one": "{count} hecho",
-    "untitled": "Sin título"
+    "untitled": "Sin título",
+    "searchPlaceholder": "Buscar títulos, personajes y mensajes…",
+    "searchPlaceholder@anna": "Buscar títulos y personajes…",
+    "searchingMessages": "Buscando en los mensajes…",
+    "noMatch": "Ninguna conversación contiene estas palabras.",
+    "noTitleMatch": "Ningún título ni personaje contiene estas palabras.",
+    "searchFailed": "No se pudo buscar en los mensajes: solo en los títulos y los personajes."
   },
   "personas": {
     "subtitle": "¿Quién es usted en sus historias?",

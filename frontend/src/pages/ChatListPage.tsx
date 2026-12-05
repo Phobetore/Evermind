@@ -4,16 +4,26 @@ import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
 import { keptOnDelete } from "@/components/spending/keptOnDelete";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Found } from "@/components/ui/Found";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { data } from "@/data";
+import { fold } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { clearDraft, pruneDrafts } from "@/lib/drafts";
 import { describeError } from "@/lib/errors";
+import { PATIENCE_MS } from "@/lib/useTurn";
 import { conversationShownAt, isolated, smallPortrait, timeAgo } from "@/lib/utils";
-import type { Conversation, Persona } from "@/types";
-import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Trash2 } from "lucide-react";
+import type { Conversation, ConversationFound, Persona } from "@/types";
+import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Search, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+
+/** How long the search waits after the last letter before asking the server to read the messages. */
+const SEARCH_AFTER_MS = 300;
+
+/** What the server said of some words: the conversations a message of which holds them, or that it
+ *  could not say. */
+type Searched = { text: string; found: ReadonlyMap<string, ConversationFound> } | { text: string; failed: true };
 
 export function ChatListPage() {
   const t = useT();
@@ -72,6 +82,58 @@ export function ChatListPage() {
     load();
   }, []);
 
+  // The titles and the characters' names are searched here, at once; the messages by the server, which
+  // searches two characters or more, once the typing pauses. The previous question is dropped, and one
+  // left unanswered ends as a failure rather than a wait that never ends. A source with no search of
+  // its own leaves the titles and names alone, and its field says so.
+  const [query, setQuery] = useState("");
+  const [searched, setSearched] = useState<Searched | null>(null);
+  const typed = query.trim();
+  const asksServer = !!data.conversations.search && Array.from(typed).length >= 2;
+  useEffect(() => {
+    const search = data.conversations.search;
+    if (!search || !asksServer) return;
+    const asking = new AbortController();
+    const timer = setTimeout(() => {
+      search(typed, { signal: asking.signal, within: PATIENCE_MS }).then(
+        (found) => setSearched({ text: typed, found: new Map(found.map((one) => [one.id, one])) }),
+        () => {
+          if (!asking.signal.aborted) setSearched({ text: typed, failed: true });
+        },
+      );
+    }, SEARCH_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      asking.abort();
+    };
+  }, [typed, asksServer]);
+  // Taken only for the words in the field now: an answer to earlier ones is not.
+  const answer = asksServer && searched?.text === typed ? searched : null;
+  const searching = asksServer && !answer;
+  const searchFailed = !!answer && "failed" in answer;
+  const byMessage = answer && "found" in answer ? answer.found : null;
+
+  // What the row shows, folded as the server folds the messages: "eloise" finds "Éloïse".
+  const words = fold(typed);
+  const byTitle = (convo: Conversation) => !!words && [
+    convo.title || t("chatList.newConversationFallback"),
+    convo.character?.name ?? t("chatList.deletedCharacter"),
+  ].some((text) => fold(text).includes(words));
+  const shown = !conversations || !typed
+    ? conversations
+    : conversations.filter((convo) => byTitle(convo) || byMessage?.has(convo.id));
+  // A conversation found by its title or its name opens at its end; found by a message alone, at it.
+  const foundIn = (convo: Conversation) => (typed && !byTitle(convo) ? byMessage?.get(convo.id) : undefined);
+  const opening = (convo: Conversation) => {
+    const found = foundIn(convo);
+    return found ? `/chat/${convo.id}?at=${found.position}` : `/chat/${convo.id}`;
+  };
+  const missed = searching
+    ? t("chatList.searchingMessages")
+    : searchFailed
+      ? t("chatList.searchFailed")
+      : t(asksServer ? "chatList.noMatch" : "chatList.noTitleMatch");
+
   async function remove(e: React.MouseEvent, convo: Conversation) {
     e.preventDefault();
     e.stopPropagation();
@@ -103,20 +165,38 @@ export function ChatListPage() {
         <p className="mt-1 text-mist">{t("chatList.subtitle")}</p>
       </header>
 
+      {!failure && !!conversations?.length && (
+        <div role="search" className="relative mb-5">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-dim" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("chatList.searchPlaceholder")}
+            aria-label={t("chatList.searchPlaceholder")}
+            className="field pl-9"
+            enterKeyHint="search"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+      )}
       {failure ? (
         <LoadFailure error={failure.error} onRetry={load} />
-      ) : conversations === null ? (
+      ) : shown === null ? (
         <div className="text-mist animate-pulse-soft">{t("common.loading")}</div>
-      ) : conversations.length === 0 ? (
+      ) : conversations?.length === 0 ? (
         <EmptyState icon={MessagesSquare} title={t("chatList.emptyState.title")}>
           {t("chatList.emptyState.body")}
         </EmptyState>
+      ) : shown.length === 0 ? (
+        <p role="status" className="text-sm text-mist [overflow-wrap:anywhere]">{missed}</p>
       ) : (
         <div className="stagger flex flex-col gap-3">
-          {conversations.map((convo) => (
+          {shown.map((convo) => (
             <Link
               key={convo.id}
-              to={`/chat/${convo.id}`}
+              to={opening(convo)}
               className="group panel flex flex-wrap items-center gap-4 px-5 py-4 transition-all hover:-translate-y-0.5 hover:border-ember-600/40"
             >
               {convo.character ? (
@@ -218,6 +298,7 @@ export function ChatListPage() {
               >
                 <Trash2 className="h-4 w-4" />
               </button>
+              <FoundLine found={foundIn(convo)} words={typed} />
               {writeError?.id === convo.id && (
                 <p
                   role="alert"
@@ -230,6 +311,11 @@ export function ChatListPage() {
           ))}
         </div>
       )}
+      {!!shown?.length && (searching || searchFailed) && (
+        <p role="status" className="mt-4 text-sm text-mist-dim">
+          {t(searching ? "chatList.searchingMessages" : "chatList.searchFailed")}
+        </p>
+      )}
       {summaryOf?.character && (
         <CardSummary
           character={summaryOf.character}
@@ -238,5 +324,16 @@ export function ChatListPage() {
         />
       )}
     </div>
+  );
+}
+
+/** The words around those found in a message, under the row and its whole width: beside the
+ *  buttons, a phone would give them a few words a line. */
+function FoundLine({ found, words }: { found: ConversationFound | undefined; words: string }) {
+  if (!found) return null;
+  return (
+    <p className="min-w-0 basis-full text-sm text-mist [overflow-wrap:anywhere]">
+      <Found text={found.excerpt} words={words} />
+    </p>
   );
 }

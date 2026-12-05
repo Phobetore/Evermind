@@ -93,7 +93,13 @@
     "confirmDeleteMemory": "Its memory ({facts}, its summary) will be erased for good.",
     "factCount": "{count} facts",
     "factCount_one": "{count} fact",
-    "untitled": "Untitled"
+    "untitled": "Untitled",
+    "searchPlaceholder": "Search titles, characters and messages…",
+    "searchPlaceholder@anna": "Search titles and characters…",
+    "searchingMessages": "Searching the messages…",
+    "noMatch": "No conversation holds these words.",
+    "noTitleMatch": "No title or character holds these words.",
+    "searchFailed": "The messages could not be searched: only titles and characters were."
   },
   "personas": {
     "subtitle": "Who are you in your stories?",

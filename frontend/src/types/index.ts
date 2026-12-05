@@ -228,6 +228,14 @@ export interface Conversation {
   incomplete?: boolean;
 }
 
+/** A conversation one of whose messages holds the words searched: the newest such message's
+ *  position, and the words around them. */
+export interface ConversationFound {
+  id: string;
+  position: number;
+  excerpt: string;
+}
+
 export interface ContextStats {
   used_tokens: number;
   budget: number;
