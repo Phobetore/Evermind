@@ -143,9 +143,12 @@ export function ChatSidePanel({
   const sent = useMemo(() => (sentFacts ? new Set(sentFacts) : null), [sentFacts]);
   const sentCount = sent ? memories.filter((m) => sent.has(m.id)).length : 0;
   // What the field over a long list holds, folded as a search of the cards is: "eloise" finds
-  // "Éloïse". It stays while it holds words, so that what it hides can always be brought back.
+  // "Éloïse". Once come, it stays while the panel is open: gone as the facts drop to 20, it would
+  // take the focus from the one typing in it, and pull the list up under a finger.
   const [factSearch, setFactSearch] = useState("");
-  const searchable = memories.length > FACTS_SEARCHED_PAST || factSearch !== "";
+  const [searchCame, setSearchCame] = useState(false);
+  const searchable = searchCame || memories.length > FACTS_SEARCHED_PAST;
+  if (searchable && !searchCame) setSearchCame(true);
   const sought = fold(factSearch).trim();
   /** Whether the field lets this fact through. */
   const holds = (fact: Memory) => !sought || fold(fact.content).includes(sought);

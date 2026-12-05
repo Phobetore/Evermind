@@ -427,16 +427,29 @@ test("the field comes past 20 facts, and a fact added, corrected or put back tha
   await expect(search).toHaveValue("");
   await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeFocused();
 
-  // Down to 20 facts, the field stays while it holds words, and goes once emptied.
+  // Down to 20 facts, the field stays while the panel is open, emptied too, with the focus of the
+  // one typing in it.
   await search.fill("bridge");
   await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
   await search.fill("boat");
   await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
   await expect(panel.locator("[data-fact]")).toHaveCount(0);
   await expect(search).toBeVisible();
-  await search.fill("");
-  await expect(search).toHaveCount(0);
+  await search.press("ControlOrMeta+a");
+  await search.press("Backspace");
   await expect(panel.locator("[data-fact]")).toHaveCount(20);
+  await expect(search).toBeFocused();
+  // Left for the list, it stays: going, it would pull the list up under a finger.
+  await search.press("Tab");
+  await expect(search).not.toBeFocused();
+  await expect(search).toBeVisible();
+
+  // Opened again on 20 facts, the panel has no field.
+  await page.reload();
+  await expect(page.locator("textarea").first()).toBeVisible();
+  const again = await openPanel(page);
+  await expect(again.locator("[data-fact]")).toHaveCount(20);
+  await expect(searchOf(again)).toHaveCount(0);
 });
 
 test("the field finds among what the chosen chip shows, and says none holds the words only when none does", async ({ page, request }) => {
