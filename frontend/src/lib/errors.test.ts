@@ -338,6 +338,10 @@ describe("a failure that is not an error", () => {
   test("and with no words, the generic sentence", () => {
     expect(describeFailure({ message: "" }, t)).toBe("errors.unexpected");
   });
+
+  test("a branch that ends on the person's message says so, rather than that something failed", () => {
+    expect(describeFailure({ kind: "branch_end" }, t)).toBe('chat.branchEnd.text {"message":""}');
+  });
 });
 
 // Every key the mapping can ask for has to exist, or the person would be shown
@@ -360,6 +364,7 @@ describe("the sentences exist", () => {
     "nothing_to_continue", "turn_running", "internal", "http_error", "network", "offline", "not_sent", "not_arrived",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
     "context_too_small", "value_too_large", "storage_full", "conflict", "schema", "unavailable",
+    "branch_end",
   ];
   const tooLarge = [
     "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",

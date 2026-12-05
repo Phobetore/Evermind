@@ -371,6 +371,10 @@
       "letEvermindRetry": "Dejar que Evermind lo ajuste y reintentar",
       "mark": "sin respuesta",
       "hostedHint": "El servicio de esta IA no responde. Compruebe la conexión a Internet del ordenador donde funciona Evermind y vuelva a intentarlo."
+    },
+    "branchEnd": {
+      "text": "Esta rama termina en su mensaje.",
+      "ask": "Pedir la respuesta"
     }
   },
   "characters": {

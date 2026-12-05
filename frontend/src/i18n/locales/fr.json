@@ -371,6 +371,10 @@
       "letEvermindRetry": "Laisser Evermind régler et réessayer",
       "mark": "sans réponse",
       "hostedHint": "Le service de cette IA ne répond pas. Vérifiez la connexion à Internet de l'ordinateur où tourne Evermind, puis réessayez."
+    },
+    "branchEnd": {
+      "text": "Cette branche s'arrête sur votre message.",
+      "ask": "Demander la réponse"
     }
   },
   "characters": {

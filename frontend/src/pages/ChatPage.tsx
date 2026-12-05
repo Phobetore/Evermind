@@ -840,6 +840,9 @@ function ChatView({ id }: { id: string }) {
   // Refused as too long twice: said with the AI's name where the page knows it, and asked again,
   // which sends less now that the server has said how much it reads.
   const tooLong = !lost && !refusal && failure?.kind === "model_too_long";
+  // A branch that ends on the person's message, whose reply waits for them to ask: a note, as
+  // nothing failed, with what asks for it as Retry does.
+  const branchEnd = failure?.kind === "branch_end";
   const problem = lost || refusal
     ? describeError(lost || refusal, t, t("chat.errors.connectionFailed"))
     : tooLong && answeringAi
@@ -848,7 +851,7 @@ function ChatView({ id }: { id: string }) {
         ? t("chat.errors.nothingAdded")
         : thoughtLine
           ? thoughtLine
-          : failure && !silent
+          : failure && !silent && !branchEnd
           ? describeFailure(failure, t)
           : unanswered === true
             ? t("chat.errors.noReply")
@@ -1108,6 +1111,17 @@ function ChatView({ id }: { id: string }) {
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>
                   )}
+                </div>
+              )}
+              {branchEnd && !problem && (
+                <div
+                  data-branch-end
+                  className="chat-surface mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-ink-700 px-4 py-3"
+                >
+                  <p role="status" className="min-w-0 flex-[1_1_12rem] text-sm text-parchment-dim">{describeFailure(failure, t)}</p>
+                  <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" onClick={retry}>
+                    {t("chat.branchEnd.ask")}
+                  </button>
                 </div>
               )}
             </div>

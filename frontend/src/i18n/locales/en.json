@@ -371,6 +371,10 @@
       "letEvermindRetry": "Let Evermind set it and try again",
       "mark": "no reply",
       "hostedHint": "This AI's service is not answering. Check the Internet connection of the computer Evermind runs on, then try again."
+    },
+    "branchEnd": {
+      "text": "This branch stops at your message.",
+      "ask": "Ask for the reply"
     }
   },
   "characters": {

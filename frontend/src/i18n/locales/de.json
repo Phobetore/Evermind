@@ -371,6 +371,10 @@
       "letEvermindRetry": "Evermind einstellen lassen und erneut versuchen",
       "mark": "ohne Antwort",
       "hostedHint": "Der Dienst dieser KI antwortet nicht. Prüfen Sie die Internetverbindung des Computers, auf dem Evermind läuft, und versuchen Sie es dann erneut."
+    },
+    "branchEnd": {
+      "text": "Diese Verzweigung endet mit Ihrer Nachricht.",
+      "ask": "Antwort anfordern"
     }
   },
   "characters": {
