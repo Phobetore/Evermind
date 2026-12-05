@@ -274,6 +274,37 @@ async def test_what_cannot_chat_is_not_relayed():
         assert [m["id"] for m in relayed(read)] == relayed_ids
 
 
+# One OpenAI model for each word that holds back what /chat/completions does not serve, as OpenAI's
+# model pages give them: Realtime only, Responses only, the legacy Completions only.
+OPENAI_NOT_CHAT_IDS = ["gpt-4o-realtime-preview", "computer-use-preview", "gpt-5-codex",
+                       "davinci-002", "babbage-002", "gpt-3.5-turbo-instruct", "o3-pro"]
+# Models that converse through /chat/completions, whose ids come close to those words.
+OPENAI_CHAT_IDS = ["gpt-4o", "gpt-4o-mini", "gpt-4o-search-preview", "gpt-4.1", "o3", "o4-mini",
+                   "gpt-5", "gpt-5-chat-latest", "chatgpt-4o-latest", "gpt-3.5-turbo"]
+
+
+@pytest.mark.parametrize("model_id", OPENAI_NOT_CHAT_IDS)
+def test_an_openai_model_that_cannot_chat_is_not_offered(model_id):
+    listed = catalog._listed({"id": model_id}, "openai", "openai-compatible",
+                             "https://api.openai.com/v1")
+    assert listed is not None and listed.chats is False
+
+
+@pytest.mark.parametrize("model_id", OPENAI_CHAT_IDS)
+def test_an_openai_model_that_chats_is_offered(model_id):
+    listed = catalog._listed({"id": model_id}, "openai", "openai-compatible",
+                             "https://api.openai.com/v1")
+    assert listed is not None and listed.chats is True
+
+
+@pytest.mark.parametrize("model_id", OPENAI_NOT_CHAT_IDS)
+def test_the_words_of_openai_hold_nothing_back_elsewhere(model_id):
+    # Another service may serve a model of that name through its chat route.
+    listed = catalog._listed({"id": model_id}, "generic", "openai-compatible",
+                             "https://proxy.example.com/v1")
+    assert listed is not None and listed.chats is True
+
+
 async def test_a_text_and_music_model_at_zero_has_no_price():
     entries = [
         {"id": "v/song", "architecture": {"output_modalities": ["text", "audio"]},
