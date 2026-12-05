@@ -395,6 +395,46 @@ async def test_the_call_of_a_reply_stopped_for_repeating_itself_says_cut(client,
     assert line["outcome"] == "cut"
 
 
+class ClosingSlowly(Lines):
+    """A server's stream whose close takes a moment, at the start of which ``on_close`` is said:
+    whatever it cancels lands while the stream closes. It keeps whether its close was cut there."""
+
+    def __init__(self, lines: list[str], on_close):
+        super().__init__(lines)
+        self.on_close, self.closed_whole = on_close, False
+
+    async def aclose(self):
+        self.closed = True
+        self.on_close()
+        await asyncio.sleep(0.05)
+        self.closed_whole = True
+
+
+async def test_a_stop_that_lands_while_the_repeat_closes_its_call_leaves_the_call_cut(
+        client, monkeypatch):
+    """The reply ended where its repeat was seen, before the stream began to close: its row says
+    so, whatever lands while the stream closes."""
+    _, convo = await hosted_story(client)
+    lines = [piece(content=word + " ") for word in LOOPING.split(" ")]
+    lines += [counted({"prompt_tokens": 1200, "completion_tokens": 900}, "length"), "[DONE]"]
+    stream = ClosingSlowly(lines, lambda: turns._running[convo["id"]].stop())
+    Model(lambda: httpx.Response(200, stream=stream, headers={"content-type": "text/event-stream"})
+          ).serve(monkeypatch)
+
+    assert await send(client, convo["id"]) is None
+
+    # The person's stop landed while the stream closed, and cut its close short.
+    assert stream.closed and not stream.closed_whole
+    reply = await last_reply(client, convo["id"])
+    assert reply["content"] == KEPT
+    assert reply["meta"]["repeated"]["0"]["sent"] == SENT
+    assert "interrupted" not in reply["meta"]
+    [row] = await recorded()
+    assert (row["purpose"], row["outcome"], row["cut"]) == ("reply", "whole", 1)
+    [line] = csv.DictReader(io.StringIO((await client.get("/api/spending/export.csv")).text))
+    assert line["outcome"] == "cut"
+
+
 @pytest.mark.parametrize("stop", ["length", "stop"])
 async def test_a_repeat_seen_only_once_the_stream_ended_is_stopped_all_the_same(
         client, monkeypatch, stop):

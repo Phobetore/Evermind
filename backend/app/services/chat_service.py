@@ -410,6 +410,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         nonlocal usage, first_token_at, stop, thought
         stop, thought = None, 0
         arrived = looked = 0  # characters of the reply received, and when they were looked at last
+        figures = getattr(provider, "figures", None)
         async with aclosing(provider.stream_chat(payload)) as stream:
             async for event in stream:
                 if event.type == "done":
@@ -428,21 +429,17 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                 arrived += len(event.text)
                 if arrived - looked >= REPEAT_CHECK_CHARS:
                     looked = arrived
-                    if stopped_repeating():
+                    if stopped_repeating(figures):
                         break
             else:
                 if arrived > looked:
-                    stopped_repeating()  # what came since the last look, once it all came
-        if kept is not None:
-            # On the call's row, as for a reply its ceiling cut: it did not end on its own.
-            figures = getattr(provider, "figures", None)
-            if figures is not None:
-                figures.cut = True
+                    stopped_repeating(figures)  # what came since the last look, once it all came
 
-    def stopped_repeating() -> bool:
+    def stopped_repeating(figures: CallFigures | None) -> bool:
         """Whether what has arrived repeats itself, read as it would be saved. If so, what is kept
         of it is fixed, and shown in place of what arrived: what came before the repeat, with its
-        first time. Only what the turn adds is cut, never the reply a continuation goes on with."""
+        first time. Only what the turn adds is cut, never the reply a continuation goes on with.
+        ``figures``: the call's, which then say it was cut."""
         nonlocal kept, sent
         full = existing + added_text()
         whole = cut_repeat(full)
@@ -454,6 +451,11 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         # Read on what arrived: what is kept no longer holds the repeat to find it by.
         sent = cut_before_repeat(full) or whole
         turn.replace(existing + kept)
+        if figures is not None:
+            # On the call's row, as for a reply its ceiling cut: it did not end on its own. Said
+            # here, before the stream is closed: a stop that lands while it closes would skip
+            # anything said after.
+            figures.cut = True
         return True
 
     def show(ended: bool = False) -> None:
@@ -585,10 +587,12 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                 await asyncio.shield(db.rollback())
                 raise
             error = None if turn.reading.cancelled() else turn.reading.exception()
-            # Whether it wrote is the reply's word, as it is saved, not the stream's.
+            # Whether it wrote is the reply's word, as it is saved, not the stream's. A stop that
+            # lands once the repeat was seen, while the stream closes, stopped nothing: the reply
+            # had ended there, as it is saved.
             recording.mark(calls.outcome_of(
                 error, getattr(provider, "figures", None) or CallFigures(),
-                stopped=turn.reading.cancelled(),
+                stopped=turn.reading.cancelled() and kept is None,
                 wrote=bool(added_text())),
                 error=error)
         if not chunks and not turn.stopped and learning.is_too_long(error):
@@ -744,11 +748,19 @@ async def read_pen(provider, payload, *, typed: str, char_name: str,
     stop = None
     arrived = looked = 0
     kept: str | None = None
+    figures = getattr(provider, "figures", None)
 
     def repeats() -> str | None:
         body = trim_reply("".join(parts), char_name=char_name, user_name=user_name)
         whole = cut_repeat(join_continuation(typed, body) if typed else body)
-        return None if whole is None else whole[len(typed):]
+        if whole is None:
+            return None
+        if figures is not None:
+            # On the call's row, as for a reply its ceiling cut: it did not end on its own. Said
+            # before the stream is closed: a cancel that lands while it closes would skip
+            # anything said after.
+            figures.cut = True
+        return whole[len(typed):]
 
     async with aclosing(provider.stream_chat(payload)) as stream:
         async for event in stream:
@@ -767,10 +779,6 @@ async def read_pen(provider, payload, *, typed: str, char_name: str,
         else:
             if arrived > looked:
                 kept = repeats()
-    figures = getattr(provider, "figures", None)
-    if kept is not None and figures is not None:
-        # On the call's row, as for a reply its ceiling cut: it did not end on its own.
-        figures.cut = True
     return Answer("".join(parts), thought, stop, figures=figures or CallFigures()), kept
 
 
@@ -788,7 +796,8 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
         character, persona, convo, messages, for_engine(call),
         history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
     # The budget and the story are those of a reply; what the pen may write is its own room.
-    provider = get_provider({**call, "max_tokens": pen_ceiling(call)})
+    room = pen_ceiling(call)
+    provider = get_provider({**call, "max_tokens": room})
     # What is typed is what the pen's words are joined to, as the page joins them.
     typed = draft if draft.strip() else ""
     async with calls.recording(provider, ai, calls.for_conversation("pen", convo, character),
@@ -801,7 +810,12 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
             # Stopped for repeating itself: what came before the repeat, if that is a few words.
             text = kept if len(repeat_words(kept)) >= PEN_MIN_WORDS else ""
         recording.mark("whole" if text else "empty")
-    if answer.thought > 0:
+    # A pen that ran out of a room of its own, narrower than its AI's, with nothing written spent
+    # it on thinking, shown or not: some models reason without a word of it in the stream. Sent
+    # the same room again it would fail at every press; known to reason, it is sent its AI's.
+    ran_out = (not text and kept is None and answer.stop == STOPPED_FOR_LENGTH
+               and room != call["max_tokens"])
+    if answer.thought > 0 or ran_out:
         await learned_it_reasons(db, call)
     if not text:
         logger.warning("impersonation: empty answer, %s, %d characters of reasoning, stopped with %r",

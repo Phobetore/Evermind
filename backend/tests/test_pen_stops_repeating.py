@@ -4,6 +4,7 @@ closed at once, and the box is given what came before the repeat, never the loop
 The detector and its cut are held by the recorded cases (cases/repeats.json) and the turn's stop by
 test_reply_stops_repeating; this holds the pen around them."""
 
+import asyncio
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ from app.repositories import models as models_repo
 from app.services import chat_service, turns
 from app.services.ai_call import PEN_ROOM
 
-from .conftest import messages_of, send, setup_conversation
+from .conftest import messages_of, send, setup_conversation, sse
 from .helpers import add_model, cap, first_ai
 from .test_calls_capture import counted, piece, recorded
 from .test_my_ais_api import HOSTED, Model, conversation_on
@@ -27,6 +28,7 @@ from .test_reply_stops_repeating import (
     LOOPING,
     SAID,
     START,
+    ClosingSlowly,
     Lines,
     Looping,
     last_reply,
@@ -181,6 +183,97 @@ async def test_a_model_not_known_to_reason_that_spends_the_pen_on_thinking_is_le
     served.answers = [whole("*Je souris.*")]
     assert (await client.post(pen_url(convo["id"]))).status_code == 200
     assert served.bodies[-1].get("max_tokens") != PEN_ROOM
+
+
+# What a model that reasons without showing it spends before its first word, in tokens: more than
+# the pen's room, less than a reply's.
+THINKS_UNSEEN = 600
+
+
+def thinks_unseen(served: Model, text: str):
+    """A model that reasons before it writes, and neither shows it nor counts it apart: under a
+    ceiling its thinking fills, it ends on the ceiling with nothing written; given more, it writes
+    ``text``."""
+
+    def answer() -> httpx.Response:
+        sent = served.bodies[-1].get("max_tokens")
+        if isinstance(sent, int) and sent <= THINKS_UNSEEN:
+            lines = [counted({"prompt_tokens": 100, "completion_tokens": sent}, "length"), "[DONE]"]
+        else:
+            lines = whole(text)
+        return httpx.Response(200, content=sse(lines), headers={"content-type": "text/event-stream"})
+
+    return answer
+
+
+@pytest.mark.parametrize("ceiling", [cap(1024), {"reply_cap": {"mode": "auto"}}],
+                         ids=["fixed", "auto"])
+async def test_a_pen_that_thinks_unseen_through_its_room_is_given_the_ais_room_at_the_next_press(
+        client, monkeypatch, ceiling):
+    """Nothing in its stream says it reasons: that the pen's room ended with nothing written does.
+    Sent the pen's room again, it would fail at every press."""
+    ai, convo = await hosted(client, **ceiling)
+    assert ai["reasons"] is None
+    served = Model().serve(monkeypatch)
+    served.answers = [thinks_unseen(served, "*Elle sourit.*")]
+    await send(client, convo["id"])
+    # Its replies are sent a room its thinking leaves enough of.
+    assert served.bodies[-1]["max_tokens"] == 1024
+    assert (await last_reply(client, convo["id"]))["content"] == "*Elle sourit.*"
+    served.answers = [thinks_unseen(served, "*Je souris.*")]
+
+    first = await client.post(pen_url(convo["id"]))
+
+    # Said as a model that only thought is: the person is asked to try again, Evermind now
+    # knowing it thinks first.
+    assert (first.status_code, first.json()["kind"]) == (502, "model_only_thought")
+    assert served.bodies[-1]["max_tokens"] == PEN_ROOM
+    assert (await first_ai(client))["reasons"] is True
+
+    second = await client.post(pen_url(convo["id"]))
+
+    assert second.json() == {"text": "*Je souris.*"}
+    assert served.bodies[-1].get("max_tokens") != PEN_ROOM
+
+
+async def test_a_pen_sent_its_ais_own_ceiling_that_ends_on_it_empty_teaches_nothing(
+        client, monkeypatch):
+    """Under a ceiling set lower than the pen's room, the pen is sent what a reply is: the room
+    it ran out of is the AI's, which knowing it reasons would not widen."""
+    _, convo = await hosted(client, **cap(200))
+    served = Model(whole("*Elle sourit.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    served.answers = [thinks_unseen(served, "*Je souris.*")]
+
+    resp = await client.post(pen_url(convo["id"]))
+
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_only_thought")
+    assert served.bodies[-1]["max_tokens"] == 200
+    assert (await first_ai(client))["reasons"] is None
+
+
+@pytest.mark.parametrize(("written", "reason", "answered"), [
+    # It wrote, and its room ran out: the box is given what came.
+    ("*Je souris et", "length", 200),
+    # It wrote a loop, seen once the stream ended on its room: too little before it to give.
+    (" ".join(["Elle frappe,"] * 150), "length", 502),
+    # Nothing written, but it ended on its own: no room ran out.
+    ("", "stop", 502),
+], ids=["cut", "looped", "ended"])
+async def test_a_pen_that_wrote_or_ended_on_its_own_teaches_nothing_of_thinking(
+        client, monkeypatch, written, reason, answered):
+    monkeypatch.setattr("app.services.chat_service.REPEAT_CHECK_CHARS", 10**9)  # no look before
+    _, convo = await hosted(client, **cap(1024))
+    served = Model(whole("*Elle sourit.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    served.answers = [[piece(content=written),
+                       counted({"prompt_tokens": 100, "completion_tokens": 500}, reason), "[DONE]"]]
+
+    resp = await client.post(pen_url(convo["id"]))
+
+    assert resp.status_code == answered
+    assert served.bodies[-1]["max_tokens"] == PEN_ROOM
+    assert (await first_ai(client))["reasons"] is None
 
 
 # The stop.
@@ -347,6 +440,36 @@ async def test_the_call_of_a_pen_stopped_for_repeating_itself_says_cut(client, m
     # Whole, as nothing failed, and cut: it did not end on its own.
     assert (row["outcome"], row["cut"]) == ("whole", 1)
     assert row["tokens_source"] == "estimated"
+
+
+async def test_the_call_of_a_pen_cancelled_while_its_repeat_closes_still_says_cut(
+        client, monkeypatch):
+    """The pen's request going away while the stream closes (its page gone, the server stopping)
+    leaves it stopped, as nothing reached the box; but the repeat was seen first, and its row says
+    the call did not end on its own."""
+    _, convo = await hosted(client, **cap(1024))
+    served = Model(whole("*Elle sourit.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    lines = [piece(content=word + " ") for word in LOOPING.split(" ")]
+    lines += [counted({"prompt_tokens": 1200, "completion_tokens": 900}, "length"), "[DONE]"]
+    stream = ClosingSlowly(lines, lambda: asyncio.current_task().cancel())
+    served.answers = [lambda: httpx.Response(200, stream=stream,
+                                             headers={"content-type": "text/event-stream"})]
+
+    async def press() -> dict:
+        db = await _connect()
+        try:
+            return await chat_service.impersonate(db, convo["id"])
+        finally:
+            await db.close()
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.create_task(press())
+
+    # Cancelled while the stream closed, and its close cut short there.
+    assert stream.closed and not stream.closed_whole
+    [row] = await recorded("pen")
+    assert (row["outcome"], row["cut"]) == ("stopped", 1)
 
 
 async def test_a_pen_that_loops_to_its_ceiling_with_a_stream_that_holds_is_stopped_before_it(
