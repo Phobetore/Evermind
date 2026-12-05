@@ -196,10 +196,10 @@ your computer, until you stop it with `docker compose down`.
 
 > **One thing to remember with Docker.** Your AI is running on your computer, but
 > Evermind is running inside its box, and inside that box "localhost" means the
-> box itself. So in Step 3, wherever an address says `localhost`, type
+> box itself. So wherever an address says `localhost`, Evermind needs
 > `host.docker.internal` instead. For LM Studio that means
-> `http://host.docker.internal:1234/v1`: the first try fails, and Step 3 says where
-> to change it.
+> `http://host.docker.internal:1234/v1`: in Step 3 the first try fails, and
+> Evermind offers a button that tries that address.
 >
 > On Linux, if Evermind still cannot reach it, your AI is listening for this
 > computer alone, which leaves the box out: let it listen on the network
