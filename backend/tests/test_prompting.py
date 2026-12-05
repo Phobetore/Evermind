@@ -223,10 +223,10 @@ def test_a_card_whose_instructions_replace_the_reminder_reads_the_length_before_
 
 # What an ordinary reply sent before the length was read last: the rule it replaces, and no line.
 _RULES_BEFORE = {
-    "character": ("13. ", "13. Length: substantial but not smothering — usually 1 to 3 paragraphs, "
-                          "leaving room for {{user}} to act."),
-    "scenario": ("14. ", "14. Length: rich but readable — usually 1 to 3 paragraphs, ending on "
-                         "something the player can react to."),
+    "character": ("13. ", ("13. Length: substantial but not smothering — usually 1 to 3 paragraphs, "
+                           "leaving room for {{user}} to act.")),
+    "scenario": ("14. ", ("14. Length: rich but readable — usually 1 to 3 paragraphs, ending on "
+                          "something the player can react to.")),
 }
 
 
