@@ -28,7 +28,7 @@ from app.providers import get_provider
 from app.providers.base import CallFigures, ProviderEvent
 from app.repositories import conversations as convo_repo
 from app.repositories import models as models_repo
-from app.services import calls, turns
+from app.services import calls, limits, turns
 from app.services.turns import Turn
 
 from .conftest import messages_of, send, setup_conversation, within
@@ -262,6 +262,30 @@ async def test_a_reply_the_person_stops_while_it_repeats_is_cut_short_by_them(cl
     assert reply["content"] == START + " " + " ".join(SAID.split(" ") * 6)
     assert reply["meta"]["interrupted"] == [0]
     assert "repeated" not in reply["meta"]
+
+
+async def test_a_stop_that_lands_once_the_repeat_was_seen_changes_nothing(client, model,
+                                                                         monkeypatch):
+    """The reply ended where its repeat was seen. Cut short by the person instead, it would lose
+    its mark, and be continued from the first time of its repeat."""
+    convo = await setup_conversation(client)
+    due, closed = limits.due, []
+
+    def stopped_then_due(*args, **kwargs):
+        # Read once the stream has closed, before the reply is saved for the last time.
+        closed.append(model.closed)
+        turns._running[convo["id"]].stop()
+        return due(*args, **kwargs)
+
+    monkeypatch.setattr(limits, "due", stopped_then_due)
+
+    assert await send(client, convo["id"]) is None
+
+    assert closed == [True]
+    reply = await last_reply(client, convo["id"])
+    assert reply["content"] == KEPT
+    assert reply["meta"]["repeated"]["0"]["sent"] == SENT
+    assert "interrupted" not in reply["meta"]
 
 
 async def test_a_reply_whose_repeat_begins_after_two_words_keeps_them_and_is_answered(client, model):
