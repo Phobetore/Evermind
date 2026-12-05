@@ -898,6 +898,7 @@
       "backToSettings": "Volver a los ajustes",
       "noKeyYet": "¿Aún no tiene clave? Cree una en la página de claves de {service}.",
       "creditOpenRouter": "Una cuenta gratuita basta para sus modelos gratuitos; los demás requieren crédito.",
+      "creditFree": "Una cuenta gratuita de {service} basta para empezar, con límites; para más, se necesita un medio de pago.",
       "creditOther": "{service} solo responde cuando la cuenta tiene crédito o un medio de pago.",
       "noPrices": "{service} no indica sus precios a Evermind: Gastos no podrá contar lo que cuestan estas IA hasta que se introduzca su precio, en la página de cada IA.",
       "typePrice": "Introducir su precio",

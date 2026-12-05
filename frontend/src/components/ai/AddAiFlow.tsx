@@ -13,7 +13,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
-  CHIPS, HOSTED_FAMILIES, KEY_PAGES, LOCAL_FAMILIES, dockerRetry, footOf, have, initial, priceMissing, pricesUntold,
+  CHIPS, CREDIT_LINES, HOSTED_FAMILIES, KEY_PAGES, LOCAL_FAMILIES, dockerRetry, footOf, have, initial, priceMissing, pricesUntold,
   reduce, serviceRef, toCreate, type Chip, type FlowError, type FlowEvent, type FlowState, type Origin,
 } from "./addFlow";
 import { EstimateLine } from "./EstimateLine";
@@ -438,6 +438,7 @@ function KeyStep({ service, family, initialKey, onKey, onBack }: {
   // Named as the service's site is, whatever name its saved copy was given.
   const site = CHIPS.find((chip) => chip.family === family)?.label ?? service;
   const keysPage = KEY_PAGES[family];
+  const credit = CREDIT_LINES[family];
   return (
     <form
       className="flex flex-col gap-3"
@@ -459,11 +460,7 @@ function KeyStep({ service, family, initialKey, onKey, onBack }: {
           {t("ai.add.noKeyYet", { service: site })}
         </a>
       )}
-      {HOSTED_FAMILIES.has(family) && (
-        <p className="text-sm text-mist">
-          {family === "openrouter" ? t("ai.add.creditOpenRouter") : t("ai.add.creditOther", { service: site })}
-        </p>
-      )}
+      {credit && <p className="text-sm text-mist">{t(credit, { service: site })}</p>}
       <p className="text-sm text-mist">{t("ai.add.keyOnce")}</p>
       <div className="mt-2 flex flex-wrap justify-between gap-2">
         <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={onBack}>{t("ai.add.back")}</button>

@@ -898,6 +898,7 @@
       "backToSettings": "Back to settings",
       "noKeyYet": "No key yet? Create one on {service}'s keys page.",
       "creditOpenRouter": "A free account is enough for its free models; the others need credit.",
+      "creditFree": "A free {service} account is enough to start, within limits; more needs a payment method.",
       "creditOther": "{service} answers only once the account has credit or a payment method.",
       "noPrices": "{service} does not tell Evermind its prices: Spending cannot count what these AIs cost until their price is typed, on each AI's page.",
       "typePrice": "Type its price",

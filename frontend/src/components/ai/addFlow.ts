@@ -41,6 +41,16 @@ export const KEY_PAGES: Partial<Record<Family, string>> = {
   mistral: "https://console.mistral.ai/api-keys",
 };
 
+/** What each paid service asks of its account before a key answers: OpenRouter's free models need
+ *  nothing, Groq's free plan answers within its limits, the others need credit or a payment method. */
+export const CREDIT_LINES: Partial<Record<Family, "ai.add.creditOpenRouter" | "ai.add.creditFree" | "ai.add.creditOther">> = {
+  openrouter: "ai.add.creditOpenRouter",
+  openai: "ai.add.creditOther",
+  anthropic: "ai.add.creditOther",
+  groq: "ai.add.creditFree",
+  mistral: "ai.add.creditOther",
+};
+
 /** The name Docker gives a container for the computer it runs on. */
 const DOCKER_HOST = "host.docker.internal";
 

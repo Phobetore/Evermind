@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Ai, ProbeModel, ProbeResult } from "@/types";
 import {
   CHIPS,
+  CREDIT_LINES,
   HOSTED_FAMILIES,
   KEY_PAGES,
   type FlowEvent,
@@ -90,6 +91,19 @@ describe("the chips", () => {
       expect(url.username + url.password, family).toBe("");
       expect(domains[family].some((domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)), page).toBe(true);
     }
+  });
+
+  test("each paid service says what its account needs before a key answers", () => {
+    expect(Object.keys(CREDIT_LINES).sort()).toEqual([...HOSTED_FAMILIES].sort());
+    expect(CREDIT_LINES).toEqual({
+      openrouter: "ai.add.creditOpenRouter",
+      // Its free plan answers, within its limits; a payment method only raises them.
+      groq: "ai.add.creditFree",
+      // No free use of the API: credit bought, or a plan that includes it.
+      openai: "ai.add.creditOther",
+      anthropic: "ai.add.creditOther",
+      mistral: "ai.add.creditOther",
+    });
   });
 });
 

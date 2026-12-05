@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { API } from "../playwright.config";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { KEY_PAGES } from "../src/components/ai/addFlow";
+import { CREDIT_LINES, KEY_PAGES } from "../src/components/ai/addFlow";
 import { BUILT_IN } from "../src/engine";
 import { cheapestKey } from "../src/lib/estimate";
 import { offeredWay } from "../src/lib/ways";
@@ -631,9 +631,9 @@ test.describe("adding AIs", () => {
       await expect(link).toHaveAttribute("target", "_blank");
       expect((await link.getAttribute("rel"))?.split(/\s+/)).toEqual(expect.arrayContaining(["noopener", "noreferrer"]));
       await expect(box.getByRole("link")).toHaveCount(1);
-      await expect(box.getByText(
-        family === "openrouter" ? t("ai.add.creditOpenRouter") : t("ai.add.creditOther", { service: label }),
-      )).toBeVisible();
+      await expect(box.getByText(t(CREDIT_LINES[family]!, { service: label }))).toBeVisible();
+      // Groq's free plan answers: it is not told it needs credit.
+      if (family === "groq") await expect(box.getByText(t("ai.add.creditOther", { service: label }))).toHaveCount(0);
       expect(await misfits(page, "dialog[open]"), `the key of ${label}`).toEqual([]);
       await box.getByRole("button", { name: "Back", exact: true }).click();
     }
@@ -985,7 +985,7 @@ test.describe("adding AIs", () => {
           await page.getByRole("button", { name: say("ai.add.open"), exact: true }).click();
           await box.getByRole("button", { name: "Groq", exact: true }).click();
           await expect(box.getByRole("link", { name: say("ai.add.noKeyYet", { service: "Groq" }) })).toBeVisible();
-          await expect(box.getByText(say("ai.add.creditOther", { service: "Groq" }))).toBeVisible();
+          await expect(box.getByText(say("ai.add.creditFree", { service: "Groq" }))).toBeVisible();
           expect(await misfits(page, "dialog[open]"), `the key, at ${width}px`).toEqual([]);
           await box.getByPlaceholder(say("ai.add.keyPlaceholder")).fill("sk-e2e-any");
           await box.getByRole("button", { name: say("ai.add.seeModels") }).click();
