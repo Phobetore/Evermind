@@ -44,4 +44,30 @@ describe("what is sent of a character's turn", () => {
     const read = [...before.mock.calls, ...kept.mock.calls].map(([text]) => text);
     expect(read.sort()).toStrictEqual([...replies].sort());
   });
+
+  it("is kept for the texts read last only", () => {
+    // A page stays open for days: what each reply it ever sent became is kept for the 1024 texts
+    // read last, a long window and then some, and the one read longest ago is read again.
+    const before = vi.mocked(repeats.cutBeforeRepeat);
+    const texts = Array.from({ length: 1025 }, (_, n) => `*She answers the question number ${n}.*`);
+    const send = (text: string) =>
+      buildChatPayload({
+        character: { name: "Ana" },
+        persona: { name: "Alex" },
+        conversation: {},
+        messages: [
+          { role: "user", variants: ["Well?"], position: 0 },
+          { role: "assistant", variants: [text], position: 1 },
+        ],
+        connection: { context_size: 100_000 },
+      });
+    for (const text of texts.slice(0, 1024)) send(text);
+    before.mockClear();
+    // Read again, the first becomes the one read last, and the second the one read longest ago.
+    send(texts[0]);
+    expect(before).not.toHaveBeenCalled();
+    send(texts[1024]);
+    for (const text of [texts[0], texts[1], texts[1023]]) send(text);
+    expect(before.mock.calls.map(([text]) => text)).toStrictEqual([texts[1024], texts[1]]);
+  });
 });

@@ -72,3 +72,29 @@ def test_a_story_built_twice_reads_each_reply_of_it_once(monkeypatch):
                                           connection={"context_size": 100_000})
         assert built.stats["messages_included"] == 200
     assert sorted(read) == sorted(replies)
+
+
+def test_what_is_sent_is_kept_for_the_texts_read_last_only(monkeypatch):
+    # A server runs for days: what each reply it ever sent became is kept for the 1024 texts read
+    # last, a long window and then some, and the one read longest ago is read again.
+    read = []
+    cut = engine.cut_before_repeat
+
+    def counted(text):
+        read.append(text)
+        return cut(text)
+
+    monkeypatch.setattr(engine, "cut_before_repeat", counted)
+    engine._cut_to_send.cache_clear()
+    texts = [f"*She answers the question number {n}.*" for n in range(1025)]
+    for text in texts[:1024]:
+        engine.sent_text({"role": "assistant"}, text)
+    read.clear()
+    # Read again, the first becomes the one read last, and the second the one read longest ago.
+    engine.sent_text({"role": "assistant"}, texts[0])
+    assert read == []
+    engine.sent_text({"role": "assistant"}, texts[1024])
+    for text in (texts[0], texts[1], texts[1023]):
+        engine.sent_text({"role": "assistant"}, text)
+    assert read == [texts[1024], texts[1]]
+    assert engine._cut_to_send.cache_info().currsize == 1024
