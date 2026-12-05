@@ -829,7 +829,6 @@
   },
   "ai": {
     "mine": "My AIs",
-    "mineHeading": "My AIs",
     "serviceOnline": "{name}, online",
     "serviceOnThisPc": "{name}, on this PC",
     "serviceOnYourNetwork": "{name}, on your network",

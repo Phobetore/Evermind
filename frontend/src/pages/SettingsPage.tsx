@@ -118,7 +118,7 @@ export function SettingsPage() {
         <section className="mb-10" aria-labelledby={aisTitle}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             {/* A key of its own: drawn in capitals, the German "KIs" would read "KIS". */}
-            <h2 id={aisTitle} className="ui-label">{t("ai.mineHeading")}</h2>
+            <h2 id={aisTitle} className="ui-label">{t("ai.mine")}</h2>
             <button type="button" className="btn btn-ghost max-w-full whitespace-normal !py-1.5 text-sm" onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" />
               {t("ai.add.open")}

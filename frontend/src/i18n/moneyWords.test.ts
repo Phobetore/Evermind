@@ -66,13 +66,34 @@ describe("the screens of the ais say what a person sees, not what the code does"
   });
 });
 
-describe("in French, the screens of the ais, money and spending", () => {
-  const ours = /^(settings|login|ai|money|spending|ways)\./;
-  const said = sentences(fr).filter(([key]) => ours.test(key));
+describe("the section of the ais in settings", () => {
+  const languages = [["en", en], ["fr", fr], ["de", de], ["es", es]] as const;
+  // The sentences that send the person there, to add an AI or change one of its settings.
+  const sending = [
+    "chat.ai.manage", "chat.modelSilent.settingsLink", "chat.unreplied.thoughtFixed",
+    "cards.startChatModal.noConnectionWarning", "errors.briefTooLong", "errors.cardTooLong",
+    "errors.contextTooSmall", "errors.noConnection", "errors.modelUnreachable", "errors.modelOnlyThought",
+    "errors.modelAuthRefused", "errors.modelNotFound", "errors.modelNoCredit",
+  ];
 
+  it.each(languages)("is named, wherever a sentence sends the person to it, as its heading names it, in %s", (_name, locale) => {
+    const entries = new Map(sentences(locale));
+    const heading = entries.get("ai.mine")!.toLowerCase();
+    expect(sending.filter((key) => !(entries.get(key) ?? "").toLowerCase().includes(heading))).toEqual([]);
+  });
+
+  // "MEINE KIS", in the capitals of the heading, reads as a word of its own: the section is
+  // "KI-Modelle", in the heading and in every sentence.
+  it("keeps one German name, which capitals do not change", () => {
+    expect(sentences(de).filter(([, sentence]) => /Meine KIs/u.test(sentence)).map(([key]) => key)).toEqual([]);
+  });
+});
+
+describe("in French", () => {
   // "de OpenAI" is wrong and "d'OpenAI" right, so a name is never put after a word that drops its
   // vowel before one, unless the sentence has a twin for names that begin with a vowel.
-  it("put no name after a word that would lose its vowel before it", () => {
+  it("puts no name after a word that would lose its vowel before it", () => {
+    const said = sentences(fr);
     const keys = new Set(said.map(([key]) => key));
     const unelided = /\b(de|que|le|la|ne|se|ce|je|me|te|jusque|lorsque|puisque) \{(service|name|host|creator|label|title|user)\}/iu;
     const wrong = said.filter(([key, sentence]) => unelided.test(sentence) && !keys.has(`${key}Vowel`));
@@ -80,8 +101,8 @@ describe("in French, the screens of the ais, money and spending", () => {
   });
 
   // A "fiche" is a character's: an AI's settings are on its page, as in the other languages.
-  it("call an ai's page its page, never its fiche", () => {
+  it("calls an ai's page its page, never its fiche", () => {
     const fiche = /fiche de l['’]IA|fiche de \{name\}|sa fiche, sous/iu;
-    expect(said.filter(([, sentence]) => fiche.test(sentence)).map(([key]) => key)).toEqual([]);
+    expect(sentences(fr).filter(([, sentence]) => fiche.test(sentence)).map(([key]) => key)).toEqual([]);
   });
 });

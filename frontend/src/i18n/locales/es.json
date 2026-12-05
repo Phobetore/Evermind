@@ -829,7 +829,6 @@
   },
   "ai": {
     "mine": "Mis IA",
-    "mineHeading": "Mis IA",
     "serviceOnline": "{name}, en línea",
     "serviceOnThisPc": "{name}, en este PC",
     "serviceOnYourNetwork": "{name}, en su red",

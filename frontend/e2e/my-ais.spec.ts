@@ -431,7 +431,7 @@ test.describe("my ais", () => {
   test("my ais is titled in words its capitals keep, in German", async ({ page }) => {
     await inLocale(page, "de");
     await page.goto("/#/settings");
-    const heading = page.getByRole("heading", { name: t("ai.mineHeading", undefined, "de") });
+    const heading = page.getByRole("heading", { name: t("ai.mine", undefined, "de") });
     await expect(heading).toBeVisible();
     // Drawn in capitals: "Meine KIs" read "MEINE KIS".
     expect(await heading.innerText()).toBe("KI-MODELLE");
