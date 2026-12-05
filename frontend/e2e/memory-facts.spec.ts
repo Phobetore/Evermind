@@ -382,7 +382,7 @@ test("among 150 facts, the field finds one whatever its accents, and emptied giv
   await expect(panel.getByText(said("noMatch", { text: "licorne" }, "fr"))).toHaveCount(0);
 });
 
-test("the field comes past 20 facts, and a fact added or put back that it would hide empties it", async ({ page, request }) => {
+test("the field comes past 20 facts, and a fact added, corrected or put back that it would hide empties it", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const convo = await withManyFacts(request, 20);
   const panel = await opened(page, convo.id);
@@ -416,6 +416,16 @@ test("the field comes past 20 facts, and a fact added or put back that it would 
   await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
   await expect(search).toHaveValue("");
   await expect(panel.getByRole("button", { name: "The boat runs at dawn.", exact: true })).toBeFocused();
+
+  // A fact put back from the forgotten that the field would hide empties it too.
+  await search.fill("bridge");
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await search.fill("number 3 of");
+  await panel.getByText(said("forgottenList", { count: 1 }), { exact: true }).click();
+  await panel.getByRole("listitem").filter({ hasText: "The bridge fell in the spring." })
+    .getByRole("button", { name: said("putBack"), exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeFocused();
 
   // Down to 20 facts, the field stays while it holds words, and goes once emptied.
   await search.fill("bridge");
