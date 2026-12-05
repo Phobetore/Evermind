@@ -2,6 +2,7 @@ import { CardTags } from "@/components/cards/CardTags";
 import { CharacterGreetings } from "@/components/cards/CharacterGreetings";
 import { CharacterNotes } from "@/components/cards/CharacterNotes";
 import { StartChatModal } from "@/components/cards/StartChatModal";
+import { CardExport } from "@/components/cards/CardExport";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
 import { Avatar } from "@/components/ui/Avatar";
@@ -138,25 +139,27 @@ function CharacterDetail({ id }: { id: string }) {
           )}
           <CardTags tags={character.tags} />
 
+          {/* Under very large text a button's icon goes above its words, whole, rather than squeeze them or vanish. */}
           <div className="mt-5 flex flex-wrap gap-2">
-            <button className="btn btn-primary max-w-full whitespace-normal" onClick={() => setShowStart(true)}>
-              <MessageCircle className="h-4 w-4" /> {t("characters.detail.startConversationButton")}
+            <button className="btn btn-primary max-w-full flex-wrap whitespace-normal" onClick={() => setShowStart(true)}>
+              <MessageCircle className="h-4 w-4 shrink-0" /> {t("characters.detail.startConversationButton")}
             </button>
-            <Link to={`/characters/${character.id}/edit`} className="btn btn-ghost max-w-full whitespace-normal">
-              <Pencil className="h-4 w-4" /> {t("characters.detail.editButton")}
+            <Link to={`/characters/${character.id}/edit`} className="btn btn-ghost max-w-full flex-wrap whitespace-normal">
+              <Pencil className="h-4 w-4 shrink-0" /> {t("characters.detail.editButton")}
             </Link>
             <button
               className={clsx(
-                "btn max-w-full whitespace-normal",
+                "btn max-w-full flex-wrap whitespace-normal",
                 character.is_favorite
                   ? "border border-ember-500/60 bg-ember-glow text-ember-300"
                   : "btn-ghost",
               )}
               onClick={toggleFavorite}
             >
-              <Star className={clsx("h-4 w-4", character.is_favorite && "fill-current")} />
+              <Star className={clsx("h-4 w-4 shrink-0", character.is_favorite && "fill-current")} />
               {character.is_favorite ? t("characters.favoritedLabel") : t("characters.addFavoriteTitle")}
             </button>
+            <CardExport character={character} />
           </div>
           {character.card_rules === 1 && (
             <Link to={`/characters/${character.id}/edit`} className="mt-3 inline-block text-xs text-mist-dim underline-offset-2 hover:text-parchment hover:underline">

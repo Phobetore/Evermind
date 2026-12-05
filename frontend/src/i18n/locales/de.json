@@ -409,6 +409,7 @@
     "detail": {
       "startConversationButton": "Unterhaltung beginnen",
       "editButton": "Bearbeiten",
+      "export": "Exportieren",
       "openingHeading": "Eröffnung",
       "yourConversationsHeading": "Ihre Unterhaltungen",
       "rereadable": "Kann mit den neuen Regeln neu gelesen werden",
