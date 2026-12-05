@@ -171,8 +171,9 @@ export function StartChatModal({
             <NoAiWarning loaded={personas !== null} ais={ais} />
           </>
         )}
-        {/* Which, where there is a choice: the arrows of the first message lead to the others. */}
-        {opening && opening.count > 1 && (
+        {/* Which, where there is a choice: the arrows of the first message lead to the others. Only
+            where the conversation starts on it: the browser edition still starts on the first. */}
+        {data.edition === "http" && opening && opening.count > 1 && (
           <p className="text-sm text-mist">{t("cards.startChatModal.openingShown", { index: opening.index, count: opening.count })}</p>
         )}
         {error && (
