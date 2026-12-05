@@ -646,9 +646,16 @@ async def test_the_list_of_the_ais_reads_no_year_of_replies(client):
 # The price paid.
 
 
+async def priced_ai(client, **price) -> dict:
+    """The AI as the page adds it, at the price its service lists: by default the price of the
+    rows (5 read, 50 written)."""
+    return await add_model(client, base_url=HOSTED, model="aurore", name="Aurore", as_added=True,
+                           read={"price": {"input": 5.0, "output": 50.0, **price}})
+
+
 def reported(ai_id: str, n: int, paid: float, **fields) -> list[dict]:
-    """Whole replies whose cost the service said, ``paid`` each: their own price (5 read, 50
-    written) makes 0.01 of their 1,000 read and 100 written."""
+    """Whole replies whose cost the service said, ``paid`` each: a price of 5 read and 50 written
+    makes 0.01 of their 1,000 read and 100 written."""
     return replies(ai_id, n, cost=paid, cost_source="reported", **fields)
 
 
@@ -658,31 +665,57 @@ async def paid_of(client, ai_id: str) -> dict | None:
 
 
 async def test_the_price_paid_needs_5_replies_whose_cost_the_service_said(client):
-    ai = await measured_ai(client)
+    ai = await priced_ai(client)
     put_calls(reported(ai["id"], 4, 0.03))
-    # Neither a cost worked out here, nor one said for a reply with no price, nor a pen's, nor
-    # a reply stopped.
+    # Neither a cost worked out here, nor a pen's, nor a reply stopped.
     put_calls(replies(ai["id"], 5, cost=0.03)
-              + reported(ai["id"], 5, 0.03, price_in=None, price_out=None, price_source=None)
               + reported(ai["id"], 5, 0.03, purpose="pen")
               + reported(ai["id"], 5, 0.03, outcome="stopped"))
     assert await paid_of(client, ai["id"]) is None
-    put_calls(reported(ai["id"], 1, 0.03, purpose="regenerate"))
+    # A reply that had no price then counts: the price shown now prices its tokens.
+    put_calls(reported(ai["id"], 1, 0.03, purpose="regenerate", price_in=None, price_out=None,
+                       price_source=None))
     assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(3.0), "n": 5}
 
 
+async def test_the_price_paid_is_measured_against_the_price_shown_now(client):
+    ai = await priced_ai(client)
+    # Charged three times the price their rows were priced at.
+    put_calls(reported(ai["id"], 5, 0.03))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(3.0)
+    # The price its service lists, read again twice as high: they cost half again as much.
+    conn = sqlite3.connect(db_path())
+    try:
+        conn.execute("UPDATE models SET price_in = 10.0, price_out = 100.0 WHERE id = ?",
+                     (ai["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(1.5)
+    # The price they were really charged, typed: they cost exactly that, and nothing is to be said.
+    resp = await client.put(f"/api/models/{ai['id']}",
+                            json={"price_own_in": 15.0, "price_own_out": 150.0})
+    assert resp.status_code == 200, resp.text
+    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(1.0), "n": 5}
+
+
 async def test_the_price_paid_reads_the_cache_as_a_cost_worked_out_here_does(client):
-    ai = await measured_ai(client)
+    ai = await priced_ai(client, cache_read=0.5)
     # 800 of the 1,000 read came from the cache at its own price; 100 went to it, at none said.
-    cached = {"tokens_cached": 800, "tokens_cache_write": 100, "price_cache_read": 0.5}
-    put_calls(reported(ai["id"], 5, 0.02, **cached))
-    listed = calls.money_of(calls.Tokens(1000, 100, 800, 100, None, "server"),
-                            calls.Pricing(5.0, 50.0, 0.5, None, "read"))
+    put_calls(reported(ai["id"], 5, 0.02, tokens_cached=800, tokens_cache_write=100,
+                       price_cache_read=0.5))
+    tokens = calls.Tokens(1000, 100, 800, 100, None, "server")
+    listed = calls.money_of(tokens, calls.Pricing(5.0, 50.0, 0.5, None, "read"))
     assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(0.02 / listed, abs=1e-4)
+    # A price typed has no cache prices: what came from the cache is at its input price.
+    resp = await client.put(f"/api/models/{ai['id']}", json={"price_own_in": 5.0})
+    assert resp.status_code == 200, resp.text
+    typed = calls.money_of(tokens, calls.Pricing(5.0, 50.0, None, None, "typed"))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(0.02 / typed, abs=1e-4)
 
 
 async def test_the_price_paid_is_of_the_last_100_replies_of_the_model_named_now(client):
-    ai = await measured_ai(client)
+    ai = await priced_ai(client)
     start = datetime.now(UTC) - timedelta(days=1)
     put_calls([row_of(model_id=ai["id"], cost=0.1 if i < 20 else 0.02, cost_source="reported",
                       started_at=calls.instant(start + timedelta(seconds=i))) for i in range(120)])
@@ -691,16 +724,20 @@ async def test_the_price_paid_is_of_the_last_100_replies_of_the_model_named_now(
 
 
 async def test_the_price_paid_counts_what_a_key_of_one_s_own_billed(client):
-    ai = await measured_ai(client)
+    ai = await priced_ai(client)
     # OpenRouter's fee, and apart what the provider billed on the key: paid, both of them.
     put_calls(reported(ai["id"], 5, 0.0005, cost_upstream=0.0095))
     assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(1.0)
 
 
-async def test_a_price_of_nothing_has_no_ratio(client):
+async def test_no_price_or_a_price_of_nothing_has_no_ratio(client):
     ai = await measured_ai(client)
-    put_calls(reported(ai["id"], 5, 0.0, price_in=0.0, price_out=0.0))
+    put_calls(reported(ai["id"], 5, 0.03))
     assert await paid_of(client, ai["id"]) is None
+    free = await add_model(client, base_url=HOSTED, model="aube", name="Aube", as_added=True,
+                           read={"price": {"input": 0.0, "output": 0.0}})
+    put_calls(reported(free["id"], 5, 0.0, price_in=0.0, price_out=0.0))
+    assert await paid_of(client, free["id"]) is None
 
 
 # The time a reply takes in play.

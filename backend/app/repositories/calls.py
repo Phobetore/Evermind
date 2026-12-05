@@ -575,20 +575,29 @@ PER100 = f"""
     WHERE :only IS NULL OR m.id = :only
     GROUP BY m.id HAVING n >= {MEASURED_FROM}"""
 
-# What a row's own prices make of its tokens, by the rule of services/calls.py, money_of: what came
-# from the cache at the cache's price, what went to it at its own, twice the input's when none was
-# read.
-_LISTED = """(MAX(0, c.tokens_in - COALESCE(c.tokens_cached, 0) - COALESCE(c.tokens_cache_write, 0))
-        * c.price_in
-        + COALESCE(c.tokens_cached, 0) * COALESCE(c.price_cache_read, c.price_in)
-        + COALESCE(c.tokens_cache_write, 0) * COALESCE(c.price_cache_write, 2 * c.price_in)
-        + c.tokens_out * c.price_out) / 1e6"""
+# The price an AI shows now, as services/calls.py, pricing_of reads it: the price typed over the
+# price read, each half on its own, and the cache's prices only beside a price read.
+_TYPED = "(m.price_own_in IS NOT NULL OR m.price_own_out IS NOT NULL)"
+_SHOWN_IN = "COALESCE(m.price_own_in, m.price_in)"
+_SHOWN_OUT = "COALESCE(m.price_own_out, m.price_out)"
+_SHOWN_CACHE_READ = f"(CASE WHEN NOT {_TYPED} THEN m.price_cache_read END)"
+_SHOWN_CACHE_WRITE = f"(CASE WHEN NOT {_TYPED} THEN m.price_cache_write END)"
+
+# What the price shown now makes of a row's tokens, by the rule of services/calls.py, money_of: what
+# came from the cache at the cache's price, what went to it at its own, twice the input's when none
+# was read. Not the price copied on the row: the estimates apply the ratio to the price shown now,
+# which may have been typed or read again since.
+_LISTED = f"""(MAX(0, c.tokens_in - COALESCE(c.tokens_cached, 0) - COALESCE(c.tokens_cache_write, 0))
+        * {_SHOWN_IN}
+        + COALESCE(c.tokens_cached, 0) * COALESCE({_SHOWN_CACHE_READ}, {_SHOWN_IN})
+        + COALESCE(c.tokens_cache_write, 0) * COALESCE({_SHOWN_CACHE_WRITE}, 2 * {_SHOWN_IN})
+        + c.tokens_out * {_SHOWN_OUT}) / 1e6"""
 
 PAID = f"""
     SELECT m.id AS model_id, COUNT(*) AS n, SUM({MONEY}) AS paid, SUM({_LISTED}) AS listed
     FROM models m JOIN calls c ON {_LAST_REPLIES}
     WHERE (:only IS NULL OR m.id = :only) AND c.cost_source = 'reported'
-      AND c.price_in IS NOT NULL AND c.price_out IS NOT NULL
+      AND {_SHOWN_IN} IS NOT NULL AND {_SHOWN_OUT} IS NOT NULL
     GROUP BY m.id HAVING n >= {PAID_FROM} AND listed > 0"""
 
 # Each AI's last 20 whole replies, a first one or another, under the server id it names now, and
@@ -619,10 +628,10 @@ async def per100_all(db: aiosqlite.Connection, only: str | None = None) -> dict[
 
 async def paid_all(db: aiosqlite.Connection, only: str | None = None) -> dict[str, dict]:
     """model_id -> {ratio, n}: among the replies per100_all reads, those whose cost the service
-    said and whose price was known; what they were charged, a key of one's own included, against
-    what their own prices make of their tokens. From 5 of them, and a price that makes more than
-    nothing. A service that routes to another host than the one its price is listed for (as
-    OpenRouter does) shows here."""
+    said; what they were charged, a key of one's own included, against what the AI's price shown
+    now makes of their tokens. From 5 of them, and a whole price that makes more than nothing. A
+    service that routes to another host than the one its price is listed for (as OpenRouter does)
+    shows here; a price typed as what they were charged brings it back to 1."""
     rows = await _all(db, PAID, {"only": only})
     return {r["model_id"]: {"ratio": round(r["paid"] / r["listed"], 4), "n": r["n"]}
             for r in rows}

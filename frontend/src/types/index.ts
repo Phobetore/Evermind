@@ -455,8 +455,8 @@ export interface Spending {
 /** What a hundred replies of an AI cost, from its last ones (at most 100, at least 20). */
 export interface Per100 { cost: number; n: number; typed: boolean }
 
-/** What `n` replies of an AI whose cost the service said were charged, `ratio` times what their
- *  own price made of them: a service can have a dearer host answer than the one it lists. */
+/** What `n` replies of an AI whose cost the service said were charged, `ratio` times what its price
+ *  shown now makes of them: a service can have a dearer host answer than the one it lists. */
 export interface Paid { ratio: number; n: number }
 
 /** [model_id, name, cost, calls, unpriced_calls, free] */

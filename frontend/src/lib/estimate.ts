@@ -41,7 +41,7 @@ export interface Reader {
   thinkingMeasured: boolean;
   /** null: no AI, or an edition with no AIs of its own. */
   pricing: Pricing | null;
-  /** What its replies were charged for each dollar their price made of them (Ai.price.paid); null
+  /** What its replies were charged for each dollar `pricing` makes of them (Ai.price.paid); null
    *  until five were, and for a model never played. */
   paidRatio: number | null;
 }
