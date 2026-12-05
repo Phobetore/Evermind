@@ -37,8 +37,6 @@ const LEADING = new Set([
 // Python's [^\W_]: its letters and digits are what Unicode calls letters and numbers. An apostrophe
 // between two of them stays in the word.
 const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
-// The same, read only where it stands.
-const WORD_AT = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/uy;
 // A clause runs up to one of these marks.
 const CLAUSE = /[^,;:.!?…\n*—«»"]+/gu;
 // Spaces, a no-break one and a narrow no-break one included.
@@ -48,6 +46,18 @@ const TRAILING = SPACE + ",;:";
 // A mark or a symbol, such as opens an action, a line, a list item or a sung line: an emoji
 // included, with the joiner that binds one and the sign that asks for its picture.
 const MARK = /^[\p{P}\p{S}\p{Cf}\uFE0F]$/u;
+// A sentence end, or a mark that closes what comes before it: a bracket, a closing quote.
+const CLOSING = /^[.!?…\p{Pe}\p{Pf}]$/u;
+
+/** Where the number that opens a line of a list ("2." or "2)") begins, when the text before `end`
+ *  ends on one; null otherwise. */
+function listNumber(text: string, end: number): number | null {
+  let start = end - 1;
+  if (start < 1 || !".)".includes(text[start])) return null;
+  while (start > 0 && "0123456789".includes(text[start - 1])) start--;
+  if (start === end - 1 || start === 0 || text[start - 1] !== "\n") return null;
+  return start;
+}
 
 /** The character that ends at `end`: two UTF-16 units for one beyond the basic plane. */
 function charBefore(text: string, end: number): string {
@@ -69,17 +79,24 @@ export function repeatWords(text: string): string[] {
   return wordsOf(text).map(([word]) => word);
 }
 
-function earliest(...places: (number | null)[]): number | null {
-  const found = places.filter((at): at is number => at !== null);
-  return found.length ? Math.min(...found) : null;
+// Where a repeat's second time begins, and where its first time does.
+type Place = readonly [second: number, first: number];
+
+/** The place whose second time comes first. */
+function earliest(...places: (Place | null)[]): Place | null {
+  let found: Place | null = null;
+  for (const place of places) {
+    if (place !== null && (found === null || place[0] < found[0])) found = place;
+  }
+  return found;
 }
 
 /** Where the second time of the earliest cycle said `times` times, its repeats covering `total`
- *  words, begins. One pass for each period: a run counts the words that are the word a period
- *  before them. */
-function cycle(words: readonly Word[], times: number, total: number): number | null {
+ *  words, begins, and where its first time does. One pass for each period: a run counts the words
+ *  that are the word a period before them. */
+function cycle(words: readonly Word[], times: number, total: number): Place | null {
   const said = words.map(([word]) => word);
-  let found: number | null = null;
+  let found: Place | null = null;
   for (let period = 2; period <= CYCLE_MAX_PERIOD; period++) {
     const needed = Math.max(total, (times - 1) * period);
     let run = 0;
@@ -92,7 +109,7 @@ function cycle(words: readonly Word[], times: number, total: number): number | n
       // The run opens on the first time's first word; the second time is a period on.
       const first = k - run + 1;
       if (run === needed && new Set(said.slice(first, first + period)).size >= CYCLE_DISTINCT) {
-        found = earliest(found, words[first + period][1]);
+        found = earliest(found, [words[first + period][1], words[first][1]]);
         break;
       }
     }
@@ -117,8 +134,9 @@ function clausesOf(text: string): Clause[] {
   return clauses;
 }
 
-/** Where the second clause of the earliest chain of `count` clauses and `total` words begins. */
-function chain(clauses: readonly Clause[], count: number, total: number): number | null {
+/** Where the second clause of the earliest chain of `count` clauses and `total` words begins, and
+ *  where its first does. */
+function chain(clauses: readonly Clause[], count: number, total: number): Place | null {
   let first = 0;
   while (first < clauses.length) {
     let last = first;
@@ -127,18 +145,19 @@ function chain(clauses: readonly Clause[], count: number, total: number): number
       last++;
       words += clauses[last].words;
     }
-    if (last - first + 1 >= count && words >= total) return clauses[first + 1].at;
+    if (last - first + 1 >= count && words >= total) return [clauses[first + 1].at, clauses[first].at];
     first = last + 1;
   }
   return null;
 }
 
-/** Where the second time of the earliest sequence said `count` times begins. A time that overlaps
- *  the one counted before is not counted; the second time is the first one after the first all
- *  the same, so that a short sentence said again and again is kept once. */
-function sequence(words: readonly Word[], count: number): number | null {
-  const seen = new Map<string, { times: number; last: number; second: number | null }>();
-  let found: number | null = null;
+/** Where the second time of the earliest sequence said `count` times begins, and where its first
+ *  time does. A time that overlaps the one counted before is not counted; the second time is the
+ *  first one after the first all the same, so that a short sentence said again and again is kept
+ *  once. */
+function sequence(words: readonly Word[], count: number): Place | null {
+  const seen = new Map<string, { times: number; last: number; second: number | null; first: number }>();
+  let found: Place | null = null;
   for (let i = 0; i + SEQUENCE_WORDS <= words.length; i++) {
     const gram = words.slice(i, i + SEQUENCE_WORDS).map(([word]) => word);
     if (new Set(gram).size < SEQUENCE_DISTINCT) continue;
@@ -146,21 +165,21 @@ function sequence(words: readonly Word[], count: number): number | null {
     const key = gram.join(" ");
     const said = seen.get(key);
     if (said === undefined) {
-      seen.set(key, { times: 1, last: i, second: null });
+      seen.set(key, { times: 1, last: i, second: null, first: i });
       continue;
     }
     said.second ??= i;
     if (i < said.last + SEQUENCE_WORDS) continue;
     said.times++;
     said.last = i;
-    if (said.times === count) found = earliest(found, words[said.second][1]);
+    if (said.times === count) found = earliest(found, [words[said.second][1], words[said.first][1]]);
   }
   return found;
 }
 
-/** Where the repeat in a text that loops begins: the start of its second time, so that the first
- *  is kept. null when the text does not loop. */
-function repeatStart(text: string): number | null {
+/** Where the repeat in a text that loops begins, the start of its second time so that the first is
+ *  kept, and where its first time does. null when the text does not loop. */
+function repeatPlace(text: string): Place | null {
   const words = wordsOf(text);
   const clauses = clausesOf(text);
   const loops =
@@ -176,26 +195,34 @@ function repeatStart(text: string): number | null {
 }
 
 /** What a text that loops keeps: what comes before the repeat and its first time, without the
- *  spaces, commas, semicolons, colons and line breaks it ends on, nor the marks left there to
- *  open the repeat. null when it does not loop. */
+ *  spaces, commas, semicolons, colons and line breaks it ends on, nor the marks or the list's
+ *  number left there to open the repeat. null when it does not loop. */
 export function cutRepeat(text: string): string | null {
-  const at = repeatStart(text);
-  if (at === null) return null;
-  WORD_AT.lastIndex = at;
-  const word = WORD_AT.exec(text)![0];
+  const place = repeatPlace(text);
+  if (place === null) return null;
+  const [at, first] = place;
   let end = at;
   for (;;) {
     while (end > 0 && TRAILING.includes(text[end - 1])) end--;
+    // A list's number opens the line it begins ("\n2. "), whatever opened the first time.
+    const number = listNumber(text, end);
+    if (number !== null) {
+      end = number;
+      continue;
+    }
     let mark = end;
     while (mark > 0 && MARK.test(charBefore(text, mark))) mark -= charBefore(text, mark).length;
     // Marks right after a word close what it says ("attend.*"): they stay. After a space, they
-    // open the second time when the first time opened on them too, and close the first when it
-    // did not ("au monde 💕").
+    // open the second time when the same stands just before the first time ("- ", "* "), and close
+    // the first otherwise ("au monde 💕"). A sentence end or a closing mark closes it all the same
+    // ("parti ?", "là-bas. »"), unless it begins a line or holds to the word after it ("\n… il",
+    // "»Ich").
     if (
       mark === end ||
       mark === 0 ||
       !SPACE.includes(text[mark - 1]) ||
-      !text.slice(0, mark).includes(text.slice(mark, at) + word)
+      !text.slice(0, first).endsWith(text.slice(mark, at)) ||
+      (text[mark - 1] !== "\n" && end !== at && Array.from(text.slice(mark, end)).some((ch) => CLOSING.test(ch)))
     ) {
       return text.slice(0, end);
     }

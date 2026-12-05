@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from app.prompting.repeats import repeat_start
+from app.prompting.repeats import repeat_start, repeat_words
 
 CASES = json.loads((Path(__file__).parent / "cases" / "repeats.json").read_text(encoding="utf-8"))["cases"]
 
@@ -39,6 +39,7 @@ def test_the_place_found_is_where_the_kept_text_ends(recorded):
     at = repeat_start(text)
     assert (at is None) == (kept is None)
     if at is not None:
-        # What lies between is only what the kept text does not end on: no word of the repeat.
+        # What lies between is only what the kept text does not end on: no word of the repeat, a
+        # list's number at most.
         assert text[:at].startswith(kept)
-        assert not any(ch.isalnum() for ch in text[len(kept):at])
+        assert all(word.isdigit() for word in repeat_words(text[len(kept):at]))

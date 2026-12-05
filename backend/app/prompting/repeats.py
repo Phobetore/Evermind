@@ -69,6 +69,24 @@ def _mark(ch: str) -> bool:
     return kind[0] in "PS" or kind == "Cf" or ch == "\N{VARIATION SELECTOR-16}"
 
 
+def _closes(ch: str) -> bool:
+    """A sentence end, or a mark that closes what comes before it: a bracket, a closing quote."""
+    return ch in ".!?…" or unicodedata.category(ch) in ("Pe", "Pf")
+
+
+def _list_number(text: str, end: int) -> int | None:
+    """Where the number that opens a line of a list ("2." or "2)") begins, when the text before
+    `end` ends on one; None otherwise."""
+    start = end - 1
+    if start < 1 or text[start] not in ".)":
+        return None
+    while start and text[start - 1] in "0123456789":
+        start -= 1
+    if start == end - 1 or not start or text[start - 1] != "\n":
+        return None
+    return start
+
+
 def _words(text: str) -> list[tuple[str, int]]:
     return [(m.group(0).lower(), m.start()) for m in _WORD.finditer(text)]
 
@@ -78,15 +96,23 @@ def repeat_words(text: str) -> list[str]:
     return [word for word, _ in _words(text)]
 
 
-def _earliest(*places: int | None) -> int | None:
-    found = [at for at in places if at is not None]
-    return min(found) if found else None
+# Where a repeat's second time begins, and where its first time does.
+Place = tuple[int, int]
 
 
-def _cycle(words: list[tuple[str, int]], times: int, total: int) -> int | None:
+def _earliest(*places: Place | None) -> Place | None:
+    """The place whose second time comes first."""
+    found = None
+    for place in places:
+        if place is not None and (found is None or place[0] < found[0]):
+            found = place
+    return found
+
+
+def _cycle(words: list[tuple[str, int]], times: int, total: int) -> Place | None:
     """Where the second time of the earliest cycle said `times` times, its repeats covering `total`
-    words, begins. One pass for each period: a run counts the words that are the word a period
-    before them."""
+    words, begins, and where its first time does. One pass for each period: a run counts the words
+    that are the word a period before them."""
     said = [w for w, _ in words]
     found = None
     for period in range(2, CYCLE_MAX_PERIOD + 1):
@@ -100,7 +126,7 @@ def _cycle(words: list[tuple[str, int]], times: int, total: int) -> int | None:
             # The run opens on the first time's first word; the second time is a period on.
             first = k - run + 1
             if run == needed and len(set(said[first:first + period])) >= CYCLE_DISTINCT:
-                found = _earliest(found, words[first + period][1])
+                found = _earliest(found, (words[first + period][1], words[first][1]))
                 break
     return found
 
@@ -124,8 +150,9 @@ def _clauses(text: str) -> list[tuple[tuple[str, str], int, int]]:
     return clauses
 
 
-def _chain(clauses: list[tuple[tuple[str, str], int, int]], count: int, total: int) -> int | None:
-    """Where the second clause of the earliest chain of `count` clauses and `total` words begins."""
+def _chain(clauses: list[tuple[tuple[str, str], int, int]], count: int, total: int) -> Place | None:
+    """Where the second clause of the earliest chain of `count` clauses and `total` words begins,
+    and where its first does."""
     first = 0
     while first < len(clauses):
         last, words = first, clauses[first][1]
@@ -133,19 +160,19 @@ def _chain(clauses: list[tuple[tuple[str, str], int, int]], count: int, total: i
             last += 1
             words += clauses[last][1]
         if last - first + 1 >= count and words >= total:
-            return clauses[first + 1][2]
+            return clauses[first + 1][2], clauses[first][2]
         first = last + 1
     return None
 
 
-def _sequence(words: list[tuple[str, int]], count: int) -> int | None:
-    """Where the second time of the earliest sequence said `count` times begins. A time that
-    overlaps the one counted before is not counted: a crowd that shouts "on veut du pain" five
-    times has said "on veut du pain on veut du pain" twice, not four times. The second time is
-    the first one after the first all the same, so that a short sentence said again and again is
-    kept once."""
+def _sequence(words: list[tuple[str, int]], count: int) -> Place | None:
+    """Where the second time of the earliest sequence said `count` times begins, and where its
+    first time does. A time that overlaps the one counted before is not counted: a crowd that
+    shouts "on veut du pain" five times has said "on veut du pain on veut du pain" twice, not four
+    times. The second time is the first one after the first all the same, so that a short sentence
+    said again and again is kept once."""
     # For each sequence: the times it was counted, where the last one counted is, where its second
-    # time is.
+    # time is, where its first time is.
     seen: dict[tuple[str, ...], list] = {}
     found = None
     for i in range(len(words) - SEQUENCE_WORDS + 1):
@@ -154,7 +181,7 @@ def _sequence(words: list[tuple[str, int]], count: int) -> int | None:
             continue
         said = seen.get(gram)
         if said is None:
-            seen[gram] = [1, i, None]
+            seen[gram] = [1, i, None, i]
             continue
         if said[2] is None:
             said[2] = i
@@ -163,13 +190,13 @@ def _sequence(words: list[tuple[str, int]], count: int) -> int | None:
         said[0] += 1
         said[1] = i
         if said[0] == count:
-            found = _earliest(found, words[said[2]][1])
+            found = _earliest(found, (words[said[2]][1], words[said[3]][1]))
     return found
 
 
-def repeat_start(text: str) -> int | None:
-    """Where the repeat in a text that loops begins: the start of its second time, so that the
-    first is kept. None when the text does not loop."""
+def _place(text: str) -> Place | None:
+    """Where the repeat in a text that loops begins, its second time, and where its first time
+    does. None when the text does not loop."""
     words = _words(text)
     clauses = _clauses(text)
     loops = (_cycle(words, CYCLE_TIMES, CYCLE_WORDS) is not None
@@ -182,25 +209,40 @@ def repeat_start(text: str) -> int | None:
                      _sequence(words, BEGIN_SEQUENCE_TIMES))
 
 
+def repeat_start(text: str) -> int | None:
+    """Where the repeat in a text that loops begins: the start of its second time, so that the
+    first is kept. None when the text does not loop."""
+    place = _place(text)
+    return None if place is None else place[0]
+
+
 def cut_repeat(text: str) -> str | None:
     """What a text that loops keeps: what comes before the repeat and its first time, without the
-    spaces, commas, semicolons, colons and line breaks it ends on, nor the marks left there to
-    open the repeat. None when it does not loop."""
-    at = repeat_start(text)
-    if at is None:
+    spaces, commas, semicolons, colons and line breaks it ends on, nor the marks or the list's
+    number left there to open the repeat. None when it does not loop."""
+    place = _place(text)
+    if place is None:
         return None
-    word = _WORD.match(text, at).group(0)
+    at, first = place
     end = at
     while True:
         while end and text[end - 1] in _TRAILING:
             end -= 1
+        # A list's number opens the line it begins ("\n2. "), whatever opened the first time.
+        number = _list_number(text, end)
+        if number is not None:
+            end = number
+            continue
         mark = end
         while mark and _mark(text[mark - 1]):
             mark -= 1
         # Marks right after a word close what it says ("attend.*"): they stay. After a space, they
-        # open the second time when the first time opened on them too, and close the first when
-        # it did not ("au monde 💕").
+        # open the second time when the same stands just before the first time ("- ", "* "), and
+        # close the first otherwise ("au monde 💕"). A sentence end or a closing mark closes it
+        # all the same ("parti ?", "là-bas. »"), unless it begins a line or holds to the word
+        # after it ("\n… il", "»Ich").
         if (mark == end or not mark or text[mark - 1] not in _SPACE
-                or text[mark:at] + word not in text[:mark]):
+                or not text.endswith(text[mark:at], 0, first)
+                or (text[mark - 1] != "\n" and end != at and any(_closes(ch) for ch in text[mark:end]))):
             return text[:end]
         end = mark
