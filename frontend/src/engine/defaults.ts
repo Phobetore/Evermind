@@ -14,7 +14,7 @@ export const DEFAULT_RP_RULES = `ROLEPLAY RULES:
 10. Player markers: a message starting with [Narration] is {{user}} describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.
 11. Write your reply in the same language {{user}} writes in.
 12. Never repeat or rephrase your previous replies or {{user}}'s words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.
-13. Length: substantial but not smothering — usually 1 to 3 paragraphs, leaving room for {{user}} to act.`;
+13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks.`;
 
 export const SCENARIO_RP_RULES = `ROLEPLAY RULES:
 1. You are the narrator and game master of "{{char}}", and you play every character in this world EXCEPT {{user}}, whose role belongs to the player alone.
@@ -30,7 +30,7 @@ export const SCENARIO_RP_RULES = `ROLEPLAY RULES:
 11. Player markers: a message starting with [Narration] is {{user}} adding to the world or the scene — treat it as established canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue.
 12. Write your reply in the same language {{user}} writes in.
 13. Never repeat or rephrase previous replies. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the story forward.
-14. Length: rich but readable — usually 1 to 3 paragraphs, ending on something the player can react to.`;
+14. Narrative voice: keep the person and tense the opening uses, for the narration and for every character, with {{user}} addressed as the opening addresses them, and one style of quotation marks, in every reply.`;
 
 export const IMPERSONATE_PROMPT = `You are ghost-writing the PLAYER's next message in a roleplay. The player plays {{user}}; their partner plays {{char}}.
 Write ONLY {{user}}'s next message: first person as {{user}}, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to {{char}}'s last message and moves the scene forward.

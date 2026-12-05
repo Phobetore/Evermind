@@ -39,6 +39,7 @@ from .test_requests_before import (
     Server,
     as_changed,
     call_each,
+    context_as_changed,
     context_as_recorded,
     lent_to_every_provider,
     memory_prompt_as_recorded,
@@ -229,7 +230,8 @@ async def test_what_3_7_0_sent_is_sent_again(tmp_path):
                 # But for the changes 3.11.0 names.
                 assert same_request(as_changed(calls[call]), sent[conn_id][call]), (variant, conn_id, call)
             # The facts it names as sent are 3.10.0's: checked there, then left out.
-            assert same_context(calls["turn_context"],
+            # And but for what the changes 3.11.0 names cost.
+            assert same_context(context_as_changed(calls["turn_context"], calls["turn"]),
                                 context_as_recorded(sent[conn_id]["turn_context"]),
                                 HISTORY[variant]), (variant, conn_id)
 

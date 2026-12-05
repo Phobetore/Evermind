@@ -38,6 +38,7 @@ from .test_requests_before import (
     Server,
     as_changed,
     call_each,
+    context_as_changed,
     context_as_recorded,
     lent_to_every_provider,
     memory_prompt_as_recorded,
@@ -205,7 +206,8 @@ async def test_an_update_sends_each_model_the_request_it_sent_before(tmp_path, m
                     == json.dumps(as_changed(calls[call]), sort_keys=True)), (conn_id, call)
         # The second: the wider margin of an AI that has measured nothing, and what 3.8.0 adds;
         # and the facts it names as sent, which 3.10.0 adds.
-        assert same_context(calls["turn_context"],
+        # And what the changes 3.11.0 names cost.
+        assert same_context(context_as_changed(calls["turn_context"], calls["turn"]),
                             context_as_recorded(sent[conn_id]["turn_context"]), 24), conn_id
     assert sent["c-openrouter"]["memory_pass"]["reasoning"] == {"effort": "none"}
 

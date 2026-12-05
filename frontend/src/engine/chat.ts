@@ -508,14 +508,16 @@ function buildSystem(parts: SystemParts): { system: string; reminders: number } 
   };
 }
 
+// The length a way asks for, in words: read last, a count of words is kept better than a
+// description at the head of the prompt, and the same whatever the length of the story.
 // A Map, not an object: "constructor" is no length.
-const LENGTH_OVERRIDES = new Map([
-  ["short", "LENGTH OVERRIDE: keep every reply to ONE tight paragraph. Dense, punchy, no padding."],
+const LENGTH_LINES = new Map([
+  ["short", "[Length: one tight paragraph, at most 100 words.]"],
+  ["medium", "[Length: 1 to 3 paragraphs, about 120 to 250 words.]"],
   [
     "long",
-    "LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, " +
-      "with deep sensory and emotional detail — still ending on something " +
-      "{{user}} can react to.",
+    "[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something " +
+      "{{user}} can react to.]",
   ],
 ]);
 
@@ -612,7 +614,7 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   const historyLimit = input.history_limit ?? 0;
   const relevanceScores = input.relevance_scores ?? null;
   const passages = input.retrieved_passages ?? null;
-  let globalInstructions = input.global_instructions ?? "";
+  const globalInstructions = input.global_instructions ?? "";
 
   const charName = speakingName(character);
   const userName = persona?.name || "User";
@@ -672,9 +674,6 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   let depthCost = 0;
   for (const text of depthTexts.values()) depthCost += estimateTokens(text);
 
-  const lengthOverride = LENGTH_OVERRIDES.get(input.reply_length ?? "medium");
-  if (lengthOverride) globalInstructions = pyStrip(globalInstructions + "\n\n" + lengthOverride);
-
   // What the model reads last carries the most weight.
   const postBits: string[] = [];
   const cardNote = pyStrip(character.post_history_instructions || "");
@@ -691,6 +690,9 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
     // A fact said again is still a reminder, wherever it is said.
     restatedCost = estimateTokens(substitute(restated, charName, userName));
   }
+  // Before the scene directive, which the player wrote and which wins when it says otherwise.
+  const lengthLine = LENGTH_LINES.get(input.reply_length ?? "medium");
+  if (lengthLine) postBits.push(lengthLine);
   const sceneDirective = pyStrip(conversation?.author_note || "");
   if (sceneDirective) postBits.push(`[Scene directive from ${userName}]: ${sceneDirective}`);
   // Instructions their markers leave blank, a comment alone, are none: the reminder of who to

@@ -385,12 +385,13 @@ def _place_at_depths(turns: list[dict], texts: dict[int, str]) -> list[str]:
     return closing
 
 
-_LENGTH_OVERRIDES = {
-    "short": ("LENGTH OVERRIDE: keep every reply to ONE tight paragraph. "
-              "Dense, punchy, no padding."),
-    "long": ("LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, "
-             "with deep sensory and emotional detail — still ending on something "
-             "{{user}} can react to."),
+# The length a way asks for, in words: read last, a count of words is kept better than a
+# description at the head of the prompt, and the same whatever the length of the story.
+_LENGTH_LINES = {
+    "short": "[Length: one tight paragraph, at most 100 words.]",
+    "medium": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something "
+             "{{user}} can react to.]"),
 }
 
 
@@ -475,10 +476,6 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
     # Said among the turns or in the closing block, these texts take their room from the story.
     depth_cost = sum(estimate_tokens(text) for text in depth_texts.values())
 
-    length_override = _LENGTH_OVERRIDES.get(reply_length)
-    if length_override:
-        global_instructions = (global_instructions + "\n\n" + length_override).strip()
-
     # What the model reads last carries the most weight.
     post_bits = []
     card_note = (character.get("post_history_instructions") or "").strip()
@@ -494,6 +491,10 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
         # A fact said again is still a reminder, wherever it is said.
         restated_cost = estimate_tokens(substitute(post_bits[-1], char_name=char_name,
                                                    user_name=user_name))
+    # Before the scene directive, which the player wrote and which wins when it says otherwise.
+    length_line = _LENGTH_LINES.get(reply_length)
+    if length_line:
+        post_bits.append(length_line)
     scene_directive = ((conversation or {}).get("author_note") or "").strip()
     if scene_directive:
         post_bits.append(f"[Scene directive from {user_name}]: {scene_directive}")

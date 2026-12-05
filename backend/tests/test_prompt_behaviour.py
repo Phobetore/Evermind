@@ -29,6 +29,20 @@ def test_both_sets_of_rules_keep_the_player_in_charge_of_the_player():
         assert "Write your reply in the same language {{user}} writes in." in rules
 
 
+def test_the_default_rules_keep_the_narrative_voice_of_the_opening_and_leave_the_length_to_the_way():
+    assert DEFAULT_RP_RULES.endswith(
+        "\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and "
+        "keep them in every reply, with one style of quotation marks.")
+    assert SCENARIO_RP_RULES.endswith(
+        "\n14. Narrative voice: keep the person and tense the opening uses, for the narration and "
+        "for every character, with {{user}} addressed as the opening addresses them, and one style "
+        "of quotation marks, in every reply.")
+    for rules in (DEFAULT_RP_RULES, SCENARIO_RP_RULES):
+        assert "Length" not in rules
+        # The person follows the opening: none is forced on the story.
+        assert "third person" not in rules and "first person" not in rules
+
+
 def test_a_reply_is_cut_where_it_speaks_for_the_player_and_loses_its_name_tag():
     assert trim_reply("Hello.\nAlex: I wave.", "Mira", "Alex") == "Hello."
     assert trim_reply("Hello.\nAlex : I wave.", "Mira", "Alex") == "Hello."
@@ -87,4 +101,6 @@ def test_the_closing_reminder_is_the_one_every_card_had():
     )
     assert f"[{_ROLE_REMINDER} {_GUARDRAILS}]" == before
     payload = build_chat_payload(CHARACTER, {"name": "Alex"}, {}, [message(1, "Hi.")], SMALL)
-    assert payload.post_history == substitute(before, char_name="Mira", user_name="Alex")
+    # After the length the way asks for, the last thing read.
+    assert payload.post_history == ("[Length: 1 to 3 paragraphs, about 120 to 250 words.]\n\n"
+                                    + substitute(before, char_name="Mira", user_name="Alex"))
