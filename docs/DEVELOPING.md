@@ -453,6 +453,20 @@ ceiling whose words loop, and never offers Continue under a reply that loops or 
 (`lib/cutShort.ts`); an older one keeps a short mark. A stop by the person, before the loop was
 seen, stays theirs (`interrupted`).
 
+The pen has a room of its own and the same stop. It asks for one short paragraph, yet was sent a
+reply's ceiling (1024, 2048): the longest healthy pen measured is 107 tokens, and one that looped
+wrote 704 words. `ai_call.pen_ceiling` gives the ceiling it is sent, `PEN_ROOM` (300 tokens, about
+200 words) at most, under the one the call has: a ceiling set by hand below it stays, one that is
+not sent is not sent for the pen either, and a model that reasons keeps what it has, its thinking
+would take the 300 (a pen that spends it all thinking fails as it did and teaches its AI that it
+reasons, so the next is not sent 300). Anthropic's pen is sent the 300 though its reply is sent
+the 4096 it requires. Only `max_tokens` changes in what is sent; the story is the one a reply
+reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CHECK_CHARS` and
+once at the end, `cut_repeat`), closes it at the first repeat and gives the box what the pen
+added before it. With a start typed, the text looked at is the start and the pen's words joined as
+the page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen
+that wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling.
+
 The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
 replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 106
 healthy texts written to repeat on purpose: prayers, songs sung in full, chants, litanies, logs,
