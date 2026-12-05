@@ -110,6 +110,11 @@ def partial_json(text):
     return {"fields": _finite(fields), "writing": writing}
 
 
+def card_fields_after(text):
+    fields, unread = card_assistant.card_fields_after(text)
+    return {"fields": _finite(fields), "unread": unread}
+
+
 def with_room_for_a_card(connection, payload):
     return card_assistant.with_room_for_a_card(connection, engine.PromptPayload(**payload))
 
@@ -266,7 +271,7 @@ FUNCTIONS = {f.__name__: f for f in (
     memory_reply, consolidation_reply, summary_passes, default_prompts,
     build_chat_payload,
     engine.match_lore, engine.select_facts, engine.active_content, engine.is_out_of_character,
-    engine.split_examples, engine.speaking_name, engine.opening_greetings,
+    engine.split_examples, engine.speaking_name, engine.opening_greetings, engine.opening_variant,
     lorebook.key_matches, lorebook.strip_decorators,
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
@@ -277,7 +282,7 @@ FUNCTIONS = {f.__name__: f for f in (
     build_impersonate_payload, build_extraction_payload, build_consolidation_payload,
     build_card_payload,
     parse_llm_json, partial_json,
-    card_assistant.clean_card_draft, with_room_for_a_card,
+    card_assistant.clean_card_draft, with_room_for_a_card, card_fields_after,
     continue_instruction, auto_title,
     card_text.card_excerpt, card_text.cards_found,
     backdrop_request, backdrop.new_picture, cleared_backdrop,

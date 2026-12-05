@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
 from ..db import get_db
-from ..models.schemas import ChatRequest
+from ..models.schemas import ChatRequest, PenIn
 from ..services import chat_service, turns
 
 router = APIRouter(prefix="/api", tags=["chat"])
@@ -68,5 +68,7 @@ async def stop_turn(convo_id: str) -> None:
 
 
 @router.post("/conversations/{convo_id}/impersonate")
-async def impersonate(convo_id: str, db: aiosqlite.Connection = Depends(get_db)):
-    return await chat_service.impersonate(db, convo_id)
+async def impersonate(convo_id: str, body: PenIn | None = None,
+                      db: aiosqlite.Connection = Depends(get_db)):
+    """No body, or nothing typed: the pen writes a whole message, as it always has."""
+    return await chat_service.impersonate(db, convo_id, draft=(body.draft if body else None) or "")

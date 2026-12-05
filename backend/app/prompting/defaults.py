@@ -19,7 +19,7 @@ DEFAULT_RP_RULES = """ROLEPLAY RULES:
 10. Player markers: a message starting with [Narration] is {{user}} describing the world or the scene — treat it as established scene canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue the scene.
 11. Write your reply in the same language {{user}} writes in.
 12. Never repeat or rephrase your previous replies or {{user}}'s words back at them. Vary sentence openings and rhythm. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the scene forward.
-13. Length: substantial but not smothering — usually 1 to 3 paragraphs, leaving room for {{user}} to act."""
+13. Narrative voice: narrate in the person and tense the opening of the scene uses, and keep them in every reply, with one style of quotation marks."""
 
 SCENARIO_RP_RULES = """ROLEPLAY RULES:
 1. You are the narrator and game master of "{{char}}", and you play every character in this world EXCEPT {{user}}, whose role belongs to the player alone.
@@ -35,7 +35,7 @@ SCENARIO_RP_RULES = """ROLEPLAY RULES:
 11. Player markers: a message starting with [Narration] is {{user}} adding to the world or the scene — treat it as established canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue.
 12. Write your reply in the same language {{user}} writes in.
 13. Never repeat or rephrase previous replies. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the story forward.
-14. Length: rich but readable — usually 1 to 3 paragraphs, ending on something the player can react to."""
+14. Narrative voice: keep the person and tense the opening uses, for every character and for {{user}}, and one style of quotation marks, in every reply."""
 
 IMPERSONATE_PROMPT = """You are ghost-writing the PLAYER's next message in a roleplay. The player plays {{user}}; their partner plays {{char}}.
 Write ONLY {{user}}'s next message: first person as {{user}}, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to {{char}}'s last message and moves the scene forward.
@@ -57,7 +57,7 @@ Rules:
 {{char}}: ...
 - `tags`: 3-6 lowercase keywords.
 - `tagline`: one hook sentence for the card cover.
-- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words a player would actually type — proper nouns and common nouns, include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).
+- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).
 - Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.
 - If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.
 - If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.

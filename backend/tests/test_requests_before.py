@@ -139,6 +139,189 @@ def _sse(events: list[dict], end: str | None = None) -> httpx.Response:
                           headers={"content-type": "text/event-stream"})
 
 
+# What 3.11.0 sends otherwise than the recordings, each change named, as (what was sent, what is
+# sent now): a recorded body with every one of them made must be what is sent, character for
+# character, so that nothing else moves without a test seeing it.
+NAMED_CHANGES: tuple[tuple[str, str, str], ...] = (
+    ("the keys of a card's lorebook entries name their subject, never an everyday word",
+     ("trigger words a player would actually type — proper nouns and common nouns, include "
+      "spelling variants with and without accents)"),
+     ("trigger words that name THIS subject and almost nothing else: its proper nouns, its "
+      "nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such "
+      "as tavern, café, police, debt or the harbour, unless joined to a name; include spelling "
+      "variants with and without accents)")),
+)
+
+
+# What 3.11.0 changes in the request for a reply, made on the whole body since it moves text from
+# the system prompt to the end of the last turn: the default rules' rule 13 of length becomes one
+# of narrative voice, and the length a way asks for leaves the player's standing instructions to
+# be read last, in words, just before the reminder of who to play; medium, which said nothing,
+# has its line too.
+RULE_13_BEFORE = re.compile(r"\n13\. Length: substantial but not smothering — usually 1 to 3 "
+                            r"paragraphs, leaving room for [^\n]+ to act\.(?=\n|\Z)")
+RULE_13_AFTER = ("\n13. Narrative voice: narrate in the person and tense the opening of the scene "
+                 "uses, and keep them in every reply, with one style of quotation marks.")
+LENGTH_BEFORE = {
+    "short": "LENGTH OVERRIDE: keep every reply to ONE tight paragraph. Dense, punchy, no padding.",
+    "long": ("LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, with deep sensory "
+             "and emotional detail — still ending on something {{user}} can react to."),
+}
+LENGTH_AFTER = {
+    "short": "[Length: one tight paragraph, at most 100 words.]",
+    "medium": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something "
+             "{{user}} can react to.]"),
+}
+_REMINDER = "[Stay in character as "
+_PLAYER = re.compile(r"Never write or decide (.+)'s actions\.\]")
+_STANDING = "\n\n### PLAYER'S STANDING INSTRUCTIONS\n"
+
+
+def _system_of(body: dict) -> str | None:
+    if "system" in body:
+        return body["system"] if isinstance(body["system"], str) else None
+    first = (body.get("messages") or [{}])[0]
+    return first.get("content") if first.get("role") == "system" else None
+
+
+def _turn_parts(body: dict) -> tuple[str, str, str] | None:
+    """A reply's request as (its system prompt, its last turn before the closing block, the
+    closing block), when the closing block is the reminder of who to play alone, as in every
+    recording; None for any other body."""
+    system = _system_of(body)
+    messages = body.get("messages") or []
+    last = messages[-1].get("content") if messages and isinstance(messages[-1], dict) else None
+    if not isinstance(system, str) or not isinstance(last, str) or _REMINDER not in last:
+        return None
+    at = last.rfind(_REMINDER)
+    # Anthropic's closing block is put between brackets.
+    opening = "\n\n[" if "system" in body else "\n\n"
+    if not last[:at].endswith(opening):
+        return None
+    closing = last[at:-1] if "system" in body else last[at:]
+    return system, last[:at], closing
+
+
+def _changed_parts(body: dict) -> tuple[str, str, str] | None:
+    """``_turn_parts`` of a reply's request with the named changes made."""
+    parts = _turn_parts(body)
+    if parts is None:
+        return None
+    system, story, closing = parts
+    player = _PLAYER.search(closing)
+    assert player, closing
+    user = player.group(1)
+    length = "medium"
+    for name, before in LENGTH_BEFORE.items():
+        said = before.replace("{{user}}", user)
+        for tail in (_STANDING + said, "\n\n" + said):
+            if system.endswith(tail):
+                system, length = system[:-len(tail)], name
+                break
+    system = RULE_13_BEFORE.sub(lambda _: RULE_13_AFTER, system)
+    closing = LENGTH_AFTER[length].replace("{{user}}", user) + "\n\n" + closing
+    return system, story, closing
+
+
+def _turn_as_changed(body: dict) -> dict:
+    parts = _changed_parts(body)
+    if parts is None:
+        return body
+    system, story, closing = parts
+    last = story + closing + ("]" if "system" in body else "")
+    messages = [*body["messages"][:-1], {**body["messages"][-1], "content": last}]
+    if "system" in body:
+        return {**body, "system": system, "messages": messages}
+    return {**body, "messages": [{**messages[0], "content": system}, *messages[1:]]}
+
+
+def context_as_changed(context: dict, turn: dict) -> dict:
+    """A recorded turn's meta.context with what the named changes of its request cost: what is
+    used, and the card's part of it when it is said, move by the tokens they add or take."""
+    from app.prompting.tokens import estimate_tokens
+
+    then, now = _turn_parts(turn), _changed_parts(turn)
+    assert then and now, turn
+    moved = (estimate_tokens(now[0]) - estimate_tokens(then[0])
+             + estimate_tokens(now[2]) - estimate_tokens(then[2]))
+    changed = {**context, "used_tokens": context["used_tokens"] + moved}
+    if isinstance(context.get("parts"), dict):
+        changed["parts"] = {**context["parts"], "card": context["parts"]["card"] + moved}
+    return changed
+
+
+def as_changed(recorded):
+    """A recorded body with each named change made in every text it holds."""
+    if isinstance(recorded, str):
+        for _, before, after in NAMED_CHANGES:
+            recorded = recorded.replace(before, after)
+        return recorded
+    if isinstance(recorded, dict):
+        recorded = _turn_as_changed(recorded)
+        return {key: as_changed(value) for key, value in recorded.items()}
+    if isinstance(recorded, list):
+        return [as_changed(value) for value in recorded]
+    return recorded
+
+
+def test_each_named_change_is_one_the_recordings_hold_and_today_sends():
+    from app.prompting.defaults import CARD_ASSISTANT_PROMPT
+
+    recorded = RECORDED.read_text(encoding="utf-8")
+    for name, before, after in NAMED_CHANGES:
+        assert json.dumps(before)[1:-1] in recorded or before in recorded, name
+        assert before not in CARD_ASSISTANT_PROMPT and after in CARD_ASSISTANT_PROMPT, name
+    # A change made on a body changes its text and nothing else.
+    body = {"messages": [{"role": "system", "content": f"A {NAMED_CHANGES[0][1]} B"}], "n": 1}
+    assert as_changed(body) == {"messages": [{"role": "system",
+                                              "content": f"A {NAMED_CHANGES[0][2]} B"}], "n": 1}
+
+
+def test_a_reply_s_request_changes_as_named_and_in_nothing_else():
+    from app.prompting.defaults import DEFAULT_RP_RULES
+    from app.prompting.engine import _GUARDRAILS, _ROLE_REMINDER
+    from app.prompting.macros import substitute
+
+    # The changes are the engine's own texts of today.
+    assert RULE_13_AFTER == "\n" + DEFAULT_RP_RULES.split("\n")[-1]
+    reminder = substitute(f"[{_ROLE_REMINDER} {_GUARDRAILS}]", char_name="Serana", user_name="Alex")
+    rules = ("ROLEPLAY RULES:\n12. Vary.\n13. Length: substantial but not smothering — usually 1 "
+             "to 3 paragraphs, leaving room for Alex to act.")
+    after = "ROLEPLAY RULES:\n12. Vary." + RULE_13_AFTER
+    long_before = ("LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, with deep "
+                   "sensory and emotional detail — still ending on something Alex can react to.")
+    long_after = ("[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on "
+                  "something Alex can react to.]")
+
+    def openai(system: str, closing: str) -> dict:
+        return {"model": "m", "stream": True, "messages": [
+            {"role": "system", "content": system}, {"role": "assistant", "content": "Hi."},
+            {"role": "user", "content": f"Hello.\n\n{closing}"}]}
+
+    def anthropic(system: str, closing: str) -> dict:
+        return {"model": "m", "system": system, "messages": [
+            {"role": "user", "content": f"Hello.\n\n[{closing}]"}]}
+
+    medium = "[Length: 1 to 3 paragraphs, about 120 to 250 words.]"
+    for body in (openai, anthropic):
+        assert as_changed(body(rules, reminder)) == body(after, f"{medium}\n\n{reminder}")
+        assert (as_changed(body(f"{rules}{_STANDING}{long_before}", reminder))
+                == body(after, f"{long_after}\n\n{reminder}"))
+        # A standing instruction of the player's stays; the length alone leaves.
+        assert (as_changed(body(f"{rules}{_STANDING}Be kind.\n\n{long_before}", reminder))
+                == body(f"{after}{_STANDING}Be kind.", f"{long_after}\n\n{reminder}"))
+        # What it costs moves the context by as much, the card's part with it.
+        context = {"used_tokens": 500, "parts": {"card": 300, "reminders": 0, "history": 200}}
+        moved = context_as_changed(context, body(rules, reminder))
+        assert moved["used_tokens"] - 500 == moved["parts"]["card"] - 300 > 0
+    # Any other body, or a closing block that is not the reminder alone, is left as it was.
+    for other in ({"model": "m", "messages": [{"role": "system", "content": rules}]},
+                  {"model": "m", "messages": [{"role": "system", "content": rules},
+                                              {"role": "user", "content": f"Hi. {reminder}"}]}):
+        assert as_changed(other) == other
+
+
 def without_usage_asked(recorded: dict, sent: dict) -> dict:
     """The body sent, less the one field 3.8.0 adds to an OpenAI-compatible request: its server is
     asked for its counts. Carried with another value, or by a body Anthropic's (the one with

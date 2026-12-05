@@ -177,8 +177,9 @@ export const data: DataSource = {
      *  from another device. */
     state: (conversationId: string, asking?: Asking) =>
       fresh<TurnState>(`api/conversations/${seg(conversationId)}/turn`, asking),
-    impersonate: (conversationId: string) =>
-      post<{ text: string }>(`api/conversations/${seg(conversationId)}/impersonate`),
+    // Nothing typed, nothing sent: the request it always was.
+    impersonate: (conversationId: string, draft?: string) =>
+      post<{ text: string }>(`api/conversations/${seg(conversationId)}/impersonate`, draft ? { draft } : undefined),
   },
 
   library: {

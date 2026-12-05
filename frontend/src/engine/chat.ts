@@ -127,7 +127,7 @@ export interface ChatInput {
   global_instructions?: string;
   memories?: readonly PromptMemory[] | null;
   lore_entries?: readonly PromptLoreEntry[] | null;
-  reply_length?: string;
+  reply_length?: string | null;
   history_limit?: number;
   relevance_scores?: Record<string, number> | null;
   retrieved_passages?: readonly PromptPassage[] | null;
@@ -250,8 +250,22 @@ export interface GreetingCard extends PromptCharacter {
 /** The variants of a new conversation's first message, from the card's greeting and its
  *  alternates, the blank ones left out; none when nothing is left. */
 export function openingGreetings(character: GreetingCard, personaName: string | null, convoId: string): string[] {
+  return rankedOpenings(character, personaName, convoId).map(([, text]) => text);
+}
+
+/** Which of `openingGreetings` a new conversation starts on: the one from the card's opening
+ *  `opening` (0 its greeting, n its n-th alternate), the one shown when it was started. One the
+ *  blank ones left out, or one the card does not have: the first. */
+export function openingVariant(character: GreetingCard, personaName: string | null, convoId: string, opening: number): number {
+  const at = rankedOpenings(character, personaName, convoId).findIndex(([rank]) => rank === opening);
+  return at === -1 ? 0 : at;
+}
+
+/** The variants of a new conversation's first message, each with its rank on the card. */
+function rankedOpenings(character: GreetingCard, personaName: string | null, convoId: string): [number, string][] {
   const greetings = [character.greeting, ...(character.alternate_greetings ?? [])]
-    .filter((g): g is string => !!g && pyStrip(g) !== "");
+    .map((g, rank): [number, string | null | undefined] => [rank, g])
+    .filter((pair): pair is [number, string] => !!pair[1] && pyStrip(pair[1]) !== "");
   if (!greetings.length) return [];
   const userName = personaName || "User";
   const charName = speakingName(character);
@@ -259,9 +273,11 @@ export function openingGreetings(character: GreetingCard, personaName: string | 
   // the turns draw them, and a greeting they leave blank is dropped: the story would otherwise
   // open on a turn that says nothing.
   if (onCardRules(character)) {
-    return greetings.map((g) => expandMacros(g, charName, userName, convoId)).filter((v) => pyStrip(v) !== "");
+    return greetings
+      .map(([rank, g]): [number, string] => [rank, expandMacros(g, charName, userName, convoId)])
+      .filter(([, v]) => pyStrip(v) !== "");
   }
-  return greetings.map((g) => substitute(g, charName, userName));
+  return greetings.map(([rank, g]) => [rank, substitute(g, charName, userName)]);
 }
 
 /** The example dialogues as blocks, as SillyTavern reads them: split on <START> whatever its
@@ -492,14 +508,16 @@ function buildSystem(parts: SystemParts): { system: string; reminders: number } 
   };
 }
 
+// The length a way asks for, in words: read last, a count of words is kept better than a
+// description at the head of the prompt, and the same whatever the length of the story.
 // A Map, not an object: "constructor" is no length.
-const LENGTH_OVERRIDES = new Map([
-  ["short", "LENGTH OVERRIDE: keep every reply to ONE tight paragraph. Dense, punchy, no padding."],
+const LENGTH_LINES = new Map([
+  ["short", "[Length: one tight paragraph, at most 100 words.]"],
+  ["medium", "[Length: 1 to 3 paragraphs, about 120 to 250 words.]"],
   [
     "long",
-    "LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, " +
-      "with deep sensory and emotional detail — still ending on something " +
-      "{{user}} can react to.",
+    "[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something " +
+      "{{user}} can react to.]",
   ],
 ]);
 
@@ -596,7 +614,7 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   const historyLimit = input.history_limit ?? 0;
   const relevanceScores = input.relevance_scores ?? null;
   const passages = input.retrieved_passages ?? null;
-  let globalInstructions = input.global_instructions ?? "";
+  const globalInstructions = input.global_instructions ?? "";
 
   const charName = speakingName(character);
   const userName = persona?.name || "User";
@@ -656,9 +674,6 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   let depthCost = 0;
   for (const text of depthTexts.values()) depthCost += estimateTokens(text);
 
-  const lengthOverride = LENGTH_OVERRIDES.get(input.reply_length ?? "medium");
-  if (lengthOverride) globalInstructions = pyStrip(globalInstructions + "\n\n" + lengthOverride);
-
   // What the model reads last carries the most weight.
   const postBits: string[] = [];
   const cardNote = pyStrip(character.post_history_instructions || "");
@@ -675,6 +690,10 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
     // A fact said again is still a reminder, wherever it is said.
     restatedCost = estimateTokens(substitute(restated, charName, userName));
   }
+  // Before the scene directive, which the player wrote and which wins when it says otherwise.
+  // Null, a continuation, has no length of its own; left out, the medium one.
+  const lengthLine = input.reply_length === null ? undefined : LENGTH_LINES.get(input.reply_length ?? "medium");
+  if (lengthLine) postBits.push(lengthLine);
   const sceneDirective = pyStrip(conversation?.author_note || "");
   if (sceneDirective) postBits.push(`[Scene directive from ${userName}]: ${sceneDirective}`);
   // Instructions their markers leave blank, a comment alone, are none: the reminder of who to

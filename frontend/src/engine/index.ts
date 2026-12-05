@@ -9,6 +9,7 @@ export {
   isOutOfCharacter,
   speakingName,
   openingGreetings,
+  openingVariant,
   splitExamples,
   stripThought,
   trimReply,
@@ -36,7 +37,7 @@ export {
   MAX_TURNS_PER_RUN,
 } from "./memoryChanges";
 export { parseLlmJson, partialJson } from "./llmJson";
-export { cleanCardDraft, withRoomForACard } from "./cardDraft";
+export { cleanCardDraft, withRoomForACard, cardFieldsAfter } from "./cardDraft";
 export { substitute, substituteOriginal, hasOriginalMacro, expandMacros } from "./macros";
 export { estimateTokens } from "./tokens";
 export { cutRepeat, repeatWords } from "./repeats";
