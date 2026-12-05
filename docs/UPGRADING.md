@@ -8,6 +8,103 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.12.x to 3.13.0
+
+This update asks for a restart and a reload of your pages, nothing more: the
+database does not change. Read it to know what changes.
+
+- **Reload Evermind on every device that had it open**, a phone above all.
+- **No request sent to an AI changes.**
+- **The estimates follow what an AI's replies were charged.** Once its service
+  has reported the cost of at least 5 of an AI's last 100 replies, Evermind
+  compares what those replies were charged, a key of your own included, with
+  what the price the AI shows makes of them, and multiplies every estimate of
+  that AI by the ratio. When the two are 15% or more apart, its page and its
+  line in My AIs say so. On OpenRouter, where the host that answers may charge
+  more than the price it lists, the estimates of an AI you play can go up. A
+  price you type is the price shown, and the ratio is worked out against it.
+- **The reply lengths assumed** until an AI's own replies have measured them
+  are 110, 400 and 850 tokens for short, medium and long replies (170, 450 and
+  1,100 before): what a model writes when asked for at most 100, 250 and 500
+  words, as 3.11.0 asks. A length not yet measured for an AI follows the nearest
+  one that was: what it writes is scaled, and the thinking of a model that
+  reasons is counted once, as measured. It is never priced under a shorter
+  length measured, nor over a longer one.
+- **The prices of the ways to play.** In a conversation, the list of ways to
+  play (under the typing area) prices each way on what it would send of this
+  story now, and says that the price grows with the story. In Settings and on a
+  way's page, a way that rereads the whole story, as Maximum does, says "up to":
+  what it costs once the story fills all the AI reads. The other ways say the
+  story they are priced on, one of the messages they reread.
+- **Spending writes small amounts with two significant figures**: under ten
+  cents, $0.031 rather than $0.03, and "less than $0.0001" only under a
+  hundredth of a cent.
+- **The speed test counts the thinking and says what it cost.** It sends the
+  same request. It says when the first word came, how much of that wait was
+  thinking, and a rate that counts the thinking with what was written, then what
+  the call cost; it was already counted in Spending. Above it, an AI's page says
+  how long a reply most often takes in play: the median of its last 20 replies
+  that ended whole, once there are 5 (a continuation is not one).
+- **"Export (CSV)", on the Spending page, saves a file a spreadsheet opens.** It
+  starts with a byte order mark, so that accents read right; numbers take this
+  device's decimal mark (the browser's, not that of Evermind's language), with
+  commas between the columns beside a decimal point and semicolons beside a
+  decimal comma; and times are this device's, as `2026-11-30 21:04:05`. The
+  columns and their order do not change. A program that reads the file should
+  use the address with no parameter, which answers byte for byte as before.
+- **Adding an AI** shows, under the key field of OpenRouter, OpenAI, Anthropic,
+  Groq and Mistral, a link to the page of the service's site where an account
+  makes its keys. It opens in another tab when you follow it; Evermind itself
+  asks that site nothing. A service whose list gives no price says so. **In
+  Docker**, when a server on this computer does not answer at `localhost`,
+  Evermind says that `localhost` is the container, and a button tries the same
+  address at `host.docker.internal`.
+- **A conversation open on two devices keeps up.** A page in sight that follows
+  no reply asks every 5 seconds how its turn stands, and follows a reply begun
+  on the other device; a hidden page asks nothing. A device signed out from
+  another one, or by a new password, says why on its login page.
+- **To go back to 3.12.x, start it on the same database**: nothing in it
+  changed.
+- **For a program that calls the API:**
+  - `POST /api/models/{id}/benchmark` also answers `total_seconds`, from the
+    request to the end of the reply; `thinking_seconds`, from the model's first
+    thought to its first word (from the request, when its server counted a
+    thinking it did not send), `0` when it did not think; `thought_tokens`, the
+    thinking as its server counted it, else as estimated from what of it
+    arrived; and `cost`, what the call cost in dollars, a key of your own
+    included, `null` when it is not known or the AI is at home.
+    `first_token_seconds` and `tokens` keep their meaning: the first word
+    written, and the tokens written. `tokens_per_s` now counts the thinking with
+    what was written, from the model's first thought or word to the end (from
+    the request, when its server counted a thinking it did not send); it counted
+    the written tokens alone, from the first word.
+  - Each AI, in `GET /api/models` and wherever the API answers one, carries
+    `price.paid`, `speed` and `thinking_tokens`. Only replies to the model the
+    AI names now count.
+    `price.paid` is `{"ratio", "n"}` once at least 5 of its last 100 replies
+    that ended whole with a known cost had that cost reported by their service,
+    and its price shows both what it reads and what it writes: `n` of them, and
+    `ratio`, what they were charged (`cost` plus what a key of your own was
+    billed, `cost_upstream`) over what the price the AI shows now makes of their
+    tokens; `null` before.
+    `speed` is `{"seconds", "n"}`: the median time of its last 20 replies that
+    ended whole, first ones or written again, once there are 5; `null` before.
+    `thinking_tokens` is what its thinking takes a reply on average, for a model
+    that reasons, counted inside each of `reply_tokens`; `null` until a reply
+    has measured it.
+  - `GET /api/spending/export.csv` takes `sheet=1`, the file the page saves: a
+    byte order mark first; `decimal=point` (the default, with `,` between the
+    columns) or `decimal=comma` (`;` between, and a comma in numbers); and
+    `started_at`, `ended_at` and `reconciled_at` in the zone of `tz` (else
+    `tzo`, else UTC), to the second. Without `sheet`, the file is the one a
+    program reads, byte for byte as before, `decimal` alone changing nothing:
+    instants in UTC as they are kept, decimal points, commas between. Any other
+    `decimal` answers `422`.
+  - A probe (`POST /api/connections/probe`) that fails as `unreachable` on an
+    address of this computer (`localhost`, `127.0.0.1`, `[::1]`), while Evermind
+    runs in a container, carries `"params": {"in_container": 1}`: a number, as
+    the page reads only the numbers of `params`.
+
 ## From 3.10.x to 3.11.0
 
 This update asks for a restart and a reload of your pages. The database changes
