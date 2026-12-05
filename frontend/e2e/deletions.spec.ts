@@ -164,9 +164,15 @@ test("a card's page left while its conversations are read asks nothing, and its 
       await route.continue().catch(() => {});
     });
     const counted = page.waitForResponse((response) => read(new URL(response.url())));
+    let reads = 0;
+    page.on("request", (sent) => {
+      if (read(new URL(sent.url()))) reads++;
+    });
 
     await remove.click();
     await expect(remove).toHaveAttribute("aria-busy", "true");
+    // Pressed again while it counts, as one does when nothing seems to happen: it has heard.
+    await remove.click({ force: true });
     await page.goBack();
     await expect(page).toHaveURL(/#\/$/);
     await counted;
@@ -174,6 +180,7 @@ test("a card's page left while its conversations are read asks nothing, and its 
     await page.waitForTimeout(1000);
     await expect(box(page), "a question about a page the person has left").toHaveCount(0);
     expect((await request.get(`${API}/api/characters/${card.id}`)).ok()).toBe(true);
+    expect(reads, "a second press while it counted counted again").toBe(1);
 
     // Back on the page, the count read in time, the window opens and Delete is no longer busy.
     await page.unrouteAll({ behavior: "ignoreErrors" });
