@@ -105,6 +105,10 @@ const ADAPTERS: Record<string, Adapter> = {
 
   clean_card_draft: via(["cleanCardDraft"], (i) => engine.cleanCardDraft(i.draft)),
   with_room_for_a_card: via(["withRoomForACard"], (i) => engine.withRoomForACard(i.connection, i.payload)),
+  card_fields_after: via(["cardFieldsAfter"], (i) => {
+    const [fields, unread] = engine.cardFieldsAfter(i.text);
+    return { fields, unread };
+  }),
 
   continue_instruction: via([], () => engine.CONTINUE_INSTRUCTION),
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),

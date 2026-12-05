@@ -100,6 +100,11 @@ def partial_json(text):
     return {"fields": _finite(fields), "writing": writing}
 
 
+def card_fields_after(text):
+    fields, unread = card_assistant.card_fields_after(text)
+    return {"fields": _finite(fields), "unread": unread}
+
+
 def with_room_for_a_card(connection, payload):
     return card_assistant.with_room_for_a_card(connection, engine.PromptPayload(**payload))
 
@@ -267,7 +272,7 @@ FUNCTIONS = {f.__name__: f for f in (
     build_impersonate_payload, build_extraction_payload, build_consolidation_payload,
     build_card_payload,
     parse_llm_json, partial_json,
-    card_assistant.clean_card_draft, with_room_for_a_card,
+    card_assistant.clean_card_draft, with_room_for_a_card, card_fields_after,
     continue_instruction, auto_title,
     card_text.card_excerpt, card_text.cards_found,
     backdrop_request, backdrop.new_picture, cleared_backdrop,

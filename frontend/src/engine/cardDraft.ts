@@ -1,14 +1,15 @@
 // What is kept of a card a model wrote, and how much room it gets to write it: step for
-// step `clean_card_draft` and `with_room_for_a_card` in backend/app/services/card_assistant.py,
+// step `clean_card_draft`, `with_room_for_a_card` and `card_fields_after` in
+// backend/app/services/card_assistant.py,
 // with `words` and the card fields of backend/app/prompting/payloads.py, which the card
 // prompt reads too.
 //
 // `pyLower` is Python's `lower()`: on the final sigma and the dotted capital I as well, which the
 // recorded cases hold.
 
-import { field, numberSource } from "./llmJson";
+import { field, numberSource, partialReading } from "./llmJson";
 import { estimateTokens } from "./tokens";
-import { isWritable, pyLower, pyStrip, sliceCodePoints, textOf } from "./text";
+import { isWritable, pyLower, pyStrip, sliceCodePoints, stripThought, textOf } from "./text";
 
 export const TEXT_FIELDS = [
   "name",
@@ -103,6 +104,57 @@ export function cleanCardDraft(draft: Record<string, unknown>): CardDraft {
   }
   if (entries.length) out.lore_entries = entries;
   return out;
+}
+
+// The fields of a card the model is asked for, in the order the prompt asks for them.
+const CARD_FIELDS = [
+  "name",
+  "tagline",
+  "description",
+  "personality",
+  "scenario",
+  "greeting",
+  "alternate_greetings",
+  "example_dialogues",
+  "tags",
+  "lore_entries",
+];
+// A card's field written as a name, where the reading of an answer can start again.
+const FIELD_NAME = new RegExp(`"(${CARD_FIELDS.join("|")})"[ \\t\\r\\n]*:`, "g");
+
+/** The card's fields an answer holds past where its reading stopped short of the end, read
+ *  again from each field's name on, and the field the stop left unread. Nothing when the
+ *  answer reads whole, or up to where it stops: a field being written is no break.
+ *
+ *  A field read before the stop is not taken again from a later name, and a field another
+ *  stop cuts further on is left out, as the first one is. */
+export function cardFieldsAfter(text: string): [Record<string, unknown>, string | null] {
+  const reading = partialReading(text);
+  if (reading.stop === null) return [{}, null];
+  const answer = stripThought(text);
+  const before = new Set(Object.keys(reading.fields).filter((key) => key !== reading.field));
+  // A Map, as the reader keeps its fields: a name the model gives may be "__proto__".
+  const found = new Map<string, unknown>();
+  let at = reading.stop;
+  for (;;) {
+    FIELD_NAME.lastIndex = at;
+    const name = FIELD_NAME.exec(answer);
+    if (!name) break;
+    const part = partialReading("{" + answer.slice(name.index));
+    for (const [key, value] of Object.entries(part.fields)) {
+      if (
+        CARD_FIELDS.includes(key) &&
+        !found.has(key) &&
+        !before.has(key) &&
+        !(part.stop !== null && key === part.field)
+      )
+        found.set(key, value);
+    }
+    if (part.stop === null) break;
+    // The part's text has one character more than the answer's: the brace it opens with.
+    at = Math.max(name.index + name[0].length, name.index + part.stop - 1);
+  }
+  return [Object.fromEntries(found), reading.field];
 }
 
 /** What `withRoomForACard` reads of a connection. */
