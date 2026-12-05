@@ -1,8 +1,7 @@
 // What is kept of a card a model wrote, and how much room it gets to write it: step for
 // step `clean_card_draft`, `with_room_for_a_card` and `card_fields_after` in
-// backend/app/services/card_assistant.py,
-// with `words` and the card fields of backend/app/prompting/payloads.py, which the card
-// prompt reads too.
+// backend/app/services/card_assistant.py, with `words` and the card fields of
+// backend/app/prompting/payloads.py, which the card prompt reads too.
 //
 // `pyLower` is Python's `lower()`: on the final sigma and the dotted capital I as well, which the
 // recorded cases hold.

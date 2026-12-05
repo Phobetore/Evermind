@@ -248,6 +248,12 @@ class Handler(BaseHTTPRequestHandler):
                 **({"lore_entries": [{"keys": ["lighthouse"], "content": "The lighthouse keeper is her brother."}]}
                    if "MOCK_LORE" in json.dumps(payload) else {}),
             }, ensure_ascii=False)
+            # A brief that says MOCK_STRAY_QUOTE gets an alternate opening whose line of dialogue
+            # opens and closes on straight quotes left unescaped, the second before a comma, as a
+            # real model wrote one; the fields after it come as usual.
+            if "MOCK_STRAY_QUOTE" in json.dumps(payload):
+                opening = '"*The shop is empty, but one map has your name on it.*"'
+                reply = reply.replace(opening, '"*She leans in.* "Closer", she whispers."')
         elif slow_memory and "consolidating" in system:
             # Each group merged into one fact, the first into the line that shows the merge was made.
             reply = json.dumps({"groups": [
