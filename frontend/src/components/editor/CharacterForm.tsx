@@ -28,7 +28,7 @@ import {
   BookOpenText, ChevronDown, FileDown, ImagePlus, Loader2, Sparkles, Trash2, UserRound,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 type Draft = CharacterInput;
 
@@ -100,6 +100,18 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(initial?.avatar_url ?? null);
   const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The card's conversations being counted, for the question that deletes it, and where the page
+  // is meanwhile: none once the form is gone. A question asked where the page has moved since is a
+  // no, as one already open is (DropQuestionOnLeave).
+  const [counting, setCounting] = useState(false);
+  const location = useLocation();
+  const where = useRef<typeof location | null>(location);
+  useEffect(() => {
+    where.current = location;
+    return () => {
+      where.current = null;
+    };
+  }, [location]);
   const [error, setError] = useState<string | null>(null);
   // The card was saved elsewhere since the form read it: nothing of this save was written.
   const [stale, setStale] = useState(false);
@@ -409,11 +421,17 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   }
 
   async function remove() {
-    if (!initial) return;
+    if (!initial || counting) return;
     const kept = keptOnDelete(t);
     const asked = { action: t("common.delete"), danger: true, details: kept?.details };
     const name = isolated(initial.name);
+    const from = where.current;
+    setCounting(true);
     const count = await conversationCount(initial.id);
+    setCounting(false);
+    // Left while they were counted, as a Back on a slow link does: the question would be about a
+    // page that is gone, and a yes would delete from it.
+    if (where.current !== from) return;
     const question = count === null
       ? t("characters.form.confirmDelete", { name })
       : count
@@ -870,8 +888,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
         {/* Wrapping: three buttons in German or French are wider than a phone. */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-700 pt-5">
           {editing ? (
-            <button className="btn btn-danger" onClick={remove}>
-              <Trash2 className="h-4 w-4" /> {t("common.delete")}
+            // Busy while the card's conversations are counted, and deaf to a second press, but not
+            // disabled: the focus stays on it, for the window's No to hand it back.
+            <button className="btn btn-danger" onClick={remove} aria-busy={counting} aria-disabled={counting || undefined}>
+              {counting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} {t("common.delete")}
             </button>
           ) : (
             <span />

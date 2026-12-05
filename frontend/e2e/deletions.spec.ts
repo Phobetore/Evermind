@@ -117,6 +117,45 @@ test("a card's conversations that cannot be read, or not in time, leave the ques
   }
 });
 
+test("a card's page left while its conversations are read asks nothing, and its Delete says it is busy meanwhile", async ({ page, request }) => {
+  const card = await cardWith(request, 2);
+  const read = (url: URL) => url.pathname.endsWith("/api/conversations") && url.searchParams.has("character_id");
+  try {
+    await page.goto("/#/");
+    await page.goto(`/#/characters/${card.id}/edit`);
+    const remove = page.locator("main").getByRole("button", { name: t("common.delete"), exact: true });
+    await expect(remove).toBeVisible();
+    // A slow link: the count comes back after the person has gone, and well within its patience.
+    await page.route(read, async (route) => {
+      await new Promise((later) => setTimeout(later, 1500));
+      await route.continue().catch(() => {});
+    });
+    const counted = page.waitForResponse((response) => read(new URL(response.url())));
+
+    await remove.click();
+    await expect(remove).toHaveAttribute("aria-busy", "true");
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/$/);
+    await counted;
+    // Time for a window to open, had it been asked for.
+    await page.waitForTimeout(1000);
+    await expect(box(page), "a question about a page the person has left").toHaveCount(0);
+    expect((await request.get(`${API}/api/characters/${card.id}`)).ok()).toBe(true);
+
+    // Back on the page, the count read in time, the window opens and Delete is no longer busy.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.goForward();
+    await remove.click();
+    await expect(box(page)).toHaveAccessibleName(t("characters.form.confirmDeleteWith", { name: `⁨${card.name}⁩`, count: 2 }));
+    await expect(remove).not.toHaveAttribute("aria-busy", "true");
+    await answer(page, false);
+    await expect(remove).toBeFocused();
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await request.delete(`${API}/api/characters/${card.id}`);
+  }
+});
+
 for (const locale of ["en", "fr", "de", "es"]) {
   test(`the three windows that delete fit a phone, and a small one with very large text, in ${locale}`, async ({ page, request }) => {
     const convo = await rememberingConversation(request);
