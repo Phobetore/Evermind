@@ -1297,4 +1297,26 @@ describe("the facts a reply was sent with", () => {
     expect(copy.content).toBe("Alex likes rye.");
     expect(factIds(read[2] as never)).toEqual([copy.id]);
   });
+
+  test("a branch made again under another id names the facts of its last copy", async () => {
+    const { store, a, id } = await scene();
+    await a.data.memories.create(id, { content: "Alex likes rye." });
+    await reply(a, store, id, "Hello.", "Fresh bread.");
+    const answer = (await messagesOf(a, id))[2];
+    let slept: string | null = null;
+    // Asleep an hour between its memory and its record: its first try is given up.
+    a.before = (call, key) => {
+      if (call === "get" && key.startsWith("c/") && key !== `c/${id}` && slept === null) {
+        slept = key.slice(2);
+        vi.setSystemTime(Date.now() + 60 * MINUTE);
+      }
+    };
+
+    const branch = await a.data.messages.branch(answer.id);
+
+    expect(slept).not.toBeNull();
+    expect(branch.id).not.toBe(slept);
+    const [copy] = await a.data.memories.list(branch.id);
+    expect(factIds(branch.messages![2] as never)).toEqual([copy.id]);
+  });
 });
