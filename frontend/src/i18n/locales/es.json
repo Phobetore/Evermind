@@ -662,6 +662,7 @@
     },
     "libraryModal": {
       "description": "Fichas listas para jugar, incluidas con Evermind. Instálelas, edítelas, elimínelas: pasan a ser suyas.",
+      "inEnglish": "Estas fichas están escritas en inglés. Escriba en su idioma: el personaje suele responderle en el mismo.",
       "emptyState": "La biblioteca está vacía (falta la carpeta library/).",
       "lorebookTag": "lorebook",
       "installedLabel": "Instalada",

@@ -662,6 +662,7 @@
     },
     "libraryModal": {
       "description": "Des fiches prêtes à jouer, fournies avec Evermind. Installez, modifiez, supprimez\u00a0: elles deviennent les vôtres.",
+      "inEnglish": "Ces fiches sont écrites en anglais. Écrivez dans votre langue : le personnage vous répond le plus souvent dans la même.",
       "emptyState": "La bibliothèque est vide (dossier library/ absent).",
       "lorebookTag": "lorebook",
       "installedLabel": "Installée",

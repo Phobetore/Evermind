@@ -662,6 +662,7 @@
     },
     "libraryModal": {
       "description": "Ready-to-play cards, bundled with Evermind. Install, edit, delete: they become yours.",
+      "inEnglish": "These cards are written in English.",
       "emptyState": "The library is empty (library/ folder missing).",
       "lorebookTag": "lorebook",
       "installedLabel": "Installed",

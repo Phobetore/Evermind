@@ -662,6 +662,7 @@
     },
     "libraryModal": {
       "description": "Spielfertige Karten, die Evermind beiliegen. Installieren, bearbeiten, löschen: Dann gehören sie Ihnen.",
+      "inEnglish": "Diese Karten sind auf Englisch geschrieben. Schreiben Sie in Ihrer Sprache: Die Figur antwortet Ihnen meist in derselben.",
       "emptyState": "Die Bibliothek ist leer (Ordner library/ fehlt).",
       "lorebookTag": "Lorebook",
       "installedLabel": "Installiert",

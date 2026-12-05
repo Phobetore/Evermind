@@ -4,8 +4,9 @@ import { inLocale, makeCharacter, misfits, rootAt, strings, t } from "./fixtures
 
 /**
  * The home page as a newcomer meets it on a phone, in every language: three buttons that show and
- * say what they open, and the largest system text (a root of 32 px, as Safari and Firefox set it)
- * breaking no tab's word. At 320 px a tile's badge leaves its star the room.
+ * say what they open, a library that says its cards are in English, and the largest system text
+ * (a root of 32 px, as Safari and Firefox set it) breaking no tab's word and keeping the library on
+ * the screen. At 320 px a tile's badge leaves its star the room.
  */
 
 const LOCALES = ["en", "fr", "de", "es"] as const;
@@ -83,6 +84,40 @@ test("from sm up each of the three keeps its word beside its icon", async ({ pag
     expect(icon.y + icon.height / 2, `${key}: its word is not on its icon's line`).toBeLessThan(word.y + word.height);
   }
 });
+
+for (const locale of LOCALES) {
+  test(`the library says its cards are written in English when the page is not, in ${locale}`, async ({ page }) => {
+    await phone(page, locale, PHONE);
+    await page.goto("/#/");
+    const opener = page.getByTitle(t("home.libraryTitle", undefined, locale), { exact: true });
+    await opener.click();
+    const dialog = page.getByRole("dialog");
+    const first = dialog.locator("h3").first();
+    await expect(first).toBeVisible();
+    const line = dialog.getByText(t("cards.libraryModal.inEnglish", undefined, locale), { exact: true });
+    if (locale === "en") {
+      await expect(line).toHaveCount(0);
+    } else {
+      await expect(line).toBeVisible();
+      expect((await line.boundingBox())!.y, "the line is not above the list").toBeLessThan((await first.boundingBox())!.y);
+    }
+
+    await page.addInitScript(rootAt, "32px");
+    await page.setViewportSize(SMALLEST);
+    await page.reload();
+    await at32(page);
+    await opener.click();
+    await expect(dialog.locator("h3").first()).toBeVisible();
+    expect(await misfits(page, "dialog[open]")).toEqual([]);
+    // A card's name goes under its artwork rather than run out of the window beside it.
+    const outside = await dialog.locator("h3").evaluateAll((names) => names.filter((name) => {
+      const panel = name.closest(".panel")!;
+      const edge = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight);
+      return name.getBoundingClientRect().right > edge + 0.5;
+    }).map((name) => name.textContent));
+    expect(outside, "a name runs out of the window").toEqual([]);
+  });
+}
 
 for (const locale of LOCALES) {
   test(`under very large text the home page's tabs break between words only, in ${locale}`, async ({ page }) => {
