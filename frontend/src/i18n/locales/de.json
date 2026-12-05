@@ -777,7 +777,8 @@
     "tagline": "Ihre Charaktere warten auf der anderen Seite.",
     "passwordLabel": "Passwort",
     "enterButton": "Eintreten",
-    "localAccessNote": "Gemeinsamer Zugriff im lokalen Netzwerk. Ihre Daten verlassen diesen Rechner nie."
+    "localAccessNote": "Gemeinsamer Zugriff im lokalen Netzwerk. Ihre Daten verlassen diesen Rechner nie.",
+    "ended": "Sie wurden abgemeldet: Die Sitzung dieses Geräts wurde beendet (Passwort geändert oder Abmeldung aller Geräte von einem anderen Gerät aus). Melden Sie sich erneut an."
   },
   "time": {
     "justNow": "gerade eben",

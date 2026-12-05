@@ -777,7 +777,8 @@
     "tagline": "Vos personnages vous attendent de l'autre côté.",
     "passwordLabel": "Mot de passe",
     "enterButton": "Entrer",
-    "localAccessNote": "Accès partagé sur le réseau local. Vos données ne quittent pas cette machine."
+    "localAccessNote": "Accès partagé sur le réseau local. Vos données ne quittent pas cette machine.",
+    "ended": "Vous avez été déconnecté : la session de cet appareil a pris fin (mot de passe changé, ou déconnexion de tous les appareils demandée ailleurs). Reconnectez-vous."
   },
   "time": {
     "justNow": "à l'instant",

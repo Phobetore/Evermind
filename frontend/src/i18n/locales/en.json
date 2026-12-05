@@ -777,7 +777,8 @@
     "tagline": "Your characters are waiting on the other side.",
     "passwordLabel": "Password",
     "enterButton": "Enter",
-    "localAccessNote": "Shared access on the local network. Your data never leaves this machine."
+    "localAccessNote": "Shared access on the local network. Your data never leaves this machine.",
+    "ended": "You were signed out: this device's session has ended (the password was changed, or every device was signed out from another one). Sign in again."
   },
   "time": {
     "justNow": "just now",

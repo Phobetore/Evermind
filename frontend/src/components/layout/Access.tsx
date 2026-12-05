@@ -1,15 +1,21 @@
 import { data, onLocked } from "@/data";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { parsePath, useLocation, useNavigate } from "react-router";
 
 type AccessStatus = { enabled: boolean; authenticated: boolean };
 type Ctx = {
   status: AccessStatus | null;
+  /** Whether this device's session, known in this tab as open, was found closed: ended from
+   *  another device, or by a new password. Never for a sign-out asked for here. */
+  ended: boolean;
   /** Asks the server again, keeps the answer, and returns it. */
   refresh(): Promise<AccessStatus>;
   /** Signs this device out, or every device. Rejects if the server did not. */
   signOut(everywhere: boolean): Promise<void>;
 };
+
+/** What the login is told, in the router's state and not in the address, by the way it is reached. */
+export type LoginState = { ended?: boolean } | null;
 
 /** What an edition without an access password always answers. */
 const OPEN: AccessStatus = { enabled: false, authenticated: true };
@@ -23,29 +29,53 @@ const AccessContext = createContext<Ctx | null>(null);
  *  `status` is null until the server has said. */
 export function AccessProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AccessStatus | null>(data.access ? null : OPEN);
+  const [ended, setEnded] = useState(false);
+  // Whether this tab has seen its session open, and whether a sign-out asked for here is on its way:
+  // only the end of a session the person knew open, and did not end here, is worth a word.
+  const open = useRef(false);
+  const leaving = useRef(false);
+
+  const keep = useCallback((fresh: AccessStatus) => {
+    if (fresh.enabled && fresh.authenticated) {
+      open.current = true;
+      setEnded(false);
+    }
+    setStatus(fresh);
+  }, []);
 
   const refresh = useCallback(async () => {
     const fresh = data.access ? await data.access.status() : OPEN;
-    setStatus(fresh);
+    keep(fresh);
     return fresh;
-  }, []);
+  }, [keep]);
 
   const signOut = useCallback(async (everywhere: boolean) => {
     const access = data.access;
     if (!access) return;
-    await (everywhere ? access.logoutEverywhere() : access.logout());
+    // A call refused while the server ends the session is this sign-out, not another device's.
+    leaving.current = true;
+    try {
+      await (everywhere ? access.logoutEverywhere() : access.logout());
+      open.current = false;
+    } finally {
+      leaving.current = false;
+    }
     setStatus(LOCKED);
   }, []);
 
   useEffect(() => {
     // A server that cannot be asked opens onto the pages, which say so themselves, not a blank
     // screen; a password in the way still brings the login up at the first refused call.
-    data.access?.status().then(setStatus, () => setStatus(OPEN));
-  }, []);
+    data.access?.status().then(keep, () => setStatus(OPEN));
+  }, [keep]);
 
-  useEffect(() => onLocked(() => setStatus(LOCKED)), []);
+  useEffect(() => onLocked(() => {
+    if (open.current && !leaving.current) setEnded(true);
+    open.current = false;
+    setStatus(LOCKED);
+  }), []);
 
-  const value = useMemo(() => ({ status, refresh, signOut }), [status, refresh, signOut]);
+  const value = useMemo(() => ({ status, ended, refresh, signOut }), [status, ended, refresh, signOut]);
   return <AccessContext.Provider value={value}>{children}</AccessContext.Provider>;
 }
 
@@ -57,7 +87,8 @@ export function useAccess(): Ctx {
 
 /** Shows the pages only once this device may see them, and sends it to the
  *  login otherwise, remembering where it was going. A session that ends while
- *  a page is open, signed out here or elsewhere, lands here too.
+ *  a page is open, signed out here or elsewhere, lands here too; one ended
+ *  elsewhere tells the login so, in the router's state.
  *
  *  Where it was going is read from the address at the moment it is sent, not
  *  from the page last drawn: a link followed as the session ends changes the
@@ -65,7 +96,7 @@ export function useAccess(): Ctx {
  *  would otherwise be remembered in its place. That address is the hash, so
  *  this holds only as long as router.tsx uses createHashRouter. */
 export function AccessGate({ children }: { children: React.ReactNode }) {
-  const { status } = useAccess();
+  const { status, ended } = useAccess();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const locked = status !== null && status.enabled && !status.authenticated;
@@ -78,8 +109,9 @@ export function AccessGate({ children }: { children: React.ReactNode }) {
     const where = p.startsWith("/") ? p : "/" + p;
     if (where === "/login") return;
     const path = where + (asked.search ?? "");
-    navigate("/login?from=" + encodeURIComponent(path), { replace: true });
-  }, [locked, pathname, search, navigate]);
+    const state: LoginState = ended ? { ended: true } : null;
+    navigate("/login?from=" + encodeURIComponent(path), { replace: true, state });
+  }, [locked, ended, pathname, search, navigate]);
 
   if (status === null) return null;
   if (locked && pathname !== "/login") return null;

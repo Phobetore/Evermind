@@ -1,4 +1,4 @@
-import { useAccess } from "@/components/layout/Access";
+import { useAccess, type LoginState } from "@/components/layout/Access";
 import { Mark } from "@/components/ui/Mark";
 import { data } from "@/data";
 import { DataError } from "@/data/errors";
@@ -6,7 +6,7 @@ import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { KeyRound, Loader2 } from "lucide-react";
 import { useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 
 /** `from` when it is a path of this app, "/" otherwise. Read as the browser reads an address, which
  *  drops tabs and line breaks and takes "\" for "/": "/\host" and "/<tab>/host" are "//host",
@@ -23,6 +23,9 @@ function ownPath(asked: string): string {
 export function LoginPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  // Sent here because this device's session ended elsewhere: a first visit, or a sign-out asked for
+  // here, says nothing.
+  const ended = (useLocation().state as LoginState)?.ended === true;
   const { status, refresh } = useAccess();
   const t = useT();
   const [password, setPassword] = useState("");
@@ -60,10 +63,11 @@ export function LoginPage() {
   }
 
   return (
-    // Fixed overlay: AppShell still draws the sidebar behind this page.
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-950 px-6">
+    // Fixed overlay: AppShell still draws the sidebar behind this page. It scrolls, from the top, when
+    // very large text makes the page taller than the screen; its gutters do not grow with the text.
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-ink-950">
       <div
-        className="pointer-events-none absolute inset-0 opacity-70"
+        className="pointer-events-none fixed inset-0 opacity-70"
         style={{
           backgroundImage:
             "radial-gradient(700px 420px at 50% 12%, rgba(226,154,62,0.10), transparent 62%)," +
@@ -71,53 +75,60 @@ export function LoginPage() {
         }}
       />
 
-      <div className="relative w-full max-w-sm animate-rise">
-        <div className="mb-9 flex flex-col items-center text-center">
-          {/* Turning while the password is checked: the one moment the whole page is Evermind waiting on itself. */}
-          <Mark decorative busy={checking} className="mb-4 h-11 w-11 text-ember-400" />
-          <h1 className="font-display text-4xl font-semibold tracking-tight">Evermind</h1>
-          <p className="mt-2 text-sm leading-relaxed text-mist">{t("login.tagline")}</p>
-        </div>
-
-        <form onSubmit={unlock} className="panel p-6">
-          <label className="ui-label mb-2 block" htmlFor="gate-password">
-            {t("login.passwordLabel")}
-          </label>
-          <div className="relative">
-            <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-dim" />
-            <input
-              id="gate-password"
-              type="password"
-              className="field pl-9"
-              value={password}
-              autoFocus
-              autoComplete="current-password"
-              placeholder="••••••••"
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setError(null);
-              }}
-            />
+      <div className="relative flex min-h-full items-center justify-center px-[min(1.5rem,24px)] py-8">
+        <div className="w-full max-w-sm animate-rise">
+          <div className="mb-9 flex flex-col items-center text-center">
+            {/* Turning while the password is checked: the one moment the whole page is Evermind waiting on itself. */}
+            <Mark decorative busy={checking} className="mb-4 h-11 w-11 text-ember-400" />
+            <h1 className="font-display text-4xl font-semibold tracking-tight">Evermind</h1>
+            <p className="mt-2 text-sm leading-relaxed text-mist">{t("login.tagline")}</p>
           </div>
 
-          {error && (
-            <p className="mt-3 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood animate-fade">
-              {error}
-            </p>
-          )}
+          <form onSubmit={unlock} className="panel p-[min(1.5rem,24px)]">
+            {ended && (
+              <p role="alert" className="mb-4 break-words rounded-lg border border-ember-600/40 bg-ember-glow px-3 py-2 text-sm leading-relaxed text-ember-300">
+                {t("login.ended")}
+              </p>
+            )}
+            <label className="ui-label mb-2 block" htmlFor="gate-password">
+              {t("login.passwordLabel")}
+            </label>
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-dim" />
+              <input
+                id="gate-password"
+                type="password"
+                className="field pl-9"
+                value={password}
+                autoFocus
+                autoComplete="current-password"
+                placeholder="••••••••"
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  setError(null);
+                }}
+              />
+            </div>
 
-          <button
-            type="submit"
-            className="btn btn-primary mt-4 w-full"
-            disabled={!password || checking}
-          >
-            {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : t("login.enterButton")}
-          </button>
-        </form>
+            {error && (
+              <p className="mt-3 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood animate-fade">
+                {error}
+              </p>
+            )}
 
-        <p className="mt-5 text-center text-[0.7rem] leading-relaxed text-mist-dim">
-          {t("login.localAccessNote")}
-        </p>
+            <button
+              type="submit"
+              className="btn btn-primary mt-4 w-full"
+              disabled={!password || checking}
+            >
+              {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : t("login.enterButton")}
+            </button>
+          </form>
+
+          <p className="mt-5 text-center text-[0.7rem] leading-relaxed text-mist-dim">
+            {t("login.localAccessNote")}
+          </p>
+        </div>
       </div>
     </div>
   );

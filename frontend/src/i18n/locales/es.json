@@ -777,7 +777,8 @@
     "tagline": "Sus personajes le esperan al otro lado.",
     "passwordLabel": "Contraseña",
     "enterButton": "Entrar",
-    "localAccessNote": "Acceso compartido en la red local. Sus datos nunca salen de esta máquina."
+    "localAccessNote": "Acceso compartido en la red local. Sus datos nunca salen de esta máquina.",
+    "ended": "Se ha cerrado su sesión: la sesión de este dispositivo ha terminado (se cambió la contraseña o se cerró la sesión en todos los dispositivos desde otro). Inicie sesión de nuevo."
   },
   "time": {
     "justNow": "ahora mismo",
