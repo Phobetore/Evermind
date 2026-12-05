@@ -346,6 +346,24 @@ describe("the rules of a turn", () => {
     expect(count(a, "run")).toBe(0);
   });
 
+  test("a last line cut and another added elsewhere between the read and the adding is refused, and nothing is sent", async () => {
+    const { store, a, id } = await scene();
+    const b = await windowOn(store);
+    const [greeting] = await messagesOf(b, id);
+    let once = true;
+    a.before = async (call, key) => {
+      if (call !== "set" || key !== `c/${id}` || !once) return;
+      once = false;
+      // The line the prompt ends on goes, and another takes its place: as many lines as were read.
+      await b.story.cut(id, greeting.id, greeting.position);
+      await b.story.append(id, { id: b.kv.id32(), role: "assistant", variants: ["Meanwhile."], active_index: 0, meta: {}, created_at: "x" }, "m");
+    };
+    await expect(send(a, id, "Hello.")).rejects.toMatchObject({ kind: "conflict" });
+    await until(() => ended(store, id));
+    expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Meanwhile."]);
+    expect(count(a, "run")).toBe(0);
+  });
+
   test("a storage too full to keep the session sends nothing, and says so", async () => {
     const { store, a, id } = await scene();
     let added = () => {};

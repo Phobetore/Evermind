@@ -711,11 +711,12 @@ const changedElsewhere = () => new DataError("Changed elsewhere at the same time
 /** `once`: the key of the adding (the message's id, or its client_id). Already there: nothing is
  *  added, and the message of then is given back. `at`: the position it must take, the one the
  *  story was read at, or `conflict`: a message added meanwhile would get a reply to a story the
- *  model never read. `title`: given to a conversation that has none yet, in the same write, which
+ *  model never read. `after`: the id of the last message read (null for none), which must still be
+ *  the last: a line cut and another added meanwhile leave the position as it was read. `title`: given to a conversation that has none yet, in the same write, which
  *  then dates it `now`. */
 export async function append(
   id: string, message: Omit<StoredMessage, "position">, once: string,
-  options: { at?: number; title?: string | null; now?: string } = {},
+  options: { at?: number; after?: string | null; title?: string | null; now?: string } = {},
 ): Promise<Message> {
   checkWritable(message);
   checkWritable(once);
@@ -728,6 +729,8 @@ export async function append(
     if (now.recent.some((r) => r.k === once) || now.tail.some(keyed(once))) return undefined;
     const position = now.last_position + 1;
     if (options.at !== undefined && position !== options.at) throw changedElsewhere();
+    // The newest message is always in the tail.
+    if (options.after !== undefined && (now.tail.at(-1)?.id ?? null) !== options.after) throw changedElsewhere();
     const made = { ...message, position } as StoredMessage;
     if (kv.sizeOf(made) > MESSAGE_MAX) throw tooLarge("message");
     got.made = made;
