@@ -273,10 +273,11 @@ function watchOn(w: Win, store: FakeStore, watch: Watch): void {
 /** What a call that landed says of the invariants, read in the storage at that moment. */
 function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string): void {
   const now = store.now();
+  if (!["get", "set", "list", "delete"].includes(call)) watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} ${call} ${key.slice(0, 8)}\n`);
   if ((call === "set" || call === "delete") && /^t\/[^/]+$/.test(key) && !key.startsWith("t/assist")) {
     const value = call === "set" ? (store.peek(key) as { turn: { run_id: string; page: string; window: string; partial: string } | null } | undefined) : undefined;
     const turn = value?.turn ?? null;
-    watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} ${call} ${key.slice(0, 8)} run ${turn?.run_id.slice(0, 6)} page ${turn?.page.slice(0, 4)} partial ${JSON.stringify(turn?.partial.slice(0, 40))} ${turn?.partial.length} stream ${(turn as { stream_id?: string } | null)?.stream_id} last ${JSON.stringify((value as { last?: unknown } | undefined)?.last)?.slice(0, 80)}\n`);
+    watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} ${call} ${key.slice(0, 8)} run ${turn?.run_id.slice(0, 6)} reply ${(turn as { reply_id?: string } | null)?.reply_id?.slice(0, 6)} ${(turn as { mode?: string } | null)?.mode} page ${turn?.page.slice(0, 4)} partial ${JSON.stringify(turn?.partial.slice(0, 40))} ${turn?.partial.length} stream ${(turn as { stream_id?: string } | null)?.stream_id} last ${JSON.stringify((value as { last?: unknown } | undefined)?.last)?.slice(0, 80)}\n`);
     const before = watch.roots.get(key);
     const was = before?.turn ?? null;
     if (turn && was && turn.run_id === was.run_id) {
