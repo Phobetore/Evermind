@@ -78,9 +78,11 @@ def three_eight(conn: sqlite3.Connection, variant: str) -> None:
         conn.execute("UPDATE models SET fit_margin = 0.2 WHERE id = ?", (WIDENED,))
 
 
-async def sent_in(variant: str, folder: Path) -> dict:
+async def sent_in(variant: str, folder: Path, more=None) -> dict:
     """The seed of 3.6.0 brought to 3.8.0 with ``variant``'s rows, then to the code this runs on,
-    and every call of every connection: {connection: {call: body, ..., "turn_context": ...}}."""
+    and every call of every connection: {connection: {call: body, ..., "turn_context": ...}}.
+    ``more(client, server, sent)``, when given, makes further calls on the same application once
+    those are made, and adds what they sent to ``sent``."""
     seed = json.loads(BEFORE.read_text(encoding="utf-8"))["seed"]
     real = db.MIGRATIONS_DIR
     migrations = folder / "migrations"
@@ -121,7 +123,9 @@ async def sent_in(variant: str, folder: Path) -> dict:
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                          base_url="http://localhost") as client:
                 sent = await call_each(client, server)
-        assert len(server.bodies) == 20 and all(server.bodies)
+                assert len(server.bodies) == 20 and all(server.bodies)
+                if more is not None:
+                    await more(client, server, sent)
         pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
         if pending:
             await asyncio.wait(pending, timeout=5)
