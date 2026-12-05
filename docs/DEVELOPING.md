@@ -436,6 +436,23 @@ a refrain each reply carries, and the model would stop writing it. A reply that 
 or was stopped for it, is not continued (`reply_repeats`): the model would read it cut, and what
 it added would be glued to the loop the story stores.
 
+A reply, a version written again or a continuation is stopped as soon as it loops
+(`chat_service.run_turn`): its text, as it would be saved, is read each time 200 more characters
+have arrived (`REPEAT_CHECK_CHARS`) and once more at the stream's end. Once it loops, what is kept
+is fixed there (`cut_repeat`: more of the same could place the repeat elsewhere), the stream is
+left, which closes the request, and the call's row says `cut`. The version keeps what came before
+the repeat with its first time, saved as a whole reply is, never cut short nor at its ceiling, and
+`meta.repeated` marks it by its index with the AI that wrote it and what a model is sent of it
+(`sent`, `cut_before_repeat` read on what arrived, always the start of what is kept). Pages that
+follow the turn are given the kept text in place of what they were shown (`Turn.replace`). A
+continuation only ever loses what it adds; one that keeps nothing puts the reply back as it was
+before the turn and adds nothing. A version stopped so teaches its AI nothing (no length of its
+own, no count of what it wrote). Rewritten by hand, it loses its mark, as it loses `ceiling`. The
+page says why under the last reply and offers to write it again, as it does under one cut at its
+ceiling whose words loop, and never offers Continue under a reply that loops or was stopped for it
+(`lib/cutShort.ts`); an older one keeps a short mark. A stop by the person, before the loop was
+seen, stays theirs (`interrupted`).
+
 The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
 replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 106
 healthy texts written to repeat on purpose: prayers, songs sung in full, chants, litanies, logs,
@@ -589,7 +606,11 @@ those copied names; only "Clear the history" removes rows.
   the AIs reads too: a local family at a private address with no price typed), and
   `cost_of` gives the cost: what the service reported; else,
   away from home, what the whole price makes; else nothing known. A refusal costs
-  zero, never "no price". A price counts only whole (read and written).
+  zero, never "no price". A price counts only whole (read and written). A call that did
+  not end on its own says `cut` (migration `026_call_cut.sql`): its model ran into its
+  ceiling, or Evermind stopped a reply that was repeating itself; it stays `whole`, and
+  the export writes `cut` for its outcome. One stopped is counted on what arrived
+  before the stop, estimated where the server never said it.
   `cost_upstream` is kept only when the service says the call was made with a key
   of one's own (`is_byok: true`, in the usage or in OpenRouter's record): on any
   other call OpenRouter's `upstream_inference_cost` is already inside its `cost`,
