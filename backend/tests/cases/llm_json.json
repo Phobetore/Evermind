@@ -835,6 +835,55 @@
     },
     "writing": "example_dialogues"
    }
+  },
+  {
+   "fn": "partial_json",
+   "name": "an opening a straight quote cut, in an answer cut short just past it, is left out, not read to its quote",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"greeting\": \"*She looks up.* Well.\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\n"
+   },
+   "expected": {
+    "fields": {
+     "name": "Nyra",
+     "greeting": "*She looks up.* Well."
+    },
+    "writing": null
+   }
+  },
+  {
+   "fn": "partial_json",
+   "name": "a line a straight quote inside it does not end is read whole, up to an opening no reading takes",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"greeting\": \"*She looks up.* \"Well\" she says.\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\n{{char}}: Maps.\", \"tags\": [\"fantasy\"]}"
+   },
+   "expected": {
+    "fields": {
+     "name": "Nyra",
+     "greeting": "*She looks up.* \"Well\" she says."
+    },
+    "writing": null
+   }
+  },
+  {
+   "fn": "partial_json",
+   "name": "an answer without its closing brace, whose opening holds one straight quote, is read to its end",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"greeting\": \"*She looks up.* Well.\", \"alternate_greetings\": [\"*She leans in.* \"Hi, then.\"], \"example_dialogues\": \"<START>\n{{char}}: Maps.\", \"tags\": [\"fantasy\"]"
+   },
+   "expected": {
+    "fields": {
+     "name": "Nyra",
+     "greeting": "*She looks up.* Well.",
+     "alternate_greetings": [
+      "*She leans in.* \"Hi, then."
+     ],
+     "example_dialogues": "<START>\n{{char}}: Maps.",
+     "tags": [
+      "fantasy"
+     ]
+    },
+    "writing": null
+   }
   }
  ]
 }
