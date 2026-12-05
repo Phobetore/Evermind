@@ -362,6 +362,7 @@ async def test_the_figures_the_page_counts_with(client):
     assert fresh["reply_tokens"] == {"short": None, "medium": None, "long": None}
     assert fresh["thinking_allowance"] == ai_call.THINKING_ALLOWANCE
     assert fresh["thinking_measured"] is False
+    assert fresh["thinking_tokens"] is None
     assert fresh["usage_seen"] is None
     assert fresh["anthropic"] is False
     assert fresh["margin"] == max(200, int(16384 * 0.06))
@@ -374,6 +375,7 @@ async def test_the_figures_the_page_counts_with(client):
     assert unsure["token_ratio"] is None
     assert unsure["reply_tokens"] == {"short": None, "medium": None, "long": None}
     assert unsure["thinking_measured"] is False
+    assert unsure["thinking_tokens"] is None
 
     averages = {"medium": {"avg": 301.6, "n": 3}, "thinking": {"avg": 812.4, "n": 2}}
     await sql("UPDATE models SET token_ratio = 1.1, token_ratio_n = 2, usage_seen = 1,"
@@ -385,6 +387,9 @@ async def test_the_figures_the_page_counts_with(client):
     # Twice what its thinking took on average: what the reserve keeps for it.
     assert measured["thinking_allowance"] == 1625
     assert measured["thinking_measured"] is True
+    # What its thinking took a reply, on average: in each length measured, which the page leaves
+    # out of what it scales from one length to another.
+    assert measured["thinking_tokens"] == 812
     assert measured["usage_seen"] is True
     assert measured["margin"] == max(200, int(16384 * 0.03))
     assert measured["service"]["family"]

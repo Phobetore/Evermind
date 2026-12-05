@@ -44,6 +44,7 @@ function brume(over: Partial<Ai> = {}): Ai {
     reply_tokens: { short: null, medium: null, long: null },
     thinking_allowance: 3072,
     thinking_measured: false,
+    thinking_tokens: null,
     usage_seen: null,
     anthropic: false,
     conversation_count: 0,
@@ -376,6 +377,57 @@ describe("the length of a reply", () => {
     const reader = readerOfAi(brume({ reply_tokens: { short: 800, medium: null, long: 1_500 } }));
     // 800 × 400 / 110 is 2,909, over the 1,500 its long replies took.
     expect(replyTokensOf(reader, "medium")).toBe(1_500);
+  });
+
+  test("of a model that reasons, scales what it writes and keeps what it thinks", () => {
+    // 1,900 counted a medium reply, 1,500 of them thinking: 400 written, as a medium reply's guess.
+    const reader = readerOfAi(brume({
+      reasons: true, thinking_measured: true, thinking_tokens: 1_500, reply_tokens: { short: null, medium: 1_900, long: null },
+    }));
+    expect(replyTokensOf(reader, "medium")).toBe(1_900);
+    // 400 × 110 / 400 written, and the same 1,500 thought.
+    expect(replyTokensOf(reader, "short")).toBe(1_610);
+    expect(replyTokensOf(reader, "long")).toBe(2_350);
+    // Its first short reply, 1,650 counted, moves a light way's figure by what it wrote, no more.
+    const after = readerOfAi(brume({
+      reasons: true, thinking_measured: true, thinking_tokens: 1_500, reply_tokens: { short: 1_650, medium: 1_900, long: null },
+    }));
+    const before = estimateOfSent(reader, BUILT_IN.light, 1_250);
+    const then = estimateOfSent(after, BUILT_IN.light, 1_250);
+    if (before.kind !== "amount" || then.kind !== "amount") throw new Error("no amount");
+    expect(then.per100 / before.per100).toBeLessThan(1.05);
+  });
+
+  test("of a model that reasons and measured only its thinking, is the guess and what it thinks", () => {
+    const reader = readerOfAi(brume({ reasons: true, thinking_measured: true, thinking_tokens: 1_500 }));
+    expect(replyTokensOf(reader, "medium")).toBe(400 + 1_500);
+    // Its thinking is in the figure, not left out as a fuller one beside it.
+    const estimate = estimateOf(reader, balanced);
+    if (estimate.kind !== "amount") throw new Error(estimate.kind);
+    expect(estimate.per100).toBeCloseTo((12_720 * 0.2 + 1_900 * 0.6) / 10_000, 10);
+    expect(estimate.fuller).toBeNull();
+  });
+
+  test("a thinking measured over what a length took writes nothing of it, and still thinks", () => {
+    const reader = readerOfAi(brume({
+      reasons: true, thinking_measured: true, thinking_tokens: 1_500, reply_tokens: { short: 1_200, medium: null, long: null },
+    }));
+    expect(replyTokensOf(reader, "medium")).toBe(1_500);
+  });
+
+  test("measured or not, a longer length is never under a shorter one", () => {
+    const at = { short: 800, medium: 1_900, long: 2_600 } as const;
+    const lengths = ["short", "medium", "long"] as const;
+    for (const thinking of [null, 700, 1_500]) {
+      for (let mask = 0; mask < 8; mask++) {
+        const reply_tokens = { short: null, medium: null, long: null } as Record<(typeof lengths)[number], number | null>;
+        lengths.forEach((length, i) => { if (mask & (1 << i)) reply_tokens[length] = at[length]; });
+        const reader = readerOfAi(brume({ reasons: true, thinking_measured: thinking !== null, thinking_tokens: thinking, reply_tokens }));
+        const [short, medium, long] = lengths.map((length) => replyTokensOf(reader, length));
+        expect(short, `${mask} ${thinking}`).toBeLessThanOrEqual(medium);
+        expect(medium, `${mask} ${thinking}`).toBeLessThanOrEqual(long);
+      }
+    }
   });
 
   test("in a conversation, balanced is never priced over immersive for what both would send", () => {

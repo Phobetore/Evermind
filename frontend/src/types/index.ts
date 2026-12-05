@@ -132,6 +132,8 @@ export interface Ai {
   /** What a model that reasons is given on top of the reply for its thinking. */
   thinking_allowance: number;
   thinking_measured: boolean;
+  /** What its thinking took a reply, as measured, counted in each of `reply_tokens`; null until one was. */
+  thinking_tokens: number | null;
   /** Whether its server says how many tokens each reply read and wrote; null until a reply has said either. */
   usage_seen: boolean | null;
   /** Reached by Anthropic's own API, which must be sent a ceiling. */

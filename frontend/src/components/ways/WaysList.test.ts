@@ -34,6 +34,7 @@ const deepseek = {
   reply_tokens: { short: null, medium: null, long: null },
   thinking_allowance: 3072,
   thinking_measured: false,
+  thinking_tokens: null,
   usage_seen: null,
   anthropic: false,
   conversation_count: 0,

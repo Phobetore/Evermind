@@ -20,6 +20,7 @@ function readerOfWindow(window: number): Reader {
     replyTokens: { short: null, medium: null, long: null },
     reasons: null,
     thinkingMeasured: false,
+    thinkingTokens: null,
     pricing: null,
     paidRatio: null,
   };

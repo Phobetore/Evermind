@@ -35,17 +35,22 @@ const LENGTHS: Length[] = ["short", "medium", "long"];
 /** What a reply of this length takes with this AI: as measured; never measured, the nearest length
  *  measured, scaled as the guesses are, the shorter at an equal distance, and never under a shorter
  *  length measured nor over a longer one, so that a longer way is never priced under a shorter one;
- *  with nothing measured, the guess. */
+ *  with no length measured, the guess. What a model that reasons thinks is counted in each length
+ *  measured and does not grow with what it writes: only the written part is scaled, and the
+ *  thinking measured is added to a length that was not. */
 export function replyTokensOf(reader: Reader, length: Length): number {
   const own = reader.replyTokens[length];
   if (own !== null) return own;
+  const thinking = reader.thinkingTokens ?? 0;
   const at = LENGTHS.indexOf(length);
   const measured = LENGTHS.filter((each) => reader.replyTokens[each] !== null);
-  if (measured.length === 0) return REPLY_GUESS[length];
+  if (measured.length === 0) return REPLY_GUESS[length] + thinking;
   const away = (each: Length) => Math.abs(LENGTHS.indexOf(each) - at);
   // In order, short first: the first of the nearest is the shorter.
   const nearest = measured.reduce((best, each) => (away(each) < away(best) ? each : best));
-  const scaled = (reader.replyTokens[nearest]! * REPLY_GUESS[length]) / REPLY_GUESS[nearest];
+  // Its thinking is an average over all its replies: a length may have taken less than it.
+  const written = Math.max(0, reader.replyTokens[nearest]! - thinking);
+  const scaled = (written * REPLY_GUESS[length]) / REPLY_GUESS[nearest] + thinking;
   const tokensOf = (lengths: Length[]) => lengths.map((each) => reader.replyTokens[each]!);
   const shorter = tokensOf(measured.filter((each) => LENGTHS.indexOf(each) < at));
   const longer = tokensOf(measured.filter((each) => LENGTHS.indexOf(each) > at));
@@ -71,6 +76,8 @@ export interface Reader {
   replyTokens: Record<Length, number | null>;
   reasons: boolean | null;
   thinkingMeasured: boolean;
+  /** What its thinking took a reply, counted in each of `replyTokens`; null until measured. */
+  thinkingTokens: number | null;
   /** null: no AI, or an edition with no AIs of its own. */
   pricing: Pricing | null;
   /** What its replies were charged for each dollar `pricing` makes of them (Ai.price.paid); null
@@ -97,6 +104,7 @@ export function readerOfAi(ai: Ai): Reader {
     replyTokens: ai.reply_tokens,
     reasons: ai.reasons,
     thinkingMeasured: ai.thinking_measured,
+    thinkingTokens: ai.thinking_tokens,
     // The price typed wins over the price read, as the line shows it.
     pricing: {
       input: ai.price.own_in ?? ai.price.read_in,
@@ -130,6 +138,7 @@ export function readerOfRow(row: ProbeModel, family: Family): Reader {
     replyTokens: { short: null, medium: null, long: null },
     reasons: row.reasons,
     thinkingMeasured: false,
+    thinkingTokens: null,
     // A row has no word of its own for free: its two prices of nothing say it (lib/ai.ts, freeOnly),
     // which estimateOf reads as free.
     pricing: { input: row.price.input, output: row.price.output, free: false, varies: row.price.varies },

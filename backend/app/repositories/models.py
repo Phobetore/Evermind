@@ -107,6 +107,9 @@ def to_out(model_row, service_row, conversation_count: int = 0,
         "reply_tokens": {length: _measured(averages.get(length)) for length in ways.REPLY_ROOM},
         "thinking_allowance": ai_call.thinking_allowance(model),
         "thinking_measured": _measured(averages.get("thinking")) is not None,
+        # What its thinking took a reply, which each length above counts in: the page scales only
+        # what is written from one length to another.
+        "thinking_tokens": _measured(averages.get("thinking")),
         "usage_seen": None if model["usage_seen"] is None else bool(model["usage_seen"]),
         "anthropic": service["provider"] == "anthropic",
         "conversation_count": conversation_count,
