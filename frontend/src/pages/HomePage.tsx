@@ -15,8 +15,12 @@ import { FileUp, LibraryBig, Plus, Search, Sparkles, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
-/** These three lose their labels on a phone, and their side padding: at 53px each, Create would not fit at 320px. */
-const SQUARE_ON_PHONE = "max-sm:w-11 max-sm:!px-0";
+/** On a phone these three show their word, small, under their icon: by the icon alone a newcomer
+ *  cannot tell which opens the library. They share a row of their own, Create taking the line under
+ *  it, and a button goes whole onto the next line rather than break its word, unless that word alone
+ *  is wider than the screen. */
+const LABELLED_ON_PHONE =
+  "max-sm:max-w-full max-sm:flex-1 max-sm:flex-col max-sm:gap-1 max-sm:whitespace-normal max-sm:!px-2 max-sm:!py-1.5 max-sm:text-xs max-sm:[overflow-wrap:break-word]";
 
 /** How long the search waits after the last letter before asking the server to read the descriptions. */
 const SEARCH_AFTER_MS = 300;
@@ -139,16 +143,16 @@ export function HomePage() {
 
       {/* One wrapping row where there is room; below sm, three: tabs, search, then the actions. */}
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="flex rounded-xl border border-ink-700 bg-ink-900 p-1">
+        <div className="flex flex-wrap rounded-xl border border-ink-700 bg-ink-900 p-1">
           {TABS.map(({ value, labelKey }) => (
             <button
               key={value}
               onClick={() => setTab(value)}
               className={clsx(
                 // Each tab as wide as its label, the spare room shared: equal widths would break the
-                // longest label at 320 pixels. Under very large text a label goes onto two lines,
-                // between words, or anywhere at last.
-                "min-w-0 flex-auto rounded-lg px-2 py-3 font-display text-sm font-medium transition-colors [overflow-wrap:anywhere] sm:flex-none sm:px-4 sm:py-1.5",
+                // longest label at 320 pixels. Under very large text the row wraps between the tabs,
+                // and a word breaks only where it alone is wider than the screen.
+                "max-w-full flex-auto rounded-lg px-2 py-3 font-display text-sm font-medium transition-colors [overflow-wrap:break-word] sm:flex-none sm:px-4 sm:py-1.5",
                 tab === value
                   ? "bg-ink-700 text-parchment shadow-sm"
                   : "text-mist hover:text-parchment",
@@ -172,39 +176,39 @@ export function HomePage() {
         </div>
 
         {/* display:contents from sm up, so the four actions go back to being
-            direct children of the wrapping row on wider screens. Under very large text, Create
-            takes a line of its own. */}
+            direct children of the wrapping row on wider screens. */}
         <div className="flex flex-wrap gap-3 sm:contents">
           <button
             className={clsx(
-              "btn " + SQUARE_ON_PHONE,
+              "btn " + LABELLED_ON_PHONE,
               favoritesOnly
                 ? "border border-ember-500/60 bg-ember-glow text-ember-300"
                 : "btn-ghost",
             )}
             onClick={() => setFavoritesOnly(!favoritesOnly)}
             title={t("home.favoritesOnlyTitle")}
+            aria-pressed={favoritesOnly}
           >
             <Star className={clsx("h-4 w-4", favoritesOnly && "fill-current")} />
-            <span className="hidden sm:inline">{t("home.favorites")}</span>
+            <span>{t("home.favorites")}</span>
           </button>
           <button
-            className={"btn btn-ghost " + SQUARE_ON_PHONE}
+            className={"btn btn-ghost " + LABELLED_ON_PHONE}
             onClick={() => setShowLibrary(true)}
             title={t("home.libraryTitle")}
           >
             <LibraryBig className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("home.library")}</span>
+            <span>{t("home.library")}</span>
           </button>
           <button
-            className={"btn btn-ghost " + SQUARE_ON_PHONE}
+            className={"btn btn-ghost " + LABELLED_ON_PHONE}
             onClick={() => setImportOpen(true)}
             title={t("home.importTitle")}
           >
             <FileUp className="h-4 w-4" />
-            <span className="hidden sm:inline">{t("home.import")}</span>
+            <span>{t("home.import")}</span>
           </button>
-          <Link to="/characters/new" className="btn btn-primary flex-1 sm:flex-none">
+          <Link to="/characters/new" className="btn btn-primary w-full sm:w-auto sm:flex-none">
             <Plus className="h-4 w-4" />
             {t("home.create")}
           </Link>
