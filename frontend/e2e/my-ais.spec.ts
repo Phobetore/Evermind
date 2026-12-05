@@ -344,7 +344,7 @@ test.describe("my ais", () => {
     await expect(page.getByRole("heading", { name: "My AIs" })).toBeVisible();
   });
 
-  test("a server that does not say what it counts is said on the ai's page, and one that does is not", async ({ page, request }) => {
+  test("a server that does not say how much each reply read and wrote is said on the ai's page, and one that does is not", async ({ page, request }) => {
     const NO_USAGE = t("ai.page.noUsage");
     const quiet = await lmstudioAi(request, "Quiet");
     const told = await lmstudioAi(request, "Told");
