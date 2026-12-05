@@ -370,6 +370,17 @@ function notedCard(name: string, role: string) {
   }));
 }
 
+/** A V2 card whose lorebook entries are placed at a depth, one under each of these roles, by
+ *  SillyTavern's numbers for them. */
+function deepCard(name: string, roles: number[]) {
+  const entries = roles.map((role, i) => ({
+    keys: [`key${i}`], content: `Entry ${i}.`, enabled: true, insertion_order: 0, extensions: { position: 4, depth: 2, role },
+  }));
+  return Buffer.from(JSON.stringify({
+    spec: "chara_card_v2", spec_version: "2.0", data: { name, description: "A ferryman.", character_book: { entries } },
+  }));
+}
+
 test("the report says a note is slipped in as an author's note, and names a role only when Evermind does not follow it", async ({ page, request }) => {
   const before = new Set((await listed(request)).map((c) => c.id));
   try {
@@ -377,11 +388,16 @@ test("the report says a note is slipped in as an author's note, and names a role
     await input.setInputFiles([
       { name: "system.json", mimeType: "application/json", buffer: notedCard("Noted system", "system") },
       { name: "user.json", mimeType: "application/json", buffer: notedCard("Noted user", "user") },
+      // System, person and character: the two Evermind does not follow, each named.
+      { name: "deep.json", mimeType: "application/json", buffer: deepCard("Deep roles", [0, 1, 2]) },
     ]);
     const note = t("cards.report.characterNote", { count: "2" });
-    const line = (file: string) => dialog.locator("li", { hasText: file }).locator("li", { hasText: note });
+    const line = (file: string, said = note) => dialog.locator("li", { hasText: file }).locator("li", { hasText: said });
     await expect(line("system.json")).toHaveText(note);
     await expect(line("user.json")).toHaveText(`${note} ${t("cards.report.roleKept", { role: t("lorebook.role.user") })}`);
+    const deep = t("cards.report.depthEntries", { count: "3" });
+    const both = t("cards.report.rolesKept", { first: t("lorebook.role.user"), second: t("lorebook.role.assistant") });
+    await expect(line("deep.json", deep)).toHaveText(`${deep} ${both}`);
   } finally {
     for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
   }

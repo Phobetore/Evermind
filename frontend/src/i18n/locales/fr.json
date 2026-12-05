@@ -621,6 +621,7 @@
       "characterNote": "Note du personnage, rappelée à {count:grouped} messages de la fin, glissée dans la conversation comme une note d'auteur",
       "characterNote_one": "Note du personnage, rappelée à {count:grouped} message de la fin, glissée dans la conversation comme une note d'auteur",
       "roleKept": "(la fiche demandait le rôle « {role} » : gardé pour l'export, Evermind ne s'en sert pas)",
+      "rolesKept": "(la fiche demandait les rôles « {first} » et « {second} » : gardés pour l'export, Evermind ne s'en sert pas)",
       "postHistory": "Instructions d'après l'histoire",
       "systemPrompt": "Consigne système",
       "examples": "Dialogues d'exemple\u00a0: {count:grouped} blocs",
