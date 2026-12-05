@@ -15,7 +15,9 @@ import {
   withinBudget,
   type LoreEntrySettings,
 } from "./lorebook";
+import { isRecord } from "./llmJson";
 import { expandMacros, hasOriginalMacro, substitute, substituteOriginal } from "./macros";
+import { cutBeforeRepeat, cutRepeat } from "./repeats";
 import { PY_WS, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, pyWords, sliceCodePoints, stripThought } from "./text";
 import { estimateTokens } from "./tokens";
 import { factsBudget, loreBudget, maxFacts, type Parts, type ReminderFields } from "./ways";
@@ -111,10 +113,13 @@ export interface PromptLoreEntry extends LoreEntrySettings {
   enabled?: boolean | null;
 }
 
-export interface PromptPassage {
+/** A turn recalled from earlier in the story. Its text is `content`; a character's also says, by
+ *  its `meta` and `active_index`, whether it was stopped for repeating itself. */
+export interface PromptPassage extends ActiveMessage {
   role?: string | null;
   content?: string | null;
   position?: number | null;
+  meta?: MessageMeta | null;
 }
 
 /** The arguments of Python's `build_chat_payload`, by the same names. */
@@ -218,11 +223,50 @@ function sortedBy<T>(items: readonly T[], key: (item: T) => number, reverse = fa
   return keyed.map((entry) => entry.item);
 }
 
+function activeIndex(message: ActiveMessage): number {
+  const count = message.variants?.length || 1;
+  const index = message.active_index || 0;
+  return index >= 0 && index < count ? index : count - 1;
+}
+
 export function activeContent(message: ActiveMessage): string {
   const variants = message.variants?.length ? message.variants : [""];
-  let index = message.active_index || 0;
-  if (!(index >= 0 && index < variants.length)) index = variants.length - 1;
-  return variants[index];
+  return variants[activeIndex(message)];
+}
+
+// What each of the texts read last is sent as, the most recent kept, as Python's lru_cache keeps
+// them: every turn of the window is read at each build, and a turn builds several times.
+const SENT_KEPT = 1024;
+const sentCuts = new Map<string, string>();
+
+/** A character's text as a model is sent it: without its repeat, back to the sentence before it,
+ *  or its first time once when it repeats from its first word, never empty. Read once for each
+ *  text; a text that does not loop is read once in all. `||`, not `??`: an empty cut goes on to
+ *  the next. */
+function cutToSend(text: string): string {
+  let sent = sentCuts.get(text);
+  if (sent === undefined) {
+    const cut = cutBeforeRepeat(text);
+    sent = cut === null ? text : cut || cutRepeat(text) || text;
+    if (sentCuts.size >= SENT_KEPT) sentCuts.delete(sentCuts.keys().next().value as string);
+  } else {
+    sentCuts.delete(text);
+  }
+  sentCuts.set(text, sent);
+  return sent;
+}
+
+/** What a model is sent of a character's turn (or of a passage of one recalled) whose text is
+ *  `text`: a reply that loops makes every reply after it loop, so a loop is never sent back. A
+ *  version stopped for repeating itself sends what its stop left to send (`meta.repeated`), for as
+ *  long as its text opens with it: its stored text keeps the first time of the repeat, which no
+ *  longer tells a loop. The stored text itself never changes. */
+function sentText(message: ActiveMessage & { meta?: MessageMeta | null }, text: string): string {
+  const repeated = message.meta?.repeated;
+  const mark = isRecord(repeated) ? repeated[String(activeIndex(message))] : undefined;
+  const sent = isRecord(mark) ? mark.sent : undefined;
+  if (typeof sent === "string" && sent && text.startsWith(sent)) return sent;
+  return cutToSend(text);
 }
 
 export function isOutOfCharacter(message: { meta?: MessageMeta | null }): boolean {
@@ -475,8 +519,9 @@ function buildSystem(parts: SystemParts): { system: string; reminders: number } 
 
   if (passages?.length) {
     const lines = sortedBy(passages, (p) => p.position || 0).map((p) => {
-      const speaker = p.role === "assistant" ? charName : userName;
-      return `(turn ${p.position || 0}) ${speaker}: ${pyStrip(p.content || "")}`;
+      const character = p.role === "assistant";
+      const said = character ? sentText(p, p.content || "") : p.content || "";
+      return `(turn ${p.position || 0}) ${character ? charName : userName}: ${pyStrip(said)}`;
     });
     reminder(
       "### RELEVANT PAST (verbatim excerpts retrieved from earlier in this " +
@@ -723,8 +768,12 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
       const message = ordered[ordered.length - 1 - i];
       // The character's turns speak with the card's voice: a greeting, or a reply that copied
       // one of its markers. The player's keep what was typed, names put in, so that the model
-      // never reads a roll the player does not see.
-      const said = message.role === "assistant" ? cardText(activeContent(message)) : activeContent(message);
+      // never reads a roll the player does not see. A loop is cut once its markers are
+      // resolved, as the model would read it.
+      const said =
+        message.role === "assistant"
+          ? sentText(message, cardText(activeContent(message)))
+          : activeContent(message);
       let content = substitute(said, charName, userName);
       // Player message modes: stored raw, marked up only for the model.
       const mode = message.meta?.mode;

@@ -9,6 +9,7 @@ closing block each provider places after the history.
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from . import ways
 from .defaults import DEFAULT_RP_RULES, SCENARIO_RP_RULES
@@ -21,6 +22,7 @@ from .lorebook import (
     within_budget,
 )
 from .macros import expand_macros, has_original_macro, substitute, substitute_original
+from .repeats import cut_before_repeat, cut_repeat
 from .tokens import estimate_tokens
 
 # Enough for what someone marked, without another wall of text.
@@ -63,12 +65,42 @@ class PromptPayload:
     stats: dict = field(default_factory=dict)
 
 
-def active_content(message: dict) -> str:
+def _active_index(message: dict) -> int:
     variants = message.get("variants") or [""]
     index = message.get("active_index") or 0
     if not 0 <= index < len(variants):
         index = len(variants) - 1
-    return variants[index]
+    return index
+
+
+def active_content(message: dict) -> str:
+    return (message.get("variants") or [""])[_active_index(message)]
+
+
+@lru_cache(maxsize=1024)
+def _cut_to_send(text: str) -> str:
+    """A character's text as a model is sent it: without its repeat, back to the sentence before
+    it, or its first time once when it repeats from its first word, never empty. Read once for
+    each text, since every turn of the window is read at each build, and a turn builds several
+    times; a text that does not loop is read once in all."""
+    cut = cut_before_repeat(text)
+    if cut is None:
+        return text
+    return cut or cut_repeat(text) or text
+
+
+def sent_text(message: dict, text: str) -> str:
+    """What a model is sent of a character's turn (or of a passage of one recalled) whose text is
+    ``text``: a reply that loops makes every reply after it loop, so a loop is never sent back.
+    A version stopped for repeating itself sends what its stop left to send (``meta.repeated``),
+    for as long as its text opens with it: its stored text keeps the first time of the repeat,
+    which no longer tells a loop. The stored text itself never changes."""
+    repeated = (message.get("meta") or {}).get("repeated")
+    mark = repeated.get(str(_active_index(message))) if isinstance(repeated, dict) else None
+    sent = mark.get("sent") if isinstance(mark, dict) else None
+    if isinstance(sent, str) and sent and text.startswith(sent):
+        return sent
+    return _cut_to_send(text)
 
 
 def is_out_of_character(message: dict) -> bool:
@@ -289,9 +321,13 @@ def _build_system(character: dict, persona: dict | None, summary: str,
     if passages:
         lines = []
         for p in sorted(passages, key=lambda p: p.get("position") or 0):
-            speaker = char_name if p.get("role") == "assistant" else user_name
+            said = p.get("content") or ""
+            if p.get("role") == "assistant":
+                speaker, said = char_name, sent_text(p, said)
+            else:
+                speaker = user_name
             pos = p.get("position") or 0
-            lines.append(f"(turn {pos}) {speaker}: {(p.get('content') or '').strip()}")
+            lines.append(f"(turn {pos}) {speaker}: {said.strip()}")
         reminders.append(
             "### RELEVANT PAST (verbatim excerpts retrieved from earlier in this "
             f"story — may repeat; {char_name} recalls these)\n" + "\n".join(lines)
@@ -523,9 +559,10 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
                 break
             # The character's turns speak with the card's voice: a greeting, or a reply that copied
             # one of its markers. The player's keep what was typed, names put in, so that the
-            # model never reads a roll the player does not see.
+            # model never reads a roll the player does not see. A loop is cut once its markers
+            # are resolved, as the model would read it.
             if message["role"] == "assistant":
-                content = card_text(active_content(message))
+                content = sent_text(message, card_text(active_content(message)))
             else:
                 content = active_content(message)
             content = substitute(content, char_name=char_name, user_name=user_name)

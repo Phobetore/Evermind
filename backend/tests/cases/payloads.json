@@ -8015,6 +8015,114 @@
      }
     ]
    }
+  },
+  {
+   "fn": "build_impersonate_payload",
+   "name": "impersonation: a character's turn that repeats itself is sent cut, the roles inverted",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Ana",
+     "description": "A baker.",
+     "personality": "warm",
+     "system_prompt": "House rules for {{char}} and {{user}}."
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier."
+    },
+    "conversation": {
+     "summary": "Alex buys bread."
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "Welcome, {{user}}. *She dusts flour off her hands.*"
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I came for bread."
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She wraps a loaf.* Here you go. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. She smiles at you. She waits for the coins. She says nothing more. "
+      ],
+      "active_index": 0,
+      "position": 2
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thank you, {{char}}."
+      ],
+      "active_index": 0,
+      "position": 3
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Come back tomorrow, the rye will be ready."
+      ],
+      "active_index": 0,
+      "position": 4
+     },
+     {
+      "role": "user",
+      "variants": [
+       "I will."
+      ],
+      "active_index": 0,
+      "position": 5
+     }
+    ],
+    "connection": {
+     "context_size": 8192,
+     "max_tokens": 512
+    }
+   },
+   "expected": {
+    "system": "You are ghost-writing the PLAYER's next message in a roleplay. The player plays Alex; their partner plays Ana.\nWrite ONLY Alex's next message: first person as Alex, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to Ana's last message and moves the scene forward.\nNever write Ana's words, thoughts or reactions. Never add commentary. Reply with the message text only.\n\nABOUT Alex: A courier.\n\nSTORY SO FAR: Alex buys bread.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Welcome, Alex. *She dusts flour off her hands.*"
+     },
+     {
+      "role": "assistant",
+      "content": "I came for bread."
+     },
+     {
+      "role": "user",
+      "content": "*She wraps a loaf.* Here you go."
+     },
+     {
+      "role": "assistant",
+      "content": "Thank you, Ana."
+     },
+     {
+      "role": "user",
+      "content": "*She nods.* Come back tomorrow, the rye will be ready."
+     },
+     {
+      "role": "assistant",
+      "content": "I will."
+     }
+    ],
+    "stop": [
+     "\nAna:"
+    ],
+    "post_history": "",
+    "stats": {}
+   }
   }
  ]
 }

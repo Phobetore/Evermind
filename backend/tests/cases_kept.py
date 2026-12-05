@@ -29,6 +29,9 @@ _VOICE_AND_LENGTH = ("the default rules keep the narrative voice of the opening,
                      "read last, in words")
 # The same, as counted: an outlook's card part holds the rules and the length line.
 _LENGTH_COUNTED = "an outlook counts the rules and the length line as they now read"
+# A loop sent back to a model makes the next reply loop: the stored text stays, what is sent of it
+# is cut before its repeat.
+_SENT_CUT = "a character's turn that repeats itself is sent cut"
 CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
     ("service_rules.json", "continue_instruction", "the instruction that continues a reply"):
         _CONTINUED,
@@ -124,7 +127,8 @@ CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
         _VOICE_AND_LENGTH,
     ("chat.json", "build_chat_payload",
      "the latest message bigger than the whole budget stays"):
-        _VOICE_AND_LENGTH,
+        f"{_VOICE_AND_LENGTH}; {_SENT_CUT}, so its turn, one cycle of four words, is no longer bigger "
+        "than the budget, and a turn whose words are all different holds that rule now",
     ("chat.json", "build_chat_payload",
      "zero context size and max tokens use the defaults"):
         _VOICE_AND_LENGTH,

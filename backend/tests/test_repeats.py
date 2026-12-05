@@ -2,7 +2,8 @@
 
 The cases themselves are in cases/repeats.json, run by test_recorded_cases.py and by the TypeScript
 twin. This holds what no case can: the time a long healthy reply takes, since a reply is read
-while it is written, and the place the service reads, which no case records.
+while it is written, the place the service reads, which no case records, and how often a story
+sent to a model is read for its loops.
 """
 
 import json
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from app.prompting import engine
 from app.prompting.repeats import repeat_start, repeat_words
 
 CASES = json.loads((Path(__file__).parent / "cases" / "repeats.json").read_text(encoding="utf-8"))["cases"]
@@ -43,3 +45,30 @@ def test_the_place_found_is_where_the_kept_text_ends(recorded):
         # list's number at most.
         assert text[:at].startswith(kept)
         assert all(word.isdigit() for word in repeat_words(text[len(kept):at]))
+
+
+def test_a_story_built_twice_reads_each_reply_of_it_once(monkeypatch):
+    # Every turn of the window is read at each build, twice a build, and a turn builds two or three
+    # times: each reply of a long story, read again each time, would cost about a second a build.
+    read = []
+
+    def counted(cut):
+        def reading(text):
+            read.append(text)
+            return cut(text)
+        return reading
+
+    monkeypatch.setattr(engine, "cut_before_repeat", counted(engine.cut_before_repeat))
+    monkeypatch.setattr(engine, "cut_repeat", counted(engine.cut_repeat))
+    engine._cut_to_send.cache_clear()
+    replies = [f"*She answers the question number {n}.* It is the {n}th answer of the night." for n in range(100)]
+    messages = []
+    for n, reply in enumerate(replies):
+        messages.append({"role": "user", "variants": [f"Question {n}?"], "position": 2 * n})
+        messages.append({"role": "assistant", "variants": [reply], "position": 2 * n + 1})
+    for _ in range(2):
+        built = engine.build_chat_payload(character={"name": "Ana"}, persona={"name": "Alex"},
+                                          conversation={}, messages=messages,
+                                          connection={"context_size": 100_000})
+        assert built.stats["messages_included"] == 200
+    assert sorted(read) == sorted(replies)
