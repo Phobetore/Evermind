@@ -393,13 +393,33 @@ test.describe("my ais", () => {
   test("an ai's page names it once, in its title, and keeps what marks it; its line in my ais still names it", async ({ page, request }) => {
     const ai = await lmstudioAi(request, "Named");
     try {
+      // A reply that reasons first teaches its AI that it does.
+      const character = await makeCharacter(request);
+      const convo = await (await request.post(`${API}/api/conversations`, {
+        data: { character_id: character.id, model_id: ai.id },
+      })).json();
+      await chat(request, { conversation_id: convo.id, mode: "send", content: "MOCK_THINKS_3 The rain comes down." });
+      expect(((await aiOf(request, ai.id)) as Ai & { reasons: boolean | null }).reasons).toBe(true);
+
+      const head = page.locator("main header");
+      const thinks = head.getByText(t("ai.thinksBeforeWriting"), { exact: true });
+      const byDefault = head.getByText(t("ai.default"), { exact: true });
+      const named = async () => {
+        await expect(head.getByRole("heading", { level: 1 })).toHaveText(ai.name);
+        // Its words whole: a name cut in two pieces (AiLine's) reads as one there.
+        expect((await head.textContent())!.split(ai.name).length - 1, "the name said in the page's head").toBe(1);
+      };
+
+      // Marked by its thinking alone, then by being the default too.
+      await openPage(page, ai.id);
+      await named();
+      await expect(thinks).toBeVisible();
+      await expect(byDefault).toHaveCount(0);
       await request.put(`${API}/api/models/${ai.id}`, { data: { is_default: true } });
       await openPage(page, ai.id);
-      const head = page.locator("main header");
-      await expect(head.getByRole("heading", { level: 1 })).toHaveText(ai.name);
-      await expect(head.getByText(t("ai.default"), { exact: true })).toBeVisible();
-      // Its words whole: a name cut in two pieces (AiLine's) reads as one there.
-      expect((await head.textContent())!.split(ai.name).length - 1, "the name said in the page's head").toBe(1);
+      await named();
+      await expect(thinks).toBeVisible();
+      await expect(byDefault).toBeVisible();
       await page.goto("/#/settings");
       await expect(lineOf(page, ai.id)).toContainText(ai.name);
     } finally {
