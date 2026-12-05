@@ -53,6 +53,20 @@ test("a message edited, a branch taken, a message deleted with what follows: eac
   await expect(page.locator(`main a[href$="/chat/${convo.id}"]`)).toBeVisible();
 });
 
+test("deleting a conversation asks about it alone: this edition counts none of its facts, and says nothing of them", async ({ page }) => {
+  const convo = await conversationWith(page, ["Tell me.", "Nothing to tell."]);
+  await open(page, "/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+
+  const box = page.getByRole("alertdialog");
+  await expect(box).toHaveAccessibleName(/^Delete the conversation /);
+  await expect(box).toHaveAccessibleDescription("");
+  await expect(box).not.toContainText(/memory|facts/);
+  await answer(page, false);
+  await expect(row).toBeVisible();
+});
+
 test("a draft typed is back after a reload", async ({ page }) => {
   const convo = await makeConversation(page);
   await open(page, `/chat/${convo.id}`);
