@@ -393,11 +393,11 @@ The words read are runs of letters and digits, lowercased, an apostrophe between
 included: "j'ai", "c'est", "I'm" are one word (`repeat_words`). Three signs tell a loop:
 
 - **a cycle**: the same 2 to 60 words, 3 of them different at least, said 8 times in a row or
-  more, the repeats covering 80 words or more;
-- **a chain**: 25 clauses in a row or more that open on the same two words, 150 words in all. A
+  more, the repeats covering 120 words or more;
+- **a chain**: 35 clauses in a row or more that open on the same two words, 200 words in all. A
   clause runs up to `, ; : . ! ? …`, a line break, `*`, `—`, `«`, `»` or `"`; its first word is
   passed over when it is a conjunction such as "et", "and", "y" or "und", and only the first;
-- **a sequence**: 8 words, 4 of them different at least, said 10 times anywhere in the text, none
+- **a sequence**: 8 words, 4 of them different at least, said 20 times anywhere in the text, none
   overlapping the time counted before.
 
 Once a sign tells a loop, the same signs set lower (4 times and 40 words, 12 clauses and 80 words,
@@ -407,26 +407,27 @@ are kept, never an empty text, without the spaces, commas, semicolons, colons an
 would end on, nor an asterisk, quote, guillemet, bracket or dash left after a space to open the
 second time.
 
-The thresholds come from 165 healthy replies of three testers and two models (none is cut), 55
-replies of a model that loops (45 caught, 38 of the 39 that run 600 words or more), and 56
-healthy texts written to repeat on purpose: prayers, refrains, chants, litanies, tables, lists.
-A false alarm is the worst outcome, so they are set high, and a loop missed costs what it cost
-before. A model that loops otherwise, or a healthy reply taken for a loop, is settled with new
-cases in `repeats.json`, never by moving a threshold without replies to measure it on. The known
-limits, the first two recorded as cases with "known limit" in their name:
+The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
+replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 78
+healthy texts written to repeat on purpose: prayers, songs sung in full, chants, litanies, logs,
+tables, lists. A false alarm is the worst outcome, so they are set high, and a loop missed costs
+what it cost before. A model that loops otherwise, or a healthy reply taken for a loop, is settled
+with new cases in `repeats.json`, never by moving a threshold without replies to measure it on.
+The known limits, the first two shown by cases with "known limit" in their name:
 
-- two healthy texts are still cut: a crowd that shouts a three-word cry forty times ("Blood for
-  Ares!"), and a decade of the rosary, ten Hail Marys in a row. No threshold clears the rosary
-  without losing loops;
+- healthy texts that are still cut: a decade of the rosary, ten Hail Marys in a row; a crowd that
+  shouts a three-word cry 41 times or more; a refrain line sung twenty times, as in "Old
+  MacDonald" with ten animals, and the same way a table or a list that says the same eight words
+  on twenty lines, since the sequence counts its times anywhere in a reply; a song that adds a
+  line each verse sung in full, as "There's a Hole in the Bottom of the Sea" to its seventh verse.
+  No threshold clears the rosary without losing loops;
 - a loop of two sentences in a language written without spaces (Chinese, Japanese) is not seen:
   each sentence is one word there, and a cycle needs three different words. Three sentences or
   more are seen. The chain and the sequence see nothing there either (no spaces, and `。，` are
   not clause marks);
-- the sequence counts its ten times anywhere in a reply, so a table or a list that says the same
-  eight words on ten lines or more would be cut;
-- loops that stop on their own after a few repeats (a chain of 9 or 13 clauses, a passage said 4
-  or 5 times) are not caught, nor a reply of 790 words whose clauses that open alike are mixed
-  with others every few clauses: 10 of the 55.
+- loops that stop on their own after a few repeats (a chain of 9, 13 or 14 clauses, a passage said
+  4 or 5 times, eight words said 11 times in 420 words) are not caught, nor a reply of 790 words
+  whose clauses that open alike are mixed with others every few clauses: 11 of the 55.
 
 A change that heals one of these changes its case on purpose (`CHANGED_ON_PURPOSE`).
 
