@@ -4,7 +4,10 @@ import { conversationWithReply, inLocale, misfits, replyEnds, rootAt, stopTurn, 
 
 /** A long story, gone through: opened at its end, at a message (?at=), at its start, searched. */
 
-type Seeded = { id: string; position: number; content: string; variants: string[]; active_index: number };
+type Seeded = {
+  id: string; role: string; position: number; content: string; variants: string[]; active_index: number;
+  meta: Record<string, unknown>;
+};
 
 /** A conversation of the server's, whose reads the page is given with 201 messages in place of its
  *  own, or `length`: the greeting and 200 more, as a story played for weeks. Its words are `said(i)`. */
@@ -63,7 +66,7 @@ const searchBar = (page: Page) => page.getByRole("search");
 const field = (page: Page) => searchBar(page).getByRole("searchbox");
 const said = (page: Page) => searchBar(page).getByRole("status");
 const earlier = (page: Page) => page.getByRole("button", { name: t("chat.showEarlier"), exact: true });
-const later = (page: Page) => page.getByRole("button", { name: t("chat.showLater"), exact: true });
+const later = (page: Page, locale = "en") => page.getByRole("button", { name: t("chat.showLater", undefined, locale), exact: true });
 
 /** How many lines a control's words take. */
 const linesOf = (control: Locator) => control.evaluate((el) => {
@@ -92,6 +95,10 @@ const overTheFind = (page: Page) => page.evaluate(() => {
     })
     .map((button) => button.textContent?.trim() || button.getAttribute("aria-label") || "a button");
 });
+
+/** How many names the story draws outside its messages: the reply being written, which has no message yet. */
+const beingWritten = (page: Page) =>
+  page.locator("[data-story] .chat-name").evaluateAll((names) => names.filter((name) => !name.closest("[data-message-id]")).length);
 
 /** Two frames drawn: what the page does once a change is laid out has been done. */
 const drawn = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
@@ -122,7 +129,15 @@ test("a long story opens at its end, and its first message is one choice of the 
 
   await browse(page).click();
   await expect(browse(page)).toHaveAttribute("aria-expanded", "true");
+  // A touch anywhere else closes it.
+  await page.locator("[data-story]").click({ position: { x: 8, y: 8 } });
+  await expect(browse(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(toStart(page)).toHaveCount(0);
+
+  await browse(page).click();
   await toStart(page).click();
+  // The choice gone with the menu, the focus is back on its button rather than nowhere.
+  await expect(browse(page)).toBeFocused();
 
   await expect(message(page, "m0")).toBeInViewport();
   await expect(earlier(page)).toHaveCount(0);
@@ -246,6 +261,12 @@ test("a search finds in the story whatever its accents, in the version shown, co
   await next.click();
   await expect(said(page)).toHaveText(t("chat.search.count", { index: 2, count: 3 }));
   await expect(message(page, "m120")).toBeInViewport();
+  // Shift+Enter goes back, Enter on.
+  await field(page).press("Shift+Enter");
+  await expect(said(page)).toHaveText(t("chat.search.count", { index: 1, count: 3 }));
+  await expect(message(page, "m10")).toBeInViewport();
+  await field(page).press("Enter");
+  await expect(said(page)).toHaveText(t("chat.search.count", { index: 2, count: 3 }));
   await field(page).press("Enter");
   await expect(said(page)).toHaveText(t("chat.search.count", { index: 3, count: 3 }));
   await expect(message(page, "m190")).toBeInViewport();
@@ -261,6 +282,47 @@ test("a search finds in the story whatever its accents, in the version shown, co
   await field(page).press("Escape");
   await expect(searchBar(page)).toHaveCount(0);
   await expect(browse(page)).toBeFocused();
+});
+
+test("a find among the messages drawn moves the view to it, not the window", async ({ page, request }) => {
+  const { id } = await longStory(page, request);
+  await page.goto(`/#/chat/${id}`);
+  await expect(message(page, "m200")).toBeInViewport();
+  const first = page.locator("[data-message-id]").first();
+  await expect(first).toHaveAttribute("data-message-id", "m101");
+
+  await browse(page).click();
+  await searchOpener(page).click();
+  await field(page).fill("message 150.");
+  await expect(said(page)).toHaveText(t("chat.search.count", { index: 1, count: 1 }));
+  await expect(message(page, "m150")).toBeInViewport();
+  await expect(message(page, "m150")).toHaveAttribute("data-found");
+  await expect(first, "the window moved").toHaveAttribute("data-message-id", "m101");
+});
+
+test("what is said under the story's last message, a reply failed elsewhere or a branch's end, is drawn only with the end", async ({
+  page, request,
+}) => {
+  for (const { unanswered, said } of [
+    // The reply did not come.
+    { unanswered: true, said: page.getByRole("alert").filter({ hasText: t("chat.errors.noReply") }) },
+    // The model could not be reached.
+    { unanswered: { kind: "unreachable", message: "" }, said: page.getByRole("alert").filter({ hasText: t("chat.modelSilent.title") }) },
+    // A branch that ends on the person's message, its reply waiting.
+    { unanswered: { kind: "branch_end", message: "" }, said: page.locator("[data-branch-end]") },
+  ]) {
+    const { id, many } = await longStory(page, request);
+    many[200].role = "user";
+    many[200].meta = { unanswered };
+    await page.goto(`/#/chat/${id}`);
+    await expect(message(page, "m200")).toBeInViewport();
+    await expect(said, `${JSON.stringify(unanswered)} at the end`).toBeVisible();
+
+    await browse(page).click();
+    await toStart(page).click();
+    await expect(message(page, "m0")).toBeInViewport();
+    await expect(said, `${JSON.stringify(unanswered)} under message 99`).toHaveCount(0);
+  }
 });
 
 test("a message sent from the start of a long story brings the page back to its end", async ({ page, request }) => {
@@ -345,9 +407,12 @@ test("a reply another device asks for moves nobody reading the start, and the pi
   await drawn(page);
   expect(await topOf(page, "e50"), "the story moved").toBe(place);
   await expect(page.locator("[data-message-id]", { hasText: "Sent from the other device." })).toHaveCount(0);
+  // The reply being written belongs to the story's end, not under the window's last message.
+  expect(await beingWritten(page), "a reply is drawn being written under the window").toBe(0);
 
   await toEnd(page).click();
   await expect(page.locator("[data-message-id]", { hasText: "Sent from the other device." })).toBeInViewport();
+  await expect.poll(() => beingWritten(page), { message: "the reply being written is not drawn at the end" }).toBe(1);
   await stopTurn(request, id);
 });
 
@@ -404,6 +469,11 @@ test.describe("the header's menu and the search fit a phone in four languages", 
         expect(await linesOf(toEnd(page, locale)), `${locale}: the pill's lines`).toBe(1);
         await toEnd(page, locale).click();
         expect(await misfits(page, "main"), `${locale}: the page`).toEqual([]);
+        // A window from the start, at its foot: what follows it is offered in words that fit.
+        await browse(page, locale).click();
+        await toStart(page, locale).click();
+        await later(page, locale).scrollIntoViewIfNeeded();
+        expect(await misfits(page, "main"), `${locale}: the window's foot`).toEqual([]);
       }
     });
   }
