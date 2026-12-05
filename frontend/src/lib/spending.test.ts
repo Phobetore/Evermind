@@ -82,20 +82,46 @@ describe("the row rule", () => {
   test("an amount, the calls it could not price, or neither", () => {
     expect(moneyText(money(0.1, 184), "line", "en", en)).toBe("$0.10 + 184 calls without a price");
     expect(moneyText(money(0, 184), "line", "en", en)).toBe("price not given");
-    expect(moneyText(money(0.004, 0), "line", "en", en)).toBe("less than $0.01");
+    expect(moneyText(money(0.004, 0), "line", "en", en)).toBe("$0.004");
     expect(moneyText(money(0, 0), "total", "en", en)).toBe("$0");
     expect(moneyText(money(0, 0), "line", "en", en)).toBe("nothing");
     expect(moneyText(money(0.1, 1), "line", "en", en)).toBe("$0.10 + 1 call without a price");
     expect(moneyText(money(0.1, 184), "line", "fr", fr)).toBe(`0,10${NBSP}$ + 184 appels sans prix`);
   });
 
-  test("an amount has two decimals, and the sign alone in each language", () => {
+  test("an amount from ten cents has two decimals, and the sign alone in each language", () => {
     expect(amountText(18.424, "USD", "en", en)).toBe("$18.42");
     expect(amountText(18.424, "USD", "fr", fr)).toBe(`18,42${NBSP}$`);
     expect(amountText(18.424, "USD", "es", en)).toBe(`18,42${NBSP}$`);
     expect(amountText(1234.5, "USD", "en", en)).toBe("$1,234.50");
-    expect(amountText(0.005, "USD", "en", en)).toBe("$0.01");
+    expect(amountText(0.1, "USD", "en", en)).toBe("$0.10");
     expect(amountText(0, "USD", "en", en)).toBe("$0");
+  });
+
+  test("under ten cents, two significant figures: what a cheap model really cost", () => {
+    expect(amountText(0.0042, "USD", "en", en)).toBe("$0.0042");
+    expect(amountText(0.0042, "USD", "fr", fr)).toBe(`0,0042${NBSP}$`);
+    expect(amountText(0.031, "USD", "fr", fr)).toBe(`0,031${NBSP}$`);
+    expect(amountText(0.0324, "USD", "en", en)).toBe("$0.032");
+    expect(amountText(0.005, "USD", "en", en)).toBe("$0.005");
+    expect(amountText(0.05, "USD", "en", en)).toBe("$0.05");
+    // Rounded to two figures, it is ten cents: written as from ten cents.
+    expect(amountText(0.0996, "USD", "en", en)).toBe("$0.10");
+    expect(amountText(0.0001, "USD", "en", en)).toBe("$0.0001");
+  });
+
+  test("under a hundredth of a cent, less than that, in the sentence that says it", () => {
+    expect(amountText(0.00004, "USD", "en", en)).toBe("less than $0.0001");
+    expect(amountText(0.00004, "USD", "fr", fr)).toBe(`moins de 0,0001${NBSP}$`);
+  });
+
+  test("the lines of a period add up to its total as both are shown", () => {
+    const lines = [0.012, 0.0084, 0.0006];
+    const total = lines.reduce((a, b) => a + b, 0);
+    const shown = (cost: number) => Number(amountText(cost, "USD", "en", en).replace("$", ""));
+    expect(lines.map((cost) => amountText(cost, "USD", "en", en))).toEqual(["$0.012", "$0.0084", "$0.0006"]);
+    expect(amountText(total, "USD", "en", en)).toBe("$0.021");
+    expect(lines.map(shown).reduce((a, b) => a + b, 0)).toBeCloseTo(shown(total), 10);
   });
 });
 

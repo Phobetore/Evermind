@@ -71,8 +71,8 @@ test("real replies are counted and priced", async ({ page, request }) => {
     const cheap = await conversationOn(request, ai.id, 2100);
     for (const content of ["Tell me.", "And then?"]) await chat(request, { conversation_id: cheap.id, mode: "send", content });
     await page.goto("/#/spending");
-    // Two decimals, never "$0.0042".
-    await expect(total(page)).toHaveText("less than $0.01");
+    // Two significant figures under ten cents: what the two replies cost, not "less than $0.01".
+    await expect(total(page)).toHaveText("$0.0042");
 
     const dear = await conversationOn(request, ai.id, 2100000);
     for (const content of ["Tell me.", "And then?"]) await chat(request, { conversation_id: dear.id, mode: "send", content });
@@ -116,7 +116,9 @@ test("an ai without a price says its tokens and takes one", async ({ page, reque
     await detail(page).getByLabel("Written").press("Tab");
     await expect(detail(page)).toContainText("Also applied to your earlier call, which had no price.");
     await page.getByRole("button", { name: "Close" }).click();
-    await expect(line(page, name)).toContainText("less than $0.01");
+    // A few hundred tokens at 3 and 15 the million: a fraction of a cent, said with its figures.
+    await expect(line(page, name)).toContainText(/\$0\.00\d+/);
+    await expect(line(page, name)).not.toContainText("less than");
   } finally {
     await request.delete(`${API}/api/models/${ai.id}`);
     const services = await (await request.get(`${API}/api/connections`)).json();
@@ -192,7 +194,7 @@ test("a row says what it holds", async ({ page }) => {
   await answerSpending(page);
   await page.goto("/#/spending");
   await expect(line(page, "Gateway")).toContainText("price not given");
-  await expect(line(page, "Aurore")).toContainText("less than $0.01");
+  await expect(line(page, "Aurore")).toContainText("$0.0042");
   await page.getByRole("button", { name: "By use" }).click();
   await expect(line(page, "Replies")).toContainText("$0.10 + 184 calls without a price");
   await expect(line(page, "Replies")).toContainText("of which 4 retried attempts");
@@ -847,7 +849,7 @@ test("how it is counted says where the amount comes from", async ({ page }) => {
   await expect(how.getByRole("heading", { name: t("spending.detail.sources") })).toBeVisible();
   // Each share that is not zero, as the detail of an AI says them.
   await expect(how.locator("li")).toHaveText([
-    "billed by the service: $1.44", "computed with the service's price: less than $0.01", "estimated: $0.02",
+    "billed by the service: $1.44", "computed with the service's price: $0.0042", "estimated: $0.02",
   ]);
 });
 
