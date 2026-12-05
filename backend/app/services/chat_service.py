@@ -631,8 +631,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     return None
 
 
-async def impersonate(db: aiosqlite.Connection, convo_id: str) -> dict:
-    """Ghost-write the player's next message. Returns {"text": ...}."""
+async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") -> dict:
+    """Ghost-write the player's next message, or what follows ``draft``, what they have typed of
+    it. Returns {"text": ...}, what the model wrote: the page joins it to what is typed."""
     convo, character, persona, call, settings, ai = await _resolve(db, convo_id)
     char_name = speaking_name(character)
     user_name = (persona or {}).get("name") or "User"
@@ -642,7 +643,7 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str) -> dict:
 
     payload = build_impersonate_payload(
         character, persona, convo, messages, for_engine(call),
-        history_limit=ways.way_for(convo, settings)["history_limit"])
+        history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
     provider = get_provider(call)
     async with calls.recording(provider, ai, calls.for_conversation("pen", convo, character),
                                prompt_estimate=prompt_tokens(payload)) as recording:

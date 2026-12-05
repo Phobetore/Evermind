@@ -6208,6 +6208,377 @@
    }
   },
   {
+   "fn": "build_impersonate_payload",
+   "name": "impersonation: what is typed is the start of the message, told after the context",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "Alex",
+     "description": "A courier with a limp."
+    },
+    "conversation": {
+     "summary": "Alex came ashore in a storm."
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thanks. Is {{char}} the keeper?"
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Sit down, you are dripping."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "draft": "*Je pose la lanterne.* Et je"
+   },
+   "expected": {
+    "system": "You are ghost-writing the PLAYER's next message in a roleplay. The player plays Alex; their partner plays Mira.\nWrite ONLY Alex's next message: first person as Alex, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to Mira's last message and moves the scene forward.\nNever write Mira's words, thoughts or reactions. Never add commentary. Reply with the message text only.\n\nABOUT Alex: A courier with a limp.\n\nSTORY SO FAR: Alex came ashore in a storm.\n\nAlex has already begun this message, and their words stay as they are: «*Je pose la lanterne.* Et je». Write only what comes after them, continuing their sentence if it is unfinished.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "*The lamp turns.* Welcome, Alex."
+     },
+     {
+      "role": "assistant",
+      "content": "Thanks. Is Mira the keeper?"
+     },
+     {
+      "role": "user",
+      "content": "*She nods.* Sit down, you are dripping."
+     }
+    ],
+    "stop": [
+     "\nMira:"
+    ],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_impersonate_payload",
+   "name": "impersonation: what is typed is told without the spaces and lines around it",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": null,
+    "conversation": {
+     "summary": "A storm."
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thanks. Is {{char}} the keeper?"
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Sit down, you are dripping."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "draft": " \n *I set the lantern down.*\n\n "
+   },
+   "expected": {
+    "system": "You are ghost-writing the PLAYER's next message in a roleplay. The player plays User; their partner plays Mira.\nWrite ONLY User's next message: first person as User, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to Mira's last message and moves the scene forward.\nNever write Mira's words, thoughts or reactions. Never add commentary. Reply with the message text only.\n\nSTORY SO FAR: A storm.\n\nUser has already begun this message, and their words stay as they are: «*I set the lantern down.*». Write only what comes after them, continuing their sentence if it is unfinished.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "*The lamp turns.* Welcome, User."
+     },
+     {
+      "role": "assistant",
+      "content": "Thanks. Is Mira the keeper?"
+     },
+     {
+      "role": "user",
+      "content": "*She nods.* Sit down, you are dripping."
+     }
+    ],
+    "stop": [
+     "\nMira:"
+    ],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_impersonate_payload",
+   "name": "impersonation: a blank draft is no draft, and the prompt is the one without",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": null,
+    "conversation": {
+     "summary": "A storm."
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thanks. Is {{char}} the keeper?"
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Sit down, you are dripping."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "draft": " \n\t "
+   },
+   "expected": {
+    "system": "You are ghost-writing the PLAYER's next message in a roleplay. The player plays User; their partner plays Mira.\nWrite ONLY User's next message: first person as User, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to Mira's last message and moves the scene forward.\nNever write Mira's words, thoughts or reactions. Never add commentary. Reply with the message text only.\n\nSTORY SO FAR: A storm.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "*The lamp turns.* Welcome, User."
+     },
+     {
+      "role": "assistant",
+      "content": "Thanks. Is Mira the keeper?"
+     },
+     {
+      "role": "user",
+      "content": "*She nods.* Sit down, you are dripping."
+     }
+    ],
+    "stop": [
+     "\nMira:"
+    ],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_impersonate_payload",
+   "name": "impersonation: an empty draft is no draft",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mira",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": null,
+    "conversation": {
+     "summary": "A storm."
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thanks. Is {{char}} the keeper?"
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Sit down, you are dripping."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "draft": ""
+   },
+   "expected": {
+    "system": "You are ghost-writing the PLAYER's next message in a roleplay. The player plays User; their partner plays Mira.\nWrite ONLY User's next message: first person as User, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to Mira's last message and moves the scene forward.\nNever write Mira's words, thoughts or reactions. Never add commentary. Reply with the message text only.\n\nSTORY SO FAR: A storm.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "*The lamp turns.* Welcome, User."
+     },
+     {
+      "role": "assistant",
+      "content": "Thanks. Is Mira the keeper?"
+     },
+     {
+      "role": "user",
+      "content": "*She nods.* Sit down, you are dripping."
+     }
+    ],
+    "stop": [
+     "\nMira:"
+    ],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_impersonate_payload",
+   "name": "impersonation: the names go in the sentence and never in the words typed",
+   "input": {
+    "character": {
+     "kind": "character",
+     "name": "Mi\\1ra $& C:\\x",
+     "description": "A lighthouse keeper.",
+     "personality": "dry, patient",
+     "scenario": "{{user}} washes ashore.",
+     "example_dialogues": "",
+     "system_prompt": "",
+     "post_history_instructions": ""
+    },
+    "persona": {
+     "name": "A\\dex $1 $$",
+     "description": "x"
+    },
+    "conversation": {
+     "summary": "s"
+    },
+    "messages": [
+     {
+      "role": "assistant",
+      "variants": [
+       "*The lamp turns.* Welcome, {{user}}."
+      ],
+      "active_index": 0,
+      "position": 0
+     },
+     {
+      "role": "user",
+      "variants": [
+       "Thanks. Is {{char}} the keeper?"
+      ],
+      "active_index": 0,
+      "position": 1
+     },
+     {
+      "role": "assistant",
+      "variants": [
+       "*She nods.* Sit down, you are dripping."
+      ],
+      "active_index": 0,
+      "position": 2
+     }
+    ],
+    "connection": {
+     "context_size": 4096,
+     "max_tokens": 256
+    },
+    "draft": "{{char}} and {{user}} <BOT> \\1 $& «quoted»"
+   },
+   "expected": {
+    "system": "You are ghost-writing the PLAYER's next message in a roleplay. The player plays A\\dex $1 $$; their partner plays Mi\\1ra $& C:\\x.\nWrite ONLY A\\dex $1 $$'s next message: first person as A\\dex $1 $$, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to Mi\\1ra $& C:\\x's last message and moves the scene forward.\nNever write Mi\\1ra $& C:\\x's words, thoughts or reactions. Never add commentary. Reply with the message text only.\n\nABOUT A\\dex $1 $$: x\n\nSTORY SO FAR: s\n\nA\\dex $1 $$ has already begun this message, and their words stay as they are: «{{char}} and {{user}} <BOT> \\1 $& «quoted»». Write only what comes after them, continuing their sentence if it is unfinished.",
+    "messages": [
+     {
+      "role": "user",
+      "content": "*The lamp turns.* Welcome, A\\dex $1 $$."
+     },
+     {
+      "role": "assistant",
+      "content": "Thanks. Is Mi\\1ra $& C:\\x the keeper?"
+     },
+     {
+      "role": "user",
+      "content": "*She nods.* Sit down, you are dripping."
+     }
+    ],
+    "stop": [
+     "\nMi\\1ra $& C:\\x:"
+    ],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
    "fn": "build_extraction_payload",
    "name": "extraction: facts are labelled in the order given, with their turn",
    "input": {

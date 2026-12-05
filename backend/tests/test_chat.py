@@ -340,6 +340,42 @@ async def test_impersonate_reads_the_recent_messages_a_reply_reads(client, fake_
     assert penned[:-1] == replied[1:]
 
 
+async def test_the_pen_is_told_what_is_typed_is_the_start_of_the_message(client, fake_provider):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+    fake_provider.script = [ProviderEvent(type="delta", text="puis je recule d'un pas."),
+                            ProviderEvent(type="done")]
+
+    resp = await client.post(f"/api/conversations/{convo['id']}/impersonate",
+                             json={"draft": "*Je pose la lanterne.* \n"})
+
+    assert resp.status_code == 200, resp.text
+    # What the model wrote, as it wrote it: the page joins it to what is typed.
+    assert resp.json()["text"] == "puis je recule d'un pas."
+    system = fake_provider.captured["payload"].system
+    assert system.startswith("You are ghost-writing the PLAYER's next message")
+    assert system.endswith(
+        "\n\nAlex has already begun this message, and their words stay as they are: "
+        "«*Je pose la lanterne.*». Write only what comes after them, continuing their sentence "
+        "if it is unfinished.")
+
+
+async def test_a_pen_given_nothing_typed_asks_what_it_asked_before(client, fake_provider):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+
+    async def asked(**body):
+        fake_provider.script = [ProviderEvent(type="delta", text="*Je souris.*"),
+                                ProviderEvent(type="done")]
+        resp = await client.post(f"/api/conversations/{convo['id']}/impersonate", **body)
+        assert resp.status_code == 200, resp.text
+        return fake_provider.captured["payload"]
+
+    before = await asked()
+    for body in ({}, {"draft": ""}, {"draft": " \n "}, {"draft": None}):
+        assert await asked(json=body) == before, body
+
+
 async def test_narrate_and_ooc_modes(client, fake_provider):
     convo = await setup_conversation(client)
     # narration: stored raw, marked up for the model, no auto title

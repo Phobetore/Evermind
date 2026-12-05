@@ -46,17 +46,25 @@ const plain = (system: string, messages: PlainPayload["messages"], stop: string[
   stats: {},
 });
 
-/** What the ghostwriter reads: the chat, without its memory, which it has no use for. */
+/** What the ghostwriter reads: the chat, without its memory, which it has no use for, and what the
+ *  player has typed of the message. */
 export type ImpersonateInput = Pick<
   ChatInput,
   "character" | "persona" | "conversation" | "messages" | "connection" | "history_limit"
->;
+> & { draft?: string | null };
+
+// What the player has typed in the box is the start of the message, kept as it is: the pen
+// writes what comes after it.
+export const PEN_BEGUN =
+  "{{user}} has already begun this message, and their words stay as they are: «{draft}». " +
+  "Write only what comes after them, continuing their sentence if it is unfinished.";
 
 /** The prompt that ghost-writes the player's next message, from the same recent messages a
- * reply reads: the older ones are the story's summary's to tell, as they are for a reply. */
+ * reply reads: the older ones are the story's summary's to tell, as they are for a reply.
+ * `draft`, what the player has typed of it; blank, the prompt is the one it always was. */
 export function buildImpersonatePayload(input: ImpersonateInput): PlainPayload {
-  // Only these six: a fact given along would take room from the turns in the chat payload.
-  const { character, persona, conversation, messages, connection, history_limit } = input;
+  // Only these seven: a fact given along would take room from the turns in the chat payload.
+  const { character, persona, conversation, messages, connection, history_limit, draft } = input;
   const charName = speakingName(character);
   const userName = persona?.name || "User";
   // Without what the card says to the character among the turns: the player's pen reads no
@@ -76,6 +84,12 @@ export function buildImpersonatePayload(input: ImpersonateInput): PlainPayload {
   if (conversation?.summary) contextBits.push(`STORY SO FAR: ${conversation.summary}`);
   let system = substitute(IMPERSONATE_PROMPT, charName, userName);
   if (contextBits.length) system += "\n\n" + contextBits.join("\n\n");
+  const begun = pyStrip(draft ?? "");
+  if (begun) {
+    // The names put in the sentence, never in the words typed, which go as they are.
+    const [before, after] = PEN_BEGUN.split("{draft}").map((part) => substitute(part, charName, userName));
+    system += "\n\n" + before + begun + after;
+  }
 
   // Flip roles: the character's turns become "user", the player's become
   // "assistant", so the model naturally continues as the player.

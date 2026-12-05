@@ -296,6 +296,11 @@ class ConversationIn(Input):
     opening: int | None = None
 
 
+class PenIn(Input):
+    # What is typed in the box, which the pen goes on from. Unbounded, as a message is.
+    draft: str | None = None
+
+
 class BranchIn(Input):
     client_id: str | None = Field(default=None, min_length=1, max_length=64)
 
