@@ -18,18 +18,32 @@ async function longStory(page: Page, request: APIRequestContext, said = (i: numb
   return { id: convo.id as string, many: many as Seeded[] };
 }
 
+/** Words over several lines on a phone, with an action in italics: the story is the first page to ask
+ *  for that face, so the fonts come in after it is drawn, and every message changes height then. */
+const lengthy = (i: number) =>
+  `*She turns the page slowly and reads every line of it twice, frowning at the margins.* Message ${i} goes on a while, so that it takes several lines on a phone.`;
+
+/** A character's name that leaves a message's four buttons no room beside it on a phone 390 pixels
+ *  wide, and room for three: its buttons go under it, and come back beside it while a reply is being
+ *  written, which hides Branch. */
+const ROOMY_NAME = "Captain Isolde Marr";
+
 /** A conversation of the server's, `slowly` answered, whose reads come with 200 earlier messages before
- *  its own: what is sent and written in it is the server's, at the end of a long story. */
-async function behindALongStory(page: Page, request: APIRequestContext) {
+ *  its own: what is sent and written in it is the server's, at the end of a long story. Their words
+ *  are `said(i)`; the character is called `name`, if one is given. */
+async function behindALongStory(
+  page: Page, request: APIRequestContext, { said = (i: number) => `Earlier ${i}.`, name }: { said?: (i: number) => string; name?: string } = {},
+) {
   const convo = await conversationWithReply(request, { slowly: true });
   const earlier = Array.from({ length: 200 }, (_, i) => ({
     ...convo.messages[0], id: `e${i}`, role: i % 2 ? "user" : "assistant", position: i - 200,
-    meta: {}, variants: [`Earlier ${i}.`], content: `Earlier ${i}.`, active_index: 0,
+    meta: {}, variants: [said(i)], content: said(i), active_index: 0,
   }));
   await page.route(`**/api/conversations/${convo.id}`, async (route) => {
     const response = await route.fetch();
     const real = await response.json();
-    await route.fulfill({ response, json: { ...real, messages: [...earlier, ...real.messages] } });
+    const character = name ? { ...real.character, name } : real.character;
+    await route.fulfill({ response, json: { ...real, character, messages: [...earlier, ...real.messages] } });
   });
   return { id: convo.id as string };
 }
@@ -58,6 +72,26 @@ const linesOf = (control: Locator) => control.evaluate((el) => {
 
 /** Where a message stands on the screen, to the pixel. */
 const topOf = async (page: Page, id: string) => Math.round((await message(page, id).boundingBox())!.y);
+
+/** Two frames drawn: what the page does once a change is laid out has been done. */
+const drawn = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/** How far under the story's top a message's top stands, once the page's fonts are in and drawn. */
+async function belowTheTop(page: Page, id: string) {
+  await page.evaluate(() => document.fonts.ready);
+  await drawn(page);
+  return Math.round((await message(page, id).boundingBox())!.y - (await page.locator("[data-story]").boundingBox())!.y);
+}
+
+/** Scrolls the story so that a message's top is at its top, as someone reading it would, the fonts in. */
+async function readAtTop(page: Page, id: string) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.locator("[data-story]").evaluate((story, id) => {
+    const read = story.querySelector(`[data-message-id="${id}"]`)!;
+    story.scrollTop += read.getBoundingClientRect().top - story.getBoundingClientRect().top;
+  }, id);
+  await drawn(page);
+}
 
 test("a long story opens at its end, and its first message is one choice of the header's menu away", async ({ page, request }) => {
   const { id } = await longStory(page, request);
@@ -122,6 +156,26 @@ test("an address with ?at= opens the story at that message, lit a moment; one th
   await expect(message(page, "m200")).toBeInViewport();
   await expect(toEnd(page)).toHaveCount(0);
 });
+
+// The first time a tab draws a story, its fonts come in after the view is placed: the fifty messages
+// above lose hundreds of pixels between them, which must not carry the message off the screen.
+for (const way of ["from the list", "loaded afresh"]) {
+  test(`an address with ?at= ${way} keeps its message at the top of the story once the fonts are in`, async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { id } = await longStory(page, request, lengthy);
+    if (way === "from the list") {
+      await page.goto("/#/chat");
+      await expect(page.locator(`a[href="#/chat/${id}"]`)).toBeVisible();
+      await page.evaluate((to) => {
+        location.hash = to;
+      }, `/chat/${id}?at=120`);
+    } else await page.goto(`/#/chat/${id}?at=120`);
+    await expect(message(page, "m120")).toHaveAttribute("data-found");
+    const below = await belowTheTop(page, "m120");
+    expect(below, "the message went above the story's top").toBeGreaterThanOrEqual(0);
+    expect(below, "the message went down the story").toBeLessThanOrEqual(40);
+  });
+}
 
 test("a search finds in the story whatever its accents, in the version shown, counts, goes from one to the next, and Escape closes it", async ({
   page, request,
@@ -191,20 +245,25 @@ async function fromAnotherDevice(page: Page, request: APIRequestContext, id: str
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
+// On a phone 390 pixels wide a message's buttons take a line of their own while nothing is being
+// written, and not once one of them goes for the turn: every message above the one read shortens.
 test("a reply another device asks for moves nobody reading the start, and the pill says it is being written", async ({
   page, request,
 }) => {
-  const { id } = await behindALongStory(page, request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id } = await behindALongStory(page, request, { said: lengthy, name: ROOMY_NAME });
   await page.goto(`/#/chat/${id}`);
   await expect(message(page, "e150")).toHaveCount(1);
   await browse(page).click();
   await toStart(page).click();
   await expect(message(page, "e0")).toBeInViewport();
-  const place = await topOf(page, "e3");
+  await readAtTop(page, "e50");
+  const place = await topOf(page, "e50");
 
   await fromAnotherDevice(page, request, id);
   await expect(toEnd(page).locator(".animate-spin")).toBeVisible();
-  expect(await topOf(page, "e3"), "the story moved").toBe(place);
+  await drawn(page);
+  expect(await topOf(page, "e50"), "the story moved").toBe(place);
   await expect(page.locator("[data-message-id]", { hasText: "Sent from the other device." })).toHaveCount(0);
 
   await toEnd(page).click();
@@ -213,15 +272,15 @@ test("a reply another device asks for moves nobody reading the start, and the pi
 });
 
 test("a reply another device asks for moves nobody reading higher up in the last messages", async ({ page, request }) => {
-  const { id } = await behindALongStory(page, request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { id } = await behindALongStory(page, request, { said: lengthy, name: ROOMY_NAME });
   await page.goto(`/#/chat/${id}`);
   await expect(message(page, "e150")).toHaveCount(1);
-  // The first of the messages drawn, read at the top of the story.
+  // A message well into those drawn, read at the top of the story, many of them above it.
   const first = page.locator("[data-message-id]").first();
-  const read = (await first.getAttribute("data-message-id"))!;
-  await page.locator("[data-story]").evaluate((story) => {
-    story.scrollTop = 0;
-  });
+  const top = (await first.getAttribute("data-message-id"))!;
+  const read = (await page.locator("[data-message-id]").nth(30).getAttribute("data-message-id"))!;
+  await readAtTop(page, read);
   await expect(message(page, read)).toBeInViewport();
   const place = await topOf(page, read);
 
@@ -229,9 +288,10 @@ test("a reply another device asks for moves nobody reading higher up in the last
   await fromAnotherDevice(page, request, id);
   await heard;
   await expect(page.locator("[data-message-id]", { hasText: "Sent from the other device." })).toHaveCount(1);
-  await expect(first, "the message read went from the top").toHaveAttribute("data-message-id", read);
-  expect(await topOf(page, read), "the story moved").toBe(place);
   await expect(toEnd(page).locator(".animate-spin")).toBeVisible();
+  await drawn(page);
+  await expect(first, "a message went from the top").toHaveAttribute("data-message-id", top);
+  expect(await topOf(page, read), "the story moved").toBe(place);
   await stopTurn(request, id);
 });
 

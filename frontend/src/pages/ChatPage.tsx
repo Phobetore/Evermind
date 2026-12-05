@@ -59,6 +59,19 @@ const LIT_MS = 2_500;
 /** What a message shown is given above it: its top in sight, under the story's edge. */
 const ABOVE_FOUND = 16;
 
+/** Where the message being read stands against the top of the story: the share of its height above
+ *  that top, or, its top below it (the story's start, a message the page was asked to show), how far
+ *  below. */
+type Reading = { id: string; share: number; gap: number };
+
+function standing(message: HTMLElement, top: number): Reading {
+  const box = message.getBoundingClientRect();
+  const id = message.dataset.messageId!;
+  return box.top < top
+    ? { id, share: box.height ? (top - box.top) / box.height : 0, gap: 0 }
+    : { id, share: 0, gap: box.top - top };
+}
+
 /** Keyed by the id, so that a branch starts from its own messages, not from those it was cut from. */
 export function ChatPage() {
   const { id = "" } = useParams();
@@ -593,6 +606,24 @@ function ChatView({ id }: { id: string }) {
   if (wanted !== view) setView(wanted);
   const atEnd = range.atEnd;
 
+  // The message being read: the first whose bottom is below the top of the story, and where it stands
+  // against that top. Measured as the person scrolls, and where the page puts the view itself.
+  const reading = useRef<Reading | null>(null);
+  const note = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    for (const message of el.querySelectorAll<HTMLElement>("[data-message-id]")) {
+      if (message.getBoundingClientRect().bottom <= top) continue;
+      reading.current = standing(message, top);
+      return;
+    }
+    reading.current = null;
+  }, []);
+  // Where the page last put the view itself: the scroll event of that move is not the person's, and
+  // the fonts may come in before it does, moving the story under a place already noted.
+  const ownTop = useRef<number | null>(null);
+
   // Each view is placed once, after layout and before paint, once the story is there to place.
   const placed = useRef<View | null>(null);
   useLayoutEffect(() => {
@@ -602,43 +633,36 @@ function ChatView({ id }: { id: string }) {
     placed.current = view;
     const place = view.place;
     if (!place) return;
-    if (place.to === "kept") {
-      el.scrollTop = el.scrollHeight - place.fromBottom;
-      return;
-    }
-    if (place.to === "end") {
+    let target: HTMLElement | null = null;
+    if (place.to === "kept") el.scrollTop = el.scrollHeight - place.fromBottom;
+    else if (place.to === "end") {
       stickToBottom.current = true;
       el.scrollTop = el.scrollHeight;
-      return;
+    } else {
+      // Before the effect that follows the bottom, which the same messages may run.
+      stickToBottom.current = false;
+      if (place.to === "start") el.scrollTop = 0;
+      else {
+        target = el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(place.id)}"]`);
+        if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - ABOVE_FOUND;
+      }
     }
-    // Before the effect that follows the bottom, which the same messages may run.
-    stickToBottom.current = false;
-    if (place.to === "start") {
-      el.scrollTop = 0;
-      return;
-    }
-    const target = el.querySelector(`[data-message-id="${CSS.escape(place.id)}"]`);
-    if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - ABOVE_FOUND;
+    ownTop.current = el.scrollTop;
+    // The message shown is what stays in place as the story changes height above it.
+    if (target) reading.current = standing(target, el.getBoundingClientRect().top);
+    else note();
   });
 
-  // The message being read: the first whose bottom is below the top of the story, and how far
-  // above that top its own top is, as a share of its height.
-  const reading = useRef<{ id: string; share: number } | null>(null);
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     stickToBottom.current = followsEnd.current && bottom;
     setAway(!bottom);
-    const top = el.getBoundingClientRect().top;
-    for (const message of el.querySelectorAll<HTMLElement>("[data-message-id]")) {
-      const box = message.getBoundingClientRect();
-      if (box.bottom <= top) continue;
-      reading.current = { id: message.dataset.messageId!, share: box.height ? (top - box.top) / box.height : 0 };
-      return;
-    }
-    reading.current = null;
-  }, []);
+    const own = ownTop.current !== null && Math.abs(el.scrollTop - ownTop.current) < 1;
+    ownTop.current = null;
+    if (!own) note();
+  }, [note]);
 
   /** Puts the place being read back where it was once the text has flowed again, before it is
    *  painted. The browser's own anchoring is off on the story: Chrome's would move the view, and its
@@ -654,28 +678,29 @@ function ChatView({ id }: { id: string }) {
     const message = place && el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(place.id)}"]`);
     if (!place || !message) return;
     const box = message.getBoundingClientRect();
-    el.scrollTop += box.top + place.share * box.height - el.getBoundingClientRect().top;
+    const shift = box.top + place.share * box.height - place.gap - el.getBoundingClientRect().top;
+    // Less than a pixel is left alone: a write would stop a finger's fling for nothing.
+    if (Math.abs(shift) < 1) return;
+    el.scrollTop += shift;
+    ownTop.current = el.scrollTop;
   }, []);
   useLayoutEffect(keepPlace, [display.text, keepPlace]);
-  // The text flows again when the story's width changes too: the panel opened or closed beside it,
-  // a phone turned. Not its height alone, the keyboard opening, which moves nothing at the top.
-  // Called after layout, before paint.
   const [storyNode, setStoryNode] = useState<HTMLDivElement | null>(null);
   const storyRef = useCallback((node: HTMLDivElement | null) => {
     scrollRef.current = node;
     setStoryNode(node);
   }, []);
+  // The story's text changing height under the view: the fonts coming in after its first drawing,
+  // the buttons a turn hides on each message, its width changing (the panel opened or closed beside
+  // it, a phone turned). Not the story's box alone, the keyboard opening, which moves nothing at the
+  // top. Called after layout, before paint.
+  const [storyText, setStoryText] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!storyNode) return;
-    let width = storyNode.clientWidth;
-    const watch = new ResizeObserver(() => {
-      if (storyNode.clientWidth === width) return;
-      width = storyNode.clientWidth;
-      keepPlace();
-    });
-    watch.observe(storyNode);
+    if (!storyText) return;
+    const watch = new ResizeObserver(() => keepPlace());
+    watch.observe(storyText);
     return () => watch.disconnect();
-  }, [storyNode, keepPlace]);
+  }, [storyText, keepPlace]);
 
   // The keyboard's sentence under the input steps aside while the line over the input is said, only
   // where the three do not fit: the line's sentence whole, a line of the story over its padding (the
@@ -1152,7 +1177,7 @@ function ChatView({ id }: { id: string }) {
             style={veiled ? ({ "--plate": plateAlpha(shown.strength) } as React.CSSProperties) : undefined}
           >
             {/* Room under the last message for the pill, which never covers it. */}
-            <div className={clsx("mx-auto max-w-3xl px-4 py-6", pill && "pb-20")}>
+            <div ref={setStoryText} className={clsx("mx-auto max-w-3xl px-4 py-6", pill && "pb-20")}>
               {/* A banner, as a failure below is: readable over a backdrop. */}
               {conversation.incomplete && (
                 <p role="status" className="chat-banner mx-1 mb-3 rounded-xl border border-blood/40 px-4 py-3 text-sm text-blood">
