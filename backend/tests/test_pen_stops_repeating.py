@@ -326,7 +326,6 @@ async def test_what_is_added_to_a_start_typed_without_a_trailing_space_is_what_f
     assert join_continuation(draft, resp.json()["text"]) == cut_repeat(joined)
 
 
-
 # The call.
 
 
