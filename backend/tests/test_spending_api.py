@@ -620,24 +620,122 @@ async def test_the_list_of_the_ais_reads_no_year_of_replies(client):
                       started_at=calls.instant(start + timedelta(seconds=n * 571)))
                for n in range(55_000)])
     # The rule is the plan: calls searched by the index on (model_id, started_at), in its order;
-    # never the table scanned, nor its rows sorted.
+    # never the table scanned, nor its rows sorted. The same for the price paid and the time a
+    # reply takes, asked with it.
     conn = sqlite3.connect(db_path())
     try:
-        plan = [r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN {calls_repo.PER100}",
-                                           {"only": None})]
+        for query in (calls_repo.PER100, calls_repo.PAID, calls_repo.SPEED):
+            plan = [r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN {query}", {"only": None})]
+            assert "SEARCH x USING INDEX calls_model (model_id=?)" in plan, plan
+            assert all(step.split()[:2] == ["SCAN", "m"] for step in plan
+                       if step.startswith("SCAN")), plan
+            assert not [step for step in plan if "TEMP B-TREE" in step], plan
     finally:
         conn.close()
-    assert "SEARCH x USING INDEX calls_model (model_id=?)" in plan, plan
-    assert all(step.startswith("SCAN m ") for step in plan if step.startswith("SCAN")), plan
-    assert not [step for step in plan if "TEMP B-TREE" in step], plan
     took = []
     for _ in range(9):
         began = time.perf_counter()
         resp = await client.get("/api/models")
         took.append(time.perf_counter() - began)
     assert all(m["per100"]["n"] == 100 for m in resp.json())
+    assert all(m["speed"]["n"] == 20 for m in resp.json())
     # A loose bound only: a slow runner is not a broken plan.
     assert sorted(took)[4] < 0.25, took
+
+
+# The price paid.
+
+
+def reported(ai_id: str, n: int, paid: float, **fields) -> list[dict]:
+    """Whole replies whose cost the service said, ``paid`` each: their own price (5 read, 50
+    written) makes 0.01 of their 1,000 read and 100 written."""
+    return replies(ai_id, n, cost=paid, cost_source="reported", **fields)
+
+
+async def paid_of(client, ai_id: str) -> dict | None:
+    [ai] = [m for m in (await client.get("/api/models")).json() if m["id"] == ai_id]
+    return ai["price"]["paid"]
+
+
+async def test_the_price_paid_needs_5_replies_whose_cost_the_service_said(client):
+    ai = await measured_ai(client)
+    put_calls(reported(ai["id"], 4, 0.03))
+    # Neither a cost worked out here, nor one said for a reply with no price, nor a pen's, nor
+    # a reply stopped.
+    put_calls(replies(ai["id"], 5, cost=0.03)
+              + reported(ai["id"], 5, 0.03, price_in=None, price_out=None, price_source=None)
+              + reported(ai["id"], 5, 0.03, purpose="pen")
+              + reported(ai["id"], 5, 0.03, outcome="stopped"))
+    assert await paid_of(client, ai["id"]) is None
+    put_calls(reported(ai["id"], 1, 0.03, purpose="regenerate"))
+    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(3.0), "n": 5}
+
+
+async def test_the_price_paid_reads_the_cache_as_a_cost_worked_out_here_does(client):
+    ai = await measured_ai(client)
+    # 800 of the 1,000 read came from the cache at its own price; 100 went to it, at none said.
+    cached = {"tokens_cached": 800, "tokens_cache_write": 100, "price_cache_read": 0.5}
+    put_calls(reported(ai["id"], 5, 0.02, **cached))
+    listed = calls.money_of(calls.Tokens(1000, 100, 800, 100, None, "server"),
+                            calls.Pricing(5.0, 50.0, 0.5, None, "read"))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(0.02 / listed, abs=1e-4)
+
+
+async def test_the_price_paid_is_of_the_last_100_replies_of_the_model_named_now(client):
+    ai = await measured_ai(client)
+    start = datetime.now(UTC) - timedelta(days=1)
+    put_calls([row_of(model_id=ai["id"], cost=0.1 if i < 20 else 0.02, cost_source="reported",
+                      started_at=calls.instant(start + timedelta(seconds=i))) for i in range(120)])
+    put_calls(reported(ai["id"], 30, 0.5, model_asked="aurore-old"))
+    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(2.0), "n": 100}
+
+
+async def test_the_price_paid_counts_what_a_key_of_one_s_own_billed(client):
+    ai = await measured_ai(client)
+    # OpenRouter's fee, and apart what the provider billed on the key: paid, both of them.
+    put_calls(reported(ai["id"], 5, 0.0005, cost_upstream=0.0095))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(1.0)
+
+
+async def test_a_price_of_nothing_has_no_ratio(client):
+    ai = await measured_ai(client)
+    put_calls(reported(ai["id"], 5, 0.0, price_in=0.0, price_out=0.0))
+    assert await paid_of(client, ai["id"]) is None
+
+
+# The time a reply takes in play.
+
+
+def timed(ai_id: str, seconds: list[float], **fields) -> list[dict]:
+    """Whole replies a minute apart, each ``seconds`` long, the first a day ago."""
+    start = datetime.now(UTC) - timedelta(days=1)
+    return [row_of(model_id=ai_id, started_at=calls.instant(start + timedelta(minutes=i)),
+                   ended_at=calls.instant(start + timedelta(minutes=i, seconds=took)), **fields)
+            for i, took in enumerate(seconds)]
+
+
+async def speed_of(client, ai_id: str) -> dict | None:
+    [ai] = [m for m in (await client.get("/api/models")).json() if m["id"] == ai_id]
+    return ai["speed"]
+
+
+async def test_the_time_in_play_is_the_median_of_whole_replies_from_5(client):
+    ai = await measured_ai(client)
+    put_calls(timed(ai["id"], [5, 7, 9, 30]))
+    # Neither a continuation, nor a pen, nor a speed test, nor a reply stopped.
+    put_calls(timed(ai["id"], [1] * 5, purpose="continue") + timed(ai["id"], [1] * 5, purpose="pen")
+              + timed(ai["id"], [1] * 5, purpose="speed")
+              + timed(ai["id"], [1] * 5, outcome="stopped"))
+    assert await speed_of(client, ai["id"]) is None
+    put_calls(timed(ai["id"], [6.5], purpose="regenerate"))
+    assert await speed_of(client, ai["id"]) == {"seconds": 7.0, "n": 5}
+
+
+async def test_the_time_in_play_is_of_the_last_20_replies_of_the_model_named_now(client):
+    ai = await measured_ai(client)
+    put_calls(timed(ai["id"], [60] * 10 + [4.2] * 20))
+    put_calls(timed(ai["id"], [90] * 30, model_asked="aurore-old"))
+    assert await speed_of(client, ai["id"]) == {"seconds": 4.2, "n": 20}
 
 
 # The detail of a line.

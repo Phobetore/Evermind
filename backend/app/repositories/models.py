@@ -65,10 +65,13 @@ def _measured(average) -> int | None:
 
 
 def to_out(model_row, service_row, conversation_count: int = 0,
-           room: int | None = None, per100: dict | None = None) -> dict:
+           room: int | None = None, per100: dict | None = None, paid: dict | None = None,
+           speed: dict | None = None) -> dict:
     """Public shape: the key never leaves, only its end. ``room`` is the reply room of the way
     offered to new conversations, which its notices weigh. ``per100``: what a hundred of its
-    replies cost, measured (repositories/calls.py, per100_all); None under 20."""
+    replies cost, measured (repositories/calls.py, per100_all); None under 20. ``paid``: what its
+    replies were charged against their price (paid_all); None under 5. ``speed``: how long a reply
+    takes in play (speed_all); None under 5."""
     model, service = dict(model_row), dict(service_row)
     family = _family(service)
     counted = ai_call.window(model, family=family)
@@ -91,7 +94,7 @@ def to_out(model_row, service_row, conversation_count: int = 0,
         "reasons": None if model["reasons"] is None else bool(model["reasons"]),
         "price": {"read_in": model["price_in"], "read_out": model["price_out"],
                   "own_in": model["price_own_in"], "own_out": model["price_own_out"],
-                  "varies": bool(model["price_varies"])},
+                  "varies": bool(model["price_varies"]), "paid": paid},
         "free": is_free(model, service),
         "limits_read_at": model["limits_read_at"],
         "reply_cap": {"mode": model["reply_cap_mode"], "tokens": model["reply_cap_tokens"]},
@@ -108,6 +111,7 @@ def to_out(model_row, service_row, conversation_count: int = 0,
         "anthropic": service["provider"] == "anthropic",
         "conversation_count": conversation_count,
         "per100": per100,
+        "speed": speed,
         "created_at": model["created_at"], "updated_at": model["updated_at"],
     }
 
@@ -127,8 +131,10 @@ async def list_all(db: aiosqlite.Connection) -> list[dict]:
     services = await _services(db)
     room = ways.way_for(None, await settings_repo.get_all(db))["reply_room"]
     measured = await calls_repo.per100_all(db)
+    paid = await calls_repo.paid_all(db)
+    speed = await calls_repo.speed_all(db)
     out = [to_out(r, services[r["connection_id"]], r["conversation_count"], room,
-                  measured.get(r["id"])) for r in rows]
+                  measured.get(r["id"]), paid.get(r["id"]), speed.get(r["id"])) for r in rows]
     if out:
         out[0]["is_default"] = True
     return out

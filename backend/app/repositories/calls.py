@@ -7,6 +7,7 @@ title); the name copied at call time only stands for a thing deleted."""
 
 import csv
 import io
+import statistics
 from collections.abc import AsyncIterator
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
@@ -549,21 +550,59 @@ async def forget(db: aiosqlite.Connection, cut: Literal["conversation", "card"],
 # What a hundred replies cost, measured: from 20 replies whose price is known.
 MEASURED_FROM = 20
 MEASURED_OVER = 100
+# What its replies were charged against their price: from 5 whose cost the service said.
+PAID_FROM = 5
+# How long a reply takes in play: from 5 of its last 20.
+SPEED_FROM = 5
+SPEED_OVER = 20
 
 
-# Each AI's last 100 whole replies through the index on (model_id, started_at), tested by its plan.
-PER100 = f"""
-    SELECT m.id AS model_id, COUNT(*) AS n, SUM({MONEY}) AS money,
-           MAX(c.cost_source = 'computed' AND c.price_source IN ('typed', 'typed_later'))
-               AS typed
-    FROM models m JOIN calls c ON c.rowid IN (
+# Each AI's last 100 whole replies whose cost is known, under the server id it names now, through
+# the index on (model_id, started_at), tested by its plan: the measured figure and the price paid
+# read the same replies.
+_LAST_REPLIES = f"""c.rowid IN (
         SELECT x.rowid FROM calls x
         WHERE x.model_id = m.id AND x.model_asked = m.model
           AND x.purpose IN ('reply', 'regenerate', 'continue') AND x.outcome = 'whole'
           AND x.cost_source <> 'none'
-        ORDER BY x.started_at DESC LIMIT {MEASURED_OVER})
+        ORDER BY x.started_at DESC LIMIT {MEASURED_OVER})"""
+
+PER100 = f"""
+    SELECT m.id AS model_id, COUNT(*) AS n, SUM({MONEY}) AS money,
+           MAX(c.cost_source = 'computed' AND c.price_source IN ('typed', 'typed_later'))
+               AS typed
+    FROM models m JOIN calls c ON {_LAST_REPLIES}
     WHERE :only IS NULL OR m.id = :only
     GROUP BY m.id HAVING n >= {MEASURED_FROM}"""
+
+# What a row's own prices make of its tokens, by the rule of services/calls.py, money_of: what came
+# from the cache at the cache's price, what went to it at its own, twice the input's when none was
+# read.
+_LISTED = """(MAX(0, c.tokens_in - COALESCE(c.tokens_cached, 0) - COALESCE(c.tokens_cache_write, 0))
+        * c.price_in
+        + COALESCE(c.tokens_cached, 0) * COALESCE(c.price_cache_read, c.price_in)
+        + COALESCE(c.tokens_cache_write, 0) * COALESCE(c.price_cache_write, 2 * c.price_in)
+        + c.tokens_out * c.price_out) / 1e6"""
+
+PAID = f"""
+    SELECT m.id AS model_id, COUNT(*) AS n, SUM({MONEY}) AS paid, SUM({_LISTED}) AS listed
+    FROM models m JOIN calls c ON {_LAST_REPLIES}
+    WHERE (:only IS NULL OR m.id = :only) AND c.cost_source = 'reported'
+      AND c.price_in IS NOT NULL AND c.price_out IS NOT NULL
+    GROUP BY m.id HAVING n >= {PAID_FROM} AND listed > 0"""
+
+# Each AI's last 20 whole replies, a first one or another, under the server id it names now, and
+# how long each took: a continuation is a part of one.
+SPEED = f"""
+    SELECT m.id AS model_id,
+           (julianday(c.ended_at) - julianday(c.started_at)) * 86400.0 AS seconds
+    FROM models m JOIN calls c ON c.rowid IN (
+        SELECT x.rowid FROM calls x
+        WHERE x.model_id = m.id AND x.model_asked = m.model
+          AND x.purpose IN ('reply', 'regenerate') AND x.outcome = 'whole'
+          AND x.ended_at IS NOT NULL
+        ORDER BY x.started_at DESC LIMIT {SPEED_OVER})
+    WHERE :only IS NULL OR m.id = :only"""
 
 
 async def per100_all(db: aiosqlite.Connection, only: str | None = None) -> dict[str, dict]:
@@ -576,3 +615,34 @@ async def per100_all(db: aiosqlite.Connection, only: str | None = None) -> dict[
     rows = await _all(db, PER100, {"only": only})
     return {r["model_id"]: {"cost": _rounded(r["money"] * 100 / r["n"]), "n": r["n"],
                             "typed": bool(r["typed"])} for r in rows}
+
+
+async def paid_all(db: aiosqlite.Connection, only: str | None = None) -> dict[str, dict]:
+    """model_id -> {ratio, n}: among the replies per100_all reads, those whose cost the service
+    said and whose price was known; what they were charged, a key of one's own included, against
+    what their own prices make of their tokens. From 5 of them, and a price that makes more than
+    nothing. A service that routes to another host than the one its price is listed for (as
+    OpenRouter does) shows here."""
+    rows = await _all(db, PAID, {"only": only})
+    return {r["model_id"]: {"ratio": round(r["paid"] / r["listed"], 4), "n": r["n"]}
+            for r in rows}
+
+
+async def speed_all(db: aiosqlite.Connection, only: str | None = None) -> dict[str, dict]:
+    """model_id -> {seconds, n}: how long its last 20 whole replies took most often (their
+    median), from 5. The median: one reply held up by a busy service does not make them all slow."""
+    took: dict[str, list[float]] = {}
+    for r in await _all(db, SPEED, {"only": only}):
+        took.setdefault(r["model_id"], []).append(r["seconds"])
+    return {model_id: {"seconds": round(statistics.median(seconds), 1), "n": len(seconds)}
+            for model_id, seconds in took.items() if len(seconds) >= SPEED_FROM}
+
+
+async def call_end(db: aiosqlite.Connection, row_id: str | None) -> dict:
+    """What a call's row says once it has ended: the thinking its server counted (None: not said),
+    and what it cost (None: not known, or at home, where it is never an amount)."""
+    row = None if row_id is None else await _one(
+        db, f"SELECT c.tokens_reasoning,"
+            f" CASE WHEN c.local = 1 OR c.cost_source = 'none' THEN NULL ELSE {MONEY} END"
+            f" FROM calls c WHERE c.id = ?", (row_id,))
+    return {"reasoning": row[0], "cost": row[1]} if row else {"reasoning": None, "cost": None}
