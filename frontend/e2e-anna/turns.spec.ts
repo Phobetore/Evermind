@@ -1,0 +1,284 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  answer, closeWindow, conversationWith, hostRuns, keep, makeConversation, open, openTab, scriptModel, speaks, turnRoot,
+} from "./fixtures";
+
+/** A reply written by the stand-in of the host's models, as a person sees it: word after word, on
+ *  a page that is reloaded, closed, opened twice, and on a narrow phone. The model is asked once
+ *  for each reply, whatever the windows do. */
+
+const messages = (page: Page) => page.locator("[data-message-id]");
+/** The newest words on screen: the reply being written has no message yet, only its bubble. */
+const newest = (page: Page) => page.locator(".msg-body").last();
+const box = (page: Page) => page.locator("textarea").first();
+const stopButton = (page: Page) => page.getByTitle("Stop generation");
+
+async function send(page: Page, text: string, title = "Send") {
+  await box(page).fill(text);
+  await page.getByTitle(title, { exact: true }).click();
+}
+
+/** A reply that comes in `n` pieces, `every` ms apart: "Word 1. Word 2. …". */
+const slowly = (n: number, every: number) => ({
+  pieces: Array.from({ length: n }, (_, i) => `Word ${i + 1}. `), every, firstAfter: 100,
+});
+
+test("a message gets its reply, written as it comes", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [slowly(8, 600)]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Are you there?");
+
+  await expect(newest(page)).toContainText("Word 2.");
+  await expect(newest(page)).not.toContainText("Word 8.");
+  await expect(stopButton(page)).toBeVisible();
+  await expect(newest(page)).toContainText("Word 8.");
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(messages(page)).toHaveCount(3);
+
+  await page.reload();
+  await expect(messages(page)).toHaveCount(3);
+  await expect(messages(page).nth(1)).toContainText("Are you there?");
+  await expect(messages(page).nth(2)).toContainText("Word 1. Word 2. Word 3. Word 4. Word 5. Word 6. Word 7. Word 8.");
+  expect(await hostRuns(page)).toBe(1);
+});
+
+test("stop keeps the words that arrived", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ ...slowly(40, 400), afterCancel: 0 }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Tell me everything.");
+
+  await expect(newest(page)).toContainText("Word 3.");
+  await stopButton(page).click();
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(messages(page)).toHaveCount(3);
+  const reply = messages(page).nth(2);
+  await expect(reply).toContainText("Word 1. Word 2. Word 3.");
+  await expect(reply).not.toContainText("Word 40.");
+
+  await page.reload();
+  await expect(messages(page).nth(2)).toContainText("Word 3.");
+  await expect(messages(page).nth(2)).not.toContainText("Word 40.");
+  expect(await hostRuns(page)).toBe(1);
+});
+
+test("a reload while a reply is written shows it still coming, then whole", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [slowly(16, 600)]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Go on.");
+  await expect(newest(page)).toContainText("Word 2.");
+
+  await page.reload();
+  await expect(stopButton(page)).toBeVisible();
+  await expect(newest(page)).toContainText("Word 1.");
+  await expect(newest(page)).not.toContainText("Word 16.");
+  await expect(newest(page)).toContainText("Word 16.", { timeout: 20_000 });
+  await expect(stopButton(page)).toHaveCount(0);
+  await expect(messages(page)).toHaveCount(3);
+  expect(await hostRuns(page)).toBe(1);
+});
+
+test("a reply whose window was closed is found by the next one", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [slowly(12, 700)]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Wait for me.");
+  await expect(newest(page)).toContainText("Word 2.");
+
+  // The next window opens once the first has been silent for longer than a living page ever is.
+  const next = await closeWindow(page, { after: 61_000 });
+  await expect(messages(next)).toHaveCount(3, { timeout: 20_000 });
+  await expect(messages(next).nth(2)).toContainText("Word 1. Word 2.");
+  await expect(messages(next).nth(2)).toContainText("Word 12.");
+  await expect(stopButton(next)).toHaveCount(0);
+  await next.reload();
+  await expect(messages(next)).toHaveCount(3);
+  await expect(messages(next).nth(2)).toContainText("Word 12.");
+  expect(await hostRuns(next)).toBe(1);
+});
+
+test("a reply cut by a closed window keeps what had come, marked cut short, and Regenerate writes another", async ({ page }) => {
+  const convo = await makeConversation(page);
+  // Nothing of a turn can be read back once its window is gone.
+  await keep(page, { framesKeptMs: 0, sessionsKeptMs: 0 });
+  await scriptModel(page, "run", [slowly(40, 700)]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Stay.");
+  await expect(newest(page)).toContainText("Word 2.");
+  // What had come is in the turn's root, as the page beats.
+  await expect.poll(async () => (await turnRoot(page, convo.id))?.turn?.partial ?? "").toContain("Word 2.");
+
+  const next = await closeWindow(page, { after: 61_000 });
+  await expect(messages(next)).toHaveCount(3, { timeout: 20_000 });
+  const reply = messages(next).nth(2);
+  await expect(reply).toContainText("Word 1. Word 2.");
+  await expect(reply).not.toContainText("Word 40.");
+  await expect(reply.getByText("interrupted", { exact: true })).toBeVisible();
+
+  await scriptModel(next, "run", [{ pieces: ["A new reply."] }]);
+  await reply.getByTitle("Regenerate").click();
+  await expect(reply).toContainText("A new reply.");
+  await expect(reply.getByText("interrupted", { exact: true })).toHaveCount(0);
+  expect(await hostRuns(next)).toBe(2);
+});
+
+test("a reply whose window closed before its first word says so, and Retry writes it", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await keep(page, { framesKeptMs: 0, sessionsKeptMs: 0 });
+  // Two minutes before its first word: the window is gone long before.
+  await scriptModel(page, "run", [{ pieces: ["Too late."], firstAfter: 120_000 }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Hello?");
+  await expect(stopButton(page)).toBeVisible();
+  // Gone once the turn was sent to the host.
+  await expect.poll(async () => (await turnRoot(page, convo.id))?.turn?.stream_id ?? null)
+    .not.toBeNull();
+
+  const next = await closeWindow(page, { after: 61_000 });
+  await expect(next.getByRole("alert")).toHaveText("The window that was writing this reply was closed too long for it to be read back.", { timeout: 20_000 });
+  await expect(messages(next)).toHaveCount(2);
+  await scriptModel(next, "run", [{ pieces: ["Here at last."] }]);
+  await next.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(messages(next)).toHaveCount(3);
+  await expect(messages(next).nth(2)).toContainText("Here at last.");
+  await expect(next.getByRole("alert")).toHaveCount(0);
+  expect(await hostRuns(next)).toBe(2);
+});
+
+test("regenerate adds a version, and the arrows go between them after a reload", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ pieces: ["The first answer."] }, { pieces: ["The second answer."] }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Answer me.");
+  const reply = messages(page).nth(2);
+  await expect(reply).toContainText("The first answer.");
+
+  await reply.getByTitle("Regenerate").click();
+  await expect(reply).toContainText("The second answer.");
+  await expect(messages(page)).toHaveCount(3);
+
+  await page.reload();
+  const again = messages(page).nth(2);
+  await expect(again).toContainText("The second answer.");
+  await again.getByRole("button", { name: "Previous variant" }).click();
+  await expect(again).toContainText("The first answer.");
+  await again.getByRole("button", { name: "Next variant or regenerate" }).click();
+  await expect(again).toContainText("The second answer.");
+  expect(await hostRuns(page)).toBe(2);
+});
+
+test("continue adds to the reply on screen", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ pieces: ["She waited."] }, { pieces: [" Then she left."] }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "And then?");
+  const reply = messages(page).nth(2);
+  await expect(reply).toContainText("She waited.");
+
+  await reply.getByTitle("Continue the reply").click();
+  await expect(reply).toContainText("She waited. Then she left.");
+  await expect(messages(page)).toHaveCount(3);
+  await page.reload();
+  await expect(messages(page).nth(2)).toContainText("She waited. Then she left.");
+});
+
+test("a message edited is sent again, and gets a new reply", async ({ page }) => {
+  const convo = await conversationWith(page, ["Where is the key?", "Under the mat."]);
+  const [, question, reply] = convo.messages;
+  await scriptModel(page, "run", [{ pieces: ["In the drawer, as always."] }]);
+  await open(page, `/chat/${convo.id}`);
+
+  await page.locator(`[data-message-id="${reply.id}"]`).getByTitle("Delete from here").click();
+  await answer(page, true);
+  const asked = page.locator(`[data-message-id="${question.id}"]`);
+  await asked.getByTitle("Edit").click();
+  await asked.locator("textarea").fill("Where is the other key?");
+  await asked.getByRole("button", { name: "Save" }).click();
+  await expect(asked).toContainText("Where is the other key?");
+  await asked.getByTitle("Regenerate").click();
+
+  await expect(messages(page)).toHaveCount(3);
+  await expect(messages(page).last()).toContainText("In the drawer, as always.");
+  await page.reload();
+  await expect(messages(page).nth(1)).toContainText("Where is the other key?");
+  await expect(messages(page).last()).toContainText("In the drawer, as always.");
+  await expect(page.getByText("Under the mat.")).toHaveCount(0);
+});
+
+test("write for me puts a line in the box", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "complete", [{ pieces: ["I step ", "closer."] }]);
+  await open(page, `/chat/${convo.id}`);
+  await expect(messages(page).first()).toBeVisible();
+
+  await page.getByTitle("Write my reply for me (editable before sending)").click();
+  await expect(box(page)).toHaveValue("I step closer.");
+  await expect(messages(page)).toHaveCount(1);
+});
+
+test("out of credits says why, in the person's language", async ({ page }) => {
+  await speaks(page, "fr");
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ pieces: [], fail: { code: "quota_exceeded", after: -1 } }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Bonjour.", "Envoyer");
+
+  await expect(page.getByText("Vous n'avez plus assez d'Energy pour cette réponse.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Mes IA", { exact: false })).toHaveCount(0);
+  await expect(page.locator('a[href*="/settings/ai"]')).toHaveCount(0);
+});
+
+test("nothing leads to My AIs under a reply cut short", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [{ pieces: ["She began to say"], stop: "maxTokens" }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Speak.");
+
+  const reply = messages(page).nth(2);
+  await expect(reply).toContainText("She began to say");
+  await expect(reply.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
+  await expect(page.getByText("My AIs", { exact: false })).toHaveCount(0);
+  await expect(page.locator('a[href*="/settings/ai"]')).toHaveCount(0);
+});
+
+test("two tabs of one window show the reply once, and it comes whole", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await scriptModel(page, "run", [slowly(12, 600)]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Both of you.");
+  await expect(newest(page)).toContainText("Word 1.");
+
+  const other = await openTab(page, { sameWindow: true });
+  await expect(newest(other)).toContainText("Word 1.");
+  for (const tab of [page, other]) {
+    await expect(messages(tab)).toHaveCount(3, { timeout: 20_000 });
+    await expect(messages(tab).nth(2)).toContainText("Word 12.");
+    await expect(tab.locator(".msg-body").filter({ hasText: "Word 1." })).toHaveCount(1);
+  }
+  await other.reload();
+  await expect(messages(other)).toHaveCount(3);
+  expect(await hostRuns(other)).toBe(1);
+});
+
+test.describe("at 320 px", () => {
+  test.use({ viewport: { width: 320, height: 640 } });
+
+  test("nothing scrolls sideways while a reply is written", async ({ page }) => {
+    const convo = await makeConversation(page, { name: "A name long enough to run past the edge of a narrow phone" });
+    await scriptModel(page, "run", [{ pieces: ["A word far too long to fit: ", "y".repeat(80), " and more after it. ", ...slowly(20, 500).pieces], every: 500 }]);
+    await open(page, `/chat/${convo.id}`);
+    await send(page, "A question with a word far too long to fit: " + "x".repeat(80));
+    await expect(newest(page)).toContainText("y".repeat(80));
+    await expect(stopButton(page)).toBeVisible();
+
+    const wider = await page.evaluate(() => {
+      const boxes = [document.scrollingElement!, ...document.querySelectorAll<HTMLElement>(".overflow-y-auto")];
+      return boxes.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.tagName.toLowerCase() + "." + b.className);
+    });
+    expect(wider, "scrolls sideways").toEqual([]);
+    await expect(stopButton(page)).toBeVisible();
+  });
+});
