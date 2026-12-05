@@ -38,7 +38,8 @@ MIDWAY_AFTER = 4
 # that says MOCK_SLOW_MEMORY: long enough to leave the page and have another conversation answered.
 SLOW_MEMORY_FOR = 12.0
 # Pieces of reasoning a card request that says MOCK_THINKS or MOCK_ONLY_THINKS gets before its
-# answer, sent apart from it as servers that show a model's reasoning do.
+# answer, sent apart from it as servers that show a model's reasoning do; a reply too, in a
+# conversation that says MOCK_THINKS. MOCK_THINKS_<n> makes it n pieces, one a word's time apart.
 THOUGHTS = 40
 # Words a reply in a conversation that says MOCK_HITS_CEILING gets before its room runs out.
 CEILING_AFTER = 6
@@ -59,6 +60,30 @@ LMSTUDIO_LOADED = 32768
 # The number of each reply, in its generation id: one id for every piece of one stream, as
 # OpenRouter names its generations.
 GENERATIONS = itertools.count(1)
+# The number of each continuation that says its reply's end again: which way it says it.
+ECHOES = itertools.count()
+
+
+def _continued(messages: list[dict]) -> str:
+    """The reply a request asks to go on with, or nothing when it asks for another thing."""
+    if len(messages) < 2 or messages[-1].get("role") != "user" or messages[-2].get("role") != "assistant":
+        return ""
+    if "previous reply" not in str(messages[-1].get("content")):
+        return ""
+    return str(messages[-2].get("content") or "").strip()
+
+
+def _echo(reply: str) -> str:
+    """What a continuation in a conversation that says MOCK_ECHOES begins with: the end of the
+    reply it goes on with, said again. One in two is opened by a quote; one in two takes up the
+    whole last sentence rather than its last four to eight words."""
+    turn = next(ECHOES)
+    if turn // 2 % 2:
+        ends = [m.end() for m in re.finditer(r"[.!?…]\*?\s+", reply)]
+        echo = reply[ends[-1]:] if ends else reply
+    else:
+        echo = " ".join(reply.split()[-(4 + turn % 5):])
+    return f'"{echo}' if turn % 2 else echo
 
 
 def _lmstudio_native() -> dict:
@@ -170,6 +195,10 @@ class Handler(BaseHTTPRequestHandler):
 
         system = next((m["content"] for m in payload.get("messages", [])
                        if m.get("role") == "system"), "")
+        # The reply a continuation goes on with, and in a conversation that says MOCK_ECHOES, the
+        # one whose end it says again first.
+        going_on = _continued(payload.get("messages", []))
+        continued = going_on if "MOCK_ECHOES" in said else ""
 
         memory = "memory-keeper" in system
         # The turns a pass reads, by the number each is given, only under NEWEST TURNS: the text
@@ -218,7 +247,16 @@ class Handler(BaseHTTPRequestHandler):
                 "example_dialogues": "<START>\n{{user}}: Are your maps reliable?\n"
                                      "{{char}}: *She smiles.* About as much as you are.",
                 "tags": ["fantasy", "mystery"],
+                # A brief that says MOCK_LORE gets a lorebook entry too.
+                **({"lore_entries": [{"keys": ["lighthouse"], "content": "The lighthouse keeper is her brother."}]}
+                   if "MOCK_LORE" in json.dumps(payload) else {}),
             }, ensure_ascii=False)
+            # A brief that says MOCK_STRAY_QUOTE gets an alternate opening whose line of dialogue
+            # opens and closes on straight quotes left unescaped, the second before a comma, as a
+            # real model wrote one; the fields after it come as usual.
+            if "MOCK_STRAY_QUOTE" in json.dumps(payload):
+                opening = '"*The shop is empty, but one map has your name on it.*"'
+                reply = reply.replace(opening, '"*She leans in.* "Closer", she whispers."')
         elif slow_memory and "consolidating" in system:
             # Each group merged into one fact, the first into the line that shows the merge was made.
             reply = json.dumps({"groups": [
@@ -256,7 +294,11 @@ class Handler(BaseHTTPRequestHandler):
                                                "content": f"{char} trusts the player now."}]
                 reply = json.dumps(corrected, ensure_ascii=False)
         else:
-            reply = random.choice(REPLIES).replace("{char}", char)
+            # A continuation goes on with a reply that the one it continues does not hold yet:
+            # continued by its own start or by its last part, it would say it again whole, and a
+            # repeat is left out, so that a Continue would add nothing one time in three.
+            replies = [r for r in REPLIES if r.replace("{char}", char)[:20] not in going_on]
+            reply = random.choice(replies or REPLIES).replace("{char}", char)
 
         # A conversation that says MOCK_SAYS_word gets a reply of its own, which
         # can be told apart from another's, and which has a definite end.
@@ -286,12 +328,34 @@ class Handler(BaseHTTPRequestHandler):
         # A conversation's model that reasons through all its room and writes nothing; one whose room
         # runs out a few words into its reply; and one whose server withholds the answer and says so.
         chat = not card and "memory-keeper" not in system
+        # A model that reasons before its first word, as DeepSeek does, for as long as it says.
+        thinks = thinks or (chat and "MOCK_THINKS" in said)
+        steps = re.search(r"MOCK_THINKS_(\d+)", said)
+        thoughts = int(steps.group(1)) if steps else THOUGHTS
+        # One that writes its reasoning into the reply, between <think> tags, as some local models
+        # do: MOCK_INLINE_THOUGHTS_<n> is n pieces of it, a word's time apart, before the reply.
+        aloud = re.search(r"MOCK_INLINE_THOUGHTS_(\d+)", said) if chat else None
+        # A reply that is one action, between asterisks, as roleplay writes one: cut midway, it
+        # leaves the action open.
+        if chat and "MOCK_ACTS" in json.dumps(payload) and reply:
+            reply = f"*{reply.replace('*', '')}*"
         if chat and "MOCK_REASONS_ONLY" in json.dumps(payload):
             thinks, reply, finish = True, "", "length"
+        # One that reasons before it writes and, under a ceiling of <n> tokens or less, spends it
+        # all on reasoning, as DeepSeek did under a ceiling typed by hand.
+        under = re.search(r"MOCK_REASONS_UNDER_(\d+)", said) if chat else None
+        if under:
+            thinks = True
+            sent = payload.get("max_tokens")
+            if isinstance(sent, int) and sent <= int(under.group(1)):
+                reply, finish = "", "length"
         if chat and "MOCK_HITS_CEILING" in json.dumps(payload):
             reply, finish = " ".join(reply.split(" ")[:CEILING_AFTER]), "length"
         if chat and "MOCK_WITHHOLDS" in json.dumps(payload):
             reply, finish = "", "content_filter"
+        # A model asked to go on with its reply that first says its end again, as DeepSeek did.
+        if chat and reply and continued and (echo := _echo(continued)):
+            reply = f"{echo} {reply}"
 
         # A reply that is cut off after a few words. A plain close would read as a normal
         # end, since this sends no length for the stream; the length it promises and does
@@ -309,13 +373,22 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(QUIET_FOR)
         delay = SLOW_WORD_DELAY if "SLOWLY" in json.dumps(payload) else WORD_DELAY
         written = 0  # characters of the reply and its reasoning, which its count is made of
-        for number in range(THOUGHTS if thinks else 0):
+        for number in range(thoughts if thinks else 0):
             thought = f"Step {number + 1}: weighing the brief, the voice and the stakes. "
             written += len(thought)
             chunk = {**named, "choices": [{"delta": {"reasoning_content": thought}}]}
             self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
             self.wfile.flush()
             time.sleep(delay)
+        if aloud:
+            pieces = ["<think>"] + [f"Step {n + 1}: weighing the voice. "
+                                    for n in range(int(aloud.group(1)))] + ["</think>\n"]
+            for piece in pieces:
+                written += len(piece)
+                chunk = {**named, "choices": [{"delta": {"content": piece}}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+                self.wfile.flush()
+                time.sleep(delay)
         words = reply.split(" ") if reply else []
         for number, word in enumerate(words):
             if midway and number == MIDWAY_AFTER:

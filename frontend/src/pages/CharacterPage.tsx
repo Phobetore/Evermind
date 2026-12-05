@@ -1,5 +1,5 @@
 import { CardTags } from "@/components/cards/CardTags";
-import { CharacterGreetings } from "@/components/cards/CharacterGreetings";
+import { CharacterGreetings, type OpeningShown } from "@/components/cards/CharacterGreetings";
 import { CharacterNotes } from "@/components/cards/CharacterNotes";
 import { StartChatModal } from "@/components/cards/StartChatModal";
 import { SpentLine } from "@/components/spending/SpentLine";
@@ -12,7 +12,7 @@ import { data } from "@/data";
 import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
-import { firstCodePoints, mediumPortrait, previewMacros, timeAgo } from "@/lib/utils";
+import { conversationShownAt, firstCodePoints, mediumPortrait, previewMacros, timeAgo } from "@/lib/utils";
 import type { Character, CharacterWithLore, Conversation } from "@/types";
 import { MessageCircle, Pencil, Star } from "lucide-react";
 import { clsx } from "clsx";
@@ -31,6 +31,8 @@ function CharacterDetail({ id }: { id: string }) {
   const [lore, setLore] = useState(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [showStart, setShowStart] = useState(false);
+  // The opening on show, which a conversation started from this page starts on.
+  const [opening, setOpening] = useState<OpeningShown | null>(null);
   // The error, not its sentence: described when drawn, it follows a change of language.
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
   const [conversationsFailure, setConversationsFailure] = useState<{ error: unknown } | null>(null);
@@ -176,7 +178,7 @@ function CharacterDetail({ id }: { id: string }) {
 
           <CharacterNotes character={character} you={you} />
           {/* As the conversation will get them, and as the model reads them: the player's name. */}
-          <CharacterGreetings character={character} you={player} />
+          <CharacterGreetings character={character} you={player} onShown={setOpening} />
           <WhatTheModelReads character={character} lore={lore} you={player} />
 
           {(conversationsFailure || conversations.length > 0) && (
@@ -197,7 +199,7 @@ function CharacterDetail({ id }: { id: string }) {
                         {c.title || t("chatList.untitled")}
                       </span>
                       <span className="max-w-full shrink-0 text-xs text-mist-dim">
-                        {t("chatList.messageCount", { count: c.message_count ?? 0 })} · {timeAgo(c.last_message_at ?? c.updated_at, t)}
+                        {t("chatList.messageCount", { count: c.message_count ?? 0 })} · {timeAgo(conversationShownAt(c), t)}
                       </span>
                     </button>
                   ))}
@@ -219,7 +221,7 @@ function CharacterDetail({ id }: { id: string }) {
       </div>
 
       {showStart && (
-        <StartChatModal character={character} onClose={() => setShowStart(false)} />
+        <StartChatModal character={character} opening={opening} onClose={() => setShowStart(false)} />
       )}
     </div>
   );

@@ -167,7 +167,11 @@
       "openButton": "Karte öffnen"
     },
     "stream": {
-      "assistantTyping": "{name} schreibt…",
+      "thinking": "{name} denkt nach…",
+      "thinkingFor": "{name} denkt nach… {seconds} s",
+      "preparing": "{name} bereitet die Antwort vor…",
+      "preparingFor": "{name} bereitet die Antwort vor… {seconds} s",
+      "notArrived": "Ihre Nachricht ist noch nicht angekommen. Sie kann jeden Moment ankommen; Senden schickt sie erneut, ohne sie doppelt zu senden.",
       "replied": "{name} hat geantwortet."
     },
     "errors": {
@@ -202,7 +206,8 @@
       "hintDefault": "Enter zum Senden · Umschalt+Enter für eine neue Zeile · Feder: Die KI entwirft Ihre Antwort",
       "draftRestored": "Entwurf wiederhergestellt",
       "more": "Sprechen, erzählen, außerhalb der Rolle oder für mich schreiben",
-      "penLabel": "Für mich schreiben"
+      "penLabel": "Für mich schreiben",
+      "penAddedNothing": "Das Modell hat nur wiederholt, was Sie getippt hatten. Versuchen Sie es noch einmal."
     },
     "ai": {
       "chip": "KI: {name}. Ändern.",
@@ -252,7 +257,9 @@
       "extend": "Fortsetzen",
       "retry": "Erneut versuchen",
       "longHere": "Hier lange Antworten",
-      "longHereDone": "Lange Antworten in dieser Unterhaltung."
+      "longHereDone": "Lange Antworten in dieser Unterhaltung.",
+      "editedAbove": "Ihre Nachricht wurde geändert. Die Antwort darunter antwortet noch auf den alten Text.",
+      "redoReply": "Antwort neu schreiben"
     },
     "truncated": {
       "text": "{name} hat nur das Ende der Geschichte gelesen. Die KI liest weniger als erwartet: ≈ {read:grouped} Tokens, nicht {window:grouped}.",
@@ -355,6 +362,13 @@
       "hint@anna": "Es ist vielleicht gerade nicht erreichbar. Versuchen Sie es gleich noch einmal.",
       "settingsLink": "Meine KIs",
       "retry": "Nochmal"
+    },
+    "unreplied": {
+      "thoughtFixed": "Die KI hat den ganzen Platz ihrer Antwort mit Nachdenken verbraucht: ihre Obergrenze von {tokens:grouped} Tokens, von Hand in Meine KIs festgelegt, zählt ihr Nachdenken mit. Solange sie bei diesem Wert bleibt, scheitert ein neuer Versuch genauso.",
+      "thought": "Die KI hat ihre ganze Antwort mit Nachdenken verbraucht und nichts geschrieben. Versuchen Sie es noch einmal: Evermind weiß jetzt, dass sie nachdenkt, und lässt ihr Platz. Wenn es wieder passiert, nehmen Sie eine KI, die nicht so lange nachdenkt.",
+      "letEvermindRetry": "Evermind einstellen lassen und erneut versuchen",
+      "mark": "ohne Antwort",
+      "hostedHint": "Der Dienst dieser KI antwortet nicht. Prüfen Sie die Internetverbindung des Computers, auf dem Evermind läuft, und versuchen Sie es dann erneut."
     }
   },
   "characters": {
@@ -529,7 +543,12 @@
       "connectionWait": "Wartet auf die Verbindung… die Karte wird währenddessen weitergeschrieben.",
       "missing": "Es fehlt noch: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingCut": "Dem Modell ging vor dem Ende der Platz aus. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
-      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben."
+      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "missingUnread": "Ein Teil dessen, was die KI geschrieben hat, konnte nicht gelesen werden. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "allFilled": "Alles ist ausgefüllt: Die KI schlägt nur weitere Lorebook-Einträge vor.",
+      "addedLore_one": "Hinzugefügt: {count} Lorebook-Eintrag. Kein Feld wurde geändert.",
+      "addedLore_other": "Hinzugefügt: {count} Lorebook-Einträge. Kein Feld wurde geändert.",
+      "addedNothing": "Nichts wurde hinzugefügt. Kein Feld wurde geändert."
     }
   },
   "lorebook": {
@@ -543,6 +562,8 @@
     "contentPlaceholder": "Was das Modell wissen soll, wenn diese Wörter auftauchen…",
     "addEntryButton": "Eintrag hinzufügen",
     "entryRequiredError": "Ein Eintrag braucht mindestens ein Stichwort und etwas Inhalt.",
+    "draftUnfinished": "Dieser Eintrag ist nicht fertig: Er braucht mindestens ein Auslösewort und einen Inhalt. Stellen Sie ihn fertig, oder löschen Sie ihn, um die Karte ohne ihn zu speichern.",
+    "clearDraftButton": "Diesen Entwurf löschen",
     "titleLabel": "Titel",
     "titlePlaceholder": "Titel des Eintrags (optional)",
     "settingsButton": "Einstellungen",
@@ -643,7 +664,8 @@
       "noConnectionOption": "Keine KI",
       "noConnectionWarning": "Fügen Sie zuerst in den Einstellungen unter Meine KIs eine KI hinzu (Ollama, LM Studio, OpenRouter, Anthropic…). Sie entscheiden.",
       "startError": "Konnte nicht gestartet werden",
-      "enterButton": "Die Geschichte betreten"
+      "enterButton": "Die Geschichte betreten",
+      "openingShown": "Beginnt mit Eröffnung {index} von {count}"
     },
     "libraryModal": {
       "description": "Spielfertige Karten, die Evermind beiliegen. Installieren, bearbeiten, löschen: Dann gehören sie Ihnen.",
@@ -1201,10 +1223,28 @@
       "light": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam: für eine kleine KI oder ein knappes Budget.",
       "balanced": "Antworten von 1 bis 3 Absätzen, liest die letzten 24 Nachrichten erneut. Die ursprüngliche Einstellung von Evermind, Zahl für Zahl.",
       "immersive": "Lange Antworten, liest die letzten 60 Nachrichten erneut, mehr Erinnerungen. Für KIs, die viel auf einmal lesen.",
-      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten.",
-      "custom": "Ihre eigenen Werte."
+      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten."
     },
     "defaultTag": "Standard",
+    "modified": "Geändert",
+    "made": {
+      "sentence": "{length}, liest {reading} erneut, {reminders}.",
+      "length": {
+        "short": "Kurze Antworten",
+        "medium": "Mittellange Antworten",
+        "long": "Lange Antworten"
+      },
+      "reading": "die letzten {count} Nachrichten",
+      "reading_one": "die letzte Nachricht",
+      "readingAll": "die ganze Geschichte",
+      "reminders": {
+        "essential": "Erinnerungen aufs Wesentliche beschränkt",
+        "normal": "normale Erinnerungen",
+        "rich": "reichhaltige Erinnerungen",
+        "all": "Erinnerungen ohne Obergrenze",
+        "custom": "individuelle Erinnerungen"
+      }
+    },
     "count": "{count} Unterhaltungen",
     "count_one": "1 Unterhaltung",
     "usage": "{count} Unterhaltungen nutzen diese Spielweise. Was Sie hier ändern, ändert sich für alle.",

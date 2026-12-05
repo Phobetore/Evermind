@@ -160,6 +160,116 @@ async def test_a_continuation_with_no_clue_still_has_nothing_to_add(client, mode
     assert outcome["kind"] == "nothing_added"
 
 
+# A reply that only thought says under which ceiling it did, so that the page offers what helps.
+
+async def test_a_reply_that_only_thought_says_the_ceiling_it_was_written_under(client, model):
+    model.scripts = [ends(thought=9000, stop="length")]
+    convo = await setup_conversation(client)
+    ai = await set_ai(client, reply_cap={"mode": "fixed", "tokens": 400})
+
+    outcome = await send(client, convo["id"])
+
+    said = {"mode": "fixed", "tokens": 400, "model_id": ai["id"]}
+    assert outcome["ceiling"] == said
+    assert (await messages_of(client, convo["id"]))[-1]["meta"]["unanswered"]["ceiling"] == said
+
+
+async def test_a_reply_that_only_thought_says_a_ceiling_evermind_set(client, model):
+    model.scripts = [ends(thought=9000, stop="length")]
+    convo = await setup_conversation(client)
+    ai = await set_ai(client, reply_cap={"mode": "auto"})
+    first = await send(client, convo["id"])
+    assert (first["ceiling"]["mode"], first["ceiling"]["model_id"]) == ("auto", ai["id"])
+
+    # Known to reason since: left to Evermind, it is sent no ceiling at all.
+    again = await send(client, convo["id"], content=None, mode="regenerate")
+    assert again["ceiling"] == {"mode": "auto", "tokens": None, "model_id": ai["id"]}
+
+
+async def test_a_reply_that_only_thought_with_no_ceiling_sent_says_so(client, model):
+    model.scripts = [ends(thought=9000, stop="length")]
+    convo = await setup_conversation(client)
+    ai = await set_ai(client, reply_cap={"mode": "unsent"})
+    outcome = await send(client, convo["id"])
+    assert outcome["ceiling"] == {"mode": "unsent", "tokens": None, "model_id": ai["id"]}
+
+
+async def test_a_reply_that_failed_otherwise_says_no_ceiling(client, model):
+    model.scripts = [ends(stop="content_filter")]
+    convo = await setup_conversation(client)
+    assert "ceiling" not in await send(client, convo["id"])
+
+
+# A message of the person's left without its reply, and followed by another of theirs, keeps its
+# mark until a reply answers them both.
+
+async def test_a_message_left_unanswered_keeps_its_mark_while_the_next_fails_too(client, model):
+    model.scripts = [ends(thought=9000, stop="length")]
+    convo = await setup_conversation(client)
+    await send(client, convo["id"], content="First")
+    await send(client, convo["id"], content="Second")
+
+    first, second = (await messages_of(client, convo["id"]))[-2:]
+    assert (first["content"], second["content"]) == ("First", "Second")
+    assert first["meta"]["unanswered"]["kind"] == MODEL_ONLY_THOUGHT
+    assert second["meta"]["unanswered"]["kind"] == MODEL_ONLY_THOUGHT
+
+
+async def test_a_reply_answers_every_message_since_the_last_one(client, model):
+    model.scripts = [ends(thought=9000, stop="length"), ends(thought=9000, stop="length"),
+                     ends("She answers both.", stop="stop")]
+    convo = await setup_conversation(client)
+    await send(client, convo["id"], content="First")
+    await send(client, convo["id"], content="Second")
+    await send(client, convo["id"], content="Third")
+
+    *asked, reply = await messages_of(client, convo["id"])
+    assert reply["content"] == "She answers both."
+    assert [m["content"] for m in asked[-3:]] == ["First", "Second", "Third"]
+    assert [("unanswered" in m["meta"]) for m in asked] == [False] * len(asked)
+
+
+async def test_a_reply_leaves_the_marks_from_before_the_last_reply(client, model):
+    model.scripts = [ends("She nods.", stop="stop"), ends(thought=9000, stop="length"),
+                     ends("She answers.", stop="stop")]
+    convo = await setup_conversation(client)
+    await send(client, convo["id"], content="Older")
+    older = next(m for m in await messages_of(client, convo["id"]) if m["content"] == "Older")
+    # A mark the reply under it did not take off, as one stored before marks were cleared.
+    from app.db import _connect
+    from app.repositories import conversations as convo_repo
+    db = await _connect()
+    await convo_repo.update_message(db, older["id"], meta={**older["meta"], "unanswered": True})
+    await db.close()
+
+    await send(client, convo["id"], content="Second")
+    await send(client, convo["id"], content="Third")
+
+    kept = next(m for m in await messages_of(client, convo["id"]) if m["id"] == older["id"])
+    assert kept["meta"]["unanswered"] is True
+
+
+# A model that could not be reached says whether its service is on this network.
+
+@pytest.mark.parametrize(("provider", "base_url", "local"), [
+    ("openai-compatible", "http://localhost:1234/v1", True),
+    ("openai-compatible", "http://192.168.1.20:1234/v1", True),
+    ("openai-compatible", "https://api.example.com/v1", False),
+    # A paid service's family reached through a proxy on this PC.
+    ("anthropic", "http://localhost:4000", True),
+])
+async def test_an_unreachable_model_says_whether_it_is_on_this_network(client, model, provider,
+                                                                       base_url, local):
+    model.scripts = [[ProviderError(base_url, "unreachable")]]
+    convo = await setup_conversation(client)
+    await set_ai(client, provider=provider, base_url=base_url)
+
+    outcome = await send(client, convo["id"])
+
+    assert (outcome["kind"], outcome["local"]) == ("unreachable", local)
+    assert (await messages_of(client, convo["id"]))[-1]["meta"]["unanswered"]["local"] is local
+
+
 # A reply with words that stopped for length: cut by the connection's ceiling, not by anyone.
 
 async def with_ceiling(client, max_tokens=1024):

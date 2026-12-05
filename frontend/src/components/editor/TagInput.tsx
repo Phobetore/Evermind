@@ -3,13 +3,16 @@ import { useT } from "@/i18n/useT";
 import { addTag } from "@/lib/tags";
 import { firstCodePoints } from "@/lib/utils";
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 
 export function TagInput({
   value,
   onChange,
   placeholder,
   ariaLabel,
+  typed,
+  onTyped,
+  inputRef,
 }: {
   value: string[];
   onChange: (tags: string[]) => void;
@@ -17,10 +20,17 @@ export function TagInput({
   /** The name of the text box, for a place where no label wraps it: a label around the whole box
    *  would name the first tag's button instead. */
   ariaLabel?: string;
+  /** The word in the box, for a form that must read it before it is made a tag. Left out, the box
+   *  keeps it itself. */
+  typed?: string;
+  onTyped?: (typed: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const t = useT();
   const effectivePlaceholder = placeholder ?? t("ui.tagInput.placeholder");
-  const [draft, setDraft] = useState("");
+  const [own, setOwn] = useState("");
+  const draft = typed ?? own;
+  const setDraft = onTyped ?? setOwn;
 
   function commit() {
     const tags = addTag(value, draft);
@@ -54,6 +64,7 @@ export function TagInput({
         </span>
       ))}
       <input
+        ref={inputRef}
         value={draft}
         aria-label={ariaLabel}
         onChange={(e) => setDraft(e.target.value)}

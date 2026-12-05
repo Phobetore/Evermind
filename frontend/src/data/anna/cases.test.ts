@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { conversationShownAt } from "@/lib/utils";
 import { DataError } from "../errors";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
 import { checkedPatch, checkedStart, conversationOrder } from "./conversations";
@@ -65,6 +66,8 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   input_refusal: (i) => refusalOf(i.model as string, i.body),
   cards_order: (i) => sortedIds((i.cards as Rows).map((c) => ({ ...c, name: "C" })), cardOrder),
   conversations_order: (i) => sortedIds(i.conversations as Rows, conversationOrder),
+  // The list's own rule, for an edition whose list does not say active_at.
+  conversation_shown_at: (i) => conversationShownAt(i.conversation as Rows[number]),
   facts_order: (i) => sortedIds(i.facts as Rows, factOrder),
   personas_order: (i) => sortedIds(i.personas as Rows, personaOrder),
   library_order: (i) => [...(i.filenames as string[])].sort(byFileName),

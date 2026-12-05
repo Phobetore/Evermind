@@ -137,7 +137,9 @@ export interface DataSource {
     /** The reply being written for this conversation right now, asked for from this page or
      *  from another device. */
     state(conversationId: string, asking?: Asking): Promise<TurnState>;
-    impersonate(conversationId: string): Promise<{ text: string }>;
+    /** What the model writes as the player's next message, or, given `draft`, what it writes after
+     *  what is typed, which the page joins to it. */
+    impersonate(conversationId: string, draft?: string): Promise<{ text: string }>;
   };
 
   library: {

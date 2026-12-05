@@ -505,7 +505,7 @@ EXPORTED = [
 ]
 
 
-async def test_the_export_is_every_column_but_usage_raw(client):
+async def test_the_export_is_every_column_but_usage_raw_and_cut(client):
     put_call(started_at="2026-11-02T12:00:00.000+00:00", conversation_title="=HYPERLINK(\"x\")",
              card_name="-1+1", usage_raw='{"prompt_tokens": 1000}', cost=0.0123)
     put_call(started_at="2026-11-03T12:00:00.000+00:00", card_name="@Serana", cost=3e-05,

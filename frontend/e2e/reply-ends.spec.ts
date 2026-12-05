@@ -46,12 +46,14 @@ test("a model that only reasoned says so, with what to change", { tag: "@desktop
   const convo = await endingWith(request, "MOCK_REASONS_ONLY", {});
   await sendFromTheBox(page, convo.id);
 
+  // Under a ceiling Evermind set: nothing to say of a ceiling typed by hand, and Retry.
   const said = page.getByRole("alert");
   await expect(said).toHaveText(
-    t("errors.modelOnlyThought"),
+    t("chat.unreplied.thought"),
   );
   await expect(page.getByText("The model returned an empty reply.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.getByRole("button", { name: t("chat.unreplied.letEvermindRetry") })).toHaveCount(0);
   await noSidewaysScroll(page);
 });
 
@@ -94,6 +96,24 @@ test("a reply cut by the max tokens says why under it, and Continue carries it t
   const read = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
   expect(read.messages.at(-1).meta.ceiling).toBeUndefined();
   await noSidewaysScroll(page);
+});
+
+test("a reply cut by the max tokens in the middle of an action shows it closed, its words kept as they came", async ({
+  page, request,
+}) => {
+  const convo = await endingWith(request, "MOCK_HITS_CEILING MOCK_ACTS", { reply_cap: { mode: "fixed", tokens: 1024 } });
+  await sendFromTheBox(page, convo.id);
+
+  const reply = page.locator("[data-message-id]").last();
+  await expect(reply.locator("[data-ceiling]")).toBeVisible();
+  // Cut by its ceiling, not by anyone: nothing says it was interrupted.
+  await expect(reply).not.toContainText("interrupted");
+  const body = reply.locator(".rp-prose");
+  await expect(body.locator("em")).toHaveCount(1);
+  await expect(body).not.toContainText("*");
+  const read = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
+  const stored = read.messages.at(-1).variants.at(-1);
+  expect(stored.startsWith("*") && !stored.endsWith("*")).toBe(true);
 });
 
 test("a reply cut at a ceiling of its ai's offers to let Evermind set it", async ({ page, request }) => {
@@ -270,7 +290,10 @@ test("a reply cut by its room offers long replies here", async ({ page, request 
   const convo = await endingWith(request, "MOCK_HITS_CEILING", { reply_cap: { mode: "auto" } });
   await sendFromTheBox(page, convo.id);
 
-  const reply = page.locator("[data-message-id]").last();
+  // Named by its id: while it is continued the page draws it apart, and the last message then is
+  // the person's.
+  const replyId = (await (await request.get(`${API}/api/conversations/${convo.id}`)).json()).messages.at(-1).id;
+  const reply = page.locator(`[data-message-id="${replyId}"]`);
   await expect(reply.locator("[data-ceiling]")).toHaveText(t("chat.message.cutRoom.medium"));
   await expect(reply.getByRole("button", { name: "Let Evermind set it" })).toHaveCount(0);
   await expect(reply.locator("[data-cut-actions]")).not.toContainText("$");
@@ -288,11 +311,25 @@ test("a reply cut by its room offers long replies here", async ({ page, request 
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "" } });
   await page.waitForLoadState("networkidle");
   const before = (await reply.locator(".min-w-0 > .mt-1").innerText()).trim();
+  // How the reply comes back once continued: as it was being written, never fading in again.
+  await page.locator("[data-story]").evaluate((story, id) => {
+    const back: string[] = [];
+    (window as unknown as { back: string[] }).back = back;
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        for (const node of change.addedNodes) {
+          if (node instanceof HTMLElement && node.dataset.messageId === id) back.push(getComputedStyle(node).animationName);
+        }
+      }
+    }).observe(story, { subtree: true, childList: true });
+  }, replyId);
   const ends = replyEnds(page, convo.id);
   await reply.getByRole("button", { name: "Continue", exact: true }).click();
   await ends;
   await expect(reply.locator("[data-ceiling]")).toHaveCount(0);
-  expect((await reply.locator(".min-w-0 > .mt-1").innerText()).trim().length).toBeGreaterThan(before.length);
+  await expect.poll(async () => (await reply.locator(".min-w-0 > .mt-1").innerText()).trim().length)
+    .toBeGreaterThan(before.length);
+  expect(await page.evaluate(() => (window as unknown as { back: string[] }).back)).toEqual(["none"]);
   const after = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
   expect(after.messages.at(-1).meta.cut).toBeUndefined();
 });

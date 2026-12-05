@@ -1,7 +1,7 @@
 import { substitute } from "@/engine";
 // Not offered by the engine's door, which offers only what the recorded cases reach: display only.
 import { describeMarkers } from "@/engine/macros";
-import type { Character } from "@/types";
+import type { Character, Conversation } from "@/types";
 
 export function timeAgo(
   iso: string | null | undefined,
@@ -22,6 +22,17 @@ export function timeAgo(
   const months = Math.floor(days / 30);
   if (months < 12) return t("time.monthsAgo", { count: months });
   return t("time.yearsAgo", { count: Math.floor(months / 12) });
+}
+
+type Placed = Pick<Conversation, "created_at" | "updated_at" | "last_message_at" | "active_at">;
+
+/** The moment the list shows for a conversation, the one it is placed by: the server's
+ *  `active_at`, else as its order goes: the last message, or the last change when there is none,
+ *  never before it was made (a branch's copied messages are older than it). */
+export function conversationShownAt(c: Placed): string {
+  if (c.active_at) return c.active_at;
+  const last = c.last_message_at ?? c.updated_at;
+  return last > c.created_at ? last : c.created_at;
 }
 
 // Made once a language and a kind: one made for each day drawn would cost more than the day.

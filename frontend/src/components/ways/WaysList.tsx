@@ -1,14 +1,11 @@
 import { Tag } from "@/components/ui/Tag";
 import { useI18n } from "@/i18n/I18nProvider";
 import { estimateOf, estimateText, readerOfAi } from "@/lib/estimate";
-import { wayName } from "@/lib/ways";
+import { wayName, waySummary } from "@/lib/ways";
 import type { Ai, WayListed, Ways } from "@/types";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
-
-/** The ways that have a sentence of their own: the four built in. */
-const SAID = new Set(["light", "balanced", "immersive", "maximum"]);
 
 /** Settings' block of the ways to play: one line for each, which leads to its page, with what 100
  *  messages would cost under it with the default AI, where there are AIs. */
@@ -40,6 +37,7 @@ export function WaysList({ ways, ais }: { ways: Ways; ais: Ai[] | null }) {
 function WayLine({ way, offered, ai }: { way: WayListed; offered: boolean; ai: Ai | null }) {
   const { t, locale } = useI18n();
   const estimate = ai && estimateOf(readerOfAi(ai), way);
+  const summary = waySummary(way, t);
   return (
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -48,13 +46,14 @@ function WayLine({ way, offered, ai }: { way: WayListed; offered: boolean; ai: A
         </span>
         {/* White-space normal: at a large text size the tag goes to the next line rather than off the screen. */}
         {offered && <Tag tone="ember" className="whitespace-normal">{t("ways.defaultTag")}</Tag>}
+        {summary.modified && <Tag className="whitespace-normal">{t("ways.modified")}</Tag>}
         {/* Only a figure: a free AI, or one with no price, says so on its own line in My AIs. */}
         {estimate?.kind === "amount" && (
           <span className="ml-auto text-xs text-mist">{estimateText(estimate, locale, t)}</span>
         )}
       </div>
       <p className="mt-0.5 text-xs leading-relaxed text-mist">
-        {t(SAID.has(way.id) ? `ways.summary.${way.id}` : "ways.summary.custom")}
+        {summary.text}
       </p>
       <p className="mt-0.5 text-xs text-mist-dim">{t("ways.count", { count: way.conversations })}</p>
     </div>

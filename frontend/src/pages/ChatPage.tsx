@@ -22,15 +22,15 @@ import { answering, sizeTold } from "@/lib/ai";
 import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
-import { cutAtCeilingOf, describeCut } from "@/lib/cutShort";
+import { closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
-import { PATIENCE_MS, useTurn, type Ended, type LiveText } from "@/lib/useTurn";
+import { PATIENCE_MS, useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
 import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
-import { ArrowLeft, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Loader2, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Link, useBlocker, useNavigate, useParams } from "react-router";
@@ -63,14 +63,37 @@ function readOnlyTheEnd(message: Message, ai: Ai | null): { read: number; window
   return { read: said.read, window: said.window };
 }
 
+/** Until the first word: whether the model reasons, and from the third second how long it has. The
+ *  clock is its own, so that a tick draws nothing else; it is not live, the status line is. */
+function Waiting({ name, thinking, since }: { name: string; thinking: boolean; since: number | null }) {
+  const t = useT();
+  const [mounted] = useState(() => Date.now());
+  const [now, setNow] = useState(mounted);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  return (
+    <span className="text-mist animate-pulse-soft italic">
+      {waitingLine(thinking, Math.max(0, now - (since ?? mounted)), name, t)}
+    </span>
+  );
+}
+
 /** The reply being written: the only thing on screen that follows its words. */
-function StreamBubble({ text, character, arriving, onGrow }: {
+function StreamBubble({ text, base, character, arriving, thinking, since, onGrow }: {
   text: LiveText;
+  /** The reply being continued, as it was before: until something is added to it, the bubble
+   *  still waits, under its words. Empty for a reply written anew. */
+  base: string;
   character: Character;
   arriving: boolean;
+  /** Its model reasons, whether it said so apart or writes it into the reply. */
+  thinking: boolean;
+  /** When the turn began, by this page's clock. */
+  since: number | null;
   onGrow: () => void;
 }) {
-  const t = useT();
   const words = useSyncExternalStore(text.subscribe, text.get);
   useEffect(onGrow, [words, onGrow]);
   return (
@@ -80,11 +103,17 @@ function StreamBubble({ text, character, arriving, onGrow }: {
         <span className="chat-name font-display font-semibold text-ember-300">{character.name}</span>
         <div className="mt-1">
           {words ? (
-            <RpText text={words} streaming={arriving} />
+            <>
+              {/* An action still being written shows closed, not as a bare asterisk. */}
+              <RpText text={closeOpenAction(words)} streaming={arriving} />
+              {words === base && (
+                <p className="mt-1">
+                  <Waiting name={character.name} thinking={thinking} since={since} />
+                </p>
+              )}
+            </>
           ) : (
-            <span className="text-mist animate-pulse-soft italic">
-              {t("chat.stream.assistantTyping", { name: character.name })}
-            </span>
+            <Waiting name={character.name} thinking={thinking} since={since} />
           )}
         </div>
       </div>
@@ -423,8 +452,16 @@ function ChatView({ id }: { id: string }) {
   const turn = useTurn(id, read, add, settled);
   // The facts the last reply went with, for the panel to mark.
   const sentFacts = useMemo(() => factsSent(messages), [messages]);
-  const { writing, text, lost, outcome, refused, stop, forget } = turn;
+  const { writing, text, since, lost, outcome, refused, stop, forget } = turn;
+  // A model that writes its thinking into the reply reasons too, for the bubble and the screen reader
+  // alike. Only a change of it draws this view again, not each word.
+  const reasoning = useSyncExternalStore(text.subscribe, text.reasoning);
+  const thinking = turn.thinking || reasoning;
   const busy = writing !== null;
+  // The message last written here: it comes back in place of the bubble that showed it written,
+  // and is not faded in again.
+  const [written, setWritten] = useState<string | null>(null);
+  if (writing && writing !== written) setWritten(writing);
   const { toast, node: toastNode, heard: toastHeard } = useChatToast(busy);
 
   // A reply redone by the AI just chosen, said once it is in: not when it failed or was refused.
@@ -452,15 +489,19 @@ function ChatView({ id }: { id: string }) {
     if (pictured) wantSizes(pictured);
   }, [pictured]);
 
-  // A screen reader hears nothing of the words arriving: it is told a reply is being written, then that it is in.
-  // A reply the connection's max tokens cut is told so with it, once: the line under it is not live.
-  const [heard, setHeard] = useState<{ writing: string | null; said: "" | "typing" | "replied"; cut: string | null }>(
-    { writing, said: "", cut: null });
-  if (heard.writing !== writing) {
-    const said = writing !== null ? "typing" : heard.said && !outcome ? "replied" : "";
+  // A screen reader hears nothing of the words arriving: it is told a reply is being prepared, once
+  // that the model reasons, never the seconds, then that the reply is in. A reply the connection's max
+  // tokens cut is told so with it, once: the line under it is not live.
+  const [heard, setHeard] = useState<{
+    writing: string | null; thinking: boolean; said: "" | "preparing" | "thinking" | "replied"; cut: string | null;
+  }>({ writing, thinking, said: "", cut: null });
+  if (heard.writing !== writing || heard.thinking !== thinking) {
+    const said = writing === null
+      ? (heard.said && !outcome ? "replied" : "")
+      : thinking ? "thinking" : heard.writing === writing ? heard.said : "preparing";
     const newest = messages.at(-1);
     const cut = said === "replied" && newest?.role === "assistant" ? (describeCut(newest, t)?.text ?? null) : null;
-    setHeard({ writing, said, cut });
+    setHeard({ writing, thinking, said, cut });
   }
 
   // The focus a reply's button lost goes to Stop, then to the reply, leaving the story where it is read.
@@ -625,9 +666,16 @@ function ChatView({ id }: { id: string }) {
   }
 
   async function edit(message: Message, content: string, index: number) {
+    // The reply under the person's last message was written to the words it had: said, with the
+    // way to redo it (the reply before kept beside it), once its words really changed.
+    const answered = message.role === "user" && messages.at(-2)?.id === message.id
+      && messages.at(-1)?.role === "assistant" && !busy;
     const updated = await data.messages.update(message.id, { content, active_index: index });
     changesByHand.current += 1;
     setMessages((prev) => prev.map((m) => (m.id === message.id ? updated : m)));
+    if (answered && updated.content !== message.content) {
+      toast(t("chat.message.editedAbove"), { label: t("chat.message.redoReply"), run: () => void ask({ mode: "regenerate" }) });
+    }
   }
 
   /** The server ends a reply being written before it cuts the story. */
@@ -703,6 +751,23 @@ function ChatView({ id }: { id: string }) {
     }
   }
 
+  // The ceiling being lifted before a reply is asked for again: seen to be, and not asked for twice.
+  const [lifting, setLifting] = useState(false);
+  /** The ceiling of its own the AI answering keeps, lifted, then `again` asks for the reply that
+   *  thinking took the room of; if the ceiling stays, why, and nothing is asked. */
+  async function liftAndRetry(ai: Ai, again: () => unknown) {
+    setLifting(true);
+    try {
+      tookAi(await data.connections!.models.update(ai.id, { reply_cap: { mode: "auto" } }));
+    } catch (error) {
+      toast(describeError(error, t));
+      return;
+    } finally {
+      setLifting(false);
+    }
+    await again();
+  }
+
   /** Long replies in this conversation alone, for a reply that filled the room its way keeps: the
    *  conversation as the server saved it, what the next turn reads read again, then said. */
   async function longHere() {
@@ -761,6 +826,21 @@ function ChatView({ id }: { id: string }) {
   const silent = failure?.kind === "unreachable";
   // That another reply is being written, only as long as it is.
   const refusal = refused instanceof DataError && refused.kind === "turn_running" && !busy ? null : refused;
+  // A reply that only thought, under a ceiling typed by hand that still holds: lifting it is what
+  // helps, and Retry alone would fail the same way. Said without the advice on that ceiling where
+  // it was Evermind's, or lifted since, or where the edition keeps no AIs of its own; as before
+  // where the server did not say which ceiling it was.
+  const thought = !lost && !refusal && failure?.kind === "model_only_thought" ? failure : null;
+  const liftable = thought && answeringAi && thoughtUnderCeilingOf(thought, answeringAi) ? answeringAi : null;
+  const handSet = thought?.ceiling?.mode === "fixed" && typeof thought.ceiling.tokens === "number";
+  const thoughtLine = !thought
+    ? null
+    // Until the AIs are read, the figure the server said, without the button.
+    : data.connections && handSet && (liftable || ais === null)
+      ? t("chat.unreplied.thoughtFixed", { tokens: thought.ceiling!.tokens! })
+      : thought.ceiling || !data.connections
+        ? t("chat.unreplied.thought")
+        : null;
   // Refused as too long twice: said with the AI's name where the page knows it, and asked again,
   // which sends less now that the server has said how much it reads.
   const tooLong = !lost && !refusal && failure?.kind === "model_too_long";
@@ -770,7 +850,9 @@ function ChatView({ id }: { id: string }) {
       ? t("chat.tooLong", { name: answeringAi.name })
       : failure?.kind === "nothing_added"
         ? t("chat.errors.nothingAdded")
-        : failure && !silent
+        : thoughtLine
+          ? thoughtLine
+          : failure && !silent
           ? describeFailure(failure, t)
           : unanswered === true
             ? t("chat.errors.noReply")
@@ -781,6 +863,7 @@ function ChatView({ id }: { id: string }) {
   // The plate under the text, only where a picture is drawn: with none, nothing changes.
   const veiled = shown.src !== null && shown.strength > 0;
   const drawnMessages = visibleMessages.slice(-drawn);
+  const leftUnanswered = unansweredMarks(messages);
   const lostLine = chipShown && conversation.model_lost && (
     <div
       data-model-lost
@@ -986,6 +1069,11 @@ function ChatView({ id }: { id: string }) {
                   onLetEvermind={message.id === last?.id && answeringAi && cutAtCeilingOf(message, answeringAi)
                     ? () => letEvermind(answeringAi)
                     : undefined}
+                  onLetEvermindRetry={message.id === last?.id && answeringAi && cutAtCeilingOf(message, answeringAi)
+                    ? () => liftAndRetry(answeringAi, () => ask({ mode: "regenerate" }))
+                    : undefined}
+                  unanswered={leftUnanswered.has(message.id)}
+                  fadeIn={message.id !== written}
                   // Not once this conversation already asks for long replies.
                   onLongHere={message.id === last?.id && conversation.play_overrides?.reply_length !== "long"
                     ? longHere
@@ -993,11 +1081,16 @@ function ChatView({ id }: { id: string }) {
                 />
               ))}
 
-              {busy && <StreamBubble text={text} character={character} arriving={!lost} onGrow={followBottom} />}
+              {busy && (
+                <StreamBubble
+                  text={text} base={messages.find((m) => m.id === writing)?.content ?? ""} character={character}
+                  arriving={!lost} thinking={thinking} since={since} onGrow={followBottom}
+                />
+              )}
 
               {silent && (
                 <div className="chat-surface mx-1 my-3">
-                  <ModelSilent onRetry={retry} />
+                  <ModelSilent onRetry={retry} hosted={failure?.local === false} />
                 </div>
               )}
 
@@ -1005,8 +1098,19 @@ function ChatView({ id }: { id: string }) {
               {problem && (
                 <div className="chat-banner mx-1 my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-blood/40 px-4 py-3">
                   <p role="alert" className="min-w-0 flex-[1_1_12rem] text-sm text-blood">{problem}</p>
-                  {!busy && !lost && !refusal && (
-                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" onClick={retry}>
+                  {!busy && !lost && !refusal && liftable && (
+                    <button
+                      className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs"
+                      disabled={lifting}
+                      onClick={() => void liftAndRetry(liftable, retry)}
+                    >
+                      {lifting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {t("chat.unreplied.letEvermindRetry")}
+                    </button>
+                  )}
+                  {/* Under a ceiling typed by hand that still holds, Retry would fail the same way. */}
+                  {!busy && !lost && !refusal && !liftable && (
+                    <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>
                   )}
@@ -1018,7 +1122,7 @@ function ChatView({ id }: { id: string }) {
 
         {/* The page's one status line, which says the toasts too: each part is heard as it changes. */}
         <p role="status" aria-atomic="false" className="sr-only">
-          {heard.said && t(heard.said === "typing" ? "chat.stream.assistantTyping" : "chat.stream.replied", { name: character.name })}
+          {heard.said && t(`chat.stream.${heard.said}`, { name: character.name })}
           {heard.cut && ` ${heard.cut}`}
           {toastHeard}
         </p>

@@ -167,7 +167,11 @@
       "openButton": "Voir la fiche"
     },
     "stream": {
-      "assistantTyping": "{name} écrit…",
+      "thinking": "{name} réfléchit…",
+      "thinkingFor": "{name} réfléchit… {seconds} s",
+      "preparing": "{name} prépare sa réponse…",
+      "preparingFor": "{name} prépare sa réponse… {seconds} s",
+      "notArrived": "Votre message n'est pas encore arrivé. Il peut arriver d'un instant à l'autre ; Envoyer le renvoie sans le doubler.",
       "replied": "{name} a répondu."
     },
     "errors": {
@@ -202,7 +206,8 @@
       "hintDefault": "Entrée pour envoyer · Maj+Entrée pour un retour à la ligne · plume\u00a0: l'IA propose votre réplique",
       "draftRestored": "Brouillon restauré",
       "more": "Parole, narration, hors-jeu, ou écrire à ma place",
-      "penLabel": "Écrire à ma place"
+      "penLabel": "Écrire à ma place",
+      "penAddedNothing": "Le modèle n'a fait que répéter ce que vous aviez tapé. Réessayez."
     },
     "ai": {
       "chip": "IA\u00a0: {name}. Changer.",
@@ -252,7 +257,9 @@
       "extend": "Prolonger",
       "retry": "Réessayer",
       "longHere": "Réponses longues ici",
-      "longHereDone": "Réponses longues dans cette conversation."
+      "longHereDone": "Réponses longues dans cette conversation.",
+      "editedAbove": "Votre message est modifié. La réponse en dessous répond encore à l'ancien texte.",
+      "redoReply": "Refaire la réponse"
     },
     "truncated": {
       "text": "{name} n'a lu que la fin de l'histoire. Elle lit moins que prévu\u00a0: ≈ {read:grouped} tokens, et non {window:grouped}.",
@@ -355,6 +362,13 @@
       "hint@anna": "Il est peut-être indisponible pour le moment. Réessayez dans un instant.",
       "settingsLink": "Mes IA",
       "retry": "Réessayer"
+    },
+    "unreplied": {
+      "thoughtFixed": "L'IA a passé toute la place de sa réponse à réfléchir\u00a0: son plafond de {tokens:grouped} tokens, fixé à la main dans Mes IA, compte sa réflexion. Tant qu'il reste à ce chiffre, réessayer échouera de même.",
+      "thought": "L'IA a passé toute sa réponse à réfléchir et n'a rien écrit. Réessayez\u00a0: Evermind sait maintenant qu'elle réfléchit et lui laisse la place. Si cela recommence, prenez une IA qui réfléchit moins longtemps.",
+      "letEvermindRetry": "Laisser Evermind régler et réessayer",
+      "mark": "sans réponse",
+      "hostedHint": "Le service de cette IA ne répond pas. Vérifiez la connexion à Internet de l'ordinateur où tourne Evermind, puis réessayez."
     }
   },
   "characters": {
@@ -529,7 +543,12 @@
       "connectionWait": "En attente de la connexion… la fiche continue de s'écrire entre-temps.",
       "missing": "Il manque encore\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "missingCut": "Le modèle a manqué de place avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
-      "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque."
+      "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
+      "missingUnread": "Une partie de ce que l'IA a écrit n'a pas pu être lue. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
+      "allFilled": "Tout est rempli\u00a0: l'IA proposera seulement d'autres entrées de lorebook.",
+      "addedLore_one": "Ajouté\u00a0: {count} entrée de lorebook. Aucun champ n'a changé.",
+      "addedLore_other": "Ajouté\u00a0: {count} entrées de lorebook. Aucun champ n'a changé.",
+      "addedNothing": "Rien n'a été ajouté. Aucun champ n'a changé."
     }
   },
   "lorebook": {
@@ -543,6 +562,8 @@
     "contentPlaceholder": "Ce que le modèle doit savoir quand ces mots apparaissent…",
     "addEntryButton": "Ajouter l'entrée",
     "entryRequiredError": "Une entrée demande au moins un mot-clé et un contenu.",
+    "draftUnfinished": "Cette entrée n'est pas finie\u00a0: il lui faut au moins un mot déclencheur et un contenu. Finissez-la, ou effacez-la pour enregistrer la fiche sans elle.",
+    "clearDraftButton": "Effacer ce brouillon",
     "titleLabel": "Titre",
     "titlePlaceholder": "Titre de l'entrée (facultatif)",
     "settingsButton": "Réglages",
@@ -643,7 +664,8 @@
       "noConnectionOption": "Aucune IA",
       "noConnectionWarning": "Ajoutez d'abord une IA dans Paramètres, Mes IA (Ollama, LM Studio, OpenRouter, Anthropic…). C'est vous qui choisissez.",
       "startError": "Impossible de démarrer",
-      "enterButton": "Entrer dans l'histoire"
+      "enterButton": "Entrer dans l'histoire",
+      "openingShown": "Commence par l'ouverture {index} sur {count}"
     },
     "libraryModal": {
       "description": "Des fiches prêtes à jouer, fournies avec Evermind. Installez, modifiez, supprimez\u00a0: elles deviennent les vôtres.",
@@ -1201,10 +1223,28 @@
       "light": "Réponses courtes, relit les 16 derniers messages, rappels réduits à l'essentiel. Rapide et économe\u00a0: pour une petite IA ou un budget serré.",
       "balanced": "Réponses de 1 à 3 paragraphes, relit les 24 derniers messages. Le réglage d'origine d'Evermind, chiffre pour chiffre.",
       "immersive": "Longues réponses, relit les 60 derniers messages, davantage de rappels. Pour les IA qui lisent beaucoup à la fois.",
-      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante.",
-      "custom": "Vos valeurs."
+      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante."
     },
     "defaultTag": "Par défaut",
+    "modified": "Modifiée",
+    "made": {
+      "sentence": "{length}, relit {reading}, {reminders}.",
+      "length": {
+        "short": "Réponses courtes",
+        "medium": "Réponses moyennes",
+        "long": "Longues réponses"
+      },
+      "reading": "les {count} derniers messages",
+      "reading_one": "le dernier message",
+      "readingAll": "toute l'histoire",
+      "reminders": {
+        "essential": "rappels réduits à l'essentiel",
+        "normal": "rappels normaux",
+        "rich": "rappels riches",
+        "all": "rappels sans plafond",
+        "custom": "rappels sur mesure"
+      }
+    },
     "count": "{count} conversations",
     "count_one": "{count} conversation",
     "usage": "{count} conversations jouent de cette façon. Ce que vous changez ici change pour toutes.",

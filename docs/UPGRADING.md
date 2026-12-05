@@ -8,6 +8,57 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.10.x to 3.11.0
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.11.0.db` in the data folder.
+
+- **A call that ran into its ceiling says so.** Each call Evermind notes now
+  keeps whether the model stopped because it reached the most it may write
+  (a reply, a continuation, the pen, the memory or the card assistant alike).
+  In the file exported from Spending, such a call's `outcome` is `cut` rather
+  than `whole`; the file has no new column. Amounts do not change: a call cut
+  short was paid like any other.
+- **Calls noted before this update stay `whole`.** Evermind did not keep that
+  mark before, and cannot tell those calls apart afterwards.
+- **The list of conversations shows the moment it is ordered by.** A branch
+  made a moment ago is at the top and says so, rather than the time of the last
+  message it copied. A reply redone or continued moves its conversation to the
+  top too. Each conversation of `GET /api/conversations` carries `active_at`,
+  that moment.
+- **What a reply is asked for changes.** The length a way of playing asks for
+  is now read last, as the most words a reply may have (100, 250 or 500),
+  just before the reminder of who to play, and Balanced has a line of its
+  own. A continuation is told the most words it may add, by the same length
+  (60, 150 or 300). Rule 13 of the default rules no longer speaks of length:
+  it asks the model to keep the person and tense of the opening, and one
+  style of quotation marks. A card that brings its own system prompt keeps it
+  as it is. Replies come out much shorter than before.
+- **For a program that calls the API:**
+  - `POST /api/conversations/{id}/impersonate` takes an optional body,
+    `{"draft": "<what is typed>"}`. The pen then goes on from those words and
+    answers `{"text": ...}` with only what follows them, for the caller to
+    join. No body, or an empty `draft`, writes a whole message, with the same
+    request as before.
+  - `POST /api/conversations` takes `opening`, the rank on the card of the
+    opening shown when the conversation was started: 0 its greeting, n its
+    n-th alternate. The first message starts on it, the others kept beside it.
+    Left out, or one the card does not have, it starts on the first, as before.
+  - While a reply is being written, `GET /api/conversations/{id}/turn` also
+    says `thinking`, whether the model has begun to reason, and `seconds`,
+    since the turn began; `.../turn/stream` sends `{"thinking": true}` once,
+    when it does. Nothing of what the model thinks is sent.
+  - A turn that failed as `model_only_thought` carries `ceiling`: the way the
+    AI's ceiling was set (`mode`), the figure sent (`tokens`) and the AI
+    (`model_id`). One that failed as `unreachable` carries `local`, whether
+    the service is on this computer or its network. Both are in the turn's
+    `outcome` and in the `meta.unanswered` of the message left without a
+    reply. A reply now removes `meta.unanswered` from every message of the
+    person since the last reply, not only from the last one.
+- **To go back to 3.10.0, start it on the same database**: it ignores the new
+  mark, and its own calls are noted without it.
+
 ## From 3.9.1 to 3.10.0
 
 This update asks for a restart and a reload of your pages. The database changes

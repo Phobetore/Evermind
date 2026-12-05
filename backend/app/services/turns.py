@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 
 from ..db import _connect
@@ -11,6 +12,14 @@ from ..repositories import calls as calls_repo
 from . import chat_service
 
 logger = logging.getLogger(__name__)
+
+# Handed to a turn's readers, between its pieces of text, once its model begins to reason.
+_THINKING = object()
+
+
+def _now() -> float:
+    """The clock a turn is timed by, which tests move instead of waiting."""
+    return time.monotonic()
 
 
 @dataclass
@@ -28,11 +37,26 @@ class Turn:
     reading: asyncio.Task | None = None  # the request to the model, which a stop cancels
     task: asyncio.Task | None = None
     readers: set[asyncio.Queue] = field(default_factory=set)
+    # Whether its model has begun to reason: only that, nothing of what it thinks.
+    thinking: bool = False
+    started: float = field(default_factory=lambda: _now())
 
     def add(self, text: str) -> None:
         self.text += text
         for reader in self.readers:
             reader.put_nowait(text)
+
+    def think(self) -> None:
+        """Said once to each reader: a page can wait long for a first word, and says why."""
+        if self.thinking:
+            return
+        self.thinking = True
+        for reader in self.readers:
+            reader.put_nowait(_THINKING)
+
+    def seconds(self) -> float:
+        """Since the turn began, for a page that joins it to count from there."""
+        return round(_now() - self.started, 1)
 
     def stop(self) -> None:
         self.stopped = True
@@ -174,11 +198,14 @@ async def follow(turn: Turn):
     """The message as far as it has got, then the rest as it arrives."""
     queue: asyncio.Queue = asyncio.Queue()
     turn.readers.add(queue)
+    thinking = turn.thinking  # from now on, the queue says it
     if turn.finished.is_set():
         queue.put_nowait(None)  # it ended before this was listening
     try:
         yield {"text": turn.text}
+        if thinking:
+            yield {"thinking": True}
         while (delta := await queue.get()) is not None:
-            yield {"delta": delta}
+            yield {"thinking": True} if delta is _THINKING else {"delta": delta}
     finally:
         turn.readers.discard(queue)

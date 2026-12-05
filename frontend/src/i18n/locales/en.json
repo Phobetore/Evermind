@@ -167,7 +167,11 @@
       "openButton": "Open the card"
     },
     "stream": {
-      "assistantTyping": "{name} is typing…",
+      "thinking": "{name} is thinking…",
+      "thinkingFor": "{name} is thinking… {seconds} s",
+      "preparing": "{name} is preparing a reply…",
+      "preparingFor": "{name} is preparing a reply… {seconds} s",
+      "notArrived": "Your message has not arrived yet. It may arrive at any moment; Send sends it again without sending it twice.",
       "replied": "{name} replied."
     },
     "errors": {
@@ -202,7 +206,8 @@
       "hintDefault": "Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply",
       "draftRestored": "Draft restored",
       "more": "Say, narrate, out of character, or write mine for me",
-      "penLabel": "Write mine for me"
+      "penLabel": "Write mine for me",
+      "penAddedNothing": "The model only repeated what you had typed. Try again."
     },
     "ai": {
       "chip": "AI: {name}. Change.",
@@ -252,7 +257,9 @@
       "extend": "Continue",
       "retry": "Try again",
       "longHere": "Long replies here",
-      "longHereDone": "Long replies in this conversation."
+      "longHereDone": "Long replies in this conversation.",
+      "editedAbove": "Your message was changed. The reply below still answers the old text.",
+      "redoReply": "Redo the reply"
     },
     "truncated": {
       "text": "{name} only read the end of the story. It reads less than expected: ≈ {read:grouped} tokens, not {window:grouped}.",
@@ -355,6 +362,13 @@
       "hint@anna": "It may be unavailable for the moment. Try again shortly.",
       "settingsLink": "My AIs",
       "retry": "Try again"
+    },
+    "unreplied": {
+      "thoughtFixed": "The AI spent all the room of its reply thinking: its ceiling of {tokens:grouped} tokens, set by hand in My AIs, counts its thinking. As long as it stays at that figure, trying again will fail the same way.",
+      "thought": "The model spent its whole answer thinking and wrote nothing. Try again: Evermind now knows it thinks first and leaves it room. If it happens again, use an AI that does not think as long.",
+      "letEvermindRetry": "Let Evermind set it and try again",
+      "mark": "no reply",
+      "hostedHint": "This AI's service is not answering. Check the Internet connection of the computer Evermind runs on, then try again."
     }
   },
   "characters": {
@@ -529,7 +543,12 @@
       "connectionWait": "Waiting for the connection… the card keeps being written meanwhile.",
       "missing": "Still missing: {fields}. Press Generate again to write only what is missing.",
       "missingCut": "The model ran out of room before the end. Missing: {fields}. Press Generate again to write only what is missing.",
-      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing."
+      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing.",
+      "missingUnread": "Part of what the AI wrote could not be read. Missing: {fields}. Press Generate again to write only what is missing.",
+      "allFilled": "Everything is filled in: the AI will only suggest more lorebook entries.",
+      "addedLore_one": "Added: {count} lorebook entry. No field changed.",
+      "addedLore_other": "Added: {count} lorebook entries. No field changed.",
+      "addedNothing": "Nothing was added. No field changed."
     }
   },
   "lorebook": {
@@ -543,6 +562,8 @@
     "contentPlaceholder": "What the model should know when these words appear…",
     "addEntryButton": "Add entry",
     "entryRequiredError": "An entry needs at least one keyword and some content.",
+    "draftUnfinished": "This entry is not finished: it needs at least one trigger word and some content. Finish it, or clear it to save the card without it.",
+    "clearDraftButton": "Clear this draft",
     "titleLabel": "Title",
     "titlePlaceholder": "Title of the entry (optional)",
     "settingsButton": "Settings",
@@ -643,7 +664,8 @@
       "noConnectionOption": "No AI",
       "noConnectionWarning": "Add an AI first in Settings, My AIs (Ollama, LM Studio, OpenRouter, Anthropic…). You choose.",
       "startError": "Could not start",
-      "enterButton": "Enter the story"
+      "enterButton": "Enter the story",
+      "openingShown": "Starts with opening {index} of {count}"
     },
     "libraryModal": {
       "description": "Ready-to-play cards, bundled with Evermind. Install, edit, delete: they become yours.",
@@ -1201,10 +1223,28 @@
       "light": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty: for a small AI or a tight budget.",
       "balanced": "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
       "immersive": "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
-      "custom": "Your own values."
+      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI."
     },
     "defaultTag": "Default",
+    "modified": "Modified",
+    "made": {
+      "sentence": "{length}, rereads {reading}, {reminders}.",
+      "length": {
+        "short": "Short replies",
+        "medium": "Medium replies",
+        "long": "Long replies"
+      },
+      "reading": "the last {count} messages",
+      "reading_one": "the last message",
+      "readingAll": "the whole story",
+      "reminders": {
+        "essential": "reminders kept to the essentials",
+        "normal": "normal reminders",
+        "rich": "rich reminders",
+        "all": "reminders with no cap",
+        "custom": "custom reminders"
+      }
+    },
     "count": "{count} conversations",
     "count_one": "1 conversation",
     "usage": "{count} conversations play this way. What you change here changes for all of them.",

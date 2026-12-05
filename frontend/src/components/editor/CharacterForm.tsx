@@ -12,11 +12,11 @@ import { useConfirm } from "@/components/ui/Confirm";
 import { data, DataError, type AssistField, type AssistState, type CharacterInput, type OriginalCard } from "@/data";
 import { useT } from "@/i18n/useT";
 import {
-  clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId, moveJob, outcome,
-  rememberJob, rememberedJob, scopeOf,
+  addedToAFullCard, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId,
+  moveJob, nothingMissing, outcome, rememberJob, rememberedJob, scopeOf,
 } from "@/lib/assist";
 import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard, type RereadMode } from "@/lib/cards";
-import { newLoreEntry } from "@/lib/loreEntry";
+import { newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { savePortrait } from "@/lib/portraitSizes";
 import { describeError, isUnanswered } from "@/lib/errors";
@@ -113,6 +113,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const [ais, setAis] = useState<Ai[]>([]);
   const [assistAiId, setAssistAiId] = useState("");
   const [loreEntries, setLoreEntries] = useState<LoreEntry[]>(initial?.lore_entries ?? []);
+  // The entry typed under the lorebook and not added: the save keeps it, or stops and says why.
+  const [loreDraft, setLoreDraft] = useState<LoreDraft>(NO_LORE_DRAFT);
+  const [loreRefused, setLoreRefused] = useState(0);
   // A card made before cards were kept whole: the card it came from, looked for once (undefined
   // until then), and what a choice made in the banner leaves for the save to keep.
   const [original, setOriginal] = useState<FoundCard | null | undefined>(undefined);
@@ -124,7 +127,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   // The form as it opened: a form that still holds it loses nothing when it is left.
   const [asOpened] = useState(() => JSON.stringify([edited(start), initial?.lore_entries ?? []]));
   const typed = useMemo(() => JSON.stringify([edited(draft), loreEntries]), [draft, loreEntries]);
-  const letGo = useAskBeforeLeaving(typed !== asOpened || avatarFile !== null || pendingCard !== null);
+  const letGo = useAskBeforeLeaving(
+    typed !== asOpened || readLoreDraft(loreDraft).kind !== "none" || avatarFile !== null || pendingCard !== null,
+  );
   const fileInput = useRef<HTMLInputElement>(null);
   // A save whose portrait fails has made the new card already.
   const created = useRef("");
@@ -157,9 +162,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const here = useRef(false);
   const job = useRef("");
   // What the callbacks below need of the page as it is now, without being made again for it.
-  const latest = useRef({ t, kind: draft.kind });
+  const latest = useRef({ t, kind: draft.kind, draft, loreEntries });
   useEffect(() => {
-    latest.current = { t, kind: draft.kind };
+    latest.current = { t, kind: draft.kind, draft, loreEntries };
   });
   const label = useCallback((field: AssistField) => latest.current.t(labelKey(field, latest.current.kind)), []);
 
@@ -168,6 +173,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     if (settled.current === state.id) return;
     settled.current = state.id;
     const ended = outcome(state);
+    // A card that lacked nothing when the job ended gets entries alone: what came is what is said.
+    const full = nothingMissing(latest.current.draft, latest.current.loreEntries);
     // What was typed while the model wrote stays: only a field still empty takes what it wrote.
     setDraft((d) => ({ ...d, ...fieldsToTake(d, ended.fields) }));
     if (ended.lore.length) {
@@ -181,7 +188,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     setSeen(null);
     const said = describeOutcome(ended, latest.current.t, label);
     if (state.error) setAssistError(said);
-    else setAssistNote(said);
+    else setAssistNote(full ? addedToAFullCard(ended.lore.length, latest.current.t) : said);
   }, [scopeNow, label]);
 
   /** The server does not know the job any more, or it never had it. */
@@ -324,19 +331,30 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       setError(t("personas.nameRequired"));
       return;
     }
+    const fromDraft = readLoreDraft(loreDraft);
+    // Half an entry cannot be saved, and saving without it would lose it unsaid: the person chooses.
+    if (fromDraft.kind === "unfinished") {
+      setLoreRefused((n) => n + 1);
+      return;
+    }
+    const entries = fromDraft.kind === "entry" ? [...loreEntries, { ...fromDraft.entry, id: newId() }] : loreEntries;
     setSaving(true);
     setError(null);
     setStale(false);
     try {
       const id = initial?.id || created.current;
       // The card a choice in the banner found goes with the save, kept with its reading.
-      const card = { ...edited(draft), lore_entries: loreEntries, ...(pendingCard ? { card: pendingCard } : {}) };
+      const card = { ...edited(draft), lore_entries: entries, ...(pendingCard ? { card: pendingCard } : {}) };
       const since = !mine && readAt.current !== undefined ? { unchanged_since: readAt.current } : {};
       const saved = id
         ? await data.characters.update(id, { ...card, ...since })
         : await data.characters.create({ ...card, assist_jobs: jobIdsOf("new") });
       // Saved again from here, after a portrait that failed, the card is this save's.
       readAt.current = saved.updated_at;
+      // The draft is an entry of the card now: a save made again does not add it twice.
+      setLoreEntries(entries);
+      setLoreDraft(NO_LORE_DRAFT);
+      setLoreRefused(0);
       // Claimed: the next new card starts with none.
       if (!id) forgetJobIds("new");
       created.current = saved.id;
@@ -543,6 +561,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               )}
             </button>
           </div>
+          {/* Said before the call is spent: on a card that lacks nothing, the model only adds entries. */}
+          {!generating && nothingMissing(draft, loreEntries) && (
+            <p className="mt-2 text-xs text-mist-dim">{t("characters.assist.allFilled")}</p>
+          )}
           {generating && seen && (
             <AssistProgress
               state={seen.state}
@@ -553,13 +575,14 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               onStop={stop}
             />
           )}
+          {/* Each sentence is announced once by a screen reader, as it appears. */}
           {assistNote && (
-            <p className="mt-2 break-words rounded-lg border border-ember-600/35 bg-ink-900/50 px-3 py-2 text-sm text-parchment">
+            <p role="status" className="mt-2 break-words rounded-lg border border-ember-600/35 bg-ink-900/50 px-3 py-2 text-sm text-parchment">
               {assistNote}
             </p>
           )}
           {assistError && (
-            <p className="mt-2 break-words rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood">
+            <p role="alert" className="mt-2 break-words rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood">
               {assistError}
             </p>
           )}
@@ -710,7 +733,18 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           />
         </Field>
 
-        <LorebookSection entries={loreEntries} onChange={setLoreEntries} rules={draft.card_rules} />
+        <LorebookSection
+          entries={loreEntries}
+          onChange={setLoreEntries}
+          rules={draft.card_rules}
+          draft={loreDraft}
+          onDraftChange={(changed) => {
+            setLoreDraft(changed);
+            // Finished or cleared, the draft no longer stops a save: what was said of it goes.
+            if (readLoreDraft(changed).kind !== "unfinished") setLoreRefused(0);
+          }}
+          refused={loreRefused}
+        />
 
         <button
           type="button"

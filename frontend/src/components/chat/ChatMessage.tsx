@@ -2,7 +2,7 @@ import { RpText } from "@/components/chat/RpText";
 import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
 import { useT } from "@/i18n/useT";
-import { describeCut, isCutAtCeiling, isCutShort, type CutAction } from "@/lib/cutShort";
+import { closeOpenAction, describeCut, isCutAtCeiling, isCutShort, type CutAction } from "@/lib/cutShort";
 import { copyText, nothingFocused, smallPortrait } from "@/lib/utils";
 import type { Character, Message, Persona } from "@/types";
 import { clsx } from "clsx";
@@ -26,7 +26,10 @@ export function ChatMessage({
   onDeleteFrom,
   onBranch,
   onLetEvermind,
+  onLetEvermindRetry,
   onLongHere,
+  unanswered = false,
+  fadeIn = true,
 }: {
   message: Message;
   character: Character;
@@ -44,9 +47,17 @@ export function ChatMessage({
   onBranch: () => Promise<unknown>;
   /** Given while the AI answering keeps a ceiling of its own: lifts it, for a reply cut at a figure. */
   onLetEvermind?: () => Promise<unknown>;
+  /** Given with it: lifts that ceiling, then asks for the reply again, for one whose thinking took
+   *  the room under it. */
+  onLetEvermindRetry?: () => Promise<unknown>;
   /** Given where the page can adjust its conversation: long replies here, for a reply that filled
    *  the room its way keeps. */
   onLongHere?: () => Promise<unknown>;
+  /** A message of the person's left without its reply, which another of theirs follows. */
+  unanswered?: boolean;
+  /** False for the reply that takes the place of the one just being written, already on screen:
+   *  fading in, it would blink. */
+  fadeIn?: boolean;
 }) {
   const t = useT();
   // The version being rewritten: a swipe that lands meanwhile changes the one shown, not this.
@@ -94,12 +105,14 @@ export function ChatMessage({
     retry: busy ? undefined : onRegenerate,
     longHere: busy ? undefined : onLongHere,
     letEvermind: onLetEvermind,
+    letEvermindRetry: busy ? undefined : onLetEvermindRetry,
   };
   const helpWords: Record<CutAction, string> = {
     extend: t("chat.message.extend"),
     retry: t("chat.message.retry"),
     longHere: t("chat.message.longHere"),
     letEvermind: t("ai.notice.letEvermind"),
+    letEvermindRetry: t("chat.unreplied.letEvermindRetry"),
   };
   const offered = cut ? cut.actions.filter((action) => helps[action] !== undefined) : [];
 
@@ -148,7 +161,7 @@ export function ChatMessage({
   return (
     // Named so a test can point at one message rather than at a run of its
     // text, which asterisks turn into several elements.
-    <div data-message-id={message.id} className="group flex gap-3.5 px-1 py-3 animate-fade">
+    <div data-message-id={message.id} className={clsx("group flex gap-3.5 px-1 py-3", fadeIn && "animate-fade")}>
       <Avatar name={name} src={avatarSrc} className="mt-0.5 size-[40px] shrink-0 text-lg" />
       <div className="msg-body min-w-0 flex-1">
         {/* Wraps, for the sake of a touch screen: six buttons of 44px are wider
@@ -174,6 +187,11 @@ export function ChatMessage({
           )}
           {interrupted && (
             <span className="msg-interrupted text-[0.68rem] uppercase tracking-wide">{t("chat.message.interrupted")}</span>
+          )}
+          {unanswered && (
+            <span data-unanswered-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">
+              {t("chat.unreplied.mark")}
+            </span>
           )}
           {cutAtCeiling && (
             <span data-ceiling-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">
@@ -274,7 +292,8 @@ export function ChatMessage({
               {message.content}
             </p>
           ) : (
-            <RpText text={message.content} />
+            // A version cut in the middle of an action shows it closed, not a bare asterisk.
+            <RpText text={interrupted || isCutAtCeiling(message) ? closeOpenAction(message.content) : message.content} />
           )}
         </div>
 

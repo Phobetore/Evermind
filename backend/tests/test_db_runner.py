@@ -106,3 +106,14 @@ async def test_rebuilding_a_table_in_a_migration_keeps_the_rows_that_point_at_it
         DROP TABLE p; ALTER TABLE q RENAME TO p;"""})
 
     assert read("evermind.db", "SELECT p FROM c") == [(1,)]
+
+
+async def test_a_file_numbered_below_one_already_run_still_runs(start):
+    # Two branches may each add a migration: the one merged second can carry the lower number.
+    await start({"001.sql": "CREATE TABLE t (x);", "003.sql": "ALTER TABLE t ADD COLUMN z;"})
+
+    await start({"002.sql": "ALTER TABLE t ADD COLUMN y;"})
+
+    assert read("evermind.db", "SELECT name FROM schema_migrations ORDER BY name") == [
+        ("001.sql",), ("002.sql",), ("003.sql",)]
+    assert [r[1] for r in read("evermind.db", "PRAGMA table_info(t)")] == ["x", "z", "y"]

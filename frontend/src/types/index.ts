@@ -218,6 +218,9 @@ export interface Conversation {
   messages?: Message[];
   message_count?: number;
   last_message_at?: string | null;
+  /** The moment the list places it by and shows, on a list; an edition that does not say it is
+   *  placed as the server places it (lib/utils, conversationShownAt). */
+  active_at?: string;
   /** Part of it could not be read back. Only the Anna edition ever sets it. */
   incomplete?: boolean;
 }
@@ -382,6 +385,11 @@ export interface TurnFailure {
   resource?: string;
   /** A model server's own word for why it withheld the reply. */
   reason?: string;
+  /** Of a reply that only thought: the ceiling it was written under, set by hand (`fixed`) or by
+   *  Evermind, what was sent (none: null), and the AI it was of. */
+  ceiling?: { mode: "fixed" | "auto" | "unsent"; tokens: number | null; model_id: string };
+  /** Of a model that could not be reached: whether its service is on this network. */
+  local?: boolean;
 }
 
 /** What one AI, one character or one conversation has cost. `free`: it was called, never for money. */
@@ -516,7 +524,9 @@ export type SpendingDetail =
  *  Once it has ended, what the page would read next, while the story is the one it was read on:
  *  what the AI reads of it under its way, and what the conversation has cost. */
 export type TurnState = { revision: number | null } & (
-  | { running: true; message_id: string; text: string }
+  /** `thinking`: its model has begun to reason; `seconds`: since the turn began. An edition that
+   *  does not say them says nothing of either. */
+  | { running: true; message_id: string; text: string; thinking?: boolean; seconds?: number }
   | {
       running: false;
       outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue" }) | null;
@@ -524,5 +534,6 @@ export type TurnState = { revision: number | null } & (
       spent?: SpentTotal | null;
     });
 
-/** What following a turn hands over: the message so far, then each piece as it arrives. */
-export type TurnEvent = { text: string } | { delta: string } | { end: true };
+/** What following a turn hands over: the message so far, then each piece as it arrives, and once,
+ *  when its model begins to reason, that it does. */
+export type TurnEvent = { text: string } | { delta: string } | { thinking: true } | { end: true };

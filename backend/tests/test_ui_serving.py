@@ -249,3 +249,79 @@ async def test_the_tab_icon_is_served_and_revalidated(ui_client, ui_dir):
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("image/svg+xml")
     assert r.headers["cache-control"] == "no-cache"
+
+
+# What the build writes beside a file: its Brotli copy. Any bytes do here, since what is served is
+# the file on disk as it is, and no decoder is needed to compare them.
+BROTLI = b"\x1b\x10\x00brotli of app.js"
+
+
+@pytest.fixture()
+def with_brotli(ui_dir):
+    (ui_dir / "assets" / "app-3f2a1b.js.br").write_bytes(BROTLI)
+    (ui_dir / "index.html.br").write_bytes(b"\x1b\x10\x00brotli of index")
+    return ui_dir
+
+
+async def _raw(client, path, **headers):
+    """The answer as it came, without anything undone."""
+    async with client.stream("GET", path, headers=headers) as r:
+        return r, b"".join([chunk async for chunk in r.aiter_raw()])
+
+
+async def test_a_file_with_a_brotli_copy_goes_out_as_that_copy(ui_client, with_brotli):
+    r, body = await _raw(ui_client, "/assets/app-3f2a1b.js", **{"Accept-Encoding": "gzip, deflate, br"})
+    assert r.status_code == 200 and body == BROTLI
+    assert r.headers["content-encoding"] == "br"
+    assert r.headers["content-type"].startswith("text/javascript"), "served as the file it is"
+    assert r.headers["cache-control"] == IMMUTABLE
+    assert "accept-encoding" in r.headers["vary"].lower()
+    assert r.headers["content-length"] == str(len(BROTLI))
+
+
+async def test_the_page_itself_goes_out_as_its_brotli_copy_and_is_revalidated(ui_client, with_brotli):
+    r, body = await _raw(ui_client, "/", **{"Accept-Encoding": "br"})
+    assert (r.headers["content-encoding"], body) == ("br", b"\x1b\x10\x00brotli of index")
+    assert r.headers["content-type"].startswith("text/html")
+    assert r.headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("asked", [{}, {"Accept-Encoding": "gzip, deflate"}, {"Accept-Encoding": "br;q=0, gzip"},
+                                   {"Accept-Encoding": "br", "Range": "bytes=0-3"}])
+async def test_a_brotli_copy_only_goes_to_who_takes_it_whole(ui_client, with_brotli, asked):
+    r, body = await _raw(ui_client, "/assets/app-3f2a1b.js", **asked)
+    assert r.headers.get("content-encoding") != "br"
+    assert BROTLI not in body
+
+
+async def test_without_a_brotli_copy_a_file_goes_as_before(ui_client):
+    r, body = await _raw(ui_client, "/assets/app-3f2a1b.js", **{"Accept-Encoding": "br"})
+    assert r.status_code == 200 and body == b"console.log('app')"
+    assert "content-encoding" not in r.headers
+
+
+async def test_a_brotli_copy_is_revalidated_by_its_own_tag(ui_client, with_brotli):
+    first, _ = await _raw(ui_client, "/assets/app-3f2a1b.js", **{"Accept-Encoding": "br"})
+    plain, _ = await _raw(ui_client, "/assets/app-3f2a1b.js")
+    assert first.headers["etag"] != plain.headers["etag"], "two bodies under one tag"
+    again = await ui_client.get("/assets/app-3f2a1b.js",
+                                headers={"Accept-Encoding": "br", "If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304 and again.headers["cache-control"] == IMMUTABLE
+    assert "accept-encoding" in again.headers["vary"].lower()
+
+
+async def test_a_brotli_copy_is_not_followed_out_of_the_folder(ui_client, ui_dir, tmp_path):
+    outside = tmp_path / "secret.br"
+    outside.write_bytes(b"top secret")
+    try:
+        (ui_dir / "assets" / "app-3f2a1b.js.br").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        pytest.skip("symbolic links cannot be created here")
+    r, body = await _raw(ui_client, "/assets/app-3f2a1b.js", **{"Accept-Encoding": "br"})
+    assert b"top secret" not in body and "content-encoding" not in r.headers
+
+
+async def test_a_brotli_copy_answers_head_too(ui_client, with_brotli):
+    r = await ui_client.head("/assets/app-3f2a1b.js", headers={"Accept-Encoding": "br"})
+    assert r.status_code == 200 and r.content == b""
+    assert (r.headers["content-encoding"], r.headers["content-length"]) == ("br", str(len(BROTLI)))

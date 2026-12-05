@@ -100,6 +100,11 @@ def partial_json(text):
     return {"fields": _finite(fields), "writing": writing}
 
 
+def card_fields_after(text):
+    fields, unread = card_assistant.card_fields_after(text)
+    return {"fields": _finite(fields), "unread": unread}
+
+
 def with_room_for_a_card(connection, payload):
     return card_assistant.with_room_for_a_card(connection, engine.PromptPayload(**payload))
 
@@ -185,6 +190,26 @@ def conversations_order(conversations):
     return _in_a_database(fill, conversations_repo.list_all)
 
 
+def conversation_shown_at(conversation):
+    """The moment the list shows for a conversation: the one it is placed by."""
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await db.execute("INSERT INTO characters (id, name, created_at, updated_at)"
+                             " VALUES ('c', 'C', '', '')")
+            await db.execute("INSERT INTO conversations (id, character_id, created_at, updated_at)"
+                             " VALUES ('v', 'c', ?, ?)",
+                             (conversation["created_at"], conversation["updated_at"]))
+            if conversation["last_message_at"] is not None:
+                await db.execute("INSERT INTO messages (id, conversation_id, role, position,"
+                                 " created_at) VALUES ('m', 'v', 'user', 0, ?)",
+                                 (conversation["last_message_at"],))
+            await db.commit()
+            [listed] = await conversations_repo.list_all(db)
+            return listed["active_at"]
+    return asyncio.run(run_it())
+
+
 def facts_order(facts):
     async def fill(db):
         await db.execute("INSERT INTO characters (id, name, created_at, updated_at) VALUES ('c', 'C', '', '')")
@@ -236,25 +261,26 @@ FUNCTIONS = {f.__name__: f for f in (
     memory_reply, consolidation_reply, summary_passes, default_prompts,
     build_chat_payload,
     engine.match_lore, engine.select_facts, engine.active_content, engine.is_out_of_character,
-    engine.split_examples, engine.speaking_name, engine.opening_greetings,
+    engine.split_examples, engine.speaking_name, engine.opening_greetings, engine.opening_variant,
     lorebook.key_matches, lorebook.strip_decorators,
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
+    engine.join_continuation, engine.continuation_settled,
     memory_changes.is_movable, payloads.movable_facts, payloads.consolidation_groups,
     memory_changes.answer_texts,
     memory_changes.unreadable_facts, memory_changes.summary_after,
     build_impersonate_payload, build_extraction_payload, build_consolidation_payload,
     build_card_payload,
     parse_llm_json, partial_json,
-    card_assistant.clean_card_draft, with_room_for_a_card,
+    card_assistant.clean_card_draft, with_room_for_a_card, card_fields_after,
     continue_instruction, auto_title,
     card_text.card_excerpt, card_text.cards_found,
     backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
     outlook_without_ai,
-    input_refusal, cards_order, conversations_order, facts_order, personas_order, library_order,
-    card_save,
+    input_refusal, cards_order, conversations_order, conversation_shown_at, facts_order,
+    personas_order, library_order, card_save,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

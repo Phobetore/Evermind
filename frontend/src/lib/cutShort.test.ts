@@ -1,6 +1,10 @@
-import { expect, test } from "vitest";
-import { ceilingTokens, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutShort } from "./cutShort";
+import { describe, expect, test } from "vitest";
+import {
+  ceilingTokens, closeOpenAction, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutShort,
+  thoughtUnderCeilingOf, unansweredMarks,
+} from "./cutShort";
 import { translate } from "@/i18n/translate";
+import type { TurnFailure } from "@/types";
 
 test("the version on screen is one the server says was cut short", () => {
   expect(isCutShort({ meta: { interrupted: [1] }, active_index: 1 })).toBe(true);
@@ -77,9 +81,10 @@ test("a reply cut at the ceiling its ai keeps says the figure, and offers to con
   expect(describeCut(cutBy({ mode: "fixed", length: "medium", thought: false }, 1024), t)).toEqual({
     text: 'chat.message.cutAtCeiling {"tokens":1024}', actions: ["extend", "letEvermind"],
   });
-  // Its thinking counts toward that figure, which the line already says: lifting it is what helps.
+  // Its thinking took the room under that figure, which the line already says: a reply written
+  // again with the ceiling lifted is what helps, in one touch.
   expect(describeCut(cutBy({ mode: "fixed", length: "medium", thought: true }, 1024), t)).toEqual({
-    text: 'chat.message.cutAtCeiling {"tokens":1024}', actions: ["extend", "letEvermind"],
+    text: 'chat.message.cutAtCeiling {"tokens":1024}', actions: ["extend", "letEvermindRetry"],
   });
 });
 
@@ -153,4 +158,81 @@ test("the ceiling that can be lifted is the one that cut the version on screen",
   expect(cutAtCeilingOf({ meta: cut, active_index: 1 }, fixed("b", 300))).toBe(true);
   // Cut where no ceiling was sent: nothing of the AI's to lift.
   expect(cutAtCeilingOf({ meta: { ceiling: { "0": null } }, active_index: 0 }, fixed("a", 300))).toBe(false);
+});
+
+describe("a reply that only thought", () => {
+  const fixed = (id: string, tokens: number) => ({ id, reply_cap: { mode: "fixed", tokens } });
+  const thought = (ceiling: TurnFailure["ceiling"]) =>
+    ({ kind: "model_only_thought", message: "The model only thought.", ...(ceiling ? { ceiling } : {}) });
+
+  test("was under the ceiling the ai answering keeps by hand, at the same figure", () => {
+    const under = thought({ mode: "fixed", tokens: 400, model_id: "a" });
+    expect(thoughtUnderCeilingOf(under, fixed("a", 400))).toBe(true);
+    // Another AI answers now, or this one's ceiling changed or was lifted since.
+    expect(thoughtUnderCeilingOf(under, fixed("b", 400))).toBe(false);
+    expect(thoughtUnderCeilingOf(under, fixed("a", 600))).toBe(false);
+    expect(thoughtUnderCeilingOf(under, { id: "a", reply_cap: { mode: "auto", tokens: null } })).toBe(false);
+  });
+
+  test("was not under one set by hand when Evermind set it, none was sent, or the server did not say", () => {
+    expect(thoughtUnderCeilingOf(thought({ mode: "auto", tokens: 400, model_id: "a" }), fixed("a", 400))).toBe(false);
+    expect(thoughtUnderCeilingOf(thought({ mode: "unsent", tokens: null, model_id: "a" }), fixed("a", 400))).toBe(false);
+    expect(thoughtUnderCeilingOf(thought(undefined), fixed("a", 400))).toBe(false);
+    expect(thoughtUnderCeilingOf({ kind: "model_withheld", message: "", ceiling: { mode: "fixed", tokens: 400, model_id: "a" } }, fixed("a", 400)))
+      .toBe(false);
+  });
+});
+
+describe("a message of the person's left without its reply", () => {
+  const message = (id: string, role: "user" | "assistant", unanswered?: unknown) =>
+    ({ id, role, meta: unanswered === undefined ? {} : { unanswered } });
+
+  test("is marked while another of theirs follows it and no reply does", () => {
+    const failed = { kind: "model_only_thought", message: "" };
+    expect(unansweredMarks([message("r", "assistant"), message("a", "user", failed), message("b", "user", true)]))
+      .toEqual(new Set(["a"]));
+  });
+
+  test("is not once a reply follows, nor the last, which the note under the story speaks for", () => {
+    expect(unansweredMarks([message("a", "user", true), message("b", "user"), message("r", "assistant")]))
+      .toEqual(new Set());
+    expect(unansweredMarks([message("r", "assistant"), message("a", "user", true)])).toEqual(new Set());
+    expect(unansweredMarks([message("a", "user"), message("b", "user")])).toEqual(new Set());
+  });
+});
+
+describe("an action left open where a reply was cut", () => {
+  test("is closed in its last paragraph, after the spaces at its end", () => {
+    expect(closeOpenAction("She sits.\n\n*She turns to the door ")).toBe("She sits.\n\n*She turns to the door*");
+    expect(closeOpenAction("*She nods.* And then *she turns\n")).toBe("*She nods.* And then *she turns*");
+    // A single line break is still the same paragraph.
+    expect(closeOpenAction("*She turns\nto the door")).toBe("*She turns\nto the door*");
+  });
+
+  test("an action opened with no word after it yet is dropped, not doubled", () => {
+    expect(closeOpenAction("She sits. *")).toBe("She sits.");
+    expect(closeOpenAction("She sits. * ")).toBe("She sits.");
+    expect(closeOpenAction("*")).toBe("");
+    expect(closeOpenAction("She sits.\n\n***")).toBe("She sits.");
+    // Bold opened alone inside an action: the action before it is still open and is closed.
+    expect(closeOpenAction("*She turns **")).toBe("*She turns*");
+  });
+
+  test("bold left open inside an open action is closed with it", () => {
+    expect(closeOpenAction("*She turns **slow")).toBe("*She turns **slow***");
+    expect(closeOpenAction("**Bold *she")).toBe("**Bold *she***");
+    expect(closeOpenAction("*She **nods** and turns")).toBe("*She **nods** and turns*");
+  });
+
+  test("an action closed, bold, or opened in an earlier paragraph is left alone", () => {
+    expect(closeOpenAction("*She nods.* Fine.")).toBe("*She nods.* Fine.");
+    expect(closeOpenAction("*She nods.* **Fine**, she says")).toBe("*She nods.* **Fine**, she says");
+    expect(closeOpenAction("*She turns\n\nto the door")).toBe("*She turns\n\nto the door");
+    expect(closeOpenAction("A star \\* is no action")).toBe("A star \\* is no action");
+  });
+
+  test("a text with nothing open stays as it is, spaces at its end and all", () => {
+    expect(closeOpenAction("")).toBe("");
+    expect(closeOpenAction("*She nods.*  \n")).toBe("*She nods.*  \n");
+  });
 });

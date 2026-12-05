@@ -16,67 +16,382 @@ from pathlib import Path
 
 CASES = Path(__file__).resolve().parent / "cases"
 
-# What a pass is told of the facts, labelled with their turn and marked when they are the
-# person's, with the facts the person took out, and of the summary, which it adds to: the prompt
-# itself, and every prompt it builds.
-_LABELLED = ("the pass is given each fact with its label, its turn and whose it is, and reads the"
-             " summary as STORY SO FAR")
-# Condense is given the facts of each older pass as a group, labelled as a pass reads them, and
-# answers by group: what it merges takes the newest turn of the facts it replaces.
-_GROUPED = "Condense is given the facts by the pass that wrote them, labelled with their turn"
-_BY_GROUP = ("Condense answers by group: a group's facts replace its own, at the newest turn among"
-             " them, and a fact a newer one makes false is set aside")
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
+# What a continuation tells the model: its reply was cut off, and it writes only what comes next,
+# glued to the reply's last word, repeating none of it.
+_CONTINUED = "a continuation is told its reply was cut off, and to write only what comes next"
+# The keys a card's lorebook entry is given name its subject and almost nothing else: never an
+# everyday word the scene uses anyway, which would wake the entry in every scene.
+_KEYS = "the card prompt asks for keys that name their subject, never an everyday word"
+# The default rules keep the person and tense of the opening in place of a rule of length, and the
+# length a way asks for is read last, as the most words a reply may have, the medium one included.
+_VOICE_AND_LENGTH = ("the default rules keep the narrative voice of the opening, and each length is "
+                     "read last, as the most words a reply may have")
+# The same, as counted: an outlook's card part holds the rules and the length line.
+_LENGTH_COUNTED = "an outlook counts the rules and the length line as they now read"
 CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
-    ("defaults.json", "default_prompts", "every default prompt"):
-        "the pass's prompt: a character's lapse is no fact, a change is a correction named by"
-        " its label, at most 8 new facts of 30 words, each with its turn; the summary's next"
-        " paragraph of 80 words, and its start shortened when asked. Condense's prompt: facts"
-        " merged within the group of the pass that wrote them, at most half, of 35 words, and a"
-        " fact a newer group makes false named as outdated",
-    **{("payloads.json", "build_extraction_payload", f"extraction: {name}"): _LABELLED for name in (
-        "turns since the last pass",
-        "the first turn is read when nothing was read yet",
-        "a null memory position",
-        "a memory position below zero takes turn zero in",
-        "the turns come back in the order they came in",
-        "forty-one turns drop the oldest",
-        "old turns listed after the new ones do not use up the cap",
-        "names with what a substitution reads",
-        "facts are given as they are, macros included",
-        "the greeting is not read when nothing was read yet",
-        "out-of-character turns are left out of the prompt and come back",
-        "no facts yet",
-        "no summary yet",
-        "a role that is not the player's is the character's",
-        "a card on the rules of community cards is read under its nickname",
-    )},
-    **{("payloads.json", "build_consolidation_payload", f"consolidation: {name}"): _GROUPED for name in (
-        "a few facts",
-        "no facts",
-        "names with what a substitution reads",
-        "only the content is read",
-        "a card on the rules of community cards is read under its nickname",
-    )},
-    **{("memory_changes.json", "consolidation_reply", name): _BY_GROUP for name in (
-        "a merge", "30 facts are kept", "31 facts are all kept",
-        "40 facts are all kept, in the order given", "29 facts are kept",
-        "what cannot be read is left out, and every other fact is kept",
-        "doubles among many facts are all kept, for adding them to drop the second",
-        "two facts that say the same are both returned", "every allowed kind",
-        "a kind that is not allowed becomes a fact", "no kind", "a content is stripped",
-        "a content that is not text is not a fact", "only facts that are not text",
-        "only empty facts", "facts that are not objects", "no facts", "no facts key",
-        "facts that are a string", "facts that are an object", "facts that are a number",
-        "facts that are null", "an answer that is a list", "an answer that cannot be read",
-        "an empty answer", "an answer in a fence", "the oldest position of the facts replaced",
-        "a single fact replaced", "no fact replaced", "a position of zero is the oldest",
-        "movable facts with more fields than the plan reads", "NaN in a field that is ignored",
-        "nothing readable beside NaN", "a merged fact that cannot be written is left out",
-        "only merged facts that cannot be written", "a merged fact that is a surrogate pair is kept",
-        "a kind that cannot be written is no kind", "a merged fact written as a plain string",
-        "merged facts that are all plain strings",
-    )},
+    ("service_rules.json", "continue_instruction", "the instruction that continues a reply"):
+        _CONTINUED,
+    ("chat.json", "build_chat_payload",
+     "a card's note when a reply is continued opens the instruction, the reply left as it stopped"):
+        f"{_CONTINUED}; {_VOICE_AND_LENGTH}, and a continuation the most words it may add",
+    ("defaults.json", "default_prompts", "every default prompt"): f"{_KEYS}; {_VOICE_AND_LENGTH}",
+    ("payloads.json", "build_card_payload", "card: a character from a brief"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: a scenario from a brief"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: a kind that only begins like scenario"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: a brief with the spaces python strips and the one it does not"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: control characters are escaped in lower case"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: emoji and a flag and a joined sequence"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: small fractions, python's positional and exponent forms"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: object keys named like object methods"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: repeated ones appear once, where first seen"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: a bare string of keys is one keyword"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: a number and the same number as text are one"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: booleans are not keywords"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: lore keywords: a keyword that cannot be written is dropped"): _KEYS,
+    ("payloads.json", "build_card_payload", "card: existing fields: empty ones and ones that are not text or a list are left out"): _KEYS,
+    ("chat.json", "build_chat_payload",
+     "character with the default rules"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "scenario with the default rules"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "no persona"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "empty character name"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "card with missing and null fields"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "card system prompt without original"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "card system prompt with original"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "reply length short with global instructions"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "reply length long without global instructions"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "post history instructions"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "scene directive"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "unusual spaces are stripped as python strips them"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "emoji names"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "names with what a substitution reads"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "order of the blocks"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "lore in the system prompt"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "retrieved passages in order with roles"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "more than eight pinned facts"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a fact covered by a visible turn is left out"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a pinned fact covered by a visible turn stays"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "relevance scores decide which facts fit"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "without scores the newest facts fit"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "facts at position zero have no turn label"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "history too long for the budget"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "the latest message bigger than the whole budget stays"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "zero context size and max tokens use the defaults"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "fractional context size and max tokens are truncated"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "history limit of one"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "messages out of order"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "equal positions keep the order they came in"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "active index is negative"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "narrate mode"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "ooc mode"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a system exactly at sixty percent of the budget"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a system one token over sixty percent of the budget"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "emoji text outside the basic plane counts by code points"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "the facts budget stops at two thousand tokens"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "the window grows once the facts it covers are dropped"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "an older message that fits the room left exactly"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "an older message that is one token over the room left"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "fold one leading assistant message"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "fold when every message is the assistant's folds nothing"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "fold when the first message is the player's"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a hand-written fact is shown even when its turn is visible"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "the stats are the eight the chat service reads"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "two facts of the same turn keep the order they were given in"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "facts of the same turn are shown in the order of their scores"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card with nothing in it still gives a prompt"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "an empty card, an empty persona and an empty message"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "spaces around a name, a lorebook key, a fact and the summary"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a persona with a name and no description still has its heading"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "the facts budget is twelve percent of the budget"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a tiny context gives the facts seven hundred tokens"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "instructions of only spaces python strips give no section"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "the facts budget is the share of the budget rounded down"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "which turns stay is first estimated with every fact in the system prompt"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a fact covered by a visible turn stays out when the examples are dropped"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "fold two leading assistant messages"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards fires an entry keyed on its name"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards inserts always-on entries without their decorators"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards follows one entry to another"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards puts an entry before its definition"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards puts entries after its definition, by order"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards on a context of 1024 has a quarter of 512 for its lorebook"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards with a lorebook of three hundred always-on entries"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note at depth 1 opens the newest message, the player's"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note at depth 2 ends the player's message before the last reply"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note at depth 0 opens the closing block, before the card's last word and the pinned facts"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note deeper than the turns sent goes before the oldest of them"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note with only the greeting opens the closing block"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note and the entries at its depth are said once, the note first"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note between two replies goes to the player's next message, once the greeting is folded"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note takes its room from the story: the oldest turn, which fits exactly without it, is left out"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note between two of the player's messages opens the newest, not the end of the one before"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card's note with no depth given sits at depth 4"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards: its instructions after the story replace the reminder of who to play"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards: {{original}} in its instructions is the reminder of who to play"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards: its instructions come after the pinned facts and the scene directive"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards tells the model its nickname"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards sends its examples as blocks, without <START>"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards keeps its examples up to the second block, which no longer fits"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards resolves its markers in its fields, its entries, its note and its instructions"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards resolves the markers of the character's turns, never the player's"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards leaves out a description, an example block and an entry that are only comments"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the rules of community cards whose system prompt and instructions are only comments keeps the default rules and the reminder"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the old rules, without any new setting"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card on the old rules ignores every new setting"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a card that names no rules is on the old ones and ignores every new setting"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a name with letters given a case after Unicode 15.1 is upper-cased as Python does it"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level essential on a long story, card rules 1"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level normal on a long story, card rules 1"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level rich on a long story, card rules 1"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level all on a long story, card rules 1"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level essential on a long story, card rules 2"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level normal on a long story, card rules 2"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level rich on a long story, card rules 2"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders of level all on a long story, card rules 2"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a wider margin before anything is measured"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a margin and a measured ratio"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a ratio under one rereads more"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a margin given without a way"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "a way's reminders with an entry before the card, card rules 2"):
+        _VOICE_AND_LENGTH,
+    ("chat.json", "build_chat_payload",
+     "asked for, the stats name the facts shown by their ids"):
+        _VOICE_AND_LENGTH,
+    ("outlook.json", "outlook_without_ai",
+     "a short story, its own way alone"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a short story, every way"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a short story under ways changed and made, every way"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a full story, its way adjusted, every way, no passages"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a full story, every way, passages counted at their budget"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a full story on a small window, every way"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a window under the margin's floor, every way"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a way whose room is over half the window keeps half"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a full story whose way is gone plays the way offered"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a way offered that is gone too plays balanced"):
+        _LENGTH_COUNTED,
+    ("outlook.json", "outlook_without_ai",
+     "a large window reads the whole full story"):
+        _LENGTH_COUNTED,
 }
 
 

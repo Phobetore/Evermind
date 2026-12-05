@@ -291,6 +291,14 @@ class ConversationIn(Input):
     play_style: str | None = None  # left out: the way offered to new conversations
     # Chosen by the page, as a message's: asked for again under it, it is the conversation made.
     client_id: str | None = Field(default=None, min_length=1, max_length=64)
+    # The opening shown when it was started, by its rank on the card: 0 its greeting, n its n-th
+    # alternate. Left out, or one the conversation does not have, it starts on its first.
+    opening: int | None = None
+
+
+class PenIn(Input):
+    # What is typed in the box, which the pen goes on from. Unbounded, as a message is.
+    draft: str | None = None
 
 
 class BranchIn(Input):

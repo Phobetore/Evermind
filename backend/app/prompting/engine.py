@@ -89,11 +89,11 @@ def speaking_name(character: dict) -> str:
     return character.get("name") or "Character"
 
 
-def opening_greetings(character: dict, persona_name: str | None, convo_id: str) -> list[str]:
-    """The variants of a new conversation's first message, from the card's greeting and its
-    alternates, the blank ones left out; none when nothing is left. Pure, so that the browser
-    edition opens a story as the server does (the recorded cases hold the two)."""
-    greetings = [g for g in [character.get("greeting"), *character.get("alternate_greetings", [])]
+def _ranked_openings(character: dict, persona_name: str | None,
+                     convo_id: str) -> list[tuple[int, str]]:
+    """The variants of a new conversation's first message, each with its rank on the card."""
+    greetings = [(rank, g) for rank, g in
+                 enumerate([character.get("greeting"), *character.get("alternate_greetings", [])])
                  if g and g.strip()]
     if not greetings:
         return []
@@ -104,9 +104,25 @@ def opening_greetings(character: dict, persona_name: str | None, convo_id: str) 
     # A greeting its markers leave blank, one that is only a comment, is dropped as an empty
     # one is: the story would otherwise open on a turn that says nothing.
     if on_card_rules(character):
-        return [v for v in (expand_macros(g, char_name, user_name, convo_id) for g in greetings)
-                if v.strip()]
-    return [substitute(g, char_name=char_name, user_name=user_name) for g in greetings]
+        expanded = ((rank, expand_macros(g, char_name, user_name, convo_id)) for rank, g in greetings)
+        return [(rank, v) for rank, v in expanded if v.strip()]
+    return [(rank, substitute(g, char_name=char_name, user_name=user_name)) for rank, g in greetings]
+
+
+def opening_greetings(character: dict, persona_name: str | None, convo_id: str) -> list[str]:
+    """The variants of a new conversation's first message, from the card's greeting and its
+    alternates, the blank ones left out; none when nothing is left. Pure, so that the browser
+    edition opens a story as the server does (the recorded cases hold the two)."""
+    return [text for _, text in _ranked_openings(character, persona_name, convo_id)]
+
+
+def opening_variant(character: dict, persona_name: str | None, convo_id: str,
+                    opening: int) -> int:
+    """Which of ``opening_greetings`` a new conversation starts on: the one from the card's
+    opening ``opening`` (0 its greeting, n its n-th alternate), the one shown when it was
+    started. One the blank ones left out, or one the card does not have: the first."""
+    ranks = [rank for rank, _ in _ranked_openings(character, persona_name, convo_id)]
+    return ranks.index(opening) if opening in ranks else 0
 
 
 def split_examples(text: str) -> list[str]:
@@ -369,12 +385,21 @@ def _place_at_depths(turns: list[dict], texts: dict[int, str]) -> list[str]:
     return closing
 
 
-_LENGTH_OVERRIDES = {
-    "short": ("LENGTH OVERRIDE: keep every reply to ONE tight paragraph. "
-              "Dense, punchy, no padding."),
-    "long": ("LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, "
-             "with deep sensory and emotional detail — still ending on something "
-             "{{user}} can react to."),
+# The length a way asks for, in words: read last, a count of words is kept better than a
+# description at the head of the prompt, and the same whatever the length of the story. A bound,
+# not a range: a model keeps to "at most" and runs past the top of "about".
+_LENGTH_LINES = {
+    "short": "[Length: one tight paragraph, at most 100 words.]",
+    "medium": "[Length: 1 to 3 paragraphs, at most 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something "
+             "{{user}} can react to.]"),
+}
+# What a continuation may add, by the same length: told nothing, or a whole reply's count, it
+# writes a second reply's worth after the first.
+_CONTINUE_LENGTH_LINES = {
+    "short": "[Length: at most 60 more words.]",
+    "medium": "[Length: at most 150 more words.]",
+    "long": "[Length: at most 300 more words.]",
 }
 
 
@@ -383,15 +408,20 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
                        global_instructions: str = "",
                        memories: list[dict] | None = None,
                        lore_entries: list[dict] | None = None,
-                       reply_length: str = "medium",
+                       reply_length: str | None = "medium",
                        history_limit: int = 0,
                        relevance_scores: dict[str, float] | None = None,
                        retrieved_passages: list[dict] | None = None,
                        fold_leading_assistant: bool = False,
                        insertions: bool = True,
                        reminders: dict | None = None,
-                       fact_ids: bool = False) -> PromptPayload:
-    """``insertions`` False leaves out what the card says to the character among the turns
+                       fact_ids: bool = False,
+                       continuing: bool = False) -> PromptPayload:
+    """``reply_length`` None asks for no length. ``continuing`` True: the turns end on the
+    instruction that continues a reply, which is told the most it may add rather than the
+    length of a reply.
+
+    ``insertions`` False leaves out what the card says to the character among the turns
     (its note, its entries at a depth): the ghostwriter, who writes as the player, has no use
     for them. ``reminders`` is a way of playing's six reminder fields (ways.py); None gives the
     figures from before ways existed. Given, the stats also say what the card, the reminders
@@ -459,10 +489,6 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
     # Said among the turns or in the closing block, these texts take their room from the story.
     depth_cost = sum(estimate_tokens(text) for text in depth_texts.values())
 
-    length_override = _LENGTH_OVERRIDES.get(reply_length)
-    if length_override:
-        global_instructions = (global_instructions + "\n\n" + length_override).strip()
-
     # What the model reads last carries the most weight.
     post_bits = []
     card_note = (character.get("post_history_instructions") or "").strip()
@@ -478,6 +504,10 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
         # A fact said again is still a reminder, wherever it is said.
         restated_cost = estimate_tokens(substitute(post_bits[-1], char_name=char_name,
                                                    user_name=user_name))
+    # Before the scene directive, which the player wrote and which wins when it says otherwise.
+    length_line = (_CONTINUE_LENGTH_LINES if continuing else _LENGTH_LINES).get(reply_length)
+    if length_line:
+        post_bits.append(length_line)
     scene_directive = ((conversation or {}).get("author_note") or "").strip()
     if scene_directive:
         post_bits.append(f"[Scene directive from {user_name}]: {scene_directive}")
@@ -655,3 +685,164 @@ def trim_reply(text: str, char_name: str, user_name: str) -> str:
             text = stripped[len(prefix):].lstrip()
             break
     return text.rstrip()
+
+
+# How far back in a reply a continuation is looked for saying it again, and how much it must say
+# again to be a repeat rather than a sentence that begins as the reply ended ("Elle", "Il dit").
+_ECHO_WINDOW = 400
+_ECHO_MIN_CHARS = 12
+_ECHO_MIN_WORDS = 2
+# What a model puts before the words it says again: quotes, asterisks, dashes, ellipses.
+_ECHO_LEAD = frozenset("\"'«»“”„‘’*-–—….")
+# The mark that closes each one a model may open before the words it says again, and closes
+# after them: left in, it would close nothing.
+_ECHO_CLOSER = {"*": "*", '"': '"', "«": "»", "“": "”", "„": "“"}
+# What may follow a mark that closes, before the space or the end of line after it.
+_CLOSING_PUNCTUATION = frozenset(".,;:!?…)]'’") | frozenset(_ECHO_CLOSER.values())
+# A dash after a mark breaks the sentence there, even glued to the next word: the mark closes.
+_BREAKING_DASHES = frozenset("–—")
+# A hyphen may break the sentence too ("sous*-il"), or join what the author wrote ("3*-4",
+# "mot*-ci"): it breaks only when no mark like this one comes later on the line.
+_HYPHEN = "-"
+# The spaces that go with such a closing mark, line breaks aside.
+_INLINE_SPACES = " \t  "
+
+
+def _squeezed(text: str) -> tuple[str, list[int]]:
+    """The text with each run of spaces as one, and for each of its characters the index in
+    ``text`` just past what it stands for."""
+    out, ends = [], []
+    for index, char in enumerate(text):
+        if char.isspace():
+            if out and out[-1] == " ":
+                ends[-1] = index + 1
+                continue
+            char = " "
+        out.append(char)
+        ends.append(index + 1)
+    return "".join(out), ends
+
+
+def _lead(said: str) -> int:
+    """How many characters at the start of a continuation come before the words it may repeat."""
+    count = 0
+    while count < len(said) and (said[count] == " " or said[count] in _ECHO_LEAD):
+        count += 1
+    return count
+
+
+def _is_echo(said: str) -> bool:
+    return len(said.strip()) >= _ECHO_MIN_CHARS and len(said.split()) >= _ECHO_MIN_WORDS
+
+
+def _opens(text: str, at: int) -> bool:
+    """Whether the mark at ``at`` opens rather than closes: a quote or an asterisk alike on both
+    sides opens when those before it are paired."""
+    mark = text[at]
+    return _ECHO_CLOSER[mark] != mark or text[:at].count(mark) % 2 == 0
+
+
+def _left_open(text: str, mark: str) -> bool:
+    closer = _ECHO_CLOSER[mark]
+    if closer == mark:
+        return text.count(mark) % 2 == 1
+    return text.rfind(mark) > text.rfind(closer)
+
+
+def _opened(marks: str, reply: str, before: str) -> str:
+    """The marks among ``marks``, put before the words said again, that the continuation opened
+    itself: not the reply's own, said again with its words or left open for it to close."""
+    own = set()
+    at = len(before)
+    while at and (before[at - 1] == " " or before[at - 1] in _ECHO_LEAD):
+        at -= 1
+        if before[at] in _ECHO_CLOSER and _opens(before, at):
+            own.add(before[at])
+    return "".join(mark for mark in dict.fromkeys(marks)
+                   if mark in _ECHO_CLOSER and mark not in own and not _left_open(reply, mark))
+
+
+def _echo_end(existing: str, body: str) -> tuple[int, str] | None:
+    """Where in ``body`` what comes after the reply begins, when ``body`` first says again the
+    reply's end, or the whole reply from its start, and the marks it opened before saying it;
+    None when it does not."""
+    head = existing.rstrip()
+    whole, _ = _squeezed(head)
+    tail, _ = _squeezed(head[-_ECHO_WINDOW:])
+    said, ends = _squeezed(body)
+    lead = _lead(said)
+    marks, said = said[:lead], said[lead:]
+    if whole and said.startswith(whole) and _is_echo(whole):
+        return ends[lead + len(whole) - 1], _opened(marks, head, "")
+    for size in range(min(len(tail), len(said)), 0, -1):
+        if tail[-size:] == said[:size]:
+            # The longest overlap: any shorter one is shorter still.
+            if not _is_echo(said[:size]):
+                return None
+            return ends[lead + size - 1], _opened(marks, head, whole[:len(whole) - size])
+    return None
+
+
+def _closes_here(line: str, at: int) -> bool:
+    """Whether a mark alike on both sides, at ``at`` in the line that follows a repeat, sits as a
+    closer: right after a word, and followed by the end of the line, a space or a dash, past any
+    closing punctuation; before a hyphen, only when it is the line's last mark of its kind.
+    Placed otherwise (before a word, a digit, an ellipsis glued to a word) it opens something
+    new, or is not a mark at all ("3*4")."""
+    after_word = at == 0 or not line[at - 1].isspace()
+    after = at + 1
+    while after < len(line) and line[after] in _CLOSING_PUNCTUATION:
+        after += 1
+    if after < len(line) and line[after] == _HYPHEN:
+        return after_word and line[at] not in line[after:]
+    return after_word and (after == len(line) or line[after].isspace() or line[after] in _BREAKING_DASHES)
+
+
+def _unpaired(rest: str, opened: str) -> str:
+    """What follows a repeat, without the marks that close those ``opened`` before it, and the
+    spaces just before them. Only in its first line, and not one that closes a mark opened
+    after the repeat."""
+    for mark in opened:
+        closer = _ECHO_CLOSER[mark]
+        line = rest.split("\n", 1)[0]
+        at = line.find(closer)
+        if at == -1:
+            continue
+        if closer == mark and not _closes_here(line, at):
+            continue
+        if closer == mark or mark not in line[:at]:
+            rest = rest[:at].rstrip(_INLINE_SPACES) + rest[at + 1:]
+    return rest
+
+
+def join_continuation(existing: str, body: str) -> str:
+    """A reply and the continuation a model wrote for it, as one: a model asked to go on often
+    first says the reply's end again, or the whole reply, and that is left out, with the quotes
+    it put around it. Otherwise a space goes between two words that would touch."""
+    found = _echo_end(existing, body)
+    if found is None:
+        joiner = "" if not existing or not body or existing[-1].isspace() or body[0].isspace() else " "
+        return existing + joiner + body
+    end, opened = found
+    rest = _unpaired(body[end:], opened)
+    if not rest.strip():
+        return existing
+    return existing + (rest.lstrip() if existing[-1:].isspace() else rest)
+
+
+def continuation_settled(existing: str, body: str) -> bool:
+    """Whether more of a continuation that begins with ``body`` could change what
+    ``join_continuation`` leaves out of it: until then, what it adds to the reply is not known."""
+    head = existing.rstrip()
+    whole, _ = _squeezed(head)
+    tail, _ = _squeezed(head[-_ECHO_WINDOW:])
+    said, _ = _squeezed(body)
+    said = said[_lead(said):]
+    if whole.startswith(said):
+        return False  # nothing but quotes yet, or the reply told again from its start
+    at = tail.find(said)
+    while at != -1:
+        if at + len(said) < len(tail):
+            return False  # the reply's end may still be what it says again
+        at = tail.find(said, at + 1)
+    return True

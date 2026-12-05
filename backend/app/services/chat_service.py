@@ -23,6 +23,7 @@ import aiosqlite
 from ..errors import (
     MODEL_EMPTY,
     MODEL_ERROR,
+    MODEL_ONLY_THOUGHT,
     MODEL_TOO_LONG,
     NO_AI_MESSAGE,
     NO_CONNECTION,
@@ -34,14 +35,18 @@ from ..prompting import embeddings, retrieval, ways
 from ..prompting.engine import (
     active_content,
     build_chat_payload,
+    continuation_settled,
     is_out_of_character,
+    join_continuation,
     speaking_name,
+    strip_thought,
     trim_reply,
 )
 from ..prompting.payloads import build_impersonate_payload, prompt_tokens
 from ..prompting.tokens import estimate_tokens
 from ..providers import Answer, ProviderError, complete_answer, get_provider, max_tokens_sent
-from ..providers.base import STOPPED_FOR_LENGTH, CallFigures, unwritten
+from ..providers.base import STOPPED_FOR_LENGTH, UNREACHABLE, CallFigures, unwritten
+from ..providers.catalog import family_of, is_local, is_loopback
 from ..repositories import characters as characters_repo
 from ..repositories import conversations as convo_repo
 from ..repositories import lore as lore_repo
@@ -62,9 +67,12 @@ _FLUSH_SECONDS = 1.0
 # The facts sent go with them, by their ids, for the panel to mark them.
 _CONTEXT_SHOWN = ("used_tokens", "budget", "context_size", "messages_included", "messages_total",
                   "lore_matched", "parts", "fact_ids")
+# A turn of its own, not the reply's start given to the model to go on from: not every server
+# takes that, and a model that reasons first often writes a new reply anyway.
 _CONTINUE_INSTRUCTION = (
-    "[Continue your previous reply exactly where it stopped. Do not repeat anything, "
-    "do not start over — just keep going seamlessly.]"
+    "[Your previous reply was cut off. Write only what comes next, as if your words were glued "
+    "to its last word: do not repeat any of it, do not start a new reply, and use the capitals "
+    "and punctuation that fit where it stopped.]"
 )
 
 
@@ -257,12 +265,44 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         if meta != answering["meta"]:
             answering = await convo_repo.update_message(db, answering["id"], meta=meta) or answering
 
+    async def all_answered() -> None:
+        """The reply answers every message of the person's since the last one, not only the newest:
+        one left without its reply keeps its mark until then."""
+        await say_unanswered(None)
+        for m in reversed(history):
+            if m["role"] != "user":
+                break
+            if m["id"] != answering["id"] and "unanswered" in (m.get("meta") or {}):
+                meta = {k: v for k, v in m["meta"].items() if k != "unanswered"}
+                await convo_repo.update_message(db, m["id"], meta=meta)
+
+    def failed(why: dict) -> dict:
+        """What the person is told of a reply that did not come, with what helps: the ceiling an
+        only-thought reply was written under, and whether an unreachable service is on this
+        network."""
+        if why["kind"] == MODEL_ONLY_THOUGHT:
+            model = ai[0]
+            return {**why, "ceiling": {"mode": model.get("reply_cap_mode") or "auto",
+                                       "tokens": max_tokens_sent(call),
+                                       "model_id": call["model_id"]}}
+        if why["kind"] == UNREACHABLE:
+            service = ai[1]
+            base_url = service.get("base_url") or ""
+            family = family_of(service.get("provider") or "", base_url,
+                               service.get("family") or "generic", service.get("family_url"))
+            return {**why, "local": is_local(family, base_url) or is_loopback(base_url)}
+        return why
+
     if answering is not None:
         await say_unanswered(True)
     turn.user_message = answering
     turn.message_id = target["id"] if target else new_id()
     existing = target["variants"][target["active_index"]] if continue_mode else ""
     turn.text = existing
+    # A continuation's start is held back until what it says again of the reply is known, so that
+    # what a page shows is what is kept.
+    holding = continue_mode
+    shown = ""  # what a continuation has added to the reply on screen
     turn.accepted.set()
 
     memories, lore_entries = story["memories"], story["lore_entries"]
@@ -279,7 +319,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             messages=history, connection=for_engine(call),
             global_instructions=settings.get("global_instructions") or "",
             memories=memories, lore_entries=lore_entries,
-            reply_length=way["reply_length"],
+            # A continuation is told the most it may add, by the way's length.
+            reply_length=way["reply_length"], continuing=continue_mode,
             history_limit=way["history_limit"],
             relevance_scores=relevance_scores,
             retrieved_passages=passages,
@@ -342,18 +383,45 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                     continue
                 if event.type != "delta":
                     thought += event.count  # reasoning is no word of the reply, nor its first
+                    turn.think()
                     continue
                 first_token_at = first_token_at or time.monotonic()
-                if not chunks and existing[-1:].strip() and event.text[:1].strip():
-                    turn.add(" ")  # as the version is saved
                 chunks.append(event.text)
-                turn.add(event.text)
+                if continue_mode:
+                    show()
+                else:
+                    turn.add(event.text)
+
+    def show(ended: bool = False) -> None:
+        """Shows what a continuation adds to the reply, joined to it, as far as that is sure:
+        nothing while its start is held, unless it has ``ended``; and no space at its end yet, for
+        a closing mark that follows takes it away with it. Thinking a model writes into it first
+        is never shown, as a reply's is not: the reply it goes on with is shown meanwhile."""
+        nonlocal holding, shown
+        raw = "".join(chunks)
+        body = strip_thought(raw)
+        if not body:
+            if raw.lstrip().startswith("<think>"):
+                turn.think()
+            return
+        if holding and not ended and not continuation_settled(existing, body):
+            return
+        holding = False
+        added = join_continuation(existing, body)[len(existing):].rstrip()
+        if len(added) > len(shown):
+            turn.add(added[len(shown):])
+            shown = added
+
+    def added_text() -> str:
+        """What the turn adds to the message, as it is saved: a continuation joined to its reply."""
+        body = trim_reply("".join(chunks), char_name=char_name, user_name=user_name)
+        return join_continuation(existing, body)[len(existing):] if continue_mode else body
 
     async def save(ending: dict | None = None, at_ceiling: bool = False) -> None:
         """What has arrived, cut short unless ``ending`` says how a whole version ended;
         ``at_ceiling``: it ended because the connection's max tokens were reached."""
         nonlocal written
-        body = trim_reply("".join(chunks), char_name=char_name, user_name=user_name)
+        body = added_text()
         if not body:
             return
         marks = sorted(others if ending is not None else others | {index})
@@ -377,7 +445,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         # length, and whether its thinking took the room from a reply that barely began.
         cuts = {k: v for k, v in _cut_why(target).items() if k != str(index)} if target else {}
         if at_ceiling:
-            stored = (existing + body) if continue_mode else body
+            stored = existing + body
             cuts[str(index)] = {"mode": ai[0].get("reply_cap_mode") or "auto",
                                 "length": way["reply_length"],
                                 "thought": thought > 0 and len(stored) < _THOUGHT_TOOK_THE_ROOM,
@@ -388,8 +456,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         if target:
             variants = list(target["variants"])
             if continue_mode:
-                joiner = "" if not existing or existing[-1].isspace() or body[0].isspace() else " "
-                variants[index] = existing + joiner + body
+                variants[index] = existing + body
             else:
                 variants.append(body)
             await convo_repo.update_message(db, target["id"], variants=variants, active_index=index,
@@ -400,7 +467,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             await convo_repo.add_message(db, convo["id"], "assistant", [body], meta=meta,
                                          message_id=turn.message_id)
             if answering is not None:
-                await say_unanswered(None)
+                await all_answered()
         written = True
 
     # At most three passes. A model that answers nothing to a story opening on the greeting is
@@ -428,7 +495,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             try:
                 while not turn.reading.done():
                     await asyncio.wait({turn.reading}, timeout=_FLUSH_SECONDS)
-                    if not turn.reading.done():
+                    # What is held back is not shown yet, and is not saved either.
+                    if not turn.reading.done() and not holding:
                         await save()
             except BaseException:
                 # A cancel that lands in a save leaves its write open on this connection, and the
@@ -441,7 +509,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             recording.mark(calls.outcome_of(
                 error, getattr(provider, "figures", None) or CallFigures(),
                 stopped=turn.reading.cancelled(),
-                wrote=bool(trim_reply("".join(chunks), char_name=char_name, user_name=user_name))),
+                wrote=bool(added_text())),
                 error=error)
         if not chunks and not turn.stopped and learning.is_too_long(error):
             if asked_shorter:
@@ -498,11 +566,13 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         if why := limits.due(model, service, limits.started_at, after_reply=True):
             limits.schedule_refresh(model["id"], fresh=why == "loaded")
 
-    text = trim_reply("".join(chunks), char_name=char_name, user_name=user_name)
+    if holding and chunks:
+        show(ended=True)  # the stream ended, or was stopped, while its start was held
+    text = added_text()
     if error is not None and not isinstance(error, ProviderError):
         await save()  # what arrived is kept before whatever broke is told
         raise error
-    failure = {"kind": error.kind, "message": error.message} if error else None
+    failure = failed({"kind": error.kind, "message": error.message}) if error else None
     if turn.stopped or failure is not None:
         # What arrived is the reply as far as it goes, every word of it.
         await save()
@@ -510,10 +580,16 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             await say_unanswered(None if turn.stopped else failure)
         return None if turn.stopped else failure
     if not text:
+        if continue_mode and trim_reply("".join(chunks), char_name=char_name,
+                                        user_name=user_name).strip():
+            # It wrote, but only what the reply already said: nothing to add, however long it
+            # thought before.
+            return {"kind": "nothing_added", "message": "The model had nothing to add."}
         if why := unwritten(Answer(text, thought, stop)):
             failure = {"kind": why.kind, "message": why.message}
             if why.reason:
                 failure["reason"] = why.reason
+            failure = failed(failure)
         elif continue_mode:
             return {"kind": "nothing_added", "message": "The model had nothing to add."}
         else:
@@ -561,8 +637,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     return None
 
 
-async def impersonate(db: aiosqlite.Connection, convo_id: str) -> dict:
-    """Ghost-write the player's next message. Returns {"text": ...}."""
+async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") -> dict:
+    """Ghost-write the player's next message, or what follows ``draft``, what they have typed of
+    it. Returns {"text": ...}, what the model wrote: the page joins it to what is typed."""
     convo, character, persona, call, settings, ai = await _resolve(db, convo_id)
     char_name = speaking_name(character)
     user_name = (persona or {}).get("name") or "User"
@@ -572,7 +649,7 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str) -> dict:
 
     payload = build_impersonate_payload(
         character, persona, convo, messages, for_engine(call),
-        history_limit=ways.way_for(convo, settings)["history_limit"])
+        history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
     provider = get_provider(call)
     async with calls.recording(provider, ai, calls.for_conversation("pen", convo, character),
                                prompt_estimate=prompt_tokens(payload)) as recording:

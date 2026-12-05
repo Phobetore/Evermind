@@ -469,8 +469,11 @@ async def total(db: aiosqlite.Connection, *, model: str | None, card: str | None
             "unpriced_calls": row[2] or 0, "free": row[1] > 0 and not row[3]}
 
 
-# Kept out of the file: the server's usage object is for a later reading, not for a sheet.
-_NOT_EXPORTED = ("usage_raw",)
+# Kept out of the file: the server's usage object is for a later reading, not for a sheet; and
+# whether a call ran into its ceiling, which its outcome says.
+_NOT_EXPORTED = ("usage_raw", "cut")
+# A whole call that ran into its ceiling is a reply cut short, not a whole one.
+_OUTCOME_SHOWN = "CASE WHEN outcome = 'whole' AND cut = 1 THEN 'cut' ELSE outcome END"
 # A cell a spreadsheet would run as a formula.
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
 _BATCH = 500
@@ -494,15 +497,17 @@ def _csv_line(values) -> str:
 
 async def export_rows(lo: str | None, hi: str | None) -> AsyncIterator[str]:
     """Every ended call from ``lo`` to ``hi`` as CSV lines, the header first: every column but
-    usage_raw, in the migration's order. On a connection of its own, by batches, since the
-    response is sent after the request's own connection is closed."""
+    usage_raw and cut, in the migrations' order, the outcome `cut` for a whole call cut short. On
+    a connection of its own, by batches, since the response is sent after the request's own
+    connection is closed."""
     conn = await _connect()
     try:
         columns = [r["name"] for r in await (await conn.execute(
             "PRAGMA table_info(calls)")).fetchall() if r["name"] not in _NOT_EXPORTED]
         yield _csv_line(columns)
         cursor = await conn.execute(
-            f"SELECT {', '.join(columns)} FROM calls"
+            f"SELECT {', '.join(_OUTCOME_SHOWN if c == 'outcome' else c for c in columns)}"
+            " FROM calls"
             " WHERE outcome <> 'running' AND (:lo IS NULL OR started_at >= :lo)"
             " AND (:hi IS NULL OR started_at < :hi) ORDER BY started_at, id",
             {"lo": lo, "hi": hi})

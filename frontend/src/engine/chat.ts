@@ -16,7 +16,7 @@ import {
   type LoreEntrySettings,
 } from "./lorebook";
 import { expandMacros, hasOriginalMacro, substitute, substituteOriginal } from "./macros";
-import { PY_WS, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, sliceCodePoints, stripThought } from "./text";
+import { PY_WS, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, pyWords, sliceCodePoints, stripThought } from "./text";
 import { estimateTokens } from "./tokens";
 import { factsBudget, loreBudget, maxFacts, type Parts, type ReminderFields } from "./ways";
 
@@ -127,7 +127,7 @@ export interface ChatInput {
   global_instructions?: string;
   memories?: readonly PromptMemory[] | null;
   lore_entries?: readonly PromptLoreEntry[] | null;
-  reply_length?: string;
+  reply_length?: string | null;
   history_limit?: number;
   relevance_scores?: Record<string, number> | null;
   retrieved_passages?: readonly PromptPassage[] | null;
@@ -142,6 +142,9 @@ export interface ChatInput {
   /** True: the stats also name the facts shown, by their ids, for a reply to keep what was sent
    *  with it. */
   fact_ids?: boolean;
+  /** True: the turns end on the instruction that continues a reply, which is told the most it
+   *  may add rather than the length of a reply. */
+  continuing?: boolean;
 }
 
 /** What the builder reports about the prompt it made: the first six are shown, the last
@@ -204,8 +207,9 @@ const NOTE_DEPTH = 4; // CharacterIn's default, for a character that says nothin
 
 /** The instruction a continuation sends as the player's turn, after the reply it extends. */
 export const CONTINUE_INSTRUCTION =
-  "[Continue your previous reply exactly where it stopped. Do not repeat anything, " +
-  "do not start over — just keep going seamlessly.]";
+  "[Your previous reply was cut off. Write only what comes next, as if your words were glued " +
+  "to its last word: do not repeat any of it, do not start a new reply, and use the capitals " +
+  "and punctuation that fit where it stopped.]";
 
 /** Python's `sorted(items, key=key, reverse=reverse)`. Stable both ways: equal keys keep
  *  the order they came in, even reversed. The keys are compared, never subtracted, so
@@ -249,8 +253,22 @@ export interface GreetingCard extends PromptCharacter {
 /** The variants of a new conversation's first message, from the card's greeting and its
  *  alternates, the blank ones left out; none when nothing is left. */
 export function openingGreetings(character: GreetingCard, personaName: string | null, convoId: string): string[] {
+  return rankedOpenings(character, personaName, convoId).map(([, text]) => text);
+}
+
+/** Which of `openingGreetings` a new conversation starts on: the one from the card's opening
+ *  `opening` (0 its greeting, n its n-th alternate), the one shown when it was started. One the
+ *  blank ones left out, or one the card does not have: the first. */
+export function openingVariant(character: GreetingCard, personaName: string | null, convoId: string, opening: number): number {
+  const at = rankedOpenings(character, personaName, convoId).findIndex(([rank]) => rank === opening);
+  return at === -1 ? 0 : at;
+}
+
+/** The variants of a new conversation's first message, each with its rank on the card. */
+function rankedOpenings(character: GreetingCard, personaName: string | null, convoId: string): [number, string][] {
   const greetings = [character.greeting, ...(character.alternate_greetings ?? [])]
-    .filter((g): g is string => !!g && pyStrip(g) !== "");
+    .map((g, rank): [number, string | null | undefined] => [rank, g])
+    .filter((pair): pair is [number, string] => !!pair[1] && pyStrip(pair[1]) !== "");
   if (!greetings.length) return [];
   const userName = personaName || "User";
   const charName = speakingName(character);
@@ -258,9 +276,11 @@ export function openingGreetings(character: GreetingCard, personaName: string | 
   // the turns draw them, and a greeting they leave blank is dropped: the story would otherwise
   // open on a turn that says nothing.
   if (onCardRules(character)) {
-    return greetings.map((g) => expandMacros(g, charName, userName, convoId)).filter((v) => pyStrip(v) !== "");
+    return greetings
+      .map(([rank, g]): [number, string] => [rank, expandMacros(g, charName, userName, convoId)])
+      .filter(([, v]) => pyStrip(v) !== "");
   }
-  return greetings.map((g) => substitute(g, charName, userName));
+  return greetings.map(([rank, g]) => [rank, substitute(g, charName, userName)]);
 }
 
 /** The example dialogues as blocks, as SillyTavern reads them: split on <START> whatever its
@@ -491,15 +511,25 @@ function buildSystem(parts: SystemParts): { system: string; reminders: number } 
   };
 }
 
+// The length a way asks for, in words: read last, a count of words is kept better than a
+// description at the head of the prompt, and the same whatever the length of the story. A bound,
+// not a range: a model keeps to "at most" and runs past the top of "about".
 // A Map, not an object: "constructor" is no length.
-const LENGTH_OVERRIDES = new Map([
-  ["short", "LENGTH OVERRIDE: keep every reply to ONE tight paragraph. Dense, punchy, no padding."],
+const LENGTH_LINES = new Map([
+  ["short", "[Length: one tight paragraph, at most 100 words.]"],
+  ["medium", "[Length: 1 to 3 paragraphs, at most 250 words.]"],
   [
     "long",
-    "LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, " +
-      "with deep sensory and emotional detail — still ending on something " +
-      "{{user}} can react to.",
+    "[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something " +
+      "{{user}} can react to.]",
   ],
+]);
+// What a continuation may add, by the same length: told nothing, or a whole reply's count, it
+// writes a second reply's worth after the first.
+const CONTINUE_LENGTH_LINES = new Map([
+  ["short", "[Length: at most 60 more words.]"],
+  ["medium", "[Length: at most 150 more words.]"],
+  ["long", "[Length: at most 300 more words.]"],
 ]);
 
 interface Turn {
@@ -595,7 +625,7 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   const historyLimit = input.history_limit ?? 0;
   const relevanceScores = input.relevance_scores ?? null;
   const passages = input.retrieved_passages ?? null;
-  let globalInstructions = input.global_instructions ?? "";
+  const globalInstructions = input.global_instructions ?? "";
 
   const charName = speakingName(character);
   const userName = persona?.name || "User";
@@ -655,9 +685,6 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   let depthCost = 0;
   for (const text of depthTexts.values()) depthCost += estimateTokens(text);
 
-  const lengthOverride = LENGTH_OVERRIDES.get(input.reply_length ?? "medium");
-  if (lengthOverride) globalInstructions = pyStrip(globalInstructions + "\n\n" + lengthOverride);
-
   // What the model reads last carries the most weight.
   const postBits: string[] = [];
   const cardNote = pyStrip(character.post_history_instructions || "");
@@ -674,6 +701,11 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
     // A fact said again is still a reminder, wherever it is said.
     restatedCost = estimateTokens(substitute(restated, charName, userName));
   }
+  // Before the scene directive, which the player wrote and which wins when it says otherwise.
+  // Null asks for no length; left out, the medium one. A continuation reads the most it may add.
+  const lines = input.continuing ? CONTINUE_LENGTH_LINES : LENGTH_LINES;
+  const lengthLine = input.reply_length === null ? undefined : lines.get(input.reply_length ?? "medium");
+  if (lengthLine) postBits.push(lengthLine);
   const sceneDirective = pyStrip(conversation?.author_note || "");
   if (sceneDirective) postBits.push(`[Scene directive from ${userName}]: ${sceneDirective}`);
   // Instructions their markers leave blank, a comment alone, are none: the reminder of who to
@@ -849,6 +881,174 @@ export function trimReply(text: string, charName: string, userName: string): str
     }
   }
   return pyRstrip(body);
+}
+
+// How far back in a reply a continuation is looked for saying it again, and how much it must say
+// again to be a repeat rather than a sentence that begins as the reply ended ("Elle", "Il dit").
+const ECHO_WINDOW = 400;
+const ECHO_MIN_CHARS = 12;
+const ECHO_MIN_WORDS = 2;
+// What a model puts before the words it says again: quotes, asterisks, dashes, ellipses.
+const ECHO_LEAD = new Set([..."\"'«»“”„‘’*-–—…."]);
+// The mark that closes each one a model may open before the words it says again, and closes
+// after them: left in, it would close nothing.
+const ECHO_CLOSER = new Map(Object.entries({ "*": "*", '"': '"', "«": "»", "“": "”", "„": "“" }));
+// What may follow a mark that closes, before the space or the end of line after it.
+const CLOSING_PUNCTUATION = new Set([...".,;:!?…)]'’", ...ECHO_CLOSER.values()]);
+// A dash after a mark breaks the sentence there, even glued to the next word: the mark closes.
+const BREAKING_DASHES = new Set([..."–—"]);
+// A hyphen may break the sentence too ("sous*-il"), or join what the author wrote ("3*-4",
+// "mot*-ci"): it breaks only when no mark like this one comes later on the line.
+const HYPHEN = "-";
+// The spaces that go with such a closing mark, line breaks aside.
+const INLINE_SPACES_AT_END = /[ \t  ]+$/u;
+const A_SPACE = new RegExp(`^[${PY_WS}]$`);
+
+/** The text's code points, each run of spaces as one, and for each the number of code points of
+ *  the text up to just past what it stands for: Python counts and slices by code point. */
+function squeezed(points: string[]): { said: string[]; ends: number[] } {
+  const said: string[] = [];
+  const ends: number[] = [];
+  points.forEach((point, index) => {
+    if (A_SPACE.test(point)) {
+      if (said.at(-1) === " ") {
+        ends[ends.length - 1] = index + 1;
+        return;
+      }
+      point = " ";
+    }
+    said.push(point);
+    ends.push(index + 1);
+  });
+  return { said, ends };
+}
+
+/** How many code points at the start of a continuation come before the words it may repeat. */
+function echoLead(said: string[]): number {
+  let count = 0;
+  while (count < said.length && (said[count] === " " || ECHO_LEAD.has(said[count]))) count++;
+  return count;
+}
+
+const isEcho = (said: string) => [...pyStrip(said)].length >= ECHO_MIN_CHARS && pyWords(said).length >= ECHO_MIN_WORDS;
+
+/** The reply whole and its last ECHO_WINDOW code points, each squeezed, as both functions read it. */
+function replyEnd(existing: string) {
+  const head = [...pyRstrip(existing)];
+  return { whole: squeezed(head).said.join(""), tail: squeezed(head.slice(-ECHO_WINDOW)).said.join("") };
+}
+
+const countOf = (text: string, mark: string) => text.split(mark).length - 1;
+
+/** Whether the mark at `at` opens rather than closes: a quote or an asterisk alike on both sides
+ *  opens when those before it are paired. Every mark is one code unit. */
+function opens(text: string, at: number): boolean {
+  const mark = text[at];
+  return ECHO_CLOSER.get(mark) !== mark || countOf(text.slice(0, at), mark) % 2 === 0;
+}
+
+function leftOpen(text: string, mark: string): boolean {
+  const closer = ECHO_CLOSER.get(mark)!;
+  if (closer === mark) return countOf(text, mark) % 2 === 1;
+  return text.lastIndexOf(mark) > text.lastIndexOf(closer);
+}
+
+/** The marks among `marks`, put before the words said again, that the continuation opened
+ *  itself: not the reply's own, said again with its words or left open for it to close. */
+function opened(marks: string[], reply: string, before: string): string[] {
+  const own = new Set<string>();
+  let at = before.length;
+  while (at && (before[at - 1] === " " || ECHO_LEAD.has(before[at - 1]))) {
+    at--;
+    if (ECHO_CLOSER.has(before[at]) && opens(before, at)) own.add(before[at]);
+  }
+  return [...new Set(marks)].filter((mark) => ECHO_CLOSER.has(mark) && !own.has(mark) && !leftOpen(reply, mark));
+}
+
+/** Where in `body`, in code points, what comes after the reply begins, when `body` first says
+ *  again the reply's end, or the whole reply from its start, and the marks it opened before
+ *  saying it; null when it does not. */
+function echoEnd(existing: string, body: string): { end: number; opened: string[] } | null {
+  const { whole, tail } = replyEnd(existing);
+  const head = pyRstrip(existing);
+  const tailPoints = [...tail];
+  const { said: points, ends } = squeezed([...body]);
+  const lead = echoLead(points);
+  const marks = points.slice(0, lead);
+  const said = points.slice(lead);
+  const wholePoints = [...whole];
+  if (wholePoints.length && said.slice(0, wholePoints.length).join("") === whole && isEcho(whole)) {
+    return { end: ends[lead + wholePoints.length - 1], opened: opened(marks, head, "") };
+  }
+  for (let size = Math.min(tailPoints.length, said.length); size > 0; size--) {
+    const start = said.slice(0, size).join("");
+    if (tailPoints.slice(-size).join("") === start) {
+      // The longest overlap: any shorter one is shorter still.
+      if (!isEcho(start)) return null;
+      const before = wholePoints.slice(0, wholePoints.length - size).join("");
+      return { end: ends[lead + size - 1], opened: opened(marks, head, before) };
+    }
+  }
+  return null;
+}
+
+/** Whether a mark alike on both sides, at `at` in the line that follows a repeat, sits as a
+ *  closer: right after a word, and followed by the end of the line, a space or a dash, past any
+ *  closing punctuation; before a hyphen, only when it is the line's last mark of its kind.
+ *  Placed otherwise (before a word, a digit, an ellipsis glued to a word) it opens something
+ *  new, or is not a mark at all ("3*4"). Every mark and punctuation is one code unit. */
+function closesHere(line: string, at: number): boolean {
+  const afterWord = at === 0 || !A_SPACE.test(line[at - 1]);
+  let after = at + 1;
+  while (after < line.length && CLOSING_PUNCTUATION.has(line[after])) after++;
+  if (after < line.length && line[after] === HYPHEN) return afterWord && !line.slice(after).includes(line[at]);
+  return afterWord && (after === line.length || A_SPACE.test(line[after]) || BREAKING_DASHES.has(line[after]));
+}
+
+/** What follows a repeat, without the marks that close those `opened` before it, and the spaces
+ *  just before them. Only in its first line, and not one that closes a mark opened after the
+ *  repeat. */
+function unpaired(rest: string, marks: string[]): string {
+  for (const mark of marks) {
+    const closer = ECHO_CLOSER.get(mark)!;
+    const line = rest.split("\n", 1)[0];
+    const at = line.indexOf(closer);
+    if (at === -1) continue;
+    if (closer === mark && !closesHere(line, at)) continue;
+    if (closer === mark || !line.slice(0, at).includes(mark)) {
+      rest = rest.slice(0, at).replace(INLINE_SPACES_AT_END, "") + rest.slice(at + 1);
+    }
+  }
+  return rest;
+}
+
+/** A reply and the continuation a model wrote for it, as one: a model asked to go on often first
+ *  says the reply's end again, or the whole reply, and that is left out, with the quotes it put
+ *  around it. Otherwise a space goes between two words that would touch. */
+export function joinContinuation(existing: string, body: string): string {
+  const found = echoEnd(existing, body);
+  if (found === null) {
+    const joiner = !existing || !body || A_SPACE.test(existing.at(-1)!) || A_SPACE.test(body[0]) ? "" : " ";
+    return existing + joiner + body;
+  }
+  const rest = unpaired([...body].slice(found.end).join(""), found.opened);
+  if (!pyStrip(rest)) return existing;
+  return existing + (existing && A_SPACE.test(existing.at(-1)!) ? pyLstrip(rest) : rest);
+}
+
+/** Whether more of a continuation that begins with `body` could change what `joinContinuation`
+ *  leaves out of it: until then, what it adds to the reply is not known. */
+export function continuationSettled(existing: string, body: string): boolean {
+  const { whole, tail } = replyEnd(existing);
+  const points = squeezed([...body]).said;
+  const said = points.slice(echoLead(points)).join("");
+  // Nothing but quotes yet, or the reply told again from its start.
+  if (whole.startsWith(said)) return false;
+  for (let at = tail.indexOf(said); at !== -1; at = tail.indexOf(said, at + 1)) {
+    // The reply's end may still be what it says again.
+    if (at + said.length < tail.length) return false;
+  }
+  return true;
 }
 
 // Python's `\s` in a pattern on text is what `str.isspace()` calls a space.

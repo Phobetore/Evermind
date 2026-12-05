@@ -61,6 +61,7 @@ class CallFigures:
     model_served: str | None = None    # the chunk's `model`
     upstream: str | None = None        # OpenRouter's `provider`
     stop: str | None = None            # the stop reason as the server gave it, before any mapping
+    cut: bool = False                  # it stopped for length: it ran into its ceiling
     chars_out: int = 0                 # visible characters received
     thought_chars: int = 0             # reasoning characters received
     sent: bool = False                 # the status line came back: the request reached the server
@@ -278,6 +279,8 @@ class Provider:
                         self.figures.thought_chars += len(text)
                         yield ProviderEvent(type="thought", count=len(text))
                 else:
+                    if event.type == "done":  # how it ended, for the row of the call
+                        self.figures.cut = event.stop == STOPPED_FOR_LENGTH
                     yield event
 
     async def _events(self, payload: PromptPayload) -> AsyncIterator[ProviderEvent]:

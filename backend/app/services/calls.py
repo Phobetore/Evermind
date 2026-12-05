@@ -301,7 +301,7 @@ _INSERT = (f"INSERT INTO calls ({', '.join(_COLUMNS)})"
            f" VALUES ({', '.join(':' + c for c in _COLUMNS)})")
 _ENDED = ("ended_at", "outcome", "status", "model_served", "upstream", "generation_id",
           "tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write", "tokens_reasoning",
-          "tokens_source", "cost", "cost_upstream", "cost_source", "usage_raw")
+          "tokens_source", "cost", "cost_upstream", "cost_source", "usage_raw", "cut")
 _END = (f"UPDATE calls SET {', '.join(f'{c} = :{c}' for c in _ENDED)} WHERE id = :id")
 
 
@@ -414,6 +414,7 @@ class Recording:
             "tokens_reasoning": tokens.reasoning, "tokens_source": tokens.source,
             "cost": cost, "cost_upstream": upstream_cost, "cost_source": cost_source,
             "usage_raw": json.dumps(figures.usage) if figures.usage else None,
+            "cut": int(figures.cut),
         }
         # Its own task, shielded: a second cancel, or the caller's own end, does not cut it.
         await asyncio.shield(_spawn(self._end({**self._row, **ended})))

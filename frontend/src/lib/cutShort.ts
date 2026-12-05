@@ -1,5 +1,5 @@
 import type { Translate } from "@/i18n/I18nProvider";
-import type { Message } from "@/types";
+import type { Message, TurnFailure } from "@/types";
 
 /** Whether the version of a reply on screen was cut short: the server says which versions were,
  *  by their index, from the first write of one until its last says it is whole. */
@@ -55,8 +55,32 @@ export function cutAtCeilingOf(
     && ceilingTokens(message) !== null && ceilingTokens(message) === ai.reply_cap.tokens;
 }
 
+/** Whether a reply that only thought did so under the ceiling `ai` keeps by hand, and so lifting it
+ *  is what would help: the server says the ceiling it was written under, of which AI; the same AI
+ *  answers, still with that figure of its own. */
+export function thoughtUnderCeilingOf(
+  failure: TurnFailure,
+  ai: { id: string; reply_cap: { mode: string; tokens: number | null } },
+): boolean {
+  const under = failure.kind === "model_only_thought" ? failure.ceiling : undefined;
+  return Boolean(under) && under!.mode === "fixed" && typeof under!.tokens === "number"
+    && under!.model_id === ai.id && ai.reply_cap.mode === "fixed" && ai.reply_cap.tokens === under!.tokens;
+}
+
+/** The person's messages that keep a mark of their own for being left without a reply: one the server
+ *  still says is unanswered, followed by another of theirs and by no reply. The last is not one: the
+ *  note under the story speaks for it. */
+export function unansweredMarks(messages: Pick<Message, "id" | "role" | "meta">[]): Set<string> {
+  const marked = new Set<string>();
+  for (const [at, message] of [...messages.entries()].reverse()) {
+    if (message.role !== "user") break;
+    if (at < messages.length - 1 && message.meta?.unanswered) marked.add(message.id);
+  }
+  return marked;
+}
+
 /** What can be done about a cut reply from the line under it. */
-export type CutAction = "extend" | "letEvermind" | "longHere" | "retry";
+export type CutAction = "extend" | "letEvermind" | "letEvermindRetry" | "longHere" | "retry";
 
 const LENGTHS = ["short", "medium", "long"];
 
@@ -76,7 +100,8 @@ function causeOf(message: Pick<Message, "meta" | "active_index">) {
 
 /** The line under a cut reply and the buttons that help, by what cut it. A reply cut before the
  *  cause was stored says what it said then; only a figure of the AI's own can be lifted. No amount
- *  is ever said here. "letEvermind" is shown only where the page can lift the AI's ceiling. */
+ *  is ever said here. "letEvermind" and "letEvermindRetry" are shown only where the page can lift
+ *  the AI's ceiling. */
 export function describeCut(
   message: Pick<Message, "meta" | "active_index">,
   t: Translate,
@@ -85,7 +110,8 @@ export function describeCut(
   const ceiling = describeCeiling(message, t)!;
   const cause = causeOf(message);
   if (!cause) return { text: ceiling, actions: ceilingTokens(message) !== null ? ["letEvermind"] : [] };
-  if (cause.mode === "fixed") return { text: ceiling, actions: ["extend", "letEvermind"] };
+  // Its thinking took the room under a figure typed by hand: the reply asked again with it lifted.
+  if (cause.mode === "fixed") return { text: ceiling, actions: ["extend", cause.thought ? "letEvermindRetry" : "letEvermind"] };
   if (cause.thought) return { text: t("chat.message.cutThought"), actions: ["extend", "retry"] };
   if (cause.mode === "auto") {
     return {
@@ -94,4 +120,24 @@ export function describeCut(
     };
   }
   return { text: t("chat.message.cutAtCeilingUnset"), actions: ["extend"] };
+}
+
+/** For display only: the action a cut version left open in its last paragraph, closed, so that a
+ *  bare `*` is not shown. Open means an odd number of single asterisks there, `**` not counted
+ *  and `\*` not one. The stored text is never changed: Continue lets the model close it. */
+export function closeOpenAction(text: string): string {
+  const trimmed = text.trimEnd();
+  const last = trimmed.split(/\n[ \t]*\n/).pop() ?? "";
+  // A run of three is bold and italic: one single and one pair.
+  const runs = last.replace(/\\\*/g, "").match(/\*+/g) ?? [];
+  const singles = runs.reduce((n, run) => n + (run.length % 2), 0);
+  if (singles % 2 === 0) return text;
+  // Opened with no word after it yet (a stream often sends the `*` alone): closing it would show
+  // `**`, which is no action at all, so it is left out until a word comes. What is left may still
+  // hold an open action, as when bold is opened alone inside one.
+  const bare = trimmed.match(/(^|\s)\*+$/);
+  if (bare) return closeOpenAction(trimmed.slice(0, bare.index).trimEnd());
+  // Bold left open inside the action would leave its own `**` shown: `***` closes both.
+  const pairs = runs.reduce((n, run) => n + Math.floor(run.length / 2), 0);
+  return `${trimmed}${pairs % 2 === 1 ? "***" : "*"}`;
 }

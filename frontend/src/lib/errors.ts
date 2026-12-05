@@ -94,8 +94,10 @@ const KIND_KEYS: Record<string, string> = {
   // No answer from Evermind itself.
   network: "errors.unreachable",
   offline: "errors.offline",
-  // The page's own: a message that got no answer, and that the server, answering since, does not have.
+  // The page's own: a message that got no answer, and that the server, answering since, does not
+  // have; and one whose request is still on its way, which may yet arrive.
   not_sent: "errors.notSent",
+  not_arrived: "chat.stream.notArrived",
   // The Anna edition's storage: a value over what it keeps (its resource unknown), a full storage,
   // a change made elsewhere at the same time, a store this version cannot read, and what this
   // edition does not do yet.

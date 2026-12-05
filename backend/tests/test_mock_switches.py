@@ -38,10 +38,11 @@ def mock():
     server.server_close()
 
 
-def ask(url: str, system: str, said: str, *, usage: bool = False) -> dict:
+def ask(url: str, system: str, said: str, *, usage: bool = False, ceiling: int | None = None) -> dict:
     """What the mock answered a request whose story says ``said``: its status, words, reasoning,
     how it ended, its count, and how long it took. ``usage`` asks for its count, as Evermind
-    does. A Condense is given ``said`` as the one fact of the one group it merges."""
+    does; ``ceiling``, the max tokens sent. A Condense is given ``said`` as the one fact of the one
+    group it merges."""
     began = time.monotonic()
     given = (f"FACTS TO CONSOLIDATE:\n\nGROUP 1 (turns 0\u20133):\nF1 t3: {said}" if system == CONSOLIDATE
              else f"(turn 3) {said}")
@@ -49,6 +50,8 @@ def ask(url: str, system: str, said: str, *, usage: bool = False) -> dict:
         {"role": "system", "content": system}, {"role": "user", "content": given}]}
     if usage:
         body["stream_options"] = {"include_usage": True}
+    if ceiling is not None:
+        body["max_tokens"] = ceiling
     text = reasoning = ""
     finish = counted = None
     # Read as the server does, to its last line: the stream sends no length, and stays open.
@@ -112,8 +115,15 @@ def withholds(answer):
     return answer["status"] == 200 and answer["text"] == "" and answer["finish"] == "content_filter"
 
 
+def acts(answer):
+    """One action, as roleplay writes one: between two asterisks, and none inside."""
+    text = answer["text"].strip()
+    return (an_ordinary_reply(answer) and text.startswith("*") and text.endswith("*")
+            and text.count("*") == 2)
+
+
 CHAT_SWITCHES = {"MOCK_REASONS_ONLY": reasons_only, "MOCK_HITS_CEILING": hits_ceiling,
-                 "MOCK_WITHHOLDS": withholds}
+                 "MOCK_WITHHOLDS": withholds, "MOCK_ACTS": acts}
 
 
 @pytest.mark.parametrize("switch", sorted(CHAT_SWITCHES))
@@ -167,6 +177,22 @@ def test_a_switch_of_the_replies_and_one_of_the_memory_each_do_their_own(mock, s
     else:
         assert extracted["took"] >= SLOW
         assert facts_of(extracted) == ["Turn 3 happened (MOCK_SLOW_MEMORY)."]
+
+
+def test_a_model_that_thinks_aloud_writes_its_thinking_into_the_reply_first(mock):
+    answer = ask(mock, CHAT, "MOCK_INLINE_THOUGHTS_3")
+    assert answer["reasoning"] == ""
+    thought, _, reply = answer["text"].partition("</think>")
+    assert thought.startswith("<think>") and thought.count("Step ") == 3
+    assert len(reply.split()) > 10 and answer["finish"] == "stop"
+
+
+def test_a_model_that_reasons_under_a_ceiling_thinks_through_any_as_low_and_answers_above(mock):
+    for ceiling in (400, 600):
+        assert reasons_only(ask(mock, CHAT, "MOCK_REASONS_UNDER_600", ceiling=ceiling))
+    for ceiling in (601, None):
+        answer = ask(mock, CHAT, "MOCK_REASONS_UNDER_600", ceiling=ceiling)
+        assert an_ordinary_reply(answer) and answer["reasoning"]
 
 
 def test_a_count_is_given_only_when_asked_for(mock):
@@ -262,3 +288,68 @@ def test_a_pass_told_to_correct_corrects_the_first_fact_it_is_given_and_only_the
     assert correction["replaces"] == "F1" and correction["content"].endswith(" trusts the player now.")
     plain = json.loads(ask(mock, EXTRACT, said.replace("MOCK_CORRECTS", "Hello."))["text"])
     assert "updated_facts" not in plain
+
+
+def continued(url: str, reply: str, said: str) -> str:
+    """What the mock writes when asked to go on with ``reply``, in a story that says ``said``."""
+    body = {"model": "evermind-demo", "stream": True, "messages": [
+        {"role": "system", "content": CHAT}, {"role": "user", "content": f"(turn 3) {said}"},
+        {"role": "assistant", "content": reply},
+        {"role": "user", "content": "[Your previous reply was cut off. Write only what comes next.]"}]}
+    text = ""
+    with httpx.stream("POST", url, json=body, timeout=10) as response:
+        for line in response.iter_lines():
+            if line == "data: [DONE]":
+                break
+            if line.startswith("data: "):
+                text += json.loads(line[6:])["choices"][0]["delta"].get("content", "")
+    return text
+
+
+def test_a_continuation_that_echoes_says_the_end_of_its_reply_again_first(mock):
+    reply = "She counts the coins. Then she smiles, like a man who counts his savings"
+    starts = [continued(mock, reply, "MOCK_ECHOES") for _ in range(4)]
+    quoted = [text.startswith('"') for text in starts]
+    assert sorted(quoted) == [False, False, True, True]
+    sentence = "Then she smiles, like a man who counts his savings"
+    whole = [text.lstrip('"').startswith(sentence) for text in starts]
+    assert sorted(whole) == [False, False, True, True]
+    for text in starts:
+        echo = text.lstrip('"')
+        # Its last four to eight words, or its whole last sentence.
+        assert any(echo.startswith(" ".join(reply.split()[-n:]) + " ") for n in range(4, 9)) or \
+            echo.startswith(sentence + " ")
+        assert len(text.split()) > 10
+    # Without the switch, or on a request that goes on with nothing, no echo.
+    assert not continued(mock, reply, "Hello").lstrip('"').startswith(sentence[:10])
+    assert not ask(mock, CHAT, "MOCK_ECHOES")["text"].startswith('"')
+
+
+def test_a_continuation_that_echoes_goes_on_with_another_reply_than_the_one_it_continues(mock):
+    # A reply cut six words in, as its ceiling cuts it: what follows the echo is never its own start.
+    cut = "*Vane watches you for a moment,"
+    for _ in range(6):
+        text = continued(mock, cut, "MOCK_ECHOES")
+        assert "weighing something" not in text and len(text.split()) > 10, text
+    # Nor a reply it already holds whole, as two continues in a row would.
+    held = ("*A short laugh, entirely without warmth.* Really. *Then, quieter:* Fine. I will follow you"
+            " in this. But the first time it goes wrong, you are the one explaining it. *Vane watches"
+            " you for a moment, weighing something.* Now that is an interesting way to put it. *A"
+            " pause.* Go on. I would rather hear the rest before I decide.")
+    for _ in range(6):
+        text = continued(mock, held, "MOCK_ECHOES")
+        assert "weighing something" not in text and "short laugh" not in text, text
+        assert len(text.split()) > 10, text
+
+
+def test_a_card_with_a_stray_quote_holds_it_inside_an_alternate_opening_and_goes_on(mock):
+    system = "You are a card-writer."
+    text = ask(mock, system, "MOCK_STRAY_QUOTE")["text"]
+    whole = ask(mock, system, "an ordinary card")["text"]
+    assert json.loads(whole)["alternate_greetings"]
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(text)
+    opening = text.index('"alternate_greetings"')
+    # A straight quote opens a line of dialogue in the opening, and closes before a comma.
+    assert '* "' in text[opening:] and '", ' in text[opening:text.index('"example_dialogues"')]
+    assert text.index('"example_dialogues"') > opening and '"tags"' in text[opening:]

@@ -1,22 +1,30 @@
 import { LoreEntrySettings } from "@/components/editor/LoreEntrySettings";
 import { TagInput } from "@/components/editor/TagInput";
 import { useT } from "@/i18n/useT";
-import { newLoreEntry } from "@/lib/loreEntry";
+import { NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { newId } from "@/lib/utils";
 import type { LoreEntry } from "@/types";
 import { BookMarked, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** The lorebook as it will be saved, with the rest of the card. */
 export function LorebookSection({
   entries,
   onChange,
   rules,
+  draft,
+  onDraftChange,
+  refused,
 }: {
   entries: LoreEntry[];
   onChange: (entries: LoreEntry[]) => void;
+  /** The entry being typed below the others, which the form keeps and its save reads. */
+  draft: LoreDraft;
+  onDraftChange: (draft: LoreDraft) => void;
+  /** How many saves the draft has stopped, being half an entry: each one brings it into view. */
+  refused: number;
   /** The rules of the card: the title and the settings of an entry are shown on the second only,
    *  the only ones that read them. The first sends back what it was given. */
   rules: 1 | 2;
@@ -24,20 +32,55 @@ export function LorebookSection({
   const t = useT();
   // The entries whose settings are open. Not saved: opening is only looking.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [newKeys, setNewKeys] = useState<string[]>([]);
-  const [newContent, setNewContent] = useState("");
-  const contentRoom = usePlaceholderRoom(t("lorebook.contentPlaceholder"));
+  const room = usePlaceholderRoom(t("lorebook.contentPlaceholder"));
   const [error, setError] = useState<string | null>(null);
+  const read = readLoreDraft(draft);
+  const box = useRef<HTMLDivElement>(null);
+  const keysInput = useRef<HTMLInputElement>(null);
+  const contentInput = useRef<HTMLTextAreaElement | null>(null);
+  const contentRef = useCallback((node: HTMLTextAreaElement | null) => {
+    contentInput.current = node;
+    return room(node);
+  }, [room]);
+
+  // The box of keywords makes a tag and empties itself in two calls, before the page is drawn
+  // again: each change builds on the one before it, not on the draft of the last drawing.
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  });
+  const changeDraft = (changes: Partial<LoreDraft>) => {
+    latest.current = { ...latest.current, ...changes };
+    onDraftChange(latest.current);
+    // What Add entry said of the entry was said of the draft as it was.
+    setError(null);
+  };
+
+  // Read when a save is stopped, and not as the person types: the focus must not follow the keys.
+  const missing = useRef(read.kind === "unfinished" ? read.missing : null);
+  useEffect(() => {
+    missing.current = read.kind === "unfinished" ? read.missing : null;
+  });
+  useEffect(() => {
+    if (!refused) return;
+    box.current?.scrollIntoView({ block: "center" });
+    (missing.current === "keys" ? keysInput : contentInput).current?.focus({ preventScroll: true });
+  }, [refused]);
 
   function addEntry() {
-    if (newKeys.length === 0 || !newContent.trim()) {
+    if (read.kind !== "entry") {
       setError(t("lorebook.entryRequiredError"));
       return;
     }
-    onChange([...entries, { ...newLoreEntry(newKeys, newContent.trim()), id: newId() }]);
-    setNewKeys([]);
-    setNewContent("");
+    onChange([...entries, { ...read.entry, id: newId() }]);
+    changeDraft(NO_LORE_DRAFT);
     setError(null);
+  }
+
+  function clearDraft() {
+    changeDraft(NO_LORE_DRAFT);
+    setError(null);
+    keysInput.current?.focus();
   }
 
   const toggle = (id: string) =>
@@ -142,28 +185,41 @@ export function LorebookSection({
             )}
           </div>
         ))}
-        {entries.length === 0 && (
+        {entries.length === 0 && read.kind === "none" && (
           <p className="text-xs italic text-mist-dim">{t("lorebook.emptyState")}</p>
         )}
       </div>
 
-      <div className="mt-3 flex flex-col gap-2 rounded-lg border border-dashed border-ink-600 p-3">
+      <div ref={box} className="mt-3 flex flex-col gap-2 rounded-lg border border-dashed border-ink-600 p-3">
         <TagInput
-          value={newKeys}
-          onChange={setNewKeys}
+          value={draft.keys}
+          onChange={(keys) => changeDraft({ keys })}
+          typed={draft.typing}
+          onTyped={(typing) => changeDraft({ typing })}
+          inputRef={keysInput}
           placeholder={t("lorebook.keysPlaceholder")}
         />
         <textarea
-          ref={contentRoom}
+          ref={contentRef}
           className="field min-h-16 text-sm"
-          value={newContent}
-          onChange={(e) => setNewContent(e.target.value)}
+          value={draft.content}
+          onChange={(e) => changeDraft({ content: e.target.value })}
           placeholder={t("lorebook.contentPlaceholder")}
         />
         <button type="button" className="btn btn-ghost max-w-full self-end whitespace-normal !py-1.5 text-xs" onClick={addEntry}>
           <Plus className="h-3.5 w-3.5" /> {t("lorebook.addEntryButton")}
         </button>
-        {error && <p className="text-xs text-blood">{error}</p>}
+        {/* A stopped save says what the entry lacks in its own words: not twice. */}
+        {error && !(refused > 0 && read.kind === "unfinished") && <p className="text-xs text-blood">{error}</p>}
+        {refused > 0 && read.kind === "unfinished" && (
+          <div data-lore-unfinished className="flex flex-col gap-2 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2">
+            {/* Keyed by the save it answers: each stopped save is said again, once. */}
+            <p key={refused} role="alert" className="break-words text-sm text-blood">{t("lorebook.draftUnfinished")}</p>
+            <button type="button" className="btn btn-ghost max-w-full self-start whitespace-normal !py-1.5 text-xs" onClick={clearDraft}>
+              <Trash2 className="h-3.5 w-3.5" /> {t("lorebook.clearDraftButton")}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
