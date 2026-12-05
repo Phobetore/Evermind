@@ -76,7 +76,16 @@ export function ChatListPage() {
     e.stopPropagation();
     const question = t("chatList.confirmDelete", { title: isolated(convo.title || t("chatList.untitled")) });
     const kept = keptOnDelete(t);
-    if (!(await confirm(question, { action: t("common.delete"), danger: true, details: kept?.details }))) return;
+    // What goes with it, from the counts the list already has: no read of its own on a bad link.
+    const facts = convo.fact_count === undefined ? null : t("chatList.factCount", { count: convo.fact_count });
+    const count = convo.message_count ?? 0;
+    const goes = facts === null
+      ? null
+      : count
+        ? t("chatList.confirmDeleteWhat", { count, facts })
+        : t("chatList.confirmDeleteMemory", { facts });
+    const details = goes === null ? kept?.details : <><p>{goes}</p>{kept?.details}</>;
+    if (!(await confirm(question, { action: t("common.delete"), danger: true, details }))) return;
     const forgetName = kept?.forgetName() ?? false;
     if (await write(convo.id, () => data.conversations.remove(convo.id, { forgetName }))) {
       clearDraft(convo.id);

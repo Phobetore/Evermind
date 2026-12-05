@@ -25,6 +25,7 @@ export function ChatMessage({
   character,
   persona,
   isLast,
+  after,
   busy,
   replyRef,
   onSwipe,
@@ -43,6 +44,8 @@ export function ChatMessage({
   character: Character;
   persona: Persona | null;
   isLast: boolean;
+  /** How many messages of the story follow it: what Delete from here takes with it. */
+  after: number;
   busy: boolean;
   /** Its Regenerate button, for the focus to come back to once a reply is written. */
   replyRef?: React.Ref<HTMLButtonElement>;
@@ -82,8 +85,9 @@ export function ChatMessage({
   /** Asked before the work is marked as under way: while the box is open the button stays enabled,
    *  so that a No hands the focus back to it, and no spinner shows for what nobody has agreed to. */
   async function act(what: "branch" | "delete", action: () => Promise<unknown>) {
+    const deleting = after ? t("chat.message.confirmDeleteFrom", { count: after }) : t("chat.message.confirmDeleteLast");
     const asked = what === "delete"
-      ? await confirm(t("chat.message.confirmDeleteFrom"), { action: t("common.delete"), danger: true })
+      ? await confirm(deleting, { action: t("common.delete"), danger: true })
       : await confirm(t("chat.message.confirmBranch"), { action: t("chat.message.branchAction") });
     if (!asked) return;
     setWorking(what);

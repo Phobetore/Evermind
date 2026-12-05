@@ -862,6 +862,8 @@ function ChatView({ id }: { id: string }) {
   // The plate under the text, only where a picture is drawn: with none, nothing changes.
   const veiled = shown.src !== null && shown.strength > 0;
   const drawnMessages = visibleMessages.slice(-drawn);
+  // Where each message stands in the story, for Delete from here to say how many follow it.
+  const placeOf = new Map(messages.map((m, at) => [m.id, at]));
   const leftUnanswered = unansweredMarks(messages);
   const lostLine = chipShown && conversation.model_lost && (
     <div
@@ -1053,6 +1055,7 @@ function ChatView({ id }: { id: string }) {
                   character={character}
                   persona={persona}
                   isLast={message.id === last?.id}
+                  after={messages.length - 1 - placeOf.get(message.id)!}
                   busy={busy}
                   replyRef={message.id === last?.id ? replyButton : undefined}
                   onSwipe={(index) => write(() => swipe(message, index),

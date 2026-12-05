@@ -1,0 +1,159 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { API } from "../playwright.config";
+import { answer, chat, conversationWithReply, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
+
+/** A window that deletes says what goes with what it deletes: a conversation's messages and its
+ *  memory, the messages after one, a card's conversations. */
+
+const box = (page: Page) => page.getByRole("alertdialog");
+
+/** The window closed by its No, in the language of the page. */
+async function no(page: Page, locale: string) {
+  await box(page).getByRole("button", { name: t("common.cancel", undefined, locale), exact: true }).click();
+  await expect(box(page)).toHaveCount(0);
+}
+
+/** A conversation of three messages whose memory holds two facts in force, and one forgotten. */
+async function rememberingConversation(request: APIRequestContext) {
+  const convo = await conversationWithReply(request);
+  const url = `${API}/api/conversations/${convo.id}/memories`;
+  const facts = [];
+  for (const content of ["Vane hides a key.", "The door was open.", "It rains."]) {
+    facts.push(await (await request.post(url, { data: { content } })).json());
+  }
+  await request.delete(`${API}/api/memories/${facts[0].id}`);
+  return convo;
+}
+
+/** A card with `count` conversations of its own. */
+async function cardWith(request: APIRequestContext, count: number) {
+  const card = await makeCharacter(request);
+  for (let n = 0; n < count; n++) {
+    await request.post(`${API}/api/conversations`, { data: { character_id: card.id } });
+  }
+  return card;
+}
+
+const what = (count: number, facts: number, locale = "en") =>
+  t("chatList.confirmDeleteWhat", { count, facts: t("chatList.factCount", { count: facts }, locale) }, locale);
+
+test("deleting a conversation says how many messages and facts go with it, and that what it cost stays", async ({ page, request }) => {
+  const convo = await rememberingConversation(request);
+  await page.goto("/#/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  await row.getByRole("button", { name: t("common.delete"), exact: true }).click();
+
+  await expect(box(page)).toContainText(what(3, 2));
+  await expect(box(page)).toContainText(t("spending.kept"));
+  await answer(page, false);
+  await expect(row).toBeVisible();
+});
+
+test("Delete from here says how many messages follow, and what the memory does", async ({ page, request }) => {
+  const convo = await conversationWithReply(request);
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "And then?" });
+  await page.goto(`/#/chat/${convo.id}`);
+  const messages = page.locator("[data-message-id]");
+  await expect(messages).toHaveCount(5);
+
+  for (const [index, question] of [
+    [0, t("chat.message.confirmDeleteFrom", { count: 4 })],
+    [3, t("chat.message.confirmDeleteFrom", { count: 1 })],
+    [4, t("chat.message.confirmDeleteLast")],
+  ] as const) {
+    await messages.nth(index).getByTitle(t("chat.message.deleteFromTitle")).click();
+    await expect(box(page)).toHaveAccessibleName(question);
+    await answer(page, false);
+  }
+  expect(t("chat.message.confirmDeleteFrom", { count: 1 })).toBe(
+    "Delete this message and the one after it? The memory goes back to what it knew then.",
+  );
+  await expect(messages).toHaveCount(5);
+});
+
+test("deleting a card says how many conversations go with it, read as the window opens", async ({ page, request }) => {
+  for (const [count, question] of [
+    [2, (name: string) => t("characters.form.confirmDeleteWith", { name, count: 2 })],
+    [1, (name: string) => t("characters.form.confirmDeleteWith", { name, count: 1 })],
+    [0, (name: string) => t("characters.form.confirmDeleteAlone", { name })],
+  ] as const) {
+    const card = await cardWith(request, count);
+    try {
+      await page.goto(`/#/characters/${card.id}/edit`);
+      await page.getByRole("button", { name: t("common.delete"), exact: true }).click();
+      // The name is set apart, as the question was: its own direction kept in a sentence.
+      await expect(box(page)).toHaveAccessibleName(question(`⁨${card.name}⁩`));
+      await answer(page, false);
+    } finally {
+      await request.delete(`${API}/api/characters/${card.id}`);
+    }
+  }
+});
+
+test("a card's conversations that cannot be read, or not in time, leave the question as it was", async ({ page, request }) => {
+  const card = await cardWith(request, 2);
+  const question = t("characters.form.confirmDelete", { name: `⁨${card.name}⁩` });
+  const read = (url: URL) => url.pathname.endsWith("/api/conversations") && url.searchParams.has("character_id");
+  try {
+    await page.goto(`/#/characters/${card.id}/edit`);
+    const remove = page.getByRole("button", { name: t("common.delete"), exact: true });
+
+    await page.route(read, (route) => route.abort("connectionreset"));
+    await remove.click();
+    await expect(box(page)).toHaveAccessibleName(question);
+    await answer(page, false);
+
+    // A read that never comes back does not hold the question back for long.
+    await page.unroute(read);
+    await page.route(read, () => {});
+    const asked = Date.now();
+    await remove.click();
+    await expect(box(page)).toHaveAccessibleName(question, { timeout: 6000 });
+    expect(Date.now() - asked).toBeLessThan(5000);
+    await answer(page, false);
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await request.delete(`${API}/api/characters/${card.id}`);
+  }
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the three windows that delete fit a phone, and a small one with very large text, in ${locale}`, async ({ page, request }) => {
+    const convo = await rememberingConversation(request);
+    const card = await cardWith(request, 2);
+    try {
+      await inLocale(page, locale);
+      for (const [size, root] of [[{ width: 390, height: 844 }, 16], [{ width: 320, height: 640 }, 32]] as const) {
+        if (root !== 16) await page.addInitScript(rootAt, `${root}px`);
+        await page.setViewportSize(size);
+        const said = `${size.width}px`;
+
+        await page.goto("about:blank");
+        await page.goto("/#/chat");
+        await page.locator(`main a[href$="/chat/${convo.id}"]`)
+          .getByRole("button", { name: t("common.delete", undefined, locale), exact: true }).click();
+        await expect(box(page)).toContainText(what(3, 2, locale));
+        expect(await misfits(page, '[role="alertdialog"]'), said).toEqual([]);
+        await no(page, locale);
+
+        await page.goto(`/#/chat/${convo.id}`);
+        await page.locator("[data-message-id]").first()
+          .getByTitle(t("chat.message.deleteFromTitle", undefined, locale)).click();
+        await expect(box(page)).toHaveAccessibleName(t("chat.message.confirmDeleteFrom", { count: 2 }, locale));
+        expect(await misfits(page, '[role="alertdialog"]'), said).toEqual([]);
+        await no(page, locale);
+
+        await page.goto(`/#/characters/${card.id}/edit`);
+        await page.getByRole("button", { name: t("common.delete", undefined, locale), exact: true }).click();
+        await expect(box(page)).toHaveAccessibleName(
+          t("characters.form.confirmDeleteWith", { name: `⁨${card.name}⁩`, count: 2 }, locale),
+        );
+        expect(await misfits(page, '[role="alertdialog"]'), said).toEqual([]);
+        await no(page, locale);
+      }
+    } finally {
+      await request.delete(`${API}/api/characters/${card.id}`);
+      await request.delete(`${API}/api/characters/${convo.character_id}`);
+    }
+  });
+}

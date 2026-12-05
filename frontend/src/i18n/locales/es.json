@@ -88,6 +88,11 @@
     "messageCount_one": "{count} mensaje",
     "renameLabel": "Renombrar",
     "confirmDelete": "¿Eliminar la conversación «{title}»?",
+    "confirmDeleteWhat": "Sus {count} mensajes y su memoria ({facts}, su resumen) se borrarán definitivamente.",
+    "confirmDeleteWhat_one": "Su mensaje y su memoria ({facts}, su resumen) se borrarán definitivamente.",
+    "confirmDeleteMemory": "Su memoria ({facts}, su resumen) se borrará definitivamente.",
+    "factCount": "{count} hechos",
+    "factCount_one": "{count} hecho",
     "untitled": "Sin título"
   },
   "personas": {
@@ -247,7 +252,9 @@
       "deleteFromTitle": "Eliminar desde aquí",
       "prevVariantAriaLabel": "Variante anterior",
       "nextVariantAriaLabel": "Variante siguiente o regenerar",
-      "confirmDeleteFrom": "¿Eliminar este mensaje y todos los siguientes?",
+      "confirmDeleteFrom": "¿Eliminar este mensaje y los {count} siguientes? La memoria vuelve a lo que sabía en ese momento.",
+      "confirmDeleteFrom_one": "¿Eliminar este mensaje y el siguiente? La memoria vuelve a lo que sabía en ese momento.",
+      "confirmDeleteLast": "¿Eliminar este mensaje?",
       "confirmBranch": "¿Ramificar la historia desde aquí?",
       "branchAction": "Crear la rama",
       "cutRoom": {
@@ -490,6 +497,9 @@
       "noteRoleLabel": "Rol de la nota",
       "multilingualLabel": "Presentación por idioma",
       "confirmDelete": "¿Eliminar «{name}» y todas sus conversaciones?",
+      "confirmDeleteWith": "¿Eliminar «{name}» y sus {count} conversaciones?",
+      "confirmDeleteWith_one": "¿Eliminar «{name}» y su conversación?",
+      "confirmDeleteAlone": "¿Eliminar «{name}»?",
       "exportError": "No se pudo exportar la ficha.",
       "savingButton": "Guardando…",
       "createButton": "Crear la ficha",

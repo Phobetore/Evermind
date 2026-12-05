@@ -61,6 +61,26 @@ const EMPTY: Draft = {
 const edited = (draft: Draft): Draft =>
   Object.fromEntries(Object.keys(EMPTY).map((key) => [key, draft[key as keyof Draft]])) as Draft;
 
+/** How long the read of a card's conversations may hold back the question that deletes it: past
+ *  that, on a slow link, the question is asked without their number. */
+const COUNT_PATIENCE_MS = 3000;
+
+/** How many conversations go with a card, read as the window that deletes it opens; null when the
+ *  read fails or comes too late. */
+async function conversationCount(id: string): Promise<number | null> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      data.conversations.list({ character_id: id }).then((list) => list.length, () => null),
+      new Promise<null>((giveUp) => {
+        late = setTimeout(() => giveUp(null), COUNT_PATIENCE_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(late);
+  }
+}
+
 /** `onReload` fills the form again from the card as it is saved now; `reloaded`, the form so
  *  filled, which takes the focus at its title. */
 export function CharacterForm({ initial, onReload, reloaded = false }: {
@@ -392,7 +412,14 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     if (!initial) return;
     const kept = keptOnDelete(t);
     const asked = { action: t("common.delete"), danger: true, details: kept?.details };
-    if (!(await confirm(t("characters.form.confirmDelete", { name: isolated(initial.name) }), asked))) return;
+    const name = isolated(initial.name);
+    const count = await conversationCount(initial.id);
+    const question = count === null
+      ? t("characters.form.confirmDelete", { name })
+      : count
+        ? t("characters.form.confirmDeleteWith", { name, count })
+        : t("characters.form.confirmDeleteAlone", { name });
+    if (!(await confirm(question, asked))) return;
     const forgetName = kept?.forgetName() ?? false;
     try {
       await data.characters.remove(initial.id, { forgetName });

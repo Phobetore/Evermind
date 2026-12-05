@@ -217,6 +217,9 @@ export interface Conversation {
   character?: Character;
   messages?: Message[];
   message_count?: number;
+  /** The facts of its memory in force, as its panel shows them, on a list; an edition that does
+   *  not count them leaves it out, and the window that deletes it does not say them. */
+  fact_count?: number;
   last_message_at?: string | null;
   /** The moment the list places it by and shows, on a list; an edition that does not say it is
    *  placed as the server places it (lib/utils, conversationShownAt). */

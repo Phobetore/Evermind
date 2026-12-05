@@ -88,6 +88,11 @@
     "messageCount_one": "{count} Nachricht",
     "renameLabel": "Umbenennen",
     "confirmDelete": "Unterhaltung „{title}“ löschen?",
+    "confirmDeleteWhat": "Die {count} Nachrichten und das Gedächtnis dieser Unterhaltung ({facts}, die Zusammenfassung) werden endgültig gelöscht.",
+    "confirmDeleteWhat_one": "Die Nachricht und das Gedächtnis dieser Unterhaltung ({facts}, die Zusammenfassung) werden endgültig gelöscht.",
+    "confirmDeleteMemory": "Das Gedächtnis dieser Unterhaltung ({facts}, die Zusammenfassung) wird endgültig gelöscht.",
+    "factCount": "{count} Fakten",
+    "factCount_one": "{count} Fakt",
     "untitled": "Ohne Titel"
   },
   "personas": {
@@ -247,7 +252,9 @@
       "deleteFromTitle": "Ab hier löschen",
       "prevVariantAriaLabel": "Vorherige Variante",
       "nextVariantAriaLabel": "Nächste Variante oder neu generieren",
-      "confirmDeleteFrom": "Diese Nachricht und alle folgenden löschen?",
+      "confirmDeleteFrom": "Diese Nachricht und die {count} folgenden löschen? Das Gedächtnis kehrt zu dem zurück, was es damals wusste.",
+      "confirmDeleteFrom_one": "Diese Nachricht und die folgende löschen? Das Gedächtnis kehrt zu dem zurück, was es damals wusste.",
+      "confirmDeleteLast": "Diese Nachricht löschen?",
       "confirmBranch": "Die Geschichte ab hier verzweigen?",
       "branchAction": "Abzweigen",
       "cutRoom": {
@@ -490,6 +497,9 @@
       "noteRoleLabel": "Rolle der Notiz",
       "multilingualLabel": "Vorstellung je Sprache",
       "confirmDelete": "„{name}“ und alle zugehörigen Unterhaltungen löschen?",
+      "confirmDeleteWith": "„{name}“ und die {count} zugehörigen Unterhaltungen löschen?",
+      "confirmDeleteWith_one": "„{name}“ und die zugehörige Unterhaltung löschen?",
+      "confirmDeleteAlone": "„{name}“ löschen?",
       "exportError": "Die Karte konnte nicht exportiert werden.",
       "savingButton": "Wird gespeichert…",
       "createButton": "Karte erstellen",

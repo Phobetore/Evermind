@@ -88,6 +88,11 @@
     "messageCount_one": "{count} message",
     "renameLabel": "Rename",
     "confirmDelete": "Delete the conversation \"{title}\"?",
+    "confirmDeleteWhat": "Its {count} messages and its memory ({facts}, its summary) will be erased for good.",
+    "confirmDeleteWhat_one": "Its message and its memory ({facts}, its summary) will be erased for good.",
+    "confirmDeleteMemory": "Its memory ({facts}, its summary) will be erased for good.",
+    "factCount": "{count} facts",
+    "factCount_one": "{count} fact",
     "untitled": "Untitled"
   },
   "personas": {
@@ -247,7 +252,9 @@
       "deleteFromTitle": "Delete from here",
       "prevVariantAriaLabel": "Previous variant",
       "nextVariantAriaLabel": "Next variant or regenerate",
-      "confirmDeleteFrom": "Delete this message and all that follow?",
+      "confirmDeleteFrom": "Delete this message and the {count} after it? The memory goes back to what it knew then.",
+      "confirmDeleteFrom_one": "Delete this message and the one after it? The memory goes back to what it knew then.",
+      "confirmDeleteLast": "Delete this message?",
       "confirmBranch": "Branch the story from here?",
       "branchAction": "Branch",
       "cutRoom": {
@@ -490,6 +497,9 @@
       "noteRoleLabel": "Note role",
       "multilingualLabel": "Presentation by language",
       "confirmDelete": "Delete \"{name}\" and all its conversations?",
+      "confirmDeleteWith": "Delete “{name}” and its {count} conversations?",
+      "confirmDeleteWith_one": "Delete “{name}” and its conversation?",
+      "confirmDeleteAlone": "Delete “{name}”?",
       "exportError": "The card could not be exported.",
       "savingButton": "Saving…",
       "createButton": "Create card",
