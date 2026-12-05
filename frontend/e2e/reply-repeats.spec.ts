@@ -88,6 +88,54 @@ test("a reply that starts repeating itself is stopped, says why, and is written 
   await expect(reply.locator(`button[title="${fr("chat.message.continueTitle")}"]`)).toHaveCount(0);
 });
 
+/** A conversation on an AI of its own that `cap` sets the ceiling of, whose last message tells the
+ *  fake model to loop: the pen reads the story, not the author's note. */
+async function loopingPen(request: APIRequestContext, cap: Record<string, unknown>) {
+  const convo = await conversationWithReply(request);
+  const own = await addModel(request, {
+    base_url: MOCK, model: `pen-repeats-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    changes: { reply_cap: cap },
+  });
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { model_id: own.id } });
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "MOCK_LOOPS" });
+  return convo;
+}
+
+async function ghostwrite(page: Page, id: string) {
+  await inLocale(page, "fr");
+  await page.goto(`/#/chat/${id}`);
+  const written = page.waitForResponse((r) => r.url().endsWith("/impersonate"));
+  await page.locator(`button[title="${t("chat.input.ghostwriteTitle", undefined, "fr")}"]`).click();
+  expect((await written).status()).toBe(200);
+  const box = page.locator("textarea").first();
+  await expect(box).not.toHaveValue("");
+  return box.inputValue();
+}
+
+test("a pen sent no ceiling that starts repeating itself is stopped and fills the box with what came before", async ({
+  page, request,
+}) => {
+  const convo = await loopingPen(request, { mode: "unsent" });
+  const text = await ghostwrite(page, convo.id);
+
+  // The healthy start, and the first time of the repeat: never the loop.
+  expect(text.split(SAID[0]).length - 1).toBe(1);
+  expect(text).not.toContain(SAID[1]);
+  expect(await misfits(page, "[data-story]")).toEqual([]);
+});
+
+test("a pen of an AI that allows 1024 tokens is given a room of 300, and no more", async ({
+  page, request,
+}) => {
+  const convo = await loopingPen(request, { mode: "fixed", tokens: 1024 });
+  const text = await ghostwrite(page, convo.id);
+
+  // Its room is 300 tokens, some 200 words: the 1024 the AI allows would let it write 570.
+  const words = text.split(/\s+/).filter(Boolean).length;
+  expect(words).toBeGreaterThan(100);
+  expect(words).toBeLessThan(250);
+});
+
 /** Each reply of `older` and the last one, as the server would hold them once stopped for repeating
  *  themselves: what the page draws is the same whatever the model was. */
 function stoppedAt(page: Page, id: string, older: number[]) {
