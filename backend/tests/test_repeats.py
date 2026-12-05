@@ -2,12 +2,14 @@
 
 The cases themselves are in cases/repeats.json, run by test_recorded_cases.py and by the TypeScript
 twin. This holds what no case can: the time a long healthy reply takes, since a reply is read
-while it is written.
+while it is written, and the place the service reads, which no case records.
 """
 
 import json
 import time
 from pathlib import Path
+
+import pytest
 
 from app.prompting.repeats import repeat_start
 
@@ -29,3 +31,14 @@ def test_six_thousand_healthy_words_are_read_in_under_two_hundred_milliseconds()
         assert found is None
     # The best of three: what the reading costs, not what a busy machine adds to it.
     assert min(took) < 0.2
+
+
+@pytest.mark.parametrize("recorded", [c for c in CASES if c["fn"] == "cut_repeat"], ids=lambda c: c["name"])
+def test_the_place_found_is_where_the_kept_text_ends(recorded):
+    text, kept = recorded["input"]["text"], recorded["expected"]
+    at = repeat_start(text)
+    assert (at is None) == (kept is None)
+    if at is not None:
+        # What lies between is only what the kept text does not end on: no word of the repeat.
+        assert text[:at].startswith(kept)
+        assert not any(ch.isalnum() for ch in text[len(kept):at])

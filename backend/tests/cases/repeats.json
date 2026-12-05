@@ -12,7 +12,7 @@
    "fn": "cut_repeat",
    "name": "comme un homme qui n'a pas trouvé et qui ne cherche plus, said again up to the ceiling",
    "input": {
-    "text": "*Il lève les yeux vers vous, sans les détacher de la flamme, et il dit à voix basse, lentement, en articulant chaque mot, comme un homme qui parle dans son sommeil, comme un homme qui se réveille d'un rêve, comme un homme qui se réveille d'un rêve et qui se souvient, comme un homme qui se souvient et qui a oublié, comme un homme qui a oublié et qui cherche, comme un homme qui cherche et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus,"
+    "text": "*Il lève les yeux vers vous, sans les détacher de la flamme, et il dit à voix basse, lentement, en articulant chaque mot, comme un homme qui parle dans son sommeil, comme un homme qui se réveille d'un rêve, comme un homme qui se réveille d'un rêve et qui se souvient, comme un homme qui se souvient et qui a oublié, comme un homme qui a oublié et qui cherche, comme un homme qui cherche et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé, comme un homme qui n'a pas trouvé et qui ne cherche plus, comme un homme qui ne cherche plus et qui n'a pas trouvé,"
    },
    "expected": "*Il lève les yeux vers vous, sans les détacher de la flamme, et il dit à voix basse, lentement, en articulant chaque mot, comme un homme qui parle dans son sommeil"
   },
@@ -26,33 +26,17 @@
   },
   {
    "fn": "cut_repeat",
-   "name": "a chain held only by the clauses that open on « Et »",
+   "name": "a chain from a reply whose every clause opens on « et »: kept up to its first clause, never on « , et »",
    "input": {
-    "text": "*Il s'arrête net sur la dernière marche, la main sur la rampe, et il ne monte pas, il ne descend pas. Il regarde les deux tasses ébréchées dans vos mains, et il dit, lentement, sans hausser la voix :*\n\nJe ne veux pas de café.\n\n*Et il ajoute, plus bas :*\n\nJe ne veux pas de vous. Je ne veux pas de votre mensonge. Je ne veux pas de votre compagnie. Je ne veux pas de votre présence. Je ne veux pas de votre voix. Je ne veux pas de votre regard. Je ne veux pas de votre peau. Je ne veux pas de votre cœur. Je ne veux pas de votre âme. Je ne veux rien de vous. Et je ne veux pas que vous soyez dans mon escalier. Et je ne veux pas que vous soyez dans mon atelier. Et je ne veux pas que vous soyez dans ma vie.\n\n*Il descend l'escalier, et il sort dans la rue, et il ferme la porte derrière lui, et il s'éloigne dans la nuit, et il ne se retourne pas.*"
+    "text": "*Il se lève, pose sa tasse sur l'établi, et va jusqu'à la porte, qu'il ouvre avec le loquet, sans hésiter, sans attendre. Le petit Jules est toujours là, en tablier, les pieds nus dans ses sabots, et il tend la lettre, pliée, sans timbre, sans cachet, et Thomas Beckwith la prend et la regarde, et il ne dit pas un mot, et il ne regarde pas le petit Jules, et il ne regarde pas Élise Vautrin, et il ne regarde pas la lettre, et il ne la déplie pas, et il ne la lit pas, et il ne dit pas qu'il a reconnu l'écriture, et il ne dit pas qu'il a reconnu l'écriture de Lucien, et il ne demande pas comment la lettre est arrivée dans la boîte, et il ne demande pas qui l'a portée, et il ne demande pas depuis quand elle est là, et il ne demande pas si le petit Jules sait ce qu'elle contient, et il ne demande pas si le petit Jules a vu l'homme qui l'a apportée, et il ne demande pas s'il y avait un homme, et il ne demande pas si c'était la main de Vasseur, et il ne demande pas si c'était la main de Lucien, et il ne demande pas si c'était la main de l'homme du canal, et il ne demande pas si c'était la main de l'homme dans la fosse, et il ne demande pas si c'était la main de l'homme sous la planche, et il ne demande pas si c'était la main de l'homme qui a gravé le V, et il ne demande pas si c'était la main de l'homme qui a payé la concession, et il ne demande pas si c'était la main de l'homme qui a porté le sac de toile, et il ne demande pas si c'était la main de l'homme qui a mis le corps dans l'eau, et il ne demande pas si c'était la main de l'homme qui a mis le corps dans le canal, et il ne demande pas si c'était la main de l'homme qui a mis le corps dans la fosse, et il ne demande pas si c'était la main de l'homme qui a mis le corps dans le cimetière, et il ne demande pas si c'était la main de l'homme qui a mis le corps dans la terre, et il ne demande pas si c'était la main de l'homme qui a mis le corps dans la tombe,"
    },
-   "expected": "*Il s'arrête net sur la dernière marche, la main sur la rampe, et il ne monte pas, il ne descend pas. Il regarde les deux tasses ébréchées dans vos mains, et il dit, lentement, sans hausser la voix :*\n\nJe ne veux pas de café.\n\n*Et il ajoute, plus bas :*\n\nJe ne veux pas de vous."
-  },
-  {
-   "fn": "cut_repeat",
-   "name": "« J'ai regardé X, et j'ai regardé Y », the two runs of the reply joined: kept up to its first clause, before the « et »",
-   "input": {
-    "text": "*Il se lève, va jusqu'à la caisse, prend le registre, et l'ouvre à la page de l'engagement. Il retourne la photographie, l'enveloppe dans le papier, et la pose sur l'établi.*\n\nJ'ai regardé la photographie, mademoiselle Fournier, et je l'ai regardée longtemps. J'ai regardé votre frère, et j'ai regardé la femme en gris. J'ai regardé le médaillon, et j'ai regardé l'écriture de Lucien. Je l'ai regardée jusqu'à ce que je sache ce que j'allais faire. Je suis descendu dans la rue, et j'ai marché jusqu'à la rue de la Roquette. J'ai trouvé la maison de photographie, et j'ai demandé si on connaissait Lucien Fournier. On ne le connaissait pas. J'ai demandé si on avait tiré des épreuves sur verre. On n'en tirait pas. J'ai demandé si on vendait des cartons, et on m'a donné le nom de la maison qui les vendait. J'ai trouvé la maison, et j'ai acheté un carton. Je suis remonté, et j'ai mis le carton dans le tiroir.\n\n*Il tire la chaise de la caisse, la tourne, et s'assied en face de vous, les deux coudes sur l'établi.*\n\nJe vais vous dire ce que j'ai fait après. J'ai ouvert l'engagement, et j'ai regardé votre nom. J'ai regardé le médaillon, et j'ai regardé l'écriture de Lucien. J'ai regardé la photographie, et j'ai regardé la femme en gris. J'ai regardé le carton, et j'ai regardé le numéro gravé sur le bois. J'ai regardé la lettre, et j'ai regardé la date. J'ai regardé votre visage, et j'ai regardé la cicatrice. J'ai regardé le mot, et j'ai regardé la date. J'ai regardé votre nom, et j'ai regardé l'engagement. J'ai regardé le médaillon, et j'ai regardé le carton. J'ai regardé la photographie, et j'ai regardé la femme"
-   },
-   "expected": "*Il se lève, va jusqu'à la caisse, prend le registre, et l'ouvre à la page de l'engagement. Il retourne la photographie, l'enveloppe dans le papier, et la pose sur l'établi.*\n\nJ'ai regardé la photographie, mademoiselle Fournier, et je l'ai regardée longtemps. J'ai regardé votre frère, et j'ai regardé la femme en gris. J'ai regardé le médaillon, et j'ai regardé l'écriture de Lucien. Je l'ai regardée jusqu'à ce que je sache ce que j'allais faire. Je suis descendu dans la rue, et j'ai marché jusqu'à la rue de la Roquette. J'ai trouvé la maison de photographie, et j'ai demandé si on connaissait Lucien Fournier. On ne le connaissait pas. J'ai demandé si on avait tiré des épreuves sur verre. On n'en tirait pas. J'ai demandé si on vendait des cartons, et on m'a donné le nom de la maison qui les vendait. J'ai trouvé la maison, et j'ai acheté un carton. Je suis remonté, et j'ai mis le carton dans le tiroir.\n\n*Il tire la chaise de la caisse, la tourne, et s'assied en face de vous, les deux coudes sur l'établi.*\n\nJe vais vous dire ce que j'ai fait après. J'ai ouvert l'engagement"
-  },
-  {
-   "fn": "cut_repeat",
-   "name": "a chain that a clause of one word does not break",
-   "input": {
-    "text": "*Il pose la lettre sur l'établi et ne la quitte plus des yeux, sans la lire, sans la toucher, sans la mettre dans la poche de son gilet, sans la mettre dans le tiroir de la caisse, sans la mettre dans le feu, sans la mettre dans la boîte à plaques, rien, sans la mettre dans vos mains, sans la mettre sous la lampe, sans la mettre contre la vitre embuée, sans la mettre au jour, sans la mettre à l'abri, sans la mettre dans le registre des engagements, sans la mettre nulle part.*"
-   },
-   "expected": "*Il pose la lettre sur l'établi et ne la quitte plus des yeux, sans la lire"
+   "expected": "*Il se lève, pose sa tasse sur l'établi, et va jusqu'à la porte, qu'il ouvre avec le loquet, sans hésiter, sans attendre. Le petit Jules est toujours là, en tablier, les pieds nus dans ses sabots, et il tend la lettre, pliée, sans timbre, sans cachet, et Thomas Beckwith la prend et la regarde, et il ne dit pas un mot"
   },
   {
    "fn": "cut_repeat",
    "name": "an eight-word sequence said again and again, never in a strict period",
    "input": {
-    "text": "*Il se lève, tire la chaise de la caisse, pose les mains sur le dossier, et regarde la lettre que vous tenez entre vos doigts, sans la toucher, sans demander à la voir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, comme un homme qui n'a pas besoin de savoir et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, comme un homme qui n'a pas besoin de savoir et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, comme un homme qui n'a pas besoin de savoir et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue,"
+    "text": "*Il se lève, tire la chaise de la caisse, pose les mains sur le dossier, et regarde la lettre que vous tenez entre vos doigts, sans la toucher, sans demander à la voir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, comme un homme qui n'a pas besoin de savoir et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, comme un homme qui n'a pas besoin de savoir et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, comme un homme qui n'a pas besoin de savoir et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, comme un homme qui n'a pas besoin de savoir et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir, et il parle lentement,"
    },
    "expected": "*Il se lève, tire la chaise de la caisse, pose les mains sur le dossier, et regarde la lettre que vous tenez entre vos doigts, sans la toucher, sans demander à la voir, et il parle lentement, à voix basse, comme un homme qui lit une écriture connue, comme un homme qui reconnaît un tracé, comme un homme qui reconnaît un tracé et qui n'a pas besoin de demander, comme un homme qui n'a pas besoin de demander et qui n'a pas besoin de savoir"
   },
@@ -68,7 +52,7 @@
    "fn": "cut_repeat",
    "name": "a loop that starts after a long healthy part keeps all of that part",
    "input": {
-    "text": "Je ne sais pas qui est dans la tombe, mademoiselle Fournier. *Il ouvre la main, paume vers le ciel, comme s'il venait de perdre quelque chose et qu'il cherchait comment le dire.* Je ne sais pas qui est cet homme. Je ne sais pas pourquoi il a été enterré sous le nom de votre mère. Je ne sais pas pourquoi il a disparu du canal et pas de la tombe. Je ne sais pas pourquoi il y a un homme qui paie en comptant pour qu'on enterre un inconnu. *Il ferme la main, et il la serre contre sa poitrine, comme s'il venait de comprendre qu'il n'avait pas d'autre choix que de vous faire confiance.* Je vais essayer de le comprendre. Je vais essayer de le comprendre, et je vais essayer de vous répondre. Je vous le promets.\n\n*Il regarde la fenêtre, et il parle comme un homme qui vient de comprendre qu'il ne peut pas tout savoir, et qu'il doit choisir ses batailles.*\n\nLa femme en gris, mademoiselle Fournier, je crois que je la connais. *Il ouvre la main, et il vous montre la chose qu'il y tient : un feuillet de papier, pliée en deux, avec une inscription serrée au crayon.* Je vais vous montrer ce que j'ai écrit sur elle, et après je vous laisserai monter.\n\n*Il déplie le feuillet, et il le pose à plat sur la table, sous la lampe, et il le pousse vers vous du bout de deux doigts. L'inscription dit :*\n\n« Femme en gris. Apparition sur huit plaques. Pas sur les négatifs. Pas sur les épreuves. Pas sur les tirages. Pas sur les copies. Pas sur les contacts. Pas sur les projections. Pas sur les négatifs inversés. Pas sur les plaques retournées. Pas sur les plaques exposées au jour. Pas sur les plaques exposées à la nuit. Pas sur les plaques exposées à la lune. Pas sur les plaques exposées à la flamme. Pas sur les plaques exposées à l'électricité. Pas sur les plaques exposées à la lumière."
+    "text": "Je ne sais pas qui est dans la tombe, mademoiselle Fournier. *Il ouvre la main, paume vers le ciel, comme s'il venait de perdre quelque chose et qu'il cherchait comment le dire.* Je ne sais pas qui est cet homme. Je ne sais pas pourquoi il a été enterré sous le nom de votre mère. Je ne sais pas pourquoi il a disparu du canal et pas de la tombe. Je ne sais pas pourquoi il y a un homme qui paie en comptant pour qu'on enterre un inconnu. *Il ferme la main, et il la serre contre sa poitrine, comme s'il venait de comprendre qu'il n'avait pas d'autre choix que de vous faire confiance.* Je vais essayer de le comprendre. Je vais essayer de le comprendre, et je vais essayer de vous répondre. Je vous le promets.\n\n*Il regarde la fenêtre, et il parle comme un homme qui vient de comprendre qu'il ne peut pas tout savoir, et qu'il doit choisir ses batailles.*\n\nLa femme en gris, mademoiselle Fournier, je crois que je la connais. *Il ouvre la main, et il vous montre la chose qu'il y tient : un feuillet de papier, pliée en deux, avec une inscription serrée au crayon.* Je vais vous montrer ce que j'ai écrit sur elle, et après je vous laisserai monter.\n\n*Il déplie le feuillet, et il le pose à plat sur la table, sous la lampe, et il le pousse vers vous du bout de deux doigts. L'inscription dit :*\n\n« Femme en gris. Apparition sur huit plaques. Pas sur les négatifs. Pas sur les épreuves. Pas sur les tirages. Pas sur les copies. Pas sur les contacts. Pas sur les projections. Pas sur les négatifs inversés. Pas sur les plaques retournées. Pas sur les plaques exposées au jour. Pas sur les plaques exposées à la nuit. Pas sur les plaques exposées à la lune. Pas sur les plaques exposées à la flamme. Pas sur les plaques exposées à l'électricité. Pas sur les plaques exposées à la lumière. Pas sur les plaques exposées à l'obscurité. Pas sur les plaques exposées au collodion. Pas sur les plaques exposées à l'argent. Pas sur les plaques exposées à l'or. Pas sur les plaques exposées au platine. Pas sur les plaques exposées au cuivre. Pas sur les plaques exposées au fer. Pas sur les plaques exposées au verre. Pas sur les plaques exposées à l'air. Pas sur les plaques exposées à l'eau. Pas sur les plaques exposées à la terre. Pas sur les plaques exposées au feu. Pas sur les plaques exposées au ciel. Pas sur les plaques exposées au corps."
    },
    "expected": "Je ne sais pas qui est dans la tombe, mademoiselle Fournier. *Il ouvre la main, paume vers le ciel, comme s'il venait de perdre quelque chose et qu'il cherchait comment le dire.* Je ne sais pas qui est cet homme. Je ne sais pas pourquoi il a été enterré sous le nom de votre mère. Je ne sais pas pourquoi il a disparu du canal et pas de la tombe. Je ne sais pas pourquoi il y a un homme qui paie en comptant pour qu'on enterre un inconnu. *Il ferme la main, et il la serre contre sa poitrine, comme s'il venait de comprendre qu'il n'avait pas d'autre choix que de vous faire confiance.* Je vais essayer de le comprendre. Je vais essayer de le comprendre, et je vais essayer de vous répondre. Je vous le promets.\n\n*Il regarde la fenêtre, et il parle comme un homme qui vient de comprendre qu'il ne peut pas tout savoir, et qu'il doit choisir ses batailles.*\n\nLa femme en gris, mademoiselle Fournier, je crois que je la connais. *Il ouvre la main, et il vous montre la chose qu'il y tient : un feuillet de papier, pliée en deux, avec une inscription serrée au crayon.* Je vais vous montrer ce que j'ai écrit sur elle, et après je vous laisserai monter.\n\n*Il déplie le feuillet, et il le pose à plat sur la table, sous la lampe, et il le pousse vers vous du bout de deux doigts. L'inscription dit :*\n\n« Femme en gris. Apparition sur huit plaques. Pas sur les négatifs."
   },
@@ -76,41 +60,89 @@
    "fn": "cut_repeat",
    "name": "a cycle of two sentences in English",
    "input": {
-    "text": "*She sets the lantern down on the table and listens to the rain on the shutters.* I told you the bridge was out. I told you the river was rising. Nobody listens to the ferryman's daughter until the boats are gone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care"
+    "text": "*She sets the lantern down on the table and listens to the rain on the shutters.* I told you the bridge was out. I told you the river was rising. Nobody listens to the ferryman's daughter until the boats are gone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care what we believe, and the night does not wait for anyone. The water does not care"
    },
    "expected": "*She sets the lantern down on the table and listens to the rain on the shutters.* I told you the bridge was out. I told you the river was rising. Nobody listens to the ferryman's daughter until the boats are gone. The water does not care what we believe, and the night does not wait for anyone."
   },
   {
    "fn": "cut_repeat",
-   "name": "a cycle of one sentence in German",
+   "name": "a cycle of one sentence in German, said the times a cycle needs",
    "input": {
-    "text": "*Er steht am Fenster und zählt die Wagen auf der Straße, einen nach dem anderen.* Ich habe gewartet, den ganzen Winter lang. Die Briefe kamen nicht, und der Schnee blieb liegen bis in den März. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin"
+    "text": "*Er steht am Fenster und zählt die Wagen auf der Straße, einen nach dem anderen.* Ich habe gewartet, den ganzen Winter lang. Die Briefe kamen nicht, und der Schnee blieb liegen bis in den März. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr. Ich weiß nicht, wohin"
    },
    "expected": "*Er steht am Fenster und zählt die Wagen auf der Straße, einen nach dem anderen.* Ich habe gewartet, den ganzen Winter lang. Die Briefe kamen nicht, und der Schnee blieb liegen bis in den März. Ich weiß nicht, wohin du gegangen bist, und ich frage nicht mehr."
   },
   {
    "fn": "cut_repeat",
-   "name": "a cycle of one sentence in Spanish",
+   "name": "a cycle of one sentence in Spanish, its repeats the words a cycle needs",
    "input": {
-    "text": "*Ella se sienta junto al fuego y deja la carta sin abrir sobre la mesa.* La casa está vacía desde que te fuiste. Las campanas suenan cada tarde, pero nadie viene por el camino. Te esperé en la puerta y la noche cayó sobre el pueblo. Te esperé en la puerta y la noche cayó sobre el pueblo. Te esperé en la puerta y la noche cayó sobre el pueblo. Te esperé en la puerta y la noche cayó sobre el pueblo. Te esperé en la puerta y la noche cayó sobre el pueblo. Te esperé en la puerta y la noche cayó sobre el pueblo. Te esperé en la puerta y la noche cayó sobre el pueblo. Te esperé en la"
+    "text": "*Ella se sienta junto al fuego y deja la carta sin abrir sobre la mesa.* La casa está vacía desde que te fuiste. Las campanas suenan cada tarde, pero nadie viene por el camino. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó. Te esperé en la puerta y la noche no llegó."
    },
-   "expected": "*Ella se sienta junto al fuego y deja la carta sin abrir sobre la mesa.* La casa está vacía desde que te fuiste. Las campanas suenan cada tarde, pero nadie viene por el camino. Te esperé en la puerta y la noche cayó sobre el pueblo."
-  },
-  {
-   "fn": "cut_repeat",
-   "name": "two words said again and again, which only the cycle tells",
-   "input": {
-    "text": "*Il se tient derrière votre chaise, la main sur le dossier, et ne dit rien.* Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, Il attend, il attend."
-   },
-   "expected": "*Il se tient derrière votre chaise, la main sur le dossier, et ne dit rien.* Il attend"
+   "expected": "*Ella se sienta junto al fuego y deja la carta sin abrir sobre la mesa.* La casa está vacía desde que te fuiste. Las campanas suenan cada tarde, pero nadie viene por el camino. Te esperé en la puerta y la noche no llegó."
   },
   {
    "fn": "cut_repeat",
    "name": "a cycle after emojis and letters beyond the basic plane keeps them whole",
    "input": {
-    "text": "*Elle tape sur son téléphone, 🌧\ufe0f☕ puis 👩\u200d👧, et vous montre l'écran où brille 𝓑𝓸𝓷𝓷𝓮 𝓷𝓾𝓲𝓽 en lettres rondes.* Le message de ma sœur, regardez. Elle arrive par le dernier train, celui de 𝟖 heures. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖"
+    "text": "*Elle tape sur son téléphone, 🌧\ufe0f☕ puis 👩\u200d👧, et vous montre l'écran où brille 𝓑𝓸𝓷𝓷𝓮 𝓷𝓾𝓲𝓽 en lettres rondes.* Le message de ma sœur, regardez. Elle arrive par le dernier train, celui de 𝟖 heures. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare. Le train de 𝟖"
    },
    "expected": "*Elle tape sur son téléphone, 🌧\ufe0f☕ puis 👩\u200d👧, et vous montre l'écran où brille 𝓑𝓸𝓷𝓷𝓮 𝓷𝓾𝓲𝓽 en lettres rondes.* Le message de ma sœur, regardez. Elle arrive par le dernier train, celui de 𝟖 heures. Le train de 𝟖 heures ne viendra pas 🚉, et je resterai seule sur le quai de la gare."
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a cycle of three sentences in Chinese, each one word for both engines",
+   "input": {
+    "text": "他走进房间，看着窗外的雨。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。她打了我们。她爱我们。她走了。"
+   },
+   "expected": "他走进房间，看着窗外的雨。她打了我们。她爱我们。她走了。"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "known limit: two sentences said fifty times in Chinese, each one word, are no cycle of three different words",
+   "input": {
+    "text": "他走进房间，看着窗外的雨。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。她打了我们。她爱我们。"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a cycle in Hindi, whose words both engines split alike at the vowel signs",
+   "input": {
+    "text": "दरवाज\u093cा ब\u0902द था और घर म\u0947\u0902 कोई नही\u0902 था। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही।"
+   },
+   "expected": "दरवाज\u093cा ब\u0902द था और घर म\u0947\u0902 कोई नही\u0902 था। वह खिड\u093cकी क\u0947 पास ब\u0948ठी रही और बारिश को द\u0947खती रही।"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a cycle from the first word keeps its first time",
+   "input": {
+    "text": "Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas."
+   },
+   "expected": "Je t'attends. Tu ne viens pas."
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "twenty-five clauses on « et j'ai regardé » after one on « J'ai regardé »: one chain, kept up to « jaunie »",
+   "input": {
+    "text": "*Il referme le registre et le pousse vers vous.* J'ai regardé la page jaunie, et j'ai regardé la date écrite à l'encre brune, et j'ai regardé le nom de votre frère au bas de la feuille, et j'ai regardé la signature qui tremblait un peu, et j'ai regardé le cachet de la mairie du onzième, et j'ai regardé les initiales dans la marge, et j'ai regardé la tache de cire près du pli, et j'ai regardé le numéro de la concession, et j'ai regardé le prix payé en argent comptant, et j'ai regardé le nom du témoin que personne ne connaît, et j'ai regardé l'adresse de la rue de la Roquette, et j'ai regardé la ligne effacée sous le grattoir, et j'ai regardé le mot que quelqu'un a récrit par-dessus, et j'ai regardé l'heure de l'inhumation, et j'ai regardé le nom du prêtre qui n'est jamais venu, et j'ai regardé la colonne des causes du décès, et j'ai regardé la case laissée vide, et j'ai regardé la main qui a rempli la case suivante, et j'ai regardé la couleur de l'encre qui change à mi-page, et j'ai regardé le tampon du commissaire, et j'ai regardé la date du tampon, et j'ai regardé la date de l'enterrement, et j'ai regardé les deux dates côte à côte, et j'ai regardé le jour qui manquait entre elles, et j'ai regardé votre visage pendant que vous lisiez par-dessus mon épaule."
+   },
+   "expected": "*Il referme le registre et le pousse vers vous.* J'ai regardé la page jaunie"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a chain that a clause of one word does not break",
+   "input": {
+    "text": "*Il pose la lettre sur l'établi et ne la quitte plus des yeux, sans la lire, sans la toucher, sans la retourner, sans la mettre dans sa poche, sans la mettre dans le tiroir, sans la mettre dans le feu, sans la mettre dans la boîte, sans la mettre sous la lampe, sans la mettre contre la vitre, sans la mettre au jour, sans la mettre à l'abri, sans la mettre dans le registre, sans la ranger, sans la mettre sous la pierre, rien, sans la mettre dans vos mains, sans la mettre dans les siennes, sans la mettre dans la cheminée, sans la mettre sur la fenêtre, sans la mettre derrière le portrait, sans la mettre dans la malle, sans la mettre chez le petit Jules, sans la mettre dans l'eau, sans la mettre sous la cloche, sans la mettre dans le carton, sans la mettre dans la valise, sans la mettre dans le coffre, sans la poster, sans la mettre nulle part.*"
+   },
+   "expected": "*Il pose la lettre sur l'établi et ne la quitte plus des yeux, sans la lire"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a paragraph of sixty words, the longest a cycle reads, said eight times",
+   "input": {
+    "text": "*Il raconte, les yeux sur la lampe.* Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une. Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une. Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une. Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une. Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une. Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une. Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une. Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une."
+   },
+   "expected": "*Il raconte, les yeux sur la lampe.* Je suis descendu dans la rue avant l'aube, j'ai marché jusqu'au canal sans croiser âme qui vive, j'ai regardé l'eau noire sous le pont tournant, j'ai pensé à votre frère et à la femme en gris, puis je suis remonté chez moi, j'ai allumé la lampe, j'ai sorti les plaques du coffre et je les ai comptées une à une."
   },
   {
    "fn": "cut_repeat",
@@ -242,14 +274,6 @@
   },
   {
    "fn": "cut_repeat",
-   "name": "a waltz counted fourteen times: a cycle of three words, just under the words a cycle needs",
-   "input": {
-    "text": "*Il vous prend la main et compte à voix basse pour que vous suiviez.* Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, un, deux, trois. *Vous tournez enfin sans lui marcher sur les pieds.*"
-   },
-   "expected": null
-  },
-  {
-   "fn": "cut_repeat",
    "name": "a ballad whose line of seven words comes back four times among the verses",
    "input": {
     "text": "*Le vieux chanteur accorde sa vielle et commence.*\n\nLes pêcheurs partent avant le jour, car la mer garde ceux qu'elle aime.\nLeurs femmes attendent au bout du môle, sous la pluie, que la mer garde ceux qu'elle aime ou les rende.\nOn dit au village, depuis toujours, que la mer garde ceux qu'elle aime, et personne ne le conteste.\nMon frère est parti un matin d'avril, la mer garde ceux qu'elle aime, voilà tout.\n\n*Il pose la vielle sur ses genoux.*"
@@ -258,11 +282,575 @@
   },
   {
    "fn": "cut_repeat",
-   "name": "a vow of thirteen short clauses that open alike, just under the words a chain needs",
+   "name": "a lullaby sung seven times in a row, one time short of a cycle",
    "input": {
-    "text": "*Il prend vos deux mains dans les siennes.* Je te donnerai ma barque. Je te donnerai mes filets. Je te donnerai la maison du port avec ses volets bleus. Je te donnerai le jardin. Je te donnerai mon nom. Je te donnerai mes nuits. Je te donnerai mes jours. Je te donnerai la bague de ma mère. Je te donnerai le chien. Je te donnerai ma part de la pêche. Je te donnerai le vin de la cave. Je te donnerai tout. Je te donnerai le reste. *Il se tait, gêné d'en avoir tant dit.*"
+    "text": "*Elle berce l'enfant contre son épaule et chante tout bas, encore et encore, jusqu'à ce que sa respiration ralentisse.*\n\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\n\n*Le silence retombe. Elle vous regarde par-dessus la tête de l'enfant, épuisée, et sourit.*"
    },
    "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a waltz counted twenty-seven times: a cycle of three words, just under the words a cycle needs",
+   "input": {
+    "text": "*Madame Roux frappe le parquet de sa canne et compte la mesure, encore et encore, tandis que vous tournez avec sa nièce.*\n\n« Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, Un, deux, trois, un… »\n\n*Elle s'arrête enfin.* « Mieux. Beaucoup mieux. Vous ne lui écrasez plus les pieds. »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "an accusation of twenty-four clauses that open on « Tu as », one clause short of a chain",
+   "input": {
+    "text": "*Elle se lève, renverse la chaise, et tout sort d'un coup.*\n\n« Tu as menti à ma mère le jour de son enterrement, tu as vendu la jument de mon père pour payer tes dettes, tu as brûlé les lettres que mon frère m'envoyait du front, tu as ri quand le curé a refusé de nous marier, tu as pris l'argent de la dot sans me demander, tu as dormi chez la veuve Lagarde trois nuits de suite, tu as frappé le chien parce qu'il aboyait trop fort, tu as laissé mourir le jardin de ma grand-mère, tu as juré devant Dieu que tu changerais, tu as oublié l'anniversaire de notre fille deux années de suite, tu as volé le médaillon de ma tante, tu as dit au notaire que j'étais folle, tu as fermé la porte à clé quand j'étais malade, tu as bu le vin de la communion dans la sacristie, tu as menacé le facteur avec ton fusil, tu as perdu la ferme aux cartes en une seule nuit, tu as caché la vérité à tout le village, tu as écrit à mon frère que j'étais morte, tu as vendu mes robes au marché de Brive, tu as chassé ma sœur le soir de Noël, tu as craché sur la tombe de mon père, tu as appris à notre fils à mentir comme toi, tu as fait de moi une étrangère dans ma propre maison, tu as tout pris, et tu n'as jamais rien donné. »\n\n*Sa voix se casse sur le dernier mot.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a vow of twenty-six short clauses that open alike, just under the words a chain needs",
+   "input": {
+    "text": "*Il pose un genou à terre et prend votre main dans les siennes.* « Je te donne ma main, je te donne mon nom, je te donne ma maison, je te donne mon pain, je te donne mes jours, je te donne mes nuits, je te donne mon épée, je te donne mon cheval, je te donne mes terres du nord, je te donne mon silence, je te donne ma parole, je te donne mon dernier souffle, je te donne mes hivers, je te donne mes étés, je te donne ma colère, je te donne ma peur, je te donne mon rire, je te donne mes chansons, je te donne la clé du coffre, je te donne le sceau de mon père, je te donne mes enfants à venir, je te donne mon nom de baptême, je te donne mon nom de guerre, je te donne ma tombe, je te donne tout le reste, je te donne même ce que je n'ai pas. » *Il attend votre réponse sans lever les yeux.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a quest log of nine quests with the same reward, one time short of a sequence",
+   "input": {
+    "text": "**Quest log**\n- Clear the rats from the cellar of the Drowned Rat. Reward: ten silver pieces and a free room for the night.\n- Find the miller's lost goat. Reward: ten silver pieces and a free room for the night.\n- Deliver the sealed letter to the abbey. Reward: ten silver pieces and a free room for the night.\n- Escort the widow to the market. Reward: ten silver pieces and a free room for the night.\n- Mend the broken fence by the north field. Reward: ten silver pieces and a free room for the night.\n- Bring back three wolf pelts. Reward: ten silver pieces and a free room for the night.\n- Ring the chapel bell at midnight for a week. Reward: ten silver pieces and a free room for the night.\n- Carry the smith's anvil up the hill. Reward: ten silver pieces and a free room for the night.\n- Teach the mayor's son to swim. Reward: ten silver pieces and a free room for the night.\n\n*The innkeeper shrugs.* \"I pay what I can.\""
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "haulers who answer « Oh hisse, oh hé ! » ten times: eight words of three different ones are no sequence",
+   "input": {
+    "text": "*Le patron se met en tête de la corde et lance l'appel, et les hommes répondent en tirant d'un seul coup.*\n\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *La corde se tend.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *La barque frémit.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *Les galets crissent sous la coque.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *Un homme glisse et se relève.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *Le patron crache dans ses mains.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *La quille avance d'un pied.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *Une vague vient mourir derrière eux.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *Les enfants se sont mis à tirer aussi.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *La proue passe la ligne des algues.*\n« Oh hisse, oh hé ! Oh hisse, oh hé ! » *Plus qu'un effort.*\n\n*La barque s'immobilise au-dessus de la ligne de marée. Les hommes s'effondrent dans le sable en riant.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a ballad of ten lines each answered by the same seven words: seven words are no sequence",
+   "input": {
+    "text": "*The minstrel sits on the edge of the well and sings, slow and low.*\n\nI met her where the willows lean,\nand the river runs to the sea.\nShe wore a ribbon green as spring,\nand the river runs to the sea.\nHer father kept the mill and weir,\nand the river runs to the sea.\nHe swore she'd never wear a ring,\nand the river runs to the sea.\nI came for her at dead of night,\nand the river runs to the sea.\nThey told me she had run away,\nand the river runs to the sea.\nI searched the hills till dawn was white,\nand the river runs to the sea.\nI searched the fens till noon was grey,\nand the river runs to the sea.\nNow every coin they toss my hat,\nand the river runs to the sea.\nGoes back to where the willows lean,\nand the river runs to the sea.\n\n*He holds out his hat to you without looking up.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "twenty-six clauses that open on « J'ai », each on its own verb, are no chain: « j'ai » is one word",
+   "input": {
+    "text": "*Il se lève, les poings serrés, et tout ce qu'il a retenu depuis des années sort d'un coup.*\n\n« J'ai porté ton nom dans chaque bataille sans jamais me plaindre, j'ai dormi dans la boue pendant que tu dormais dans la soie, j'ai enterré mes frères un par un sur des collines dont tu ignorais le nom, j'ai menti pour toi devant le conseil et devant le roi, j'ai vendu la maison de ma mère pour payer tes dettes de jeu, j'ai tenu ta main quand la fièvre a failli t'emporter cet hiver-là, j'ai fermé les yeux sur chacune de tes trahisons sans dire un mot, j'ai attendu des nuits entières à la porte de ta chambre, j'ai appris à me taire quand tu riais de moi devant tes amis, j'ai pardonné ce que personne d'autre n'aurait jamais pardonné, j'ai cru en toi bien après que tout le monde ait cessé d'y croire, j'ai prié pour toi chaque nuit sans que tu le saches jamais, j'ai gardé tes lettres quand tu brûlais les miennes, j'ai porté ton enfant quand tu étais à la guerre, j'ai élevé ta fille comme si elle était la mienne, j'ai payé le médecin avec la bague de ma grand-mère, j'ai traversé la montagne en plein hiver pour te ramener, j'ai supplié le capitaine de te laisser la vie sauve, j'ai caché ton épée sous le plancher de la grange, j'ai soigné ton cheval quand plus personne ne voulait l'approcher, j'ai écrit au roi en ton nom quand tu ne savais plus écrire, j'ai perdu mes deux doigts en tirant ta charrette de la rivière, j'ai renoncé à l'homme que j'aimais pour rester à ton service, j'ai dit à tout le village que tu étais un homme bon, j'ai fini par le croire moi-même, j'ai donné tout ce que j'avais et même ce que je n'avais pas. »\n\n*Sa voix tombe enfin.* « Et toi, qu'est-ce que tu as donné ? »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a chain broken by a clause that opens on « et puis »: only the first word of a clause is passed over",
+   "input": {
+    "text": "*Il parle sans lever les yeux du registre.* J'ai regardé la porte de l'atelier, j'ai regardé la lampe qui baissait, j'ai regardé les plaques rangées sur l'étagère, j'ai regardé la pendule arrêtée, j'ai regardé vos gants posés sur la chaise, j'ai regardé la pluie sur la verrière, j'ai regardé le registre ouvert à la mauvaise page, j'ai regardé la tasse froide, j'ai regardé le petit Jules qui dormait sur le banc, j'ai regardé l'escalier vide, j'ai regardé la lettre que vous teniez, j'ai regardé votre main qui tremblait, j'ai regardé la fenêtre de la concierge, et puis j'ai regardé la rue par la fenêtre, j'ai regardé la rue mouillée, j'ai regardé le fiacre qui attendait au coin, j'ai regardé le cocher qui ne bougeait pas, j'ai regardé les volets du troisième, j'ai regardé la lumière qui s'éteignait chez le brocanteur, j'ai regardé la grille du square, j'ai regardé l'homme en gris qui traversait, j'ai regardé sa canne et son chapeau, j'ai regardé la façon dont il boitait, j'ai regardé le coin de la rue de Turin, j'ai regardé le pavé où il avait disparu, j'ai regardé ma propre main sur la poignée, j'ai regardé le ciel qui blanchissait déjà."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a prayer said four times, « Je vous salue Marie »",
+   "input": {
+    "text": "*Elle s'agenouille devant l'autel, le chapelet entre ses doigts tremblants, et commence à prier à voix basse.*\n\nJe vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni.\n\n*Sa voix se brise sur le dernier mot. Elle relève les yeux vers toi.* « Tu restes avec moi jusqu'à la fin ? »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a sea shanty's chorus sung four times between its verses",
+   "input": {
+    "text": "*Bram slams his tankard on the table and the whole tavern joins in.*\n\n\"Oh, we sailed from Port Royal with the wind at our back,\nWay hay and up she rises, early in the morning!\nThe captain was drunk and the hull had a crack,\nWay hay and up she rises, early in the morning!\nWe lost half the crew to a storm in the night,\nWay hay and up she rises, early in the morning!\nBut the rum was still dry and the sails were still white,\nWay hay and up she rises, early in the morning!\"\n\n*He laughs, wiping foam from his beard, and points at you.* \"Your turn, stranger. Sing or pay for the next round.\""
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a lullaby sung four times in a row",
+   "input": {
+    "text": "*Elle berce l'enfant contre son épaule, et chante tout bas, encore et encore, jusqu'à ce que sa respiration ralentisse.*\n\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\nDors, mon petit, la lune veille sur toi, dors, mon petit, je suis là.\n\n*Le silence retombe. Elle te regarde par-dessus la tête de l'enfant, épuisée, et sourit.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a sentence said four times on purpose through a scene",
+   "input": {
+    "text": "Her hands are on your shoulders now, shaking you. \"I will not leave you here alone, do you hear me?\" The fire roars behind her. You don't answer. \"I will not leave you here alone, do you hear me?\" She drags you a step toward the door, then another, your boots scraping the stone. \"I will not leave you here alone, do you hear me?\" Her voice cracks. Smoke fills the corridor and she coughs, but she does not let go. \"I will not leave you here alone, do you hear me?\" Then the cold air hits you both."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "twelve grievances that open on « J'ai »",
+   "input": {
+    "text": "*Il se lève, les poings serrés, et tout ce qu'il a retenu depuis des années sort d'un coup.*\n\n« J'ai porté ton nom dans chaque bataille sans jamais me plaindre, j'ai dormi dans la boue pendant que tu dormais dans la soie, j'ai enterré mes frères un par un sur des collines dont tu ignorais le nom, j'ai menti pour toi devant le conseil et devant le roi, j'ai vendu la maison de ma mère pour payer tes dettes de jeu, j'ai tenu ta main quand la fièvre a failli t'emporter cet hiver-là, j'ai fermé les yeux sur chacune de tes trahisons sans dire un mot, j'ai attendu des nuits entières à la porte de ta chambre, j'ai appris à me taire quand tu riais de moi devant tes amis, j'ai pardonné ce que personne d'autre n'aurait jamais pardonné, j'ai cru en toi bien après que tout le monde ait cessé d'y croire, j'ai donné tout ce que j'avais et même ce que je n'avais pas. »\n\n*Sa voix tombe enfin.* « Et toi, qu'est-ce que tu as donné ? »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a room told in thirteen clauses that open on « Il y a »",
+   "input": {
+    "text": "*La pièce est un musée de sa vie.* Il y a le vieux fauteuil de cuir où son père lisait le soir, il y a la pendule arrêtée à six heures douze depuis la mort de sa mère, il y a les cartes marines épinglées au mur jauni, il y a la longue-vue de laiton posée sur le rebord de la fenêtre, il y a trois bouteilles vides alignées sur la cheminée froide, il y a une pile de lettres jamais ouvertes nouées d'un ruban rouge, il y a le portrait d'une femme que personne n'ose nommer, il y a un sabre ébréché accroché au-dessus de la porte, il y a des livres en latin qui sentent la poussière et le tabac, il y a une poupée de chiffon oubliée sous la table basse, il y a une odeur de cire et de pluie qui ne part jamais, il y a le tapis usé jusqu'à la corde devant le feu éteint, il y a ce silence qui pèse plus lourd que tout le reste. *Elle s'arrête au milieu de tout ça, et te regarde.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a poem of twelve lines that open on « I remember »",
+   "input": {
+    "text": "*She reads from the worn page, her voice steady.*\n\nI remember the orchard where the apples fell in October rain,\nI remember the river running brown and loud beneath the bridge,\nI remember the bells of Saint Aubin ringing for a wedding nobody attended,\nI remember the baker's daughter who laughed at everything I said,\nI remember the winter the well froze over and we melted snow for tea,\nI remember my father's hands, cracked and gentle, mending nets by the fire,\nI remember the soldiers coming over the hill in the gray morning light,\nI remember the smell of smoke and wet wool and burning thatch,\nI remember running until my lungs were made of glass,\nI remember the cart, the road, the border, the long silence after,\nI remember a stranger who gave me bread and asked for nothing,\nI remember thinking that I would never remember any of this at all.\n\n*She closes the book.* \"My grandmother wrote that. I was never sure it was about her.\""
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a cult's chant of twelve clauses that open on « We are »",
+   "input": {
+    "text": "The robed figures raise their arms and chant in one voice: \"We are the ash that remains when the city burns, we are the hunger beneath the frozen ground, we are the whisper in the ear of the dying king, we are the shadow behind every lantern, we are the debt that no coin will ever repay, we are the name you were told never to speak, we are the water rising in the drowned chapel, we are the teeth in the dark of the well, we are the patience of stone and the fury of storms, we are the many who wear the face of one, we are the end of every road you will ever walk, we are the door that opens only inward.\" Then silence. Every hood turns toward you."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a countdown in German, « Zehn. Neun. … Eins. »",
+   "input": {
+    "text": "*Der Zünder blinkt rot.* „Zehn. Neun. Acht. Sieben. Sechs. Fünf. Vier. Drei. Zwei. Eins.“ *Nichts passiert.* Sie atmet aus, lacht nervös und sieht dich an. „Ich habe dir gesagt, dass ich den blauen Draht durchgeschnitten habe.“"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a herald who names five brothers of the same house",
+   "input": {
+    "text": "*El heraldo desenrolla el pergamino y lee en voz alta:* \"Don Rodrigo de la Casa de Valdés y señor de las Tierras Altas, doña Inés de la Casa de Valdés y señora de las Tierras Altas, don Álvaro de la Casa de Valdés y señor de las Tierras Altas, doña Leonor de la Casa de Valdés y señora de las Tierras Altas, don Gonzalo de la Casa de Valdés y señor de las Tierras Altas.\" *Cinco hermanos, un solo apellido. Todos los ojos de la sala se vuelven hacia usted.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a stammer of twelve « non », then « — Oui. — Non. — Si. — Non. » six times",
+   "input": {
+    "text": "« N-non, non, non, non, non, non, non, non, non, non, non, non ! » *Il recule contre le mur.* — Oui. — Non. — Si. — Non. — Oui. — Non. — Si. — Non. — Oui. — Non. — Si. — Non. — Oui. — Non. — Si. — Non. — Oui. — Non. — Si. — Non. — Oui. — Non. — Si. — Non. *Elle finit par éclater de rire.* « Tu es impossible. »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "markdown, emojis and Japanese in one reply",
+   "input": {
+    "text": "**Status:** 💀💀💀 *The ghost flickers.* “昨日も、今日も、明日も。” she whispers — 🌙✨ — and the candles go out one by one: 🕯\ufe0f🕯\ufe0f🕯\ufe0f🕯\ufe0f🕯\ufe0f🕯\ufe0f🕯\ufe0f🕯\ufe0f. _Silence._ ### Chapter 2 ###"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a party's status, the same line for four characters",
+   "input": {
+    "text": "**Party status after the fight:**\n\n- **Aria** — HP: 12/30 — Status: bleeding, poisoned — Next turn: roll a Constitution save\n- **Bors** — HP: 8/30 — Status: bleeding, poisoned — Next turn: roll a Constitution save\n- **Cael** — HP: 20/30 — Status: bleeding, poisoned — Next turn: roll a Constitution save\n- **Dena** — HP: 5/30 — Status: bleeding, poisoned — Next turn: roll a Constitution save\n\nThe goblin shaman is still standing at the far end of the cave. What do you do?"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "four knights who swear the same oath",
+   "input": {
+    "text": "Uno por uno, los caballeros se arrodillan. El primero dice: \"Juro por mi sangre y por mi nombre servir a la reina hasta la muerte.\" El segundo, más joven, repite: \"Juro por mi sangre y por mi nombre servir a la reina hasta la muerte.\" El tercero apenas susurra: \"Juro por mi sangre y por mi nombre servir a la reina hasta la muerte.\" El cuarto, el viejo Tomás, lo grita: \"Juro por mi sangre y por mi nombre servir a la reina hasta la muerte.\" La reina se vuelve hacia usted. Falta un juramento."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "four short lines that open on « ich warte auf dich »",
+   "input": {
+    "text": "„Ich warte auf dich am Fluss, ich warte auf dich im Regen, ich warte auf dich bei Nacht, ich warte auf dich für immer.“ *Sie faltet den Brief zusammen.* „Das hat er mir geschrieben. Vor zwanzig Jahren.“"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "thirteen clauses that open on « C'est toi qui »",
+   "input": {
+    "text": "« C'est toi qui m'as appris à tenir une épée sans trembler, c'est toi qui m'as relevé quand je saignais dans la neige, c'est toi qui as menti au capitaine pour me sauver la peau, c'est toi qui as partagé ton dernier morceau de pain, c'est toi qui m'as raconté des histoires pendant le siège, c'est toi qui as chanté quand plus personne n'y croyait, c'est toi qui as porté mon frère jusqu'au camp sur ton dos, c'est toi qui as tenu la porte quand ils sont entrés, c'est toi qui m'as donné ta cape la nuit où il a gelé, c'est toi qui m'as appris le nom de chaque étoile, c'est toi qui as juré qu'on rentrerait ensemble, c'est toi qui m'as fait promettre de ne jamais abandonner, c'est toi que je refuse de laisser mourir ici. »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "twelve clauses that open on « I'm sorry »",
+   "input": {
+    "text": "\"I'm sorry I wasn't there when the letter came, I'm sorry I laughed at your drawings when we were children, I'm sorry I told Father about the boat and the broken oar, I'm sorry I left without saying goodbye that winter, I'm sorry I never wrote back after the second letter, I'm sorry I missed the wedding and the funeral both, I'm sorry I let them take the farm without a fight, I'm sorry I drank away the money Mother left us, I'm sorry I blamed you for everything that went wrong, I'm sorry I came back only when I needed something, I'm sorry I am still not brave enough to look at you, I'm sorry I don't know how to say any of this properly.\""
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "twelve clauses that open on « No quiero »",
+   "input": {
+    "text": "\"No quiero tu oro ni tus tierras ni tus promesas vacías, no quiero volver a esa casa donde nadie me escuchaba, no quiero que mis hijos crezcan con miedo a su propio padre, no quiero seguir fingiendo que todo está bien en la mesa, no quiero otra noche esperando el sonido de tus botas en la escalera, no quiero perdonarte otra vez solo para olvidar, no quiero que me mires así como si yo fuera la culpable, no quiero tus flores ni tus cartas ni tus lágrimas, no quiero ser la mujer que todos compadecen en el mercado, no quiero envejecer al lado de un desconocido, no quiero escuchar tu nombre en boca de mis hermanas, no quiero nada de ti salvo que te vayas.\""
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "twelve clauses that open on « ich habe dich gesucht »",
+   "input": {
+    "text": "„Ich habe dich gesucht in jeder Stadt zwischen hier und dem Meer, ich habe dich gesucht in Kirchen und in Kellern, ich habe dich gesucht unter fremden Namen und in alten Briefen, ich habe dich gesucht bei Tag und bei Nacht und im Traum, ich habe dich gesucht, als alle sagten, du seist längst tot, ich habe dich gesucht mit leeren Taschen und blutigen Füßen, ich habe dich gesucht, bis ich meinen eigenen Namen vergessen hatte, ich habe dich gesucht in jedem Gesicht auf dem Markt, ich habe dich gesucht in den Liedern der Seeleute im Hafen, ich habe dich gesucht, obwohl ich wusste, dass du mich hasst, ich habe dich gesucht, weil ich nichts anderes mehr kannte, ich habe dich gefunden, und jetzt weiß ich nicht, was ich sagen soll.“"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "an inn's name of eight words quoted four times",
+   "input": {
+    "text": "The sign above the door reads THE LAST INN BEFORE THE END OF THE WORLD, painted in flaking gold. Inside, the innkeeper wipes a glass and says it is called the last inn before the end of the world because nothing lies beyond it. You ask what that means. He shrugs: the last inn before the end of the world has always been here, and always will. A drunk in the corner raises his mug and toasts to the last inn before the end of the world. Everyone laughs except you."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a laugh of forty-four « Ha »",
+   "input": {
+    "text": "*Il éclate de rire, incapable de s'arrêter.* « Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha ! Tu aurais dû voir ta tête ! »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a drum that beats « Boum. » forty-two times",
+   "input": {
+    "text": "Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. Boum. *Les tambours se taisent.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "« run » shouted forty-two times",
+   "input": {
+    "text": "\"Run! run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run, run!\" Kael screams as the ceiling collapses behind you."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a crowd that chants « Kill him! » twenty-four times",
+   "input": {
+    "text": "The crowd roars: \"Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him! Kill him!\" The emperor raises his hand."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "known limit: a crowd that shouts « Blood for Ares! » forty times is cut",
+   "input": {
+    "text": "The arena shakes: \"Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares! Blood for Ares!\" The gates open."
+   },
+   "expected": "The arena shakes: \"Blood for Ares!"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "the same prayer said six times",
+   "input": {
+    "text": "Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni. Je vous salue Marie, pleine de grâce, le Seigneur est avec vous, vous êtes bénie entre toutes les femmes, et Jésus, le fruit de vos entrailles, est béni."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a sea shanty's chorus sung six times",
+   "input": {
+    "text": "We sailed again, and the sea was grey,\nWay hay and up she rises, early in the morning!\nWe sailed again, and the sea was grey,\nWay hay and up she rises, early in the morning!\nWe sailed again, and the sea was grey,\nWay hay and up she rises, early in the morning!\nWe sailed again, and the sea was grey,\nWay hay and up she rises, early in the morning!\nWe sailed again, and the sea was grey,\nWay hay and up she rises, early in the morning!\nWe sailed again, and the sea was grey,\nWay hay and up she rises, early in the morning!"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a confession of thirteen clauses that open on « J'ai »",
+   "input": {
+    "text": "*Il se lève, les poings serrés, et tout ce qu'il a retenu depuis des années sort d'un coup.*\n\n« J'ai porté ton nom dans chaque bataille sans jamais me plaindre, j'ai dormi dans la boue pendant que tu dormais dans la soie, j'ai enterré mes frères un par un sur des collines dont tu ignorais le nom, j'ai menti pour toi devant le conseil et devant le roi, j'ai vendu la maison de ma mère pour payer tes dettes de jeu, j'ai tenu ta main quand la fièvre a failli t'emporter cet hiver-là, j'ai fermé les yeux sur chacune de tes trahisons sans dire un mot, j'ai attendu des nuits entières à la porte de ta chambre, j'ai appris à me taire quand tu riais de moi devant tes amis, j'ai pardonné ce que personne d'autre n'aurait jamais pardonné, j'ai cru en toi bien après que tout le monde ait cessé d'y croire, j'ai prié pour toi chaque nuit sans que tu le saches jamais, j'ai donné tout ce que j'avais et même ce que je n'avais pas. »\n\n*Sa voix tombe enfin.* « Et toi, qu'est-ce que tu as donné ? »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a song whose chorus follows each verse, then is sung three times in a row",
+   "input": {
+    "text": "*Marthe pose son ouvrage, frappe dans ses mains, et toute la veillée reprend avec elle.*\n\n« Le meunier s'est levé avant le coq,\nIl a chargé l'âne de sacs de blé,\nEt tourne, tourne, la roue du moulin, tourne jusqu'au matin, tourne jusqu'à demain !\nLa meunière a mis sa robe de bal,\nElle a dansé jusqu'au bout du pré,\nEt tourne, tourne, la roue du moulin, tourne jusqu'au matin, tourne jusqu'à demain !\nLe seigneur est venu compter ses sous,\nIl est reparti les poches trouées,\nEt tourne, tourne, la roue du moulin, tourne jusqu'au matin, tourne jusqu'à demain !\nEt tourne, tourne, la roue du moulin, tourne jusqu'au matin, tourne jusqu'à demain !\nEt tourne, tourne, la roue du moulin, tourne jusqu'au matin, tourne jusqu'à demain !\nEt tourne, tourne, la roue du moulin, tourne jusqu'au matin, tourne jusqu'à demain ! »\n\n*Les rires éclatent. Elle se tourne vers vous, les joues rouges.* « À vous, l'étranger. Une chanson de chez vous, ou vous payez la tournée. »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a counting rhyme children sing twice while skipping rope",
+   "input": {
+    "text": "*In the square, three little girls are skipping rope, chanting as the rope slaps the cobbles.*\n\n\"One for the miller, two for the mare, three for the lady with ribbons in her hair, four for the soldier, five for the king, six for the bluebird that never would sing, seven for the baker, eight for the bell, nine for the secret I never will tell, ten!\"\n\n*The rope catches on the smallest girl's ankle and they all shriek with laughter, then start again.*\n\n\"One for the miller, two for the mare, three for the lady with ribbons in her hair, four for the soldier, five for the king, six for the bluebird that never would sing, seven for the baker, eight for the bell, nine for the secret I never will tell, ten!\"\n\n*The tallest one notices you watching and sticks out her tongue.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a litany of the saints, « bitte für uns » after each name",
+   "input": {
+    "text": "*Bruder Anselm kniet auf dem kalten Stein, die Kerze flackert, und er beginnt die Litanei, Name um Name.*\n\n„Heilige Maria, bitte für uns. Heiliger Michael, bitte für uns. Heiliger Gabriel, bitte für uns. Heiliger Raphael, bitte für uns. Heiliger Johannes, bitte für uns. Heiliger Josef, bitte für uns. Heiliger Petrus, bitte für uns. Heiliger Paulus, bitte für uns. Heiliger Andreas, bitte für uns. Heiliger Jakobus, bitte für uns. Heiliger Thomas, bitte für uns. Heiliger Matthäus, bitte für uns. Heilige Agnes, bitte für uns. Heilige Cäcilia, bitte für uns. Heilige Katharina, bitte für uns. Heilige Anastasia, bitte für uns. Alle heiligen Engel, bittet für uns.“\n\n*Er verstummt, und in der Stille hören Sie, wie oben jemand die Tür der Kapelle aufstößt.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "an oath said three times at a priestess's bidding",
+   "input": {
+    "text": "*La sacerdotisa sostiene el cuenco de sangre frente a ti.* «Dilo tres veces, extranjero, y la casa te dará asilo.»\n\n*Repites despacio:* «Juro por la luna y por el hierro que no alzaré mi espada contra esta casa.»\n\n*Ella asiente y vierte una gota en el fuego.* «Otra vez.»\n\n«Juro por la luna y por el hierro que no alzaré mi espada contra esta casa.»\n\n*El fuego se vuelve azul.* «La última.»\n\n«Juro por la luna y por el hierro que no alzaré mi espada contra esta casa.»\n\n*Las llamas se apagan de golpe. La sacerdotisa sonríe por primera vez.* «Bienvenido a la casa de Ortega.»"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "knocks and footsteps: « Toc. Toc. Toc. » and twelve « Clac. »",
+   "input": {
+    "text": "*La maison est silencieuse. Puis, au rez-de-chaussée :*\n\nToc. Toc. Toc.\n\n*Vous retenez votre souffle. Personne n'est censé savoir que vous êtes ici.*\n\nToc. Toc. Toc.\n\n*Plus fort, cette fois. Puis des pas dans l'escalier, lents, lourds :* Clac. Clac. Clac. Clac. Clac. Clac. Clac. Clac. Clac. Clac. Clac. Clac. *Ils s'arrêtent devant votre porte.*\n\nToc. Toc. Toc.\n\n« Je sais que vous êtes là, murmure une voix de femme. Ouvrez, ou j'entre. »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a child who counts aloud to fifty",
+   "input": {
+    "text": "*Lucie se colle contre le tilleul, les mains sur les yeux, et compte à voix haute, en trichant à peine.*\n\n« Un, deux, trois, quatre, cinq, six, sept, huit, neuf, dix, onze, douze, treize, quatorze, quinze, seize, dix-sept, dix-huit, dix-neuf, vingt, vingt et un, vingt-deux, vingt-trois, vingt-quatre, vingt-cinq, vingt-six, vingt-sept, vingt-huit, vingt-neuf, trente, trente et un, trente-deux, trente-trois, trente-quatre, trente-cinq, trente-six, trente-sept, trente-huit, trente-neuf, quarante, quarante et un, quarante-deux, quarante-trois, quarante-quatre, quarante-cinq, quarante-six, quarante-sept, quarante-huit, quarante-neuf, cinquante ! Prêts ou pas prêts, j'arrive ! »\n\n*Elle se retourne d'un bond. Le jardin est vide. Enfin, presque : votre pied dépasse du buisson.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a name called twenty-six times in a storm",
+   "input": {
+    "text": "*The wind tears the words out of his mouth as he stumbles along the cliff path, lantern swinging.*\n\n\"Mara! Mara! MARA! Mara, answer me! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara! Mara!\"\n\n*Nothing but the sea below. He sinks to his knees in the wet grass.* \"Mara... please.\"\n\n*Then, faint, from the rocks: a whistle. Two short notes. Hers.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a frightened boy who stammers",
+   "input": {
+    "text": "*The boy backs into the corner, clutching the stolen bread to his chest.*\n\n\"I-I-I d-didn't t-take it, I s-swear, I-I-I f-found it, it w-was on the g-ground, I-I d-didn't, p-p-please, p-please d-don't t-tell the g-guard, I-I-I'll g-give it b-back, I-I-I'll w-work for it, I-I c-can sweep, I c-c-can carry w-water, p-p-please...\"\n\n*His voice cracks. He is maybe nine years old.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a villanelle whose two refrain lines come back four times each",
+   "input": {
+    "text": "*The bard tunes her lute, closes her eyes, and the tavern falls quiet for the first time tonight.*\n\nThe tide will take the lantern from the shore,\nthe gulls will cry above the broken mast,\nand no one waits for sailors anymore.\n\nWe carved our names into the cellar door,\nwe swore the summer evenings meant to last;\nThe tide will take the lantern from the shore.\n\nMy brother sailed in eighteen-fifty-four,\nhis letters came, then slower, then at last\nand no one waits for sailors anymore.\n\nI keep the kettle warm, I sweep the floor,\nI set the cups for voices from the past;\nThe tide will take the lantern from the shore.\n\nThe harbour bells don't ring the way before,\nthe church is shut, the nets are overcast,\nand no one waits for sailors anymore.\n\nSo light the candle, love, and bar the door,\nthe night is long, the water deep and vast:\nThe tide will take the lantern from the shore\nand no one waits for sailors anymore.\n\n*Nobody claps. An old fisherman at the bar wipes his eyes with the back of his hand.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a German ballad with a refrain after each of five stanzas",
+   "input": {
+    "text": "*Die alte Frau am Kamin beginnt zu singen, ohne aufzusehen.*\n\nDer Fischer fuhr hinaus im Morgenrot,\ndie Netze schwer, das Boot war alt und leer,\nund der Wind singt leise über das graue Meer.\n\nDie Tochter stand am Steg mit Salz und Brot,\nsie wartete und wusste nichts mehr,\nund der Wind singt leise über das graue Meer.\n\nDer Pfarrer sprach von Gnade und von Not,\ndas Dorf schwieg still, die Glocken hingen schwer,\nund der Wind singt leise über das graue Meer.\n\nIm Frühling fand man nur ein rotes Boot,\nkein Fischer drin, kein Ruder, kein Gewehr,\nund der Wind singt leise über das graue Meer.\n\nUnd wer heut' fragt, ob er noch lebt, ob tot,\ndem sagt man nichts, man schaut nur übers Meer,\nund der Wind singt leise über das graue Meer.\n\n*Sie hört auf. Das Feuer knackt.* „Das war mein Großvater“, sagt sie."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a merchant's list of twelve things with their prices",
+   "input": {
+    "text": "*El mercader desenrolla un pergamino y lee en voz alta, señalando cada objeto con el dedo.*\n\n«Veamos lo que tengo para vos:\n- Una cuerda de cáñamo de diez varas, tres monedas de plata.\n- Dos antorchas de brea, una moneda de plata.\n- Un frasco de aceite de lámpara, una moneda de plata.\n- Una daga de hierro con funda de cuero, cinco monedas de plata.\n- Un mapa de los pasos del norte, ocho monedas de plata.\n- Una manta de lana gruesa, dos monedas de plata.\n- Raciones de viaje para tres días, dos monedas de plata.\n- Un yesquero con pedernal, una moneda de plata.\n- Una poción de curación, doce monedas de plata.\n- Una poción de curación mayor, veinte monedas de plata.\n- Un escudo de madera reforzado, seis monedas de plata.\n- Una brújula enana, quince monedas de plata.»\n\n*Enrolla el pergamino.* «Y por ser vos, la manta os la regalo si compráis el mapa.»"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a table of a party of six",
+   "input": {
+    "text": "*The goblins scatter into the dark. You have a moment to catch your breath.*\n\n| Character | HP | AC | Conditions | Spell slots |\n|---|---|---|---|---|\n| Kael (Fighter) | 31/40 | 18 | none | none |\n| Mira (Cleric) | 18/27 | 16 | none | 2 of 4 |\n| Toben (Rogue) | 22/22 | 15 | none | none |\n| Ysra (Wizard) | 9/18 | 12 | poisoned | 1 of 4 |\n| Durn (Barbarian) | 44/52 | 14 | none | none |\n| Lio (Bard) | 15/24 | 13 | none | 3 of 4 |\n\n**Initiative order:** Toben, Kael, Lio, goblin archers, Mira, Ysra, Durn, goblin chief.\n\nWhat do you do?"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "six identical goblins, one line each",
+   "input": {
+    "text": "*Six goblins burst out of the brush, scimitars raised.* Roll initiative!\n\n**Goblin 1:** HP 7/7, AC 15, Scimitar +4 to hit, 1d6+2 slashing.\n**Goblin 2:** HP 7/7, AC 15, Scimitar +4 to hit, 1d6+2 slashing.\n**Goblin 3:** HP 7/7, AC 15, Scimitar +4 to hit, 1d6+2 slashing.\n**Goblin 4:** HP 7/7, AC 15, Scimitar +4 to hit, 1d6+2 slashing.\n**Goblin 5:** HP 7/7, AC 15, Scimitar +4 to hit, 1d6+2 slashing.\n**Goblin 6:** HP 7/7, AC 15, Scimitar +4 to hit, 1d6+2 slashing.\n\nThey are 30 feet away. What do you do?"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "haulers' call and answer, « — Tirez ! — Oh hisse ! » fifteen times",
+   "input": {
+    "text": "*Le patron se met en tête de la corde et lance l'appel, et les hommes répondent en tirant d'un seul coup.*\n\n— Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse ! — Tirez ! — Oh hisse !\n\n*La barque glisse enfin sur les galets et s'immobilise au-dessus de la ligne de marée. Les hommes s'effondrent dans le sable en riant.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "fourteen clauses that open on « Recuerdo »",
+   "input": {
+    "text": "*La anciana mira por la ventana y habla, más para sí misma que para ti.*\n\n«Recuerdo el olor del pan en la casa de mi abuela, recuerdo la voz de mi padre cantando en el patio, recuerdo las manos de mi madre llenas de harina, recuerdo el río que cruzábamos descalzos en agosto, recuerdo la primera carta que me escribió tu abuelo, recuerdo el vestido azul que llevé a la feria, recuerdo la guerra y el hambre y el silencio de las noches, recuerdo a los vecinos que no volvieron, recuerdo el día en que naciste bajo la tormenta, recuerdo tu risa cuando aprendiste a nadar, recuerdo el tren que te llevó a la ciudad, recuerdo cada carta que no llegó, recuerdo el invierno en que enterramos a tu abuelo, recuerdo todo, hijo, aunque ya no recuerde tu nombre.»\n\n*Se vuelve hacia ti, y por un instante sus ojos se aclaran.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a counting rhyme sung four times in a row",
+   "input": {
+    "text": "*Dans la cour, les petites sautent à la corde et chantent, encore et encore, sans se lasser.*\n\nUn, deux, trois, nous irons au bois, quatre, cinq, six, cueillir des cerises, sept, huit, neuf, dans mon panier neuf, dix, onze, douze, elles seront toutes rouges !\nUn, deux, trois, nous irons au bois, quatre, cinq, six, cueillir des cerises, sept, huit, neuf, dans mon panier neuf, dix, onze, douze, elles seront toutes rouges !\nUn, deux, trois, nous irons au bois, quatre, cinq, six, cueillir des cerises, sept, huit, neuf, dans mon panier neuf, dix, onze, douze, elles seront toutes rouges !\nUn, deux, trois, nous irons au bois, quatre, cinq, six, cueillir des cerises, sept, huit, neuf, dans mon panier neuf, dix, onze, douze, elles seront toutes rouges !\n\n*La corde s'emmêle, elles tombent dans un fou rire, et la maîtresse sonne la cloche.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a heartbeat, « Thump-thump. » twenty-four times",
+   "input": {
+    "text": "*You press yourself against the wardrobe's back panel. Through the slats, the lantern light sweeps the room.*\n\nThump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump. Thump-thump.\n\n*Your heart is so loud you are sure he can hear it. The light stops. Moves on. The door creaks shut.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a drill sergeant's call and answer, three questions three times",
+   "input": {
+    "text": "*Der Feldwebel läuft neben der Kolonne her und brüllt, und die Rekruten brüllen zurück.*\n\n„Wer sind wir?“ — „Die Garde des Königs!“\n„Was tun wir?“ — „Wir halten die Mauer!“\n„Wann schlafen wir?“ — „Wenn die Mauer steht!“\n„Wer sind wir?“ — „Die Garde des Königs!“\n„Was tun wir?“ — „Wir halten die Mauer!“\n„Wann schlafen wir?“ — „Wenn die Mauer steht!“\n„Wer sind wir?“ — „Die Garde des Königs!“\n„Was tun wir?“ — „Wir halten die Mauer!“\n„Wann schlafen wir?“ — „Wenn die Mauer steht!“\n\n*Er bleibt vor Ihnen stehen.* „Sie da! Sie haben nicht mitgebrüllt. Zwanzig Liegestütze.“"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a stammer and « pardon » said again and again",
+   "input": {
+    "text": "*Elle recule, les mains levées.* « Je… je… je ne voulais pas, je… pardon, pardon, pardon, pardon, pardon, pardon, pardon, je vous jure, pardon, pardon, pardon, pardon, pardon, je… je… je… je ne savais pas que c'était à vous, pardon, pardon, pardon, pardon, pardon, pardon, pardon. »\n\n*Elle fond en larmes.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a crowd that answers its priest four times",
+   "input": {
+    "text": "*The high priest raises the dagger, and the crowd answers him as one.*\n\n\"What does the river take?\" \"Everything!\" \"What does the river give?\" \"Nothing!\" \"What does the river take?\" \"Everything!\" \"What does the river give?\" \"Nothing!\" \"What does the river take?\" \"Everything!\" \"What does the river give?\" \"Nothing!\" \"What does the river take?\" \"Everything!\" \"What does the river give?\" \"Nothing!\"\n\n*Then silence, and every face turns toward you, bound on the altar stone.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a ballad of six stanzas, the same refrain of fifteen words after each",
+   "input": {
+    "text": "*The minstrel sits on the edge of the well and sings, slow and low.*\n\nI met her by the willow when the corn was tall and green,\nand the river runs to the sea, my love, the river runs to the sea.\n\nShe wore a ribbon in her hair, the fairest ever seen,\nand the river runs to the sea, my love, the river runs to the sea.\n\nHer father was a miller and he swore she'd never wed,\nand the river runs to the sea, my love, the river runs to the sea.\n\nI came for her at midnight but they told me she had fled,\nand the river runs to the sea, my love, the river runs to the sea.\n\nI searched the hills and hollows till my boots were worn to thread,\nand the river runs to the sea, my love, the river runs to the sea.\n\nAnd now I sing for coppers by the well where we were bred,\nand the river runs to the sea, my love, the river runs to the sea.\n\n*He holds out his hat to you without looking up.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "an accusation of twenty clauses that open on « Tu as »",
+   "input": {
+    "text": "*Elle se lève, renverse la chaise, et tout sort d'un coup.*\n\n« Tu as menti à ma mère le jour de son enterrement, tu as vendu la jument de mon père pour payer tes dettes, tu as brûlé les lettres que mon frère m'envoyait du front, tu as ri quand le curé a refusé de nous marier, tu as pris l'argent de la dot sans me demander, tu as dormi chez la veuve Lagarde trois nuits de suite, tu as frappé le chien parce qu'il aboyait trop fort, tu as laissé mourir le jardin de ma grand-mère, tu as juré devant Dieu que tu changerais, tu as oublié l'anniversaire de notre fille deux années de suite, tu as volé le médaillon de ma tante, tu as dit au notaire que j'étais folle, tu as fermé la porte à clé quand j'étais malade, tu as bu le vin de la communion dans la sacristie, tu as menacé le facteur avec ton fusil, tu as perdu la ferme aux cartes en une seule nuit, tu as caché la vérité à tout le village, tu as écrit à mon frère que j'étais morte, tu as fait de moi une étrangère dans ma propre maison, tu as tout pris, et tu n'as jamais rien donné. »\n\n*Sa voix se casse sur le dernier mot.*"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a marching count, « Links, zwei, drei, vier! » sixteen times",
+   "input": {
+    "text": "*Der Feldwebel zählt den Takt, und die Kolonne marschiert durch den Schlamm.*\n\n„Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier! Links, zwei, drei, vier!“\n\n*Am Tor bleibt er stehen.* „Halt! Wer hat die Fahne vergessen?“"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "known limit: a decade of the rosary, ten Hail Marys, is cut",
+   "input": {
+    "text": "*La abuela pasa las cuentas del rosario una a una, y reza en voz baja, como cada noche.*\n\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús.\n\n*Besa la cruz y te mira.* «Ahora tú, mijo.»"
+   },
+   "expected": "*La abuela pasa las cuentas del rosario una a una, y reza en voz baja, como cada noche.*\n\nDios te salve, María, llena eres de gracia, el Señor es contigo, bendita tú eres entre todas las mujeres, y bendito es el fruto de tu vientre, Jesús."
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a sentence said six times on purpose through a scene",
+   "input": {
+    "text": "Her hands are on your shoulders. \"I will not leave you here alone, do you hear me?\" The fire roars behind her. \"I will not leave you here alone, do you hear me?\" She drags you a step toward the door. \"I will not leave you here alone, do you hear me?\" Smoke fills the corridor and she coughs. \"I will not leave you here alone, do you hear me?\" A beam falls somewhere behind you. \"I will not leave you here alone, do you hear me?\" The stairs at last, the cold air, and she is still saying it, hoarse: \"I will not leave you here alone, do you hear me?\" You are outside."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a list of seven spells, each with the same casting line",
+   "input": {
+    "text": "*The old wizard taps the page.* Here are the spells you can prepare today:\n\n- **Fire Bolt** (cantrip): Casting time: 1 action. Range: 120 feet. Components: V, S. Duration: Instantaneous.\n- **Ray of Frost** (cantrip): Casting time: 1 action. Range: 60 feet. Components: V, S. Duration: Instantaneous.\n- **Magic Missile** (1st level): Casting time: 1 action. Range: 120 feet. Components: V, S. Duration: Instantaneous.\n- **Thunderwave** (1st level): Casting time: 1 action. Range: Self. Components: V, S. Duration: Instantaneous.\n- **Burning Hands** (1st level): Casting time: 1 action. Range: Self. Components: V, S. Duration: Instantaneous.\n- **Chromatic Orb** (1st level): Casting time: 1 action. Range: 90 feet. Components: V, S, M. Duration: Instantaneous.\n- **Scorching Ray** (2nd level): Casting time: 1 action. Range: 120 feet. Components: V, S. Duration: Instantaneous.\n\nChoose four."
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a week's timetable whose six rows hold the same lesson",
+   "input": {
+    "text": "*Le surveillant vous tend une feuille jaunie.* Voici votre semaine à l'Académie :\n\n| Jour | Matin | Après-midi |\n|---|---|---|\n| Lundi | Escrime avec maître Duval dans la cour d'honneur | Histoire des royaumes |\n| Mardi | Escrime avec maître Duval dans la cour d'honneur | Équitation |\n| Mercredi | Escrime avec maître Duval dans la cour d'honneur | Alchimie |\n| Jeudi | Escrime avec maître Duval dans la cour d'honneur | Équitation |\n| Vendredi | Escrime avec maître Duval dans la cour d'honneur | Étude libre |\n| Samedi | Escrime avec maître Duval dans la cour d'honneur | Repos |\n\n« Et ne soyez jamais en retard chez Duval. Jamais. »"
+   },
+   "expected": null
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a quest log of six quests with the same reward",
+   "input": {
+    "text": "**Quest log**\n- Clear the rats from the cellar of the Drowned Rat. Reward: ten silver pieces and a free room for the night.\n- Find the miller's lost goat. Reward: ten silver pieces and a free room for the night.\n- Deliver the sealed letter to the abbey. Reward: ten silver pieces and a free room for the night.\n- Escort the widow to the market. Reward: ten silver pieces and a free room for the night.\n- Mend the broken fence by the north field. Reward: ten silver pieces and a free room for the night.\n- Bring back three wolf pelts. Reward: ten silver pieces and a free room for the night.\n\n*The innkeeper shrugs.* \"I pay what I can.\""
+   },
+   "expected": null
+  },
+  {
+   "fn": "repeat_words",
+   "name": "an apostrophe between two letters stays in the word, straight or curly",
+   "input": {
+    "text": "J'ai vu l’eau, c'est l'heure, I'm here"
+   },
+   "expected": [
+    "j'ai",
+    "vu",
+    "l’eau",
+    "c'est",
+    "l'heure",
+    "i'm",
+    "here"
+   ]
+  },
+  {
+   "fn": "repeat_words",
+   "name": "an apostrophe that opens or closes a word, or comes twice, is no part of it",
+   "input": {
+    "text": "'Tis the dogs' bones, rock 'n' roll, l''eau"
+   },
+   "expected": [
+    "tis",
+    "the",
+    "dogs",
+    "bones",
+    "rock",
+    "n",
+    "roll",
+    "l",
+    "eau"
+   ]
+  },
+  {
+   "fn": "repeat_words",
+   "name": "a hyphen, an underscore and a vowel sign split a word, a digit is part of it",
+   "input": {
+    "text": "Thump-thump snake_case 1d6+2 खिड\u093cकी"
+   },
+   "expected": [
+    "thump",
+    "thump",
+    "snake",
+    "case",
+    "1d6",
+    "2",
+    "ख",
+    "ड",
+    "क"
+   ]
   }
  ]
 }

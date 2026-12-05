@@ -5,36 +5,41 @@ worst outcome: a repeat missed costs no more than it does without this. The earl
 finds is where the repeat begins. Pure, and the same in the TypeScript engine
 (frontend/src/engine/repeats.ts); the recorded cases (tests/cases/repeats.json) hold both.
 
-The thresholds were measured on real replies, healthy ones and looping ones. A new model that
+The thresholds were measured on real replies, healthy ones and looping ones, and on healthy texts
+written to repeat on purpose: prayers, refrains, chants, litanies, tables, lists. A new model that
 loops otherwise, or a healthy reply taken for a loop, is settled with new cases there, never by
 moving a threshold without replies to measure it on.
 
-Words are runs of letters and digits, lowercased. A place is an index in the text, in code points
-here and in UTF-16 units there: the cases record the text kept, never a place.
+Words are runs of letters and digits, an apostrophe between two of them included ("j'ai", "I'm"),
+lowercased. A place is an index in the text, in code points here and in UTF-16 units there: the
+cases record the text kept, never a place.
 """
 
 import re
 
-# A cycle: the same 2 to CYCLE_MAX_PERIOD words said again with nothing between, CYCLE_TIMES times
-# in a row or more, the repeats covering CYCLE_WORDS words or more.
+# A cycle: the same 2 to CYCLE_MAX_PERIOD words, CYCLE_DISTINCT of them different at least, said
+# again with nothing between, CYCLE_TIMES times in a row or more, the repeats covering CYCLE_WORDS
+# words or more. One word, or two in turn, is a laugh, a drum or a chant, not a loop.
 CYCLE_MAX_PERIOD = 60
-CYCLE_TIMES = 4
-CYCLE_WORDS = 40
+CYCLE_DISTINCT = 3
+CYCLE_TIMES = 8
+CYCLE_WORDS = 80
 # A chain: CHAIN_CLAUSES clauses in a row or more that open on the same two words, CHAIN_WORDS
 # words or more in all.
-CHAIN_CLAUSES = 12
-CHAIN_WORDS = 80
+CHAIN_CLAUSES = 25
+CHAIN_WORDS = 150
 # A sequence: SEQUENCE_WORDS words, SEQUENCE_DISTINCT of them different at least, said
-# SEQUENCE_TIMES times or more in the text.
+# SEQUENCE_TIMES times or more anywhere in the text: a chorus between verses counts, so a table
+# or a list that says the same eight words on each line needs ten lines to look like a loop.
 SEQUENCE_WORDS = 8
 SEQUENCE_DISTINCT = 4
-SEQUENCE_TIMES = 4
-# A clause that opens on one of these is read from its next word: "et j'ai regardé" chains with
-# "j'ai regardé".
+SEQUENCE_TIMES = 10
+# A clause whose first word is one of these is read from its second: "et j'ai regardé" chains with
+# "j'ai regardé". Only the first word: "et puis j'ai regardé" opens on "puis j'ai".
 LEADING = frozenset({"et", "mais", "ou", "puis", "and", "but", "or", "then", "y", "pero", "o",
                      "luego", "und", "aber", "oder", "dann"})
 
-_WORD = re.compile(r"[^\W_]+")
+_WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
 # A clause runs up to one of these marks.
 _CLAUSE = re.compile(r"[^,;:.!?…\n*—«»\"]+")
 # What the text kept does not end on.
@@ -43,6 +48,11 @@ _TRAILING = " ,;:\n"
 
 def _words(text: str) -> list[tuple[str, int]]:
     return [(m.group(0).lower(), m.start()) for m in _WORD.finditer(text)]
+
+
+def repeat_words(text: str) -> list[str]:
+    """The words the signs read in a text, in order."""
+    return [word for word, _ in _words(text)]
 
 
 def _earliest(*places: int | None) -> int | None:
@@ -63,9 +73,10 @@ def _cycle(words: list[tuple[str, int]]) -> int | None:
                 run = 0
                 continue
             run += 1
-            if run == needed:
-                # The run opens on the first time's first word; the second time is a period on.
-                found = _earliest(found, words[k - run + 1 + period][1])
+            # The run opens on the first time's first word; the second time is a period on.
+            first = k - run + 1
+            if run == needed and len(set(said[first:first + period])) >= CYCLE_DISTINCT:
+                found = _earliest(found, words[first + period][1])
                 break
     return found
 

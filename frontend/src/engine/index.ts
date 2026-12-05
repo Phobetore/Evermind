@@ -39,7 +39,7 @@ export { parseLlmJson, partialJson } from "./llmJson";
 export { cleanCardDraft, withRoomForACard } from "./cardDraft";
 export { substitute, substituteOriginal, hasOriginalMacro, expandMacros } from "./macros";
 export { estimateTokens } from "./tokens";
-export { cutRepeat, repeatStart } from "./repeats";
+export { cutRepeat, repeatWords } from "./repeats";
 export { cardExcerpt, cardsFound, EXCERPT_RULE, tagFound } from "./excerpt";
 export { noWallpaper, backdropWrites, newPicture, CLEARED_BACKDROP } from "./backdrop";
 export {

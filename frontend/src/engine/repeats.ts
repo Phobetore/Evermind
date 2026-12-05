@@ -3,30 +3,33 @@
 // is; the recorded cases (backend/tests/cases/repeats.json) hold both.
 //
 // A place is an index in UTF-16 units here and in code points there: only the text kept is
-// compared, never a place.
+// compared, never a place, and none leaves this file.
 
-// A cycle: the same 2 to CYCLE_MAX_PERIOD words said again with nothing between, CYCLE_TIMES times
-// in a row or more, the repeats covering CYCLE_WORDS words or more.
+// A cycle: the same 2 to CYCLE_MAX_PERIOD words, CYCLE_DISTINCT of them different at least, said
+// again with nothing between, CYCLE_TIMES times in a row or more, the repeats covering CYCLE_WORDS
+// words or more.
 const CYCLE_MAX_PERIOD = 60;
-const CYCLE_TIMES = 4;
-const CYCLE_WORDS = 40;
+const CYCLE_DISTINCT = 3;
+const CYCLE_TIMES = 8;
+const CYCLE_WORDS = 80;
 // A chain: CHAIN_CLAUSES clauses in a row or more that open on the same two words, CHAIN_WORDS
 // words or more in all.
-const CHAIN_CLAUSES = 12;
-const CHAIN_WORDS = 80;
+const CHAIN_CLAUSES = 25;
+const CHAIN_WORDS = 150;
 // A sequence: SEQUENCE_WORDS words, SEQUENCE_DISTINCT of them different at least, said
-// SEQUENCE_TIMES times or more in the text.
+// SEQUENCE_TIMES times or more anywhere in the text.
 const SEQUENCE_WORDS = 8;
 const SEQUENCE_DISTINCT = 4;
-const SEQUENCE_TIMES = 4;
-// A clause that opens on one of these is read from its next word: "et j'ai regardé" chains with
-// "j'ai regardé".
+const SEQUENCE_TIMES = 10;
+// A clause whose first word is one of these is read from its second: "et j'ai regardé" chains with
+// "j'ai regardé". Only the first word.
 const LEADING = new Set([
   "et", "mais", "ou", "puis", "and", "but", "or", "then", "y", "pero", "o", "luego", "und", "aber", "oder", "dann",
 ]);
 
-// Python's [^\W_]: its letters and digits are what Unicode calls letters and numbers.
-const WORD = /[\p{L}\p{N}]+/gu;
+// Python's [^\W_]: its letters and digits are what Unicode calls letters and numbers. An apostrophe
+// between two of them stays in the word.
+const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 // A clause runs up to one of these marks.
 const CLAUSE = /[^,;:.!?…\n*—«»"]+/gu;
 // What the text kept does not end on.
@@ -36,6 +39,11 @@ type Word = readonly [word: string, at: number];
 
 function wordsOf(text: string): Word[] {
   return Array.from(text.matchAll(WORD), (m) => [m[0].toLowerCase(), m.index] as const);
+}
+
+/** The words the signs read in a text, in order. */
+export function repeatWords(text: string): string[] {
+  return wordsOf(text).map(([word]) => word);
 }
 
 function earliest(...places: (number | null)[]): number | null {
@@ -57,9 +65,10 @@ function cycle(words: readonly Word[]): number | null {
         continue;
       }
       run++;
-      if (run === needed) {
-        // The run opens on the first time's first word; the second time is a period on.
-        found = earliest(found, words[k - run + 1 + period][1]);
+      // The run opens on the first time's first word; the second time is a period on.
+      const first = k - run + 1;
+      if (run === needed && new Set(said.slice(first, first + period)).size >= CYCLE_DISTINCT) {
+        found = earliest(found, words[first + period][1]);
         break;
       }
     }
@@ -115,7 +124,7 @@ function sequence(words: readonly Word[]): number | null {
 
 /** Where the repeat in a text begins: the start of its second time, so that the first is kept.
  *  null when nothing repeats. */
-export function repeatStart(text: string): number | null {
+function repeatStart(text: string): number | null {
   const words = wordsOf(text);
   return earliest(cycle(words), chain(text), sequence(words));
 }
