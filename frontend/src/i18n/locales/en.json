@@ -238,6 +238,7 @@
       "cutAtCeilingShort": "cut at the limit",
       "cutRepeat": "This reply was stopped because it was repeating itself.",
       "cutRepeatShort": "stopped: it was repeating",
+      "repeats": "This reply repeats itself: better to write it again than to continue it.",
       "regenerateTitle": "Regenerate",
       "continueTitle": "Continue the reply",
       "editTitle": "Edit",

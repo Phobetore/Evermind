@@ -238,6 +238,7 @@
       "cutAtCeilingShort": "cortado en el límite",
       "cutRepeat": "Esta respuesta se detuvo porque se estaba repitiendo.",
       "cutRepeatShort": "detenida: se repetía",
+      "repeats": "Esta respuesta se repite: es mejor volver a escribirla que continuarla.",
       "regenerateTitle": "Regenerar",
       "continueTitle": "Continuar la respuesta",
       "editTitle": "Editar",

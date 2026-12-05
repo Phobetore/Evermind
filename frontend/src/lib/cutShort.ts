@@ -113,15 +113,16 @@ function causeOf(message: Pick<Message, "meta" | "active_index">) {
  *  the AI's ceiling. A reply stopped for repeating itself is offered to be written again, never to
  *  be continued, and so is one cut at its ceiling whose words repeat (`repeats`, the engine's
  *  `cutRepeat` of its text, which the caller reads once for each text): continued, it would go on
- *  with its repeat. */
+ *  with its repeat. Only the first was stopped: the second, written before replies were stopped
+ *  for repeating, ran its loop up to the ceiling and shows all of it, so its line says it repeats,
+ *  never that it was stopped. */
 export function describeCut(
   message: Pick<Message, "meta" | "active_index">,
   t: Translate,
   repeats = false,
 ): { text: string; actions: CutAction[] } | null {
-  if (isCutForRepeat(message) || (repeats && isCutAtCeiling(message))) {
-    return { text: t("chat.message.cutRepeat"), actions: ["retry"] };
-  }
+  if (isCutForRepeat(message)) return { text: t("chat.message.cutRepeat"), actions: ["retry"] };
+  if (repeats && isCutAtCeiling(message)) return { text: t("chat.message.repeats"), actions: ["retry"] };
   if (!isCutAtCeiling(message)) return null;
   const ceiling = describeCeiling(message, t)!;
   const cause = causeOf(message);

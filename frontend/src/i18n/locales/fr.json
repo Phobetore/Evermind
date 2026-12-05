@@ -238,6 +238,7 @@
       "cutAtCeilingShort": "coupé à la limite",
       "cutRepeat": "Cette réponse a été arrêtée parce qu'elle se répétait.",
       "cutRepeatShort": "arrêtée\u00a0: elle se répétait",
+      "repeats": "Cette réponse se répète\u00a0: mieux vaut la réécrire que la prolonger.",
       "regenerateTitle": "Régénérer",
       "continueTitle": "Prolonger la réponse",
       "editTitle": "Modifier",

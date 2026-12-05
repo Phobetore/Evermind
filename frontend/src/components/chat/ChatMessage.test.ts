@@ -47,11 +47,19 @@ test("a reply stopped for repeating itself says so, and offers to write it again
   expect(continued(html)).toBe(false);
 });
 
-test("a reply cut at its ceiling whose words repeat is offered the same, not Continue", () => {
+test("a reply cut at its ceiling whose words repeat says so, never that it was stopped, and is offered the same, not Continue", () => {
   const html = drawn(LOOPING, AT_CEILING);
-  expect(html).toContain(say("chat.message.cutRepeat"));
+  expect(html).toMatch(new RegExp(`data-ceiling[^>]*>${say("chat.message.repeats")}<`));
+  expect(html).not.toContain(say("chat.message.cutRepeat"));
   expect(helps(html)).toEqual([say("chat.message.retry")]);
   expect(continued(html)).toBe(false);
+});
+
+test("an older reply cut at its ceiling whose words repeat keeps the ceiling's mark, never the stopped one", () => {
+  const html = drawn(LOOPING, AT_CEILING, false);
+  expect(html).toMatch(new RegExp(`data-ceiling-mark[^>]*>${say("chat.message.cutAtCeilingShort")}<`));
+  expect(html).not.toContain("data-repeat-mark");
+  expect(html).not.toContain(say("chat.message.cutRepeatShort"));
 });
 
 test("a reply cut at its ceiling whose words do not repeat is still offered Continue", () => {

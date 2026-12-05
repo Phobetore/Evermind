@@ -161,12 +161,23 @@ describe("a reply that repeats itself", () => {
     expect(describeCut(stopped("1", 0), t)).toBeNull();
   });
 
-  test("cut at its ceiling, says the same of its words that repeat in place of continuing them", () => {
+  test("cut at its ceiling, says its words repeat, never that it was stopped, and offers to write it again", () => {
+    // Nothing stopped it: the whole loop ran up to the ceiling and is on screen.
     const cut = cutBy({ mode: "fixed", length: "medium", thought: false }, 1024);
-    expect(describeCut(cut, t, true)).toEqual({ text: "chat.message.cutRepeat", actions: ["retry"] });
+    expect(describeCut(cut, t, true)).toEqual({ text: "chat.message.repeats", actions: ["retry"] });
+    // Cut before the cause was stored beside the mark, or where no ceiling was sent: the same.
+    expect(describeCut({ meta: { ceiling: { "0": 1024 } }, active_index: 0 }, t, true))
+      .toEqual({ text: "chat.message.repeats", actions: ["retry"] });
+    expect(describeCut({ meta: { ceiling: { "0": null } }, active_index: 0 }, t, true))
+      .toEqual({ text: "chat.message.repeats", actions: ["retry"] });
     expect(describeCut(cut, t, false)!.actions).toContain("extend");
     // Whole, it has no line: only Continue goes, which the page takes away.
     expect(describeCut({ meta: {}, active_index: 0 }, t, true)).toBeNull();
+  });
+
+  test("stopped for it and marked at its ceiling too, says it was stopped", () => {
+    expect(describeCut(stopped("0", 0, { ceiling: { "0": 1024 } }), t, true))
+      .toEqual({ text: "chat.message.cutRepeat", actions: ["retry"] });
   });
 
   test.each(["en", "fr", "de", "es"] as const)("in %s, has its words, a short mark of its own", (locale) => {
@@ -175,6 +186,20 @@ describe("a reply that repeats itself", () => {
     const mark = tr("chat.message.cutRepeatShort");
     expect(mark).not.toContain("chat.message");
     expect(new Set([mark, tr("chat.message.cutAtCeilingShort"), tr("chat.message.interrupted")]).size).toBe(3);
+  });
+
+  test.each(["en", "fr", "de", "es"] as const)("in %s, one that ran to its ceiling has words of its own", (locale) => {
+    const tr = (k: string) => translate(locale, k);
+    const line = tr("chat.message.repeats");
+    expect(line).not.toContain("chat.message");
+    expect(line).not.toBe(tr("chat.message.cutRepeat"));
+  });
+
+  test("one that ran to its ceiling says that its words repeat and what helps, not that it was stopped", () => {
+    expect(translate("en", "chat.message.repeats"))
+      .toBe("This reply repeats itself: better to write it again than to continue it.");
+    expect(translate("fr", "chat.message.repeats"))
+      .toBe("Cette réponse se répète : mieux vaut la réécrire que la prolonger.");
   });
 });
 

@@ -238,6 +238,7 @@
       "cutAtCeilingShort": "am Limit abgeschnitten",
       "cutRepeat": "Diese Antwort wurde angehalten, weil sie sich wiederholte.",
       "cutRepeatShort": "angehalten: Wiederholung",
+      "repeats": "Diese Antwort wiederholt sich: Es ist besser, sie neu zu schreiben, als sie fortzusetzen.",
       "regenerateTitle": "Neu generieren",
       "continueTitle": "Antwort fortsetzen",
       "editTitle": "Bearbeiten",
