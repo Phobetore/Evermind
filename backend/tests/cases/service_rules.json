@@ -742,6 +742,30 @@
    "expected": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
   },
   {
+   "fn": "auto_title",
+   "name": "a title of 60 characters with an emoji in it is kept as it is",
+   "input": {
+    "content": "😀 Je pousse la porte de la taverne et je cherche le vieux ma"
+   },
+   "expected": "😀 Je pousse la porte de la taverne et je cherche le vieux ma"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title is cut at the last space of its first 60 characters, an emoji counted as one",
+   "input": {
+    "content": "😀 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbb cc"
+   },
+   "expected": "😀 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence that ends at the limit is kept whole, an emoji counted as one",
+   "input": {
+    "content": "😀 Il fait nuit. La garde passe devant les portes de la tour. Je sors."
+   },
+   "expected": "😀 Il fait nuit. La garde passe devant les portes de la tour."
+  },
+  {
    "fn": "branch_title",
    "name": "a branch takes its story's title and the number 2",
    "input": {
