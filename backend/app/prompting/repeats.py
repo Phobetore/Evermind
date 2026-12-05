@@ -53,8 +53,12 @@ LEADING = frozenset({"et", "mais", "ou", "puis", "and", "but", "or", "then", "y"
 _WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
 # A clause runs up to one of these marks.
 _CLAUSE = re.compile(r"[^,;:.!?…\n*—«»\"]+")
+_SPACE = " \t\r\n\N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}"
 # What the text kept does not end on.
-_TRAILING = " ,;:\n"
+_TRAILING = _SPACE + ",;:"
+# Marks that open what follows them: an action, a line, an aside. After a space at the end of the
+# text kept, they open the repeat that was cut.
+_OPENING = "*_«‹\"“„‘'([—–¡¿"
 
 
 def _words(text: str) -> list[tuple[str, int]]:
@@ -172,6 +176,19 @@ def repeat_start(text: str) -> int | None:
 
 def cut_repeat(text: str) -> str | None:
     """What a text that loops keeps: what comes before the repeat and its first time, without the
-    spaces, commas, semicolons, colons and line breaks it ends on. None when it does not loop."""
+    spaces, commas, semicolons, colons and line breaks it ends on, nor a mark left there to open
+    the repeat. None when it does not loop."""
     at = repeat_start(text)
-    return None if at is None else text[:at].rstrip(_TRAILING)
+    if at is None:
+        return None
+    end = at
+    while True:
+        while end and text[end - 1] in _TRAILING:
+            end -= 1
+        mark = end
+        while mark and text[mark - 1] in _OPENING:
+            mark -= 1
+        # Marks right after a word close what it says ("attend.*"): they stay.
+        if mark == end or not mark or text[mark - 1] not in _SPACE:
+            return text[:end]
+        end = mark

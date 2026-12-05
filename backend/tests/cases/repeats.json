@@ -202,6 +202,46 @@
   },
   {
    "fn": "cut_repeat",
+   "name": "an action said again and again keeps its closing asterisk, not the opening one of its second time",
+   "input": {
+    "text": "*Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.* *Il pose la main sur la table et attend.*"
+   },
+   "expected": "*Il pose la main sur la table et attend.*"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a line said again and again keeps its closing quote, not the opening one of its second time",
+   "input": {
+    "text": "*Elle croise les bras.* \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\" \"Je ne pars pas sans toi.\""
+   },
+   "expected": "*Elle croise les bras.* \"Je ne pars pas sans toi.\""
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a line in guillemets said again and again keeps its closing guillemet",
+   "input": {
+    "text": "*Il recule d'un pas.* «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0» «\u00a0Je ne vous suivrai pas là-bas.\u00a0»"
+   },
+   "expected": "*Il recule d'un pas.* «\u00a0Je ne vous suivrai pas là-bas.\u00a0»"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "an aside in brackets said again and again keeps its closing bracket",
+   "input": {
+    "text": "*Elle attend une réponse.* (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.) (Il se tait et détourne les yeux.)"
+   },
+   "expected": "*Elle attend une réponse.* (Il se tait et détourne les yeux.)"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a loop with Windows line ends keeps no carriage return at its end",
+   "input": {
+    "text": "*Elle se tait.*\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\nElle ne répond pas et regarde la mer.\r\n"
+   },
+   "expected": "*Elle se tait.*\r\nElle ne répond pas et regarde la mer."
+  },
+  {
+   "fn": "cut_repeat",
    "name": "a refrain sung twice with a verse between",
    "input": {
     "text": "*Elle chante à mi-voix en tressant ses cheveux devant le feu.*\n\nOh, la mer est grise et le vent est froid, mais mon cœur t'attend sur la grève.\nTu es parti à l'aube avec les filets, et la barque a disparu derrière le phare. Je garde ta lampe allumée à la fenêtre, et je compte les vagues jusqu'au soir.\nOh, la mer est grise et le vent est froid, mais mon cœur t'attend sur la grève.\n\n*Elle se tait et vous regarde.* C'est ce que chantait ma mère, les soirs de tempête."

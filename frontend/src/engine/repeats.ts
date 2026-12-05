@@ -39,8 +39,13 @@ const LEADING = new Set([
 const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 // A clause runs up to one of these marks.
 const CLAUSE = /[^,;:.!?…\n*—«»"]+/gu;
+// Spaces, a no-break one and a narrow no-break one included.
+const SPACE = " \t\r\n\u00a0\u202f";
 // What the text kept does not end on.
-const TRAILING = new Set([" ", ",", ";", ":", "\n"]);
+const TRAILING = SPACE + ",;:";
+// Marks that open what follows them. After a space at the end of the text kept, they open the
+// repeat that was cut.
+const OPENING = "*_«‹\"“„‘'([—–¡¿";
 
 type Word = readonly [word: string, at: number];
 type Clause = { opening: string; words: number; at: number };
@@ -161,11 +166,18 @@ function repeatStart(text: string): number | null {
 }
 
 /** What a text that loops keeps: what comes before the repeat and its first time, without the
- *  spaces, commas, semicolons, colons and line breaks it ends on. null when it does not loop. */
+ *  spaces, commas, semicolons, colons and line breaks it ends on, nor a mark left there to open
+ *  the repeat. null when it does not loop. */
 export function cutRepeat(text: string): string | null {
   const at = repeatStart(text);
   if (at === null) return null;
   let end = at;
-  while (end > 0 && TRAILING.has(text[end - 1])) end--;
-  return text.slice(0, end);
+  for (;;) {
+    while (end > 0 && TRAILING.includes(text[end - 1])) end--;
+    let mark = end;
+    while (mark > 0 && OPENING.includes(text[mark - 1])) mark--;
+    // Marks right after a word close what it says ("attend.*"): they stay.
+    if (mark === end || mark === 0 || !SPACE.includes(text[mark - 1])) return text.slice(0, end);
+    end = mark;
+  }
 }
