@@ -27,6 +27,34 @@ when Evermind starts, and a copy of it is kept first, as
   message it copied. A reply redone or continued moves its conversation to the
   top too. Each conversation of `GET /api/conversations` carries `active_at`,
   that moment.
+- **What a reply is asked for changes.** The length a way of playing asks for
+  is now read last, in words, just before the reminder of who to play, and
+  Balanced has a line of its own. Rule 13 of the default rules no longer
+  speaks of length: it asks the model to keep the person and tense of the
+  opening, and one style of quotation marks. A card that brings its own
+  system prompt keeps it as it is. Replies come out much shorter than before:
+  on Light they keep to its words, on Balanced they run a little over them.
+- **For a program that calls the API:**
+  - `POST /api/conversations/{id}/impersonate` takes an optional body,
+    `{"draft": "<what is typed>"}`. The pen then goes on from those words and
+    answers `{"text": ...}` with only what follows them, for the caller to
+    join. No body, or an empty `draft`, writes a whole message, with the same
+    request as before.
+  - `POST /api/conversations` takes `opening`, the rank on the card of the
+    opening shown when the conversation was started: 0 its greeting, n its
+    n-th alternate. The first message starts on it, the others kept beside it.
+    Left out, or one the card does not have, it starts on the first, as before.
+  - While a reply is being written, `GET /api/conversations/{id}/turn` also
+    says `thinking`, whether the model has begun to reason, and `seconds`,
+    since the turn began; `.../turn/stream` sends `{"thinking": true}` once,
+    when it does. Nothing of what the model thinks is sent.
+  - A turn that failed as `model_only_thought` carries `ceiling`: the way the
+    AI's ceiling was set (`mode`), the figure sent (`tokens`) and the AI
+    (`model_id`). One that failed as `unreachable` carries `local`, whether
+    the service is on this computer or its network. Both are in the turn's
+    `outcome` and in the `meta.unanswered` of the message left without a
+    reply. A reply now removes `meta.unanswered` from every message of the
+    person since the last reply, not only from the last one.
 - **To go back to 3.10.0, start it on the same database**: it ignores the new
   mark, and its own calls are noted without it.
 
