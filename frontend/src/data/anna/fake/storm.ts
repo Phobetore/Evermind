@@ -126,6 +126,8 @@ export type Op = {
   history?: number;
   /** The id a message was sent under. */
   clientId?: string;
+  /** The message an edit changed. */
+  edited?: string;
   /** When a pass wrote its memory, and when an operation settled, in one count of events: a pass
    *  that lands while a cut of its conversation is under way is told by it. */
   landed?: number;
@@ -200,7 +202,9 @@ export type Watch = {
   claimedAt: Map<string, number>;
   /** Lines a model read that were gone from the story as its reply was kept, with the run's claim
    *  and the moment kept: judged once the operations that may have changed them are known. */
-  belowRead: { conv: string; reply: string; line: string; from: number; at: number }[];
+  belowRead: { conv: string; reply: string; line: string; message: string | null; from: number; at: number }[];
+  /** Which message held each line of its story when each run was first named, by run. */
+  owners: Map<string, Map<string, string>>;
   /** Each write of a turn root, told as it lands, to play a seed again with its story. */
   trace?: (line: string) => void;
 };
@@ -225,6 +229,33 @@ function storyMarks(store: FakeStore, conv: string): Set<string> {
     cursor = got.next_cursor;
   }
   return new Set(texts.flatMap((text) => [...text.matchAll(MARK)].map((m) => m[0])));
+}
+
+/** Which message holds each line of a story now, in any of its versions: its root, the pages it
+ *  names, and the versions kept apart (which name their message). */
+function lineOwners(store: FakeStore, conv: string): Map<string, string> {
+  const owners = new Map<string, string>();
+  const walk = (node: unknown, owner: string | null): void => {
+    if (typeof node === "string") {
+      if (owner) for (const m of node.matchAll(MARK)) if (!owners.has(m[1])) owners.set(m[1], owner);
+    } else if (Array.isArray(node)) {
+      for (const item of node) walk(item, owner);
+    } else if (node && typeof node === "object") {
+      const o = node as Record<string, unknown>;
+      const own = typeof o.id === "string" && Array.isArray(o.variants) ? o.id : typeof o.m === "string" && o.v ? o.m : owner;
+      for (const value of Object.values(o)) walk(value, own);
+    }
+  };
+  const root = store.peek(`c/${conv}`) as { pages?: { n: string }[] } | undefined;
+  walk(root, null);
+  for (const page of root?.pages ?? []) walk(store.peek(`m/${conv}/${page.n}`), null);
+  for (let cursor: string | undefined; ;) {
+    const got = store.apply("list", { prefix: `v/${conv}/`, cursor, limit: 500 }) as { items: { key: string }[]; next_cursor: string | null };
+    for (const item of got.items) walk(store.peek(item.key), null);
+    if (!got.next_cursor) break;
+    cursor = got.next_cursor;
+  }
+  return owners;
 }
 
 /** The marks the memory part of a prompt tells of: in its facts (`F:` and a mark), and in its
@@ -301,6 +332,7 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     if (turn && !watch.heldAtStart.has(turn.run_id)) {
       watch.heldAtStart.set(turn.run_id, storyMarks(store, key.slice(2)));
       watch.claimedAt.set(turn.run_id, watch.seq);
+      watch.owners.set(turn.run_id, lineOwners(store, key.slice(2)));
     }
     return;
   }
@@ -351,7 +383,10 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
       const read = [...withoutMemory(`${run.system}\n${run.content}`).matchAll(MARK)].map((m) => m[1]);
       const missing = read.find((line) => !lines!.has(line));
       if (missing) {
-        watch.belowRead.push({ conv, reply: found[1], line: missing, from: watch.claimedAt.get(run.run_id) ?? 0, at: watch.seq });
+        watch.belowRead.push({
+          conv, reply: found[1], line: missing, message: watch.owners.get(run.run_id)?.get(missing) ?? null,
+          from: watch.claimedAt.get(run.run_id) ?? 0, at: watch.seq,
+        });
       }
     }
     return;
@@ -649,7 +684,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), claimedAt: new Map(), belowRead: [], trace: options.trace,
+    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -894,6 +929,7 @@ export async function storm(
         // edit lands, which may be another than the one read.
         const kept = LEADING_MARK.exec(message.content)?.[1];
         const line = kept && !kept.startsWith("r") ? kept : `e${rec.id}`;
+        rec.edited = message.id;
         await data.messages.update(message.id, { content: `[${line}.e${rec.id}] ` + text(size) });
         return;
       }
@@ -1702,10 +1738,11 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<vo
     });
   }
 
-  // a: a reply is kept below the story its model read, but for a line an edit took away while it
-  // was written.
+  // a: a reply is kept below the story its model read, but for a line an edit of its message took
+  // away while it was written.
   for (const gone of watch.belowRead) {
-    const edited = ops.some((o) => o.kind === "edit" && o.conv === gone.conv && o.start <= gone.at && ended(o) >= gone.from);
+    const edited = ops.some((o) => o.kind === "edit" && o.conv === gone.conv && o.start <= gone.at && ended(o) >= gone.from
+      && (gone.message === null || o.edited === gone.message));
     if (!edited) say(`a the reply ${gone.reply.slice(0, 6)} in ${gone.conv.slice(0, 6)} was kept below a story without the line ${gone.line} its model read`);
   }
 
