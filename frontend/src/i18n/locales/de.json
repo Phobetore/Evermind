@@ -1223,10 +1223,28 @@
       "light": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam: für eine kleine KI oder ein knappes Budget.",
       "balanced": "Antworten von 1 bis 3 Absätzen, liest die letzten 24 Nachrichten erneut. Die ursprüngliche Einstellung von Evermind, Zahl für Zahl.",
       "immersive": "Lange Antworten, liest die letzten 60 Nachrichten erneut, mehr Erinnerungen. Für KIs, die viel auf einmal lesen.",
-      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten.",
-      "custom": "Ihre eigenen Werte."
+      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten."
     },
     "defaultTag": "Standard",
+    "modified": "Geändert",
+    "made": {
+      "sentence": "{length}, liest {reading} erneut, {reminders}.",
+      "length": {
+        "short": "Kurze Antworten",
+        "medium": "Mittellange Antworten",
+        "long": "Lange Antworten"
+      },
+      "reading": "die letzten {count} Nachrichten",
+      "reading_one": "die letzte Nachricht",
+      "readingAll": "die ganze Geschichte",
+      "reminders": {
+        "essential": "Erinnerungen aufs Wesentliche beschränkt",
+        "normal": "normale Erinnerungen",
+        "rich": "reichhaltige Erinnerungen",
+        "all": "Erinnerungen ohne Obergrenze",
+        "custom": "individuelle Erinnerungen"
+      }
+    },
     "count": "{count} Unterhaltungen",
     "count_one": "1 Unterhaltung",
     "usage": "{count} Unterhaltungen nutzen diese Spielweise. Was Sie hier ändern, ändert sich für alle.",

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { BUILT_IN } from "@/engine";
+import { BUILT_IN, LEVELS } from "@/engine";
 import { translate } from "@/i18n/translate";
 import type { Outlook, OutlookEntry, Way } from "@/types";
-import { asked, isFull, lighterSaying, nameOfId, offeredWay, pagesPart, readingLine, sheetRow, wayLabel, wayName } from "./ways";
+import { asked, isFull, lighterSaying, nameOfId, offeredWay, pagesPart, readingLine, sheetRow, wayLabel, wayName, waySummary } from "./ways";
 
 const en = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
 const fr = (key: string, vars?: Record<string, string | number>) => translate("fr", key, vars);
@@ -208,5 +208,52 @@ describe("the way offered", () => {
     const ways = [listed("balanced"), listed("immersive", { history_limit: 80, overridden: true })];
     expect(offeredWay({ default: "immersive", passages_available: false, ways }).history_limit).toBe(80);
     expect(offeredWay({ default: "gone", passages_available: false, ways: [] })).toEqual(BUILT_IN.balanced);
+  });
+});
+
+describe("a way's sentence in settings", () => {
+  const de = (key: string, vars?: Record<string, string | number>) => translate("de", key, vars);
+  const es = (key: string, vars?: Record<string, string | number>) => translate("es", key, vars);
+
+  test("a built-in at its own values keeps its own sentence", () => {
+    for (const id of ["light", "balanced", "immersive", "maximum"]) {
+      expect(waySummary(way(id), fr)).toEqual({ text: fr(`ways.summary.${id}`), modified: false });
+    }
+  });
+
+  test("a built-in changed is marked and says its values, balanced no longer its original figures", () => {
+    const changed = way("balanced", { history_limit: 16, overridden: true });
+    expect(waySummary(changed, fr)).toEqual({
+      text: "Réponses moyennes, relit les 16 derniers messages, rappels normaux.",
+      modified: true,
+    });
+    expect(waySummary(changed, fr).text).not.toContain("chiffre pour chiffre");
+    const all = way("light", { history_limit: 0, reply_length: "long", overridden: true });
+    expect(waySummary(all, en).text).toBe("Long replies, rereads the whole story, reminders kept to the essentials.");
+  });
+
+  test("a copy and a way of one's own say their values, unmarked", () => {
+    const copy = way("w-1", { name: "Nuit", history_limit: 60, reply_length: "short", built_in: false, facts_cap: 1 });
+    expect(waySummary(copy, fr)).toEqual({
+      text: "Réponses courtes, relit les 60 derniers messages, rappels sur mesure.",
+      modified: false,
+    });
+    expect(waySummary(way("mine", { built_in: false, history_limit: 1 }), fr).text)
+      .toBe("Réponses moyennes, relit le dernier message, rappels normaux.");
+  });
+
+  test("every level and every length is said in the four languages", () => {
+    const levels = [{}, LEVELS.essential, LEVELS.rich, LEVELS.all, { facts_cap: 1 }];
+    for (const t of [en, fr, de, es]) {
+      const said = new Set<string>();
+      for (const reply_length of ["short", "medium", "long"] as const) {
+        for (const level of levels) {
+          const text = waySummary(way("own", { built_in: false, reply_length, ...level }), t).text;
+          expect(text).not.toMatch(/[{}]|ways\./);
+          said.add(text);
+        }
+      }
+      expect(said.size).toBe(15);
+    }
   });
 });

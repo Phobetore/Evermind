@@ -1223,10 +1223,28 @@
       "light": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty: for a small AI or a tight budget.",
       "balanced": "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
       "immersive": "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
-      "custom": "Your own values."
+      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI."
     },
     "defaultTag": "Default",
+    "modified": "Modified",
+    "made": {
+      "sentence": "{length}, rereads {reading}, {reminders}.",
+      "length": {
+        "short": "Short replies",
+        "medium": "Medium replies",
+        "long": "Long replies"
+      },
+      "reading": "the last {count} messages",
+      "reading_one": "the last message",
+      "readingAll": "the whole story",
+      "reminders": {
+        "essential": "reminders kept to the essentials",
+        "normal": "normal reminders",
+        "rich": "rich reminders",
+        "all": "reminders with no cap",
+        "custom": "custom reminders"
+      }
+    },
     "count": "{count} conversations",
     "count_one": "1 conversation",
     "usage": "{count} conversations play this way. What you change here changes for all of them.",

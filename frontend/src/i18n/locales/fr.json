@@ -1223,10 +1223,28 @@
       "light": "Réponses courtes, relit les 16 derniers messages, rappels réduits à l'essentiel. Rapide et économe\u00a0: pour une petite IA ou un budget serré.",
       "balanced": "Réponses de 1 à 3 paragraphes, relit les 24 derniers messages. Le réglage d'origine d'Evermind, chiffre pour chiffre.",
       "immersive": "Longues réponses, relit les 60 derniers messages, davantage de rappels. Pour les IA qui lisent beaucoup à la fois.",
-      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante.",
-      "custom": "Vos valeurs."
+      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante."
     },
     "defaultTag": "Par défaut",
+    "modified": "Modifiée",
+    "made": {
+      "sentence": "{length}, relit {reading}, {reminders}.",
+      "length": {
+        "short": "Réponses courtes",
+        "medium": "Réponses moyennes",
+        "long": "Réponses longues"
+      },
+      "reading": "les {count} derniers messages",
+      "reading_one": "le dernier message",
+      "readingAll": "toute l'histoire",
+      "reminders": {
+        "essential": "rappels réduits à l'essentiel",
+        "normal": "rappels normaux",
+        "rich": "rappels riches",
+        "all": "rappels sans plafond",
+        "custom": "rappels sur mesure"
+      }
+    },
     "count": "{count} conversations",
     "count_one": "{count} conversation",
     "usage": "{count} conversations jouent de cette façon. Ce que vous changez ici change pour toutes.",
