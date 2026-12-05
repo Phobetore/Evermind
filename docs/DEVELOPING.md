@@ -413,7 +413,7 @@ healthy texts written to repeat on purpose: prayers, songs sung in full, chants,
 tables, lists. A false alarm is the worst outcome, so they are set high, and a loop missed costs
 what it cost before. A model that loops otherwise, or a healthy reply taken for a loop, is settled
 with new cases in `repeats.json`, never by moving a threshold without replies to measure it on.
-The known limits, the first two shown by cases with "known limit" in their name:
+The known limits, the first three shown by cases with "known limit" in their name:
 
 - healthy texts that are still cut: a decade of the rosary, ten Hail Marys in a row; a crowd that
   shouts a three-word cry 41 times or more; a refrain line sung twenty times, as in "Old
@@ -425,6 +425,13 @@ The known limits, the first two shown by cases with "known limit" in their name:
   each sentence is one word there, and a cycle needs three different words. Three sentences or
   more are seen. The chain and the sequence see nothing there either (no spaces, and `。，` are
   not clause marks);
+- once a reply loops, the lower signs read all of it, so a chorus, an anaphora or a table said on
+  purpose earlier in that reply is taken for where the loop began, and the reply is cut at its
+  second time: a sea shanty's chorus sung four times, then a loop, keeps the shanty's first three
+  lines. Only a reply that loops loses words this way, and none of the healthy replies above
+  holds such a repeat. Reading the lower signs only near the loop would keep the chorus when
+  the loop comes a paragraph later, not when it follows at once, and would keep 454 and 249
+  words of where two of the 39 runaways began, against 74 and 41;
 - loops that stop on their own after a few repeats (a chain of 9, 13 or 14 clauses, a passage said
   4 or 5 times, eight words said 11 times in 420 words) are not caught, nor a reply of 790 words
   whose clauses that open alike are mixed with others every few clauses: 11 of the 55.

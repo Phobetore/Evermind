@@ -242,6 +242,30 @@
   },
   {
    "fn": "cut_repeat",
+   "name": "thirty-five clauses on « sans regarder », each clause mark between two of them",
+   "input": {
+    "text": "*Il reste debout près de l'établi.* Sans regarder la lettre, sans regarder l'enveloppe ouverte ; sans regarder le cachet rompu : sans regarder la date écrite en haut ! Sans regarder le nom du témoin ? Sans regarder la signature au bas de la page… sans regarder les ratures dans la marge\nsans regarder le tampon de la mairie *sans regarder la tache d'encre près du pli*, sans regarder le juge qui a signé « sans regarder le témoin qui a menti » sans regarder le greffier qui a tout écrit — sans regarder le prêtre qui a béni \"sans regarder l'autel où l'on a prié\" sans regarder le chœur qui a chanté, sans regarder la tombe, sans regarder la pierre qu'on a posée, sans regarder le nom gravé dessus, sans regarder la date gravée dessous, sans regarder les fleurs fanées, sans regarder la grille rouillée, sans regarder le gardien qui ferme, sans regarder la clé qu'il tourne, sans regarder la rue qui descend, sans regarder le canal en bas, sans regarder l'eau noire sous le pont, sans regarder le pont lui-même, sans regarder les péniches amarrées, sans regarder les hommes qui déchargent, sans regarder les sacs de toile, sans regarder ce qu'il y a dedans, sans regarder qui les porte, sans regarder qui les paie, sans regarder qui les attend, sans regarder rien du tout."
+   },
+   "expected": "*Il reste debout près de l'établi.* Sans regarder la lettre"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a laugh of forty-four « Ha » before a loop is kept whole: one word said again is no cycle, where a loop began either",
+   "input": {
+    "text": "*Il éclate de rire, incapable de s'arrêter.* « Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha ! Tu aurais dû voir ta tête ! » Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas. Je t'attends. Tu ne viens pas."
+   },
+   "expected": "*Il éclate de rire, incapable de s'arrêter.* « Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha Ha ! Tu aurais dû voir ta tête ! » Je t'attends. Tu ne viens pas."
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "known limit: a sea shanty's chorus sung four times, then a loop, is cut at the chorus's second time",
+   "input": {
+    "text": "*Bram slams his tankard on the table and the whole tavern joins in.*\n\n\"Oh, we sailed from Port Royal with the wind at our back,\nWay hay and up she rises, early in the morning!\nThe captain was drunk and the hull had a crack,\nWay hay and up she rises, early in the morning!\nWe lost half the crew to a storm in the night,\nWay hay and up she rises, early in the morning!\nBut the rum was still dry and the sails were still white,\nWay hay and up she rises, early in the morning!\"\n\nThe sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long. The sailors sing on and the sea is calm and the night is long."
+   },
+   "expected": "*Bram slams his tankard on the table and the whole tavern joins in.*\n\n\"Oh, we sailed from Port Royal with the wind at our back,\nWay hay and up she rises, early in the morning!\nThe captain was drunk and the hull had a crack"
+  },
+  {
+   "fn": "cut_repeat",
    "name": "a refrain sung twice with a verse between",
    "input": {
     "text": "*Elle chante à mi-voix en tressant ses cheveux devant le feu.*\n\nOh, la mer est grise et le vent est froid, mais mon cœur t'attend sur la grève.\nTu es parti à l'aube avec les filets, et la barque a disparu derrière le phare. Je garde ta lampe allumée à la fenêtre, et je compte les vagues jusqu'au soir.\nOh, la mer est grise et le vent est froid, mais mon cœur t'attend sur la grève.\n\n*Elle se tait et vous regarde.* C'est ce que chantait ma mère, les soirs de tempête."
