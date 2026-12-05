@@ -174,7 +174,8 @@ export function ImportModal({
               )}
               <div className="min-w-0 flex-1">
                 <span className="break-all text-parchment-dim">{r.name}</span>
-                {r.error && <span className="block text-blood">{r.error}</span>}
+                {/* Said aloud as its row appears, not only shown. */}
+                {r.error && <span role="alert" className="block text-blood">{r.error}</span>}
                 {r.already && (
                   <div className="mt-1 flex flex-col gap-2">
                     <p role="status" className="break-words text-parchment">

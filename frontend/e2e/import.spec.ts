@@ -316,7 +316,8 @@ test("a JSON cut short, a PNG whose card is spoiled and a file that is no card e
   const said = [t("errors.cardFileDamaged"), t("errors.pngCardDamaged"), t("errors.pngCardDamaged"), t("errors.unrecognizedCardFile")];
   expect(new Set(said).size).toBe(3);
   for (const [i, file] of files.entries()) {
-    await expect(dialog.locator("li", { hasText: file.name }).locator("span.text-blood")).toHaveText(said[i]);
+    // Said aloud as it appears, not only shown.
+    await expect(dialog.locator("li", { hasText: file.name }).getByRole("alert")).toHaveText(said[i]);
   }
 });
 
