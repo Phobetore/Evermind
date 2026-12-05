@@ -303,7 +303,9 @@ test("a card that cannot be exported from its page says so, under its buttons", 
 
 for (const locale of ["en", "fr", "de", "es"]) {
   test(`a card's buttons and its export fit a phone, and a small one with very large text, in ${locale}`, async ({ page, request }) => {
-    const card = await makeCharacter(request, { name: "Vane" });
+    // Openings beside its greeting, so that the page holds their arrows too: a page that slides is
+    // found whatever part of it is looked at.
+    const card = await makeCharacter(request, { name: "Vane", alternate_greetings: ["The lamp was still warm.", "Rain ran down the glass."] });
     try {
       await inLocale(page, locale);
       const row = "main div:has(> button[aria-expanded])";
@@ -316,7 +318,8 @@ for (const locale of ["en", "fr", "de", "es"]) {
         expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${root}px`);
         await page.getByRole("button", { name: t("characters.detail.export", undefined, locale), exact: true }).click();
         await expect(page.getByRole("button", { name: "PNG", exact: true })).toBeVisible();
-        expect(await misfits(page, row), `${size.width}px`).toEqual([]);
+        await expect(page.getByRole("button", { name: t("characters.detail.nextGreeting", undefined, locale) })).toBeVisible();
+        expect(await misfits(page, "main"), `${size.width}px`).toEqual([]);
         // Its words wrapping, each button keeps its icon whole beside them.
         const icons = await page.locator(row).locator("svg").evaluateAll((all) => all.map((icon) => icon.getBoundingClientRect()));
         expect(icons.length).toBeGreaterThanOrEqual(6);
