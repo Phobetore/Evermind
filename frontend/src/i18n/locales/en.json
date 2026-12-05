@@ -206,7 +206,8 @@
       "hintDefault": "Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply",
       "draftRestored": "Draft restored",
       "more": "Say, narrate, out of character, or write mine for me",
-      "penLabel": "Write mine for me"
+      "penLabel": "Write mine for me",
+      "penAddedNothing": "The model only repeated what you had typed. Try again."
     },
     "ai": {
       "chip": "AI: {name}. Change.",

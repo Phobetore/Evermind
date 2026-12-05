@@ -240,13 +240,12 @@ export function ChatInput({
       const start = () => penStart(held.current.value, suggested.current, loadSending(conversationId)?.text);
       const result = await data.turns.impersonate(conversationId, start().draft || undefined);
       // Joined to the box as it is now, which may have changed while the pen wrote.
-      const { box, suggestion } = penned(start(), result.text);
-      if (!suggestion.trim()) {
-        // It only said again what is typed.
-        say(t("errors.modelEmpty"));
+      const written = penned(start(), result.text);
+      if (written === null) {
+        say(t("chat.input.penAddedNothing"));
       } else {
-        suggested.current = suggestion;
-        change(box);
+        suggested.current = written.suggestion;
+        change(written.box);
         ref.current?.focus();
       }
     } catch (e) {

@@ -206,7 +206,8 @@
       "hintDefault": "Enter para enviar · Mayús+Enter para una nueva línea · pluma: la IA le redacta la respuesta",
       "draftRestored": "Borrador restaurado",
       "more": "Hablar, narrar, fuera de personaje o escribir por mí",
-      "penLabel": "Escribir por mí"
+      "penLabel": "Escribir por mí",
+      "penAddedNothing": "El modelo solo repitió lo que usted había escrito. Inténtelo de nuevo."
     },
     "ai": {
       "chip": "IA: {name}. Cambiar.",

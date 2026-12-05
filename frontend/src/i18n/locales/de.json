@@ -206,7 +206,8 @@
       "hintDefault": "Enter zum Senden · Umschalt+Enter für eine neue Zeile · Feder: Die KI entwirft Ihre Antwort",
       "draftRestored": "Entwurf wiederhergestellt",
       "more": "Sprechen, erzählen, außerhalb der Rolle oder für mich schreiben",
-      "penLabel": "Für mich schreiben"
+      "penLabel": "Für mich schreiben",
+      "penAddedNothing": "Das Modell hat nur wiederholt, was Sie getippt hatten. Versuchen Sie es noch einmal."
     },
     "ai": {
       "chip": "KI: {name}. Ändern.",
