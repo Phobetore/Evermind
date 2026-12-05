@@ -299,14 +299,15 @@ async def test_a_pen_is_kept_as_the_box_would_hold_it_without_its_speaker_tag_or
         assert resp.json() == {"text": KEPT}, before
 
 
-async def test_a_pen_that_repeats_after_three_words_gives_them(client, model):
+async def test_a_pen_that_keeps_three_words_before_its_repeat_gives_them(client, model):
     convo = await told(client, model)
-    writes(model, "Un deux trois. " + " ".join(["Elle frappe,"] * 150), "length")
+    # Kept: the word before the repeat and its first time, three words, the fewest a pen gives.
+    writes(model, "Un. " + " ".join(["Elle frappe,"] * 150), "length")
 
     resp = await pen(client, convo["id"])
 
     assert resp.status_code == 200, resp.text
-    assert resp.json()["text"].startswith("Un deux trois.")
+    assert resp.json() == {"text": "Un. Elle frappe"}
     assert model.closed and not model.ended
 
 
