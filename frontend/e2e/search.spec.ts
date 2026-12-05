@@ -81,6 +81,9 @@ test("the home page finds a card whatever the accents typed or left out: frere, 
   // And the other way round: an accent typed finds the word written without it.
   await search.fill(`Orme ${stamp}`.replace("O", "Ó"));
   await onlyShown(heart);
+  // An accent alone is no text, here as on the server: it finds nothing.
+  await search.fill("\u0301");
+  await onlyShown();
 });
 
 test("a word that begins a tag finds its card at once, whatever its case and the spaces around it", async ({ page, request }) => {
