@@ -181,8 +181,9 @@ export function StartChatModal({
           </p>
         )}
 
+        {/* Its words wrap on a small phone with large text, rather than run past its edges. */}
         <button
-          className="btn btn-primary w-full"
+          className="btn btn-primary w-full whitespace-normal"
           onClick={start}
           disabled={starting || personas === null}
         >

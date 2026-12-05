@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../playwright.config";
-import { conversation, makeCharacter, t } from "./fixtures";
+import { conversation, inLocale, makeCharacter, misfits, t } from "./fixtures";
 
 /** The opening shown on a card's page when a conversation is started is the one it starts on; the
  *  others stay beside it, a touch of an arrow away. */
@@ -15,7 +15,7 @@ const OPENINGS = {
   alternate_greetings: ["  ", "The lamp was still warm.", "Rain ran down the glass."],
 };
 
-test("a conversation started on the second of three openings starts on it, the others beside it", async ({ page, request }) => {
+test("a conversation started on the second of three openings starts on it, the others beside it", { tag: "@desktop" }, async ({ page, request }) => {
   const card = await makeCharacter(request, OPENINGS);
   made.push(card.id);
   await page.goto(`/#/characters/${card.id}`);
@@ -65,4 +65,27 @@ test("a card with one opening says nothing of which", async ({ page, request }) 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: t("cards.startChatModal.enterButton") })).toBeEnabled();
   await expect(dialog).not.toContainText(t("cards.startChatModal.openingShown", { index: 1, count: 1 }));
+});
+
+test("the start window says which opening in every language, and it and the arrows of the openings hold on a small phone with large text", async ({ page, request }) => {
+  const card = await makeCharacter(request, OPENINGS);
+  made.push(card.id);
+  for (const locale of ["en", "fr", "de", "es"]) {
+    await inLocale(page, locale);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/#/characters/${card.id}?start=1`);
+    // A hash alone loads no page: loaded again, in the language just chosen, at its own root.
+    await page.reload();
+    const dialog = page.getByRole("dialog");
+    const said = dialog.getByText(t("cards.startChatModal.openingShown", { index: 1, count: 3 }, locale));
+    await expect(said, locale).toBeVisible();
+    expect(await misfits(page, "dialog"), locale).toEqual([]);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px"));
+    await said.scrollIntoViewIfNeeded();
+    await expect(said, locale).toBeInViewport();
+    expect(await misfits(page, "dialog"), locale).toEqual([]);
+    // And the arrows of the openings on the page under it.
+    expect(await misfits(page, "main"), locale).toEqual([]);
+  }
 });

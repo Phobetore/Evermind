@@ -57,7 +57,8 @@ export function CharacterGreetings({
     <section className="mt-7">
       <h2 className="ui-label mb-2">{t("characters.detail.openingHeading")}</h2>
       {count > 1 && (
-        <div className="mb-2 flex items-center gap-2">
+        // Wraps on a small phone with large text, rather than pushing the next arrow off the screen.
+        <div className="mb-2 flex flex-wrap items-center gap-2">
           <button
             type="button"
             className="btn btn-ghost min-h-11 min-w-11 px-2"
