@@ -39,10 +39,10 @@ describe("a count", () => {
 
 describe("a number", () => {
   it.each([
-    ["en", "First word after 0.23\u00a0s · 54.1 t/s", "19%"],
-    ["fr", "Premier mot après 0,23\u202fs · 54,1 t/s", "19\u00a0%"],
-    ["de", "Erstes Wort nach 0,23\u00a0s · 54,1 t/s", "19\u00a0%"],
-    ["es", "Primera palabra tras 0,23\u00a0s · 54,1 t/s", "19\u00a0%"],
+    ["en", "First word after 0.23\u00a0s · 54.1\u00a0t/s", "19%"],
+    ["fr", "Premier mot après 0,23\u202fs · 54,1\u202ft/s", "19\u00a0%"],
+    ["de", "Erstes Wort nach 0,23\u00a0s · 54,1\u00a0t/s", "19\u00a0%"],
+    ["es", "Primera palabra tras 0,23\u00a0s · 54,1\u00a0t/s", "19\u00a0%"],
   ] as const)("is written in %s as the language writes it", (locale, speed, share) => {
     expect(translate(locale, "ai.benchmarkResult", { first: 0.23, rate: 54.1 })).toBe(speed);
     expect(translate(locale, "display.scale", { pct: 19 })).toBe(share);

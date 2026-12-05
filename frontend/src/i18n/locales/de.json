@@ -944,8 +944,8 @@
       "useAsIsHint": "Für ein Modell, das die Liste noch nicht hat: Der Dienst sagt es, wenn er es nicht kennt.",
       "reread": "Neu lesen"
     },
-    "benchmarkResult": "Erstes Wort nach {first}\u00a0s · {rate} t/s",
-    "benchmarkThought": "Erstes Wort nach {first}\u00a0s, davon {thinking}\u00a0s Nachdenken · {rate} t/s, Nachdenken eingerechnet",
+    "benchmarkResult": "Erstes Wort nach {first}\u00a0s · {rate} t/s",
+    "benchmarkThought": "Erstes Wort nach {first}\u00a0s, davon {thinking}\u00a0s Nachdenken · {rate} t/s, Nachdenken eingerechnet",
     "benchmarkCost": "· Kosten: {amount}",
     "benchmarkHint": "Eine kurze echte Antwort, die in Ausgaben mitgezählt wird.",
     "inPlay": "Im Spiel kommt eine Antwort meist in {seconds}\u00a0s (Ihre letzten {count}).",

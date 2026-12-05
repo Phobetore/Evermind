@@ -944,8 +944,8 @@
       "useAsIsHint": "Pour un modèle que la liste n'a pas encore\u00a0: le service dira s'il ne le connaît pas.",
       "reread": "Relire"
     },
-    "benchmarkResult": "Premier mot après {first}\u202fs · {rate} t/s",
-    "benchmarkThought": "Premier mot après {first}\u202fs, dont {thinking}\u202fs de réflexion · {rate} t/s, réflexion comprise",
+    "benchmarkResult": "Premier mot après {first}\u202fs · {rate} t/s",
+    "benchmarkThought": "Premier mot après {first}\u202fs, dont {thinking}\u202fs de réflexion · {rate} t/s, réflexion comprise",
     "benchmarkCost": "· a coûté {amount}",
     "benchmarkHint": "Une vraie réponse courte, comptée dans Dépenses.",
     "inPlay": "En jeu, une réponse arrive le plus souvent en {seconds}\u202fs (vos {count} dernières).",

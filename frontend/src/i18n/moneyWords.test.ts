@@ -27,6 +27,12 @@ describe("the words of money and of the ais", () => {
     const loose = sentences(locale).filter(([, sentence]) => /\d \$|\} \$/.test(sentence));
     expect(loose.map(([key]) => key)).toEqual([]);
   });
+
+  // The same of a speed: "119" at the end of a line, "t/s" alone on the next.
+  it.each([["en", en], ["fr", fr], ["de", de], ["es", es]])("keep a speed and its t/s on one line, in %s", (_name, locale) => {
+    const loose = sentences(locale).filter(([, sentence]) => /\d t\/s|\} t\/s/.test(sentence));
+    expect(loose.map(([key]) => key)).toEqual([]);
+  });
 });
 
 describe("the screens of the ais say what a person sees, not what the code does", () => {

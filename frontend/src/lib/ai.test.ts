@@ -437,19 +437,19 @@ describe("what its replies were charged, and how fast it answers", () => {
 
   test("the speed test says the first word, the rate, and nothing of tokens", () => {
     const plain = { ok: true, first_token_seconds: 1.84, thinking_seconds: 0, thought_tokens: 0, tokens_per_s: 61.27, cost: null };
-    expect(benchmarkLine(plain, "en", en)).toBe("First word after 1.8\u00a0s · 61 t/s");
-    expect(benchmarkLine(plain, "fr", fr)).toBe("Premier mot après 1,8\u202fs · 61 t/s");
+    expect(benchmarkLine(plain, "en", en)).toBe("First word after 1.8\u00a0s · 61\u00a0t/s");
+    expect(benchmarkLine(plain, "fr", fr)).toBe("Premier mot après 1,8\u202fs · 61\u202ft/s");
     // Nothing at all is not a cost.
-    expect(benchmarkLine({ ...plain, cost: 0 }, "en", en)).toBe("First word after 1.8\u00a0s · 61 t/s");
+    expect(benchmarkLine({ ...plain, cost: 0 }, "en", en)).toBe("First word after 1.8\u00a0s · 61\u00a0t/s");
   });
 
   test("a speed test that thought says how much of the wait it was, and what it cost", () => {
     const thought = { ok: true, first_token_seconds: 3.52, thinking_seconds: 3.04, thought_tokens: 201, tokens_per_s: 97.04, cost: 0.00042 };
     expect(benchmarkLine(thought, "en", en)).toBe(
-      "First word after 3.5\u00a0s, 3\u00a0s of them thinking · 97 t/s, thinking included · cost $0.00042",
+      "First word after 3.5\u00a0s, 3\u00a0s of them thinking · 97\u00a0t/s, thinking included · cost $0.00042",
     );
     expect(benchmarkLine(thought, "fr", fr)).toBe(
-      `Premier mot après 3,5\u202fs, dont 3\u202fs de réflexion · 97 t/s, réflexion comprise · a coûté ${amountText(0.00042, "USD", "fr", fr)}`,
+      `Premier mot après 3,5\u202fs, dont 3\u202fs de réflexion · 97\u202ft/s, réflexion comprise · a coûté ${amountText(0.00042, "USD", "fr", fr)}`,
     );
   });
 

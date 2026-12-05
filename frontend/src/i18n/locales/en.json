@@ -944,8 +944,8 @@
       "useAsIsHint": "For a model the list does not have yet: the service will say if it does not know it.",
       "reread": "Read again"
     },
-    "benchmarkResult": "First word after {first} s · {rate} t/s",
-    "benchmarkThought": "First word after {first} s, {thinking} s of them thinking · {rate} t/s, thinking included",
+    "benchmarkResult": "First word after {first} s · {rate} t/s",
+    "benchmarkThought": "First word after {first} s, {thinking} s of them thinking · {rate} t/s, thinking included",
     "benchmarkCost": "· cost {amount}",
     "benchmarkHint": "A short real reply, counted in Spending.",
     "inPlay": "In play, a reply most often arrives in {seconds} s (your last {count}).",
