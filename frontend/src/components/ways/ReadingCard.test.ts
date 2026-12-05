@@ -59,8 +59,15 @@ describe("what is sent past what the AI reads at once", () => {
 
   test("is said in place of a full capacity", () => {
     const said = shown(maximum, [small]);
-    expect(said).toContain("What is sent (≈ 1 page) is more than this AI reads at once (≈ 2 pages): its card and reminders do not fit. Choose a lighter way, or an AI that reads more.");
+    expect(said).toContain("This AI reads ≈ 2 pages at once: the card and the reminders do not fit there with room for its reply. Choose a lighter way, or an AI that reads more.");
     expect(said).not.toContain("Its reading capacity is full");
+  });
+
+  // What is sent alone (≈ 1 page) is under the capacity (≈ 2 pages): only with the reply's room is
+  // it over, so a figure of what is sent would read as fitting.
+  test("never sets a figure of what is sent beside the capacity it does not fit in", () => {
+    expect(shown(maximum, [small])).not.toContain("What is sent");
+    expect(shown(maximum, [small], "fr")).toContain("Cette IA lit ≈ 2 pages à la fois : la fiche et les rappels n'y tiennent pas avec la place de sa réponse.");
   });
 
   test("a capacity full where everything fits says it as before", () => {
@@ -143,6 +150,22 @@ describe("what 100 messages cost under a way", () => {
     const said = shown(BUILT_IN.balanced as WayFields, [priced()]);
     expect(said.indexOf(GUESSED)).toBeGreaterThan(said.indexOf("For a story of 24 messages"));
     expect(shown(BUILT_IN.balanced as WayFields, [priced({ reply_tokens: { short: null, medium: 420, long: null } })])).not.toContain(GUESSED);
+  });
+
+  // 600 read at once: one page, sent and read, and a story that fills it of one page.
+  test.each([
+    ["en", ["≈ 1 page sent with each message", "Aube can read ≈ 1 page at once", "(≈ 1 page). A shorter story costs less."]],
+    ["fr", ["≈ 1 page envoyée à chaque message", "Aube peut en lire ≈ 1 à la fois", "(≈ 1 page). Une histoire plus courte coûte moins."]],
+    ["de", ["≈ 1 Seite mit jeder Nachricht gesendet", "Aube kann ≈ 1 Seite auf einmal lesen", "(≈ 1 Seite). Eine kürzere Geschichte kostet weniger."]],
+    ["es", ["≈ 1 página enviada con cada mensaje", "Aube puede leer ≈ 1 página de una vez", "(≈ 1 página). Una historia más corta cuesta menos."]],
+  ] as const)("of one page says it as one, in %s", (locale, sentences) => {
+    const tiny = priced({ context: { own: 600, read: null, read_kind: null, used: 600, source: "own" }, margin: 100 });
+    const said = renderToStaticMarkup(createElement(I18nProvider, {
+      initialLocale: locale,
+      children: createElement(ReadingCard, { way: maximum, light: BUILT_IN.light as WayFields, ais: [tiny], hostWindow: null }),
+    })).replace(/&#x27;/g, "'");
+    for (const sentence of sentences) expect(said).toContain(sentence);
+    expect(said).not.toMatch(/≈ 1 (pages|Seiten|páginas)/u);
   });
 
   test("of a free ai says it is free, and nothing of a story", () => {

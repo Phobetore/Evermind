@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { BUILT_IN, LEVELS } from "@/engine";
+import deWords from "@/i18n/locales/de.json";
+import enWords from "@/i18n/locales/en.json";
+import esWords from "@/i18n/locales/es.json";
+import frWords from "@/i18n/locales/fr.json";
 import { translate } from "@/i18n/translate";
 import type { Outlook, OutlookEntry, Way } from "@/types";
 import { asked, isFull, lighterSaying, nameOfId, offeredWay, pagesPart, readingLine, sheetRow, wayLabel, wayName, waySummary } from "./ways";
@@ -299,5 +303,23 @@ describe("a way's sentence in settings", () => {
         expect(made.split(",")[0], id).toBe(own.split(",")[0]);
       }
     }
+  });
+});
+
+describe("the counts the ways say", () => {
+  const ungrouped = (block: object, prefix = "ways."): string[] =>
+    Object.entries(block).flatMap(([key, value]) =>
+      value && typeof value === "object"
+        ? ungrouped(value, `${prefix}${key}.`)
+        : /\{(count|read|asked|total)\}/.test(String(value)) ? [`${prefix}${key}`] : []);
+
+  // A story of 3476 messages is said "3 476" in French, as its pages are: never as a code.
+  test.each([["en", enWords], ["fr", frWords], ["de", deWords], ["es", esWords]] as const)("are grouped as the language writes them, in %s", (_name, words) => {
+    expect(ungrouped(words.ways)).toEqual([]);
+  });
+
+  test("of a long story, set its thousands apart", () => {
+    expect(fr("ways.card.fullAll", { read: 3476, count: 3476 })).toMatch(/elle relit 3\s476 messages/u);
+    expect(en("ways.reading.rereadSome", { read: 1200, asked: 3476 })).toBe("rereads 1,200 of the 3,476 asked");
   });
 });

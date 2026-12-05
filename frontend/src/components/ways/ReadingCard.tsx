@@ -151,8 +151,8 @@ function Lines({ reading, window, name }: { reading: Reading; window: number; na
   ] as const;
   return (
     <>
-      <p className="font-display text-base text-parchment">{t("ways.card.sent", { pages: reading.pages })}</p>
-      {name !== null && <p className="text-sm text-parchment-dim">{t("ways.card.reads", { name, pages: pages(window) })}</p>}
+      <p className="font-display text-base text-parchment">{t("ways.card.sent", { count: reading.pages })}</p>
+      {name !== null && <p className="text-sm text-parchment-dim">{t("ways.card.reads", { name, count: pages(window) })}</p>}
       {/* The words are in the key under it: the bar only draws them. */}
       <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-ink-700">
         {segments.map((segment) => (
@@ -168,9 +168,9 @@ function Lines({ reading, window, name }: { reading: Reading; window: number; na
         ))}
       </ul>
       {over ? (
-        <p className="text-sm text-parchment-dim">
-          {t("ways.reading.over", { sent: pagesPart(sent, t), capacity: pagesPart(window, t) })}
-        </p>
+        // No figure of what is sent: the reply's room it leaves out, it can read as less than the
+        // capacity it does not fit in.
+        <p className="text-sm text-parchment-dim">{t("ways.reading.overRoom", { capacity: pagesPart(window, t) })}</p>
       ) : reading.full && (
         <p className="text-sm text-parchment-dim">
           {reading.asked === null
