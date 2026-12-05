@@ -9,6 +9,8 @@ import csv
 import io
 import statistics
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import datetime, tzinfo
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
 
@@ -477,43 +479,82 @@ _NOT_EXPORTED = ("usage_raw", "cut")
 _OUTCOME_SHOWN = "CASE WHEN outcome = 'whole' AND cut = 1 THEN 'cut' ELSE outcome END"
 # A cell a spreadsheet would run as a formula.
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
+# The instants a sheet is given in the device's own time.
+_INSTANTS = ("started_at", "ended_at", "reconciled_at")
 _BATCH = 500
+
+
+@dataclass(frozen=True)
+class Sheet:
+    """The file as a spreadsheet on the device opens it: the byte order mark first, so that it
+    reads UTF-8 as such; the device's decimal mark, and the separator a sheet of that mark expects
+    (a comma beside a point, a semicolon beside a comma); instants in the device's zone, to the
+    second, as ``2026-11-30 21:04:05``, which a sheet reads as a time in every language."""
+    zone: tzinfo
+    comma: bool
+
+    @property
+    def separator(self) -> str:
+        return ";" if self.comma else ","
+
+
+def _number(value: float) -> str:
+    # The shortest digits that read back as the same number, with a decimal point: csv would
+    # write a few tokens of a cheap model as 3e-05, which a sheet may not read as an amount.
+    return format(Decimal(repr(value)), "f")
 
 
 def _cell(value):
     if isinstance(value, str) and value.startswith(_FORMULA):
         return "'" + value
     if isinstance(value, float):
-        # The shortest digits that read back as the same number, with a decimal point: csv would
-        # write a few tokens of a cheap model as 3e-05, which a sheet may not read as an amount.
-        return format(Decimal(repr(value)), "f")
+        return _number(value)
     return value
 
 
-def _csv_line(values) -> str:
+def _sheet_cell(value, instant: bool, sheet: Sheet):
+    if instant and value is not None:
+        return datetime.fromisoformat(value).astimezone(sheet.zone).strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(value, float) and sheet.comma:
+        return _number(value).replace(".", ",")
+    return _cell(value)
+
+
+def _csv_line(values, separator: str = ",") -> str:
     out = io.StringIO()
-    csv.writer(out, lineterminator="\r\n").writerow(values)
+    csv.writer(out, delimiter=separator, lineterminator="\r\n").writerow(values)
     return out.getvalue()
 
 
-async def export_rows(lo: str | None, hi: str | None) -> AsyncIterator[str]:
+async def export_rows(lo: str | None, hi: str | None,
+                      sheet: Sheet | None = None) -> AsyncIterator[str]:
     """Every ended call from ``lo`` to ``hi`` as CSV lines, the header first: every column but
-    usage_raw and cut, in the migrations' order, the outcome `cut` for a whole call cut short. On
-    a connection of its own, by batches, since the response is sent after the request's own
-    connection is closed."""
+    usage_raw and cut, in the migrations' order, the outcome `cut` for a whole call cut short.
+    Without ``sheet``, the form a program reads: instants in UTC as they are kept, decimal points,
+    commas between. On a connection of its own, by batches, since the response is sent after the
+    request's own connection is closed."""
     conn = await _connect()
     try:
         columns = [r["name"] for r in await (await conn.execute(
             "PRAGMA table_info(calls)")).fetchall() if r["name"] not in _NOT_EXPORTED]
-        yield _csv_line(columns)
+        if sheet is None:
+            yield _csv_line(columns)
+        else:
+            yield "\ufeff" + _csv_line(columns, sheet.separator)
         cursor = await conn.execute(
             f"SELECT {', '.join(_OUTCOME_SHOWN if c == 'outcome' else c for c in columns)}"
             " FROM calls"
             " WHERE outcome <> 'running' AND (:lo IS NULL OR started_at >= :lo)"
             " AND (:hi IS NULL OR started_at < :hi) ORDER BY started_at, id",
             {"lo": lo, "hi": hi})
+        instants = [c in _INSTANTS for c in columns]
         while batch := await cursor.fetchmany(_BATCH):
-            yield "".join(_csv_line([_cell(v) for v in r]) for r in batch)
+            if sheet is None:
+                yield "".join(_csv_line([_cell(v) for v in r]) for r in batch)
+            else:
+                yield "".join(_csv_line([_sheet_cell(v, i, sheet)
+                                         for v, i in zip(r, instants, strict=True)],
+                                        sheet.separator) for r in batch)
     finally:
         await conn.close()
 

@@ -551,6 +551,120 @@ async def test_the_export_quotes_every_cell_a_sheet_would_run(client):
     assert got["service_name"] == "'\r=1+1"
 
 
+# The file a spreadsheet opens: three calls seeded out of order, then each file written out cell
+# by cell, quotes included, as its bytes must be.
+
+
+def three_calls() -> None:
+    put_call(id="call-a", started_at="2026-11-02T22:30:00.000+00:00",
+             ended_at="2026-11-02T22:30:04.250+00:00", conversation_title="At the inn, upstairs",
+             price_in=0.051, price_out=0.567, cost=0.0312, cost_source="reported",
+             reconciled_at="2026-11-02T22:31:00.500+00:00")
+    # In summer, when Paris is two hours ahead; a whole reply cut short.
+    put_call(id="call-b", started_at="2026-07-14T10:00:00.000+00:00",
+             ended_at="2026-07-14T10:00:09.999+00:00", card_name="Serana; the Pale", cut=1,
+             price_in=1.5e-07, cost=3e-05)
+    put_call(id="call-c", started_at="2026-11-03T08:00:00.000+00:00", ended_at=None,
+             outcome="failed", status=500, model_name="=1+1", cost=None, cost_source="none")
+
+
+SAME_CELLS = {
+    "purpose": "reply", "attempt": "0", "conversation_id": "convo-1",
+    "conversation_title": "At the inn", "card_id": "card-1", "card_name": "Serana",
+    "card_kind": "character", "model_id": "ai-1", "model_name": "Aurore", "service_id": "svc-1",
+    "service_name": "Lumen", "family": "generic", "local": "0", "loopback": "0",
+    "model_asked": "aurore", "tokens_in": "1000", "tokens_out": "100", "tokens_source": "server",
+    "price_source": "read", "currency": "USD",
+}
+
+# The form a program reads: instants in UTC as they are kept, decimal points, commas between.
+BARE_ROWS = [
+    {**SAME_CELLS, "id": "call-b", "started_at": "2026-07-14T10:00:00.000+00:00",
+     "ended_at": "2026-07-14T10:00:09.999+00:00", "outcome": "cut",
+     "card_name": "Serana; the Pale", "price_in": "0.00000015", "price_out": "50.0",
+     "cost": "0.00003", "cost_source": "computed"},
+    {**SAME_CELLS, "id": "call-a", "started_at": "2026-11-02T22:30:00.000+00:00",
+     "ended_at": "2026-11-02T22:30:04.250+00:00", "outcome": "whole",
+     "conversation_title": '"At the inn, upstairs"', "price_in": "0.051", "price_out": "0.567",
+     "cost": "0.0312", "cost_source": "reported",
+     "reconciled_at": "2026-11-02T22:31:00.500+00:00"},
+    {**SAME_CELLS, "id": "call-c", "started_at": "2026-11-03T08:00:00.000+00:00",
+     "outcome": "failed", "status": "500", "model_name": "'=1+1", "price_in": "5.0",
+     "price_out": "50.0", "cost_source": "none"},
+]
+
+# Paris's times, to the second, in the one form every spreadsheet reads as a date and a time.
+PARIS_TIMES = [
+    {"started_at": "2026-07-14 12:00:00", "ended_at": "2026-07-14 12:00:09"},
+    {"started_at": "2026-11-02 23:30:00", "ended_at": "2026-11-02 23:30:04",
+     "reconciled_at": "2026-11-02 23:31:00"},
+    {"started_at": "2026-11-03 09:00:00"},
+]
+
+ENGLISH_ROWS = [{**row, **times} for row, times in zip(BARE_ROWS, PARIS_TIMES, strict=True)]
+
+# A semicolon between the cells: the title with a comma needs no quotes, the name with a
+# semicolon does.
+COMMA_ROWS = [
+    {**ENGLISH_ROWS[0], "card_name": '"Serana; the Pale"', "price_in": "0,00000015",
+     "price_out": "50,0", "cost": "0,00003"},
+    {**ENGLISH_ROWS[1], "conversation_title": "At the inn, upstairs", "price_in": "0,051",
+     "price_out": "0,567", "cost": "0,0312"},
+    {**ENGLISH_ROWS[2], "price_in": "5,0", "price_out": "50,0"},
+]
+
+BOM = b"\xef\xbb\xbf"
+
+
+def written(separator: str, rows: list[dict]) -> bytes:
+    lines = [EXPORTED, *([row.get(column, "") for column in EXPORTED] for row in rows)]
+    return "".join(separator.join(cells) + "\r\n" for cells in lines).encode("utf-8")
+
+
+async def test_the_export_for_a_sheet_is_english_first_byte_for_byte(client):
+    three_calls()
+    resp = await client.get("/api/spending/export.csv", params={"sheet": 1, **PARIS})
+    assert resp.status_code == 200
+    assert resp.content[:3] == BOM
+    assert resp.content == BOM + written(",", ENGLISH_ROWS)
+    # The point asked by name is that same form.
+    resp = await client.get("/api/spending/export.csv",
+                            params={"sheet": 1, "decimal": "point", **PARIS})
+    assert resp.content == BOM + written(",", ENGLISH_ROWS)
+    assert resp.headers["content-type"] == "text/csv; charset=utf-8"
+    today = datetime.now(ZoneInfo("Europe/Paris")).date()
+    assert resp.headers["content-disposition"] == (
+        f'attachment; filename="evermind-spending-{today.isoformat()}.csv"')
+
+
+async def test_the_export_for_a_sheet_with_a_decimal_comma_parts_cells_with_semicolons(client):
+    three_calls()
+    resp = await client.get("/api/spending/export.csv",
+                            params={"sheet": 1, "decimal": "comma", **PARIS})
+    assert resp.content == BOM + written(";", COMMA_ROWS)
+
+
+async def test_the_export_for_a_sheet_says_the_times_of_the_zone_asked(client):
+    put_call(id="call-a", started_at="2026-11-02T22:30:00.000+00:00",
+             ended_at="2026-11-02T22:30:04.250+00:00")
+    # A zone Python does not know: the page's own offset, five and a half hours east.
+    resp = await client.get("/api/spending/export.csv",
+                            params={"sheet": 1, "tz": "Mars/Base", "tzo": "330"})
+    [_, line] = list(csv.reader(io.StringIO(resp.content.decode("utf-8-sig"))))
+    assert line[1:3] == ["2026-11-03 04:00:00", "2026-11-03 04:00:04"]
+
+
+async def test_the_export_without_sheet_is_the_form_a_program_reads_byte_for_byte(client):
+    three_calls()
+    resp = await client.get("/api/spending/export.csv", params=PARIS)
+    assert resp.content == written(",", BARE_ROWS)
+
+
+async def test_a_decimal_mark_that_is_neither_is_refused(client):
+    resp = await client.get("/api/spending/export.csv", params={"sheet": 1, "decimal": "dot"})
+    assert resp.status_code == 422
+
+
 # The measured figure.
 
 
