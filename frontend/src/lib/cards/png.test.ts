@@ -149,6 +149,17 @@ describe("the chunks of a PNG", () => {
     expect((await read(withChunks(tEXt("ccv3", whole.slice(0, 200)), tEXt("chara", whole)))).character.name).toBe("Arisen of the Gate");
   });
 
+  test("an iTXt card chunk whose header does not end is a damaged card, another keyword no card", async () => {
+    // Keyword, flag and method, then a language tag, or a translated keyword, with no null after it.
+    const headers = [utf8("en"), join(utf8("en"), new Uint8Array([0]), utf8("Ccv3"))];
+    for (const header of headers) {
+      const unended = (keyword: string) => chunk("iTXt", join(utf8(keyword), new Uint8Array([0, 0, 0]), header));
+      expect(await kindOf(withChunks(unended("ccv3")))).toBe("png_card_damaged");
+      expect(await kindOf(withChunks(unended("chara")))).toBe("png_card_damaged");
+      expect(await kindOf(withChunks(unended("comment")))).toBe("png_without_card");
+    }
+  });
+
   test("a file that stops inside its card chunk, as a download cut short, is a damaged card", async () => {
     const whole = base64(BACKFILL);
     const png = withChunks(tEXt("chara", whole));
