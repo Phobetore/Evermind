@@ -2,8 +2,8 @@ import { replyCeiling } from "@/engine/reserve";
 import { STOPPED_FOR_LENGTH, whyUnwritten } from "@/engine/service";
 import { DataError } from "../errors";
 import {
-  connect, type AnnaHost, type Frame, type HistoryMessage, type LlmMessage, type LlmRequest, type RunState, type TaskComplete,
-  type Thinking,
+  connect, type AnnaHost, type Frame, type HistoryMessage, type LlmFrame, type LlmMessage, type LlmRequest, type RunState,
+  type TaskComplete, type Thinking,
 } from "./host";
 import { marginFor, thinkingAllowance, type ModelRow } from "./learning";
 import { WholeCharacters, wellFormed } from "./whole";
@@ -548,14 +548,31 @@ export async function complete(a: PlainCall): Promise<{ text: string; stop: stri
 }
 
 /** A plain call read as it is written. Its text is the pieces it gave, never the one its end may
- *  carry, which the host leaves out of a long one. */
+ *  carry, which the host leaves out of a long one. A stream that says nothing for `QUIET_MS` is
+ *  lost, as a turn's is: one read before a phone locked may say nothing more, not even its end,
+ *  and a plain call cannot be read back. */
 export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
   const host = await connect();
   const whole = new WholeCharacters();
   let text = "";
   let heard = false;
   try {
-    for await (const frame of host.llm.stream(requestOf(a), signal, a.mark)) {
+    const frames = host.llm.stream(requestOf(a), signal, a.mark)[Symbol.asyncIterator]();
+    for (;;) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const quiet = new Promise<"quiet">((resolve) => (timer = setTimeout(() => resolve("quiet"), QUIET_MS)));
+      let next: IteratorResult<LlmFrame> | "quiet";
+      try {
+        next = await Promise.race([frames.next(), quiet]);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (next === "quiet") {
+        if (!signal.aborted) yield { type: "failed", error: failed("model_connection_lost") };
+        return;
+      }
+      if (next.done) break;
+      const frame = next.value;
       heard = true;
       if (frame.event === "model_token") {
         const piece = whole.take(typeof frame.text === "string" ? frame.text : "");

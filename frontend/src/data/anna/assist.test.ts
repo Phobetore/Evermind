@@ -280,6 +280,24 @@ describe("a card written by the assistant", () => {
     expect(store.model.streams).toHaveLength(1);
   });
 
+  test("a card whose stream went quiet as its phone slept ends after two minutes, keeping what was complete", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", slowCard());
+    const id = await begin(a);
+    await until(async () => (await a.data.characters.assist.state(id)).fields.includes("tagline"));
+    // The phone locks: the stream it was reading says nothing more, not even its end.
+    a.host.sleep();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    a.host.wake();
+    const at = Date.now();
+    const end = (await followed(a, id)).at(-1)!;
+    expect(Date.now() - at).toBeLessThan(3 * MINUTE);
+    expect(end.error).toMatchObject({ kind: "model_connection_lost" });
+    expect(end.draft).toMatchObject({ name: "Mira", tagline: "A thief of the docks" });
+    expect(store.model.streams).toHaveLength(1);
+  });
+
   test("a brief the host's window holds goes; a longer one is refused before the model, with its length", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
