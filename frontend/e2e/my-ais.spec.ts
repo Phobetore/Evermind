@@ -390,6 +390,24 @@ test.describe("my ais", () => {
     }
   });
 
+  test("an ai's page names it once, in its title, and keeps what marks it; its line in my ais still names it", async ({ page, request }) => {
+    const ai = await lmstudioAi(request, "Named");
+    try {
+      await request.put(`${API}/api/models/${ai.id}`, { data: { is_default: true } });
+      await openPage(page, ai.id);
+      const head = page.locator("main header");
+      await expect(head.getByRole("heading", { level: 1 })).toHaveText(ai.name);
+      await expect(head.getByText(t("ai.default"), { exact: true })).toBeVisible();
+      // Its words whole: a name cut in two pieces (AiLine's) reads as one there.
+      expect((await head.textContent())!.split(ai.name).length - 1, "the name said in the page's head").toBe(1);
+      await page.goto("/#/settings");
+      await expect(lineOf(page, ai.id)).toContainText(ai.name);
+    } finally {
+      await e2eDefault(request);
+      await request.delete(`${API}/api/models/${ai.id}`);
+    }
+  });
+
   test("my ais is titled in words its capitals keep, in German", async ({ page }) => {
     await inLocale(page, "de");
     await page.goto("/#/settings");

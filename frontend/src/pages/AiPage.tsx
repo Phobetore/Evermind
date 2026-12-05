@@ -259,7 +259,7 @@ function AiView({ id }: { id: string }) {
       <header className="mb-6 animate-rise">
         <h1 className="font-display text-3xl font-semibold [overflow-wrap:anywhere]">{ai.name}</h1>
         <div className="mt-2">
-          <AiLine ai={ai} extra={ways && <CostLine ai={ai} way={offeredWay(ways)} />} />
+          <AiLine ai={ai} titled extra={ways && <CostLine ai={ai} way={offeredWay(ways)} />} />
         </div>
         <div className="mt-1">
           <SpentLine
