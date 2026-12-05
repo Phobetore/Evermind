@@ -81,6 +81,31 @@ ${suggestion}`);
   expect(said).toHaveLength(1);
 });
 
+test("the pen goes on from what is typed, and pressed again writes only its own part again", async ({ page, request }) => {
+  const convo = await conversationWithReply(request);
+  const { text: suggestion } = await (await request.post(`${API}/api/conversations/${convo.id}/impersonate`)).json();
+  await page.goto(`/#/chat/${convo.id}`);
+  const box = page.locator("textarea").first();
+  const pen = page.getByTitle(t("chat.input.ghostwriteTitle"));
+  await box.fill("*Je pose la lanterne.*");
+
+  for (let press = 1; press <= 2; press++) {
+    const asked = page.waitForRequest((r) => r.url().endsWith("/impersonate"));
+    await pen.click();
+    expect((await asked).postDataJSON(), `press ${press}`).toEqual({ draft: "*Je pose la lanterne.*" });
+    // The words typed, the space that goes, and the pen's.
+    await expect(box, `after press ${press}`).toHaveValue(`*Je pose la lanterne.* ${suggestion}`);
+    await expect(pen).toBeEnabled();
+  }
+
+  // Nothing typed, nothing sent: the pen writes a whole message, as it always has.
+  await box.fill("");
+  const asked = page.waitForRequest((r) => r.url().endsWith("/impersonate"));
+  await pen.click();
+  expect((await asked).postData()).toBeNull();
+  await expect(box).toHaveValue(suggestion);
+});
+
 test("a suggestion sent as it was and refused is the person's message, which the pen keeps", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   const { text: suggestion } = await (await request.post(`${API}/api/conversations/${convo.id}/impersonate`)).json();

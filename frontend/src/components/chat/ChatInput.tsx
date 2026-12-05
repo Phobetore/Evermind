@@ -2,9 +2,10 @@ import { ModelSilent } from "@/components/chat/ModelSilent";
 import { DataError, data } from "@/data";
 import { useT } from "@/i18n/useT";
 import { inputScale, useDisplay } from "@/lib/display";
-import { loadDraft, openBox, saveDraft, type MessageMode } from "@/lib/drafts";
+import { loadDraft, loadSending, openBox, saveDraft, type MessageMode } from "@/lib/drafts";
 import { describeError, isAdvice } from "@/lib/errors";
 import { oneLine } from "@/lib/oneLine";
+import { penned, penStart } from "@/lib/pen";
 import { onItsWay } from "@/lib/useTurn";
 import { hasKeyboard } from "@/lib/utils";
 import { clsx } from "clsx";
@@ -235,14 +236,19 @@ export function ChatInput({
     setAdvice(null);
     setSilent(false);
     try {
-      const result = await data.turns.impersonate(conversationId);
-      const last = suggested.current;
-      suggested.current = result.text;
-      // Under what the box holds, which is where a message given back to it is looked for.
-      const box = held.current.value;
-      const kept = last && box.endsWith(last) ? box.slice(0, -last.length).trimEnd() : box;
-      change(kept.trim() ? `${kept}\n${result.text}` : result.text);
-      ref.current?.focus();
+      // What is typed is the start of the message, which the pen goes on from.
+      const start = () => penStart(held.current.value, suggested.current, loadSending(conversationId)?.text);
+      const result = await data.turns.impersonate(conversationId, start().draft || undefined);
+      // Joined to the box as it is now, which may have changed while the pen wrote.
+      const { box, suggestion } = penned(start(), result.text);
+      if (!suggestion.trim()) {
+        // It only said again what is typed.
+        say(t("errors.modelEmpty"));
+      } else {
+        suggested.current = suggestion;
+        change(box);
+        ref.current?.focus();
+      }
     } catch (e) {
       if (e instanceof DataError && e.kind === "unreachable") {
         setSilent(true);
