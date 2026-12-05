@@ -103,6 +103,42 @@ test("a branch's number stays drawn where its title is cut, in the list and over
   }
 });
 
+/** How far past its right edge the text runs in the box that cuts what overflows, around the last
+ *  occurrence of `text`: above zero, an ellipsis takes the place of its last letters, however
+ *  little it runs past. */
+async function pastItsBox(scope: Locator, text: string): Promise<number> {
+  await scope.page().evaluate(() => document.fonts.ready);
+  return scope.evaluate((root, wanted) => {
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let found: Node | null = null;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if ((node.textContent ?? "").includes(wanted)) found = node;
+    }
+    let box = found?.parentElement ?? null;
+    while (box && box !== root && getComputedStyle(box).overflowX === "visible") box = box.parentElement;
+    if (!box || box === root) throw new Error(`"${wanted}" is in no box that cuts it`);
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    return range.getBoundingClientRect().right - box.getBoundingClientRect().right;
+  }, text);
+}
+
+test("a short title of a conversation with no branch is drawn whole on a phone, where the count beside it gives way", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  const title = "Le bal";
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { title } });
+  const count = t("chatList.messageCount", { count: (await conversation(request, convo.id)).messages.length }, "fr");
+
+  await inLocale(page, "fr");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  await expect(row).toContainText(`${title} · ${count}`);
+  // The count is what does not fit; a hundredth of a pixel given by the title would cut it too.
+  expect(await pastItsBox(row, count), "the count beside it").toBeGreaterThan(0);
+  expect(await pastItsBox(row, title), "the title").toBeLessThanOrEqual(0.01);
+});
+
 test("a branch made on the person's own message says it stops there, as a note, and asks for the reply", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   const theirs = page.locator(`[data-message-id="${convo.messages[1].id}"]`);
