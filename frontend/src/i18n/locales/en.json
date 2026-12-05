@@ -285,6 +285,7 @@
         "extractTitle": "Read the latest turns now: record new facts and update the summary",
         "extractButton": "Remember",
         "description": "Canon the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their turn has left the recent messages, the most relevant first, as many as fit. Pin a fact to have it always sent. Touch a fact to correct it: a fact you corrected or wrote is yours, and the memory no longer changes it.",
+        "description@anna": "Canon the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their turn has left the recent messages, the newest first, as many as fit. Pin a fact to have it always sent. Touch a fact to correct it: a fact you corrected or wrote is yours, and the memory no longer changes it.",
         "pinTitle": "Pin (always injected)",
         "unpinTitle": "Unpin",
         "turnBadge": "t.{turn}",

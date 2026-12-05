@@ -285,6 +285,7 @@
         "extractTitle": "Leer ahora los últimos turnos: registrar los hechos nuevos y actualizar el resumen",
         "extractButton": "Recordar",
         "description": "El canon que el personaje no debe contradecir. Con cada respuesta, el modelo recibe sus hechos fijados, siempre, y los demás cuando su turno ya ha salido de los últimos mensajes, los más útiles primero, tantos como quepan. Fije un hecho para que se envíe siempre. Toque un hecho para corregirlo: un hecho que usted ha corregido o escrito es suyo, y la memoria ya no lo cambia.",
+        "description@anna": "El canon que el personaje no debe contradecir. Con cada respuesta, el modelo recibe sus hechos fijados, siempre, y los demás cuando su turno ya ha salido de los últimos mensajes, los más recientes primero, tantos como quepan. Fije un hecho para que se envíe siempre. Toque un hecho para corregirlo: un hecho que usted ha corregido o escrito es suyo, y la memoria ya no lo cambia.",
         "pinTitle": "Fijar (siempre inyectado)",
         "unpinTitle": "Dejar de fijar",
         "turnBadge": "t.{turn}",
