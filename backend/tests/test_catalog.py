@@ -275,12 +275,14 @@ async def test_what_cannot_chat_is_not_relayed():
 
 
 # One OpenAI model for each word that holds back what /chat/completions does not serve, as OpenAI's
-# model pages give them: Realtime only, Responses only, the legacy Completions only.
+# model pages give them: Realtime only, Responses only, the legacy Completions only, Live only.
 OPENAI_NOT_CHAT_IDS = ["gpt-4o-realtime-preview", "computer-use-preview", "gpt-5-codex",
-                       "davinci-002", "babbage-002", "gpt-3.5-turbo-instruct", "o3-pro"]
+                       "davinci-002", "babbage-002", "gpt-3.5-turbo-instruct", "o3-pro",
+                       "gpt-live-1", "gpt-live-1.1"]
 # Models that converse through /chat/completions, whose ids come close to those words.
 OPENAI_CHAT_IDS = ["gpt-4o", "gpt-4o-mini", "gpt-4o-search-preview", "gpt-4.1", "o3", "o4-mini",
-                   "gpt-5", "gpt-5-chat-latest", "chatgpt-4o-latest", "gpt-3.5-turbo"]
+                   "gpt-5", "gpt-5-chat-latest", "chatgpt-4o-latest", "gpt-3.5-turbo",
+                   "gpt-6.2-astra", "gpt-6-cyber"]
 
 
 @pytest.mark.parametrize("model_id", OPENAI_NOT_CHAT_IDS)
