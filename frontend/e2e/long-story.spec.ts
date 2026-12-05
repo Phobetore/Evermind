@@ -26,6 +26,10 @@ async function longStory(page: Page, request: APIRequestContext, said = (i: numb
 const lengthy = (i: number) =>
   `*She turns the page slowly and reads every line of it twice, frowning at the margins.* Message ${i} goes on a while, so that it takes several lines on a phone.`;
 
+/** A greeting of several lines on any screen. */
+const WELCOME =
+  "The inn at the edge of the marsh lights its lamps early. Every traveller who comes in out of the rain is asked their name twice, once at the door and once at the fire, and nobody says why.";
+
 /** A character's name that leaves a message's four buttons no room beside it on a phone 390 pixels
  *  wide, and room for three: its buttons go under it, and come back beside it while a reply is being
  *  written, which hides Branch. */
@@ -121,7 +125,9 @@ async function readAtTop(page: Page, id: string) {
 }
 
 test("a long story opens at its end, and its first message is one choice of the header's menu away", async ({ page, request }) => {
-  const { id } = await longStory(page, request);
+  // A greeting longer than the messages after it, as most are: the start, drawn, is taller than the
+  // end was, and the story's text changes height under the view the page has just put there.
+  const { id } = await longStory(page, request, (i) => (i ? `Message ${i}.` : WELCOME));
   await page.goto(`/#/chat/${id}`);
   await expect(message(page, "m200")).toBeInViewport();
   await expect(message(page, "m0")).toHaveCount(0);
@@ -144,6 +150,10 @@ test("a long story opens at its end, and its first message is one choice of the 
   // The window has an end short of the story's: what follows it is one touch away, and so is the end.
   await expect(message(page, "m200")).toHaveCount(0);
   await expect(toEnd(page)).toBeVisible();
+  // Once the story's text has changed height under the view, the start is still whole: its top padding in sight.
+  await page.evaluate(() => document.fonts.ready);
+  await drawn(page);
+  expect(await page.locator("[data-story]").evaluate((story) => story.scrollTop), "the start went up past the story's top").toBe(0);
   await later(page).scrollIntoViewIfNeeded();
   const place = await topOf(page, "m99");
   await later(page).click();
@@ -230,9 +240,10 @@ for (const way of ["from the list", "loaded afresh"]) {
       }, `/chat/${id}?at=120`);
     } else await page.goto(`/#/chat/${id}?at=120`);
     await expect(message(page, "m120")).toHaveAttribute("data-found");
+    // The page puts it 16 pixels under the story's top, and there it stays.
     const below = await belowTheTop(page, "m120");
-    expect(below, "the message went above the story's top").toBeGreaterThanOrEqual(0);
-    expect(below, "the message went down the story").toBeLessThanOrEqual(40);
+    expect(below, "the message went up to the story's top").toBeGreaterThanOrEqual(8);
+    expect(below, "the message went down the story").toBeLessThanOrEqual(24);
   });
 }
 
