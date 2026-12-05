@@ -1,9 +1,11 @@
 """A reply that repeats itself. Some models, once they loop, say the same words again and again up
 to their ceiling, or chain clause after clause that opens alike, and every reply after copies them.
 Three signs tell it, each set far above what a healthy reply holds, because a false alarm is the
-worst outcome: a repeat missed costs no more than it does without this. The earliest place a sign
-finds is where the repeat begins. Pure, and the same in the TypeScript engine
-(frontend/src/engine/repeats.ts); the recorded cases (tests/cases/repeats.json) hold both.
+worst outcome: a repeat missed costs no more than it does without this. Once they tell a loop, the
+same signs set lower find where it began, since a loop often starts in repeats too short to tell
+one alone; the earliest place they find is where the repeat begins. Pure, and the same in the
+TypeScript engine (frontend/src/engine/repeats.ts); the recorded cases (tests/cases/repeats.json)
+hold both.
 
 The thresholds were measured on real replies, healthy ones and looping ones, and on healthy texts
 written to repeat on purpose: prayers, refrains, chants, litanies, tables, lists. A new model that
@@ -34,6 +36,15 @@ CHAIN_WORDS = 150
 SEQUENCE_WORDS = 8
 SEQUENCE_DISTINCT = 4
 SEQUENCE_TIMES = 10
+# Where a text that loops began: the same signs, set lower. Read only once the signs above tell a
+# loop, they always find a place then, the same or an earlier one; cut where the signs above fire,
+# the text kept would hold the start of the loop, such as a chain of fifteen clauses before the
+# cycle that settles it.
+BEGIN_CYCLE_TIMES = 4
+BEGIN_CYCLE_WORDS = 40
+BEGIN_CHAIN_CLAUSES = 12
+BEGIN_CHAIN_WORDS = 80
+BEGIN_SEQUENCE_TIMES = 4
 # A clause whose first word is one of these is read from its second: "et j'ai regardé" chains with
 # "j'ai regardé". Only the first word: "et puis j'ai regardé" opens on "puis j'ai".
 LEADING = frozenset({"et", "mais", "ou", "puis", "and", "but", "or", "then", "y", "pero", "o",
@@ -60,13 +71,14 @@ def _earliest(*places: int | None) -> int | None:
     return min(found) if found else None
 
 
-def _cycle(words: list[tuple[str, int]]) -> int | None:
-    """Where the second time of the earliest cycle begins. One pass for each period: a run counts
-    the words that are the word a period before them."""
+def _cycle(words: list[tuple[str, int]], times: int, total: int) -> int | None:
+    """Where the second time of the earliest cycle said `times` times, its repeats covering `total`
+    words, begins. One pass for each period: a run counts the words that are the word a period
+    before them."""
     said = [w for w, _ in words]
     found = None
     for period in range(2, CYCLE_MAX_PERIOD + 1):
-        needed = max(CYCLE_WORDS, (CYCLE_TIMES - 1) * period)
+        needed = max(total, (times - 1) * period)
         run = 0
         for k in range(len(said) - period):
             if said[k] != said[k + period]:
@@ -81,9 +93,10 @@ def _cycle(words: list[tuple[str, int]]) -> int | None:
     return found
 
 
-def _chain(text: str) -> int | None:
-    """Where the second clause of the earliest chain begins. A clause of fewer than two words, its
-    leading word passed over, is no part of a chain and does not break one."""
+def _clauses(text: str) -> list[tuple[tuple[str, str], int, int]]:
+    """Each clause of two words or more, its leading word passed over: its two opening words, its
+    count of words and where it begins. A shorter clause is no part of a chain and does not break
+    one."""
     clauses = []
     for match in _CLAUSE.finditer(text):
         said = _words(match.group(0))
@@ -96,20 +109,25 @@ def _chain(text: str) -> int | None:
             said = said[1:]
         if len(said) >= 2:
             clauses.append(((said[0][0], said[1][0]), len(said), start))
+    return clauses
+
+
+def _chain(clauses: list[tuple[tuple[str, str], int, int]], count: int, total: int) -> int | None:
+    """Where the second clause of the earliest chain of `count` clauses and `total` words begins."""
     first = 0
     while first < len(clauses):
-        last, total = first, clauses[first][1]
+        last, words = first, clauses[first][1]
         while last + 1 < len(clauses) and clauses[last + 1][0] == clauses[first][0]:
             last += 1
-            total += clauses[last][1]
-        if last - first + 1 >= CHAIN_CLAUSES and total >= CHAIN_WORDS:
+            words += clauses[last][1]
+        if last - first + 1 >= count and words >= total:
             return clauses[first + 1][2]
         first = last + 1
     return None
 
 
-def _sequence(words: list[tuple[str, int]]) -> int | None:
-    """Where the second time of the earliest sequence said often enough begins. A time that
+def _sequence(words: list[tuple[str, int]], count: int) -> int | None:
+    """Where the second time of the earliest sequence said `count` times begins. A time that
     overlaps the one before is not another: a crowd that shouts "on veut du pain" five times has
     said "on veut du pain on veut du pain" twice, not four times."""
     times: dict[tuple[str, ...], list[int]] = {}
@@ -122,20 +140,28 @@ def _sequence(words: list[tuple[str, int]]) -> int | None:
         if said and i < said[-1] + SEQUENCE_WORDS:
             continue
         said.append(i)
-        if len(said) == SEQUENCE_TIMES:
+        if len(said) == count:
             found = _earliest(found, words[said[1]][1])
     return found
 
 
 def repeat_start(text: str) -> int | None:
-    """Where the repeat in a text begins: the start of its second time, so that the first is kept.
-    None when nothing repeats."""
+    """Where the repeat in a text that loops begins: the start of its second time, so that the
+    first is kept. None when the text does not loop."""
     words = _words(text)
-    return _earliest(_cycle(words), _chain(text), _sequence(words))
+    clauses = _clauses(text)
+    loops = (_cycle(words, CYCLE_TIMES, CYCLE_WORDS) is not None
+             or _chain(clauses, CHAIN_CLAUSES, CHAIN_WORDS) is not None
+             or _sequence(words, SEQUENCE_TIMES) is not None)
+    if not loops:
+        return None
+    return _earliest(_cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
+                     _chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
+                     _sequence(words, BEGIN_SEQUENCE_TIMES))
 
 
 def cut_repeat(text: str) -> str | None:
-    """What a text that repeats keeps: what comes before the repeat and its first time, without
-    the spaces, commas, semicolons, colons and line breaks it ends on. None when nothing repeats."""
+    """What a text that loops keeps: what comes before the repeat and its first time, without the
+    spaces, commas, semicolons, colons and line breaks it ends on. None when it does not loop."""
     at = repeat_start(text)
     return None if at is None else text[:at].rstrip(_TRAILING)

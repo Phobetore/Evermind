@@ -21,6 +21,13 @@ const CHAIN_WORDS = 150;
 const SEQUENCE_WORDS = 8;
 const SEQUENCE_DISTINCT = 4;
 const SEQUENCE_TIMES = 10;
+// Where a text that loops began: the same signs, set lower. Read only once the signs above tell a
+// loop, they always find a place then, the same or an earlier one.
+const BEGIN_CYCLE_TIMES = 4;
+const BEGIN_CYCLE_WORDS = 40;
+const BEGIN_CHAIN_CLAUSES = 12;
+const BEGIN_CHAIN_WORDS = 80;
+const BEGIN_SEQUENCE_TIMES = 4;
 // A clause whose first word is one of these is read from its second: "et j'ai regardé" chains with
 // "j'ai regardé". Only the first word.
 const LEADING = new Set([
@@ -36,6 +43,7 @@ const CLAUSE = /[^,;:.!?…\n*—«»"]+/gu;
 const TRAILING = new Set([" ", ",", ";", ":", "\n"]);
 
 type Word = readonly [word: string, at: number];
+type Clause = { opening: string; words: number; at: number };
 
 function wordsOf(text: string): Word[] {
   return Array.from(text.matchAll(WORD), (m) => [m[0].toLowerCase(), m.index] as const);
@@ -51,13 +59,14 @@ function earliest(...places: (number | null)[]): number | null {
   return found.length ? Math.min(...found) : null;
 }
 
-/** Where the second time of the earliest cycle begins. One pass for each period: a run counts the
- *  words that are the word a period before them. */
-function cycle(words: readonly Word[]): number | null {
+/** Where the second time of the earliest cycle said `times` times, its repeats covering `total`
+ *  words, begins. One pass for each period: a run counts the words that are the word a period
+ *  before them. */
+function cycle(words: readonly Word[], times: number, total: number): number | null {
   const said = words.map(([word]) => word);
   let found: number | null = null;
   for (let period = 2; period <= CYCLE_MAX_PERIOD; period++) {
-    const needed = Math.max(CYCLE_WORDS, (CYCLE_TIMES - 1) * period);
+    const needed = Math.max(total, (times - 1) * period);
     let run = 0;
     for (let k = 0; k < said.length - period; k++) {
       if (said[k] !== said[k + period]) {
@@ -76,10 +85,11 @@ function cycle(words: readonly Word[]): number | null {
   return found;
 }
 
-/** Where the second clause of the earliest chain begins. A clause of fewer than two words, its
- *  leading word passed over, is no part of a chain and does not break one. */
-function chain(text: string): number | null {
-  const clauses: { opening: string; words: number; at: number }[] = [];
+/** Each clause of two words or more, its leading word passed over: its two opening words, its
+ *  count of words and where it begins. A shorter clause is no part of a chain and does not break
+ *  one. */
+function clausesOf(text: string): Clause[] {
+  const clauses: Clause[] = [];
   for (const match of text.matchAll(CLAUSE)) {
     let said = wordsOf(match[0]);
     if (!said.length) continue;
@@ -89,23 +99,28 @@ function chain(text: string): number | null {
     if (LEADING.has(said[0][0])) said = said.slice(1);
     if (said.length >= 2) clauses.push({ opening: `${said[0][0]} ${said[1][0]}`, words: said.length, at });
   }
+  return clauses;
+}
+
+/** Where the second clause of the earliest chain of `count` clauses and `total` words begins. */
+function chain(clauses: readonly Clause[], count: number, total: number): number | null {
   let first = 0;
   while (first < clauses.length) {
     let last = first;
-    let total = clauses[first].words;
+    let words = clauses[first].words;
     while (last + 1 < clauses.length && clauses[last + 1].opening === clauses[first].opening) {
       last++;
-      total += clauses[last].words;
+      words += clauses[last].words;
     }
-    if (last - first + 1 >= CHAIN_CLAUSES && total >= CHAIN_WORDS) return clauses[first + 1].at;
+    if (last - first + 1 >= count && words >= total) return clauses[first + 1].at;
     first = last + 1;
   }
   return null;
 }
 
-/** Where the second time of the earliest sequence said often enough begins. A time that overlaps
+/** Where the second time of the earliest sequence said `count` times begins. A time that overlaps
  *  the one before is not another. */
-function sequence(words: readonly Word[]): number | null {
+function sequence(words: readonly Word[], count: number): number | null {
   const times = new Map<string, number[]>();
   let found: number | null = null;
   for (let i = 0; i + SEQUENCE_WORDS <= words.length; i++) {
@@ -117,20 +132,30 @@ function sequence(words: readonly Word[]): number | null {
     if (said === undefined) times.set(key, (said = []));
     if (said.length && i < said[said.length - 1] + SEQUENCE_WORDS) continue;
     said.push(i);
-    if (said.length === SEQUENCE_TIMES) found = earliest(found, words[said[1]][1]);
+    if (said.length === count) found = earliest(found, words[said[1]][1]);
   }
   return found;
 }
 
-/** Where the repeat in a text begins: the start of its second time, so that the first is kept.
- *  null when nothing repeats. */
+/** Where the repeat in a text that loops begins: the start of its second time, so that the first
+ *  is kept. null when the text does not loop. */
 function repeatStart(text: string): number | null {
   const words = wordsOf(text);
-  return earliest(cycle(words), chain(text), sequence(words));
+  const clauses = clausesOf(text);
+  const loops =
+    cycle(words, CYCLE_TIMES, CYCLE_WORDS) !== null ||
+    chain(clauses, CHAIN_CLAUSES, CHAIN_WORDS) !== null ||
+    sequence(words, SEQUENCE_TIMES) !== null;
+  if (!loops) return null;
+  return earliest(
+    cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
+    chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
+    sequence(words, BEGIN_SEQUENCE_TIMES),
+  );
 }
 
-/** What a text that repeats keeps: what comes before the repeat and its first time, without the
- *  spaces, commas, semicolons, colons and line breaks it ends on. null when nothing repeats. */
+/** What a text that loops keeps: what comes before the repeat and its first time, without the
+ *  spaces, commas, semicolons, colons and line breaks it ends on. null when it does not loop. */
 export function cutRepeat(text: string): string | null {
   const at = repeatStart(text);
   if (at === null) return null;
