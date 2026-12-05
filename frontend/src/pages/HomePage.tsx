@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { TagText } from "@/components/ui/Tag";
 import { data } from "@/data";
-import { tagFound } from "@/engine";
+import { fold, tagFound } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { PATIENCE_MS } from "@/lib/useTurn";
@@ -100,10 +100,13 @@ export function HomePage() {
   const searching = typed !== "" && !answer;
   const searchFailed = !!answer && "failed" in answer;
 
-  const words = typed.toLowerCase();
+  // Folded as the server folds the descriptions: "frere" finds "Frère Anselme". Typed but folded to
+  // nothing, accents alone, it finds nothing, as it does there.
+  const words = fold(typed);
+  const holds = (text: string) => !typed || (!!words && fold(text).includes(words));
   // Found by the server or here, a card is then held to the tab, the tag and the favourites alike.
   const found = (characters ?? []).filter((c) => (tab === "all" || c.kind === tab)
-    && ([c.name, c.tagline].some((text) => text.toLowerCase().includes(words))
+    && ([c.name, c.tagline].some(holds)
       || tagFound(typed, c.tags)
       || (!!answer && "ids" in answer && answer.ids.has(c.id))));
   // A search that finds nothing leaves the tags of the tab in place rather than an empty row, and
