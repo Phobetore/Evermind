@@ -728,3 +728,17 @@ def test_the_keys_asked_for_name_their_subject_and_never_an_everyday_word():
             "anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; "
             "include spelling variants with and without accents)") in CARD_ASSISTANT_PROMPT
     assert "proper nouns and common nouns" not in CARD_ASSISTANT_PROMPT
+
+
+async def test_a_line_a_stray_quote_closed_too_early_is_left_out_and_asked_for_again(
+        client, fake_provider):
+    await add_connection(client)
+    answer = json.dumps(CARD).replace(json.dumps(CARD["greeting"]),
+                                      '"*She looks up.* "Well", she says, "you came."')
+    fake_provider.script = [ProviderEvent(type="delta", text=answer), ProviderEvent(type="done")]
+    state = await assist(client)
+    assert "greeting" not in state["draft"], "a greeting cut at a quote is no greeting"
+    assert state["draft"]["alternate_greetings"] == CARD["alternate_greetings"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert state["missing"] == ["greeting", "lore_entries"]
+    assert state["unread"] is True
