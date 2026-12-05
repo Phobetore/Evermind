@@ -81,7 +81,7 @@ ${suggestion}`);
   expect(said).toHaveLength(1);
 });
 
-test("the pen goes on from what is typed, and pressed again writes only its own part again", async ({ page, request }) => {
+test("the pen goes on from what is typed, and pressed again writes only its own part again", { tag: "@desktop" }, async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   const { text: suggestion } = await (await request.post(`${API}/api/conversations/${convo.id}/impersonate`)).json();
   await page.goto(`/#/chat/${convo.id}`);
