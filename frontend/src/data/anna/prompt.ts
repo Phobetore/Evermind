@@ -147,6 +147,8 @@ export function chatInput(
     retrieved_passages: null,
     fold_leading_assistant: a.fold ?? false,
     reminders,
+    // The facts sent are kept with the reply, by their ids, for the panel to mark them.
+    fact_ids: true,
   };
 }
 

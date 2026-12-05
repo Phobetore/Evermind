@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import { sizeOf } from "./kv";
-import { MEMORY_MAX, needed, rewound, type Row, type StoredFact, type StoredMemory } from "./memories";
+import { empty, MEMORY_MAX, memoryDue, needed, rewound, type Row, type StoredFact, type StoredMemory } from "./memories";
 import { stored as storedMessage, type Fields, type StoredMessage } from "./story";
 
 // The tests of backend/tests/test_memory_rewind.py and test_memory.py::test_memory_crud whose
@@ -1172,11 +1172,11 @@ describe("facts and summaries, kept", () => {
 
   test("a branch never goes back to a summary typed over later turns", () => {
     const memory: StoredMemory = {
-      facts: [], summary: "Typed.", position: 8, running: null, failed: null, left: 0, edits_seen: 0, sliced: [],
+      facts: [], summary: "Typed.", summary_own: "", position: 8, running: null, failed: null, left: 0, edits_seen: 0, sliced: [],
       rows: [{ p: 2, t: 0, k: "a".repeat(12) }, { p: 4, t: 2, k: "b".repeat(12) }, { p: 8, t: 0, k: "c".repeat(12) }],
     };
     const texts: Record<string, string> = { ["a".repeat(12)]: "To 2.", ["b".repeat(12)]: "Typed.", ["c".repeat(12)]: "To 8." };
-    const textOf = (row: Row) => texts[row.k];
+    const textOf = (row: Row) => ({ text: texts[row.k], own: "" });
 
     expect(needed(memory, 6, true).map((r) => r.p)).toEqual([2]);
     const back = rewound(memory, 6, { branch: true, textOf }).memory;
@@ -1828,5 +1828,18 @@ describe("what the engine is handed", () => {
     expect(facts.map((f) => [f.content, f.is_pinned, f.source, f.source_position])).toEqual([
       ["Bare.", false, "auto", 0], ["Nulls.", false, "auto", 0],
     ]);
+  });
+});
+
+describe("what a memory owes its story, by what it read", () => {
+  test("a fact a pass found out of date tells how far it read, when nothing else does", () => {
+    const fact: StoredFact = {
+      id: "a".repeat(32), content: "Ana is single.", source_position: 2, is_pinned: false, source: "auto",
+      created_at: "2026-12-01T10:00:00", previous_content: null, corrected_at: null, outdated_at: 10,
+    };
+    const memory: StoredMemory = { ...empty(), facts: [fact] };
+
+    expect(memoryDue({ edits: [{ n: 1, p: 8 }], edit_n: 1 }, memory)).toEqual({ to: 7, seen: 1 });
+    expect(memoryDue({ edits: [{ n: 1, p: 11 }], edit_n: 1 }, memory)).toBeNull();
   });
 });

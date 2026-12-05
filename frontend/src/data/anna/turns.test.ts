@@ -1246,3 +1246,55 @@ describe("write for me", () => {
     await expect(settled(a.data.turns.impersonate("f".repeat(32)))).rejects.toMatchObject({ kind: "not_found" });
   });
 });
+
+describe("the facts a reply was sent with", () => {
+  /** A reply to `text`, written to its end. */
+  async function reply(w: Win, store: FakeStore, id: string, text: string, answer: string) {
+    store.model.queue("run", { pieces: [answer] });
+    await send(w, id, text);
+    await until(() => ended(store, id));
+  }
+
+  const factIds = (m: { meta: Record<string, unknown> }) => (m.meta.context as { fact_ids?: unknown } | undefined)?.fact_ids;
+
+  test("a reply keeps which facts were sent with it, and a fact forgotten is not sent", async () => {
+    const { store, a, id } = await scene();
+    const kept = await a.data.memories.create(id, { content: "Alex likes rye." });
+    const gone = await a.data.memories.create(id, { content: "Alex fears the dark." });
+    await a.data.memories.remove(gone.id);
+
+    await reply(a, store, id, "Hello.", "Fresh bread.");
+
+    const [, , answer] = await messagesOf(a, id);
+    expect(factIds(answer)).toEqual([kept.id]);
+    expect(store.model.runs[0].system).toContain("Alex likes rye.");
+    expect(store.model.runs[0].system + store.model.runs[0].content).not.toContain("Alex fears the dark.");
+  });
+
+  test("a read gives only the newest reply the facts it was sent with", async () => {
+    const { store, a, id } = await scene();
+    const fact = await a.data.memories.create(id, { content: "Alex likes rye." });
+    await reply(a, store, id, "Hello.", "Fresh bread.");
+    await reply(a, store, id, "More.", "Rye bread.");
+
+    const read = (await a.data.conversations.get(id)).messages!;
+
+    expect(read.map((m) => factIds(m as never))).toEqual([undefined, undefined, undefined, undefined, [fact.id]]);
+    // Each keeps them, for the one before to say its own once a cut takes the newest.
+    expect(factIds((await messagesOf(a, id))[2])).toEqual([fact.id]);
+  });
+
+  test("a branch names the facts its replies were sent with by their own ids", async () => {
+    const { store, a, id } = await scene();
+    await a.data.memories.create(id, { content: "Alex likes rye." });
+    await reply(a, store, id, "Hello.", "Fresh bread.");
+    const answer = (await messagesOf(a, id))[2];
+
+    const branch = await a.data.messages.branch(answer.id);
+
+    const [copy] = await a.data.memories.list(branch.id);
+    const read = branch.messages!;
+    expect(copy.content).toBe("Alex likes rye.");
+    expect(factIds(read[2] as never)).toEqual([copy.id]);
+  });
+});

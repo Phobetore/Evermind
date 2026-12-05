@@ -109,6 +109,21 @@ async function scene(exchanges = 0, text = (p: number) => `Turn number ${p}.`) {
   return c;
 }
 
+/** Three passes, the first of which wrote `facts`: Condense is given only the facts of the passes
+ *  before the two newest. */
+async function threePasses(c: Awaited<ReturnType<typeof scene>>, facts: string[]): Promise<void> {
+  c.store.model.queue("complete", pass(facts));
+  await settled(c.a.data.memories.extract(c.id));
+  for (const summary of ["Then.", "And then."]) {
+    await c.talk(1);
+    c.store.model.queue("complete", pass([], summary));
+    await settled(c.a.data.memories.extract(c.id));
+  }
+}
+
+/** A Condense's answer: the facts of the group it was given first. */
+const merged = (facts: string[]): Script => ({ pieces: [JSON.stringify({ groups: [{ group: 1, facts }] })] });
+
 /** The turns a pass's request names, by their position. */
 const turnsIn = (content: string) => [...content.matchAll(/\(turn (\d+)\)/g)].map((m) => Number(m[1]));
 
@@ -762,21 +777,21 @@ describe("Condense", () => {
     expect(await refusal(c.a.data.memories.consolidate(c.id))).toMatchObject({ kind: "too_few_facts", status: 409 });
     expect(c.store.model.completions).toHaveLength(0);
 
-    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Fact ${i}.`)));
-    await settled(c.a.data.memories.extract(c.id));
-    c.store.model.queue("complete", { pieces: [JSON.stringify({ facts: [{ content: "Facts 0 to 8." }] })] });
+    await threePasses(c, Array.from({ length: 9 }, (_, i) => `Fact ${i}.`));
+    c.store.model.queue("complete", merged(["Facts 0 to 8."]));
 
     const got = await settled(c.a.data.memories.consolidate(c.id));
 
     expect([got.before, got.after]).toEqual([10, 2]);
     expect(got.memories.map((f) => f.content).sort()).toEqual(["Facts 0 to 8.", theirs.content]);
+    // At the newest turn of the facts it replaces, as the server's.
+    expect(got.memories.find((f) => f.content === "Facts 0 to 8.")!.source_position).toBe(6);
     expect((await c.memory()).running).toBeNull();
   });
 
   test("its renewal before the call is longer by the memory the write after it may cut again", async () => {
     const c = await scene(3);
-    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Fact ${i}.`)));
-    await settled(c.a.data.memories.extract(c.id));
+    await threePasses(c, Array.from({ length: 9 }, (_, i) => `Fact ${i}.`));
     // The person's own facts are never sent to merge, but the write carries them.
     for (let i = 0; i < 60; i++) await c.a.data.memories.create(c.id, { content: `Theirs ${i} `.padEnd(1_500, "t"), is_pinned: true });
     const whole = (await c.a.memories.readMemory(c.id))!.memory;
@@ -785,7 +800,7 @@ describe("Condense", () => {
     c.a.before = async (call) => {
       if (call === "complete") lease = (await c.memory()).running;
     };
-    c.store.model.queue("complete", { pieces: [JSON.stringify({ facts: [{ content: "Facts 0 to 8." }] })] });
+    c.store.model.queue("complete", merged(["Facts 0 to 8."]));
 
     await settled(c.a.data.memories.consolidate(c.id));
 
@@ -840,11 +855,10 @@ describe("what a pass leaves of what others wrote", () => {
 
   test("a fact a person changed while the model merged refuses the Condense, and keeps their words", async () => {
     const c = await scene(3);
-    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Fact ${i}.`)));
-    await settled(c.a.data.memories.extract(c.id));
+    await threePasses(c, Array.from({ length: 9 }, (_, i) => `Fact ${i}.`));
     const b = await windowOn(c.store);
     const fact = (await b.data.memories.list(c.id))[0];
-    c.store.model.queue("complete", { pieces: [JSON.stringify({ facts: [{ content: "All of them." }] })], firstAfter: 10 * SECOND });
+    c.store.model.queue("complete", { ...merged(["All of them."]), firstAfter: 10 * SECOND });
     c.a.before = async (call) => {
       if (call !== "complete") return;
       c.a.before = null;
@@ -1087,5 +1101,412 @@ describe("a memory too large for one value", () => {
     expect(got.memories).toHaveLength(581);
     expect(c.store.model.completions).toHaveLength(13);
     expect((await c.memory()).running).toBeNull();
+  });
+});
+
+/** A model's answer to a pass or a Condense, as it is written. */
+const answer = (value: unknown): Script => ({ pieces: [JSON.stringify(value)] });
+
+describe("the memory of a long story", () => {
+  /** Cuts the story from the message at `position` on. */
+  async function cutAt(c: Awaited<ReturnType<typeof scene>>, position: number) {
+    const at = (await c.messages()).find((m) => m.position === position)!;
+    await settled(c.a.data.messages.removeFrom(at.id));
+  }
+
+  const contents = (facts: { content: string }[]) => facts.map((f) => f.content);
+
+  test("a change written among the new facts corrects the fact it names by its label, and says so", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["Ana bakes bread."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    c.store.model.queue("complete", answer({ facts: [{ content: "Ana bakes rye.", replaces: "F1" }], summary: "On." }));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(c.asked(1)).toContain("F1 t6: Ana bakes bread.");
+    expect(got.facts_added).toEqual([]);
+    expect(got.facts_corrected).toMatchObject([{ content: "Ana bakes rye.", previous_content: "Ana bakes bread.", corrected_at: 8 }]);
+    expect(contents(got.memories)).toEqual(["Ana bakes rye."]);
+  });
+
+  test("each new fact keeps the turn it tells of, and a turn outside those read is the last one read", async () => {
+    const c = await scene(5);
+    c.store.model.queue("complete", answer({ facts: [{ content: "Of three.", turn: 3 }, { content: "Of later.", turn: 99 }] }));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(got.facts_added.map((f) => [f.content, f.source_position])).toEqual([["Of three.", 3], ["Of later.", 10]]);
+  });
+
+  test("a fact the person forgot is not written again, and the pass is told of it", async () => {
+    const c = await scene(3);
+    const theirs = await c.a.data.memories.create(c.id, { content: "Alex fears the dark." });
+    await c.a.data.memories.remove(theirs.id);
+    c.store.model.queue("complete", pass(["Alex fears the dark.", "Ana sings."]));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(c.asked(0)).toContain("REMOVED BY THE PLAYER:\n- Alex fears the dark.");
+    expect(c.asked(0)).toContain("FACTS ALREADY RECORDED:\n(none yet)");
+    expect(contents(got.facts_added)).toEqual(["Ana sings."]);
+    expect(contents(await c.a.data.memories.forgotten!(c.id))).toEqual(["Alex fears the dark."]);
+  });
+
+  test("a remember whose facts cannot be read keeps its turns and says why", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", answer({ facts: [{ content: 5 }, null], summary: "Read." }));
+
+    const refused = await refusal(c.a.data.memories.extract(c.id));
+
+    expect(refused).toMatchObject({ kind: "model_unreadable", message: "Unreadable memory response: none of its facts can be read." });
+    const memory = await c.memory();
+    expect([memory.position, memory.summary, memory.facts]).toEqual([0, "", []]);
+    expect(memory.failed?.pass).toMatchObject({ kind: "model_unreadable", operation: "extract" });
+  });
+
+  test("facts written as plain strings are read", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", answer({ facts: ["Ana bakes bread."], summary: "Met." }));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(contents(got.facts_added)).toEqual(["Ana bakes bread."]);
+  });
+
+  test("a fact a pass found out of date is in no list, and comes back with a cut before that pass", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["Ana is single."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(2);
+    c.store.model.queue("complete", answer({ facts: ["Ana is married."], obsolete_facts: ["F1"], summary: "Wed." }));
+
+    const got = await settled(c.a.data.memories.extract(c.id));
+
+    expect(contents(got.memories)).toEqual(["Ana is married."]);
+    expect((await c.memory()).facts.find((f) => f.content === "Ana is single.")).toMatchObject({ outdated_at: 10 });
+    // Out of date, it is no fact a person forgot, and is gone for forgetting.
+    expect(await c.a.data.memories.forgotten!(c.id)).toEqual([]);
+    const single = (await c.memory()).facts.find((f) => f.content === "Ana is single.")!;
+    await expect(c.a.data.memories.remove(single.id)).rejects.toMatchObject({ kind: "not_found" });
+    await expect(c.a.data.memories.update(single.id, { content: "No." })).rejects.toMatchObject({ kind: "not_found" });
+    // Said again, it is a fact of its own: what is set aside is no double.
+    await c.talk(1);
+    c.store.model.queue("complete", answer({ facts: ["Ana is single."], summary: "Again." }));
+    const again = await settled(c.a.data.memories.extract(c.id));
+    expect(again.facts_added.map((f) => f.id)).not.toContain(single.id);
+
+    await cutAt(c, 9);
+
+    expect(contents(await c.a.data.memories.list(c.id))).toEqual(["Ana is single."]);
+  });
+
+  test("a fact corrected twice is back as it was before the first, and a cut between keeps the first", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["Ana is a baker."]));
+    await settled(c.a.data.memories.extract(c.id));
+    for (const [content, summary] of [["Ana is a cook.", "Two."], ["Ana is a chef.", "Three."]]) {
+      await c.talk(1);
+      c.store.model.queue("complete", answer({ updated_facts: [{ replaces: "F1", content }], summary }));
+      await settled(c.a.data.memories.extract(c.id));
+    }
+    expect((await c.memory()).facts[0]).toMatchObject({
+      content: "Ana is a chef.", previous_content: "Ana is a cook.", corrected_at: 10, earlier_corrections: [[8, "Ana is a baker."]],
+    });
+    const b = await windowOn(c.store);
+    // A branch before both goes back past each, at once.
+    const branch = await settled(c.a.data.messages.branch((await c.messages()).find((m) => m.position === 7)!.id));
+    expect((await b.data.memories.list(branch.id))[0]).toMatchObject({ content: "Ana is a baker.", previous_content: null, corrected_at: null });
+
+    await cutAt(c, 9);
+    expect((await b.data.memories.list(c.id))[0]).toMatchObject({ content: "Ana is a cook.", previous_content: "Ana is a baker.", corrected_at: 8 });
+
+    await cutAt(c, 7);
+    expect((await b.data.memories.list(c.id))[0]).toMatchObject({ content: "Ana is a baker.", previous_content: null, corrected_at: null });
+  });
+
+  test("what a person wrote of the summary stays whole at its start through two passes, and goes back with a cut as the summary does", async () => {
+    const c = await scene(3);
+    await c.a.data.conversations.update(c.id, { summary: "Mine.", summary_was: "" });
+    for (const [said, at] of [["First.", 6], ["Second.", 10]] as const) {
+      if (at > 6) await c.talk(2);
+      c.store.model.queue("complete", pass([], said));
+      await settled(c.a.data.memories.extract(c.id));
+    }
+    expect([(await c.memory()).summary, (await c.memory()).summary_own]).toEqual(["Mine.\n\nFirst.\n\nSecond.", "Mine."]);
+
+    const branch = await settled(c.a.data.messages.branch((await c.messages()).find((m) => m.position === 7)!.id));
+    await cutAt(c, 7);
+
+    for (const id of [c.id, branch.id]) {
+      const memory = (await c.s.value<StoredMemory>(`f/${id}`))!;
+      expect([memory.summary, memory.summary_own, memory.position]).toEqual(["Mine.\n\nFirst.", "Mine.", 6]);
+    }
+    // The next pass of the story cut back adds to what the person wrote, never over it.
+    await c.talk(1);
+    c.store.model.queue("complete", pass([], "Anew."));
+    await settled(c.a.data.memories.extract(c.id));
+    expect((await c.memory()).summary).toBe("Mine.\n\nFirst.\n\nAnew.");
+  });
+
+  test("a memory kept before what a person wrote was kept apart reads a summary of theirs as theirs whole", async () => {
+    const c = await scene(3);
+    await c.a.data.conversations.update(c.id, { summary: "Mine.", summary_was: "" });
+    c.store.model.queue("complete", pass([], "First."));
+    await settled(c.a.data.memories.extract(c.id));
+    // As a memory written before: no `summary_own` in its root, no `own` in the leaves of its lines.
+    const before = await c.memory();
+    for (const row of before.rows) {
+      const key = `fs/${c.id}/${String(row.p).padStart(8, "0")}-${row.k}`;
+      await c.s.put(key, { text: (await c.s.value<{ text: string }>(key))!.text });
+    }
+    const { summary_own: dropped, ...root } = before;
+    void dropped;
+    await c.s.put(`f/${c.id}`, { ...root, summary: "Mine." });
+    const b = await windowOn(c.store);
+    expect((await b.memories.readMemory(c.id))!.memory.summary_own).toBe("");
+    await c.s.put(`f/${c.id}`, { ...root, summary: "Mine.", rows: [{ ...root.rows[0], t: 1 }] });
+    expect((await b.memories.readMemory(c.id))!.memory.summary_own).toBe("Mine.");
+    await c.s.put(`f/${c.id}`, root);
+
+    // The line at 0 is the person's: a cut back to it gives back their whole summary as theirs.
+    const read = await settled(b.data.conversations.get(c.id));
+    await settled(b.data.messages.removeFrom(read.messages!.find((m) => m.position === 1)!.id));
+
+    const memory = await c.memory();
+    expect([memory.position, memory.summary, memory.summary_own]).toEqual([0, "Mine.", "Mine."]);
+  });
+
+  test("a short story cut before every pass keeps nothing a person wrote of it", async () => {
+    const c = await scene(4);
+    c.store.model.queue("complete", pass([], "To 8."));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.a.data.conversations.update(c.id, { summary: "Mine.", summary_was: "To 8." });
+    await c.talk(4);
+    c.store.model.queue("complete", pass([], "To 16."));
+    await settled(c.a.data.memories.extract(c.id));
+    expect((await c.memory()).summary_own).toBe("Mine.");
+
+    await cutAt(c, 5);
+
+    const memory = await c.memory();
+    expect([memory.position, memory.summary, memory.summary_own]).toEqual([0, "", ""]);
+  });
+
+  test("a long summary has its start shortened and the person's words kept", async () => {
+    const c = await scene(3);
+    await c.a.data.conversations.update(c.id, { summary: "Mine.", summary_was: "" });
+    const long = (word: string) => `${word} `.repeat(200).trim();
+    for (const [n, said] of [long("one"), long("two")].entries()) {
+      if (n) await c.talk(1);
+      c.store.model.queue("complete", pass([], said));
+      await settled(c.a.data.memories.extract(c.id));
+    }
+    await c.talk(1);
+    c.store.model.queue("complete", answer({ facts: [], summary: "Three.", earlier: "Short." }));
+
+    await settled(c.a.data.memories.extract(c.id));
+
+    expect(c.asked(2)).toContain("STORY SO FAR, written by the player, keep as is:\nMine.\n\nSTORY SO FAR, earlier, shorten this:");
+    expect((await c.memory()).summary).toBe(`Mine.\n\nShort.\n\n${long("two")}\n\nThree.`);
+  });
+});
+
+describe("what a person forgets", () => {
+  test("a fact forgotten is kept aside and given back", async () => {
+    const c = await scene(0);
+    const fact = await c.a.data.memories.create(c.id, { content: "Serana hates garlic.", is_pinned: true });
+
+    await c.a.data.memories.remove(fact.id);
+
+    expect(await c.a.data.memories.list(c.id)).toEqual([]);
+    const [kept] = await c.a.data.memories.forgotten!(c.id);
+    expect([kept.id, kept.content, kept.is_pinned, typeof kept.forgotten_at]).toEqual([fact.id, fact.content, true, "string"]);
+
+    const back = await c.a.data.memories.restore!(fact.id);
+
+    expect([back.id, back.forgotten_at]).toEqual([fact.id, null]);
+    expect((await c.a.data.memories.list(c.id)).map((f) => [f.content, f.source_position, f.is_pinned, f.source]))
+      .toEqual([["Serana hates garlic.", 0, true, "user"]]);
+    expect(await c.a.data.memories.forgotten!(c.id)).toEqual([]);
+  });
+
+  test("the forgotten come newest first", async () => {
+    const c = await scene(0);
+    for (const text of ["First.", "Second.", "Third."]) {
+      const fact = await c.a.data.memories.create(c.id, { content: text });
+      await vi.advanceTimersByTimeAsync(2 * SECOND);
+      await c.a.data.memories.remove(fact.id);
+    }
+
+    expect((await c.a.data.memories.forgotten!(c.id)).map((f) => f.content)).toEqual(["Third.", "Second.", "First."]);
+  });
+
+  test("what is not there is not found", async () => {
+    const c = await scene(0);
+    await expect(c.a.data.memories.remove("f".repeat(32))).rejects.toMatchObject({ kind: "not_found" });
+    await expect(c.a.data.memories.restore!("f".repeat(32))).rejects.toMatchObject({ kind: "not_found" });
+    await expect(c.a.data.memories.forgotten!("f".repeat(32))).rejects.toMatchObject({ kind: "not_found" });
+  });
+
+  test("writing again what was forgotten gives it back as theirs", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["The ring is cursed."]));
+    const [fact] = (await settled(c.a.data.memories.extract(c.id))).facts_added;
+    await c.a.data.memories.remove(fact.id);
+
+    const again = await c.a.data.memories.create(c.id, { content: "The ring is cursed.", is_pinned: true });
+
+    expect([again.id, again.source, again.is_pinned, again.forgotten_at]).toEqual([fact.id, "user", true, null]);
+    expect(await c.a.data.memories.forgotten!(c.id)).toEqual([]);
+  });
+
+  test("giving back what was said again meanwhile makes no double, theirs if either was", async () => {
+    const c = await scene(3);
+    const fact = await c.a.data.memories.create(c.id, { content: "The ring is cursed.", is_pinned: true });
+    await c.a.data.memories.remove(fact.id);
+    // A pass never writes again what a person forgot, but it may correct another fact into its words.
+    c.store.model.queue("complete", pass(["The ring is lost."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    c.store.model.queue("complete", answer({ updated_facts: [{ replaces: "F1", content: "The ring is cursed." }], summary: "Two." }));
+    const [said] = (await settled(c.a.data.memories.extract(c.id))).facts_corrected!;
+    expect(said.id).not.toBe(fact.id);
+
+    const back = await c.a.data.memories.restore!(fact.id);
+
+    expect(back.id).toBe(said.id);
+    expect((await c.a.data.memories.list(c.id)).map((f) => [f.content, f.source_position, f.is_pinned, f.source]))
+      .toEqual([["The ring is cursed.", 6, true, "user"]]);
+    expect(await c.a.data.memories.forgotten!(c.id)).toEqual([]);
+  });
+
+  test("a fact set aside is in no list a pass reads, and is gone for a change", async () => {
+    const c = await scene(3);
+    const kept = await c.a.data.memories.create(c.id, { content: "Kept." });
+    const aside = await c.a.data.memories.create(c.id, { content: "Set aside." });
+    await c.a.data.memories.remove(aside.id);
+    c.store.model.queue("complete", pass([]));
+    await settled(c.a.data.memories.extract(c.id));
+
+    expect(c.asked(0)).toContain("FACTS ALREADY RECORDED:\nF1 (player): Kept.\n\n");
+    expect((await c.a.data.memories.list(c.id)).map((f) => f.id)).toEqual([kept.id]);
+    await expect(c.a.data.memories.update(aside.id, { is_pinned: true })).rejects.toMatchObject({ kind: "not_found" });
+  });
+
+  test("a fact forgotten again keeps the moment it was first", async () => {
+    const c = await scene(0);
+    const fact = await c.a.data.memories.create(c.id, { content: "Once." });
+    await c.a.data.memories.remove(fact.id);
+    const first = (await c.a.data.memories.forgotten!(c.id))[0].forgotten_at;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+
+    await c.a.data.memories.remove(fact.id);
+
+    expect((await c.a.data.memories.forgotten!(c.id))[0].forgotten_at).toBe(first);
+  });
+
+  test("a fact found out of date again keeps the turn it was first, and one forgotten is not found out of date too", async () => {
+    const { memories } = await windowOn(new FakeStore());
+    const fact = { ...memories.newFact("Alice is alive.", 2) };
+    expect(memories.outdate(memories.outdate([fact], fact.id, 8), fact.id, 16)[0].outdated_at).toBe(8);
+    const forgotten = { ...fact, forgotten_at: "2026-11-30T10:00:00+00:00" };
+    expect(memories.outdate([forgotten], fact.id, 8)[0].outdated_at).toBeUndefined();
+  });
+
+  test("a fact put back to words a pass wrote again since is one fact, the person's, with the other's pin", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["Met in a crypt."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    c.store.model.queue("complete", answer({ updated_facts: [{ replaces: "F1", content: "Trusts the player." }], summary: "Two." }));
+    const [fact] = (await settled(c.a.data.memories.extract(c.id))).facts_corrected!;
+    await c.talk(1);
+    c.store.model.queue("complete", pass(["Met in a crypt."], "Three."));
+    const [again] = (await settled(c.a.data.memories.extract(c.id))).facts_added;
+    await c.a.data.memories.update(again.id, { is_pinned: true });
+
+    // As the panel puts a fact back to what it said before the correction.
+    const put = await c.a.data.memories.update(fact.id, { content: fact.previous_content! });
+
+    expect([put.id, put.previous_content, put.corrected_at]).toEqual([fact.id, null, null]);
+    expect((await c.a.data.memories.list(c.id)).map((f) => [f.content, f.source_position, f.is_pinned, f.source]))
+      .toEqual([["Met in a crypt.", 6, true, "user"]]);
+  });
+
+  test("a branch carries what was set aside, and gives back what its message comes before", async () => {
+    const c = await scene(3);
+    const theirs = await c.a.data.memories.create(c.id, { content: "Forgotten." });
+    await c.a.data.memories.remove(theirs.id);
+    c.store.model.queue("complete", pass(["Ana is single."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(2);
+    c.store.model.queue("complete", answer({ obsolete_facts: ["F1"], summary: "Wed." }));
+    await settled(c.a.data.memories.extract(c.id));
+
+    const branch = await settled(c.a.data.messages.branch((await c.messages()).find((m) => m.position === 7)!.id));
+
+    expect((await c.a.data.memories.list(branch.id)).map((f) => f.content)).toEqual(["Ana is single."]);
+    expect((await c.a.data.memories.forgotten!(branch.id)).map((f) => f.content)).toEqual(["Forgotten."]);
+  });
+});
+
+describe("Condense by passes", () => {
+  test("the facts of the two newest passes are not given, however many", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Fact ${i}.`)));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    c.store.model.queue("complete", pass(Array.from({ length: 9 }, (_, i) => `Later ${i}.`), "Two."));
+    await settled(c.a.data.memories.extract(c.id));
+
+    expect(await refusal(c.a.data.memories.consolidate(c.id))).toMatchObject({
+      kind: "too_few_facts", message: "Too few facts to consolidate: only the model's unpinned facts of older passes are merged.",
+    });
+    expect(c.store.model.completions).toHaveLength(2);
+  });
+
+  test("Condense is given the older passes by group, and leaves a fact a pass corrected as it is", async () => {
+    const c = await scene(3);
+    await threePasses(c, Array.from({ length: 9 }, (_, i) => `Fact ${i}.`));
+    await c.talk(1);
+    c.store.model.queue("complete", answer({ updated_facts: [{ replaces: "F1", content: "Fact zero." }], summary: "Four." }));
+    await settled(c.a.data.memories.extract(c.id));
+    c.store.model.queue("complete", merged(["Facts 1 to 8."]));
+
+    const got = await settled(c.a.data.memories.consolidate(c.id));
+
+    const asked = c.asked(c.store.model.completions.length - 1);
+    expect(asked).toContain("GROUP 1 (turns 0\u20136):\nF1 t6: Fact 1.");
+    expect(asked).not.toContain("Fact zero.");
+    expect(got.memories.map((f) => f.content)).toEqual(["Fact zero.", "Facts 1 to 8."]);
+  });
+
+  test("a fact a newer group makes false is set aside, not merged, and a cut before gives it back", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", pass(["Ana is single.", "A2.", "A3."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    c.store.model.queue("complete", pass(["Ana is married.", "B2.", "B3.", "B4.", "B5."], "Two."));
+    await settled(c.a.data.memories.extract(c.id));
+    for (const summary of ["Three.", "Four."]) {
+      await c.talk(1);
+      c.store.model.queue("complete", pass([], summary));
+      await settled(c.a.data.memories.extract(c.id));
+    }
+    c.store.model.queue("complete", answer({
+      groups: [{ group: 1, facts: ["As."] }, { group: 2, facts: ["Ana is married.", "Bs."] }], outdated: [{ fact: "F1", by: "F4" }],
+    }));
+
+    const got = await settled(c.a.data.memories.consolidate(c.id));
+
+    expect(got.memories.map((f) => [f.content, f.source_position])).toEqual([["As.", 6], ["Ana is married.", 8], ["Bs.", 8]]);
+    expect((await c.memory()).facts.find((f) => f.content === "Ana is single.")).toMatchObject({ outdated_at: 8 });
+
+    const at = (await c.messages()).find((m) => m.position === 7)!;
+    await settled(c.a.data.messages.removeFrom(at.id));
+
+    expect((await c.a.data.memories.list(c.id)).map((f) => f.content).sort()).toEqual(["Ana is single.", "As."]);
   });
 });

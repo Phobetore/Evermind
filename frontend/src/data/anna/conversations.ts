@@ -1,7 +1,7 @@
 /** Conversations as the interface asks for them. A conversation is its story (`c/{id}`, story.ts)
  *  and its memory (`f/{id}`, memories.ts), always made together, the memory first so that a
  *  conversation never lacks one, and read with its card, which it does not outlive. */
-import type { Conversation, PlayOverrides } from "@/types";
+import type { Conversation, Message, PlayOverrides } from "@/types";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
 import { openingGreetings } from "@/engine/chat";
 import type { DataSource } from "../contract";
@@ -12,7 +12,7 @@ import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import { now } from "./host";
 import * as kv from "./kv";
 import * as media from "./media";
-import { branched, empty, memoryRoot, readMemory, seed, settle, summarySaved, type StoredMemory } from "./memories";
+import { branched, empty, memoryRoot, readMemory, seed, settle, summarySaved, type StoredMemory, type Texts } from "./memories";
 import { memoryState } from "./pass";
 import { outlook } from "./prompt";
 import * as turnRoot from "./turnRoot";
@@ -114,6 +114,23 @@ function withBackdrop(fields: story.Fields, asked: BackdropFields): story.Fields
   };
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A read's messages, with only the newest reply naming the facts it was sent with: each keeps
+ *  them, for the one before to say its own once a cut takes the newest, but the page reads no
+ *  other, and on every reply of a long story they would weigh on each read. */
+export function factsNamedByTheNewestOnly(messages: Message[]): Message[] {
+  const newest = messages.findLast((m) => m.role === "assistant");
+  return messages.map((m) => {
+    const context = m.meta?.context;
+    if (m === newest || !isObject(context) || !("fact_ids" in context)) return m;
+    const { fact_ids: dropped, ...rest } = context;
+    void dropped;
+    return { ...m, meta: { ...m.meta, context: rest } };
+  });
+}
+
 /** The record, its memory and its card at once when this page knows which card it is; the card
  *  as soon as the record says so otherwise. A card gone, or marked, is a conversation not there. */
 async function opened(id: string, withMessages: boolean, asking?: Asking): Promise<Conversation> {
@@ -168,7 +185,7 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
     updated_at: textOf(root.updated_at),
     character,
   };
-  if (got.messages) out.messages = got.messages;
+  if (got.messages) out.messages = factsNamedByTheNewestOnly(got.messages);
   if (got.incomplete) out.incomplete = true;
   return out;
 }
@@ -272,7 +289,7 @@ async function forget(id: string): Promise<void> {
  *  later than that is not written: the memory goes, and it starts again once under another id; the
  *  second time, the link is too slow, and nothing is left. */
 async function born(
-  memoryOf: () => Promise<{ memory: StoredMemory; texts: Map<number, string> }>,
+  memoryOf: () => Promise<{ memory: StoredMemory; texts: Texts }>,
   write: (id: string, guard: () => void) => Promise<unknown>,
   since: "start" | "memory",
 ): Promise<string> {
@@ -392,10 +409,19 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
     // A version missing under it, as a page: copied, it would be lost for good, and the branch
     // would not say so.
     if (got.versionsLost) throw notFound("message");
-    const messages = upTo.map((m): story.StoredMessage => {
+    // Nothing was sent there, so nothing waits for a reply. The facts a reply was sent with are
+    // named by their copies in the branch, and one with no copy, merged away since, no more.
+    const messagesWith = (copies: Map<string, string>) => upTo.map((m): story.StoredMessage => {
       const meta = { ...m.meta };
       delete meta.unanswered;
       delete meta.client_id;
+      const context = meta.context;
+      if (isObject(context) && Array.isArray(context.fact_ids)) {
+        meta.context = {
+          ...context,
+          fact_ids: context.fact_ids.flatMap((f: unknown) => (typeof f === "string" && copies.has(f) ? [copies.get(f)!] : [])),
+        };
+      }
       return { ...m, id: kv.id32(), meta };
     });
     const root = got.story;
@@ -414,9 +440,15 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
       ...story.wayOf(root),
       created_at: now, updated_at: now,
     };
+    // Each try of `born` copies the facts again, under new ids: the messages name the last copies.
+    let copies = new Map<string, string>();
     const id = await born(
-      () => branched(source, position, memory?.memory ?? null, root),
-      (id, guard) => story.create(id, fields, messages, guard, backdrop),
+      async () => {
+        const made = await branched(source, position, memory?.memory ?? null, root);
+        copies = made.copies;
+        return made;
+      },
+      (id, guard) => story.create(id, fields, messagesWith(copies), guard, backdrop),
       "start",
     );
     // Deleted while it was made: it does not outlive its card.

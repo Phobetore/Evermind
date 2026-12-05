@@ -109,6 +109,7 @@ describe("the prompt of the server, from what this edition keeps", () => {
       ...kept,
       connection: i.connection, reply_length: i.reply_length, history_limit: i.history_limit, reminders: i.reminders,
       fold_leading_assistant: i.fold_leading_assistant, relevance_scores: i.relevance_scores, retrieved_passages: i.retrieved_passages,
+      fact_ids: i.fact_ids,
     });
     // The seed of the markers is the conversation's id, which here is one of this edition's.
     const reference = buildChatPayload({ ...i, conversation: { ...(i.conversation ?? {}), id } });

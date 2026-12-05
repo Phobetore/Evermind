@@ -2,8 +2,12 @@
  *  pass, what a pass reads, the room it is asked with and the second ask with more, and what a
  *  failure says. Each rule is the server's, held to the same cases. */
 import { parseLlmJson } from "@/engine/llmJson";
-import { movableFacts, planConsolidation, planMemoryChanges } from "@/engine/memoryChanges";
-import { buildConsolidationPayload, buildExtractionPayload, MIN_FACTS_TO_CONSOLIDATE } from "@/engine/payloads";
+import {
+  factLabels, movableFacts, planConsolidation, planMemoryChanges, summaryAfter, unreadableFacts, type ConsolidationPlan, type MemoryPlan,
+} from "@/engine/memoryChanges";
+import {
+  buildConsolidationPayload, buildExtractionPayload, consolidationGroups, MIN_FACTS_TO_CONSOLIDATE,
+} from "@/engine/payloads";
 import { pyStrip } from "@/engine/text";
 import { estimateTokens } from "@/engine/tokens";
 import { wayFor } from "@/engine/ways";
@@ -13,7 +17,8 @@ import { fresh, serverMs, serverStamp, serverTime } from "./clock";
 import { learn } from "./hostModel";
 import * as kv from "./kv";
 import {
-  changeMemory, factOrder, factsOf, memoryDue, newFact, readMemory, remembered, settleOwed, type StoredFact, type StoredMemory,
+  changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed,
+  type StoredFact, type StoredMemory, type Texts,
 } from "./memories";
 import { COMPLETE_MAX, complete, DEFAULT_MODEL, HOST_WINDOW, hostReply, STOPPED_FOR_LENGTH, unwritten } from "./model";
 import { readInputs } from "./prompt";
@@ -354,55 +359,62 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     const turn = await turnRoot.read(id);
     const writing = turn?.root.turn?.base.target ?? null;
     const window = passWindow(inputs.messages, writing, holdBack);
-    const existing = [...read.facts].sort(factOrder);
+    // The facts in force, as the list gives them: their labels are those of the prompt.
+    const existing = read.facts.filter(inForce).sort(factOrder);
     const built = buildExtractionPayload({
       character: inputs.character, persona: inputs.persona,
-      conversation: { summary: read.summary, memory_position: read.position }, messages: window, memories: existing,
+      conversation: { summary: read.summary, summary_own: read.summary_own, memory_position: read.position },
+      messages: window, memories: existing, forgotten: forgottenOf(read.facts),
     });
     if (built === null) {
       await lift(held);
-      return { facts_added: [], summary: read.summary, memories: factsOf(id, read) };
+      return { facts_added: [], facts_corrected: [], summary: read.summary, memories: factsOf(id, read) };
     }
     const top = built.turns[built.turns.length - 1].position;
+    // The labels the prompt gave: a fact added by hand meanwhile would move them in a new list.
+    const labels = factLabels(existing);
     const way = wayFor(inputs.conversation, inputs.settings);
     const own = passCeiling(hostReply(way.reply_room).sent) ?? 0;
-    const answer = await ask(held, built.payload, own, (text) => parseLlmJson(text) !== null);
+    const reads = (text: string) => {
+      const parsed = parseLlmJson(text);
+      return parsed !== null && !unreadableFacts(parsed);
+    };
+    const answer = await ask(held, built.payload, own, reads);
     const parsed = parseLlmJson(answer.text);
     if (parsed === null) throw unreadable(answer, "Unreadable memory response (JSON expected).");
+    // Kept, it would count its turns as read with nothing taken from them: the next pass reads them.
+    if (unreadableFacts(parsed)) throw unreadable(answer, "Unreadable memory response: none of its facts can be read.");
 
     let outcome = "written" as "written" | "busy" | "story" | "facts";
-    let added: StoredFact[] = [];
+    let added: string[] = [];
+    let corrected: string[] = [];
     const done = await changeMemory(id, async (now) => {
       outcome = "written";
-      added = [];
       if (!mine(now, held)) {
         outcome = "busy";
         return undefined;
       }
+      const inForceNow = now.facts.filter(inForce);
       // Another page took the memory back for a change this pass did not read: what it read may
-      // be the old text.
+      // be the old text. A fact forgotten meanwhile counts too: the person took it out before the
+      // answer was kept.
       if (now.edits_seen > seen) outcome = "story";
-      else if (!existing.every((f) => now.facts.some((x) => x.id === f.id && x.content === f.content))) outcome = "facts";
+      else if (!existing.every((f) => inForceNow.some((x) => x.id === f.id && x.content === f.content))) outcome = "facts";
       if (outcome !== "written") return { memory: { ...now, running: null } };
-      const plan = planMemoryChanges(parsed, [...now.facts].sort(factOrder), top);
-      const gone = new Set(plan.delete);
-      let facts = now.facts.filter((f) => !gone.has(f.id)).map((f) => {
-        const content = Object.hasOwn(plan.update, f.id) ? plan.update[f.id] : null;
-        // What the model said before is kept, for a cut back before this pass to restore.
-        return content === null || content === f.content ? f : { ...f, previous_content: f.content, content, corrected_at: top };
+      const plan = planMemoryChanges(parsed, [...inForceNow].sort(factOrder), top, {
+        labels, firstPosition: built.turns[0].position, forgotten: forgottenOf(now.facts).map((f) => f.content),
       });
-      for (const fact of plan.add) {
-        if (facts.some((f) => f.content === fact.content)) continue;
-        const made = newFact(fact.content, fact.source_position);
-        facts = [...facts, made];
-        added.push(made);
-      }
-      let memory: StoredMemory = { ...now, facts };
-      let texts = new Map<number, string>();
+      const changed = applied(now.facts, plan, top);
+      ({ added, corrected } = changed);
+      let memory: StoredMemory = { ...now, facts: changed.facts };
+      let texts: Texts = new Map();
       // The cursor only over the memory as the pass read it: a rewind landed meanwhile, or a summary
       // a person typed, stays where it put the memory, and the next pass reads these turns.
       const asRead = now.position === read.position && now.summary === read.summary && same(now.rows, read.rows);
-      if (asRead) ({ memory, texts } = remembered(memory, top, plan.summary));
+      if (asRead) {
+        const summary = summaryAfter(now.summary, now.summary_own, parsed);
+        ({ memory, texts } = remembered(memory, top, summary === now.summary ? null : summary));
+      }
       return {
         memory: { ...memory, running: null, failed: slotsAfter(now.failed, op, null), left: 0, edits_seen: Math.max(now.edits_seen, seen) },
         texts,
@@ -413,26 +425,79 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
     if (outcome === "facts") throw changedFacts("A fact changed while the model read the story.");
     const after = done.memory as StoredMemory;
     const shown = factsOf(id, after);
-    return { facts_added: shown.filter((f) => added.some((a) => a.id === f.id)), summary: after.summary, memories: shown };
+    return {
+      facts_added: shown.filter((f) => added.includes(f.id)),
+      facts_corrected: shown.filter((f) => corrected.includes(f.id)),
+      summary: after.summary, memories: shown,
+    };
   });
 }
 
-/** A Condense: the model's facts nobody pinned, merged into a shorter, denser set, written only
- *  while each of them is as it was sent. */
+/** The changes of `plan` made to `facts`, as the server's `_apply` makes them: what it drops is set
+ *  aside from the newest turn read (`top`), which a cut before gives back; what it corrects keeps
+ *  what it said, and each earlier correction, for a cut back before them; what it adds, the facts
+ *  in force do not say already. The ids of the facts added, and of those that now say something
+ *  else. */
+export function applied(facts: readonly StoredFact[], plan: MemoryPlan, top: number): {
+  facts: StoredFact[]; added: string[]; corrected: string[];
+} {
+  let out = plan.delete.reduce((all, gone) => outdate(all, gone, top), [...facts]);
+  const corrected: string[] = [];
+  out = out.map((f) => {
+    const content = Object.hasOwn(plan.update, f.id) ? plan.update[f.id] : null;
+    // A fact restated word for word keeps what it said before an earlier correction.
+    if (content === null || content === f.content) return f;
+    corrected.push(f.id);
+    const earlier: [number, string][] = [...(f.earlier_corrections ?? [])];
+    if (f.corrected_at !== null) earlier.push([f.corrected_at, f.previous_content ?? f.content]);
+    return { ...f, content, previous_content: f.content, corrected_at: top, ...(earlier.length ? { earlier_corrections: earlier } : {}) };
+  });
+  const added: string[] = [];
+  for (const fact of plan.add) {
+    if (out.some((f) => inForce(f) && f.content === fact.content)) continue;
+    const made = newFact(fact.content, fact.source_position);
+    out = [...out, made];
+    added.push(made.id);
+  }
+  return { facts: out, added, corrected };
+}
+
+/** What a Condense's `merged` plan makes of `facts`, as the server writes it: a fact its group's
+ *  merge repeats stays as it is; the others go, and those found out of date are set aside, before
+ *  the merged facts come, at the newest turn of the facts they replace: one of them that says the
+ *  same is no double of a fact that is going. `sent`: the facts it was given. */
+export function condensed(facts: readonly StoredFact[], merged: ConsolidationPlan, sent: readonly StoredFact[]): StoredFact[] {
+  const originals = new Map(sent.map((f) => [f.id, f]));
+  const going = new Set(merged.groups.flatMap((group) =>
+    group.replaces.filter((id) => !group.facts.includes(originals.get(id)?.content ?? ""))));
+  let out = facts.filter((f) => !going.has(f.id));
+  for (const fact of merged.outdated) out = outdate(out, fact.id, fact.at);
+  for (const group of merged.groups) {
+    for (const content of group.facts) {
+      if (!out.some((f) => inForce(f) && f.content === content)) out = [...out, newFact(content, group.source_position)];
+    }
+  }
+  return out;
+}
+
+/** A Condense: the model's facts nobody pinned of the older passes, each pass's merged among
+ *  themselves into a shorter, denser set, written only while each of them is as it was sent. */
 async function condense(id: string): Promise<ConsolidateResult> {
   return underLease(id, "consolidate", async (held) => {
     const inputs = await readInputs(id);
     const read = inputs.memory;
     if (!read) throw busy();
     held.weight = weightOf(read);
-    const movable = movableFacts([...read.facts].sort(factOrder));
-    if (movable.length < MIN_FACTS_TO_CONSOLIDATE) {
-      throw new DataError("Too few facts to consolidate: only the model's unpinned facts are merged.", {
+    // The model's facts of each older pass, by the pass that wrote them.
+    const groups = consolidationGroups(read.facts.filter(inForce).sort(factOrder), read.rows.map((r) => r.p));
+    const sent = groups.flatMap((group) => group.facts);
+    if (sent.length < MIN_FACTS_TO_CONSOLIDATE) {
+      throw new DataError("Too few facts to consolidate: only the model's unpinned facts of older passes are merged.", {
         kind: "too_few_facts", status: 409,
       });
     }
-    const payload = buildConsolidationPayload({ character: inputs.character, persona: inputs.persona, movable });
-    const merge = (text: string) => planConsolidation(parseLlmJson(text), movable);
+    const payload = buildConsolidationPayload({ character: inputs.character, persona: inputs.persona, groups });
+    const merge = (text: string) => planConsolidation(parseLlmJson(text), groups);
     const way = wayFor(inputs.conversation, inputs.settings);
     const own = passCeiling(hostReply(way.reply_room).sent) ?? 0;
     const answer = await ask(held, payload, own, (text) => merge(text) !== null);
@@ -447,26 +512,24 @@ async function condense(id: string): Promise<ConsolidateResult> {
         outcome = "busy";
         return undefined;
       }
-      before = now.facts.length;
-      // Its position counts too: a merged fact takes the oldest of those it replaces, which a cut
+      const inForceNow = now.facts.filter(inForce);
+      before = inForceNow.length;
+      // Refused when a fact sent changed since: its old text may be inside a merged one. Its
+      // position counts too, as a merged fact takes the newest of those it replaces, which a cut
       // may have moved.
-      const still = movableFacts(now.facts);
-      if (!movable.every((m) => still.some((x) => x.id === m.id && x.content === m.content && x.source_position === m.source_position))) {
+      const still = movableFacts(inForceNow);
+      if (!sent.every((m) => still.some((x) => x.id === m.id && x.content === m.content && x.source_position === m.source_position))) {
         outcome = "facts";
         return { memory: { ...now, running: null } };
       }
-      const kept = new Set(merged.facts);
-      let facts = now.facts.filter((f) => !movable.some((m) => m.id === f.id) || kept.has(f.content));
-      // A fact the merge repeats stays as it is: adding it again would say it twice.
-      for (const content of merged.facts) {
-        if (!facts.some((f) => f.content === content)) facts = [...facts, newFact(content, merged.source_position)];
-      }
+      const facts = condensed(now.facts, merged, sent);
       return { memory: { ...now, facts, running: null, failed: slotsAfter(now.failed, "consolidate", null) } };
     });
     if (outcome === "busy") throw busy();
     if (outcome === "facts") throw changedFacts("The facts changed while the model merged them.");
     const after = done.memory as StoredMemory;
-    return { before, after: after.facts.length, memories: factsOf(id, after) };
+    const shown = factsOf(id, after);
+    return { before, after: shown.length, memories: shown };
   });
 }
 
