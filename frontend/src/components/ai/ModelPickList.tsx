@@ -15,7 +15,7 @@ import { HOSTED_FAMILIES, LOCAL_FAMILIES, type Answer } from "./addFlow";
 const SLICE = 30;
 /** Under this many rows, a search is more to read than the list itself. */
 const SEARCH_FROM = 12;
-/** What Evermind counts for a local server that does not say the size it loads (ai_call.window). */
+/** What Evermind counts for a local server that does not say how much its model reads at once (ai_call.window). */
 const LOCAL_ASSUMED = 4_096;
 /** What it counts when nothing at all is said: the default of the form before AIs. */
 const UNTOLD = 16_384;
