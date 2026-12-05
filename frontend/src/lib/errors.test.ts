@@ -22,6 +22,8 @@ describe("an error the server named", () => {
     ["png_without_card", "errors.pngWithoutCard"],
     ["card_too_large", "errors.cardTooLarge"],
     ["unrecognized_card_file", "errors.unrecognizedCardFile"],
+    ["card_file_damaged", "errors.cardFileDamaged"],
+    ["png_card_damaged", "errors.pngCardDamaged"],
     ["variant_out_of_range", "errors.variantOutOfRange"],
     ["fact_exists", "errors.factExists"],
     ["fact_empty", "errors.factEmpty"],
@@ -348,7 +350,8 @@ describe("the sentences exist", () => {
   };
   const kinds = [
     "locked", "wrong_password", "too_large", "rate_limited", "cross_origin", "unknown_host",
-    "png_without_card", "card_too_large", "unrecognized_card_file", "variant_out_of_range", "fact_exists",
+    "png_without_card", "card_too_large", "unrecognized_card_file", "card_file_damaged", "png_card_damaged",
+    "variant_out_of_range", "fact_exists",
     "fact_empty", "memory_busy", "facts_changed", "conversation_changed", "too_few_facts",
     "file_too_large", "unsupported_image",
     "conversation_empty", "no_connection", "unreachable", "model_connection_lost",

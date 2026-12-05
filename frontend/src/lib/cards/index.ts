@@ -18,11 +18,12 @@ export { cardToCharacter, isStorable, readCardJson, readEntry, type ReadCard } f
 export { reportOf, type ImportReport, type ReportKey, type ReportLine } from "./report";
 export { findOriginal, oldReading, rereadOffer, rereadPlan, type FoundCard, type RereadMode, type RereadPlan } from "./reread";
 
+/** What a JSON text holds; undefined, which no JSON text gives, for a text that is no JSON. */
 const parsed = (json: string): unknown => {
   try {
     return JSON.parse(json);
   } catch {
-    return null;
+    return undefined;
   }
 };
 
@@ -73,18 +74,23 @@ function sameNotes(winner: string, other: string) {
  *  `chara`. The other one is kept too when it is also a card that reads differently. */
 async function pngCard(png: Uint8Array): Promise<ReadCard | null> {
   const pastBound = new Set<string>();
-  const texts = await pngTexts(png, undefined, pastBound);
+  const broken = new Set<string>();
+  const texts = await pngTexts(png, undefined, pastBound, broken);
   const found = ["ccv3", "chara"].flatMap((keyword) => {
     const value = texts.get(keyword);
     if (value === undefined) return [];
     const json = chunkJson(value);
     const card = parsed(json);
+    // No JSON once out of its base64: the text was cut or spoiled on its way.
+    if (card === undefined) broken.add(keyword);
     const read = readCardJson(card, json, "png");
     return read ? [{ card: card as Record<string, unknown>, read }] : [];
   });
   if (found.length === 0) {
     // A card is there, larger than a phone's tab can read: not "no card".
     if (pastBound.size > 0) throw new DataError("This card is too large to be read here.", { kind: "card_too_large" });
+    // A card is there, and cannot be read: not "no card" either.
+    if (broken.size > 0) throw new DataError("This image carries a card, but it is damaged.", { kind: "png_card_damaged" });
     return null;
   }
   const [{ card, read }, other] = found;
@@ -106,8 +112,13 @@ export async function readCardBytes(bytes: Uint8Array, name: string): Promise<{ 
   }
   // A byte order mark is left out by the decoder, and so out of the text kept.
   const text = new TextDecoder().decode(bytes);
-  const read = readCardJson(parsed(text), text, "json");
+  const card = parsed(text);
+  const read = readCardJson(card, text, "json");
   if (!read) {
+    // It opens as a JSON does and does not read as one: a card cut short, not some other file.
+    if (card === undefined && /^\s*[[{]/.test(text)) {
+      throw new DataError("This card file is damaged or incomplete.", { kind: "card_file_damaged" });
+    }
     throw new DataError("Unrecognized file: a JSON card or a card PNG.", { kind: "unrecognized_card_file" });
   }
   return { read, portrait: null };

@@ -740,6 +740,8 @@
     "pngWithoutCard": "This PNG image does not contain a character card.",
     "cardTooLarge": "This card is too large to be read here (over 60 MB of text once unpacked).",
     "unrecognizedCardFile": "This file is not a card. Choose a JSON card or a PNG card.",
+    "cardFileDamaged": "This file looks like a card, but it is damaged or incomplete: it cannot be read to its end. Download it again, or export it again from the app it came from.",
+    "pngCardDamaged": "This image does carry a card, but the card is damaged and cannot be read. Use the original image: a site or a messaging app that recompresses pictures may have damaged it.",
     "variantOutOfRange": "That variant of the reply does not exist.",
     "factExists": "This fact already exists.",
     "factEmpty": "A fact needs some text.",

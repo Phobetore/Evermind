@@ -740,6 +740,8 @@
     "pngWithoutCard": "Cette image PNG ne contient pas de fiche de personnage.",
     "cardTooLarge": "Cette fiche est trop grande pour être lue ici (plus de 60\u00a0Mo de texte une fois décompressée).",
     "unrecognizedCardFile": "Ce fichier n'est pas une fiche. Choisissez une fiche JSON ou une fiche PNG.",
+    "cardFileDamaged": "Ce fichier ressemble à une fiche, mais il est abîmé ou incomplet : il ne se lit pas jusqu'au bout. Téléchargez-le de nouveau, ou exportez-le de nouveau depuis l'application d'origine.",
+    "pngCardDamaged": "Cette image porte bien une fiche, mais elle est abîmée et ne se lit pas. Reprenez l'image d'origine : un site ou une messagerie qui recompresse les images a pu l'abîmer.",
     "variantOutOfRange": "Cette variante de la réponse n'existe pas.",
     "factExists": "Ce fait existe déjà.",
     "factEmpty": "Un fait doit contenir du texte.",

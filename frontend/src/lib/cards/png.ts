@@ -85,8 +85,12 @@ async function inflate(data: Uint8Array, bound: number): Promise<string | null |
 
 /** Every text chunk, keyword lowercased → its first text. Only a chara or ccv3 zTXt/iTXt is
  *  decompressed, and never past INFLATE_BOUND; one that goes past it is refused, and its keyword
- *  added to `pastBound`, so that a card too large to read is not told as no card. */
-export async function pngTexts(png: Uint8Array, bound = INFLATE_BOUND, pastBound?: Set<string>): Promise<Map<string, string>> {
+ *  added to `pastBound`, so that a card too large to read is not told as no card. A chara or ccv3
+ *  chunk that cannot be unpacked at all has its keyword added to `broken`: a card damaged on its
+ *  way is not told as no card either. */
+export async function pngTexts(
+  png: Uint8Array, bound = INFLATE_BOUND, pastBound?: Set<string>, broken?: Set<string>,
+): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   // A keyword met before counts even when its text was refused: the first one is the one read.
   const seen = new Set<string>();
@@ -110,7 +114,10 @@ export async function pngTexts(png: Uint8Array, bound = INFLATE_BOUND, pastBound
       compressed = data[end + 1] === 1;
       const language = data.indexOf(0, end + 3);
       const translated = language < 0 ? -1 : data.indexOf(0, language + 1);
-      if (translated < 0) continue;
+      if (translated < 0) {
+        if (CARD_KEYWORDS.has(keyword)) broken?.add(keyword);
+        continue;
+      }
       body = data.subarray(translated + 1);
     }
     if (!compressed) {
@@ -120,7 +127,8 @@ export async function pngTexts(png: Uint8Array, bound = INFLATE_BOUND, pastBound
     } else {
       const text = await inflate(body, bound);
       if (text === PAST_BOUND) pastBound?.add(keyword);
-      else if (text !== null) found.set(keyword, text);
+      else if (text === null) broken?.add(keyword);
+      else found.set(keyword, text);
     }
   }
   return found;

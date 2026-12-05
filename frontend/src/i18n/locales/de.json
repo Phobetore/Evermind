@@ -740,6 +740,8 @@
     "pngWithoutCard": "Dieses PNG-Bild enthält keine Charakterkarte.",
     "cardTooLarge": "Diese Charakterkarte ist zu groß, um hier gelesen zu werden (entpackt mehr als 60 MB Text).",
     "unrecognizedCardFile": "Diese Datei ist keine Karte. Wählen Sie eine JSON-Karte oder eine PNG-Karte.",
+    "cardFileDamaged": "Diese Datei sieht wie eine Karte aus, ist aber beschädigt oder unvollständig: Sie lässt sich nicht bis zum Ende lesen. Laden Sie sie erneut herunter oder exportieren Sie sie erneut aus der ursprünglichen Anwendung.",
+    "pngCardDamaged": "Dieses Bild enthält zwar eine Karte, sie ist aber beschädigt und lässt sich nicht lesen. Nehmen Sie das Originalbild: Eine Website oder ein Messenger, der Bilder neu komprimiert, kann sie beschädigt haben.",
     "variantOutOfRange": "Diese Variante der Antwort gibt es nicht.",
     "factExists": "Diesen Fakt gibt es schon.",
     "factEmpty": "Ein Fakt braucht etwas Text.",

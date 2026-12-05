@@ -40,6 +40,9 @@ const KIND_KEYS: Record<string, string> = {
   png_without_card: "errors.pngWithoutCard",
   card_too_large: "errors.cardTooLarge",
   unrecognized_card_file: "errors.unrecognizedCardFile",
+  // What the bytes show of a card that cannot be read: a JSON cut short, a PNG's card chunk spoiled.
+  card_file_damaged: "errors.cardFileDamaged",
+  png_card_damaged: "errors.pngCardDamaged",
   variant_out_of_range: "errors.variantOutOfRange",
   fact_exists: "errors.factExists",
   fact_empty: "errors.factEmpty",

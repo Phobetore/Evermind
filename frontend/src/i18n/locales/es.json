@@ -740,6 +740,8 @@
     "pngWithoutCard": "Esta imagen PNG no contiene una ficha de personaje.",
     "cardTooLarge": "Esta ficha es demasiado grande para leerse aquí (más de 60 MB de texto una vez descomprimida).",
     "unrecognizedCardFile": "Este archivo no es una ficha. Elija una ficha JSON o una ficha PNG.",
+    "cardFileDamaged": "Este archivo parece una ficha, pero está dañado o incompleto: no se puede leer hasta el final. Descárguelo de nuevo o expórtelo de nuevo desde la aplicación de origen.",
+    "pngCardDamaged": "Esta imagen sí lleva una ficha, pero está dañada y no se puede leer. Use la imagen original: un sitio o una mensajería que recomprime las imágenes puede haberla dañado.",
     "variantOutOfRange": "Esa variante de la respuesta no existe.",
     "factExists": "Este hecho ya existe.",
     "factEmpty": "Un hecho necesita algo de texto.",

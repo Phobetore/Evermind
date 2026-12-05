@@ -118,7 +118,7 @@ describe("the chunks of a PNG", () => {
     const named = (name: string) => base64(JSON.stringify({ spec: "chara_card_v2", data: { name } }));
     expect((await read(withChunks(tEXt("chara", named("A")), tEXt("Chara", named("B"))))).character.name).toBe("A");
     // Even when the first one is refused, the later one is not read in its place.
-    expect(await kindOf(withChunks(zTXt("chara", utf8("no zlib stream")), tEXt("chara", named("B"))))).toBe("png_without_card");
+    expect(await kindOf(withChunks(zTXt("chara", utf8("no zlib stream")), tEXt("chara", named("B"))))).toBe("png_card_damaged");
   });
 
   test("a chara chunk that holds a V3 card reads as V3", async () => {
@@ -130,6 +130,23 @@ describe("the chunks of a PNG", () => {
   test("a PNG with no card says so", async () => {
     expect(await kindOf(PNG)).toBe("png_without_card");
     expect(await kindOf(withChunks(tEXt("chara", base64('"Vane"'))))).toBe("png_without_card");
+    expect(await kindOf(withChunks(tEXt("comment", base64(BACKFILL))))).toBe("png_without_card");
+  });
+
+  test("a card chunk that does not decode or does not read is a damaged card, not no card", async () => {
+    const whole = base64(BACKFILL);
+    // Cut on a group of four and off one: the first decodes to half a JSON, the second does not decode.
+    for (const cut of [Math.floor(whole.length / 8) * 4, Math.floor(whole.length / 8) * 4 + 1]) {
+      expect(await kindOf(withChunks(tEXt("chara", whole.slice(0, cut)))), String(cut)).toBe("png_card_damaged");
+    }
+    expect(await kindOf(withChunks(tEXt("ccv3", "not base64!")))).toBe("png_card_damaged");
+    // A compressed chunk whose stream is broken, or whose text is no JSON once inflated.
+    expect(await kindOf(withChunks(zTXt("chara", utf8("no zlib stream"))))).toBe("png_card_damaged");
+    expect(await kindOf(withChunks(iTXt("ccv3", (await deflate(utf8(RISU_V3))).subarray(0, 40))))).toBe("png_card_damaged");
+    // One damaged, the other no card: damaged all the same.
+    expect(await kindOf(withChunks(tEXt("ccv3", base64("[1]")), tEXt("chara", whole.slice(0, 200))))).toBe("png_card_damaged");
+    // A card that reads beside a damaged one is read.
+    expect((await read(withChunks(tEXt("ccv3", whole.slice(0, 200)), tEXt("chara", whole)))).character.name).toBe("Arisen of the Gate");
   });
 
   test("a compressed chunk that inflates past the bound is refused, and nothing else is decompressed", async () => {
