@@ -51,8 +51,12 @@ test("deleting a conversation says how many messages and facts go with it, and t
   // Heard as the window opens, after its question, which names it alone: the focus is on Cancel,
   // and what is said under the question is not read out otherwise.
   await expect(box(page)).toHaveAccessibleName(t("chatList.confirmDelete", { title: `⁨${convo.title}⁩` }));
-  await expect(box(page)).toHaveAccessibleDescription(within(what(3, 2)));
-  await expect(box(page)).toHaveAccessibleDescription(within(t("spending.kept")));
+  // Its sentences, each once, and not the tick's words: heard before the tick says it is one, they
+  // would read as a statement, the opposite of what the unticked box does, and again as it takes
+  // the focus.
+  await expect(box(page)).toHaveAccessibleDescription(`${what(3, 2)} ${t("spending.kept")}`);
+  await expect(box(page)).not.toHaveAccessibleDescription(within(t("spending.forgetTick")));
+  await expect(box(page).getByRole("checkbox", { name: t("spending.forgetTick"), exact: true })).not.toBeChecked();
   await answer(page, false);
   await expect(row).toBeVisible();
 });
@@ -116,6 +120,7 @@ test("deleting a card says how many conversations go with it, read as the window
       await page.getByRole("button", { name: t("common.delete"), exact: true }).click();
       // The name is set apart, as the question was: its own direction kept in a sentence.
       await expect(box(page)).toHaveAccessibleName(question(`⁨${card.name}⁩`));
+      await expect(box(page)).toHaveAccessibleDescription(t("spending.kept"));
       await answer(page, false);
     } finally {
       await request.delete(`${API}/api/characters/${card.id}`);
@@ -212,6 +217,7 @@ for (const locale of ["en", "fr", "de", "es"]) {
         await page.locator(`main a[href$="/chat/${convo.id}"]`)
           .getByRole("button", { name: t("common.delete", undefined, locale), exact: true }).click();
         await expect(box(page)).toContainText(what(3, 2, locale));
+        await expect(box(page)).toHaveAccessibleDescription(`${what(3, 2, locale)} ${t("spending.kept", undefined, locale)}`);
         expect(await misfits(page, '[role="alertdialog"]'), said).toEqual([]);
         await no(page, locale);
 
