@@ -896,7 +896,7 @@
       "doneHint": "Elles sont déjà dans la liste de vos conversations, sous la zone de saisie.",
       "doneHint_one": "Elle est déjà dans la liste de vos conversations, sous la zone de saisie.",
       "backToSettings": "Retour aux réglages",
-      "noKeyYet": "Pas encore de clé ? Créez-en une sur la page des clés de {service}.",
+      "noKeyYet": "Pas encore de clé ? Créez-en une sur la page des clés du site {service}.",
       "creditOpenRouter": "Un compte gratuit suffit pour ses modèles gratuits ; les autres demandent du crédit.",
       "creditFree": "Un compte {service} gratuit suffit pour commencer, dans certaines limites ; au-delà, il faut un moyen de paiement.",
       "creditOther": "{service} ne répond qu'une fois du crédit ou un moyen de paiement ajouté au compte.",

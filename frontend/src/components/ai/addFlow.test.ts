@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { translate } from "@/i18n/translate";
 import type { Ai, ProbeModel, ProbeResult } from "@/types";
 import {
   CHIPS,
@@ -104,6 +105,18 @@ describe("the chips", () => {
       anthropic: "ai.add.creditOther",
       mistral: "ai.add.creditOther",
     });
+  });
+
+  test("in French, the lines of the key and the list read right before each service's name", () => {
+    // "de OpenAI" is wrong, "d'OpenAI" right: the sentences are worded so that no name needs it.
+    const elided = /\b(de|que|le|la|ne|se|ce|je|me|te) [aeiouyàâéèêëîïôûü]/i;
+    for (const { label, family } of CHIPS.filter((c) => HOSTED_FAMILIES.has(c.family))) {
+      for (const key of ["ai.add.noKeyYet", CREDIT_LINES[family]!, "ai.add.noPrices"]) {
+        const said = translate("fr", key, { service: label });
+        const before = said.slice(0, said.indexOf(label) + 1);
+        expect(before, `${key} for ${label}`).not.toMatch(new RegExp(`${elided.source}$`, "i"));
+      }
+    }
   });
 });
 
