@@ -220,6 +220,26 @@ async def test_a_greeting_on_the_card_rules_has_its_markers_resolved_once_at_cre
     assert convo["messages"][0]["content"] == "<BOT> rolls {{roll:d6}}, Alex."
 
 
+async def test_a_conversation_starts_on_the_opening_it_was_started_from(client):
+    char = await create_character(client, alternate_greetings=["", "The lamp is lit.", "Rain."])
+
+    async def started(**asked):
+        resp = await client.post("/api/conversations", json={"character_id": char["id"], **asked})
+        assert resp.status_code == 201, resp.text
+        [first] = resp.json()["messages"]
+        return first["active_index"], first["content"]
+
+    # Its rank on the card, the blank one counted: the blank one is no version of the message.
+    assert await started(opening=2) == (1, "The lamp is lit.")
+    assert await started(opening=3) == (2, "Rain.")
+    assert await started(opening=0) == (0, "*She stirs.* Hello User.")
+    # Nothing asked, a blank opening, or one the card does not have: the first, as before.
+    assert await started() == (0, "*She stirs.* Hello User.")
+    assert await started(opening=1) == (0, "*She stirs.* Hello User.")
+    assert await started(opening=9) == (0, "*She stirs.* Hello User.")
+    assert await started(opening=-1) == (0, "*She stirs.* Hello User.")
+
+
 async def test_conversation_list_patch_delete(client):
     char = await create_character(client)
     convo = (await client.post("/api/conversations", json={"character_id": char["id"]})).json()

@@ -9,6 +9,7 @@ export {
   isOutOfCharacter,
   speakingName,
   openingGreetings,
+  openingVariant,
   splitExamples,
   stripThought,
   trimReply,

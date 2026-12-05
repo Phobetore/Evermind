@@ -245,6 +245,216 @@
     "convo_id": "c1"
    },
    "expected": []
+  },
+  {
+   "fn": "opening_variant",
+   "name": "the opening shown is found by its rank on the card, past the blank ones",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 1,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": [
+      "",
+      "  ",
+      "The lamp is lit.",
+      "Rain, {{user}}."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 3
+   },
+   "expected": 1
+  },
+  {
+   "fn": "opening_variant",
+   "name": "the last alternate is the last version",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 1,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": [
+      "",
+      "  ",
+      "The lamp is lit.",
+      "Rain, {{user}}."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 4
+   },
+   "expected": 2
+  },
+  {
+   "fn": "opening_variant",
+   "name": "the greeting is the first version",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 1,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": [
+      "",
+      "  ",
+      "The lamp is lit.",
+      "Rain, {{user}}."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 0
+   },
+   "expected": 0
+  },
+  {
+   "fn": "opening_variant",
+   "name": "a blank opening gives the first",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 1,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": [
+      "",
+      "  ",
+      "The lamp is lit.",
+      "Rain, {{user}}."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 1
+   },
+   "expected": 0
+  },
+  {
+   "fn": "opening_variant",
+   "name": "a rank past the card's openings gives the first",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 1,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": [
+      "",
+      "  ",
+      "The lamp is lit.",
+      "Rain, {{user}}."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 5
+   },
+   "expected": 0
+  },
+  {
+   "fn": "opening_variant",
+   "name": "a rank under zero gives the first",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 1,
+     "greeting": "Hello {{user}}.",
+     "alternate_greetings": [
+      "",
+      "  ",
+      "The lamp is lit.",
+      "Rain, {{user}}."
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": -1
+   },
+   "expected": 0
+  },
+  {
+   "fn": "opening_variant",
+   "name": "on the card rules a greeting its markers leave blank is no version, and the ranks after it still count",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 2,
+     "greeting": "{{// only a note}}",
+     "alternate_greetings": [
+      "{{char}} looks up.",
+      "{{random::Dawn::Dusk}}, {{user}}.",
+      "{{//x}} "
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 2
+   },
+   "expected": 1
+  },
+  {
+   "fn": "opening_variant",
+   "name": "on the card rules an alternate its markers leave blank gives the first",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 2,
+     "greeting": "{{// only a note}}",
+     "alternate_greetings": [
+      "{{char}} looks up.",
+      "{{random::Dawn::Dusk}}, {{user}}.",
+      "{{//x}} "
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 3
+   },
+   "expected": 0
+  },
+  {
+   "fn": "opening_variant",
+   "name": "on the card rules the greeting left blank gives the first",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "nickname": "Sera",
+     "card_rules": 2,
+     "greeting": "{{// only a note}}",
+     "alternate_greetings": [
+      "{{char}} looks up.",
+      "{{random::Dawn::Dusk}}, {{user}}.",
+      "{{//x}} "
+     ]
+    },
+    "persona_name": "Lyra",
+    "convo_id": "c1",
+    "opening": 0
+   },
+   "expected": 0
+  },
+  {
+   "fn": "opening_variant",
+   "name": "no greeting at all gives the first",
+   "input": {
+    "character": {
+     "name": "Serana",
+     "greeting": "",
+     "alternate_greetings": []
+    },
+    "persona_name": null,
+    "convo_id": "c1",
+    "opening": 0
+   },
+   "expected": 0
   }
  ]
 }

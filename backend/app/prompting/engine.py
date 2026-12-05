@@ -89,11 +89,11 @@ def speaking_name(character: dict) -> str:
     return character.get("name") or "Character"
 
 
-def opening_greetings(character: dict, persona_name: str | None, convo_id: str) -> list[str]:
-    """The variants of a new conversation's first message, from the card's greeting and its
-    alternates, the blank ones left out; none when nothing is left. Pure, so that the browser
-    edition opens a story as the server does (the recorded cases hold the two)."""
-    greetings = [g for g in [character.get("greeting"), *character.get("alternate_greetings", [])]
+def _ranked_openings(character: dict, persona_name: str | None,
+                     convo_id: str) -> list[tuple[int, str]]:
+    """The variants of a new conversation's first message, each with its rank on the card."""
+    greetings = [(rank, g) for rank, g in
+                 enumerate([character.get("greeting"), *character.get("alternate_greetings", [])])
                  if g and g.strip()]
     if not greetings:
         return []
@@ -104,9 +104,25 @@ def opening_greetings(character: dict, persona_name: str | None, convo_id: str) 
     # A greeting its markers leave blank, one that is only a comment, is dropped as an empty
     # one is: the story would otherwise open on a turn that says nothing.
     if on_card_rules(character):
-        return [v for v in (expand_macros(g, char_name, user_name, convo_id) for g in greetings)
-                if v.strip()]
-    return [substitute(g, char_name=char_name, user_name=user_name) for g in greetings]
+        expanded = ((rank, expand_macros(g, char_name, user_name, convo_id)) for rank, g in greetings)
+        return [(rank, v) for rank, v in expanded if v.strip()]
+    return [(rank, substitute(g, char_name=char_name, user_name=user_name)) for rank, g in greetings]
+
+
+def opening_greetings(character: dict, persona_name: str | None, convo_id: str) -> list[str]:
+    """The variants of a new conversation's first message, from the card's greeting and its
+    alternates, the blank ones left out; none when nothing is left. Pure, so that the browser
+    edition opens a story as the server does (the recorded cases hold the two)."""
+    return [text for _, text in _ranked_openings(character, persona_name, convo_id)]
+
+
+def opening_variant(character: dict, persona_name: str | None, convo_id: str,
+                    opening: int) -> int:
+    """Which of ``opening_greetings`` a new conversation starts on: the one from the card's
+    opening ``opening`` (0 its greeting, n its n-th alternate), the one shown when it was
+    started. One the blank ones left out, or one the card does not have: the first."""
+    ranks = [rank for rank, _ in _ranked_openings(character, persona_name, convo_id)]
+    return ranks.index(opening) if opening in ranks else 0
 
 
 def split_examples(text: str) -> list[str]:

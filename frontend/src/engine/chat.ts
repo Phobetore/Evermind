@@ -250,8 +250,22 @@ export interface GreetingCard extends PromptCharacter {
 /** The variants of a new conversation's first message, from the card's greeting and its
  *  alternates, the blank ones left out; none when nothing is left. */
 export function openingGreetings(character: GreetingCard, personaName: string | null, convoId: string): string[] {
+  return rankedOpenings(character, personaName, convoId).map(([, text]) => text);
+}
+
+/** Which of `openingGreetings` a new conversation starts on: the one from the card's opening
+ *  `opening` (0 its greeting, n its n-th alternate), the one shown when it was started. One the
+ *  blank ones left out, or one the card does not have: the first. */
+export function openingVariant(character: GreetingCard, personaName: string | null, convoId: string, opening: number): number {
+  const at = rankedOpenings(character, personaName, convoId).findIndex(([rank]) => rank === opening);
+  return at === -1 ? 0 : at;
+}
+
+/** The variants of a new conversation's first message, each with its rank on the card. */
+function rankedOpenings(character: GreetingCard, personaName: string | null, convoId: string): [number, string][] {
   const greetings = [character.greeting, ...(character.alternate_greetings ?? [])]
-    .filter((g): g is string => !!g && pyStrip(g) !== "");
+    .map((g, rank): [number, string | null | undefined] => [rank, g])
+    .filter((pair): pair is [number, string] => !!pair[1] && pyStrip(pair[1]) !== "");
   if (!greetings.length) return [];
   const userName = personaName || "User";
   const charName = speakingName(character);
@@ -259,9 +273,11 @@ export function openingGreetings(character: GreetingCard, personaName: string | 
   // the turns draw them, and a greeting they leave blank is dropped: the story would otherwise
   // open on a turn that says nothing.
   if (onCardRules(character)) {
-    return greetings.map((g) => expandMacros(g, charName, userName, convoId)).filter((v) => pyStrip(v) !== "");
+    return greetings
+      .map(([rank, g]): [number, string] => [rank, expandMacros(g, charName, userName, convoId)])
+      .filter(([, v]) => pyStrip(v) !== "");
   }
-  return greetings.map((g) => substitute(g, charName, userName));
+  return greetings.map(([rank, g]) => [rank, substitute(g, charName, userName)]);
 }
 
 /** The example dialogues as blocks, as SillyTavern reads them: split on <START> whatever its
