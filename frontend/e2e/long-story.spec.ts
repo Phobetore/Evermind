@@ -73,6 +73,24 @@ const linesOf = (control: Locator) => control.evaluate((el) => {
 /** Where a message stands on the screen, to the pixel. */
 const topOf = async (page: Page, id: string) => Math.round((await message(page, id).boundingBox())!.y);
 
+/** The buttons drawn over the part of the lit message the story shows, outside the message: what
+ *  hides the find from the person looking for it. */
+const overTheFind = (page: Page) => page.evaluate(() => {
+  const lit = document.querySelector<HTMLElement>("[data-found]");
+  if (!lit) return ["no message is lit"];
+  const story = document.querySelector("[data-story]")!.getBoundingClientRect();
+  const box = lit.getBoundingClientRect();
+  const top = Math.max(box.top, story.top);
+  const bottom = Math.min(box.bottom, story.bottom);
+  return [...document.querySelectorAll<HTMLElement>("button")]
+    .filter((button) => {
+      if (lit.contains(button)) return false;
+      const over = button.getBoundingClientRect();
+      return over.width > 0 && over.bottom > top && over.top < bottom && over.right > box.left && over.left < box.right;
+    })
+    .map((button) => button.textContent?.trim() || button.getAttribute("aria-label") || "a button");
+});
+
 /** Two frames drawn: what the page does once a change is laid out has been done. */
 const drawn = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
@@ -317,6 +335,8 @@ test.describe("the header's menu and the search fit a phone in four languages", 
         await expect(said(page)).toHaveText(t("chat.search.count", { index: 1, count: 201 }, locale));
         expect(await misfits(page, "[role=search]"), `${locale}: the search`).toEqual([]);
         expect(await misfits(page, "header"), `${locale}: the header`).toEqual([]);
+        // The little of the story the search leaves shows the find.
+        expect(await overTheFind(page), `${locale}: what covers the find`).toEqual([]);
         await field(page).press("Escape");
         // Its words on one line, not folded into a tall drop over the little the story shows here.
         expect(await linesOf(toEnd(page, locale)), `${locale}: the pill's lines`).toBe(1);

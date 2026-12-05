@@ -997,7 +997,9 @@ function ChatView({ id }: { id: string }) {
   const veiled = shown.src !== null && shown.strength > 0;
   const drawnMessages = visibleMessages.slice(range.from, range.to);
   // Back to the end, while the window stops short of it, or a reply is being written under the view.
-  const pill = !atEnd || (busy && away);
+  // Not while the search is open: going from find to find, the person has its own way out, and on a
+  // small screen the pill would cover the little of the story left under it, the find with it.
+  const pill = !searching && (!atEnd || (busy && away));
   // Where each message stands in the story, for Delete from here to say how many follow it.
   const placeOf = new Map(messages.map((m, at) => [m.id, at]));
   const leftUnanswered = unansweredMarks(messages);
