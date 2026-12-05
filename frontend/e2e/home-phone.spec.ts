@@ -36,8 +36,15 @@ async function phone(page: Page, locale: string, size: { width: number; height: 
 const at32 = async (page: Page) =>
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
 
+/** Each of the three by its title: by its name, German's would also find the empty page's link to
+ *  the library, which says "Bibliothek" too. */
+const TITLES: Record<string, string> = {
+  "home.favorites": "home.favoritesOnlyTitle",
+  "home.library": "home.libraryTitle",
+  "home.import": "home.importTitle",
+};
 const homeButton = (page: Page, key: string, locale: string) =>
-  page.locator("main").getByRole("button", { name: t(key, undefined, locale), exact: true });
+  page.locator("main").getByTitle(t(TITLES[key], undefined, locale), { exact: true });
 
 /** How many lines each of these elements' text is drawn on. */
 const linesOf = (elements: Locator) => elements.evaluateAll((all) => all.map((el) => {
@@ -53,7 +60,9 @@ for (const locale of LOCALES) {
     const keys = ["home.favorites", "home.library", "home.import"];
     const buttons = keys.map((key) => homeButton(page, key, locale));
     for (const [i, button] of buttons.entries()) {
-      await expect(button, `${keys[i]} has no name of its own`).toBeVisible();
+      await expect(button).toBeVisible();
+      await expect(button, `${keys[i]} has no name of its own`).toHaveRole("button");
+      await expect(button, `${keys[i]} has no name of its own`).toHaveAccessibleName(t(keys[i], undefined, locale));
       const word = button.getByText(t(keys[i], undefined, locale), { exact: true });
       await expect(word, `${keys[i]} shows no word`).toBeVisible();
       const icon = (await button.locator("svg").boundingBox())!;
