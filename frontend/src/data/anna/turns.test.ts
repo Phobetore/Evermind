@@ -216,6 +216,22 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect((await messagesOf(a, id)).at(-1)!.content).toBe("Here.");
   });
 
+  test("a run that failed while its page slept, its frames gone by the time it reads them back, is not asked again", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Some ", "words, ", "then more."], every: 500, fail: { code: "SOMETHING_ELSE", after: 2 } });
+    store.model.queue("run", { pieces: ["Asked twice."] });
+    await send(a, id, "Hello?");
+    await until(async () => typeof (await turnOf(store, id)).turn?.stream_id === "string");
+    // The phone is locked as the run starts, and wakes long after its frames went: what it wrote
+    // cannot be read back, and a model that may have written is never asked again.
+    a.host.sleep();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    a.host.wake();
+    await until(() => ended(store, id));
+    expect(store.model.runs).toHaveLength(1);
+    expect((await messagesOf(a, id)).map((m) => m.content)).not.toContain("Asked twice.");
+  });
+
   test("a run refused at its start, on a story opening on its greeting, is told and not asked again", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [], fail: { code: "APP_INVALID_REQUEST", after: -1 } });

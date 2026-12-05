@@ -81,9 +81,9 @@ type Refold = {
 /** How the reading of a turn ended. */
 type Result =
   | { kind: "done"; stop: string | null; usage: Usage; model: string | null }
-  /** `atStart`: the host refused the run before saying anything of it. `usage` and `model`: what
-   *  the host said at an end with no words. */
-  | { kind: "error"; error: DataError; atStart?: true; usage?: Usage; model?: string | null }
+  /** `atStart`: the host refused the run before saying anything of it. `unread`: what it wrote
+   *  could not be read back. `usage` and `model`: what the host said at an end with no words. */
+  | { kind: "error"; error: DataError; atStart?: true; unread?: true; usage?: Usage; model?: string | null }
   | { kind: "stopped" };
 
 /** A turn this page leads, while it leads it. */
@@ -556,6 +556,7 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Re
       else {
         result = {
           kind: "error", error: event.error, ...(event.atStart ? { atStart: true as const } : {}),
+          ...(event.unread ? { unread: true as const } : {}),
           ...(event.usage ? { usage: event.usage } : {}), ...(event.model ? { model: event.model } : {}),
         };
       }
@@ -570,10 +571,11 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Re
 
 /** Whether the server would ask once more: nothing written, and the model silent without saying
  *  why, or its stream refusing the prompt. A run refused at its start is the server's refusal with
- *  a status, which it never asks again. */
+ *  a status, which it never asks again; one known failed by its status alone may have written what
+ *  was never read back, and is not asked again either. */
 function askAgain(T: Leading, result: Result, firstRole: string | null): boolean {
   const silent = result.kind === "done" && whyUnwritten("", result.usage.reasoning ?? 0, result.stop) === null;
-  const refused = result.kind === "error" && result.error.kind === "model_error" && !result.atStart;
+  const refused = result.kind === "error" && result.error.kind === "model_error" && !result.atStart && !result.unread;
   return foldAgain(false, T.wrote, T.rec.mode === "continue", T.stopped, silent, refused, firstRole);
 }
 

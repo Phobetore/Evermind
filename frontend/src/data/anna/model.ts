@@ -84,8 +84,9 @@ export type ModelEvent =
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
   /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status.
    *  `usage` and `model`: what the host said at an end that has no words, whose reasoning still
-   *  teaches what the model does. */
-  | { type: "failed"; error: DataError; atStart?: true; usage?: Usage; model?: string | null };
+   *  teaches what the model does. `unread`: told by the run's status alone, what it wrote never
+   *  read back: it may have written, and is never asked again. */
+  | { type: "failed"; error: DataError; atStart?: true; unread?: true; usage?: Usage; model?: string | null };
 
 export type PlainCall = { system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null };
 
@@ -386,7 +387,7 @@ export async function* replay(a: {
         yield* fromHistory(host, session, a.after, a.signal);
         return;
       }
-      yield { type: "failed", error: failureOf(error)! };
+      yield { type: "failed", error: failureOf(error)!, unread: true };
       return;
     }
     // A turn still waiting for its stream: asked again until it has one.
@@ -434,7 +435,7 @@ export async function* replay(a: {
       }
       // The frames are gone, or were never kept.
       if (status.status === "failed") {
-        yield { type: "failed", error: failureOf(status.error) ?? failed("model_error", status.error) };
+        yield { type: "failed", error: failureOf(status.error) ?? failed("model_error", status.error), unread: true };
         return;
       }
       // From what the pages read so far gave: the history repeats none of it.
