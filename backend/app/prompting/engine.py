@@ -89,11 +89,11 @@ def speaking_name(character: dict) -> str:
     return character.get("name") or "Character"
 
 
-def opening_greetings(character: dict, persona_name: str | None, convo_id: str) -> list[str]:
-    """The variants of a new conversation's first message, from the card's greeting and its
-    alternates, the blank ones left out; none when nothing is left. Pure, so that the browser
-    edition opens a story as the server does (the recorded cases hold the two)."""
-    greetings = [g for g in [character.get("greeting"), *character.get("alternate_greetings", [])]
+def _ranked_openings(character: dict, persona_name: str | None,
+                     convo_id: str) -> list[tuple[int, str]]:
+    """The variants of a new conversation's first message, each with its rank on the card."""
+    greetings = [(rank, g) for rank, g in
+                 enumerate([character.get("greeting"), *character.get("alternate_greetings", [])])
                  if g and g.strip()]
     if not greetings:
         return []
@@ -104,9 +104,25 @@ def opening_greetings(character: dict, persona_name: str | None, convo_id: str) 
     # A greeting its markers leave blank, one that is only a comment, is dropped as an empty
     # one is: the story would otherwise open on a turn that says nothing.
     if on_card_rules(character):
-        return [v for v in (expand_macros(g, char_name, user_name, convo_id) for g in greetings)
-                if v.strip()]
-    return [substitute(g, char_name=char_name, user_name=user_name) for g in greetings]
+        expanded = ((rank, expand_macros(g, char_name, user_name, convo_id)) for rank, g in greetings)
+        return [(rank, v) for rank, v in expanded if v.strip()]
+    return [(rank, substitute(g, char_name=char_name, user_name=user_name)) for rank, g in greetings]
+
+
+def opening_greetings(character: dict, persona_name: str | None, convo_id: str) -> list[str]:
+    """The variants of a new conversation's first message, from the card's greeting and its
+    alternates, the blank ones left out; none when nothing is left. Pure, so that the browser
+    edition opens a story as the server does (the recorded cases hold the two)."""
+    return [text for _, text in _ranked_openings(character, persona_name, convo_id)]
+
+
+def opening_variant(character: dict, persona_name: str | None, convo_id: str,
+                    opening: int) -> int:
+    """Which of ``opening_greetings`` a new conversation starts on: the one from the card's
+    opening ``opening`` (0 its greeting, n its n-th alternate), the one shown when it was
+    started. One the blank ones left out, or one the card does not have: the first."""
+    ranks = [rank for rank, _ in _ranked_openings(character, persona_name, convo_id)]
+    return ranks.index(opening) if opening in ranks else 0
 
 
 def split_examples(text: str) -> list[str]:
@@ -369,12 +385,21 @@ def _place_at_depths(turns: list[dict], texts: dict[int, str]) -> list[str]:
     return closing
 
 
-_LENGTH_OVERRIDES = {
-    "short": ("LENGTH OVERRIDE: keep every reply to ONE tight paragraph. "
-              "Dense, punchy, no padding."),
-    "long": ("LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, "
-             "with deep sensory and emotional detail — still ending on something "
-             "{{user}} can react to."),
+# The length a way asks for, in words: read last, a count of words is kept better than a
+# description at the head of the prompt, and the same whatever the length of the story. A bound,
+# not a range: a model keeps to "at most" and runs past the top of "about".
+_LENGTH_LINES = {
+    "short": "[Length: one tight paragraph, at most 100 words.]",
+    "medium": "[Length: 1 to 3 paragraphs, at most 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something "
+             "{{user}} can react to.]"),
+}
+# What a continuation may add, by the same length: told nothing, or a whole reply's count, it
+# writes a second reply's worth after the first.
+_CONTINUE_LENGTH_LINES = {
+    "short": "[Length: at most 60 more words.]",
+    "medium": "[Length: at most 150 more words.]",
+    "long": "[Length: at most 300 more words.]",
 }
 
 
@@ -383,15 +408,20 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
                        global_instructions: str = "",
                        memories: list[dict] | None = None,
                        lore_entries: list[dict] | None = None,
-                       reply_length: str = "medium",
+                       reply_length: str | None = "medium",
                        history_limit: int = 0,
                        relevance_scores: dict[str, float] | None = None,
                        retrieved_passages: list[dict] | None = None,
                        fold_leading_assistant: bool = False,
                        insertions: bool = True,
                        reminders: dict | None = None,
-                       fact_ids: bool = False) -> PromptPayload:
-    """``insertions`` False leaves out what the card says to the character among the turns
+                       fact_ids: bool = False,
+                       continuing: bool = False) -> PromptPayload:
+    """``reply_length`` None asks for no length. ``continuing`` True: the turns end on the
+    instruction that continues a reply, which is told the most it may add rather than the
+    length of a reply.
+
+    ``insertions`` False leaves out what the card says to the character among the turns
     (its note, its entries at a depth): the ghostwriter, who writes as the player, has no use
     for them. ``reminders`` is a way of playing's six reminder fields (ways.py); None gives the
     figures from before ways existed. Given, the stats also say what the card, the reminders
@@ -459,10 +489,6 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
     # Said among the turns or in the closing block, these texts take their room from the story.
     depth_cost = sum(estimate_tokens(text) for text in depth_texts.values())
 
-    length_override = _LENGTH_OVERRIDES.get(reply_length)
-    if length_override:
-        global_instructions = (global_instructions + "\n\n" + length_override).strip()
-
     # What the model reads last carries the most weight.
     post_bits = []
     card_note = (character.get("post_history_instructions") or "").strip()
@@ -478,6 +504,10 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
         # A fact said again is still a reminder, wherever it is said.
         restated_cost = estimate_tokens(substitute(post_bits[-1], char_name=char_name,
                                                    user_name=user_name))
+    # Before the scene directive, which the player wrote and which wins when it says otherwise.
+    length_line = (_CONTINUE_LENGTH_LINES if continuing else _LENGTH_LINES).get(reply_length)
+    if length_line:
+        post_bits.append(length_line)
     scene_directive = ((conversation or {}).get("author_note") or "").strip()
     if scene_directive:
         post_bits.append(f"[Scene directive from {user_name}]: {scene_directive}")

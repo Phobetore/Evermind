@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, UploadFile
 from ..db import get_db
 from ..errors import AppError, NotFoundError
 from ..models.schemas import BranchIn, ConversationIn, ConversationPatch, MessagePatch
-from ..prompting.engine import opening_greetings
+from ..prompting.engine import opening_greetings, opening_variant
 from ..repositories import calls as calls_repo
 from ..repositories import characters as characters_repo
 from ..repositories import conversations as repo
@@ -76,9 +76,13 @@ async def _create_conversation(db: aiosqlite.Connection, payload: ConversationIn
 
     convo = await repo.create(db, fields)
 
-    variants = opening_greetings(character, (persona or {}).get("name"), convo["id"])
+    persona_name = (persona or {}).get("name")
+    variants = opening_greetings(character, persona_name, convo["id"])
     if variants:
-        await repo.add_message(db, convo["id"], "assistant", variants, meta={"greeting": True})
+        # The opening shown when it was started is the one it starts on; the others stay beside it.
+        shown = opening_variant(character, persona_name, convo["id"], payload.opening or 0)
+        await repo.add_message(db, convo["id"], "assistant", variants, active_index=shown,
+                               meta={"greeting": True})
     return await repo.get(db, convo["id"])
 
 

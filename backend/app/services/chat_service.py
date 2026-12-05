@@ -319,7 +319,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             messages=history, connection=for_engine(call),
             global_instructions=settings.get("global_instructions") or "",
             memories=memories, lore_entries=lore_entries,
-            reply_length=way["reply_length"],
+            # A continuation is told the most it may add, by the way's length.
+            reply_length=way["reply_length"], continuing=continue_mode,
             history_limit=way["history_limit"],
             relevance_scores=relevance_scores,
             retrieved_passages=passages,
@@ -579,6 +580,11 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             await say_unanswered(None if turn.stopped else failure)
         return None if turn.stopped else failure
     if not text:
+        if continue_mode and trim_reply("".join(chunks), char_name=char_name,
+                                        user_name=user_name).strip():
+            # It wrote, but only what the reply already said: nothing to add, however long it
+            # thought before.
+            return {"kind": "nothing_added", "message": "The model had nothing to add."}
         if why := unwritten(Answer(text, thought, stop)):
             failure = {"kind": why.kind, "message": why.message}
             if why.reason:
@@ -631,8 +637,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     return None
 
 
-async def impersonate(db: aiosqlite.Connection, convo_id: str) -> dict:
-    """Ghost-write the player's next message. Returns {"text": ...}."""
+async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") -> dict:
+    """Ghost-write the player's next message, or what follows ``draft``, what they have typed of
+    it. Returns {"text": ...}, what the model wrote: the page joins it to what is typed."""
     convo, character, persona, call, settings, ai = await _resolve(db, convo_id)
     char_name = speaking_name(character)
     user_name = (persona or {}).get("name") or "User"
@@ -642,7 +649,7 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str) -> dict:
 
     payload = build_impersonate_payload(
         character, persona, convo, messages, for_engine(call),
-        history_limit=ways.way_for(convo, settings)["history_limit"])
+        history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
     provider = get_provider(call)
     async with calls.recording(provider, ai, calls.for_conversation("pen", convo, character),
                                prompt_estimate=prompt_tokens(payload)) as recording:

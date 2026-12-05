@@ -206,7 +206,8 @@
       "hintDefault": "Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply",
       "draftRestored": "Draft restored",
       "more": "Say, narrate, out of character, or write mine for me",
-      "penLabel": "Write mine for me"
+      "penLabel": "Write mine for me",
+      "penAddedNothing": "The model only repeated what you had typed. Try again."
     },
     "ai": {
       "chip": "AI: {name}. Change.",
@@ -542,7 +543,12 @@
       "connectionWait": "Waiting for the connection… the card keeps being written meanwhile.",
       "missing": "Still missing: {fields}. Press Generate again to write only what is missing.",
       "missingCut": "The model ran out of room before the end. Missing: {fields}. Press Generate again to write only what is missing.",
-      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing."
+      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing.",
+      "missingUnread": "Part of what the AI wrote could not be read. Missing: {fields}. Press Generate again to write only what is missing.",
+      "allFilled": "Everything is filled in: the AI will only suggest more lorebook entries.",
+      "addedLore_one": "Added: {count} lorebook entry. No field changed.",
+      "addedLore_other": "Added: {count} lorebook entries. No field changed.",
+      "addedNothing": "Nothing was added. No field changed."
     }
   },
   "lorebook": {
@@ -658,7 +664,8 @@
       "noConnectionOption": "No AI",
       "noConnectionWarning": "Add an AI first in Settings, My AIs (Ollama, LM Studio, OpenRouter, Anthropic…). You choose.",
       "startError": "Could not start",
-      "enterButton": "Enter the story"
+      "enterButton": "Enter the story",
+      "openingShown": "Starts with opening {index} of {count}"
     },
     "libraryModal": {
       "description": "Ready-to-play cards, bundled with Evermind. Install, edit, delete: they become yours.",
@@ -1234,10 +1241,28 @@
       "light": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty: for a small AI or a tight budget.",
       "balanced": "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
       "immersive": "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
-      "custom": "Your own values."
+      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI."
     },
     "defaultTag": "Default",
+    "modified": "Modified",
+    "made": {
+      "sentence": "{length}, rereads {reading}, {reminders}.",
+      "length": {
+        "short": "Short replies",
+        "medium": "Medium replies",
+        "long": "Long replies"
+      },
+      "reading": "the last {count} messages",
+      "reading_one": "the last message",
+      "readingAll": "the whole story",
+      "reminders": {
+        "essential": "reminders kept to the essentials",
+        "normal": "normal reminders",
+        "rich": "rich reminders",
+        "all": "reminders with no cap",
+        "custom": "custom reminders"
+      }
+    },
     "count": "{count} conversations",
     "count_one": "1 conversation",
     "usage": "{count} conversations play this way. What you change here changes for all of them.",

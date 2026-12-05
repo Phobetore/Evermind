@@ -340,3 +340,16 @@ def test_a_continuation_that_echoes_goes_on_with_another_reply_than_the_one_it_c
         text = continued(mock, held, "MOCK_ECHOES")
         assert "weighing something" not in text and "short laugh" not in text, text
         assert len(text.split()) > 10, text
+
+
+def test_a_card_with_a_stray_quote_holds_it_inside_an_alternate_opening_and_goes_on(mock):
+    system = "You are a card-writer."
+    text = ask(mock, system, "MOCK_STRAY_QUOTE")["text"]
+    whole = ask(mock, system, "an ordinary card")["text"]
+    assert json.loads(whole)["alternate_greetings"]
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(text)
+    opening = text.index('"alternate_greetings"')
+    # A straight quote opens a line of dialogue in the opening, and closes before a comma.
+    assert '* "' in text[opening:] and '", ' in text[opening:text.index('"example_dialogues"')]
+    assert text.index('"example_dialogues"') > opening and '"tags"' in text[opening:]

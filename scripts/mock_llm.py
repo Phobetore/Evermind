@@ -195,7 +195,10 @@ class Handler(BaseHTTPRequestHandler):
 
         system = next((m["content"] for m in payload.get("messages", [])
                        if m.get("role") == "system"), "")
-        continued = _continued(payload.get("messages", [])) if "MOCK_ECHOES" in said else ""
+        # The reply a continuation goes on with, and in a conversation that says MOCK_ECHOES, the
+        # one whose end it says again first.
+        going_on = _continued(payload.get("messages", []))
+        continued = going_on if "MOCK_ECHOES" in said else ""
 
         memory = "memory-keeper" in system
         # The turns a pass reads, by the number each is given, only under NEWEST TURNS: the text
@@ -248,6 +251,12 @@ class Handler(BaseHTTPRequestHandler):
                 **({"lore_entries": [{"keys": ["lighthouse"], "content": "The lighthouse keeper is her brother."}]}
                    if "MOCK_LORE" in json.dumps(payload) else {}),
             }, ensure_ascii=False)
+            # A brief that says MOCK_STRAY_QUOTE gets an alternate opening whose line of dialogue
+            # opens and closes on straight quotes left unescaped, the second before a comma, as a
+            # real model wrote one; the fields after it come as usual.
+            if "MOCK_STRAY_QUOTE" in json.dumps(payload):
+                opening = '"*The shop is empty, but one map has your name on it.*"'
+                reply = reply.replace(opening, '"*She leans in.* "Closer", she whispers."')
         elif slow_memory and "consolidating" in system:
             # Each group merged into one fact, the first into the line that shows the merge was made.
             reply = json.dumps({"groups": [
@@ -285,10 +294,10 @@ class Handler(BaseHTTPRequestHandler):
                                                "content": f"{char} trusts the player now."}]
                 reply = json.dumps(corrected, ensure_ascii=False)
         else:
-            # A continuation that says its reply's end again goes on with a reply that one does not
-            # hold yet: continued by its own start or by its last part, it would say it again with no
-            # echo at all.
-            replies = [r for r in REPLIES if r.replace("{char}", char)[:20] not in continued]
+            # A continuation goes on with a reply that the one it continues does not hold yet:
+            # continued by its own start or by its last part, it would say it again whole, and a
+            # repeat is left out, so that a Continue would add nothing one time in three.
+            replies = [r for r in REPLIES if r.replace("{char}", char)[:20] not in going_on]
             reply = random.choice(replies or REPLIES).replace("{char}", char)
 
         # A conversation that says MOCK_SAYS_word gets a reply of its own, which

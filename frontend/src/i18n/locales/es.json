@@ -206,7 +206,8 @@
       "hintDefault": "Enter para enviar · Mayús+Enter para una nueva línea · pluma: la IA le redacta la respuesta",
       "draftRestored": "Borrador restaurado",
       "more": "Hablar, narrar, fuera de personaje o escribir por mí",
-      "penLabel": "Escribir por mí"
+      "penLabel": "Escribir por mí",
+      "penAddedNothing": "El modelo solo repitió lo que usted había escrito. Inténtelo de nuevo."
     },
     "ai": {
       "chip": "IA: {name}. Cambiar.",
@@ -542,7 +543,12 @@
       "connectionWait": "Esperando la conexión… mientras tanto la ficha sigue escribiéndose.",
       "missing": "Aún falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
       "missingCut": "Al modelo se le acabó el espacio antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
-      "missingStopped": "Se detuvo antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta."
+      "missingStopped": "Se detuvo antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
+      "missingUnread": "Una parte de lo que escribió la IA no se pudo leer. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
+      "allFilled": "Todo está rellenado: la IA solo propondrá más entradas de lorebook.",
+      "addedLore_one": "Añadido: {count} entrada de lorebook. Ningún campo ha cambiado.",
+      "addedLore_other": "Añadido: {count} entradas de lorebook. Ningún campo ha cambiado.",
+      "addedNothing": "No se ha añadido nada. Ningún campo ha cambiado."
     }
   },
   "lorebook": {
@@ -658,7 +664,8 @@
       "noConnectionOption": "Ninguna IA",
       "noConnectionWarning": "Añada primero una IA en Ajustes, Mis IA (Ollama, LM Studio, OpenRouter, Anthropic…). Usted decide.",
       "startError": "No se ha podido empezar",
-      "enterButton": "Entrar en la historia"
+      "enterButton": "Entrar en la historia",
+      "openingShown": "Empieza con la apertura {index} de {count}"
     },
     "libraryModal": {
       "description": "Fichas listas para jugar, incluidas con Evermind. Instálelas, edítelas, elimínelas: pasan a ser suyas.",
@@ -1234,10 +1241,28 @@
       "light": "Respuestas cortas, relee los 16 últimos mensajes, recordatorios reducidos a lo esencial. Rápido y económico: para una IA pequeña o un presupuesto ajustado.",
       "balanced": "Respuestas de 1 a 3 párrafos, relee los 24 últimos mensajes. El ajuste original de Evermind, cifra por cifra.",
       "immersive": "Respuestas largas, relee los 60 últimos mensajes, más recordatorios. Para las IA que leen mucho de una vez.",
-      "maximum": "Relee toda la historia, tanto como la IA pueda leer de una vez. Respuestas largas, recordatorios ricos. Lo más fiel y lo más caro con una IA de pago.",
-      "custom": "Sus propios valores."
+      "maximum": "Relee toda la historia, tanto como la IA pueda leer de una vez. Respuestas largas, recordatorios ricos. Lo más fiel y lo más caro con una IA de pago."
     },
     "defaultTag": "Predeterminada",
+    "modified": "Modificada",
+    "made": {
+      "sentence": "{length}, relee {reading}, {reminders}.",
+      "length": {
+        "short": "Respuestas cortas",
+        "medium": "Respuestas medias",
+        "long": "Respuestas largas"
+      },
+      "reading": "los {count} últimos mensajes",
+      "reading_one": "el último mensaje",
+      "readingAll": "toda la historia",
+      "reminders": {
+        "essential": "recordatorios reducidos a lo esencial",
+        "normal": "recordatorios normales",
+        "rich": "recordatorios ricos",
+        "all": "recordatorios sin tope",
+        "custom": "recordatorios a medida"
+      }
+    },
     "count": "{count} conversaciones",
     "count_one": "1 conversación",
     "usage": "{count} conversaciones usan esta forma de jugar. Lo que cambie aquí cambia para todas.",

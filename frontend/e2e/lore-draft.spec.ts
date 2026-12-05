@@ -68,6 +68,30 @@ test("an entry with no keyword stops the save, which says so, until it is finish
   expect(await loreOf(request, card.id)).toEqual([{ keys: ["gate"], content: "The gate shuts at dusk." }]);
 });
 
+test("what Add entry says of an unfinished entry goes once it is finished, and a stopped save says it once", async ({ page, request }) => {
+  const card = await makeCharacter(request);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  const lacks = page.getByText(t("lorebook.entryRequiredError"));
+  const unfinished = page.getByText(t("lorebook.draftUnfinished"));
+
+  await content(page).fill("The bell rings at noon.");
+  await page.getByRole("button", { name: t("lorebook.addEntryButton") }).click();
+  await expect(lacks).toBeVisible();
+  // Stopped by the save as well: one sentence says what the entry lacks, not two.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(unfinished).toBeVisible();
+  await expect(lacks).toHaveCount(0);
+
+  // Finished, nothing says it lacks anything, and the save takes it.
+  await keys(page).fill("bell");
+  await keys(page).press("Enter");
+  await expect(lacks).toHaveCount(0);
+  await expect(unfinished).toHaveCount(0);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${card.id}$`));
+  expect(await loreOf(request, card.id)).toEqual([{ keys: ["bell"], content: "The bell rings at noon." }]);
+});
+
 test("the card assistant adds its entries and leaves the one being typed as it was", async ({ page, request }) => {
   await makeCharacter(request);
   const name = `Assisted ${Date.now()}`;

@@ -19,8 +19,10 @@ from .helpers import add_model, cap
 from .test_memory_room import writing
 from .test_my_ais_api import LMSTUDIO, Model, conversation_on, model_of, open_db
 
-SHORT = "LENGTH OVERRIDE: keep every reply to ONE tight paragraph"
-LONG = "LENGTH OVERRIDE: write expansive replies"
+# The length a way asks for, read last: at the end of the last turn sent.
+SHORT = "[Length: one tight paragraph"
+MEDIUM = "[Length: 1 to 3 paragraphs"
+LONG = "[Length: 3 to 5 rich paragraphs"
 MIGRATION = "022_ways_of_playing.sql"
 
 
@@ -137,7 +139,7 @@ async def test_a_way_is_played_by_the_next_turn(client, monkeypatch):
     body = await turn(client, convo["id"], model)
 
     assert history_of(body) == 16
-    assert SHORT in body["messages"][0]["content"]
+    assert SHORT in body["messages"][-1]["content"]
     context = await context_of(client, convo["id"])
     assert context["history_limit"] == 16
     assert context["reply_room"] == ai_call.UNSENT_RESERVE  # the AI's, which sends no ceiling
@@ -156,8 +158,8 @@ async def test_a_conversation_keeps_the_way_it_was_made_with(client, monkeypatch
 
     assert before["play_style"] == "balanced" and before["play_overrides"] is None
     assert after["play_style"] == "immersive"
-    assert LONG not in (await turn(client, before["id"], model))["messages"][0]["content"]
-    assert LONG in (await turn(client, after["id"], model))["messages"][0]["content"]
+    assert LONG not in (await turn(client, before["id"], model))["messages"][-1]["content"]
+    assert LONG in (await turn(client, after["id"], model))["messages"][-1]["content"]
 
 
 async def test_a_conversation_made_with_a_way_removed_meanwhile_plays_the_way_offered(client):
@@ -308,14 +310,14 @@ async def test_an_unknown_way_plays_as_the_default_then_balanced(client, monkeyp
     model = Model(writing("*She nods.*")).serve(monkeypatch)
 
     body = await turn(client, convo["id"], model)
-    assert history_of(body) == 16 and SHORT in body["messages"][0]["content"]
+    assert history_of(body) == 16 and SHORT in body["messages"][-1]["content"]
     assert way_in(await listing(client), "light")["conversations"] == 1
 
     await sql("UPDATE settings SET value = ? WHERE key = 'default_play_style'",
               (json.dumps("gone-too"),))
     body = await turn(client, convo["id"], model)
     assert history_of(body) == 24
-    assert "LENGTH OVERRIDE" not in body["messages"][0]["content"]
+    assert MEDIUM in body["messages"][-1]["content"]
     # Settings marks the way offered from the listing; a new conversation plays it.
     assert (await listing(client))["default"] == "balanced"
     assert (await conversation_on(client, ai["id"]))["play_style"] == "balanced"
@@ -528,4 +530,4 @@ async def test_my_settings_keep_the_room_an_auto_ai_had(before_ways, monkeypatch
         body = await turn(client, "x1", model)
 
     assert body["max_tokens"] == 2048
-    assert LONG in body["messages"][0]["content"]
+    assert LONG in body["messages"][-1]["content"]

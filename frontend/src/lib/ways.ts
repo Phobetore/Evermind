@@ -1,7 +1,7 @@
 // How the interface names a way of playing and says what it rereads.
 
 import type { Translate as T } from "@/i18n/I18nProvider";
-import { BUILT_IN } from "@/engine";
+import { BUILT_IN, levelOf } from "@/engine";
 import type { Outlook, OutlookEntry, Way, WayFields, Ways } from "@/types";
 import { pages } from "./estimate";
 
@@ -25,6 +25,27 @@ export function wayName(way: Pick<Way, "id" | "name">, t: T): string {
  *  made, whose name only the server holds. */
 export function nameOfId(id: string, t: T): string | null {
   return NAMED.has(id) ? t(`ways.names.${id}`) : null;
+}
+
+/** The built-in ways, whose sentence is their own while they keep their own values. */
+const SAID = new Set(["light", "balanced", "immersive", "maximum"]);
+
+/** What Settings says of a way under its name: a built-in at its own values, its own sentence; a
+ *  built-in changed, a copy or a way of one's own, a sentence made of its values, since the
+ *  built-in's would tell values it no longer has. `modified`: a built-in changed. */
+export function waySummary(way: Way, t: T): { text: string; modified: boolean } {
+  if (way.built_in && SAID.has(way.id) && !way.overridden) {
+    return { text: t(`ways.summary.${way.id}`), modified: false };
+  }
+  const reading = way.history_limit
+    ? t("ways.made.reading", { count: way.history_limit })
+    : t("ways.made.readingAll");
+  const text = t("ways.made.sentence", {
+    length: t(`ways.made.length.${way.reply_length}`),
+    reading,
+    reminders: t(`ways.made.reminders.${levelOf(way) ?? "custom"}`),
+  });
+  return { text, modified: way.built_in && way.overridden };
 }
 
 /** The messages the way asks to reread of this story: all of it when it rereads all. */

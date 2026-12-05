@@ -65,6 +65,9 @@ export interface AssistState {
   missing: AssistField[];
   /** The model stopped for lack of room. */
   cut: boolean;
+  /** The answer ended on its own and part of it could not be read. An edition that does not
+   *  tell it leaves it out. */
+  unread?: boolean;
   /** Someone stopped the job. */
   stopped: boolean;
   error: { error: string; kind: string; reason?: string } | null;
@@ -107,6 +110,9 @@ export interface ConversationInput {
   client_id?: string;
   /** Left out: the way offered to new conversations at this moment, which it then keeps. */
   play_style?: string;
+  /** The opening shown when it was started, by its rank on the card (0 the greeting, n the n-th
+   *  alternate): the first message's version it starts on. Left out: the first. */
+  opening?: number;
 }
 
 export interface ConversationPatch {

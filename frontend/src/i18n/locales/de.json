@@ -206,7 +206,8 @@
       "hintDefault": "Enter zum Senden · Umschalt+Enter für eine neue Zeile · Feder: Die KI entwirft Ihre Antwort",
       "draftRestored": "Entwurf wiederhergestellt",
       "more": "Sprechen, erzählen, außerhalb der Rolle oder für mich schreiben",
-      "penLabel": "Für mich schreiben"
+      "penLabel": "Für mich schreiben",
+      "penAddedNothing": "Das Modell hat nur wiederholt, was Sie getippt hatten. Versuchen Sie es noch einmal."
     },
     "ai": {
       "chip": "KI: {name}. Ändern.",
@@ -542,7 +543,12 @@
       "connectionWait": "Wartet auf die Verbindung… die Karte wird währenddessen weitergeschrieben.",
       "missing": "Es fehlt noch: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingCut": "Dem Modell ging vor dem Ende der Platz aus. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
-      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben."
+      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "missingUnread": "Ein Teil dessen, was die KI geschrieben hat, konnte nicht gelesen werden. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "allFilled": "Alles ist ausgefüllt: Die KI schlägt nur weitere Lorebook-Einträge vor.",
+      "addedLore_one": "Hinzugefügt: {count} Lorebook-Eintrag. Kein Feld wurde geändert.",
+      "addedLore_other": "Hinzugefügt: {count} Lorebook-Einträge. Kein Feld wurde geändert.",
+      "addedNothing": "Nichts wurde hinzugefügt. Kein Feld wurde geändert."
     }
   },
   "lorebook": {
@@ -658,7 +664,8 @@
       "noConnectionOption": "Keine KI",
       "noConnectionWarning": "Fügen Sie zuerst in den Einstellungen unter Meine KIs eine KI hinzu (Ollama, LM Studio, OpenRouter, Anthropic…). Sie entscheiden.",
       "startError": "Konnte nicht gestartet werden",
-      "enterButton": "Die Geschichte betreten"
+      "enterButton": "Die Geschichte betreten",
+      "openingShown": "Beginnt mit Eröffnung {index} von {count}"
     },
     "libraryModal": {
       "description": "Spielfertige Karten, die Evermind beiliegen. Installieren, bearbeiten, löschen: Dann gehören sie Ihnen.",
@@ -1234,10 +1241,28 @@
       "light": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam: für eine kleine KI oder ein knappes Budget.",
       "balanced": "Antworten von 1 bis 3 Absätzen, liest die letzten 24 Nachrichten erneut. Die ursprüngliche Einstellung von Evermind, Zahl für Zahl.",
       "immersive": "Lange Antworten, liest die letzten 60 Nachrichten erneut, mehr Erinnerungen. Für KIs, die viel auf einmal lesen.",
-      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten.",
-      "custom": "Ihre eigenen Werte."
+      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten."
     },
     "defaultTag": "Standard",
+    "modified": "Geändert",
+    "made": {
+      "sentence": "{length}, liest {reading} erneut, {reminders}.",
+      "length": {
+        "short": "Kurze Antworten",
+        "medium": "Mittellange Antworten",
+        "long": "Lange Antworten"
+      },
+      "reading": "die letzten {count} Nachrichten",
+      "reading_one": "die letzte Nachricht",
+      "readingAll": "die ganze Geschichte",
+      "reminders": {
+        "essential": "Erinnerungen aufs Wesentliche beschränkt",
+        "normal": "normale Erinnerungen",
+        "rich": "reichhaltige Erinnerungen",
+        "all": "Erinnerungen ohne Obergrenze",
+        "custom": "individuelle Erinnerungen"
+      }
+    },
     "count": "{count} Unterhaltungen",
     "count_one": "1 Unterhaltung",
     "usage": "{count} Unterhaltungen nutzen diese Spielweise. Was Sie hier ändern, ändert sich für alle.",

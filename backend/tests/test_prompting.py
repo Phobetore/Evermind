@@ -1,5 +1,7 @@
 """Prompt engine tests: macros, system structure, history, context budget."""
 
+import pytest
+
 from app.prompting.engine import build_chat_payload
 from app.prompting.macros import substitute
 from app.prompting.payloads import build_impersonate_payload
@@ -171,15 +173,95 @@ def test_anti_coincidence_and_delegation_rules_present():
     assert "No forced coincidences" in scenario.system
 
 
-def test_reply_length_override():
-    short = build_chat_payload(
-        character=make_character(), persona=PERSONA, conversation={"summary": ""},
-        messages=[make_message("user", "Hello", 0)], connection=make_connection(),
-        reply_length="short",
+LENGTH_LINES = {
+    "short": "[Length: one tight paragraph, at most 100 words.]",
+    "medium": "[Length: 1 to 3 paragraphs, at most 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something "
+             "Alex can react to.]"),
+}
+# What a continuation may add, by the same length.
+CONTINUE_LINES = {
+    "short": "[Length: at most 60 more words.]",
+    "medium": "[Length: at most 150 more words.]",
+    "long": "[Length: at most 300 more words.]",
+}
+
+
+def by_length(length, character=None, conversation=None, messages=None, continuing=False):
+    return build_chat_payload(
+        character=character or make_character(), persona=PERSONA,
+        conversation=conversation or {"summary": ""},
+        messages=messages or [make_message("user", "Hello", 0)], connection=make_connection(),
+        reply_length=length, continuing=continuing,
     )
-    assert "ONE tight paragraph" in short.system
-    default = build()
-    assert "LENGTH OVERRIDE" not in default.system
+
+
+def test_a_continuation_reads_last_the_most_it_may_add_by_its_way_s_length():
+    for length, line in CONTINUE_LINES.items():
+        payload = by_length(length, continuing=True)
+        blocks = payload.post_history.split("\n\n")
+        assert blocks[-2] == line, length
+        assert blocks[-1].startswith("[Stay in character as Serana."), length
+        assert LENGTH_LINES[length] not in payload.post_history and "[Length:" not in payload.system
+    # No length, no line, continuation or not.
+    assert "[Length:" not in by_length(None, continuing=True).post_history
+
+
+def test_each_length_is_read_last_with_its_words_just_before_the_reminder_of_who_to_play():
+    for length, line in LENGTH_LINES.items():
+        payload = by_length(length)
+        assert line not in payload.system and "LENGTH OVERRIDE" not in payload.system, length
+        blocks = payload.post_history.split("\n\n")
+        assert blocks[-2] == line, length
+        assert blocks[-1].startswith("[Stay in character as Serana."), length
+        assert blocks[-1].count("Length") == 0, length
+    # The default is the medium line.
+    assert build().post_history.split("\n\n")[-2] == LENGTH_LINES["medium"]
+
+
+def test_the_length_line_is_the_same_however_long_the_story():
+    story = [make_message("user" if i % 2 else "assistant", f"Turn {i}. " * 40, i) for i in range(80)]
+    for length, line in LENGTH_LINES.items():
+        assert by_length(length, messages=story).post_history.split("\n\n")[-2] == line, length
+
+
+def test_the_scene_directive_the_player_wrote_comes_after_the_length():
+    payload = by_length("short", conversation={"summary": "", "author_note": "Keep it to 50 words."})
+    blocks = payload.post_history.split("\n\n")
+    assert blocks[-3:-1] == [LENGTH_LINES["short"], "[Scene directive from Alex]: Keep it to 50 words."]
+
+
+def test_a_card_whose_instructions_replace_the_reminder_reads_the_length_before_them():
+    card = make_character(card_rules=2, post_history_instructions="{{original}} Keep it short.")
+    blocks = by_length("long", character=card).post_history.split("\n\n")
+    assert blocks[-3] == LENGTH_LINES["long"]
+    assert blocks[-2] == "Stay in character as Serana. Write only Serana's next turn. Keep it short."
+
+
+# What an ordinary reply sent before the length was read last: the rule it replaces, and no line.
+_RULES_BEFORE = {
+    "character": ("13. ", ("13. Length: substantial but not smothering — usually 1 to 3 paragraphs, "
+                           "leaving room for {{user}} to act.")),
+    "scenario": ("14. ", ("14. Length: rich but readable — usually 1 to 3 paragraphs, ending on "
+                          "something the player can react to.")),
+}
+
+
+@pytest.mark.parametrize("kind", ["character", "scenario"])
+def test_an_ordinary_reply_costs_at_most_40_tokens_more_than_before(kind):
+    from app.prompting.defaults import DEFAULT_RP_RULES, SCENARIO_RP_RULES
+
+    rules = SCENARIO_RP_RULES if kind == "scenario" else DEFAULT_RP_RULES
+    number, rule_before = _RULES_BEFORE[kind]
+    payload = build(make_character(kind=kind))
+    now = estimate_tokens(payload.system) + estimate_tokens(payload.post_history)
+    rule_now = next(line for line in rules.split("\n") if line.startswith(number))
+    rule_now = substitute(rule_now, char_name="Serana", user_name="Alex")
+    system_before = payload.system.replace(rule_now, substitute(rule_before, char_name="Serana", user_name="Alex"))
+    post_before = payload.post_history.removeprefix(LENGTH_LINES["medium"] + "\n\n")
+    assert post_before != payload.post_history and system_before != payload.system
+    before = estimate_tokens(system_before) + estimate_tokens(post_before)
+    assert 0 < now - before <= 40
 
 
 def test_post_history_always_reminds_of_guardrails():
