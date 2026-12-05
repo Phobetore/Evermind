@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { stopButton, writing } from "./connection";
 import { conversationWithReply, stopTurn } from "./fixtures";
 
@@ -34,14 +34,24 @@ function canHide() {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => page.__hidden });
 }
 
-/** How many times the page has asked the server how the conversation's turn stands. */
-function countingStates(page: Page, id: string) {
+/** Whether a request asks the server how the conversation's turn stands. */
+const isState = (id: string) => (sent: Request) =>
+  sent.method() === "GET" && new URL(sent.url()).pathname.endsWith(`/api/conversations/${id}/turn`);
+
+/** Whether a request reads the whole conversation, its messages with it. */
+const isStory = (id: string) => (url: URL) => url.pathname.endsWith(`/api/conversations/${id}`) && url.search === "";
+
+/** How many times the page has sent what `is` matches. */
+function counting(page: Page, is: (sent: Request) => boolean) {
   let count = 0;
   page.on("request", (sent) => {
-    if (sent.method() === "GET" && new URL(sent.url()).pathname.endsWith(`/api/conversations/${id}/turn`)) count += 1;
+    if (is(sent)) count += 1;
   });
   return () => count;
 }
+
+/** How many times the page has asked the server how the conversation's turn stands. */
+const countingStates = (page: Page, id: string) => counting(page, isState(id));
 
 test("a page in sight that nobody touches shows, within seconds, a reply asked for on another device", async ({ page, browser, request }) => {
   const convo = await conversationWithReply(request, { slowly: true });
@@ -122,4 +132,34 @@ test("a page following a reply does not glance at the turn as well", async ({ pa
   } finally {
     await stopTurn(request, convo.id);
   }
+});
+
+test("a page in sight that nobody touches asks once every five seconds, and nothing more", async ({ page, request }) => {
+  const convo = await conversationWithReply(request);
+  const asked = countingStates(page, convo.id);
+  const read = counting(page, (sent) => sent.method() === "GET" && isStory(convo.id)(new URL(sent.url())));
+  await page.goto(`/#/chat/${convo.id}`);
+  await expect(page.locator("[data-message-id]").first()).toBeVisible();
+
+  // From a glance on, three more in the next seventeen and a half seconds: each one question, and
+  // a story that has not changed is not read again.
+  await page.waitForRequest(isState(convo.id), { timeout: 10_000 });
+  const [states, reads] = [asked(), read()];
+  await page.waitForTimeout(17_500);
+  expect(asked() - states, "how the turn stands, asked other than once a glance").toBe(3);
+  expect(read() - reads, "a story that had not changed was read again").toBe(0);
+});
+
+test("a story slower to come than a glance's time is waited for, not asked for again", async ({ page, request }) => {
+  const convo = await conversationWithReply(request);
+  const read = counting(page, (sent) => sent.method() === "GET" && isStory(convo.id)(new URL(sent.url())));
+  // A slow link: the conversation takes seven seconds to come, longer than a glance's five.
+  await page.route(isStory(convo.id), async (route) => {
+    if (route.request().method() === "GET") await new Promise((later) => setTimeout(later, 7_000));
+    await route.continue().catch(() => {}); // given up on by the page meanwhile
+  });
+  await page.goto(`/#/chat/${convo.id}`);
+
+  await expect(page.locator("[data-message-id]").first(), "the story never came").toBeVisible({ timeout: 15_000 });
+  expect(read(), "the read on its way was given up for another").toBe(1);
 });
