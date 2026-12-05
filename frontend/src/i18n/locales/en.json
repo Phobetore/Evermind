@@ -895,8 +895,8 @@
       "adding": "Adding…",
       "done": "{count} AIs added",
       "done_one": "1 AI added",
-      "doneHint": "They are already in the list of your conversations, under the typing area.",
-      "doneHint_one": "It is already in the list of your conversations, under the typing area.",
+      "doneHint": "You can already choose them in your conversations, under the typing area.",
+      "doneHint_one": "You can already choose it in your conversations, under the typing area.",
       "backToSettings": "Back to settings",
       "noKeyYet": "No key yet? Create one on {service}'s keys page.",
       "creditOpenRouter": "A free account is enough for its free models; the others need credit.",
@@ -925,7 +925,7 @@
       "tickedOnly": " · ticked only",
       "freeOnly": " · free only",
       "already": "Already in your AIs",
-      "sizeUntold": "This server does not say the size it loads: Evermind counts {size:grouped}. Can be changed on the AI's page.",
+      "sizeUntold": "This server does not say how much this model reads at once: Evermind counts {size:grouped} tokens. Can be changed on the AI's page.",
       "sizeAtAdd": "Size read when it is added.",
       "sizeQuestion": "How much can it read at once?",
       "sizeFew": "Little · ≈ {count:grouped} pages",
@@ -1018,8 +1018,8 @@
       "ownValue": "My value",
       "toType": "to type",
       "contextHint": "What this AI can read at once. Evermind fits the card, the reminders and the reread messages into it.",
-      "sizeUntold": "This server does not say the size it loads: Evermind counts {tokens:grouped} tokens.",
-      "sizeUntoldOwn": "This server does not say the size it loads: Evermind keeps your value.",
+      "sizeUntold": "This server does not say how much this AI reads at once: Evermind counts {tokens:grouped} tokens.",
+      "sizeUntoldOwn": "This server does not say how much this AI reads at once: Evermind keeps your value.",
       "assumed": "The service does not say how much this AI reads at once: Evermind counts {tokens:grouped} tokens.",
       "aboveReadWindow": "More than {service} announces ({tokens:grouped}): what goes over may be cut without a word.",
       "cap": "Reply ceiling",
@@ -1054,7 +1054,7 @@
       "removeOrphans_one": "1 conversation will have no AI until you add one.",
       "removeKey": "It is the last AI of {service}: its key will be forgotten too.",
       "gone": "This AI no longer exists.",
-      "noUsage": "This server does not say what it counts: Evermind keeps a wider margin."
+      "noUsage": "This server does not say how much each reply read and wrote: to be safe, Evermind leaves more room free in what the AI reads at once."
     },
     "service": {
       "title": "Edit {name}",
@@ -1093,7 +1093,7 @@
       "month": "in {month}",
       "all": "since {date}"
     },
-    "outside": "of which {money} outside replies: automatic memory, card assistant…",
+    "outside": "of which {money} outside replies: automatic memory, card assistant, speed tests…",
     "previous": "The {count} days before: {money}",
     "previous_one": "The day before: {money}",
     "since": "Evermind has been counting since {date}: nothing was noted before.",

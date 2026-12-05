@@ -28,3 +28,34 @@ describe("the words of money and of the ais", () => {
     expect(loose.map(([key]) => key)).toEqual([]);
   });
 });
+
+describe("the screens of the ais say what a person sees, not what the code does", () => {
+  const languages = [["en", en], ["fr", fr], ["de", de], ["es", es]] as const;
+
+  // "The size it loads" reads as the model's size on a disk; "what it counts" says nothing at all.
+  const codeWords = /size it loads|taille qu['’]il charge|Größe er lädt|tamaño que carga|what it counts|ce qu['’]il compte|was er zählt|lo que cuenta/iu;
+
+  it.each(languages)("speak of what an ai reads at once and of what a reply read, in %s", (_name, locale) => {
+    const said = sentences(locale).filter(([, sentence]) => codeWords.test(sentence));
+    expect(said.map(([key]) => key)).toEqual([]);
+  });
+
+  it.each(languages)("say the figure Evermind counts in its unit, in %s", (_name, locale) => {
+    const entries = new Map(sentences(locale));
+    const keys = ["ai.list.sizeUntold", "ai.list.sizeUnknownHint", "ai.page.sizeUntold", "ai.page.assumed"];
+    expect(keys.filter((key) => !/\{(size|tokens):grouped\} tokens/i.test(entries.get(key) ?? ""))).toEqual([]);
+  });
+
+  // The AIs just added are offered in each conversation's sheet, not in the list of conversations.
+  it.each(languages)("send the person to the conversations to choose an ai just added, in %s", (_name, locale) => {
+    const entries = new Map(sentences(locale));
+    const list = /list of your conversations|liste de vos conversations|Liste Ihrer Unterhaltungen|lista de sus conversaciones/iu;
+    expect(["ai.add.doneHint", "ai.add.doneHint_one"].filter((key) => list.test(entries.get(key) ?? ""))).toEqual([]);
+  });
+
+  // A speed test is paid, and counted in Spending: the line of what is not a reply names it.
+  it.each(languages)("name the speed tests among what is not a reply, by their name in Spending, in %s", (_name, locale) => {
+    const entries = new Map(sentences(locale));
+    expect(entries.get("spending.outside")!.toLowerCase()).toContain(entries.get("spending.use.speed")!.toLowerCase());
+  });
+});

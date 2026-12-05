@@ -895,8 +895,8 @@
       "adding": "Añadiendo…",
       "done": "{count} IA añadidas",
       "done_one": "1 IA añadida",
-      "doneHint": "Ya están en la lista de sus conversaciones, bajo la zona de escritura.",
-      "doneHint_one": "Ya está en la lista de sus conversaciones, bajo la zona de escritura.",
+      "doneHint": "Ya puede elegirlas en sus conversaciones, bajo la zona de escritura.",
+      "doneHint_one": "Ya puede elegirla en sus conversaciones, bajo la zona de escritura.",
       "backToSettings": "Volver a los ajustes",
       "noKeyYet": "¿Aún no tiene clave? Cree una en la página de claves de {service}.",
       "creditOpenRouter": "Una cuenta gratuita basta para sus modelos gratuitos; los demás requieren crédito.",
@@ -925,7 +925,7 @@
       "tickedOnly": " · solo marcados",
       "freeOnly": " · solo gratis",
       "already": "Ya está en sus IA",
-      "sizeUntold": "Este servidor no dice el tamaño que carga: Evermind cuenta {size:grouped}. Se puede cambiar en la ficha de la IA.",
+      "sizeUntold": "Este servidor no indica cuánto lee este modelo de una vez: Evermind cuenta {size:grouped} tokens. Se puede cambiar en la ficha de la IA.",
       "sizeAtAdd": "Tamaño leído al añadirla.",
       "sizeQuestion": "¿Cuánto puede leer de una vez?",
       "sizeFew": "Poco · ≈ {count:grouped} páginas",
@@ -1018,8 +1018,8 @@
       "ownValue": "Mi valor",
       "toType": "por escribir",
       "contextHint": "Lo que esta IA puede leer de una vez. Evermind coloca ahí la ficha, los recordatorios y los mensajes releídos.",
-      "sizeUntold": "Este servidor no dice el tamaño que carga: Evermind cuenta {tokens:grouped} tokens.",
-      "sizeUntoldOwn": "Este servidor no dice el tamaño que carga: Evermind guarda el valor que usted indicó.",
+      "sizeUntold": "Este servidor no indica cuánto lee esta IA de una vez: Evermind cuenta {tokens:grouped} tokens.",
+      "sizeUntoldOwn": "Este servidor no indica cuánto lee esta IA de una vez: Evermind guarda el valor que usted indicó.",
       "assumed": "El servicio no indica cuánto lee esta IA de una vez: Evermind cuenta {tokens:grouped} tokens.",
       "aboveReadWindow": "Más de lo que anuncia {service} ({tokens:grouped}): lo que sobra puede cortarse sin avisar.",
       "cap": "Tope de respuesta",
@@ -1054,7 +1054,7 @@
       "removeOrphans_one": "1 conversación se quedará sin IA hasta que usted añada una.",
       "removeKey": "Es la última IA de {service}: su clave también se olvidará.",
       "gone": "Esta IA ya no existe.",
-      "noUsage": "Este servidor no dice lo que cuenta: Evermind deja un margen más amplio."
+      "noUsage": "Este servidor no indica cuánto leyó y escribió cada respuesta: por prudencia, Evermind deja más espacio libre en lo que la IA lee de una vez."
     },
     "service": {
       "title": "Modificar {name}",
@@ -1093,7 +1093,7 @@
       "month": "en {month}",
       "all": "desde el {date}"
     },
-    "outside": "de los cuales {money} fuera de las respuestas: memoria automática, asistente de fichas…",
+    "outside": "de los cuales {money} fuera de las respuestas: memoria automática, asistente de fichas, pruebas de velocidad…",
     "previous": "Los {count} días anteriores: {money}",
     "previous_one": "El día anterior: {money}",
     "since": "Evermind cuenta desde el {date}: antes no se anotaba nada.",

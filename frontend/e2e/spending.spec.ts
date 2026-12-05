@@ -218,13 +218,13 @@ test("what was spent outside replies and in the days before follows the rule of 
   // Memory passes on an AI with no price, and days before that held only such calls.
   said = (s) => ({ ...s, outside_replies: { cost: 0, calls: 40, unpriced_calls: 40, free_calls: 0 }, previous: { cost: 0, unpriced_calls: 12 } });
   await page.goto("/#/spending");
-  await expect(outside).toHaveText("of which price not given outside replies: automatic memory, card assistant…");
+  await expect(outside).toHaveText("of which price not given outside replies: automatic memory, card assistant, speed tests…");
   await expect(before).toHaveText("The 30 days before: price not given");
 
   // Both, and a true nothing.
   said = (s) => ({ ...s, outside_replies: { cost: 1.58, calls: 62, unpriced_calls: 21, free_calls: 0 }, previous: { cost: 0, unpriced_calls: 0 } });
   await page.reload();
-  await expect(outside).toHaveText("of which $1.58 + 21 calls without a price outside replies: automatic memory, card assistant…");
+  await expect(outside).toHaveText("of which $1.58 + 21 calls without a price outside replies: automatic memory, card assistant, speed tests…");
   await expect(before).toHaveText("The 30 days before: nothing");
 
   // Every call outside replies to a free AI: no such line. Days never counted: none either.
