@@ -393,46 +393,54 @@ The words read are runs of letters and digits, lowercased, an apostrophe between
 included: "j'ai", "c'est", "I'm" are one word (`repeat_words`). Three signs tell a loop:
 
 - **a cycle**: the same 2 to 60 words, 3 of them different at least, said 8 times in a row or
-  more, the repeats covering 120 words or more;
+  more, the repeats covering 200 words or more;
 - **a chain**: 35 clauses in a row or more that open on the same two words, 200 words in all. A
   clause runs up to `, ; : . ! ? …`, a line break, `*`, `—`, `«`, `»` or `"`; its first word is
   passed over when it is a conjunction such as "et", "and", "y" or "und", and only the first;
-- **a sequence**: 8 words, 4 of them different at least, said 20 times anywhere in the text, none
+- **a sequence**: 8 words, 4 of them different at least, said 25 times anywhere in the text, none
   overlapping the time counted before.
 
 Once a sign tells a loop, the same signs set lower (4 times and 40 words, 12 clauses and 80 words,
 4 times) find where it began, since a loop often starts in a repeat too short to tell one alone.
 The text is cut at the second time of the earliest of them: what came before and the first time
 are kept, never an empty text, without the spaces, commas, semicolons, colons and line breaks it
-would end on, nor the marks and symbols, emoji included, that stand after a space to open the
-second time: an asterisk, a quote, a dash, a list's bullet, a musical note. They are passed over
-only when the first time opened on them too; a note or an emoji that closes each time stays.
+would end on, nor what stands there to open the second time: a list's number at the start of a
+line, and the marks and symbols after a space, emoji included (an asterisk, a quote, a dash, a
+list's bullet, a musical note), when the same stands just before the first time. A note or an
+emoji that closes each time stays, and so does a sentence end or a closing mark after a space
+("parti ?", "là-bas. »"), unless it begins a line or holds to the word after it ("… il" at the
+start of a line, "»Ich").
 
 The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
-replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 78
+replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 106
 healthy texts written to repeat on purpose: prayers, songs sung in full, chants, litanies, logs,
-tables, lists. A false alarm is the worst outcome, so they are set high, and a loop missed costs
-what it cost before. A model that loops otherwise, or a healthy reply taken for a loop, is settled
-with new cases in `repeats.json`, never by moving a threshold without replies to measure it on.
-The known limits, the first three shown by cases with "known limit" in their name:
+tables, lists, four of them still cut (below). A false alarm is the worst outcome, so they are set
+high, and a loop missed costs what it cost before. A model that loops otherwise, or a healthy
+reply taken for a loop, is settled with new cases in `repeats.json`, never by moving a threshold
+without replies to measure it on. The known limits, all but the last shown by cases with "known
+limit" in their name:
 
-- healthy texts that are still cut: a decade of the rosary, ten Hail Marys in a row; a crowd that
-  shouts a three-word cry 41 times or more; a refrain line sung twenty times, as in "Old
-  MacDonald" with ten animals, and the same way a table or a list that says the same eight words
-  on twenty lines, since the sequence counts its times anywhere in a reply; a song that adds a
-  line each verse sung in full, as "There's a Hole in the Bottom of the Sea" to its seventh verse.
-  No threshold clears the rosary without losing loops;
+- healthy texts that are still cut: a decade of the rosary, ten whole Hail Marys in a row; a
+  crowd that shouts a three-word cry 67 times or more; a refrain line sung twenty-five times or
+  more, as in "Old MacDonald" with thirteen animals, and the same way a table or a list that says
+  the same eight words on twenty-five lines, since the sequence counts its times anywhere in a
+  reply; a song that adds a line each verse sung in full, as "There's a Hole in the Bottom of the
+  Sea" to its seventh verse. No threshold clears the rosary without losing a runaway: a cycle that
+  needs 415 words or 11 times loses two of the 55 loops, one of them a runaway, and one that reads
+  no period as long as the Hail Mary's 46 words loses that runaway;
 - a loop of two sentences in a language written without spaces (Chinese, Japanese) is not seen:
   each sentence is one word there, and a cycle needs three different words. Three sentences or
   more are seen. The chain and the sequence see nothing there either (no spaces, and `。，` are
   not clause marks);
+- a loop whose every time runs past 60 words is no cycle: a paragraph of 61 words said eight
+  times is not seen, unless its clauses open alike, and the sequence sees it from its 25th time;
 - once a reply loops, the lower signs read all of it, so a chorus, an anaphora or a table said on
   purpose earlier in that reply is taken for where the loop began, and the reply is cut at its
   second time: a sea shanty's chorus sung four times, then a loop, keeps the shanty's first three
   lines. Only a reply that loops loses words this way, and none of the healthy replies above
   holds such a repeat. Reading the lower signs only near the loop would keep the chorus when
-  the loop comes a paragraph later, not when it follows at once, and would keep 454 and 249
-  words of where two of the 39 runaways began, against 74 and 41;
+  the loop comes a paragraph later, not when it follows at once, and would keep 553, 454, 249 and
+  235 words of where four of the 39 runaways began, against 70, 74, 41 and 63;
 - loops that stop on their own after a few repeats (a chain of 9, 13 or 14 clauses, a passage said
   4 or 5 times, eight words said 11 times in 420 words) are not caught, nor a reply of 790 words
   whose clauses that open alike are mixed with others every few clauses: 11 of the 55.
