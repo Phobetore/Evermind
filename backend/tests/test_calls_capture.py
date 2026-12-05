@@ -21,7 +21,16 @@ from .test_calls_record import rows
 from .test_learning import OPENAI_TOO_LONG, a_story, long_story
 from .test_memory import EXTRACTION_JSON, add_facts
 from .test_memory_room import finish, writing
-from .test_my_ais_api import HOSTED, KEY, OPENROUTER, Lists, Model, conversation_on, services_of
+from .test_my_ais_api import (
+    HOSTED,
+    KEY,
+    LMSTUDIO,
+    OPENROUTER,
+    Lists,
+    Model,
+    conversation_on,
+    services_of,
+)
 
 GENERATION = "gen-or-1"
 SERVED = "aurore/aurore-large"
@@ -544,6 +553,23 @@ async def test_the_speed_test_s_cost_counts_what_a_key_of_one_s_own_billed(clien
     [row] = await recorded("speed")
     assert (row["cost"], row["cost_upstream"]) == (0, 0.0004)
     assert got["cost"] == 0.0004
+
+
+async def test_the_speed_test_of_an_ai_at_home_costs_money_once_a_price_is_typed(client,
+                                                                                 monkeypatch):
+    ai = await add_model(client, base_url=LMSTUDIO, as_added=True,
+                         read={"price": {"input": 5.0, "output": 50.0}})
+    usage = {"prompt_tokens": 40, "completion_tokens": 12}
+    model = Model(answered("Rain falls on the quiet street.", usage))
+    monkeypatch.setattr("app.routers.models.get_provider", model.provider)
+    # At home with no price typed, it is never an amount, even with a price its server lists.
+    assert (await client.post(f"/api/models/{ai['id']}/benchmark")).json()["cost"] is None
+    # A price typed makes it money, at home as anywhere.
+    resp = await client.put(f"/api/models/{ai['id']}",
+                            json={"price_own_in": 1.0, "price_own_out": 2.0})
+    assert resp.status_code == 200, resp.text
+    got = (await client.post(f"/api/models/{ai['id']}/benchmark")).json()
+    assert got["cost"] == pytest.approx((40 * 1.0 + 12 * 2.0) / 1e6)
 
 
 async def test_the_server_s_stop_ends_a_reply_and_a_draft_being_written(client, monkeypatch):

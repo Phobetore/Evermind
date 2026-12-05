@@ -72,7 +72,8 @@ database does not change. Read it to know what changes.
     thinking it did not send), `0` when it did not think; `thought_tokens`, the
     thinking as its server counted it, else as estimated from what of it
     arrived; and `cost`, what the call cost in dollars, a key of your own
-    included, `null` when it is not known or the AI is at home.
+    included, `null` when it is not known, or when the AI is at home with no
+    price typed.
     `first_token_seconds` and `tokens` keep their meaning: the first word
     written, and the tokens written. `tokens_per_s` now counts the thinking with
     what was written, from the model's first thought or word to the end (from
