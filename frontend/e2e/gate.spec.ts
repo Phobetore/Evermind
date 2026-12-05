@@ -229,6 +229,14 @@ test("signing out every device signs this one out too", async ({ page, context }
   // Asked for on this device, if for all of them: nothing is said of another.
   await expect(page.getByLabel(/password/i)).toBeVisible();
   await expect(endedLine(page)).toHaveCount(0);
+
+  // Nor once the tab is loaded again, as a phone does on its return, and another page asked for.
+  await page.reload();
+  await expect(page.getByLabel(/password/i)).toBeVisible();
+  await goWithinThePage(page, "/personas");
+  await expect(page).toHaveURL(/#\/login\?from=%2Fpersonas$/);
+  await expect(page.getByLabel(/password/i)).toBeVisible();
+  await expect(endedLine(page)).toHaveCount(0);
 });
 
 test("a call refused while this device signs out is not taken for another device's doing", async ({ page }) => {
@@ -349,6 +357,33 @@ test("a device signed out from another one is told why on the login, above the f
 
   await enter(page, GATE_PASSWORD);
   await expect(page).toHaveURL(/#\/personas$/);
+
+  // Signed in again, then out from this device's own Settings: told once, it is not told again.
+  await goWithinThePage(page, "/settings");
+  await page.getByRole("button", { name: /sign out of this device/i }).click();
+  await expect(page).toHaveURL(/#\/login\?from=%2Fsettings$/);
+  await expect(page.getByLabel(/password/i)).toBeVisible();
+  await expect(endedLine(page)).toHaveCount(0);
+});
+
+test("a tab loaded again after its session ended elsewhere is told why, and a new tab is not", async ({ page, request }) => {
+  await page.goto("/#/personas");
+  await enter(page, GATE_PASSWORD);
+  await expect(page).toHaveURL(/#\/personas$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  await endedElsewhere(page, request);
+  // As a phone brings back a tab it had put away: the page is loaded again, and learns it from the start.
+  await page.reload();
+  await expect(page).toHaveURL(/#\/login\?from=%2Fpersonas$/);
+  await expect(endedLine(page)).toBeVisible();
+
+  // A tab opened since never knew that session open: a first visit, which says nothing.
+  const another = await page.context().newPage();
+  await another.goto("/#/personas");
+  await expect(another).toHaveURL(/#\/login\?from=%2Fpersonas$/);
+  await expect(another.getByLabel(/password/i)).toBeVisible();
+  await expect(endedLine(another)).toHaveCount(0);
 });
 
 test("a conversation left in sight goes by itself to the login that says why", async ({ page, request }) => {

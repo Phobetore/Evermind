@@ -25,20 +25,44 @@ const LOCKED: AccessStatus = { enabled: true, authenticated: false };
 
 const AccessContext = createContext<Ctx | null>(null);
 
+/** Set while this tab knows its session open. Kept with the tab, not in its memory: a tab loaded
+ *  again, as a phone does with one it had put away, still knows, and a new tab starts without it. */
+const OPEN_MARK = "evermind:session-open";
+
+function knownOpen(): boolean {
+  try {
+    return globalThis.sessionStorage.getItem(OPEN_MARK) !== null;
+  } catch {
+    return false; // storage this page may not use: nothing is said, which is no harm
+  }
+}
+
+function markOpen(open: boolean): void {
+  try {
+    if (open) globalThis.sessionStorage.setItem(OPEN_MARK, "1");
+    else globalThis.sessionStorage.removeItem(OPEN_MARK);
+  } catch {
+    /* not kept: the tab says nothing of an end it cannot know of */
+  }
+}
+
 /** Whether the access password is set, and whether this device is past it.
  *  `status` is null until the server has said. */
 export function AccessProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AccessStatus | null>(data.access ? null : OPEN);
   const [ended, setEnded] = useState(false);
-  // Whether this tab has seen its session open, and whether a sign-out asked for here is on its way:
-  // only the end of a session the person knew open, and did not end here, is worth a word.
-  const open = useRef(false);
+  // Whether a sign-out asked for here is on its way: only the end of a session this tab knew open,
+  // and did not end itself, is worth a word.
   const leaving = useRef(false);
 
   const keep = useCallback((fresh: AccessStatus) => {
     if (fresh.enabled && fresh.authenticated) {
-      open.current = true;
+      markOpen(true);
       setEnded(false);
+    } else if (fresh.enabled && knownOpen()) {
+      // Open when this tab last knew, closed now that it asks again: it ended in between.
+      markOpen(false);
+      setEnded(true);
     }
     setStatus(fresh);
   }, []);
@@ -56,7 +80,7 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
     leaving.current = true;
     try {
       await (everywhere ? access.logoutEverywhere() : access.logout());
-      open.current = false;
+      markOpen(false);
     } finally {
       leaving.current = false;
     }
@@ -70,8 +94,8 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
   }, [keep]);
 
   useEffect(() => onLocked(() => {
-    if (open.current && !leaving.current) setEnded(true);
-    open.current = false;
+    if (knownOpen() && !leaving.current) setEnded(true);
+    markOpen(false);
     setStatus(LOCKED);
   }), []);
 
