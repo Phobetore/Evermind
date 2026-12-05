@@ -149,6 +149,31 @@ describe("the chunks of a PNG", () => {
     expect((await read(withChunks(tEXt("ccv3", whole.slice(0, 200)), tEXt("chara", whole)))).character.name).toBe("Arisen of the Gate");
   });
 
+  test("a file that stops inside its card chunk, as a download cut short, is a damaged card", async () => {
+    const whole = base64(BACKFILL);
+    const png = withChunks(tEXt("chara", whole));
+    const card = [...chunks(png)].find((c) => c.type === "tEXt")!;
+    // Cut in the text, and in the CRC alone: the chunk does not end where its length says.
+    for (const cut of [card.at + 200, card.at + 12 + card.data.length - 2]) {
+      expect(await kindOf(png.subarray(0, cut)), String(cut)).toBe("png_card_damaged");
+    }
+    for (const writer of [zTXt, iTXt]) {
+      const compressed = withChunks(writer("ccv3", await deflate(utf8(RISU_V3))));
+      const at = [...chunks(compressed)].find((c) => c.type !== "IHDR" && c.type !== "IDAT")!.at;
+      expect(await kindOf(compressed.subarray(0, at + 40)), writer.name).toBe("png_card_damaged");
+    }
+    // A whole card before the cut one is read: the first of a keyword is the one read.
+    expect((await read(join(withChunks(tEXt("chara", whole)).subarray(0, -12), tEXt("chara", whole).subarray(0, 100)))).character.name)
+      .toBe("Arisen of the Gate");
+    // Cut before its keyword is there, or in the image before any card: no card can be told.
+    expect(await kindOf(png.subarray(0, card.at + 10))).toBe("png_without_card");
+    const image = [...chunks(png)].find((c) => c.type === "IDAT")!;
+    expect(await kindOf(png.subarray(0, image.at + 10))).toBe("png_without_card");
+    // Another keyword cut short is no card either.
+    const comment = withChunks(tEXt("comment", whole));
+    expect(await kindOf(comment.subarray(0, comment.length - 12 - 100))).toBe("png_without_card");
+  });
+
   test("a compressed chunk that inflates past the bound is refused, and nothing else is decompressed", async () => {
     let made = 0;
     const written: number[] = [];

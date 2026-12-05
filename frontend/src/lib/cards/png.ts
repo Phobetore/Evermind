@@ -12,14 +12,19 @@ const CARD_KEYWORDS = new Set(["chara", "ccv3"]);
 
 export const isPng = (bytes: Uint8Array) => PNG_SIGNATURE.every((byte, i) => bytes[i] === byte);
 
-/** The chunks of a PNG, up to its end: type, data and where each starts. */
-export function* chunks(png: Uint8Array) {
+/** The chunks of a PNG, up to its end: type, data and where each starts. A file that stops inside
+ *  a chunk, as a download cut short does, ends before it; with `withCut`, that chunk comes last,
+ *  marked `cut`, with what there is of its data. */
+export function* chunks(png: Uint8Array, withCut = false) {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
-  for (let at = PNG_SIGNATURE.length; at + 12 <= png.length;) {
+  for (let at = PNG_SIGNATURE.length; at + 8 <= png.length;) {
     const length = view.getUint32(at);
-    if (at + 12 + length > png.length) return;
     const type = new TextDecoder().decode(png.subarray(at + 4, at + 8));
-    yield { type, data: png.subarray(at + 8, at + 8 + length), at };
+    if (at + 12 + length > png.length) {
+      if (withCut) yield { type, data: png.subarray(at + 8), at, cut: true };
+      return;
+    }
+    yield { type, data: png.subarray(at + 8, at + 8 + length), at, cut: false };
     if (type === "IEND") return;
     at += 12 + length;
   }
@@ -86,21 +91,26 @@ async function inflate(data: Uint8Array, bound: number): Promise<string | null |
 /** Every text chunk, keyword lowercased → its first text. Only a chara or ccv3 zTXt/iTXt is
  *  decompressed, and never past INFLATE_BOUND; one that goes past it is refused, and its keyword
  *  added to `pastBound`, so that a card too large to read is not told as no card. A chara or ccv3
- *  chunk that cannot be unpacked at all has its keyword added to `broken`: a card damaged on its
- *  way is not told as no card either. */
+ *  chunk that cannot be unpacked at all, or that the file stops inside, has its keyword added to
+ *  `broken`: a card damaged on its way is not told as no card either. */
 export async function pngTexts(
   png: Uint8Array, bound = INFLATE_BOUND, pastBound?: Set<string>, broken?: Set<string>,
 ): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   // A keyword met before counts even when its text was refused: the first one is the one read.
   const seen = new Set<string>();
-  for (const { type, data } of chunks(png)) {
+  for (const { type, data, cut } of chunks(png, true)) {
     if (type !== "tEXt" && type !== "zTXt" && type !== "iTXt") continue;
     const end = data.indexOf(0);
     if (end < 0) continue;
     const keyword = new TextDecoder("latin1").decode(data.subarray(0, end)).toLowerCase();
     if (seen.has(keyword)) continue;
     seen.add(keyword);
+    // Card tools write the card last, before IEND: a download cut short most often cuts the card.
+    if (cut) {
+      if (CARD_KEYWORDS.has(keyword)) broken?.add(keyword);
+      continue;
+    }
     let compressed = false;
     let body: Uint8Array;
     if (type === "tEXt") {

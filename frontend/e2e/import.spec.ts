@@ -301,16 +301,19 @@ function withText(keyword: string, text: string) {
 test("a JSON cut short, a PNG whose card is spoiled and a file that is no card each say what they are", async ({ page }) => {
   const json = harborCard("Cut short").toString("utf8");
   const chunk = Buffer.from(harborCard("Spoiled").toString("utf8")).toString("base64");
+  const whole = withText("chara", Buffer.from(harborCard("Stopped").toString("utf8")).toString("base64"));
   const files = [
     { name: "cut.json", mimeType: "application/json", buffer: Buffer.from(json.slice(0, json.length / 2)) },
     // Its base64 cut on a group of four, as a site that trims a file leaves it: half a card.
     { name: "spoiled.png", mimeType: "image/png", buffer: withText("chara", chunk.slice(0, 4 * Math.floor(chunk.length / 8))) },
+    // A download stopped part way: the file ends 200 bytes into its card chunk, which comes last.
+    { name: "stopped.png", mimeType: "image/png", buffer: whole.subarray(0, PNG.length - 12 + 200) },
     { name: "notes.json", mimeType: "application/json", buffer: Buffer.from("Name: Vane\nA ferryman.") },
   ];
   const { dialog, input } = await importWindow(page);
   await input.setInputFiles(files);
 
-  const said = [t("errors.cardFileDamaged"), t("errors.pngCardDamaged"), t("errors.unrecognizedCardFile")];
+  const said = [t("errors.cardFileDamaged"), t("errors.pngCardDamaged"), t("errors.pngCardDamaged"), t("errors.unrecognizedCardFile")];
   expect(new Set(said).size).toBe(3);
   for (const [i, file] of files.entries()) {
     await expect(dialog.locator("li", { hasText: file.name }).locator("span.text-blood")).toHaveText(said[i]);
