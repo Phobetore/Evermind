@@ -281,6 +281,16 @@ test("two tabs of one window show the reply once, and it comes whole", async ({ 
   await send(page, "Both of you.");
   await expect(newest(page)).toContainText("Word 1.");
 
+  // The pages that lead the turn, in turn, as the store holds it while the reply is written.
+  const hands: string[] = [];
+  let watching = true;
+  const watched = (async () => {
+    while (watching) {
+      const lead = (await turnRoot(page, convo.id))?.turn?.page;
+      if (lead && hands.at(-1) !== lead) hands.push(lead);
+      await page.waitForTimeout(150);
+    }
+  })();
   const other = await openTab(page, { sameWindow: true });
   await expect(newest(other)).toContainText("Word 1.");
   for (const tab of [page, other]) {
@@ -288,6 +298,10 @@ test("two tabs of one window show the reply once, and it comes whole", async ({ 
     await expect(messages(tab).nth(2)).toContainText("Word 12.");
     await expect(tab.locator(".msg-body").filter({ hasText: "Word 1." })).toHaveCount(1);
   }
+  watching = false;
+  await watched;
+  // Handed over once at most, to the tab that came after: never taken back.
+  expect(hands.length, `led by ${hands.join(", ")}`).toBeLessThanOrEqual(2);
   await other.reload();
   await expect(messages(other)).toHaveCount(3);
   expect(await hostRuns(other)).toBe(1);

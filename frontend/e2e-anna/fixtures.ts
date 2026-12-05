@@ -240,5 +240,5 @@ export async function storedUnder(page: Page, prefix: string): Promise<string[]>
 
 /** The root of this conversation's turn, as the store holds it now. */
 export function turnRoot(page: Page, conversationId: string) {
-  return stored<{ turn: { partial: string; stream_id: string | null } | null }>(page, `t/${conversationId}`);
+  return stored<{ turn: { partial: string; stream_id: string | null; page: string } | null }>(page, `t/${conversationId}`);
 }
