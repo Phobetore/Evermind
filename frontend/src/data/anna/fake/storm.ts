@@ -192,6 +192,9 @@ export type Watch = {
   /** The pages that died: a turn of theirs is no longer alive. */
   dead: Set<string>;
   takeovers: number;
+  /** The marks each story held when a turn was taken (by its run) or a lease of its memory was (by
+   *  its memory's key and the lease's date): what a prompt read after it may carry. */
+  heldAtStart: Map<string, Set<string>>;
   /** Each write of a turn root, told as it lands, to play a seed again with its story. */
   trace?: (line: string) => void;
 };
@@ -201,6 +204,42 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** The time a lease was written for, in ms. */
 const stampMs = (at: unknown) => (typeof at === "string" ? Date.parse(at.slice(0, 23) + "Z") : NaN);
+
+/** The marks a story holds now, read straight from the storage: its root, the pages it names, and
+ *  every version kept apart. More than it shows (a version not shown counts): what a memory may
+ *  tell of is never said gone when it is not. */
+function storyMarks(store: FakeStore, conv: string): Set<string> {
+  const root = store.peek(`c/${conv}`) as { pages?: { n: string }[] } | undefined;
+  const texts = [JSON.stringify(root ?? null)];
+  for (const page of root?.pages ?? []) texts.push(JSON.stringify(store.peek(`m/${conv}/${page.n}`) ?? null));
+  for (let cursor: string | undefined; ;) {
+    const got = store.apply("list", { prefix: `v/${conv}/`, cursor, limit: 500 }) as { items: { key: string }[]; next_cursor: string | null };
+    for (const item of got.items) texts.push(JSON.stringify(store.peek(item.key) ?? null));
+    if (!got.next_cursor) break;
+    cursor = got.next_cursor;
+  }
+  return new Set(texts.flatMap((text) => [...text.matchAll(MARK)].map((m) => m[0])));
+}
+
+/** The marks the memory part of a prompt tells of: in its facts (`F:` and a mark), and in its
+ *  summary (`S` and marks). */
+function memoryMarks(prompt: string): string[] {
+  const facts = [...prompt.matchAll(/F:(\[[a-z][0-9a-z]*\.[0-9a-z]+\])/g)].map((m) => m[1]);
+  const summary = [...prompt.matchAll(/\bS((?: \[[a-z][0-9a-z]*\.[0-9a-z]+\])+)/g)].flatMap((m) => [...m[1].matchAll(MARK)].map((k) => k[0]));
+  return [...facts, ...summary];
+}
+
+/** T4 in one prompt of `conv`, as its call reaches the model. */
+function promptChecks(store: FakeStore, watch: Watch, conv: string, prompt: string, atStart: Set<string> | undefined): void {
+  const told = memoryMarks(prompt);
+  if (!told.length) return;
+  const now = storyMarks(store, conv);
+  for (const mark of told) {
+    if (now.has(mark) || atStart?.has(mark)) continue;
+    watch.violations.push(`T4 a prompt of ${conv.slice(0, 6)} carries a memory of ${mark}, which its story no longer says`);
+    return;
+  }
+}
 
 function watchOn(w: Win, store: FakeStore, watch: Watch): void {
   const host = w.host;
@@ -244,7 +283,27 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     }
     if (call === "delete") watch.roots.delete(key);
     else watch.roots.set(key, { turn: turn && { run_id: turn.run_id, page: turn.page, window: turn.window, partial: turn.partial }, at: now });
+    if (turn && !watch.heldAtStart.has(turn.run_id)) watch.heldAtStart.set(turn.run_id, storyMarks(store, key.slice(2)));
     return;
+  }
+  if (call === "set" && /^f\/[^/]+$/.test(key)) {
+    const since = (store.peek(key) as { running?: { since?: unknown } | null } | undefined)?.running?.since;
+    const lease = `${key}|${String(since)}`;
+    if (typeof since === "string" && !watch.heldAtStart.has(lease)) watch.heldAtStart.set(lease, storyMarks(store, key.slice(2)));
+    return;
+  }
+  // T4, in each prompt: the memory it carries tells only of words its story held when the turn or
+  // the pass began, or holds as the call reaches the model. A plain call with no mark (write for
+  // me) names no conversation, and is left out.
+  if (call === "run" && /^t\/[^/]+$/.test(key)) {
+    const run = store.model.runs.findLast((r) => r.conv === key.slice(2));
+    if (run) promptChecks(store, watch, key.slice(2), `${run.system}\n${run.content}`, watch.heldAtStart.get(run.run_id));
+  }
+  if (call === "complete" && /^f\/[^/]+$/.test(key)) {
+    const pass = store.model.completions.findLast((c) => c.mark === key);
+    const since = (store.peek(key) as { running?: { since?: unknown } | null } | undefined)?.running?.since;
+    const prompt = pass ? [pass.request.systemPrompt ?? "", ...pass.request.messages.map((m) => m.content)].join("\n") : "";
+    promptChecks(store, watch, key.slice(2), prompt, watch.heldAtStart.get(`${key}|${String(since)}`));
   }
   // Kept once the story's root holds it: a page or a leaf of versions is written before the root
   // that names it, and goes if that write does not land. A reply comes into the root first.
@@ -550,7 +609,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    violations: [], dead: new Set(), takeovers: 0, trace: options.trace,
+    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
