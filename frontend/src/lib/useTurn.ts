@@ -355,8 +355,9 @@ export function useTurn(
   }, [id, watch]);
 
   // A reply asked for on another device, or a story changed there, is seen within seconds by a page
-  // in sight that follows nothing and waits for nothing, quietly, as on waking. The browser
-  // edition's storage is asked nothing more: no other device writes a reply there.
+  // in sight that follows nothing and waits for nothing, quietly, as on waking. The browser edition
+  // keeps what it does: there each glance would be a listing of the platform's storage, every five
+  // seconds, and a change made on another device is seen as the page is come back to.
   useEffect(() => {
     if (data.edition !== "http") return;
     return glancing(
