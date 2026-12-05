@@ -10,6 +10,7 @@ export function Modal({
   wide = false,
   tall = false,
   role = "dialog",
+  describedBy,
 }: {
   title: string;
   onClose: () => void;
@@ -20,6 +21,8 @@ export function Modal({
   tall?: boolean;
   /** A question that must be answered before anything else is an alert dialog. */
   role?: "dialog" | "alertdialog";
+  /** The id of what it says under its title, heard as it opens after its name. */
+  describedBy?: string;
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -40,6 +43,7 @@ export function Modal({
       // Its own role, written out as before: what finds a dialog by the attribute still does.
       role={role}
       aria-label={title}
+      aria-describedby={describedBy}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

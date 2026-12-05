@@ -7,6 +7,9 @@ import { answer, chat, conversationWithReply, inLocale, makeCharacter, misfits, 
 
 const box = (page: Page) => page.getByRole("alertdialog");
 
+/** A sentence found as it is within a longer text, its stops and brackets taken literally. */
+const within = (sentence: string) => new RegExp(sentence.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
 /** The window closed by its No, in the language of the page. */
 async function no(page: Page, locale: string) {
   await box(page).getByRole("button", { name: t("common.cancel", undefined, locale), exact: true }).click();
@@ -45,6 +48,11 @@ test("deleting a conversation says how many messages and facts go with it, and t
 
   await expect(box(page)).toContainText(what(3, 2));
   await expect(box(page)).toContainText(t("spending.kept"));
+  // Heard as the window opens, after its question, which names it alone: the focus is on Cancel,
+  // and what is said under the question is not read out otherwise.
+  await expect(box(page)).toHaveAccessibleName(t("chatList.confirmDelete", { title: `⁨${convo.title}⁩` }));
+  await expect(box(page)).toHaveAccessibleDescription(within(what(3, 2)));
+  await expect(box(page)).toHaveAccessibleDescription(within(t("spending.kept")));
   await answer(page, false);
   await expect(row).toBeVisible();
 });

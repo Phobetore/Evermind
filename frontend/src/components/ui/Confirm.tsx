@@ -1,7 +1,7 @@
 import { Modal } from "@/components/ui/Modal";
 import { useT } from "@/i18n/useT";
 import { oneQuestion, type Asked as AskedOf } from "@/lib/question";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
 // details: shown under the question, which stays a string: it is the box's title and its name.
@@ -74,9 +74,13 @@ function ConfirmBox({ question, action, danger, details, cancel: no, settle }: A
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // What is said under the question describes the box: the focus goes to Cancel, past it, and
+  // a screen reader would not read it out otherwise.
+  const said = useId();
+
   return (
-    <Modal title={question} role="alertdialog" onClose={() => settle(false)}>
-      {details && <div className="mb-4 min-w-0 space-y-1 text-sm text-mist [overflow-wrap:anywhere]">{details}</div>}
+    <Modal title={question} role="alertdialog" onClose={() => settle(false)} describedBy={details ? said : undefined}>
+      {details && <div id={said} className="mb-4 min-w-0 space-y-1 text-sm text-mist [overflow-wrap:anywhere]">{details}</div>}
       {/* The word for what is confirmed can be a sentence, wider than a phone in some languages:
           the buttons go one under the other, then their words break, before either leaves the box. */}
       <div className="flex flex-wrap justify-end gap-2">
