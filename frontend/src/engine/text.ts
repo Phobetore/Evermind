@@ -127,6 +127,11 @@ function keeping(s: string, kept: RegExp, mapped: (piece: string) => string): st
 /** Python's `str.lower()`. */
 export const pyLower = (s: string): string => keeping(s, NEW_LOWERED, (piece) => piece.toLowerCase());
 
+/** `mapped` over the text, the code points Unicode 16 assigned left as they are: Python 3.13 passes
+ *  them by in its case, its normalization and its categories, where a runtime on Unicode 16
+ *  decomposes some (Tulu-Tigalari, Gurung Khema) and takes others for marks (U+0897). */
+export const pyKnown = (s: string, mapped: (piece: string) => string): string => keeping(s, NEW_LOWERED, mapped);
+
 /** Python's `str.upper()`. */
 export const pyUpper = (s: string): string => keeping(s, NEW_UPPERED, (piece) => piece.toUpperCase());
 

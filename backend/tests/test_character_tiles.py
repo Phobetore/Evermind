@@ -237,6 +237,39 @@ async def test_search_finds_a_card_by_the_start_of_a_tag(client):
     assert (await client.get("/api/characters/search", params={"q": "GOTH"})).json() == [tagged["id"]]
 
 
+async def test_search_finds_a_card_whatever_the_accents_typed(client):
+    brother = await make(client, name="Frère Anselme", description="")
+    eloise = await make(client, name="Other", tagline="La lettre d'Éloïse", description="")
+    heart = await make(client, name="Third", description="Un cœur de pierre.", tags=["Épée"])
+
+    async def found(q):
+        return (await client.get("/api/characters/search", params={"q": q})).json()
+
+    assert await found("frere") == [brother["id"]]
+    assert await found("ELOISE") == [eloise["id"]]
+    assert await found("coeur") == [heart["id"]]
+    assert await found("epee") == [heart["id"]]
+
+
+async def test_search_folds_the_descriptions_off_the_event_loop(client, monkeypatch):
+    # Folding a description of megabytes takes a moment: the server answers others meanwhile.
+    await make(client, description="Elle garde le gué depuis trois hivers.")
+    original = card_text.cards_found
+    off_loop = []
+
+    def noting(words, cards):
+        try:
+            asyncio.get_running_loop()
+            off_loop.append(False)
+        except RuntimeError:
+            off_loop.append(True)
+        return original(words, cards)
+
+    monkeypatch.setattr(card_text, "cards_found", noting)
+    await client.get("/api/characters/search", params={"q": "gue"})
+    assert off_loop == [True]
+
+
 async def test_an_unknown_fields_value_is_refused(client):
     resp = await client.get("/api/characters", params={"fields": "all"})
     assert resp.status_code == 422

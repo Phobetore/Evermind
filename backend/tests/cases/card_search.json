@@ -153,7 +153,7 @@
   },
   {
    "fn": "cards_found",
-   "name": "a capital with a dot above is lowered as Python lowers it",
+   "name": "a capital with a dot above is read as its letter, the dot being an accent",
    "input": {
     "words": "İSTANBUL",
     "cards": [
@@ -172,7 +172,8 @@
     ]
    },
    "expected": [
-    "dotted"
+    "dotted",
+    "plain"
    ]
   },
   {
@@ -249,7 +250,7 @@
   },
   {
    "fn": "cards_found",
-   "name": "a sharp s is not folded into two",
+   "name": "a sharp s is read as two s",
    "input": {
     "words": "STRASSE",
     "cards": [
@@ -268,6 +269,7 @@
     ]
    },
    "expected": [
+    "sharp",
     "double"
    ]
   },
@@ -504,6 +506,358 @@
     "by_tag",
     "by_name"
    ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a word typed without its accents finds the card that has them",
+   "input": {
+    "words": "Frere",
+    "cards": [
+     {
+      "id": "anselme",
+      "name": "Frère Anselme",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "frene",
+      "name": "Frêne",
+      "tagline": "",
+      "description": "Un arbre."
+     }
+    ]
+   },
+   "expected": [
+    "anselme"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a word typed with its accents finds the card written without them",
+   "input": {
+    "words": "frère",
+    "cards": [
+     {
+      "id": "plain",
+      "name": "A",
+      "tagline": "Frere Anselme, sans accent",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "plain"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a name in capitals without its accents is found, its accents composed or written apart",
+   "input": {
+    "words": "ELOISE",
+    "cards": [
+     {
+      "id": "composed",
+      "name": "Éloïse",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "apart",
+      "name": "E\u0301loi\u0308se",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "other",
+      "name": "Elsa",
+      "tagline": "",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "composed",
+    "apart"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "strasse finds Straße, and the capital sharp s",
+   "input": {
+    "words": "strasse",
+    "cards": [
+     {
+      "id": "sharp",
+      "name": "A",
+      "tagline": "",
+      "description": "Die Straße nach Süden."
+     },
+     {
+      "id": "capital",
+      "name": "STRAẞE",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "single",
+      "name": "A",
+      "tagline": "",
+      "description": "Strase"
+     }
+    ]
+   },
+   "expected": [
+    "sharp",
+    "capital"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a sharp s typed finds the word written with two s",
+   "input": {
+    "words": "Straße",
+    "cards": [
+     {
+      "id": "double",
+      "name": "A",
+      "tagline": "",
+      "description": "Die Strasse"
+     },
+     {
+      "id": "single",
+      "name": "A",
+      "tagline": "",
+      "description": "Strase"
+     }
+    ]
+   },
+   "expected": [
+    "double"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "coeur finds cœur, whatever its case, and not chœur",
+   "input": {
+    "words": "coeur",
+    "cards": [
+     {
+      "id": "ligature",
+      "name": "A",
+      "tagline": "",
+      "description": "Un cœur de pierre."
+     },
+     {
+      "id": "capital",
+      "name": "CŒUR-DE-LION",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "other",
+      "name": "A",
+      "tagline": "",
+      "description": "Le chœur chante."
+     }
+    ]
+   },
+   "expected": [
+    "ligature",
+    "capital"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "cœur typed finds the word written oe",
+   "input": {
+    "words": "Cœur",
+    "cards": [
+     {
+      "id": "spelled",
+      "name": "A",
+      "tagline": "Un coeur fidèle",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "spelled"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "æ is read ae",
+   "input": {
+    "words": "aether",
+    "cards": [
+     {
+      "id": "joined",
+      "name": "Æther",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "other",
+      "name": "Ether",
+      "tagline": "",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "joined"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a tag is read without its accents too",
+   "input": {
+    "words": "EPEE",
+    "cards": [
+     {
+      "id": "tagged",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "Épée et sorcellerie"
+      ]
+     },
+     {
+      "id": "inside",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "Cape et épée"
+      ]
+     }
+    ]
+   },
+   "expected": [
+    "tagged"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "a letter drawn in a mathematical style is read as its letter, whatever its case",
+   "input": {
+    "words": "dark lord",
+    "cards": [
+     {
+      "id": "styled",
+      "name": "𝔇𝔞𝔯𝔨 𝔏𝔬𝔯𝔡",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "other",
+      "name": "Dark",
+      "tagline": "",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "styled"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "an accent alone is no text: it finds nothing",
+   "input": {
+    "words": "\u0301",
+    "cards": [
+     {
+      "id": "accented",
+      "name": "A",
+      "tagline": "",
+      "description": "cafe\u0301"
+     },
+     {
+      "id": "tagged",
+      "name": "A",
+      "tagline": "",
+      "description": "",
+      "tags": [
+       "\u0301"
+      ]
+     }
+    ]
+   },
+   "expected": []
+  },
+  {
+   "fn": "fold",
+   "name": "letters lose their accents and their case",
+   "input": {
+    "text": "Frère Anselme, ÉLOÏSE"
+   },
+   "expected": "frere anselme, eloise"
+  },
+  {
+   "fn": "fold",
+   "name": "accents written apart go as those composed",
+   "input": {
+    "text": "E\u0301loi\u0308se"
+   },
+   "expected": "eloise"
+  },
+  {
+   "fn": "fold",
+   "name": "the ligatures and the sharp s are spelled out, in either case",
+   "input": {
+    "text": "Cœur, ŒUVRE, Æther, ǽ, Straße, STRAẞE"
+   },
+   "expected": "coeur, oeuvre, aether, ae, strasse, strasse"
+  },
+  {
+   "fn": "fold",
+   "name": "a capital with a dot above is its letter",
+   "input": {
+    "text": "İSTANBUL"
+   },
+   "expected": "istanbul"
+  },
+  {
+   "fn": "fold",
+   "name": "a final sigma stays final",
+   "input": {
+    "text": "ΟΔΟΣ ΜΑΣ"
+   },
+   "expected": "οδος μας"
+  },
+  {
+   "fn": "fold",
+   "name": "a compatibility form is read as its letters, then lowered",
+   "input": {
+    "text": "𝔇𝔞𝔯𝔨 ℌ ℃ ﬁn Ⅻ Ａｂｃ"
+   },
+   "expected": "dark h °c fin xii abc"
+  },
+  {
+   "fn": "fold",
+   "name": "a space of another width is a space",
+   "input": {
+    "text": "a\u00a0b\u2009c"
+   },
+   "expected": "a b c"
+  },
+  {
+   "fn": "fold",
+   "name": "accents alone leave nothing",
+   "input": {
+    "text": "\u0301\u0308"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "fold",
+   "name": "what Unicode 16 added is kept as Python 3.13 keeps it, and a sigma before it is final",
+   "input": {
+    "text": "Ƛ aࢗ 𑎃 ΑΣꟜ"
+   },
+   "expected": "Ƛ aࢗ 𑎃 αςꟜ"
   }
  ]
 }
