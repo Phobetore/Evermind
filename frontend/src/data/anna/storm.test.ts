@@ -6,7 +6,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** 100 seeds in the ordinary suite, which they keep under a minute; `STORM_SEEDS=5000` plays more,
+/** 100 seeds in the ordinary suite, which they keep under a minute; `STORM_SEEDS=2500` plays more,
  *  for twenty minutes at most, `STORM_FROM` names the first, to play them in parts, and
  *  `STORM_LINKS=fast` gives every window a fast link, where odd seeds otherwise play slow ones. */
 const SEEDS = Number(process.env.STORM_SEEDS) || 100;
@@ -17,11 +17,13 @@ const MOST = 20 * 60_000;
 
 let first: number | null = null;
 let played = 0;
+/** Seeds left unplayed because the twenty minutes ran out. */
+let cut = 0;
 const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0 };
 
 // Written straight out: the runner keeps quiet what a test that passes prints on the console.
 afterAll(() => {
-  if (played < SEEDS) process.stdout.write(`storm: ${played} of ${SEEDS} seeds played in twenty minutes\n`);
+  if (cut) process.stdout.write(`storm: ${played} of ${SEEDS} seeds played in twenty minutes\n`);
   process.stdout.write(`storm: ${seen.inside} cuts had a memory pass land inside them, owed by the story they wrote; `
     + `${seen.owed} conversations owed it when the storm ended\n`);
   process.stdout.write(`storm: ${seen.runs} replies sent to the host, ${seen.takeovers} taken over by another page, `
@@ -42,7 +44,10 @@ const seeds = Array.from({ length: SEEDS }, (_, i) => FROM + i);
 
 it.for(seeds)("the storm of seed %i keeps every invariant", { timeout: 120_000 }, async (seed, context) => {
   first ??= Date.now();
-  if (Date.now() - first > MOST) context.skip();
+  if (Date.now() - first > MOST) {
+    cut++;
+    context.skip();
+  }
   try {
     const result = await storm(seed, STEPS, { links: LINKS });
     seen.inside += result.inside;
@@ -56,8 +61,15 @@ it.for(seeds)("the storm of seed %i keeps every invariant", { timeout: 120_000 }
   }
 });
 
-// After the seeds: a rule that no seed could break would be held by nothing.
-it("some seed lands a pass of the memory inside a cut, takes a reply over, and pays a pass", () => {
+// After the seeds: a run cut short by its twenty minutes did not play what it was asked to, and is
+// no pass.
+it("every seed asked for was played", () => {
+  expect(cut, "seeds left unplayed when the twenty minutes ran out").toBe(0);
+});
+
+// A rule that no seed could break would be held by nothing. Asked of a hundred seeds or more: a
+// seed or two played alone rarely land a pass inside a cut.
+it.skipIf(SEEDS < 100)("some seed lands a pass of the memory inside a cut, takes a reply over, and pays a pass", () => {
   if (played < SEEDS) return;
   expect(seen.inside).toBeGreaterThan(0);
   expect(seen.takeovers).toBeGreaterThan(0);

@@ -162,20 +162,24 @@ it answers, and that a stop is never refused for a race.
 
 `npm test` plays 100 seeds, in under a minute. Before a change to the store or to
 the replies is merged, play 5,000, with slow links on odd seeds and then with fast
-links everywhere:
+links everywhere. 5,000 seeds take about twenty-five minutes here, and a run stops
+at twenty, so each 5,000 is played in two parts of 2,500: `STORM_FROM` names the
+first seed of a part.
 
 ```bash
-cd frontend && STORM_SEEDS=5000 npx vitest run src/data/anna/storm.test.ts
-cd frontend && STORM_SEEDS=5000 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
 ```
 
-Each takes about twenty-five minutes here; past twenty a run stops and says how
-many seeds it played, so play them in parts: `STORM_FROM` names the first seed
-(`STORM_FROM=2501 STORM_SEEDS=2500`). A seed that fails is played again alone
+A run cut at twenty minutes is no pass: it fails on "every seed asked for was
+played", and says how many it played. A seed that fails is played again alone
 with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
-storm. Each run ends by saying how many conversations had a memory pass land
-between the two writes of a cut, how many replies were sent, taken over by
-another page, and how many passes of the memory were paid.
+storm. A run of 100 seeds or more ends by saying how many conversations had a
+memory pass land between the two writes of a cut, how many replies were sent,
+taken over by another page, and how many passes of the memory were paid, and
+fails if no seed did each of these.
 
 ## The browser edition
 
