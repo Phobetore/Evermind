@@ -658,6 +658,10 @@ async def test_the_export_without_sheet_is_the_form_a_program_reads_byte_for_byt
     three_calls()
     resp = await client.get("/api/spending/export.csv", params=PARIS)
     assert resp.content == written(",", BARE_ROWS)
+    # A decimal mark without the sheet, or with the sheet refused, leaves that form as it is.
+    for params in ({"decimal": "comma", **PARIS}, {"sheet": 0, "decimal": "comma", **PARIS}):
+        resp = await client.get("/api/spending/export.csv", params=params)
+        assert resp.content == written(",", BARE_ROWS)
 
 
 async def test_a_decimal_mark_that_is_neither_is_refused(client):
