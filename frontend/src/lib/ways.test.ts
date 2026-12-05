@@ -129,20 +129,33 @@ describe("the reading line", () => {
   const none = entry({ messages_total: 0, messages_included: 0, used_tokens: 400 });
   const one = entry({ messages_total: 1, messages_included: 1, used_tokens: 400 });
   test.each([
-    ["en", "What Brume reads: ≈ 1 page · no message to reread yet", "What Brume reads: ≈ 1 page · rereads 1 message, all it was asked",
-      "No message to reread yet", "Rereads 1 message, all it was asked"],
-    ["fr", "Ce que Brume lit : ≈ 1 page · aucun message à relire pour l'instant", "Ce que Brume lit : ≈ 1 page · relit 1 message, le seul demandé",
-      "Aucun message à relire pour l'instant", "Relit 1 message, le seul demandé"],
-    ["de", "Was Brume liest: ≈ 1 Seite · noch keine Nachricht zu lesen", "Was Brume liest: ≈ 1 Seite · liest 1 Nachricht erneut, mehr ist nicht verlangt",
-      "Noch keine Nachricht zu lesen", "Liest 1 Nachricht erneut, mehr ist nicht verlangt"],
-    ["es", "Lo que Brume lee: ≈ 1 página · aún no hay mensajes que releer", "Lo que Brume lee: ≈ 1 página · relee 1 mensaje, el único pedido",
-      "Aún no hay mensajes que releer", "Relee 1 mensaje, el único pedido"],
+    ["en", "What Brume reads: ≈ 1 page · no message to reread yet", "What Brume reads: ≈ 1 page · rereads the story's only message",
+      "No message to reread yet", "Rereads the story's only message"],
+    ["fr", "Ce que Brume lit : ≈ 1 page · aucun message à relire pour l'instant", "Ce que Brume lit : ≈ 1 page · relit le seul message de l'histoire",
+      "Aucun message à relire pour l'instant", "Relit le seul message de l'histoire"],
+    ["de", "Was Brume liest: ≈ 1 Seite · noch keine Nachricht zu lesen", "Was Brume liest: ≈ 1 Seite · liest die einzige Nachricht der Geschichte erneut",
+      "Noch keine Nachricht zu lesen", "Liest die einzige Nachricht der Geschichte erneut"],
+    ["es", "Lo que Brume lee: ≈ 1 página · aún no hay mensajes que releer", "Lo que Brume lee: ≈ 1 página · relee el único mensaje de la historia",
+      "Aún no hay mensajes que releer", "Relee el único mensaje de la historia"],
   ] as const)("in %s says none and one message, and one page, as they are", (locale, lineNone, lineOne, aloneNone, aloneOne) => {
     const said = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
     expect(readingLine(none, "Brume", said)).toBe(lineNone);
     expect(readingLine(one, "Brume", said)).toBe(lineOne);
     expect(readingLine(none, null, said)).toBe(aloneNone);
     expect(readingLine(one, null, said)).toBe(aloneOne);
+  });
+
+  // A way of one's own may ask for a single message: of a longer story, it is not the only one.
+  test.each([
+    ["en", "What Brume reads: ≈ 1 page · rereads 1 message, all it was asked", "Rereads 1 message, all it was asked"],
+    ["fr", "Ce que Brume lit : ≈ 1 page · relit 1 message, le seul demandé", "Relit 1 message, le seul demandé"],
+    ["de", "Was Brume liest: ≈ 1 Seite · liest 1 Nachricht erneut, mehr ist nicht verlangt", "Liest 1 Nachricht erneut, mehr ist nicht verlangt"],
+    ["es", "Lo que Brume lee: ≈ 1 página · relee 1 mensaje, el único pedido", "Relee 1 mensaje, el único pedido"],
+  ] as const)("in %s says one message asked of a longer story as the one asked", (locale, line, alone) => {
+    const said = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
+    const asked = entry({ messages_total: 5, messages_included: 1, history_limit: 1, used_tokens: 400 });
+    expect(readingLine(asked, "Brume", said)).toBe(line);
+    expect(readingLine(asked, null, said)).toBe(alone);
   });
 
   test.each([

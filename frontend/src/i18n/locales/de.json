@@ -1361,8 +1361,9 @@
       "line": "Was {name} liest: {pages} · {messages}",
       "lineVowel": "Was {name} liest: {pages} · {messages}",
       "lineNoSize": "Liest {read} Nachrichten erneut, alle verlangten",
+      "lineNoSize_one": "Liest 1 Nachricht erneut, mehr ist nicht verlangt",
       "lineNoSizeNone": "Noch keine Nachricht zu lesen",
-      "lineNoSizeOne": "Liest 1 Nachricht erneut, mehr ist nicht verlangt",
+      "lineNoSizeOne": "Liest die einzige Nachricht der Geschichte erneut",
       "lineNoSizeFull": "Liest {read} der {asked} verlangten erneut",
       "full": "Ihr Leseumfang ist voll ({capacity}): {sent}, der Rest bleibt für ihre Antwort frei.",
       "over": "Was gesendet wird ({sent}), ist mehr, als diese KI auf einmal liest ({capacity}): Karte und Erinnerungen passen nicht hinein. Wählen Sie eine leichtere Spielweise oder eine KI, die mehr liest.",
@@ -1374,8 +1375,9 @@
       "pagesSent": "≈ {count:grouped} Seiten gesendet",
       "pagesSent_one": "≈ {count:grouped} Seite gesendet",
       "rereadNone": "noch keine Nachricht zu lesen",
-      "rereadOne": "liest 1 Nachricht erneut, mehr ist nicht verlangt",
+      "rereadOne": "liest die einzige Nachricht der Geschichte erneut",
       "rereadAll": "liest {read} Nachrichten erneut, alle verlangten",
+      "rereadAll_one": "liest 1 Nachricht erneut, mehr ist nicht verlangt",
       "rereadSome": "liest {read} der {asked} verlangten erneut"
     },
     "longRoom": {

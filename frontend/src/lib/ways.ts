@@ -84,8 +84,9 @@ export function pagesPart(tokens: number, t: T, sent = false): string {
   return t(sent ? "ways.reading.pagesSent" : "ways.reading.pages", { count: pages(tokens) });
 }
 
-/** None, one and more each have their own sentence when the AI rereads all it was asked. */
-const howMany = (read: number) => (read === 0 ? "None" : read === 1 ? "One" : "");
+/** None, the story's only message and more each have their own sentence when the AI rereads all it
+ *  was asked; a single message a way asks of a longer story is one of more, said in its count. */
+const howMany = (read: number, total: number) => (read === 0 ? "None" : read === 1 && total === 1 ? "One" : "");
 
 /** French writes "qu'" before a name that begins with a vowel, and with a "y" said as one: before a
  *  consonant (Yves), not before a vowel (Yann). The other languages hold the same sentence under
@@ -96,9 +97,10 @@ const ELIDED = /^(?:[aeiouàâäéèêëîïôöùûü]|y(?=[b-df-hj-np-tv-xzç]
  *  or no capacity said, and then the messages alone. */
 export function readingLine(entry: OutlookEntry, name: string | null, t: T): string {
   const full = isFull(entry);
-  const counts = { read: entry.messages_included, asked: asked(entry) };
-  if (name === null) return t(full ? "ways.reading.lineNoSizeFull" : `ways.reading.lineNoSize${howMany(counts.read)}`, counts);
-  const messages = t(`ways.reading.reread${full ? "Some" : howMany(counts.read) || "All"}`, counts);
+  const counts = { read: entry.messages_included, asked: asked(entry), count: entry.messages_included };
+  const many = howMany(counts.read, entry.messages_total);
+  if (name === null) return t(full ? "ways.reading.lineNoSizeFull" : `ways.reading.lineNoSize${many}`, counts);
+  const messages = t(`ways.reading.reread${full ? "Some" : many || "All"}`, counts);
   return t(`ways.reading.line${ELIDED.test(name) ? "Vowel" : ""}`, { name, pages: pagesPart(entry.used_tokens, t), messages });
 }
 

@@ -1361,8 +1361,9 @@
       "line": "What {name} reads: {pages} · {messages}",
       "lineVowel": "What {name} reads: {pages} · {messages}",
       "lineNoSize": "Rereads {read} messages, all it was asked",
+      "lineNoSize_one": "Rereads 1 message, all it was asked",
       "lineNoSizeNone": "No message to reread yet",
-      "lineNoSizeOne": "Rereads 1 message, all it was asked",
+      "lineNoSizeOne": "Rereads the story's only message",
       "lineNoSizeFull": "Rereads {read} of the {asked} asked",
       "full": "Its reading capacity is full ({capacity}): {sent}, the rest is kept for its reply.",
       "over": "What is sent ({sent}) is more than this AI reads at once ({capacity}): its card and reminders do not fit. Choose a lighter way, or an AI that reads more.",
@@ -1374,8 +1375,9 @@
       "pagesSent": "≈ {count:grouped} pages sent",
       "pagesSent_one": "≈ {count:grouped} page sent",
       "rereadNone": "no message to reread yet",
-      "rereadOne": "rereads 1 message, all it was asked",
+      "rereadOne": "rereads the story's only message",
       "rereadAll": "rereads {read} messages, all it was asked",
+      "rereadAll_one": "rereads 1 message, all it was asked",
       "rereadSome": "rereads {read} of the {asked} asked"
     },
     "longRoom": {

@@ -1361,8 +1361,9 @@
       "line": "Lo que {name} lee: {pages} · {messages}",
       "lineVowel": "Lo que {name} lee: {pages} · {messages}",
       "lineNoSize": "Relee {read} mensajes, todos los pedidos",
+      "lineNoSize_one": "Relee 1 mensaje, el único pedido",
       "lineNoSizeNone": "Aún no hay mensajes que releer",
-      "lineNoSizeOne": "Relee 1 mensaje, el único pedido",
+      "lineNoSizeOne": "Relee el único mensaje de la historia",
       "lineNoSizeFull": "Relee {read} de los {asked} pedidos",
       "full": "Su capacidad de lectura está llena ({capacity}): {sent}, el resto queda para su respuesta.",
       "over": "Lo que se envía ({sent}) supera lo que esta IA lee de una vez ({capacity}): su ficha y sus recordatorios no caben. Elija una forma más ligera, o una IA que lea más.",
@@ -1374,8 +1375,9 @@
       "pagesSent": "≈ {count:grouped} páginas enviadas",
       "pagesSent_one": "≈ {count:grouped} página enviada",
       "rereadNone": "aún no hay mensajes que releer",
-      "rereadOne": "relee 1 mensaje, el único pedido",
+      "rereadOne": "relee el único mensaje de la historia",
       "rereadAll": "relee {read} mensajes, todos los pedidos",
+      "rereadAll_one": "relee 1 mensaje, el único pedido",
       "rereadSome": "relee {read} de los {asked} pedidos"
     },
     "longRoom": {
