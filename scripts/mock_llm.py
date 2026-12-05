@@ -220,7 +220,10 @@ class Handler(BaseHTTPRequestHandler):
 
         system = next((m["content"] for m in payload.get("messages", [])
                        if m.get("role") == "system"), "")
-        continued = _continued(payload.get("messages", [])) if "MOCK_ECHOES" in said else ""
+        # The reply a continuation goes on with, and in a conversation that says MOCK_ECHOES, the
+        # one whose end it says again first.
+        going_on = _continued(payload.get("messages", []))
+        continued = going_on if "MOCK_ECHOES" in said else ""
 
         memory = "memory-keeper" in system
         # The turns a pass reads, by the number each is given, only under NEWEST TURNS: the text
@@ -316,10 +319,10 @@ class Handler(BaseHTTPRequestHandler):
                                                "content": f"{char} trusts the player now."}]
                 reply = json.dumps(corrected, ensure_ascii=False)
         else:
-            # A continuation that says its reply's end again goes on with a reply that one does not
-            # hold yet: continued by its own start or by its last part, it would say it again with no
-            # echo at all.
-            replies = [r for r in REPLIES if r.replace("{char}", char)[:20] not in continued]
+            # A continuation goes on with a reply that the one it continues does not hold yet:
+            # continued by its own start or by its last part, it would say it again whole, and a
+            # repeat is left out, so that a Continue would add nothing one time in three.
+            replies = [r for r in REPLIES if r.replace("{char}", char)[:20] not in going_on]
             reply = random.choice(replies or REPLIES).replace("{char}", char)
 
         # A conversation that says MOCK_SAYS_word gets a reply of its own, which

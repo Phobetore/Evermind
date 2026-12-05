@@ -175,19 +175,36 @@ def test_anti_coincidence_and_delegation_rules_present():
 
 LENGTH_LINES = {
     "short": "[Length: one tight paragraph, at most 100 words.]",
-    "medium": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]",
-    "long": ("[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something "
+    "medium": "[Length: 1 to 3 paragraphs, at most 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something "
              "Alex can react to.]"),
+}
+# What a continuation may add, by the same length.
+CONTINUE_LINES = {
+    "short": "[Length: at most 60 more words.]",
+    "medium": "[Length: at most 150 more words.]",
+    "long": "[Length: at most 300 more words.]",
 }
 
 
-def by_length(length, character=None, conversation=None, messages=None):
+def by_length(length, character=None, conversation=None, messages=None, continuing=False):
     return build_chat_payload(
         character=character or make_character(), persona=PERSONA,
         conversation=conversation or {"summary": ""},
         messages=messages or [make_message("user", "Hello", 0)], connection=make_connection(),
-        reply_length=length,
+        reply_length=length, continuing=continuing,
     )
+
+
+def test_a_continuation_reads_last_the_most_it_may_add_by_its_way_s_length():
+    for length, line in CONTINUE_LINES.items():
+        payload = by_length(length, continuing=True)
+        blocks = payload.post_history.split("\n\n")
+        assert blocks[-2] == line, length
+        assert blocks[-1].startswith("[Stay in character as Serana."), length
+        assert LENGTH_LINES[length] not in payload.post_history and "[Length:" not in payload.system
+    # No length, no line, continuation or not.
+    assert "[Length:" not in by_length(None, continuing=True).post_history
 
 
 def test_each_length_is_read_last_with_its_words_just_before_the_reminder_of_who_to_play():

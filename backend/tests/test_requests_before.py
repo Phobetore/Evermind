@@ -169,8 +169,8 @@ LENGTH_BEFORE = {
 }
 LENGTH_AFTER = {
     "short": "[Length: one tight paragraph, at most 100 words.]",
-    "medium": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]",
-    "long": ("[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something "
+    "medium": "[Length: 1 to 3 paragraphs, at most 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something "
              "{{user}} can react to.]"),
 }
 _REMINDER = "[Stay in character as "
@@ -307,7 +307,7 @@ def test_a_reply_s_request_changes_as_named_and_in_nothing_else():
     after = "ROLEPLAY RULES:\n12. Vary." + RULE_13_AFTER
     long_before = ("LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, with deep "
                    "sensory and emotional detail — still ending on something Alex can react to.")
-    long_after = ("[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on "
+    long_after = ("[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on "
                   "something Alex can react to.]")
 
     def openai(system: str, closing: str) -> dict:
@@ -319,7 +319,7 @@ def test_a_reply_s_request_changes_as_named_and_in_nothing_else():
         return {"model": "m", "system": system, "messages": [
             {"role": "user", "content": f"Hello.\n\n[{closing}]"}]}
 
-    medium = "[Length: 1 to 3 paragraphs, about 120 to 250 words.]"
+    medium = "[Length: 1 to 3 paragraphs, at most 250 words.]"
     for body in (openai, anthropic):
         assert as_changed(body(rules, reminder)) == body(after, f"{medium}\n\n{reminder}")
         assert (as_changed(body(f"{rules}{_STANDING}{long_before}", reminder))

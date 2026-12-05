@@ -147,6 +147,9 @@ export interface ChatInput {
   /** True: the stats also name the facts shown, by their ids, for a reply to keep what was sent
    *  with it. */
   fact_ids?: boolean;
+  /** True: the turns end on the instruction that continues a reply, which is told the most it
+   *  may add rather than the length of a reply. */
+  continuing?: boolean;
 }
 
 /** What the builder reports about the prompt it made: the first six are shown, the last
@@ -560,16 +563,24 @@ function buildSystem(parts: SystemParts): { system: string; reminders: number } 
 }
 
 // The length a way asks for, in words: read last, a count of words is kept better than a
-// description at the head of the prompt, and the same whatever the length of the story.
+// description at the head of the prompt, and the same whatever the length of the story. A bound,
+// not a range: a model keeps to "at most" and runs past the top of "about".
 // A Map, not an object: "constructor" is no length.
 const LENGTH_LINES = new Map([
   ["short", "[Length: one tight paragraph, at most 100 words.]"],
-  ["medium", "[Length: 1 to 3 paragraphs, about 120 to 250 words.]"],
+  ["medium", "[Length: 1 to 3 paragraphs, at most 250 words.]"],
   [
     "long",
-    "[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something " +
+    "[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something " +
       "{{user}} can react to.]",
   ],
+]);
+// What a continuation may add, by the same length: told nothing, or a whole reply's count, it
+// writes a second reply's worth after the first.
+const CONTINUE_LENGTH_LINES = new Map([
+  ["short", "[Length: at most 60 more words.]"],
+  ["medium", "[Length: at most 150 more words.]"],
+  ["long", "[Length: at most 300 more words.]"],
 ]);
 
 interface Turn {
@@ -742,8 +753,9 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
     restatedCost = estimateTokens(substitute(restated, charName, userName));
   }
   // Before the scene directive, which the player wrote and which wins when it says otherwise.
-  // Null, a continuation, has no length of its own; left out, the medium one.
-  const lengthLine = input.reply_length === null ? undefined : LENGTH_LINES.get(input.reply_length ?? "medium");
+  // Null asks for no length; left out, the medium one. A continuation reads the most it may add.
+  const lines = input.continuing ? CONTINUE_LENGTH_LINES : LENGTH_LINES;
+  const lengthLine = input.reply_length === null ? undefined : lines.get(input.reply_length ?? "medium");
   if (lengthLine) postBits.push(lengthLine);
   const sceneDirective = pyStrip(conversation?.author_note || "");
   if (sceneDirective) postBits.push(`[Scene directive from ${userName}]: ${sceneDirective}`);

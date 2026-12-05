@@ -113,16 +113,31 @@ async def test_continue_appends_to_active_variant(client, fake_provider):
     assert len(messages) == 3
 
 
-async def test_a_reply_is_told_its_length_and_a_continuation_is_not(client, fake_provider):
+async def test_a_reply_is_told_its_length_and_a_continuation_the_most_it_may_add(client, fake_provider):
     convo = await setup_conversation(client)
     await send(client, convo["id"])
-    assert "[Length: 1 to 3 paragraphs" in fake_provider.captured["payload"].post_history
+    assert fake_provider.captured["payload"].post_history.startswith(
+        "[Length: 1 to 3 paragraphs, at most 250 words.]\n\n")
     fake_provider.script = [ProviderEvent(type="delta", text=" And more."), ProviderEvent(type="done")]
     await send(client, convo["id"], content=None, mode="continue")
     payload = fake_provider.captured["payload"]
     assert payload.messages[-1]["content"] == chat_service._CONTINUE_INSTRUCTION
-    assert "[Length:" not in payload.post_history and "[Length:" not in payload.system
-    assert payload.post_history.startswith("[Stay in character as Serana.")
+    assert "[Length:" not in payload.system
+    assert payload.post_history.startswith(
+        "[Length: at most 150 more words.]\n\n[Stay in character as Serana.")
+
+
+async def test_a_way_of_one_s_own_gives_a_continuation_the_line_of_its_length(client, fake_provider):
+    convo = await setup_conversation(client)
+    made = (await client.post("/api/ways", json={"from": "balanced", "name": "Mine"})).json()
+    assert (await client.put(f"/api/ways/{made['id']}", json={"reply_length": "long"})).status_code == 200
+    assert (await client.patch(f"/api/conversations/{convo['id']}",
+                               json={"play_style": made["id"]})).status_code == 200
+    await send(client, convo["id"])
+    fake_provider.script = [ProviderEvent(type="delta", text=" And more."), ProviderEvent(type="done")]
+    await send(client, convo["id"], content=None, mode="continue")
+    assert fake_provider.captured["payload"].post_history.startswith(
+        "[Length: at most 300 more words.]\n\n")
 
 
 async def test_impersonation_trimmed(client, fake_provider):

@@ -81,8 +81,11 @@ function Waiting({ name, thinking, since }: { name: string; thinking: boolean; s
 }
 
 /** The reply being written: the only thing on screen that follows its words. */
-function StreamBubble({ text, character, arriving, thinking, since, onGrow }: {
+function StreamBubble({ text, base, character, arriving, thinking, since, onGrow }: {
   text: LiveText;
+  /** The reply being continued, as it was before: until something is added to it, the bubble
+   *  still waits, under its words. Empty for a reply written anew. */
+  base: string;
   character: Character;
   arriving: boolean;
   /** Its model reasons, whether it said so apart or writes it into the reply. */
@@ -100,8 +103,15 @@ function StreamBubble({ text, character, arriving, thinking, since, onGrow }: {
         <span className="chat-name font-display font-semibold text-ember-300">{character.name}</span>
         <div className="mt-1">
           {words ? (
-            // An action still being written shows closed, not as a bare asterisk.
-            <RpText text={closeOpenAction(words)} streaming={arriving} />
+            <>
+              {/* An action still being written shows closed, not as a bare asterisk. */}
+              <RpText text={closeOpenAction(words)} streaming={arriving} />
+              {words === base && (
+                <p className="mt-1">
+                  <Waiting name={character.name} thinking={thinking} since={since} />
+                </p>
+              )}
+            </>
           ) : (
             <Waiting name={character.name} thinking={thinking} since={since} />
           )}
@@ -1073,7 +1083,8 @@ function ChatView({ id }: { id: string }) {
 
               {busy && (
                 <StreamBubble
-                  text={text} character={character} arriving={!lost} thinking={thinking} since={since} onGrow={followBottom}
+                  text={text} base={messages.find((m) => m.id === writing)?.content ?? ""} character={character}
+                  arriving={!lost} thinking={thinking} since={since} onGrow={followBottom}
                 />
               )}
 
@@ -1097,7 +1108,8 @@ function ChatView({ id }: { id: string }) {
                       {t("chat.unreplied.letEvermindRetry")}
                     </button>
                   )}
-                  {!busy && !lost && !refusal && (
+                  {/* Under a ceiling typed by hand that still holds, Retry would fail the same way. */}
+                  {!busy && !lost && !refusal && !liftable && (
                     <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>

@@ -24,9 +24,9 @@ _CONTINUED = "a continuation is told its reply was cut off, and to write only wh
 # everyday word the scene uses anyway, which would wake the entry in every scene.
 _KEYS = "the card prompt asks for keys that name their subject, never an everyday word"
 # The default rules keep the person and tense of the opening in place of a rule of length, and the
-# length a way asks for is read last, in words, the medium one included.
+# length a way asks for is read last, as the most words a reply may have, the medium one included.
 _VOICE_AND_LENGTH = ("the default rules keep the narrative voice of the opening, and each length is "
-                     "read last, in words")
+                     "read last, as the most words a reply may have")
 # The same, as counted: an outlook's card part holds the rules and the length line.
 _LENGTH_COUNTED = "an outlook counts the rules and the length line as they now read"
 # A loop sent back to a model makes the next reply loop: the stored text stays, what is sent of it
@@ -37,7 +37,7 @@ CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
         _CONTINUED,
     ("chat.json", "build_chat_payload",
      "a card's note when a reply is continued opens the instruction, the reply left as it stopped"):
-        f"{_CONTINUED}; {_VOICE_AND_LENGTH}, but for a continuation, which has no length of its own",
+        f"{_CONTINUED}; {_VOICE_AND_LENGTH}, and a continuation the most words it may add",
     ("defaults.json", "default_prompts", "every default prompt"): f"{_KEYS}; {_VOICE_AND_LENGTH}",
     ("payloads.json", "build_card_payload", "card: a character from a brief"): _KEYS,
     ("payloads.json", "build_card_payload", "card: a scenario from a brief"): _KEYS,

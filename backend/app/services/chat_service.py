@@ -347,9 +347,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             messages=history, connection=for_engine(call),
             global_instructions=settings.get("global_instructions") or "",
             memories=memories, lore_entries=lore_entries,
-            # A continuation has no length of its own: told a whole reply's count of words last,
-            # it would write a second reply's worth after the first.
-            reply_length=None if continue_mode else way["reply_length"],
+            # A continuation is told the most it may add, by the way's length.
+            reply_length=way["reply_length"], continuing=continue_mode,
             history_limit=way["history_limit"],
             relevance_scores=relevance_scores,
             retrieved_passages=passages,
@@ -670,6 +669,11 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                                             meta=target["meta"], reread=True)
         return {"kind": "nothing_added", "message": "The model had nothing to add."}
     if not text:
+        if continue_mode and trim_reply("".join(chunks), char_name=char_name,
+                                        user_name=user_name).strip():
+            # It wrote, but only what the reply already said: nothing to add, however long it
+            # thought before.
+            return {"kind": "nothing_added", "message": "The model had nothing to add."}
         if why := unwritten(Answer(text, thought, stop)):
             failure = {"kind": why.kind, "message": why.message}
             if why.reason:

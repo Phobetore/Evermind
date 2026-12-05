@@ -425,12 +425,20 @@ def _place_at_depths(turns: list[dict], texts: dict[int, str]) -> list[str]:
 
 
 # The length a way asks for, in words: read last, a count of words is kept better than a
-# description at the head of the prompt, and the same whatever the length of the story.
+# description at the head of the prompt, and the same whatever the length of the story. A bound,
+# not a range: a model keeps to "at most" and runs past the top of "about".
 _LENGTH_LINES = {
     "short": "[Length: one tight paragraph, at most 100 words.]",
-    "medium": "[Length: 1 to 3 paragraphs, about 120 to 250 words.]",
-    "long": ("[Length: 3 to 5 rich paragraphs, about 300 to 500 words, still ending on something "
+    "medium": "[Length: 1 to 3 paragraphs, at most 250 words.]",
+    "long": ("[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something "
              "{{user}} can react to.]"),
+}
+# What a continuation may add, by the same length: told nothing, or a whole reply's count, it
+# writes a second reply's worth after the first.
+_CONTINUE_LENGTH_LINES = {
+    "short": "[Length: at most 60 more words.]",
+    "medium": "[Length: at most 150 more words.]",
+    "long": "[Length: at most 300 more words.]",
 }
 
 
@@ -446,8 +454,13 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
                        fold_leading_assistant: bool = False,
                        insertions: bool = True,
                        reminders: dict | None = None,
-                       fact_ids: bool = False) -> PromptPayload:
-    """``insertions`` False leaves out what the card says to the character among the turns
+                       fact_ids: bool = False,
+                       continuing: bool = False) -> PromptPayload:
+    """``reply_length`` None asks for no length. ``continuing`` True: the turns end on the
+    instruction that continues a reply, which is told the most it may add rather than the
+    length of a reply.
+
+    ``insertions`` False leaves out what the card says to the character among the turns
     (its note, its entries at a depth): the ghostwriter, who writes as the player, has no use
     for them. ``reminders`` is a way of playing's six reminder fields (ways.py); None gives the
     figures from before ways existed. Given, the stats also say what the card, the reminders
@@ -531,7 +544,7 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
         restated_cost = estimate_tokens(substitute(post_bits[-1], char_name=char_name,
                                                    user_name=user_name))
     # Before the scene directive, which the player wrote and which wins when it says otherwise.
-    length_line = _LENGTH_LINES.get(reply_length)
+    length_line = (_CONTINUE_LENGTH_LINES if continuing else _LENGTH_LINES).get(reply_length)
     if length_line:
         post_bits.append(length_line)
     scene_directive = ((conversation or {}).get("author_note") or "").strip()
