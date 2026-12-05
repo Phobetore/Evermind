@@ -87,18 +87,20 @@ test("Delete from here says how many messages follow, and what the memory does",
   const messages = page.locator("[data-message-id]");
   await expect(messages).toHaveCount(5);
 
-  for (const [index, question] of [
-    [0, t("chat.message.confirmDeleteFrom", { count: 4 })],
-    [3, t("chat.message.confirmDeleteFrom", { count: 1 })],
-    [4, t("chat.message.confirmDeleteLast")],
+  // The question is the window's name, and what the memory does is said under it, and heard after.
+  const memory = t("chat.message.confirmDeleteMemory");
+  for (const [index, question, said] of [
+    [0, t("chat.message.confirmDeleteFrom", { count: 4 }), memory],
+    [3, t("chat.message.confirmDeleteFrom", { count: 1 }), memory],
+    [4, t("chat.message.confirmDeleteLast"), ""],
   ] as const) {
     await messages.nth(index).getByTitle(t("chat.message.deleteFromTitle")).click();
     await expect(box(page)).toHaveAccessibleName(question);
+    await expect(box(page)).toHaveAccessibleDescription(said);
     await answer(page, false);
   }
-  expect(t("chat.message.confirmDeleteFrom", { count: 1 })).toBe(
-    "Delete this message and the one after it? The memory goes back to what it knew then.",
-  );
+  expect(t("chat.message.confirmDeleteFrom", { count: 1 })).toBe("Delete this message and the one after it?");
+  expect(memory).toBe("The memory goes back to what it knew then.");
   await expect(messages).toHaveCount(5);
 });
 

@@ -86,8 +86,10 @@ export function ChatMessage({
    *  so that a No hands the focus back to it, and no spinner shows for what nobody has agreed to. */
   async function act(what: "branch" | "delete", action: () => Promise<unknown>) {
     const deleting = after ? t("chat.message.confirmDeleteFrom", { count: after }) : t("chat.message.confirmDeleteLast");
+    // Under the question, which names the box alone and is kept short for its title.
+    const memory = after ? <p>{t("chat.message.confirmDeleteMemory")}</p> : undefined;
     const asked = what === "delete"
-      ? await confirm(deleting, { action: t("common.delete"), danger: true })
+      ? await confirm(deleting, { action: t("common.delete"), danger: true, details: memory })
       : await confirm(t("chat.message.confirmBranch"), { action: t("chat.message.branchAction") });
     if (!asked) return;
     setWorking(what);
