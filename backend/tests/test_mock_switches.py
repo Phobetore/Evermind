@@ -125,7 +125,7 @@ def acts(answer):
 LOOP_START = ("*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* "
               "Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas "
               "tout, pas encore. Asseyez-vous d'abord. ")
-LOOP_SAID = "Elle nous a frappés. Elle nous a aimés. "
+LOOP_SAID = "Elle nous a appelés. Elle nous a aidés. "
 
 
 def loops(answer, words: int = 400):

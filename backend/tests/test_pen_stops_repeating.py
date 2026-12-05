@@ -128,8 +128,8 @@ async def test_a_loop_that_fills_the_pens_room_is_stopped_inside_it(client, mode
 
     assert resp.json() == {"text": cut_repeat(loop)}
     # Its first sentence once, never the second: the loop did not reach the box.
-    assert resp.json()["text"].count("Elle nous a frappés.") == 1
-    assert "Elle nous a aimés." not in resp.json()["text"]
+    assert resp.json()["text"].count("Elle nous a appelés.") == 1
+    assert "Elle nous a aidés." not in resp.json()["text"]
     assert model.closed and not model.ended
 
 
@@ -347,7 +347,7 @@ async def test_a_pen_that_loops_after_what_is_typed_is_cut_in_what_it_adds_alone
 async def test_a_repeat_placed_in_what_is_typed_leaves_the_pen_nothing_to_add(client, model):
     convo = await told(client, model)
     # Too short a refrain to be a repeat alone: what the pen goes on with makes it one.
-    said = "Elle nous a frappés. Elle nous a aimés. "
+    said = "Elle nous a appelés. Elle nous a aidés. "
     draft = said * 10
     assert cut_repeat(draft) is None and cut_repeat(join_continuation(draft, said * 40)) is not None
     writes(model, said * 40, "length")

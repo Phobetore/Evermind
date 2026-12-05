@@ -39,11 +39,11 @@ from .test_my_ais_api import Model
 START = ("*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* "
          "Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, "
          "pas encore. Asseyez-vous d'abord.")
-SAID = "Elle nous a frappés. Elle nous a aimés."
+SAID = "Elle nous a appelés. Elle nous a aidés."
 # Forty healthy words, then the same two sentences up to a ceiling, as a model that loops writes.
 LOOPING = START + " " + " ".join(SAID.split(" ") * 50)
 # What the engine keeps of it: the start, and the first time of the repeat as it places it.
-KEPT = START + " Elle nous a frappés."
+KEPT = START + " Elle nous a appelés."
 # What a model is then sent of it: the repeat left out whole, back to the sentence before it.
 SENT = START
 CASES = Path(__file__).resolve().parent / "cases" / "repeats.json"
@@ -560,7 +560,7 @@ async def test_a_reply_stopped_under_mock_loops_is_sent_cut_after_and_never_cont
     assert await send(client, convo["id"], content="And then?") is None
     sent = payloads[-1].messages
     assert {"role": "assistant", "content": SENT} in sent
-    assert not any("Elle nous a frappés" in str(m["content"]) for m in sent)
+    assert not any("Elle nous a appelés" in str(m["content"]) for m in sent)
     assert "repeated" not in (await last_reply(client, convo["id"]))["meta"]
 
 

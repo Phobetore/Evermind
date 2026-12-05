@@ -12,7 +12,7 @@ const character = { id: "c1", kind: "character", name: "Vane", avatar_url: null,
 
 const START = "*Elle pose la lettre sur la table.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Asseyez-vous d'abord.";
 // Words that repeat themselves up to a ceiling, as a model that loops writes them.
-const LOOPING = `${START} ${"Elle nous a frappés. Elle nous a aimés. ".repeat(50).trim()}`;
+const LOOPING = `${START} ${"Elle nous a appelés. Elle nous a aidés. ".repeat(50).trim()}`;
 
 /** A reply as the page draws it: the last one unless `isLast` says otherwise, nothing being written. */
 function drawn(content: string, meta: Record<string, unknown>, isLast = true) {
@@ -41,7 +41,7 @@ const STOPPED = { repeated: { "0": { model_id: "a", sent: START } } };
 const AT_CEILING = { ceiling: { "0": 1024 }, cut: { "0": { mode: "fixed", length: "medium", thought: false } } };
 
 test("a reply stopped for repeating itself says so, and offers to write it again, never to continue it", () => {
-  const html = drawn(`${START} Elle nous a frappés.`, STOPPED);
+  const html = drawn(`${START} Elle nous a appelés.`, STOPPED);
   expect(html).toContain(say("chat.message.cutRepeat"));
   expect(helps(html)).toEqual([say("chat.message.retry")]);
   expect(continued(html)).toBe(false);
@@ -77,14 +77,14 @@ test("a whole reply whose words repeat has no line, and no Continue", () => {
 });
 
 test("an older reply stopped for repeating itself keeps a short mark, without its line", () => {
-  const html = drawn(`${START} Elle nous a frappés.`, STOPPED, false);
+  const html = drawn(`${START} Elle nous a appelés.`, STOPPED, false);
   expect(html).toMatch(new RegExp(`data-repeat-mark[^>]*>${say("chat.message.cutRepeatShort")}<`));
   expect(html).not.toContain(say("chat.message.cutRepeat"));
   expect(html).not.toContain("data-ceiling-mark");
 });
 
 test("a reply stopped for repeating itself in the middle of an action shows it closed", () => {
-  const html = drawn("*Elle nous a frappés", STOPPED);
+  const html = drawn("*Elle nous a appelés", STOPPED);
   expect(html).not.toMatch(/>\*Elle/);
-  expect(html).toContain("<em>Elle nous a frappés</em>");
+  expect(html).toContain("<em>Elle nous a appelés</em>");
 });

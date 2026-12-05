@@ -12,7 +12,7 @@ import { addModel, chat, conversationWithReply, inLocale, misfits, MOCK, replyEn
 test.use({ viewport: { width: 390, height: 844 } });
 
 /** The two sentences the fake model says again and again. */
-const SAID = ["Elle nous a frappés.", "Elle nous a aimés."];
+const SAID = ["Elle nous a appelés.", "Elle nous a aidés."];
 
 /**
  * A conversation with one exchange in it, on an AI of its own whose ceiling leaves the loop room
