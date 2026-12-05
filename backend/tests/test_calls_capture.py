@@ -533,6 +533,19 @@ async def test_the_speed_test_says_what_it_cost(client, monkeypatch):
     assert (await client.post(f"/api/models/{ai['id']}/benchmark")).json()["cost"] is None
 
 
+async def test_the_speed_test_s_cost_counts_what_a_key_of_one_s_own_billed(client, monkeypatch):
+    ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore")
+    # On a key of one's own OpenRouter charges nothing and says apart what the provider billed.
+    usage = {"prompt_tokens": 40, "completion_tokens": 12, "cost": 0, "is_byok": True,
+             "cost_details": {"upstream_inference_cost": 0.0004}}
+    model = Model(answered("Rain falls on the quiet street.", usage))
+    monkeypatch.setattr("app.routers.models.get_provider", model.provider)
+    got = (await client.post(f"/api/models/{ai['id']}/benchmark")).json()
+    [row] = await recorded("speed")
+    assert (row["cost"], row["cost_upstream"]) == (0, 0.0004)
+    assert got["cost"] == 0.0004
+
+
 async def test_the_server_s_stop_ends_a_reply_and_a_draft_being_written(client, monkeypatch):
     """Ctrl+Break ends the process as soon as the lifespan returns: whatever it has not ended
     stays running. A reply and a card draft end there as a server going down ends them."""
