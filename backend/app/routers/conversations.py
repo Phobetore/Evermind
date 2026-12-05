@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable
 from typing import Literal
 
 import aiosqlite
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, Query, UploadFile
 
 from ..db import get_db
 from ..errors import AppError, NotFoundError
@@ -48,6 +48,14 @@ async def _once(db: aiosqlite.Connection, client_id: str | None,
 async def list_conversations(character_id: str | None = None,
                              db: aiosqlite.Connection = Depends(get_db)):
     return await repo.list_all(db, character_id=character_id)
+
+
+# Before the route of one conversation, which would take "search" for an id.
+@router.get("/conversations/search")
+async def search_conversations(q: str = Query("")):
+    """The conversations one of whose messages holds `q`, in the list's order, 30 at most: each with
+    the newest such message's position and the words around them."""
+    return await repo.search(q)
 
 
 @router.post("/conversations", status_code=201)

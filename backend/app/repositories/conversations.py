@@ -1,12 +1,13 @@
+import asyncio
 import re
 
 import aiosqlite
 
-from ..db import write_transaction
+from ..db import connect, write_transaction
 from ..errors import AppError
 from ..prompting import ways
 from ..prompting.memory_changes import MAX_TURNS_PER_RUN
-from ..services import backdrop
+from ..services import backdrop, message_search
 from . import characters as characters_repo
 from . import ways as ways_repo
 from .base import dumps, loads, new_id, now_iso
@@ -94,7 +95,7 @@ _FACT_COUNT = ("(SELECT COUNT(*) FROM memories f WHERE f.conversation_id = c.id"
                " AND f.outdated_at IS NULL AND f.forgotten_at IS NULL)")
 
 
-async def list_all(db: aiosqlite.Connection, character_id: str | None = None) -> list[dict]:
+async def _listed(db: aiosqlite.Connection, character_id: str | None = None) -> list:
     """Newest first by ``active_at``, the moment the list shows: the last message, or the last
     change when there is none, and a reply written again since; never before the conversation
     was made, as a branch's copied messages are. A change of its fields does not move up a
@@ -110,13 +111,63 @@ async def list_all(db: aiosqlite.Connection, character_id: str | None = None) ->
         sql += " WHERE c.character_id = ?"
         params.append(character_id)
     sql += " GROUP BY c.id ORDER BY active_at DESC"
-    rows = await (await db.execute(sql, params)).fetchall()
+    return await (await db.execute(sql, params)).fetchall()
+
+
+async def list_all(db: aiosqlite.Connection, character_id: str | None = None) -> list[dict]:
+    """In the list's order (``_listed``)."""
+    rows = await _listed(db, character_id)
     out = []
     for row in rows:
         convo = convo_to_out(row)
         convo["character"] = await characters_repo.get(db, convo["character_id"])
         out.append(convo)
     return out
+
+
+SEARCH_FOUND = 30  # conversations found at most: past them, a person types more words
+_SEARCH_BATCH = 500
+
+
+def _newest_holding(holds, words: str, rows) -> dict | None:
+    """The first of the messages (the newest first) whose version shown holds the words."""
+    for row in rows:
+        content = message_to_out(row)["content"]
+        if isinstance(content, str) and holds(content):
+            return {"position": row["position"], "excerpt": message_search.excerpt(content, words)}
+    return None
+
+
+async def search(words: str) -> list[dict]:
+    """The conversations one of whose messages holds ``words`` in one piece, in the version it
+    shows, whatever their case and their accents (``fold``), in the list's order: each once, with
+    its newest such message's position and the words around them. Words of fewer than two
+    characters find nothing. With no index, the messages of one conversation after another, the
+    newest first, by batches, read on a connection of its own and folded off the event loop."""
+    words = words.strip()
+    if len(words) < 2:
+        return []
+    holds = await asyncio.to_thread(message_search.holder, words)
+    found: list[dict] = []
+    conn = await connect()
+    try:
+        for convo in await _listed(conn):
+            cursor = await conn.execute(
+                "SELECT position, variants, active_index FROM messages WHERE conversation_id = ?"
+                " ORDER BY position DESC", (convo["id"],))
+            try:
+                while batch := await cursor.fetchmany(_SEARCH_BATCH):
+                    hit = await asyncio.to_thread(_newest_holding, holds, words, batch)
+                    if hit:
+                        found.append({"id": convo["id"], **hit})
+                        break
+            finally:
+                await cursor.close()
+            if len(found) == SEARCH_FOUND:
+                break
+    finally:
+        await conn.close()
+    return found
 
 
 _BACKDROP = ("SELECT backdrop, backdrop_strength, wallpaper_path, wallpaper_opacity, play_style"

@@ -322,7 +322,7 @@ def _enough_letters(text: str) -> bool:
     return False
 
 
-def _binds(c: str) -> bool:
+def binds(c: str) -> bool:
     """Whether a code point belongs to the one before it: cutting before it splits a character."""
     point = ord(c)
     return (unicodedata.category(c)[0] == "M" or point in (0x200D, 0xFE0E, 0xFE0F)
@@ -339,7 +339,7 @@ def _cut(text: str) -> str:
             cut = space
     # Never between a character and what composes it, without Intl.Segmenter on the other side,
     # whose cuts follow the browser's version of ICU.
-    while cut > 0 and (_binds(text[cut]) or text[cut - 1] == "‍"):
+    while cut > 0 and (binds(text[cut]) or text[cut - 1] == "‍"):
         cut -= 1
     flags = 0
     while flags < cut and 0x1F1E6 <= ord(text[cut - 1 - flags]) <= 0x1F1FF:
