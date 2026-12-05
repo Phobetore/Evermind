@@ -1838,8 +1838,24 @@ function leftovers(store: FakeStore, fail: (s: string) => void): void {
   }
 }
 
+/** T10: once nothing else writes, a message sent to a conversation that holds no turn is never
+ *  refused as changed elsewhere: whatever the storm left of its story, it can be written on. */
+async function sendsLand(result: Result, fail: (s: string) => void): Promise<void> {
+  const raw = server(result.store);
+  const w = await windowOn(result.store, "last-sender", { skew: 0, link: null, leafMs: 0 });
+  for (const id of raw.conversations()) {
+    if (raw.value<{ turn: unknown }>(`t/${id}`)?.turn) continue;
+    const sent = w.data.turns.start({ conversation_id: id, mode: "send", content: "Once more." });
+    const error = await drive(sent.then(() => null, (e: unknown) => e));
+    if (kindOf(error) === "conflict") fail(`[turns] T10 a send to ${id.slice(0, 6)}, once everything settled, was refused conflict`);
+    if (!(await rest())) fail(`[turns] T10 ${id.slice(0, 6)}: the timers never came to rest`);
+  }
+  await w.kv.idle();
+}
+
 /** Throws an error that names the seed if an invariant does not hold: once everything is settled,
- *  then again after a day and a sweep. Says how many conversations had a pass land inside a cut. */
+ *  then again after a day and a sweep, then a message sent to each conversation. Says how many
+ *  conversations had a pass land inside a cut. */
 export async function check(result: Result): Promise<Checked> {
   const errors: string[] = [...result.faults.map((f) => `[run] ${f}`)];
   const fail = (s: string) => errors.push(s);
@@ -1852,6 +1868,7 @@ export async function check(result: Result): Promise<Checked> {
   await sweeper.kv.idle();
   await checkOnce(result, "after", fail);
   leftovers(result.store, fail);
+  await sendsLand(result, fail);
   if (errors.length) throw new Error(`seed ${result.seed}:\n  ${errors.slice(0, 20).join("\n  ")}`);
   const model = result.store.model;
   return {
