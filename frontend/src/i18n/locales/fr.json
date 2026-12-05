@@ -542,7 +542,12 @@
       "connectionWait": "En attente de la connexion… la fiche continue de s'écrire entre-temps.",
       "missing": "Il manque encore\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "missingCut": "Le modèle a manqué de place avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
-      "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque."
+      "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
+      "missingUnread": "Une partie de ce que l'IA a écrit n'a pas pu être lue. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
+      "allFilled": "Tout est rempli\u00a0: l'IA proposera seulement d'autres entrées de lorebook.",
+      "addedLore_one": "Ajouté\u00a0: {count} entrée de lorebook. Aucun champ n'a changé.",
+      "addedLore_other": "Ajouté\u00a0: {count} entrées de lorebook. Aucun champ n'a changé.",
+      "addedNothing": "Rien n'a été ajouté. Aucun champ n'a changé."
     }
   },
   "lorebook": {

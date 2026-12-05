@@ -542,7 +542,12 @@
       "connectionWait": "Wartet auf die Verbindung… die Karte wird währenddessen weitergeschrieben.",
       "missing": "Es fehlt noch: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingCut": "Dem Modell ging vor dem Ende der Platz aus. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
-      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben."
+      "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "missingUnread": "Ein Teil dessen, was die KI geschrieben hat, konnte nicht gelesen werden. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "allFilled": "Alles ist ausgefüllt: Die KI schlägt nur weitere Lorebook-Einträge vor.",
+      "addedLore_one": "Hinzugefügt: {count} Lorebook-Eintrag. Kein Feld wurde geändert.",
+      "addedLore_other": "Hinzugefügt: {count} Lorebook-Einträge. Kein Feld wurde geändert.",
+      "addedNothing": "Nichts wurde hinzugefügt. Kein Feld wurde geändert."
     }
   },
   "lorebook": {

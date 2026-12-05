@@ -3,7 +3,7 @@ import { DataError } from "@/data/errors";
 import type { AssistState } from "@/data";
 import {
   clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, formatClock, jobIdsOf, keepJobId, kept,
-  moveJob, outcome, progress, rememberJob, rememberedJob, scopeOf, type Followed,
+  moveJob, nothingMissing, addedToAFullCard, outcome, progress, rememberJob, rememberedJob, scopeOf, type Followed,
 } from "./assist";
 import { blockStorage, MemoryStorage, useStorage } from "./storage.fake";
 
@@ -481,6 +481,16 @@ describe("what is said when a job has ended", () => {
     );
   });
 
+  test("a card whose answer could not be read whole says that part of it was not read", () => {
+    expect(said({ unread: true, draft: { name: "Mira" }, missing: ["alternate_greetings"] })).toBe(
+      'characters.assist.missingUnread {"fields":"<alternate_greetings>"}',
+    );
+    // An edition that does not tell it says what it said before.
+    expect(said({ unread: undefined, draft: { name: "Mira" }, missing: ["tags"] })).toBe(
+      'characters.assist.missing {"fields":"<tags>"}',
+    );
+  });
+
   test("a failure with nothing kept is said alone", () => {
     const error = { error: "Thought only.", kind: "model_only_thought" };
     expect(said({ error })).toBe('errors.modelOnlyThought {"message":"Thought only."}');
@@ -505,7 +515,7 @@ describe("what the end of a job means for the form", () => {
   test("a whole card gives all its fields and its lorebook entries, and has nothing to say", () => {
     const ended = outcome(aState({ running: false, draft: { ...card, lore_entries: book } }));
     expect(ended).toEqual({
-      fields: card, lore: book, missing: [], cut: false, stopped: false, error: null,
+      fields: card, lore: book, missing: [], cut: false, unread: false, stopped: false, error: null,
     });
     expect(kept(ended)).toBe(true);
   });
@@ -535,7 +545,7 @@ describe("what the end of a job means for the form", () => {
   test("a failure with nothing kept gives the failure alone", () => {
     const error = { error: "The model only thought.", kind: "model_only_thought" };
     const ended = outcome(aState({ running: false, draft: null, error }));
-    expect(ended).toEqual({ fields: {}, lore: [], missing: [], cut: false, stopped: false, error });
+    expect(ended).toEqual({ fields: {}, lore: [], missing: [], cut: false, unread: false, stopped: false, error });
     expect(kept(ended)).toBe(false);
   });
 
@@ -545,5 +555,39 @@ describe("what the end of a job means for the form", () => {
 
   test("the lorebook is not among the fields to put over the form's", () => {
     expect(outcome(aState({ running: false, draft: { name: "Mira", lore_entries: book } })).fields).toEqual({ name: "Mira" });
+  });
+});
+
+describe("a card that lacks nothing", () => {
+  const card = {
+    name: "Mira", tagline: "Keeper of the light", description: "Tired.", personality: "Dry.",
+    scenario: "A storm.", greeting: "Come in.", alternate_greetings: ["Hello."], example_dialogues: "x",
+    tags: ["sea"],
+  };
+  const keyed = [{ keys: ["lamp"], content: "It never goes out." }];
+
+  test("has every field filled and an entry with a key", () => {
+    expect(nothingMissing(card, keyed)).toBe(true);
+  });
+
+  test("lacks a field left empty, or blank, or a list with nothing in it", () => {
+    expect(nothingMissing({ ...card, scenario: "" }, keyed)).toBe(false);
+    expect(nothingMissing({ ...card, greeting: "  " }, keyed)).toBe(false);
+    expect(nothingMissing({ ...card, tags: [] }, keyed)).toBe(false);
+  });
+
+  test("lacks a lorebook when it has none, or only an entry with no key", () => {
+    expect(nothingMissing(card, [])).toBe(false);
+    const unkeyed = [{ keys: [], content: "Not filled yet." }];
+    const blank = [{ keys: [" "], content: "Not filled yet." }];
+    expect(nothingMissing(card, unkeyed)).toBe(false);
+    expect(nothingMissing(card, blank)).toBe(false);
+  });
+
+  test("is told what the assistant added: entries counted, or nothing", () => {
+    const t = (key: string, vars?: Record<string, string | number>) => (vars ? `${key} ${JSON.stringify(vars)}` : key);
+    expect(addedToAFullCard(2, t)).toBe('characters.assist.addedLore {"count":2}');
+    expect(addedToAFullCard(1, t)).toBe('characters.assist.addedLore {"count":1}');
+    expect(addedToAFullCard(0, t)).toBe("characters.assist.addedNothing");
   });
 });

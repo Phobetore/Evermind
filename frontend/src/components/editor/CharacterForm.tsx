@@ -12,8 +12,8 @@ import { useConfirm } from "@/components/ui/Confirm";
 import { data, DataError, type AssistField, type AssistState, type CharacterInput, type OriginalCard } from "@/data";
 import { useT } from "@/i18n/useT";
 import {
-  clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId, moveJob, outcome,
-  rememberJob, rememberedJob, scopeOf,
+  addedToAFullCard, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId,
+  moveJob, nothingMissing, outcome, rememberJob, rememberedJob, scopeOf,
 } from "@/lib/assist";
 import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard, type RereadMode } from "@/lib/cards";
 import { newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
@@ -162,9 +162,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const here = useRef(false);
   const job = useRef("");
   // What the callbacks below need of the page as it is now, without being made again for it.
-  const latest = useRef({ t, kind: draft.kind });
+  const latest = useRef({ t, kind: draft.kind, draft, loreEntries });
   useEffect(() => {
-    latest.current = { t, kind: draft.kind };
+    latest.current = { t, kind: draft.kind, draft, loreEntries };
   });
   const label = useCallback((field: AssistField) => latest.current.t(labelKey(field, latest.current.kind)), []);
 
@@ -173,6 +173,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     if (settled.current === state.id) return;
     settled.current = state.id;
     const ended = outcome(state);
+    // A card that lacked nothing when the job ended gets entries alone: what came is what is said.
+    const full = nothingMissing(latest.current.draft, latest.current.loreEntries);
     // What was typed while the model wrote stays: only a field still empty takes what it wrote.
     setDraft((d) => ({ ...d, ...fieldsToTake(d, ended.fields) }));
     if (ended.lore.length) {
@@ -186,7 +188,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     setSeen(null);
     const said = describeOutcome(ended, latest.current.t, label);
     if (state.error) setAssistError(said);
-    else setAssistNote(said);
+    else setAssistNote(full ? addedToAFullCard(ended.lore.length, latest.current.t) : said);
   }, [scopeNow, label]);
 
   /** The server does not know the job any more, or it never had it. */
@@ -559,6 +561,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               )}
             </button>
           </div>
+          {/* Said before the call is spent: on a card that lacks nothing, the model only adds entries. */}
+          {!generating && nothingMissing(draft, loreEntries) && (
+            <p className="mt-2 text-xs text-mist-dim">{t("characters.assist.allFilled")}</p>
+          )}
           {generating && seen && (
             <AssistProgress
               state={seen.state}

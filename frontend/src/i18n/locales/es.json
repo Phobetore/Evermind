@@ -542,7 +542,12 @@
       "connectionWait": "Esperando la conexión… mientras tanto la ficha sigue escribiéndose.",
       "missing": "Aún falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
       "missingCut": "Al modelo se le acabó el espacio antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
-      "missingStopped": "Se detuvo antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta."
+      "missingStopped": "Se detuvo antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
+      "missingUnread": "Una parte de lo que escribió la IA no se pudo leer. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
+      "allFilled": "Todo está rellenado: la IA solo propondrá más entradas de lorebook.",
+      "addedLore_one": "Añadido: {count} entrada de lorebook. Ningún campo ha cambiado.",
+      "addedLore_other": "Añadido: {count} entradas de lorebook. Ningún campo ha cambiado.",
+      "addedNothing": "No se ha añadido nada. Ningún campo ha cambiado."
     }
   },
   "lorebook": {

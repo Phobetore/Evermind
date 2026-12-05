@@ -542,7 +542,12 @@
       "connectionWait": "Waiting for the connection… the card keeps being written meanwhile.",
       "missing": "Still missing: {fields}. Press Generate again to write only what is missing.",
       "missingCut": "The model ran out of room before the end. Missing: {fields}. Press Generate again to write only what is missing.",
-      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing."
+      "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing.",
+      "missingUnread": "Part of what the AI wrote could not be read. Missing: {fields}. Press Generate again to write only what is missing.",
+      "allFilled": "Everything is filled in: the AI will only suggest more lorebook entries.",
+      "addedLore_one": "Added: {count} lorebook entry. No field changed.",
+      "addedLore_other": "Added: {count} lorebook entries. No field changed.",
+      "addedNothing": "Nothing was added. No field changed."
     }
   },
   "lorebook": {
