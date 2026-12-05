@@ -1481,7 +1481,8 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
   const raw = server(store);
   const ops = [...result.confirmed, ...result.unknown].sort((x, y) => x.id - y.id);
   const confirmed = (o: Op) => o.status === "confirmed";
-  const ended = (o: Op) => o.end ?? Infinity;
+  // A window stopped dead may have a write still on its way, which lands after it ended.
+  const ended = (o: Op) => (o.end === null || o.halted ? Infinity : o.end);
   const say = (s: string) => fail(`[${label}] ${s}`);
 
   for (const id of raw.conversations()) if (!raw.has(`f/${id}`)) say(`inv7 ${id.slice(0, 6)} is listed without its memory`);
