@@ -578,8 +578,20 @@ function ChatView({ id }: { id: string }) {
     const off = setTimeout(() => setLit(null), LIT_MS);
     return () => clearTimeout(off);
   }, [lit]);
-  const [address] = useSearchParams();
+  const [address, setAddress] = useSearchParams();
   const at = address.get("at");
+  /** The address stops naming a message once the page takes the view elsewhere (to the end, where what
+   *  is asked for here is written, to the start, to a find): a reload, or a phone reopening a tab it
+   *  dropped, then opens the story as it does with nothing. The same link followed again names the
+   *  message anew, and puts the window around it again. */
+  function forgetAt() {
+    if (at === null) return;
+    setAddress((now) => {
+      const next = new URLSearchParams(now);
+      next.delete("at");
+      return next;
+    }, { replace: true });
+  }
   // The ?at= the window was last put around, once there are messages to put it around.
   const [placedAt, setPlacedAt] = useState<string | null>(null);
   let wanted = view;
@@ -733,6 +745,7 @@ function ChatView({ id }: { id: string }) {
     stickToBottom.current = true;
     // What is asked for here is written at the end: the page goes there.
     if (!followsEnd.current) setView({ first: null, last: null, place: { to: "end" } });
+    forgetAt();
     if (request.mode !== "send") rewriting.current = true;
     return turn.ask(request);
   }
@@ -815,12 +828,15 @@ function ChatView({ id }: { id: string }) {
   }
 
   function toStart() {
-    if (visibleMessages.length) setView({ ...fromStart(visibleMessages), place: { to: "start" } });
+    if (!visibleMessages.length) return;
+    setView({ ...fromStart(visibleMessages), place: { to: "start" } });
+    forgetAt();
   }
 
   /** The end of the story: its last messages, as the page opens on, unless the window reaches it already. */
   function toEnd() {
     setView(atEnd ? { ...view, place: { to: "end" } } : { first: null, last: null, place: { to: "end" } });
+    forgetAt();
   }
 
   /** A find of the search: the window put around it unless it is drawn already, its top in sight, lit. */
@@ -830,6 +846,7 @@ function ChatView({ id }: { id: string }) {
     const drawnAlready = index >= range.from && index < range.to;
     setView({ ...(drawnAlready ? view : around(visibleMessages, index)), place: { to: "message", id: message.id } });
     setLit((before) => ({ id: message.id, times: (before?.times ?? 0) + 1 }));
+    forgetAt();
   }
 
   // The search over the story, opened from the header's menu, and the menu's button it gives the focus back to.

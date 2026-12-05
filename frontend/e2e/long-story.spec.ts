@@ -168,6 +168,10 @@ test("an address with ?at= opens the story at that message, lit a moment; one th
   await expect(third).toHaveAttribute("data-found");
   await expect(third, "it stays lit").not.toHaveAttribute("data-found", { timeout: 6_000 });
   await expect(toEnd(page)).toBeVisible();
+  // Back at the end, the address no longer names the message: a reload opens the story there.
+  await toEnd(page).click();
+  await expect(message(page, "m200")).toBeInViewport();
+  await expect(page).not.toHaveURL(/[?&]at=/);
 
   // Asked again in the same page, as a link to another of its messages would.
   await page.goto(`/#/chat/${id}?at=999`);
@@ -251,6 +255,26 @@ test("a message sent from the start of a long story brings the page back to its 
   await expect(sent).toBeInViewport();
   await expect(toEnd(page)).toHaveCount(0);
   await stopTurn(request, id);
+});
+
+// A phone reloads a tab it dropped in the background: the story opens where it is played, not at the
+// message an address once named.
+test("an address with ?at= is let go once the person plays on, so that a reload opens the story at its end", async ({ page, request }) => {
+  const { id } = await behindALongStory(page, request);
+  await page.goto(`/#/chat/${id}?at=0`);
+  await expect(page.locator("[data-found]")).toHaveCount(1);
+
+  await page.locator("textarea").last().fill("Played on.");
+  await page.locator('button[title="Send"]').click();
+  await expect(page.locator("[data-message-id]", { hasText: "Played on." })).toBeInViewport();
+  await expect(page).not.toHaveURL(/[?&]at=/);
+  await stopTurn(request, id);
+
+  await page.reload();
+  await expect(page.locator("[data-message-id]").last()).toBeInViewport();
+  // Counted at once: a message lit by the address goes dark again in a moment.
+  expect(await page.locator("[data-found]").count(), "the message the address named was shown again").toBe(0);
+  await expect(toEnd(page)).toHaveCount(0);
 });
 
 /** A turn asked for as another device would, without waiting for its end; the page hears of it as it
