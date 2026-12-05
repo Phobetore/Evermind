@@ -301,6 +301,49 @@ test("a card that cannot be exported from its page says so, under its buttons", 
   }
 });
 
+test("a card's page says what an export leaves out, under its buttons, until an export that leaves nothing out", async ({ page, request }) => {
+  const name = `Assets ${stamp()}`;
+  // A V3 card that points to an image in a chunk of its PNG, and the PNG that carries both.
+  const card = {
+    spec: "chara_card_v3", spec_version: "3.0",
+    data: { name, description: "A keeper.", assets: [{ type: "icon", uri: "__asset:0", name: "main", ext: "png" }] },
+  };
+  const text = (keyword: string, value: string) => chunk("tEXt", Buffer.from(`${keyword}\0${Buffer.from(value).toString("base64")}`, "latin1"));
+  const png = greyPng(10, 10, text("ccv3", JSON.stringify(card)), text("chara-ext-asset_:0", "an image"));
+  await page.goto("/#/");
+  await page.getByTitle(t("home.importTitle"), { exact: true }).click();
+  const importing = page.getByRole("dialog");
+  await importing.locator('input[type="file"]').setInputFiles({ name: "assets.png", mimeType: "image/png", buffer: png });
+  await expect(importing.getByRole("group", { name })).toBeVisible();
+  const made = ((await (await request.get(`${API}/api/characters`)).json()) as { id: string; name: string }[])
+    .filter((c) => c.name === name);
+  try {
+    expect(made).toHaveLength(1);
+    await page.goto(`/#/characters/${made[0].id}`);
+    await page.getByRole("button", { name: t("characters.detail.export"), exact: true }).click();
+    const warning = page.getByRole("status").filter({ hasText: t("cards.exportWarning.assetsLeft") });
+
+    // The JSON cannot hold the image: said under the buttons once the file is written.
+    const json = page.waitForEvent("download");
+    await page.getByRole("button", { name: "JSON", exact: true }).click();
+    await json;
+    await expect(warning).toBeVisible();
+    const below = (await page.getByRole("button", { name: "PNG", exact: true }).boundingBox())!;
+    expect((await warning.boundingBox())!.y).toBeGreaterThanOrEqual(below.y + below.height);
+
+    // The PNG carries the image's chunk along: nothing left out, nothing said.
+    const portrait = page.waitForEvent("download");
+    await page.getByRole("button", { name: "PNG", exact: true }).click();
+    const written = chunksOf(await readFile(await (await portrait).path()));
+    expect(written.some((c) => c.type === "tEXt" && c.data.toString("latin1").startsWith("chara-ext-asset_:0\0"))).toBe(true);
+    // The buttons come back with what the export said, in the same drawing.
+    await expect(page.getByRole("button", { name: "PNG", exact: true })).toBeEnabled();
+    await expect(warning).toHaveCount(0);
+  } finally {
+    for (const { id } of made) await request.delete(`${API}/api/characters/${id}`);
+  }
+});
+
 for (const locale of ["en", "fr", "de", "es"]) {
   test(`a card's buttons and its export fit a phone, and a small one with very large text, in ${locale}`, async ({ page, request }) => {
     // Openings beside its greeting, so that the page holds their arrows too: a page that slides is
