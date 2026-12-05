@@ -65,3 +65,23 @@ describe("the screens of the ais say what a person sees, not what the code does"
     expect(entries.get("spending.outside")!.toLowerCase()).toContain(entries.get("spending.use.speed")!.toLowerCase());
   });
 });
+
+describe("in French, the screens of the ais, money and spending", () => {
+  const ours = /^(settings|login|ai|money|spending|ways)\./;
+  const said = sentences(fr).filter(([key]) => ours.test(key));
+
+  // "de OpenAI" is wrong and "d'OpenAI" right, so a name is never put after a word that drops its
+  // vowel before one, unless the sentence has a twin for names that begin with a vowel.
+  it("put no name after a word that would lose its vowel before it", () => {
+    const keys = new Set(said.map(([key]) => key));
+    const unelided = /\b(de|que|le|la|ne|se|ce|je|me|te|jusque|lorsque|puisque) \{(service|name|host|creator|label|title|user)\}/iu;
+    const wrong = said.filter(([key, sentence]) => unelided.test(sentence) && !keys.has(`${key}Vowel`));
+    expect(wrong.map(([key]) => key)).toEqual([]);
+  });
+
+  // A "fiche" is a character's: an AI's settings are on its page, as in the other languages.
+  it("call an ai's page its page, never its fiche", () => {
+    const fiche = /fiche de l['’]IA|fiche de \{name\}|sa fiche, sous/iu;
+    expect(said.filter(([, sentence]) => fiche.test(sentence)).map(([key]) => key)).toEqual([]);
+  });
+});
