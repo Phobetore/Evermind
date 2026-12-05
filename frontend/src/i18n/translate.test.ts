@@ -32,6 +32,17 @@ describe("a count", () => {
     expect(translate("en", "ai.list.count", { count: 0 })).toBe("0 models");
   });
 
+  // Half a page past one is more than a page: "1,5 pages", where French would have its singular.
+  it.each([
+    ["en", "≈ 1.5 pages"],
+    ["fr", "≈ 1,5 pages"],
+    ["de", "≈ 1,5 Seiten"],
+    ["es", "≈ 1,5 páginas"],
+  ] as const)("with a fraction takes the plural in %s", (locale, said) => {
+    expect(translate(locale, "ways.reading.pages", { count: 1.5 })).toBe(said);
+    expect(translate(locale, "ways.reading.pages", { count: 1 })).not.toBe(said.replace("1,5", "1").replace("1.5", "1"));
+  });
+
   it("with no form of its own keeps the sentence there is", () => {
     expect(translate("en", "time.minutesAgo", { count: 1 })).toBe("1 min ago");
   });

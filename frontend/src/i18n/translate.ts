@@ -56,10 +56,12 @@ export function says(locale: Locale, key: string): boolean {
   return lookup(DICTS[locale], key) !== undefined;
 }
 
-/** A key's sentence with its {words} filled in, in the form its count takes where there is one: `<key>_one`. */
+/** A key's sentence with its {words} filled in, in the form its count takes where there is one: `<key>_one`.
+ *  A count with a fraction takes the plural in every language: "1,5 pages", where French alone
+ *  would keep its singular below two, and a `_one` sentence may write its "1" out. */
 export function translate(locale: Locale, key: string, vars?: Record<string, string | number>): string {
   const count = vars?.count;
-  const form = typeof count === "number"
+  const form = typeof count === "number" && Number.isInteger(count)
     ? lookup(DICTS[locale], `${key}_${(plurals[locale] ??= new Intl.PluralRules(locale)).select(count)}`)
     : undefined;
   const raw = form ?? lookup(DICTS[locale], key) ?? lookup(DICTS[DEFAULT_LOCALE], key) ?? key;
