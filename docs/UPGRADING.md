@@ -28,12 +28,13 @@ when Evermind starts, and a copy of it is kept first, as
   top too. Each conversation of `GET /api/conversations` carries `active_at`,
   that moment.
 - **What a reply is asked for changes.** The length a way of playing asks for
-  is now read last, in words, just before the reminder of who to play, and
-  Balanced has a line of its own. Rule 13 of the default rules no longer
-  speaks of length: it asks the model to keep the person and tense of the
-  opening, and one style of quotation marks. A card that brings its own
-  system prompt keeps it as it is. Replies come out much shorter than before:
-  on Light they keep to its words, on Balanced they run a little over them.
+  is now read last, as the most words a reply may have (100, 250 or 500),
+  just before the reminder of who to play, and Balanced has a line of its
+  own. A continuation is told the most words it may add, by the same length
+  (60, 150 or 300). Rule 13 of the default rules no longer speaks of length:
+  it asks the model to keep the person and tense of the opening, and one
+  style of quotation marks. A card that brings its own system prompt keeps it
+  as it is. Replies come out much shorter than before.
 - **For a program that calls the API:**
   - `POST /api/conversations/{id}/impersonate` takes an optional body,
     `{"draft": "<what is typed>"}`. The pen then goes on from those words and
