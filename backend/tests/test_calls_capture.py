@@ -11,7 +11,8 @@ import httpx
 import pytest
 
 from app.config import db_path
-from app.providers.base import AUTH_REFUSED
+from app.prompting.tokens import estimate_tokens, tokens_of_chars
+from app.providers.base import AUTH_REFUSED, ProviderEvent
 from app.services import calls, memory_service, turns
 
 from .conftest import merge_answer, messages_of, passes_after_the_facts, send, sse, within
@@ -438,6 +439,98 @@ async def test_the_speed_test_is_counted(client, monkeypatch):
     model.answers = [writing("   ")]
     assert (await client.post(f"/api/models/{ai['id']}/benchmark")).status_code == 200
     assert [r["outcome"] for r in await recorded("speed")] == ["whole", "empty"]
+
+
+class Clock:
+    """The speed test's clock, which the model moves as it answers."""
+
+    def __init__(self):
+        self.now = 100.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+RAIN = "Rain falls softly on the quiet street. " * 8
+
+
+class ThinksThenWrites:
+    """A model that takes half a second to start, thinks for three, then writes its whole reply at
+    once: what a model that reasons, served fast, looks like to a stopwatch."""
+
+    def __init__(self, clock: Clock):
+        self.clock = clock
+
+    async def stream_chat(self, payload):
+        self.clock.now += 0.5
+        yield ProviderEvent(type="thought", count=700)
+        self.clock.now += 3
+        yield ProviderEvent(type="delta", text=RAIN)
+        yield ProviderEvent(type="done", stop="stop")
+
+
+async def test_the_speed_test_counts_the_thinking_from_the_first_sign(client, monkeypatch):
+    ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore")
+    clock = Clock()
+    monkeypatch.setattr("app.routers.models.time", clock)
+    monkeypatch.setattr("app.routers.models.get_provider", lambda _call: ThinksThenWrites(clock))
+    resp = await client.post(f"/api/models/{ai['id']}/benchmark")
+    assert resp.status_code == 200, resp.text
+    got = resp.json()
+
+    # Everything it wrote, its thinking with it, over the three seconds from its first thought:
+    # not its reply alone in the instant it arrived.
+    written = estimate_tokens(RAIN) + tokens_of_chars(700)
+    assert got["tokens_per_s"] == pytest.approx(written / 3, abs=0.05)
+    assert got["tokens_per_s"] < 150
+    assert (got["first_token_seconds"], got["thinking_seconds"], got["total_seconds"]) == (
+        3.5, 3.0, 3.5)
+    assert got["thought_tokens"] == tokens_of_chars(700)
+
+
+class Paced(httpx.AsyncByteStream):
+    """Pieces of an answer, the clock moved by the seconds paired with each before it is sent."""
+
+    def __init__(self, clock: Clock, pieces: list[tuple[float, list[str]]]):
+        self.clock, self.pieces = clock, pieces
+
+    async def __aiter__(self):
+        for seconds, lines in self.pieces:
+            self.clock.now += seconds
+            yield sse(lines)
+
+
+async def test_a_thinking_the_server_only_counts_is_timed_from_the_start(client, monkeypatch):
+    ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore")
+    clock = Clock()
+    usage = {"prompt_tokens": 40, "completion_tokens": 400,
+             "completion_tokens_details": {"reasoning_tokens": 300}}
+    model = Model(lambda: httpx.Response(
+        200, stream=Paced(clock, [(2.0, [piece(content=RAIN)]), (1.0, [counted(usage), "[DONE]"])]),
+        headers={"content-type": "text/event-stream"}))
+    monkeypatch.setattr("app.routers.models.time", clock)
+    monkeypatch.setattr("app.routers.models.get_provider", model.provider)
+    got = (await client.post(f"/api/models/{ai['id']}/benchmark")).json()
+
+    # Its 300 tokens of thinking were never shown: they took the time before its first word.
+    assert (got["first_token_seconds"], got["thinking_seconds"], got["thought_tokens"]) == (
+        2.0, 2.0, 300)
+    assert got["tokens_per_s"] == pytest.approx((estimate_tokens(RAIN) + 300) / 3, abs=0.05)
+
+
+async def test_the_speed_test_says_what_it_cost(client, monkeypatch):
+    ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore")
+    usage = {"prompt_tokens": 40, "completion_tokens": 12, "cost": 0.00042}
+    model = Model(answered("Rain falls on the quiet street.", usage))
+    monkeypatch.setattr("app.routers.models.get_provider", model.provider)
+    got = (await client.post(f"/api/models/{ai['id']}/benchmark")).json()
+    [row] = await recorded("speed")
+    assert got["cost"] == row["cost"] == 0.00042
+    assert (got["thought_tokens"], got["thinking_seconds"]) == (0, 0)
+
+    # A server that says no cost, for an AI with no price: nothing is known of it.
+    model.answers = [writing("Rain falls.")]
+    assert (await client.post(f"/api/models/{ai['id']}/benchmark")).json()["cost"] is None
 
 
 async def test_the_server_s_stop_ends_a_reply_and_a_draft_being_written(client, monkeypatch):
