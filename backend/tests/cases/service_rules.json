@@ -807,6 +807,14 @@
   },
   {
    "fn": "auto_title",
+   "name": "sentences shorter than 15 characters are not, an emoji counted as one",
+   "input": {
+    "content": "😀😀😀😀😀😀😀 Hi. Then the whole of it runs well past sixty characters for sure."
+   },
+   "expected": "😀😀😀😀😀😀😀 Hi. Then the whole of it runs well past sixty…"
+  },
+  {
+   "fn": "auto_title",
    "name": "a long run of dots is no sentence to keep either",
    "input": {
     "content": "................ Elle attend sous la pluie depuis des heures sans bouger d'un pouce."
