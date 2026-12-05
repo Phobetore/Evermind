@@ -1,12 +1,13 @@
 import { data, onLocked } from "@/data";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { parsePath, useLocation, useNavigate } from "react-router";
 
 type AccessStatus = { enabled: boolean; authenticated: boolean };
 type Ctx = {
   status: AccessStatus | null;
   /** Whether this device's session, known in this tab as open, was found closed: ended from
-   *  another device, or by a new password. Never for a sign-out asked for here. */
+   *  another device, or by a new password. Never for a sign-out asked for in this browser, from
+   *  whichever of its tabs. */
   ended: boolean;
   /** Asks the server again, keeps the answer, and returns it. */
   refresh(): Promise<AccessStatus>;
@@ -46,23 +47,44 @@ function markOpen(open: boolean): void {
   }
 }
 
+/** Set by a sign-out asked for in this browser, until it is signed in again. Kept where every tab
+ *  reads it, as the session cookie is: a tab that knew the session open, and finds it closed by
+ *  another tab of the same browser, was not signed out from elsewhere. */
+const LEFT_HERE = "evermind:signed-out-here";
+
+function leftHere(): boolean {
+  try {
+    return globalThis.localStorage.getItem(LEFT_HERE) !== null;
+  } catch {
+    return true; // storage this page may not use: nothing is said, which is no harm
+  }
+}
+
+function markLeftHere(left: boolean): void {
+  try {
+    if (left) globalThis.localStorage.setItem(LEFT_HERE, "1");
+    else globalThis.localStorage.removeItem(LEFT_HERE);
+  } catch {
+    /* not kept: another tab of this browser may take this sign-out for another device's */
+  }
+}
+
 /** Whether the access password is set, and whether this device is past it.
  *  `status` is null until the server has said. */
 export function AccessProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AccessStatus | null>(data.access ? null : OPEN);
   const [ended, setEnded] = useState(false);
-  // Whether a sign-out asked for here is on its way: only the end of a session this tab knew open,
-  // and did not end itself, is worth a word.
-  const leaving = useRef(false);
 
   const keep = useCallback((fresh: AccessStatus) => {
     if (fresh.enabled && fresh.authenticated) {
       markOpen(true);
+      markLeftHere(false);
       setEnded(false);
     } else if (fresh.enabled && knownOpen()) {
-      // Open when this tab last knew, closed now that it asks again: it ended in between.
+      // Open when this tab last knew, closed now that it asks again: it ended in between, from
+      // elsewhere unless this browser signed itself out.
+      if (!leftHere()) setEnded(true);
       markOpen(false);
-      setEnded(true);
     }
     setStatus(fresh);
   }, []);
@@ -76,14 +98,16 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async (everywhere: boolean) => {
     const access = data.access;
     if (!access) return;
-    // A call refused while the server ends the session is this sign-out, not another device's.
-    leaving.current = true;
+    // Said before it is asked: a call refused while the server ends the session, in this tab or in
+    // another of this browser, is this sign-out, not another device's.
+    markLeftHere(true);
     try {
       await (everywhere ? access.logoutEverywhere() : access.logout());
-      markOpen(false);
-    } finally {
-      leaving.current = false;
+    } catch (e) {
+      markLeftHere(false); // still signed in
+      throw e;
     }
+    markOpen(false);
     setStatus(LOCKED);
   }, []);
 
@@ -94,7 +118,7 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
   }, [keep]);
 
   useEffect(() => onLocked(() => {
-    if (knownOpen() && !leaving.current) setEnded(true);
+    if (knownOpen() && !leftHere()) setEnded(true);
     markOpen(false);
     setStatus(LOCKED);
   }), []);

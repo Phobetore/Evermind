@@ -4,7 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import { GATE_PASSWORD, GATED } from "../playwright.config";
 import { goWithinThePage } from "./connection";
-import { answer, inLocale, misfits, rootAt, settled, t } from "./fixtures";
+import { answer, errorLine, inLocale, misfits, rootAt, settled, t } from "./fixtures";
 
 /**
  * Everything here runs against the second server, the one started with an
@@ -402,6 +402,73 @@ test("a conversation left in sight goes by itself to the login that says why", a
   // Nobody touches it: a glance at the turn meets the end of the session.
   await endedElsewhere(page, request);
   await expect(page).toHaveURL(/#\/login\?from=%2Fchat%2F/, { timeout: 6_000 });
+  await expect(endedLine(page)).toBeVisible();
+});
+
+for (const [which, button] of [["this device", /sign out of this device/i], ["every device", /sign out every device/i]] as const) {
+  test(`a sign-out of ${which} asked for in one tab of this browser is not said, in the others, to be another device's`, async ({ page, request }) => {
+    await page.goto("/#/login");
+    await enter(page, GATE_PASSWORD);
+    await expect(page).toHaveURL(`${GATED}/#/`);
+    const api = page.request;
+    const character = await (await api.post(`${GATED}/api/characters`, {
+      data: { name: "Vane", kind: "character", greeting: "The door was already open." },
+    })).json();
+    const convo = await (await api.post(`${GATED}/api/conversations`, { data: { character_id: character.id } })).json();
+    await goWithinThePage(page, `/chat/${convo.id}`);
+    await expect(page.locator("[data-message-id]").first()).toBeVisible();
+    // A tab put away on a page that asks nothing by itself: it hears of the end once loaded again.
+    const away = await page.context().newPage();
+    await away.goto("/#/personas");
+    await expect(away.getByRole("heading", { level: 1 })).toBeVisible();
+
+    // Another tab of the same browser, which shares its session, signs it out from Settings.
+    const tab = await page.context().newPage();
+    await tab.goto("/#/settings");
+    await expect(tab.getByRole("heading", { level: 1 })).toBeVisible();
+    await tab.getByRole("button", { name: button }).click();
+    if (which === "every device") await answer(tab, true);
+    await expect(tab).toHaveURL(/#\/login\?from=%2Fsettings$/);
+
+    // The conversation left in sight hears of it at a glance: asked for here, it is not told otherwise.
+    await expect(page).toHaveURL(/#\/login\?from=%2Fchat%2F/, { timeout: 8_000 });
+    await expect(page.getByLabel(/password/i)).toBeVisible();
+    await expect(endedLine(page)).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByLabel(/password/i)).toBeVisible();
+    await expect(endedLine(page)).toHaveCount(0);
+
+    // Nor the tab put away, which hears of the end only when loaded again, as a phone does with it.
+    await expect(away, "the tab put away heard of the end before it was loaded again").toHaveURL(/#\/personas$/);
+    await away.reload();
+    await expect(away).toHaveURL(/#\/login\?from=%2Fpersonas$/);
+    await expect(away.getByLabel(/password/i)).toBeVisible();
+    await expect(endedLine(away)).toHaveCount(0);
+
+    // Signed in again, this browser no longer stands signed out by itself: an end from elsewhere is said.
+    await enter(away, GATE_PASSWORD);
+    await expect(away).toHaveURL(/#\/personas$/);
+    await endedElsewhere(away, request);
+    await goWithinThePage(away, "/settings");
+    await expect(away).toHaveURL(/#\/login\?from=%2Fsettings$/);
+    await expect(endedLine(away)).toBeVisible();
+  });
+}
+
+test("a sign-out that does not reach the server leaves an end from elsewhere still said", async ({ page, request }) => {
+  await page.goto("/#/settings");
+  await enter(page, GATE_PASSWORD);
+  await expect(page).toHaveURL(/#\/settings$/);
+
+  // Asked for as the network goes: this device is still signed in, and Settings says the sign-out failed.
+  await page.route("**/api/gate", (route) => (route.request().method() === "DELETE" ? route.abort() : route.continue()));
+  await page.getByRole("button", { name: /sign out of this device/i }).click();
+  await expect(errorLine(page)).toBeVisible();
+  await expect(page).toHaveURL(/#\/settings$/);
+
+  await endedElsewhere(page, request);
+  await goWithinThePage(page, "/personas");
+  await expect(page).toHaveURL(/#\/login\?from=%2Fpersonas$/);
   await expect(endedLine(page)).toBeVisible();
 });
 
