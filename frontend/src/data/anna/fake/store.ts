@@ -184,6 +184,12 @@ export class FakeStore {
     this.held.push(held);
   }
 
+  /** @internal The value kept under `key`, as it is kept, or undefined: for a test that watches the
+   *  storage while calls land, without a call of its own. Never to be changed. */
+  peek(key: string): unknown {
+    return this.entries.get(key)?.value;
+  }
+
   /** @internal The key of the turn root whose turn has `field` set to `id`, or null. */
   rootWith(field: "run_id" | "session" | "stream_id", id: unknown): string | null {
     if (typeof id !== "string" || !id) return null;

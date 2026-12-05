@@ -145,20 +145,37 @@ can move the buttons from under the click.
 
 The browser edition's store has a storm (`frontend/src/data/anna/storm.test.ts`):
 three windows on one fake host, operations drawn from a seed, answers lost,
-windows stopped dead, and what must hold checked at the end. `npm test` plays 200
-seeds, in under a minute. Before a change to the store is merged, play 5,000:
+windows stopped dead, and what must hold checked at the end. It plays the replies
+too: windows send (now and then a message sent again under its id), ask for new
+versions and more of a reply, stop, open a conversation and follow its reply,
+choose a version, ask the memory to remember or condense, and have a card
+written; windows close or reload in the middle of a reply, phones sleep, two tabs
+share a window, each device keeps its own clock, set again now and then, and odd
+seeds give some windows slow links. Once everything settled, a fresh window opens
+each conversation, as a person coming back would, and the storm checks that each
+reply is kept once and stays, that no turn is paid twice or two at once, that a
+refused message keeps nothing, that no memory tells of words the story no longer
+says, that no turn or lease is left taken, that no two passes are paid at once,
+that every call to a model has its mark, that a live turn is never taken over,
+that what another window is shown never goes back, that a reply follows the line
+it answers, and that a stop is never refused for a race.
+
+`npm test` plays 100 seeds, in under a minute. Before a change to the store or to
+the replies is merged, play 5,000, with slow links on odd seeds and then with fast
+links everywhere:
 
 ```bash
 cd frontend && STORM_SEEDS=5000 npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_SEEDS=5000 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
 ```
 
-That takes about ten minutes here, twenty at most: past twenty it stops and says
-how many seeds it played. `STORM_FROM` names the first seed, to play them in
-parts (`STORM_FROM=2501 STORM_SEEDS=2500`). A seed that fails is played again
-alone with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
+Each takes about twenty-five minutes here; past twenty a run stops and says how
+many seeds it played, so play them in parts: `STORM_FROM` names the first seed
+(`STORM_FROM=2501 STORM_SEEDS=2500`). A seed that fails is played again alone
+with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
 storm. Each run ends by saying how many conversations had a memory pass land
-between the two writes of a cut: there the memory is checked after the next
-opening has mended it.
+between the two writes of a cut, how many replies were sent, taken over by
+another page, and how many passes of the memory were paid.
 
 ## The browser edition
 

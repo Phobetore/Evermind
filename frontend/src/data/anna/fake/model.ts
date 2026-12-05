@@ -96,6 +96,11 @@ const refusal = (code: string, message?: string) => (code === "transport" ? lost
 let counter = 0;
 const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 10)}${(++counter).toString(36)}`;
 
+/** The ids the host draws start over: a test that plays the same thing twice gets the same ids. */
+export function restartIds(): void {
+  counter = 0;
+}
+
 function filled(script: Script): RunRecord["script"] {
   return { ...script, pieces: [...script.pieces], firstAfter: script.firstAfter ?? 200, every: script.every ?? 50 };
 }
