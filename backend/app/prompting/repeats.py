@@ -22,23 +22,24 @@ import unicodedata
 
 # A cycle: the same 2 to CYCLE_MAX_PERIOD words, CYCLE_DISTINCT of them different at least, said
 # again with nothing between, CYCLE_TIMES times in a row or more, the repeats covering CYCLE_WORDS
-# words or more. One word, or two in turn, is a laugh, a drum or a chant, not a loop; a crowd's
-# cry of three words stays under the words up to forty times.
+# words or more. One word, or two in turn, is a laugh, a drum or a chant, not a loop; a line of
+# eight words written twenty-five times, or a crowd's cry of three words shouted sixty-six times,
+# stays under the words.
 CYCLE_MAX_PERIOD = 60
 CYCLE_DISTINCT = 3
 CYCLE_TIMES = 8
-CYCLE_WORDS = 120
+CYCLE_WORDS = 200
 # A chain: CHAIN_CLAUSES clauses in a row or more that open on the same two words, CHAIN_WORDS
 # words or more in all. An anaphora or a song that adds a line each verse reaches twenty-six.
 CHAIN_CLAUSES = 35
 CHAIN_WORDS = 200
 # A sequence: SEQUENCE_WORDS words, SEQUENCE_DISTINCT of them different at least, said
 # SEQUENCE_TIMES times or more anywhere in the text: a chorus between verses counts, so a table
-# or a list that says the same eight words on each line needs twenty lines to look like a loop.
-# A song sung in full says its refrain ten or twelve times.
+# or a list that says the same eight words on each line needs twenty-five lines to look like a
+# loop. A song sung in full says its refrain ten or twelve times, a litany its answer twenty-two.
 SEQUENCE_WORDS = 8
 SEQUENCE_DISTINCT = 4
-SEQUENCE_TIMES = 20
+SEQUENCE_TIMES = 25
 # Where a text that loops began: the same signs, set lower. A loop often starts in a repeat too
 # short to tell one alone, such as a chain of fourteen clauses before the cycle that settles it;
 # cut where the signs above fire, the text kept would hold that start. Read once the signs above

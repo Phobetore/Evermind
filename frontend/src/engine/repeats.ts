@@ -11,7 +11,7 @@
 const CYCLE_MAX_PERIOD = 60;
 const CYCLE_DISTINCT = 3;
 const CYCLE_TIMES = 8;
-const CYCLE_WORDS = 120;
+const CYCLE_WORDS = 200;
 // A chain: CHAIN_CLAUSES clauses in a row or more that open on the same two words, CHAIN_WORDS
 // words or more in all.
 const CHAIN_CLAUSES = 35;
@@ -20,7 +20,7 @@ const CHAIN_WORDS = 200;
 // SEQUENCE_TIMES times or more anywhere in the text.
 const SEQUENCE_WORDS = 8;
 const SEQUENCE_DISTINCT = 4;
-const SEQUENCE_TIMES = 20;
+const SEQUENCE_TIMES = 25;
 // Where a text that loops began: the same signs, set lower. Read once the signs above tell a loop,
 // they always find a place, the same or an earlier one.
 const BEGIN_CYCLE_TIMES = 4;
