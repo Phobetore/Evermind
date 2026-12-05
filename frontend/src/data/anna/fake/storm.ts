@@ -192,9 +192,10 @@ export type Watch = {
   /** The pages that died: a turn of theirs is no longer alive. */
   dead: Set<string>;
   takeovers: number;
-  /** The marks each story held when a turn was taken (by its run) or a lease of its memory was (by
-   *  its memory's key and the lease's date): what a prompt read after it may carry. */
+  /** The marks each story held when a turn was taken, by its run: what its prompt may carry. */
   heldAtStart: Map<string, Set<string>>;
+  /** Each lease of a memory as it was taken, by its key: when, and the marks its story held. */
+  leases: Map<string, { since: string; at: number; marks: Set<string> }[]>;
   /** When each run was first named by its root, in the count of calls. */
   claimedAt: Map<string, number>;
   /** Lines a model read that were gone from the story as its reply was kept, with the run's claim
@@ -241,13 +242,15 @@ function memoryMarks(prompt: string): string[] {
 const withoutMemory = (prompt: string) => prompt.replace(FACT_MARK, "").replace(SUMMARY_MARKS, "");
 
 /** T4 in one prompt of `conv`, as its call reaches the model. */
-function promptChecks(store: FakeStore, watch: Watch, conv: string, prompt: string, atStart: Set<string> | undefined): void {
+function promptChecks(
+  store: FakeStore, watch: Watch, what: string, conv: string, prompt: string, atStart: Set<string> | undefined,
+): void {
   const told = memoryMarks(prompt);
   if (!told.length) return;
   const now = storyMarks(store, conv);
   for (const mark of told) {
     if (now.has(mark) || atStart?.has(mark)) continue;
-    watch.violations.push(`T4 a prompt of ${conv.slice(0, 6)} carries a memory of ${mark}, which its story no longer says`);
+    watch.violations.push(`T4 the prompt of ${what} of ${conv.slice(0, 6)} carries a memory of ${mark}, which its story no longer says`);
     return;
   }
 }
@@ -302,8 +305,11 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
   }
   if (call === "set" && /^f\/[^/]+$/.test(key)) {
     const since = (store.peek(key) as { running?: { since?: unknown } | null } | undefined)?.running?.since;
-    const lease = `${key}|${String(since)}`;
-    if (typeof since === "string" && !watch.heldAtStart.has(lease)) watch.heldAtStart.set(lease, storyMarks(store, key.slice(2)));
+    watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} set ${key.slice(0, 8)} lease ${String(since)} seen ${(store.peek(key) as { edits_seen?: number } | undefined)?.edits_seen} at ${(store.peek(key) as { position?: number } | undefined)?.position} tells ${memoryMarks(JSON.stringify(store.peek(key) ?? null).replace(/\\"/g, "")).join(" ")}\n`);
+    const leases = watch.leases.get(key) ?? [];
+    if (typeof since === "string" && leases.at(-1)?.since !== since) {
+      watch.leases.set(key, [...leases, { since, at: now, marks: storyMarks(store, key.slice(2)) }]);
+    }
     return;
   }
   // T4, in each prompt: the memory it carries tells only of words its story held when the turn or
@@ -311,20 +317,23 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
   // me) names no conversation, and is left out.
   if (call === "run" && /^t\/[^/]+$/.test(key)) {
     const run = store.model.runs.findLast((r) => r.conv === key.slice(2));
-    if (run) promptChecks(store, watch, key.slice(2), `${run.system}\n${run.content}`, watch.heldAtStart.get(run.run_id));
+    if (run) promptChecks(store, watch, `run ${run.run_id.slice(0, 6)}`, key.slice(2), `${run.system}\n${run.content}`, watch.heldAtStart.get(run.run_id));
   }
-  if (call === "complete" && /^f\/[^/]+$/.test(key)) {
+  // A pass is judged by the last lease taken before its call left the page; a conversation deleted
+  // while the call was on its way has no story left to judge it by.
+  if (call === "complete" && /^f\/[^/]+$/.test(key) && store.peek(`c/${key.slice(2)}`) !== undefined) {
     const pass = store.model.completions.findLast((c) => c.mark === key);
-    const since = (store.peek(key) as { running?: { since?: unknown } | null } | undefined)?.running?.since;
+    const left = w.left.get(key)?.[0] ?? now;
+    const lease = (watch.leases.get(key) ?? []).filter((l) => l.at <= left).at(-1);
     const prompt = pass ? [pass.request.systemPrompt ?? "", ...pass.request.messages.map((m) => m.content)].join("\n") : "";
-    promptChecks(store, watch, key.slice(2), prompt, watch.heldAtStart.get(`${key}|${String(since)}`));
+    promptChecks(store, watch, `a pass (${w.name})`, key.slice(2), prompt, lease?.marks);
   }
   // Kept once the story's root holds it: a page or a leaf of versions is written before the root
   // that names it, and goes if that write does not land. A reply comes into the root first.
   if (call === "set" && /^c\/[^/]+$/.test(key)) {
     const conv = key.split("/")[1];
     const text = JSON.stringify(store.peek(key) ?? null);
-    watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} set ${key.slice(0, 8)} last ${(store.peek(key) as { last_position?: number } | undefined)?.last_position}\n`);
+    watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} set ${key.slice(0, 8)} last ${(store.peek(key) as { last_position?: number } | undefined)?.last_position} edits ${JSON.stringify((store.peek(key) as { edits?: unknown[] } | undefined)?.edits?.slice(-3))}\n`);
     let lines: Set<string> | null = null;
     for (const found of text.matchAll(REPLY)) {
       const name = `${conv}:${found[1]}`;
@@ -639,7 +648,7 @@ export async function storm(
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), claimedAt: new Map(), belowRead: [], trace: options.trace,
+    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), claimedAt: new Map(), belowRead: [], trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
