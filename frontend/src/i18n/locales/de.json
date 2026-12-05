@@ -663,7 +663,8 @@
       "noConnectionOption": "Keine KI",
       "noConnectionWarning": "Fügen Sie zuerst in den Einstellungen unter Meine KIs eine KI hinzu (Ollama, LM Studio, OpenRouter, Anthropic…). Sie entscheiden.",
       "startError": "Konnte nicht gestartet werden",
-      "enterButton": "Die Geschichte betreten"
+      "enterButton": "Die Geschichte betreten",
+      "openingShown": "Beginnt mit Eröffnung {index} von {count}"
     },
     "libraryModal": {
       "description": "Spielfertige Karten, die Evermind beiliegen. Installieren, bearbeiten, löschen: Dann gehören sie Ihnen.",

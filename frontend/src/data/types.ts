@@ -110,6 +110,9 @@ export interface ConversationInput {
   client_id?: string;
   /** Left out: the way offered to new conversations at this moment, which it then keeps. */
   play_style?: string;
+  /** The opening shown when it was started, by its rank on the card (0 the greeting, n the n-th
+   *  alternate): the first message's version it starts on. Left out: the first. */
+  opening?: number;
 }
 
 export interface ConversationPatch {

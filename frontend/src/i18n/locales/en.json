@@ -663,7 +663,8 @@
       "noConnectionOption": "No AI",
       "noConnectionWarning": "Add an AI first in Settings, My AIs (Ollama, LM Studio, OpenRouter, Anthropic…). You choose.",
       "startError": "Could not start",
-      "enterButton": "Enter the story"
+      "enterButton": "Enter the story",
+      "openingShown": "Starts with opening {index} of {count}"
     },
     "libraryModal": {
       "description": "Ready-to-play cards, bundled with Evermind. Install, edit, delete: they become yours.",

@@ -663,7 +663,8 @@
       "noConnectionOption": "Ninguna IA",
       "noConnectionWarning": "Añada primero una IA en Ajustes, Mis IA (Ollama, LM Studio, OpenRouter, Anthropic…). Usted decide.",
       "startError": "No se ha podido empezar",
-      "enterButton": "Entrar en la historia"
+      "enterButton": "Entrar en la historia",
+      "openingShown": "Empieza con la apertura {index} de {count}"
     },
     "libraryModal": {
       "description": "Fichas listas para jugar, incluidas con Evermind. Instálelas, edítelas, elimínelas: pasan a ser suyas.",

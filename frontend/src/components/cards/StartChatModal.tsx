@@ -1,3 +1,4 @@
+import type { OpeningShown } from "@/components/cards/CharacterGreetings";
 import { Field } from "@/components/editor/Field";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { Modal } from "@/components/ui/Modal";
@@ -24,9 +25,12 @@ export function NoAiWarning({ loaded, ais }: { loaded: boolean; ais: Ai[] }) {
 
 export function StartChatModal({
   character,
+  opening = null,
   onClose,
 }: {
   character: Character;
+  /** The opening shown on the card's page, which the conversation starts on; none, the first. */
+  opening?: OpeningShown | null;
   onClose: () => void;
 }) {
   const navigate = useNavigate();
@@ -80,6 +84,7 @@ export function StartChatModal({
         // Not given: the server's own way offered, as it was before the list came.
         play_style: wayId || undefined,
         client_id: clientId,
+        opening: opening?.rank,
       });
       navigate(`/chat/${convo.id}`);
     } catch (e) {
@@ -165,6 +170,10 @@ export function StartChatModal({
 
             <NoAiWarning loaded={personas !== null} ais={ais} />
           </>
+        )}
+        {/* Which, where there is a choice: the arrows of the first message lead to the others. */}
+        {opening && opening.count > 1 && (
+          <p className="text-sm text-mist">{t("cards.startChatModal.openingShown", { index: opening.index, count: opening.count })}</p>
         )}
         {error && (
           <p className="rounded-lg border border-blood/40 bg-blood/10 px-4 py-2.5 text-sm text-blood">
