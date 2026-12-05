@@ -113,6 +113,18 @@ async def test_continue_appends_to_active_variant(client, fake_provider):
     assert len(messages) == 3
 
 
+async def test_a_reply_is_told_its_length_and_a_continuation_is_not(client, fake_provider):
+    convo = await setup_conversation(client)
+    await send(client, convo["id"])
+    assert "[Length: 1 to 3 paragraphs" in fake_provider.captured["payload"].post_history
+    fake_provider.script = [ProviderEvent(type="delta", text=" And more."), ProviderEvent(type="done")]
+    await send(client, convo["id"], content=None, mode="continue")
+    payload = fake_provider.captured["payload"]
+    assert payload.messages[-1]["content"] == chat_service._CONTINUE_INSTRUCTION
+    assert "[Length:" not in payload.post_history and "[Length:" not in payload.system
+    assert payload.post_history.startswith("[Stay in character as Serana.")
+
+
 async def test_impersonation_trimmed(client, fake_provider):
     convo = await setup_conversation(client)
     fake_provider.script = [

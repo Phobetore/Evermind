@@ -400,7 +400,7 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
                        global_instructions: str = "",
                        memories: list[dict] | None = None,
                        lore_entries: list[dict] | None = None,
-                       reply_length: str = "medium",
+                       reply_length: str | None = "medium",
                        history_limit: int = 0,
                        relevance_scores: dict[str, float] | None = None,
                        retrieved_passages: list[dict] | None = None,

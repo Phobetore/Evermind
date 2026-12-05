@@ -319,7 +319,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             messages=history, connection=for_engine(call),
             global_instructions=settings.get("global_instructions") or "",
             memories=memories, lore_entries=lore_entries,
-            reply_length=way["reply_length"],
+            # A continuation has no length of its own: told a whole reply's count of words last,
+            # it would write a second reply's worth after the first.
+            reply_length=None if continue_mode else way["reply_length"],
             history_limit=way["history_limit"],
             relevance_scores=relevance_scores,
             retrieved_passages=passages,

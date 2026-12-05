@@ -34,7 +34,7 @@ CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
         _CONTINUED,
     ("chat.json", "build_chat_payload",
      "a card's note when a reply is continued opens the instruction, the reply left as it stopped"):
-        f"{_CONTINUED}; {_VOICE_AND_LENGTH}",
+        f"{_CONTINUED}; {_VOICE_AND_LENGTH}, but for a continuation, which has no length of its own",
     ("defaults.json", "default_prompts", "every default prompt"): f"{_KEYS}; {_VOICE_AND_LENGTH}",
     ("payloads.json", "build_card_payload", "card: a character from a brief"): _KEYS,
     ("payloads.json", "build_card_payload", "card: a scenario from a brief"): _KEYS,

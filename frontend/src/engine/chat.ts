@@ -127,7 +127,7 @@ export interface ChatInput {
   global_instructions?: string;
   memories?: readonly PromptMemory[] | null;
   lore_entries?: readonly PromptLoreEntry[] | null;
-  reply_length?: string;
+  reply_length?: string | null;
   history_limit?: number;
   relevance_scores?: Record<string, number> | null;
   retrieved_passages?: readonly PromptPassage[] | null;
@@ -691,7 +691,8 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
     restatedCost = estimateTokens(substitute(restated, charName, userName));
   }
   // Before the scene directive, which the player wrote and which wins when it says otherwise.
-  const lengthLine = LENGTH_LINES.get(input.reply_length ?? "medium");
+  // Null, a continuation, has no length of its own; left out, the medium one.
+  const lengthLine = input.reply_length === null ? undefined : LENGTH_LINES.get(input.reply_length ?? "medium");
   if (lengthLine) postBits.push(lengthLine);
   const sceneDirective = pyStrip(conversation?.author_note || "");
   if (sceneDirective) postBits.push(`[Scene directive from ${userName}]: ${sceneDirective}`);
