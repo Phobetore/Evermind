@@ -1,0 +1,260 @@
+"""The pen has a room of its own, and stops as a reply does: a pen that starts repeating itself is
+closed at once, and the box is given what came before the repeat, never the loop.
+
+The detector and its cut are held by the recorded cases (cases/repeats.json) and the turn's stop by
+test_reply_stops_repeating; this holds the pen around them."""
+
+import httpx
+import pytest
+
+from app.db import _connect
+from app.prompting.engine import join_continuation
+from app.prompting.repeats import cut_repeat
+from app.repositories import models as models_repo
+from app.services import turns
+
+from .conftest import messages_of, send, setup_conversation
+from .helpers import add_model, cap, first_ai
+from .test_calls_capture import counted, piece, recorded
+from .test_my_ais_api import HOSTED, Model, conversation_on
+from .test_reply_stops_repeating import KEPT, LOOPING, Lines, Looping, last_reply, writes
+
+
+@pytest.fixture()
+def model(monkeypatch):
+    Looping.pause, Looping.linger, Looping.payloads = 0.0, False, []
+    writes(Looping, LOOPING, "length")
+    monkeypatch.setattr("app.services.chat_service.get_provider", Looping)
+    return Looping
+
+
+def pen_url(convo_id: str) -> str:
+    return f"/api/conversations/{convo_id}/impersonate"
+
+
+def whole(text: str, reason: str = "stop") -> list[str]:
+    return [piece(content=text), counted({"prompt_tokens": 100, "completion_tokens": 6}, reason),
+            "[DONE]"]
+
+
+async def hosted(client, **fields) -> tuple[dict, dict]:
+    ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore", **fields)
+    return ai, await conversation_on(client, ai["id"])
+
+
+# The room.
+
+
+async def test_the_pen_is_sent_a_room_of_its_own_where_a_reply_is_sent_the_ways(client, monkeypatch):
+    _, convo = await hosted(client, **cap(1024))
+    served = Model(whole("*Elle sourit.*"), whole("*Je souris.*")).serve(monkeypatch)
+
+    await send(client, convo["id"])
+    assert (await client.post(pen_url(convo["id"]))).status_code == 200
+
+    reply, pen = served.bodies
+    assert reply["max_tokens"] == 1024
+    assert pen["max_tokens"] == 300
+    # Only the ceiling differs: the pen is built from the story a reply is.
+    assert {k: v for k, v in pen.items() if k != "max_tokens"}.keys() == (
+        {k: v for k, v in reply.items() if k != "max_tokens"}.keys())
+
+
+async def test_a_ceiling_set_lower_than_the_pens_room_stays_its_own(client, monkeypatch):
+    _, convo = await hosted(client, **cap(200))
+    served = Model(whole("*Je souris.*")).serve(monkeypatch)
+    await send(client, convo["id"])  # greeting only: the reply is the pen's first story
+    served.bodies.clear()
+    assert (await client.post(pen_url(convo["id"]))).status_code == 200
+    assert served.bodies[-1]["max_tokens"] == 200
+
+
+async def test_a_pen_sent_no_ceiling_is_still_sent_none(client, monkeypatch):
+    _, convo = await hosted(client)  # what a connection made with nothing set sent: none
+    served = Model(whole("*Je souris.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    assert (await client.post(pen_url(convo["id"]))).status_code == 200
+    assert "max_tokens" not in served.bodies[-1]
+
+
+async def test_a_model_that_reasons_keeps_the_ceiling_it_has_for_the_pen(client, monkeypatch):
+    ai, convo = await hosted(client, **cap(1024))
+    db = await _connect()
+    try:
+        await models_repo.learn_reasons(db, ai["id"], ai["model"])
+    finally:
+        await db.close()
+    served = Model(whole("*Je souris.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    assert (await client.post(pen_url(convo["id"]))).status_code == 200
+    # Its thinking would eat 300: it is sent what it was before, or nothing.
+    assert served.bodies[-1].get("max_tokens") != 300
+
+
+async def test_a_model_not_known_to_reason_that_spends_the_pen_on_thinking_is_learned_to_reason(
+        client, monkeypatch):
+    ai, convo = await hosted(client, **cap(1024))
+    assert ai["reasons"] is None
+    thinking = [piece(reasoning_content="Let me think. " * 40),
+                counted({"prompt_tokens": 100, "completion_tokens": 300}, "length"), "[DONE]"]
+    served = Model(whole("*Elle sourit.*"), thinking).serve(monkeypatch)
+    await send(client, convo["id"])
+
+    resp = await client.post(pen_url(convo["id"]))
+
+    # Today's failure, said as it is said: what the pen sent was 300.
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_only_thought")
+    assert served.bodies[-1]["max_tokens"] == 300
+    assert (await first_ai(client))["reasons"] is True
+    # The next pen is no longer sent 300.
+    served.answers = [whole("*Je souris.*")]
+    assert (await client.post(pen_url(convo["id"]))).status_code == 200
+    assert served.bodies[-1].get("max_tokens") != 300
+
+
+# The stop.
+
+
+async def told(client, model) -> dict:
+    """A conversation with a healthy reply, the model then left to write what a test says."""
+    convo = await setup_conversation(client)
+    writes(model, "*She nods.* Fine.")
+    await send(client, convo["id"])
+    return convo
+
+
+async def pen(client, convo_id: str, **body) -> httpx.Response:
+    return await client.post(pen_url(convo_id), json=body)
+
+
+async def test_a_pen_that_starts_repeating_itself_is_closed_and_gives_what_came_before(client, model):
+    convo = await told(client, model)
+    writes(model, LOOPING, "length")
+
+    resp = await pen(client, convo["id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"text": KEPT}
+    # Its stream was closed long before the loop reached its ceiling: the loop is not paid for.
+    assert model.closed and not model.ended
+    assert model.given < len(LOOPING.split(" ")) - 100
+
+
+async def test_a_pen_that_loops_only_once_the_stream_ended_is_given_what_came_before_all_the_same(
+        client, model, monkeypatch):
+    monkeypatch.setattr("app.services.chat_service.REPEAT_CHECK_CHARS", 10**9)  # no look before
+    convo = await told(client, model)
+    writes(model, LOOPING, "stop")
+
+    resp = await pen(client, convo["id"])
+
+    assert resp.json() == {"text": KEPT}
+    # Read to its end: the repeat was seen there, and only there.
+    assert model.ended
+
+
+async def test_a_healthy_pen_is_given_as_it_was_written_whatever_its_length(client, model):
+    convo = await told(client, model)
+    healthy = " ".join(f"mot{n}" for n in range(300))
+    writes(model, healthy, "stop")
+
+    resp = await pen(client, convo["id"])
+
+    assert resp.json() == {"text": healthy}
+    assert model.ended
+
+
+async def test_a_pen_that_loops_after_what_is_typed_is_cut_in_what_it_adds_alone(client, model):
+    convo = await told(client, model)
+    draft = "*Je ramasse la lettre.* "
+    writes(model, LOOPING, "length")
+
+    resp = await pen(client, convo["id"], draft=draft)
+
+    joined = join_continuation(draft, LOOPING)
+    assert resp.status_code == 200, resp.text
+    # What the page joins to the box, as it joins a continuation: the box then holds what the
+    # engine keeps of the whole, and what is typed untouched.
+    assert join_continuation(draft, resp.json()["text"]) == cut_repeat(joined)
+    assert cut_repeat(joined).startswith(draft)
+    assert model.closed and not model.ended
+
+
+async def test_a_repeat_placed_in_what_is_typed_leaves_the_pen_nothing_to_add(client, model):
+    convo = await told(client, model)
+    # Too short a refrain to be a repeat alone: what the pen goes on with makes it one.
+    said = "Elle nous a frappés. Elle nous a aimés. "
+    draft = said * 10
+    assert cut_repeat(draft) is None and cut_repeat(join_continuation(draft, said * 40)) is not None
+    writes(model, said * 40, "length")
+
+    resp = await pen(client, convo["id"], draft=draft)
+
+    # Nothing it adds is kept: the box stays as it was, as for a pen that only says it again.
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_empty")
+
+
+async def test_a_pen_whose_repeat_begins_after_two_words_is_an_empty_pen(client, model):
+    convo = await told(client, model)
+    writes(model, " ".join(["Elle frappe,"] * 150), "length")
+
+    resp = await pen(client, convo["id"])
+
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_empty")
+    assert model.closed and not model.ended
+
+
+async def test_a_pen_that_repeats_only_says_it_stopped_never_that_it_thought(client, model):
+    convo = await told(client, model)
+    writes(model, " ".join(["Elle frappe,"] * 150), "length")
+
+    resp = await pen(client, convo["id"])
+
+    assert resp.json()["kind"] != "model_only_thought"
+
+
+# The call.
+
+
+async def test_the_call_of_a_pen_stopped_for_repeating_itself_says_cut(client, monkeypatch):
+    _, convo = await hosted(client, **cap(1024))
+    served = Model(whole("*Elle sourit.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    lines = [piece(content=word + " ") for word in LOOPING.split(" ")]
+    lines += [counted({"prompt_tokens": 1200, "completion_tokens": 900}, "length"), "[DONE]"]
+    stream = Lines(lines)
+    served.answers = [lambda: httpx.Response(200, stream=stream,
+                                             headers={"content-type": "text/event-stream"})]
+
+    resp = await client.post(pen_url(convo["id"]))
+
+    assert resp.json() == {"text": KEPT}
+    assert stream.closed and stream.sent < len(lines) - 100
+    [row] = await recorded("pen")
+    # Whole, as nothing failed, and cut: it did not end on its own.
+    assert (row["outcome"], row["cut"]) == ("whole", 1)
+    assert row["tokens_source"] == "estimated"
+
+
+async def test_a_pen_that_loops_to_its_ceiling_with_a_stream_that_holds_is_stopped_before_it(
+        client, model):
+    convo = await told(client, model)
+    writes(model, LOOPING, "length")
+    model.linger = True
+
+    resp = await pen(client, convo["id"])
+
+    # Held after its last word, it would have waited a minute: closed once the repeat was seen.
+    assert resp.json() == {"text": KEPT}
+    assert not model.ended
+
+
+async def test_a_pen_wrote_nothing_to_the_conversation(client, model):
+    convo = await told(client, model)
+    before = await messages_of(client, convo["id"])
+
+    await pen(client, convo["id"])
+
+    assert await messages_of(client, convo["id"]) == before
+    assert await turns.running_for(convo["id"]) is None
+    assert "repeated" not in (await last_reply(client, convo["id"]))["meta"]

@@ -44,9 +44,9 @@ from ..prompting.engine import (
     trim_reply,
 )
 from ..prompting.payloads import build_impersonate_payload, prompt_tokens
-from ..prompting.repeats import cut_before_repeat, cut_repeat, repeat_start
+from ..prompting.repeats import cut_before_repeat, cut_repeat, repeat_start, repeat_words
 from ..prompting.tokens import estimate_tokens
-from ..providers import Answer, ProviderError, complete_answer, get_provider, max_tokens_sent
+from ..providers import Answer, ProviderError, get_provider, max_tokens_sent
 from ..providers.base import STOPPED_FOR_LENGTH, UNREACHABLE, CallFigures, unwritten
 from ..providers.catalog import family_of, is_local, is_loopback
 from ..repositories import characters as characters_repo
@@ -69,6 +69,9 @@ _FLUSH_SECONDS = 1.0
 # and once more at its end: a loop is stopped some forty words after it is plain, not paid for to
 # the ceiling.
 REPEAT_CHECK_CHARS = 200
+# A pen stopped for repeating itself that keeps fewer words than this wrote nothing worth putting
+# in the box: it is answered as a pen that wrote nothing.
+PEN_MIN_WORDS = 3
 # What the context bar above the conversation shows of the last reply's prompt.
 # The facts sent go with them, by their ids, for the panel to mark them.
 _CONTEXT_SHOWN = ("used_tokens", "budget", "context_size", "messages_included", "messages_total",
@@ -726,6 +729,48 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     return None
 
 
+async def read_pen(provider, payload, *, typed: str, char_name: str,
+                   user_name: str) -> tuple[Answer, str | None]:
+    """What the pen wrote, read as a reply is, and stopped as one is: each time
+    ``REPEAT_CHECK_CHARS`` more have arrived, and once the stream ended, the text as the box would
+    hold it (what is ``typed`` and the words joined to it) is looked at for a repeat, and the call
+    is closed at the first. Then the second is what the pen adds that comes before the repeat,
+    fixed there: only what it adds is cut, never what is typed. None when it did not repeat."""
+    parts: list[str] = []
+    thought = 0
+    stop = None
+    arrived = looked = 0
+    kept: str | None = None
+
+    def repeats() -> str | None:
+        body = trim_reply("".join(parts), char_name=char_name, user_name=user_name)
+        whole = cut_repeat(join_continuation(typed, body) if typed else body)
+        return None if whole is None else whole[len(typed):]
+
+    async with aclosing(provider.stream_chat(payload)) as stream:
+        async for event in stream:
+            if event.type == "done":
+                stop = event.stop
+            elif event.type != "delta":
+                thought += event.count
+            else:
+                parts.append(event.text)
+                arrived += len(event.text)
+                if arrived - looked >= REPEAT_CHECK_CHARS:
+                    looked = arrived
+                    kept = repeats()
+                    if kept is not None:
+                        break
+        else:
+            if arrived > looked:
+                kept = repeats()
+    figures = getattr(provider, "figures", None)
+    if kept is not None and figures is not None:
+        # On the call's row, as for a reply its ceiling cut: it did not end on its own.
+        figures.cut = True
+    return Answer("".join(parts), thought, stop, figures=figures or CallFigures()), kept
+
+
 async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") -> dict:
     """Ghost-write the player's next message, or what follows ``draft``, what they have typed of
     it. Returns {"text": ...}, what the model wrote: the page joins it to what is typed."""
@@ -741,16 +786,26 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
         history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
     # The budget and the story are those of a reply; what the pen may write is its own room.
     provider = get_provider({**call, "max_tokens": pen_ceiling(call)})
+    # What is typed is what the pen's words are joined to, as the page joins them.
+    typed = draft if draft.strip() else ""
     async with calls.recording(provider, ai, calls.for_conversation("pen", convo, character),
                                prompt_estimate=prompt_tokens(payload)) as recording:
-        answer = await complete_answer(provider, payload)
-        text = trim_reply(answer.text, char_name=user_name, user_name=char_name)
+        answer, kept = await read_pen(provider, payload, typed=typed, char_name=user_name,
+                                      user_name=char_name)
+        if kept is None:
+            text = trim_reply(answer.text, char_name=user_name, user_name=char_name)
+        else:
+            # Stopped for repeating itself: what came before the repeat, if that is a few words.
+            text = kept if len(repeat_words(kept)) >= PEN_MIN_WORDS else ""
         recording.mark("whole" if text else "empty")
     if answer.thought > 0:
         await learned_it_reasons(db, call)
     if not text:
         logger.warning("impersonation: empty answer, %s, %d characters of reasoning, stopped with %r",
                        describe_answer(answer.text), answer.thought, answer.stop)
+        if kept is not None:
+            # It was stopped, so how its server ended it says nothing of why there is no text.
+            raise AppError("The model did not suggest anything. Try again.", 502, kind=MODEL_EMPTY)
         raise unwritten(Answer(text, answer.thought, answer.stop)) or AppError(
             "The model did not suggest anything. Try again.", 502, kind=MODEL_EMPTY)
     return {"text": text}
