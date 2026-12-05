@@ -268,6 +268,14 @@ describe("what is sent", () => {
     ]);
   });
 
+  test("asks which cards were read from a file of this text, the text in the body", async () => {
+    const found = [{ id: "c1", name: "Vane", created_at: "2026-12-01T10:00:00+00:00" }];
+    replies.push(json(found));
+    await expect(data.characters.sameCard!('{"name": "Vane"}')).resolves.toEqual(found);
+    expect(calls[0]).toMatchObject({ url: "api/characters/same-card", init: { method: "POST" } });
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ text: '{"name": "Vane"}' });
+  });
+
   test("asks for the light list of cards", async () => {
     await data.characters.tiles();
     expect(calls[0].url).toBe("api/characters?fields=card");

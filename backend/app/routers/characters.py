@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Form, Query, UploadFile
 
 from ..db import get_db
 from ..errors import AppError, NotFoundError
-from ..models.schemas import CardAssistRequest, CharacterIn, CharacterUpdate
+from ..models.schemas import CardAssistRequest, CharacterIn, CharacterUpdate, SameCardIn
 from ..repositories import calls as calls_repo
 from ..repositories import characters as repo
 from ..repositories import conversations as convo_repo
@@ -30,6 +30,12 @@ async def list_characters(fields: Literal["card"] | None = None,
 async def search_characters(q: str = Query(""), db: aiosqlite.Connection = Depends(get_db)):
     """The ids of the cards whose name, tagline or description holds `q` in one piece."""
     return await repo.search(db, q)
+
+
+@router.post("/same-card")
+async def same_card(payload: SameCardIn, db: aiosqlite.Connection = Depends(get_db)):
+    """The cards already read from a file of this text, so that importing it again can ask first."""
+    return await repo.same_card(db, payload.text)
 
 
 @router.post("", status_code=201)

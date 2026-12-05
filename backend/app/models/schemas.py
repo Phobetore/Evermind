@@ -52,6 +52,10 @@ class OriginalCardIn(Input):
     read: "CharacterIn"               # what the reader made of the card; its own `card` is ignored
 
 
+class SameCardIn(Input):
+    text: str = Field(min_length=2)   # a card's JSON, bounded as OriginalCardIn's
+
+
 class LoreEntryIn(Input):
     keys: list[str]
     content: str

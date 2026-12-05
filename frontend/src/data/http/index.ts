@@ -76,6 +76,8 @@ export const data: DataSource = {
       },
     ) => put<Character>(`api/characters/${seg(id)}`, input),
     card: (id: string) => get<StoredCard | null>(`api/characters/${seg(id)}/card`),
+    sameCard: (text: string) =>
+      post<Pick<Character, "id" | "name" | "created_at">[]>("api/characters/same-card", { text }),
     remove: (id: string, options?: { forgetName?: boolean }) =>
       del(`api/characters/${seg(id)}${forgetting(options)}`),
     uploadAvatar: (id: string, file: File) => upload<Character>(`api/characters/${seg(id)}/avatar`, file),
