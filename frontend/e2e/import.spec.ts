@@ -288,6 +288,35 @@ async function importWindow(page: import("@playwright/test").Page, locale = "en"
   return { dialog, input: dialog.locator('input[type="file"]') };
 }
 
+/** The tiny PNG with a tEXt chunk of this keyword and text, before its end. */
+function withText(keyword: string, text: string) {
+  const typed = Buffer.from(`tEXt${keyword}\0${text}`, "latin1");
+  const chunk = Buffer.alloc(typed.length + 8);
+  chunk.writeUInt32BE(typed.length - 4, 0);
+  typed.copy(chunk, 4);
+  chunk.writeUInt32BE(crc32(typed), typed.length + 4);
+  return Buffer.concat([PNG.subarray(0, -12), chunk, PNG.subarray(-12)]);
+}
+
+test("a JSON cut short, a PNG whose card is spoiled and a file that is no card each say what they are", async ({ page }) => {
+  const json = harborCard("Cut short").toString("utf8");
+  const chunk = Buffer.from(harborCard("Spoiled").toString("utf8")).toString("base64");
+  const files = [
+    { name: "cut.json", mimeType: "application/json", buffer: Buffer.from(json.slice(0, json.length / 2)) },
+    // Its base64 cut on a group of four, as a site that trims a file leaves it: half a card.
+    { name: "spoiled.png", mimeType: "image/png", buffer: withText("chara", chunk.slice(0, 4 * Math.floor(chunk.length / 8))) },
+    { name: "notes.json", mimeType: "application/json", buffer: Buffer.from("Name: Vane\nA ferryman.") },
+  ];
+  const { dialog, input } = await importWindow(page);
+  await input.setInputFiles(files);
+
+  const said = [t("errors.cardFileDamaged"), t("errors.pngCardDamaged"), t("errors.unrecognizedCardFile")];
+  expect(new Set(said).size).toBe(3);
+  for (const [i, file] of files.entries()) {
+    await expect(dialog.locator("li", { hasText: file.name }).locator("span.text-blood")).toHaveText(said[i]);
+  }
+});
+
 /** A name as a sentence of the page holds it: between the marks that keep its direction its own. */
 const isolated = (name: string) => String.fromCodePoint(0x2068) + name + String.fromCodePoint(0x2069);
 
