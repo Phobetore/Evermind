@@ -332,7 +332,9 @@
         "showAll": "All ({count})",
         "showSent": "Sent with the last reply ({count})",
         "addedPinned": "Added and pinned: always sent.",
-        "showAdded": "Show it in the list"
+        "showAdded": "Show it in the list",
+        "search": "Search the facts…",
+        "noMatch": "No fact matches “{text}”."
       },
       "sceneAnchor": {
         "title": "Scene anchor",

@@ -332,7 +332,9 @@
         "showAll": "Alle ({count})",
         "showSent": "Mit der letzten Antwort gesendet ({count})",
         "addedPinned": "Hinzugefügt und angeheftet: wird immer gesendet.",
-        "showAdded": "In der Liste zeigen"
+        "showAdded": "In der Liste zeigen",
+        "search": "Fakten durchsuchen…",
+        "noMatch": "Kein Fakt passt zu „{text}“."
       },
       "sceneAnchor": {
         "title": "Szenen-Anker",

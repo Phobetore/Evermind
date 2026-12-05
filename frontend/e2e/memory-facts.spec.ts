@@ -1,6 +1,6 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, inLocale, makeConversation, misfits, openPanel, t } from "./fixtures";
+import { chat, inLocale, makeConversation, misfits, openPanel, rootAt, t } from "./fixtures";
 
 /**
  * The facts in the panel: a fact is corrected where it stands, a fact forgotten can be had back,
@@ -47,7 +47,7 @@ async function opened(page: Page, id: string, locale = "en") {
  *  touch screen gives a reach wider than they are, on purpose. */
 async function factsMisfit(page: Page): Promise<string[]> {
   const found: string[] = [];
-  for (const part of ["[data-fact-chips]", "[data-fact-editor]", "[data-fact-before]",
+  for (const part of ["[data-fact-chips]", "[data-fact-search]", "[data-fact-editor]", "[data-fact-before]",
     "[data-fact-words]:has(button[aria-expanded])", "[data-fact-forgotten]", "[data-facts-told]", "aside details"]) {
     if (await page.locator(part).count()) found.push(...(await misfits(page, part)).map((m) => `${part}: ${m}`));
   }
@@ -340,6 +340,120 @@ test("a fact added while only the sent are shown is shown with all the others @d
   await panel.getByRole("button", { name: said("showAdded"), exact: true }).click();
   await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeInViewport();
 });
+
+/** The field that finds a fact among many, by the name a person hears for it. */
+const searchOf = (panel: Locator, locale = "en") =>
+  panel.getByRole("searchbox", { name: said("search", undefined, locale), exact: true });
+
+/** A conversation with `filler` facts written by hand, then these, none pinned. */
+async function withFactsAmong(request: APIRequestContext, filler: number, contents: string[]) {
+  const convo = await withManyFacts(request, filler);
+  for (const content of contents) {
+    await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content } });
+  }
+  return convo;
+}
+
+const ACCENTED = ["Éloïse garde la clé du phare.", "Frère Anselme ment au sujet de la cloche.", "Le cœur de la forêt est interdit."];
+
+test("among 150 facts, the field finds one whatever its accents, and emptied gives the list back", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const convo = await withFactsAmong(request, 147, ACCENTED);
+  const panel = await opened(page, convo.id, "fr");
+  const search = searchOf(panel, "fr");
+  const words = panel.locator("[data-fact-words] button");
+  await expect(panel.locator("[data-fact]")).toHaveCount(150);
+
+  await search.fill("eloise");
+  await expect(words).toHaveText([ACCENTED[0]]);
+  await search.fill("FRERE ANSELME");
+  await expect(words).toHaveText([ACCENTED[1]]);
+  await search.fill("coeur");
+  await expect(words).toHaveText([ACCENTED[2]]);
+  expect(await factsMisfit(page), "found, at 390px in fr").toEqual([]);
+
+  // Nothing found is said, with what was sought.
+  await search.fill("licorne");
+  await expect(panel.locator("[data-fact]")).toHaveCount(0);
+  await expect(panel.getByRole("status").filter({ hasText: said("noMatch", { text: "licorne" }, "fr") })).toBeVisible();
+
+  await search.fill("");
+  await expect(panel.locator("[data-fact]")).toHaveCount(150);
+  await expect(panel.getByText(said("noMatch", { text: "licorne" }, "fr"))).toHaveCount(0);
+});
+
+test("the field comes past 20 facts, and a fact added or put back that it would hide empties it", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const convo = await withManyFacts(request, 20);
+  const panel = await opened(page, convo.id);
+  const search = searchOf(panel);
+  await expect(panel.locator("[data-fact]")).toHaveCount(20);
+  await expect(search).toHaveCount(0);
+
+  const input = panel.getByPlaceholder(said("addPlaceholder"));
+  await input.fill("The bridge fell in the spring.");
+  await input.press("Enter");
+  await expect(search).toBeVisible();
+
+  // Found by the field, forgotten, undone: it is still found, the field kept.
+  await search.fill("number 7 of");
+  await expect(panel.locator("[data-fact-words] button")).toHaveText(["Fact number 7 of a long list."]);
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await panel.getByRole("button", { name: said("undo"), exact: true }).click();
+  await expect(panel.locator("[data-fact-words] button")).toHaveText(["Fact number 7 of a long list."]);
+  await expect(search).toHaveValue("number 7 of");
+
+  // A fact added that the field would hide empties it, to be seen with the others.
+  await input.fill("The ferry runs at dawn.");
+  await input.press("Enter");
+  await expect(search).toHaveValue("");
+  await expect(panel.locator("[data-fact]")).toHaveCount(22);
+
+  // A fact corrected out of what the field holds stays in sight, the field emptied.
+  await search.fill("ferry");
+  await panel.getByRole("button", { name: "The ferry runs at dawn.", exact: true }).click();
+  await panel.getByRole("textbox", { name: said("editLabel"), exact: true }).fill("The boat runs at dawn.");
+  await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(panel.getByRole("button", { name: "The boat runs at dawn.", exact: true })).toBeFocused();
+
+  // Down to 20 facts, the field stays while it holds words, and goes once emptied.
+  await search.fill("bridge");
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await search.fill("boat");
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await expect(panel.locator("[data-fact]")).toHaveCount(0);
+  await expect(search).toBeVisible();
+  await search.fill("");
+  await expect(search).toHaveCount(0);
+  await expect(panel.locator("[data-fact]")).toHaveCount(20);
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the field that finds a fact, and what it says when it finds none, fit a phone in ${locale}`, async ({ page, request }) => {
+    const convo = await withFactsAmong(request, 20, ACCENTED);
+    // A reply, so that the choice of what to show is drawn beside the field.
+    expect((await chat(request, { conversation_id: convo.id, mode: "send", content: "First question." })).ok()).toBe(true);
+    await inLocale(page, locale);
+    for (const [width, height, root] of [[390, 844, ""], [320, 640, "32px"]] as const) {
+      await page.setViewportSize({ width, height });
+      if (root) await page.addInitScript(rootAt, root);
+      await page.goto(`/#/chat/${convo.id}`);
+      // The second time the address is the same: only a reload runs the larger root.
+      await page.reload();
+      await expect(page.locator("textarea").first()).toBeVisible();
+      const panel = await openPanel(page, locale);
+      if (root) expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
+      const search = searchOf(panel, locale);
+      await expect(panel.locator("[data-fact-chips]")).toBeVisible();
+      await search.fill("Unwahrscheinlichkeitsdrive");
+      await expect(panel.getByRole("status").filter({ hasText: said("noMatch", { text: "Unwahrscheinlichkeitsdrive" }, locale) })).toBeVisible();
+      expect(await factsMisfit(page), `at ${width}px in ${locale}`).toEqual([]);
+      const box = (await search.boundingBox())!;
+      expect(box.x + box.width, `the field at ${width}px in ${locale}`).toBeLessThanOrEqual(width);
+    }
+  });
+}
 
 for (const locale of ["en", "fr", "de", "es"]) {
   test(`the facts, corrected, forgotten, marked and being edited, fit a small phone in ${locale}`, async ({ page, request }) => {

@@ -4,7 +4,7 @@ import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
 import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
-import { speakingName } from "@/engine";
+import { fold, speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeConsolidation, describeExtraction, inListOrder } from "@/lib/consolidation";
 import { backdropOf, useDisplay } from "@/lib/display";
@@ -24,6 +24,9 @@ type Operation = NonNullable<Conversation["memory_operation"]>;
  *  runs but not which is taken to run the automatic pass. */
 const runningOperation = (read: Pick<Conversation, "memory_running" | "memory_operation">): Operation | null =>
   read.memory_running ? (read.memory_operation ?? "pass") : null;
+
+/** Past this many facts one is hard to find by eye, on a phone most of all: a field finds it. */
+const FACTS_SEARCHED_PAST = 20;
 
 export function ChatSidePanel({
   conversation,
@@ -139,7 +142,17 @@ export function ChatSidePanel({
   }, [editing?.id]);
   const sent = useMemo(() => (sentFacts ? new Set(sentFacts) : null), [sentFacts]);
   const sentCount = sent ? memories.filter((m) => sent.has(m.id)).length : 0;
-  const listedFacts = sent && onlySent ? memories.filter((m) => sent.has(m.id)) : memories;
+  // What the field over a long list holds, folded as a search of the cards is: "eloise" finds
+  // "Éloïse". It stays while it holds words, so that what it hides can always be brought back.
+  const [factSearch, setFactSearch] = useState("");
+  const searchable = memories.length > FACTS_SEARCHED_PAST || factSearch !== "";
+  const sought = fold(factSearch).trim();
+  /** Whether the field lets this fact through. */
+  const holds = (fact: Memory) => !sought || fold(fact.content).includes(sought);
+  const listedFacts = memories.filter((m) => (!sent || !onlySent || sent.has(m.id)) && holds(m));
+  // Said only when no fact holds the words: when the choice of the sent hides those that do, its
+  // pressed chip is what says so.
+  const noneHolds = !!sought && !memories.some(holds);
   // The fact just forgotten keeps its place in the list for its way back: on a phone the end of a
   // long list is screens away from the fact touched.
   const forgotHere = told && "forgot" in told ? told : null;
@@ -418,6 +431,7 @@ export function ChatSidePanel({
       setForgotten((prev) => prev.filter((m) => m.id !== saved.id));
       setNewFact("");
       setOnlySent(false);
+      showing(saved);
       drawOut(saved.id);
       setTold({ added: saved.id });
       sayFor("told", WITH_ACTION_MS, () => setTold(null));
@@ -429,6 +443,11 @@ export function ChatSidePanel({
   function drawOut(id: string) {
     setJustAdded(id);
     sayFor("added", 1600, () => setJustAdded(null));
+  }
+
+  /** A fact added, put back or corrected here is seen: the field is emptied if it would hide it. */
+  function showing(fact: Memory) {
+    if (!holds(fact)) setFactSearch("");
   }
 
   /** The fact just added, gone to see: brought into view and given the focus. */
@@ -503,6 +522,7 @@ export function ChatSidePanel({
       refocus.current = back.id;
       setForgotten((prev) => prev.filter((m) => m.id !== memory.id));
       setOnlySent(false);
+      showing(back);
     } catch (e) {
       failedMemory(e);
     }
@@ -535,6 +555,7 @@ export function ChatSidePanel({
       refocus.current = memory.id;
       setEditing(null);
       setBefore(null);
+      showing(updated);
       setMadeTheirs(memory.id);
       sayFor("theirs", 6000, () => setMadeTheirs(null));
     } catch (e) {
@@ -862,6 +883,25 @@ export function ChatSidePanel({
                 {label}
               </button>
             ))}
+          </div>
+        )}
+        {searchable && (
+          <div data-fact-search className="mb-2">
+            <input
+              type="search"
+              className="field !py-1.5 text-sm"
+              value={factSearch}
+              onChange={(e) => setFactSearch(e.target.value)}
+              placeholder={t("chat.panel.facts.search")}
+              aria-label={t("chat.panel.facts.search")}
+              enterKeyHint="search"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {/* There with the field, so that what comes into it is heard; under it, in view while typing. */}
+            <p role="status" className="break-words text-xs text-mist [&:not(:empty)]:mt-1.5">
+              {noneHolds && t("chat.panel.facts.noMatch", { text: factSearch.trim() })}
+            </p>
           </div>
         )}
         <div className="flex flex-col gap-1.5">

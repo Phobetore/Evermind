@@ -332,7 +332,9 @@
         "showAll": "Todos ({count})",
         "showSent": "Enviados con la última respuesta ({count})",
         "addedPinned": "Añadido y fijado: se envía siempre.",
-        "showAdded": "Verlo en la lista"
+        "showAdded": "Verlo en la lista",
+        "search": "Buscar en los hechos…",
+        "noMatch": "Ningún hecho coincide con «{text}»."
       },
       "sceneAnchor": {
         "title": "Ancla de escena",
