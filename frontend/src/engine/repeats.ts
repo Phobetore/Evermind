@@ -119,20 +119,26 @@ function chain(clauses: readonly Clause[], count: number, total: number): number
 }
 
 /** Where the second time of the earliest sequence said `count` times begins. A time that overlaps
- *  the one before is not another. */
+ *  the one counted before is not counted; the second time is the first one after the first all
+ *  the same, so that a short sentence said again and again is kept once. */
 function sequence(words: readonly Word[], count: number): number | null {
-  const times = new Map<string, number[]>();
+  const seen = new Map<string, { times: number; last: number; second: number | null }>();
   let found: number | null = null;
   for (let i = 0; i + SEQUENCE_WORDS <= words.length; i++) {
     const gram = words.slice(i, i + SEQUENCE_WORDS).map(([word]) => word);
     if (new Set(gram).size < SEQUENCE_DISTINCT) continue;
     // Words hold no space: joined by one, two sequences are one key only when they are one.
     const key = gram.join(" ");
-    let said = times.get(key);
-    if (said === undefined) times.set(key, (said = []));
-    if (said.length && i < said[said.length - 1] + SEQUENCE_WORDS) continue;
-    said.push(i);
-    if (said.length === count) found = earliest(found, words[said[1]][1]);
+    const said = seen.get(key);
+    if (said === undefined) {
+      seen.set(key, { times: 1, last: i, second: null });
+      continue;
+    }
+    said.second ??= i;
+    if (i < said.last + SEQUENCE_WORDS) continue;
+    said.times++;
+    said.last = i;
+    if (said.times === count) found = earliest(found, words[said.second][1]);
   }
   return found;
 }

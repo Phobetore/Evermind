@@ -194,6 +194,14 @@
   },
   {
    "fn": "cut_repeat",
+   "name": "a sentence of five words said three times at a time, ten times over, is kept once",
+   "input": {
+    "text": "*Il s'assied au bord du lit, sans lâcher votre main.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *Dehors, la pluie redouble.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *La lampe baisse un peu.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *Il ferme les yeux.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *Une charrette passe dans la rue.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *Le feu craque dans la cheminée.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *Quelque part, une porte claque.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *Sa main ne bouge pas.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *L'horloge sonne onze heures.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *Il respire plus lentement.* Reste ici avec moi, reste. Reste ici avec moi, reste. Reste ici avec moi, reste. *La nuit tombe tout à fait.*"
+   },
+   "expected": "*Il s'assied au bord du lit, sans lâcher votre main.* Reste ici avec moi, reste."
+  },
+  {
+   "fn": "cut_repeat",
    "name": "a refrain sung twice with a verse between",
    "input": {
     "text": "*Elle chante à mi-voix en tressant ses cheveux devant le feu.*\n\nOh, la mer est grise et le vent est froid, mais mon cœur t'attend sur la grève.\nTu es parti à l'aube avec les filets, et la barque a disparu derrière le phare. Je garde ta lampe allumée à la fenêtre, et je compte les vagues jusqu'au soir.\nOh, la mer est grise et le vent est froid, mais mon cœur t'attend sur la grève.\n\n*Elle se tait et vous regarde.* C'est ce que chantait ma mère, les soirs de tempête."

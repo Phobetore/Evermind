@@ -128,20 +128,30 @@ def _chain(clauses: list[tuple[tuple[str, str], int, int]], count: int, total: i
 
 def _sequence(words: list[tuple[str, int]], count: int) -> int | None:
     """Where the second time of the earliest sequence said `count` times begins. A time that
-    overlaps the one before is not another: a crowd that shouts "on veut du pain" five times has
-    said "on veut du pain on veut du pain" twice, not four times."""
-    times: dict[tuple[str, ...], list[int]] = {}
+    overlaps the one counted before is not counted: a crowd that shouts "on veut du pain" five
+    times has said "on veut du pain on veut du pain" twice, not four times. The second time is
+    the first one after the first all the same, so that a short sentence said again and again is
+    kept once."""
+    # For each sequence: the times it was counted, where the last one counted is, where its second
+    # time is.
+    seen: dict[tuple[str, ...], list] = {}
     found = None
     for i in range(len(words) - SEQUENCE_WORDS + 1):
         gram = tuple(w for w, _ in words[i:i + SEQUENCE_WORDS])
         if len(set(gram)) < SEQUENCE_DISTINCT:
             continue
-        said = times.setdefault(gram, [])
-        if said and i < said[-1] + SEQUENCE_WORDS:
+        said = seen.get(gram)
+        if said is None:
+            seen[gram] = [1, i, None]
             continue
-        said.append(i)
-        if len(said) == count:
-            found = _earliest(found, words[said[1]][1])
+        if said[2] is None:
+            said[2] = i
+        if i < said[1] + SEQUENCE_WORDS:
+            continue
+        said[0] += 1
+        said[1] = i
+        if said[0] == count:
+            found = _earliest(found, words[said[2]][1])
     return found
 
 
