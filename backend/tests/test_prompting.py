@@ -1,5 +1,7 @@
 """Prompt engine tests: macros, system structure, history, context budget."""
 
+import pytest
+
 from app.prompting.engine import build_chat_payload
 from app.prompting.macros import substitute
 from app.prompting.payloads import build_impersonate_payload
@@ -220,17 +222,25 @@ def test_a_card_whose_instructions_replace_the_reminder_reads_the_length_before_
 
 
 # What an ordinary reply sent before the length was read last: the rule it replaces, and no line.
-_RULE_13_BEFORE = ("13. Length: substantial but not smothering — usually 1 to 3 paragraphs, leaving "
-                   "room for {{user}} to act.")
+_RULES_BEFORE = {
+    "character": ("13. ", "13. Length: substantial but not smothering — usually 1 to 3 paragraphs, "
+                          "leaving room for {{user}} to act."),
+    "scenario": ("14. ", "14. Length: rich but readable — usually 1 to 3 paragraphs, ending on "
+                         "something the player can react to."),
+}
 
 
-def test_an_ordinary_reply_costs_at_most_40_tokens_more_than_before():
-    from app.prompting.defaults import DEFAULT_RP_RULES
+@pytest.mark.parametrize("kind", ["character", "scenario"])
+def test_an_ordinary_reply_costs_at_most_40_tokens_more_than_before(kind):
+    from app.prompting.defaults import DEFAULT_RP_RULES, SCENARIO_RP_RULES
 
-    payload = build()
+    rules = SCENARIO_RP_RULES if kind == "scenario" else DEFAULT_RP_RULES
+    number, rule_before = _RULES_BEFORE[kind]
+    payload = build(make_character(kind=kind))
     now = estimate_tokens(payload.system) + estimate_tokens(payload.post_history)
-    rule_now = next(line for line in DEFAULT_RP_RULES.split("\n") if line.startswith("13. "))
-    system_before = payload.system.replace(rule_now, substitute(_RULE_13_BEFORE, char_name="Serana", user_name="Alex"))
+    rule_now = next(line for line in rules.split("\n") if line.startswith(number))
+    rule_now = substitute(rule_now, char_name="Serana", user_name="Alex")
+    system_before = payload.system.replace(rule_now, substitute(rule_before, char_name="Serana", user_name="Alex"))
     post_before = payload.post_history.removeprefix(LENGTH_LINES["medium"] + "\n\n")
     assert post_before != payload.post_history and system_before != payload.system
     before = estimate_tokens(system_before) + estimate_tokens(post_before)

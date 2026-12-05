@@ -34,9 +34,8 @@ def test_the_default_rules_keep_the_narrative_voice_of_the_opening_and_leave_the
         "\n13. Narrative voice: narrate in the person and tense the opening of the scene uses, and "
         "keep them in every reply, with one style of quotation marks.")
     assert SCENARIO_RP_RULES.endswith(
-        "\n14. Narrative voice: keep the person and tense the opening uses, for the narration and "
-        "for every character, with {{user}} addressed as the opening addresses them, and one style "
-        "of quotation marks, in every reply.")
+        "\n14. Narrative voice: keep the person and tense the opening uses, for every character and "
+        "for {{user}}, and one style of quotation marks, in every reply.")
     for rules in (DEFAULT_RP_RULES, SCENARIO_RP_RULES):
         assert "Length" not in rules
         # The person follows the opening: none is forced on the story.

@@ -30,7 +30,7 @@ export const SCENARIO_RP_RULES = `ROLEPLAY RULES:
 11. Player markers: a message starting with [Narration] is {{user}} adding to the world or the scene — treat it as established canon, weave it in. A message in (OOC: ...) is an out-of-character instruction from the player: follow it from now on, never mention it or answer it in-story, just apply it and continue.
 12. Write your reply in the same language {{user}} writes in.
 13. Never repeat or rephrase previous replies. Characters finish their sentences and their thoughts unless genuinely interrupted — do not overuse trailing off. Each reply must move the story forward.
-14. Narrative voice: keep the person and tense the opening uses, for the narration and for every character, with {{user}} addressed as the opening addresses them, and one style of quotation marks, in every reply.`;
+14. Narrative voice: keep the person and tense the opening uses, for every character and for {{user}}, and one style of quotation marks, in every reply.`;
 
 export const IMPERSONATE_PROMPT = `You are ghost-writing the PLAYER's next message in a roleplay. The player plays {{user}}; their partner plays {{char}}.
 Write ONLY {{user}}'s next message: first person as {{user}}, matching their persona and the current scene, in the same language as the conversation. Actions and narration between *asterisks*, dialogue in plain text. One short paragraph that reacts to {{char}}'s last message and moves the scene forward.
