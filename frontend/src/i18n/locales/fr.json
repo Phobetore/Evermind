@@ -942,7 +942,14 @@
       "useAsIsHint": "Pour un modèle que la liste n'a pas encore\u00a0: le service dira s'il ne le connaît pas.",
       "reread": "Relire"
     },
-    "benchmarkResult": "{tokensPerSecond} t/s · 1er token en {firstTokenSeconds}\u202fs",
+    "benchmarkResult": "Premier mot après {first}\u202fs · {rate} t/s",
+    "benchmarkThought": "Premier mot après {first}\u202fs, dont {thinking}\u202fs de réflexion · {rate} t/s, réflexion comprise",
+    "benchmarkCost": "· a coûté {amount}",
+    "benchmarkHint": "Une vraie réponse courte, comptée dans Dépenses.",
+    "inPlay": "En jeu, une réponse arrive le plus souvent en {seconds}\u202fs (vos {count} dernières).",
+    "paidMore": "Vos {count} dernières réponses ont coûté {ratio} fois ce prix\u00a0: {service} a fait répondre un hébergeur plus cher. Les estimations en tiennent compte.",
+    "paidLess": "Vos {count} dernières réponses ont coûté {percent}\u00a0% de moins que ce prix. Les estimations en tiennent compte.",
+    "listedByOpenRouter": "Prix affiché par OpenRouter\u202f; l'hébergeur qui répond peut facturer davantage.",
     "empty": {
       "title": "Aucune IA pour l'instant",
       "body": "Branchez un modèle sur ce PC (Ollama, LM Studio, llama.cpp, KoboldCpp) ou un service en ligne (OpenRouter, OpenAI, Anthropic…). Sans IA, les personnages restent muets."

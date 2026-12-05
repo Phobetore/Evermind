@@ -5,18 +5,17 @@ import { BUILT_IN } from "@/engine";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
-import { readerOfRow } from "@/lib/estimate";
 import { offeredWay } from "@/lib/ways";
 import type { Ai, Conversation, Family, Service, WayFields } from "@/types";
 import { clsx } from "clsx";
 import { ChevronRight, Loader2 } from "lucide-react";
-import { Fragment, useEffect, useId, useReducer, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   CHIPS, CREDIT_LINES, HOSTED_FAMILIES, KEY_PAGES, LOCAL_FAMILIES, addressParts, dockerRetry, footOf, have, initial, priceMissing, pricesUntold,
   reduce, serviceRef, toCreate, type Chip, type FlowError, type FlowEvent, type FlowState, type Origin,
 } from "./addFlow";
-import { EstimateLine } from "./EstimateLine";
+import { RowCostLine } from "./CostLine";
 import { ModelPickList } from "./ModelPickList";
 
 type Connections = NonNullable<DataSource["connections"]>;
@@ -156,6 +155,9 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
   const saved = state.serviceId ? services?.find((s) => s.id === state.serviceId) ?? null : null;
   const family: Family = state.list?.family ?? state.chip?.family ?? saved?.family ?? "generic";
   const name = state.chip?.label ?? saved?.name ?? null;
+  // Made again only with the list or the AIs: « Cheapest » prices every row again when it changes.
+  const { list, serviceId } = state;
+  const mine = useMemo(() => have({ list, serviceId }, ais), [list, serviceId, ais]);
 
   return (
     <Modal title={t("ai.add.title")} onClose={onClose} wide tall>
@@ -203,7 +205,7 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
           name={name}
           family={family}
           way={way}
-          have={have(state, ais)}
+          have={mine}
           rereading={rereading}
           failure={state.error && failureLine(state.error, state, name, family, t)}
           onEvent={(event) => dispatch(event)}
@@ -607,7 +609,7 @@ function Pick({ state, name, family, way, have: already, rereading, failure, onE
   name: string | null;
   family: Family;
   way: WayFields | null;
-  have: Set<string>;
+  have: ReadonlyMap<string, Ai>;
   rereading: boolean;
   failure: string | null;
   onEvent(event: FlowEvent): void;
@@ -668,7 +670,7 @@ function Pick({ state, name, family, way, have: already, rereading, failure, onE
         onUseAsIs={(id) => onEvent({ type: "useAsIs", id })}
         onAnswer={(id, answer) => onEvent({ type: "answer", id, answer })}
         onReread={onReread}
-        extra={way ? (row) => <EstimateLine reader={readerOfRow(row, family)} way={way} /> : undefined}
+        extra={way ? (row) => <RowCostLine row={row} ai={already.get(row.id) ?? null} family={family} way={way} /> : undefined}
       />
       {/* Stuck at the box's own edge, over its padding: no row shows below it. Unless it would take more
           than a third of the box (very large text on a small phone): it then comes after the list. */}

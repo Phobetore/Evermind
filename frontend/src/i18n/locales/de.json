@@ -942,7 +942,14 @@
       "useAsIsHint": "Für ein Modell, das die Liste noch nicht hat: Der Dienst sagt es, wenn er es nicht kennt.",
       "reread": "Neu lesen"
     },
-    "benchmarkResult": "{tokensPerSecond} T/s · erstes Token in {firstTokenSeconds}\u00a0s",
+    "benchmarkResult": "Erstes Wort nach {first}\u00a0s · {rate} t/s",
+    "benchmarkThought": "Erstes Wort nach {first}\u00a0s, davon {thinking}\u00a0s Nachdenken · {rate} t/s, Nachdenken eingerechnet",
+    "benchmarkCost": "· Kosten: {amount}",
+    "benchmarkHint": "Eine kurze echte Antwort, die in Ausgaben mitgezählt wird.",
+    "inPlay": "Im Spiel kommt eine Antwort meist in {seconds}\u00a0s (Ihre letzten {count}).",
+    "paidMore": "Ihre letzten {count} Antworten haben das {ratio}-Fache dieses Preises gekostet: {service} hat einen teureren Anbieter antworten lassen. Die Schätzungen berücksichtigen das.",
+    "paidLess": "Ihre letzten {count} Antworten haben {percent}\u00a0% weniger als dieser Preis gekostet. Die Schätzungen berücksichtigen das.",
+    "listedByOpenRouter": "Von OpenRouter angegebener Preis; der Anbieter, der antwortet, kann mehr berechnen.",
     "empty": {
       "title": "Noch keine KI",
       "body": "Verbinden Sie ein Modell auf diesem PC (Ollama, LM Studio, llama.cpp, KoboldCpp) oder einen Online-Dienst (OpenRouter, OpenAI, Anthropic…). Ohne KI bleiben die Figuren stumm."

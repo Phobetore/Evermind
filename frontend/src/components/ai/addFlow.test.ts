@@ -467,10 +467,10 @@ describe("what is already there", () => {
   const ai = (id: string, service: string, model: string) => ({ id, model, service: { id: service } }) as unknown as Ai;
   const ais = [ai("m1", "s1", "a/one"), ai("m2", "s2", "b/two"), ai("m3", "s1", "c/three")];
 
-  test("the models of the service the list is of", () => {
-    expect(have(listed(), ais)).toEqual(new Set());
+  test("the models of the service the list is of, each with the ai it is", () => {
+    expect(have(listed(), ais)).toEqual(new Map());
     const read = run(initial(SETTINGS), { type: "chip", chip: chip("OpenRouter") }, { type: "key", key: "k" }, { type: "read", list: list({ service_id: "s1" }) });
-    expect(have(read, ais)).toEqual(new Set(["a/one", "c/three"]));
+    expect(have(read, ais)).toEqual(new Map([["a/one", ais[0]], ["c/three", ais[2]]]));
   });
 
   test("a key typed again for a saved service still marks its models", () => {
@@ -482,7 +482,7 @@ describe("what is already there", () => {
       { type: "key", key: "sk-new" },
       { type: "read", list: list({ service_id: null }) },
     );
-    expect(have(read, ais)).toEqual(new Set(["a/one", "c/three"]));
+    expect([...have(read, ais).keys()]).toEqual(["a/one", "c/three"]);
   });
 });
 

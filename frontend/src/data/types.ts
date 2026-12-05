@@ -226,6 +226,13 @@ export type Cut = "model" | "card" | "conversation" | "use";
 export interface BenchmarkResult {
   ok: boolean;
   detail?: string;
+  /** Everything it wrote, its thinking with it, a second, from its first sign of life. */
   tokens_per_s?: number;
   first_token_seconds?: number;
+  /** Of the wait for its first word, what was thinking; 0 when it did not think. */
+  thinking_seconds?: number;
+  total_seconds?: number;
+  thought_tokens?: number;
+  /** What the call cost, as Spending counts it; null when that is not known. */
+  cost?: number | null;
 }

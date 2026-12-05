@@ -7,12 +7,15 @@ import {
   type Searchable,
   ageLine,
   answering,
+  benchmarkLine,
   cappedUnder,
   freeOnly,
+  inPlayLine,
   isNew,
   near,
   normalised,
   pages,
+  paidLine,
   priceLine,
   readsLine,
   search,
@@ -26,6 +29,7 @@ import {
   warningsOf,
 } from "./ai";
 import { cheapestKey } from "./estimate";
+import { amountText } from "./spending";
 
 const fr = (key: string, vars?: Record<string, string | number>) => translate("fr", key, vars);
 const en = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
@@ -398,6 +402,60 @@ describe("the lines of an ai", () => {
     expect(priceLine({ ...none, varies: true }, false, fr)).toBe("prix selon le modèle choisi par le service");
     expect(priceLine(none, false, fr)).toBe("prix non indiqué");
     expect(priceLine({ ...none, read_in: 3 }, false, fr)).toBe("prix non indiqué");
+  });
+});
+
+describe("what its replies were charged, and how fast it answers", () => {
+  const priced = (ratio: number, over: Partial<Ai> = {}) => {
+    const made = ai({ price: { read_in: 0.051, read_out: 0.567, own_in: null, own_out: null, varies: false }, ...over });
+    return { ...made, price: { ...made.price, paid: { ratio, n: 6 } } };
+  };
+  const OPENROUTER = "\u2068OpenRouter\u2069";
+
+  test("replies dearer than the price say so, and that the estimates follow", () => {
+    expect(paidLine(priced(3), en)).toBe(
+      `Your last 6 replies cost 3 times this price: ${OPENROUTER} had a dearer host answer. The estimates take it into account.`,
+    );
+    expect(paidLine(priced(2.94), fr)).toBe(
+      `Vos 6 dernières réponses ont coûté 2,9 fois ce prix\u00a0: ${OPENROUTER} a fait répondre un hébergeur plus cher. Les estimations en tiennent compte.`,
+    );
+  });
+
+  test("replies cheaper than the price say by how much", () => {
+    expect(paidLine(priced(0.6), en)).toBe("Your last 6 replies cost 40% less than this price. The estimates take it into account.");
+    expect(paidLine(priced(0.6), fr)).toBe("Vos 6 dernières réponses ont coûté 40\u00a0% de moins que ce prix. Les estimations en tiennent compte.");
+  });
+
+  test("within 15 % of the price, free, or nothing measured: nothing said", () => {
+    expect(paidLine(priced(1.15), en)).not.toBeNull();
+    expect(paidLine(priced(0.85), en)).not.toBeNull();
+    expect(paidLine(priced(1.14), en)).toBeNull();
+    expect(paidLine(priced(0.86), en)).toBeNull();
+    expect(paidLine(priced(3, { free: true }), en)).toBeNull();
+    expect(paidLine(ai(), en)).toBeNull();
+  });
+
+  test("the speed test says the first word, the rate, and nothing of tokens", () => {
+    const plain = { ok: true, first_token_seconds: 1.84, thinking_seconds: 0, thought_tokens: 0, tokens_per_s: 61.27, cost: null };
+    expect(benchmarkLine(plain, "en", en)).toBe("First word after 1.8\u00a0s · 61 t/s");
+    expect(benchmarkLine(plain, "fr", fr)).toBe("Premier mot après 1,8\u202fs · 61 t/s");
+    // Nothing at all is not a cost.
+    expect(benchmarkLine({ ...plain, cost: 0 }, "en", en)).toBe("First word after 1.8\u00a0s · 61 t/s");
+  });
+
+  test("a speed test that thought says how much of the wait it was, and what it cost", () => {
+    const thought = { ok: true, first_token_seconds: 3.52, thinking_seconds: 3.04, thought_tokens: 201, tokens_per_s: 97.04, cost: 0.00042 };
+    expect(benchmarkLine(thought, "en", en)).toBe(
+      "First word after 3.5\u00a0s, 3\u00a0s of them thinking · 97 t/s, thinking included · cost $0.00042",
+    );
+    expect(benchmarkLine(thought, "fr", fr)).toBe(
+      `Premier mot après 3,5\u202fs, dont 3\u202fs de réflexion · 97 t/s, réflexion comprise · a coûté ${amountText(0.00042, "USD", "fr", fr)}`,
+    );
+  });
+
+  test("what its real replies took in play", () => {
+    expect(inPlayLine({ seconds: 7.4, n: 12 }, en)).toBe("In play, a reply most often arrives in 7.4\u00a0s (your last 12).");
+    expect(inPlayLine({ seconds: 7.4, n: 12 }, fr)).toBe("En jeu, une réponse arrive le plus souvent en 7,4\u202fs (vos 12 dernières).");
   });
 });
 

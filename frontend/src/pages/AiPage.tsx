@@ -13,7 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { data, DataError, type AiSaved, type ModelUpdate } from "@/data";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useI18n } from "@/i18n/I18nProvider";
-import { pages, successorOf, warningsOf } from "@/lib/ai";
+import { benchmarkLine, inPlayLine, pages, successorOf, warningsOf } from "@/lib/ai";
 import { describeError, describeFailure } from "@/lib/errors";
 import { isolated, timeAgo } from "@/lib/utils";
 import { offeredWay } from "@/lib/ways";
@@ -191,13 +191,7 @@ function AiView({ id }: { id: string }) {
     setBench(null);
     try {
       const result = await connections.models.benchmark(id);
-      setBench({
-        ok: true,
-        text: t("ai.benchmarkResult", {
-          tokensPerSecond: result.tokens_per_s ?? 0,
-          firstTokenSeconds: result.first_token_seconds ?? 0,
-        }),
-      });
+      setBench({ ok: true, text: benchmarkLine(result, locale, t) });
     } catch (error) {
       setBench({ ok: false, text: describeError(error, t, t("ai.page.benchmarkFailed")) });
     }
@@ -419,6 +413,11 @@ function ServerRead({ ai, t, reading, failure, onReread, bench, benching, onBenc
     : ai.price.varies ? t("ai.page.priceVaries")
       : input !== null && output !== null ? t("ai.page.priceKnown", { input, output })
         : t("ai.page.priceNone", { service: ai.service.name });
+  // OpenRouter lists one host's price and may have a dearer one answer: said until its replies
+  // tell what it charges, which the cost under the AI's name then says.
+  const listedOnly = ai.service.family === "openrouter" && !ai.free && !ai.price.varies
+    && input !== null && output !== null && !ai.price.paid;
+  const hintId = useId();
   const failureLine = failure && (
     failure.kind === "model_auth_refused" ? t("ai.page.keyRefused", { service: ai.service.name })
       : failure.kind === "unreachable" || failure.kind === "list_timeout" ? t("ai.page.noAnswer", { service: ai.service.name })
@@ -443,10 +442,15 @@ function ServerRead({ ai, t, reading, failure, onReread, bench, benching, onBenc
         <dt className="text-mist">{t("ai.page.thinking")}</dt>
         <dd className="text-parchment-dim">{thinking}</dd>
         <dt className="text-mist">{t("ai.page.price")}</dt>
-        <dd className="text-parchment-dim">{price}</dd>
+        <dd className="text-parchment-dim">
+          {price}
+          {listedOnly && <span className="mt-0.5 block text-xs leading-relaxed text-mist">{t("ai.listedByOpenRouter")}</span>}
+        </dd>
       </dl>
       {/* Said once a reply has come without the server's counts: until then nothing is known. */}
       {ai.usage_seen === false && <p className="mt-3 text-sm text-mist">{t("ai.page.noUsage")}</p>}
+      {/* What its real replies took, before the test that measures a short one. */}
+      {ai.speed && <p data-in-play className="mt-3 text-sm text-mist">{inPlayLine(ai.speed, t)}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {/* At the largest text the icon takes a line of its own, and the words the whole width: a word
             is broken only when it alone is wider. The padding is layout: in pixels at most. */}
@@ -454,13 +458,15 @@ function ServerRead({ ai, t, reading, failure, onReread, bench, benching, onBenc
           {reading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           {t("ai.page.reread")}
         </button>
-        <button type="button" className="btn btn-ghost max-w-full flex-wrap whitespace-normal break-words hyphens-auto !px-[min(1.1rem,17.6px)] !py-1.5 text-sm" onClick={onBenchmark} disabled={benching}>
+        <button type="button" className="btn btn-ghost max-w-full flex-wrap whitespace-normal break-words hyphens-auto !px-[min(1.1rem,17.6px)] !py-1.5 text-sm" onClick={onBenchmark} disabled={benching} aria-describedby={hintId}>
           {benching && <Loader2 className="h-4 w-4 animate-spin" />}
           {t("ai.page.benchmark")}
         </button>
         {/* There before it has anything to say, as a screen reader only hears a change. */}
-        <span role="status" className={clsx("text-sm", bench?.ok ? "text-moss" : "text-blood")}>{bench?.text}</span>
+        <span role="status" data-bench className={clsx("text-sm", bench?.ok ? "text-moss" : "text-blood")}>{bench?.text}</span>
       </div>
+      {/* A test is a real reply, paid: said before it is asked for. */}
+      <p id={hintId} className="mt-2 text-xs leading-relaxed text-mist">{t("ai.benchmarkHint")}</p>
     </section>
   );
 }

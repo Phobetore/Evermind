@@ -942,7 +942,14 @@
       "useAsIsHint": "For a model the list does not have yet: the service will say if it does not know it.",
       "reread": "Read again"
     },
-    "benchmarkResult": "{tokensPerSecond} t/s · first token in {firstTokenSeconds}s",
+    "benchmarkResult": "First word after {first} s · {rate} t/s",
+    "benchmarkThought": "First word after {first} s, {thinking} s of them thinking · {rate} t/s, thinking included",
+    "benchmarkCost": "· cost {amount}",
+    "benchmarkHint": "A short real reply, counted in Spending.",
+    "inPlay": "In play, a reply most often arrives in {seconds} s (your last {count}).",
+    "paidMore": "Your last {count} replies cost {ratio} times this price: {service} had a dearer host answer. The estimates take it into account.",
+    "paidLess": "Your last {count} replies cost {percent}% less than this price. The estimates take it into account.",
+    "listedByOpenRouter": "The price OpenRouter lists; the host that answers may charge more.",
     "empty": {
       "title": "No AI yet",
       "body": "Connect a model on this PC (Ollama, LM Studio, llama.cpp, KoboldCpp) or an online service (OpenRouter, OpenAI, Anthropic…). Without an AI, the characters stay silent."

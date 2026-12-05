@@ -336,11 +336,17 @@ export function toCreate(state: FlowState): ModelsCreate {
   };
 }
 
-/** The model ids already added on the service the list is of, so that a key typed again for a
- *  saved service still marks them. */
-export function have(state: FlowState, ais: Ai[]): Set<string> {
+/** The model ids already added on the service the list is of, each with its AI, so that a key typed
+ *  again for a saved service still marks them, and their rows are priced as those AIs. */
+export function have(state: Pick<FlowState, "list" | "serviceId">, ais: Ai[]): Map<string, Ai> {
   const service = state.list?.service_id ?? state.serviceId;
-  return new Set(service === null ? [] : ais.filter((ai) => ai.service.id === service).map((ai) => ai.model));
+  const mine = new Map<string, Ai>();
+  if (service === null) return mine;
+  for (const ai of ais) {
+    // A model is added once on a service; one renamed onto another's id is the first listed.
+    if (ai.service.id === service && !mine.has(ai.model)) mine.set(ai.model, ai);
+  }
+  return mine;
 }
 
 export type Foot =
