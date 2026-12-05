@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { crc32, deflateRawSync, constants } from "node:zlib";
 import { API } from "../playwright.config";
-import { cardPortrait, inLocale, makeCharacter, PNG, stamp, t } from "./fixtures";
+import { cardPortrait, inLocale, makeCharacter, misfits, PNG, rootAt, stamp, t } from "./fixtures";
 
 test("Import explains itself before asking for a file", async ({ page, request }) => {
   await makeCharacter(request);
@@ -288,6 +288,47 @@ async function importWindow(page: import("@playwright/test").Page, locale = "en"
   return { dialog, input: dialog.locator('input[type="file"]') };
 }
 
+/** A name as a sentence of the page holds it: between the marks that keep its direction its own. */
+const isolated = (name: string) => String.fromCodePoint(0x2068) + name + String.fromCodePoint(0x2069);
+
+test("a file imported again asks first, and each answer does what it says", async ({ page, request }) => {
+  const name = `Twice ${stamp()}`;
+  const twice = { name: "twice.json", mimeType: "application/json", buffer: harborCard(name) };
+  const other = { name: "other.json", mimeType: "application/json", buffer: harborCard(`${name}, other`) };
+  const before = new Set((await listed(request)).map((c) => c.id));
+  const named = async () => (await madeSince(request, before)).filter((c) => c.name === name);
+  try {
+    const { dialog, input } = await importWindow(page);
+    // A card not here yet goes in at once, as ever.
+    await input.setInputFiles(twice);
+    await expect(dialog.getByRole("group", { name })).toBeVisible();
+    const [first] = await named();
+    const made: { created_at: string } = await (await request.get(`${API}/api/characters/${first.id}`)).json();
+
+    // The same file again, with another: the other goes in without a question, this one waits.
+    await input.setInputFiles([twice, other]);
+    await expect(dialog.getByRole("group", { name: `${name}, other` })).toBeVisible();
+    const row = dialog.locator("li", { hasText: "twice.json" });
+    const date = new Intl.DateTimeFormat("en", { day: "numeric", month: "long" }).format(new Date(made.created_at));
+    await expect(row.getByRole("status")).toHaveText(t("home.importModal.already", { name: isolated(name), date }));
+    expect(await named(), "the same file made a second card without a word").toHaveLength(1);
+
+    // Imported as a copy: a second card, and its report.
+    await row.getByRole("button", { name: t("home.importModal.copyAnyway") }).click();
+    await expect(row.getByRole("group", { name })).toBeVisible();
+    expect(await named()).toHaveLength(2);
+
+    // Once more, and the one there is opens: the first, on its page.
+    await input.setInputFiles(twice);
+    await dialog.locator("li", { hasText: "twice.json" }).getByRole("link", { name: t("home.importModal.openMine") }).click();
+    await expect(page).toHaveURL(new RegExp(`/characters/${first.id}$`));
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    expect(await named()).toHaveLength(2);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
 /** A V2 card whose character's note is placed under this role. */
 function notedCard(name: string, role: string) {
   return Buffer.from(JSON.stringify({
@@ -348,3 +389,26 @@ test("a card's notes in the interface's language are said to be used, and shown 
     for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
   }
 });
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the question of a card imported again fits a phone, and a small one with very large text, in ${locale}`, async ({ page, request }) => {
+    const text = JSON.stringify({ spec: "chara_card_v2", spec_version: "2.0", data: { name: `Again ${stamp()}`, description: "D." } });
+    // Made with the same file kept beside it, as an import keeps it.
+    const kept = await makeCharacter(request, { name: "Kept already", card: { text, format: "json", read: { name: "Kept already" } } });
+    try {
+      await inLocale(page, locale);
+      for (const [size, root] of [[{ width: 390, height: 844 }, 16], [{ width: 320, height: 640 }, 32]] as const) {
+        if (root !== 16) await page.addInitScript(rootAt, `${root}px`);
+        await page.setViewportSize(size);
+        const { dialog, input } = await importWindow(page, locale);
+        await input.setInputFiles({ name: "again.json", mimeType: "application/json", buffer: Buffer.from(text) });
+        await expect(dialog.getByRole("link", { name: t("home.importModal.openMine", undefined, locale) })).toBeVisible();
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${root}px`);
+        expect(await misfits(page, "dialog"), `${size.width}px`).toEqual([]);
+      }
+      expect((await listed(request)).filter((c) => c.name.startsWith("Again ")), "a card was made").toEqual([]);
+    } finally {
+      await request.delete(`${API}/api/characters/${kept.id}`);
+    }
+  });
+}

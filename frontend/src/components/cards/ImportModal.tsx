@@ -1,19 +1,38 @@
 import { Modal } from "@/components/ui/Modal";
-import { useT } from "@/i18n/useT";
-import { importCard, type ReadCard } from "@/lib/cards";
+import { useI18n } from "@/i18n/I18nProvider";
+import { installCard, readCardFile, type ReadCard } from "@/lib/cards";
 import { data } from "@/data";
 import { describeError, isUnanswered } from "@/lib/errors";
+import { dayMonth, isolated } from "@/lib/utils";
 import type { Character } from "@/types";
-import { Check, FileUp, Loader2, X } from "lucide-react";
+import { Check, Copy, FileUp, Loader2, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { Link } from "react-router";
 import { ImportReport } from "./ImportReport";
 
+/** A card read from a file of the same text, already here. */
+type Found = Pick<Character, "id" | "name" | "created_at">;
+
 interface Result {
+  /** The row's own: a choice answered late finds its row, never one of a later drop. */
+  id: number;
   name: string;
   error?: string;
   /** What a file that went in made, and what was read of it. */
   character?: Character;
   read?: ReadCard;
+  /** A file whose card is here already: it waits for the person to choose, with what was read of
+   *  it and the characters there were, for its copy. */
+  already?: { found: Found; read: ReadCard; portrait: File | null; known?: Set<string> };
+  copying?: boolean;
+}
+
+/** The oldest card read from a file of this same text. None when the source cannot tell, or cannot
+ *  be asked now: the file is then imported as any other. */
+async function alreadyHere(read: ReadCard): Promise<Found | null> {
+  if (!data.characters.sameCard) return null;
+  const found = await data.characters.sameCard(read.original.text).catch(() => []);
+  return found[0] ?? null;
 }
 
 /** Says what Evermind takes before asking for a file, which comes by drop or by click. */
@@ -24,38 +43,67 @@ export function ImportModal({
   onClose: () => void;
   onImported: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
+  const rows = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Result[]>([]);
+
+  /** Why a file did not go in, said in its row. */
+  const failed = (e: unknown) => {
+    const said = describeError(e, t, t("home.importError"));
+    // The card may have gone in all the same: dropping the file again would make a second.
+    return isUnanswered(e) ? `${said} ${t("home.importModal.maybeMade")}` : said;
+  };
+  const replace = (row: Result) => setResults((all) => all.map((other) => (other.id === row.id ? row : other)));
 
   async function importFiles(files: File[]) {
     if (!files.length || busy) return;
     setBusy(true);
     setResults([]);
-    const done: Result[] = [];
+    let made = false;
     // The characters there are, once for the batch: a creation whose answer is lost on a slow road
     // is found among the new ones rather than made twice. Without them, an import still goes.
     const known = await data.characters.tiles().then((list) => new Set(list.map((c) => c.id)), () => undefined);
     // One at a time: a failure part way through should not cost the ones that already worked.
     for (const file of files) {
+      const id = ++rows.current;
+      let row: Result;
       try {
-        const { character, read } = await importCard(file, known);
-        known?.add(character.id);
-        done.push({ name: file.name, character, read });
+        const { read, portrait } = await readCardFile(file);
+        // Asked before anything is made: a card already here waits for a choice, the others go on.
+        const found = await alreadyHere(read);
+        if (found) {
+          row = { id, name: file.name, already: { found, read, portrait, known } };
+        } else {
+          const character = await installCard(read, portrait, known);
+          known?.add(character.id);
+          made = true;
+          row = { id, name: file.name, character, read };
+        }
       } catch (e) {
-        const said = describeError(e, t, t("home.importError"));
-        done.push({
-          name: file.name,
-          // The card may have gone in all the same: dropping the file again would make a second.
-          error: isUnanswered(e) ? `${said} ${t("home.importModal.maybeMade")}` : said,
-        });
+        row = { id, name: file.name, error: failed(e) };
       }
-      setResults([...done]);
+      // Added to the rows as they are now: a choice made meanwhile on an earlier row stays.
+      setResults((all) => [...all, row]);
     }
     setBusy(false);
-    if (done.some((r) => !r.error)) onImported();
+    if (made) onImported();
+  }
+
+  /** The card of a file already here, made all the same, as the person asked. */
+  async function importCopy(row: Result) {
+    const { read, portrait, known } = row.already!;
+    replace({ ...row, copying: true });
+    try {
+      const character = await installCard(read, portrait, known);
+      known?.add(character.id);
+      replace({ id: row.id, name: row.name, character, read });
+      onImported();
+    } catch (e) {
+      replace({ id: row.id, name: row.name, error: failed(e) });
+    }
   }
 
   return (
@@ -115,16 +163,45 @@ export function ImportModal({
 
       {results.length > 0 && (
         <ul className="mt-4 flex flex-col gap-2">
-          {results.map((r, index) => (
-            <li key={`${index}:${r.name}`} className="flex items-start gap-2 text-sm">
+          {results.map((r) => (
+            <li key={r.id} className="flex items-start gap-2 text-sm">
               {r.error ? (
                 <X className="mt-0.5 h-4 w-4 shrink-0 text-blood" />
+              ) : r.already ? (
+                <Copy className="mt-0.5 h-4 w-4 shrink-0 text-ember-400" />
               ) : (
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-moss" />
               )}
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <span className="break-all text-parchment-dim">{r.name}</span>
                 {r.error && <span className="block text-blood">{r.error}</span>}
+                {r.already && (
+                  <div className="mt-1 flex flex-col gap-2">
+                    <p role="status" className="break-words text-parchment">
+                      {t("home.importModal.already", {
+                        name: isolated(r.already.found.name),
+                        date: dayMonth(r.already.found.created_at, locale),
+                      })}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        to={`/characters/${r.already.found.id}`}
+                        className="btn btn-ghost max-w-full whitespace-normal !px-3 !py-1.5 text-xs"
+                      >
+                        {t("home.importModal.openMine")}
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn-ghost max-w-full whitespace-normal !px-3 !py-1.5 text-xs"
+                        disabled={r.copying}
+                        onClick={() => importCopy(r)}
+                      >
+                        {r.copying && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        {t("home.importModal.copyAnyway")}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {r.character && r.read && (
                   <ImportReport
                     character={r.character}

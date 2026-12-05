@@ -53,7 +53,10 @@
       "dropHint": "or click to choose one. Several at once is fine.",
       "sizeNote": "Up to 15 MB per file. Nothing is uploaded anywhere: the file is read by your own copy of Evermind.",
       "sizeNote@anna": "Up to 15 MB per file. The file is read in your browser, then kept in your Anna storage.",
-      "maybeMade": "A copy of this card may be on the home page already: look there before importing it again."
+      "maybeMade": "A copy of this card may be on the home page already: look there before importing it again.",
+      "already": "You already have this card: “{name}”, imported on {date}.",
+      "openMine": "Open the one I have",
+      "copyAnyway": "Import a copy"
     },
     "card": {
       "tags": "Tags: {list}"

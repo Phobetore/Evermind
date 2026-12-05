@@ -53,7 +53,10 @@
       "dropHint": "o haga clic para elegir una. Varias a la vez también vale.",
       "sizeNote": "Hasta 15 MB por archivo. Nada se sube a ningún sitio: el archivo lo lee su propio Evermind.",
       "sizeNote@anna": "Hasta 15 MB por archivo. El archivo se lee en su navegador y después se guarda en su almacenamiento de Anna.",
-      "maybeMade": "Puede que ya haya una copia de esta ficha en la página de inicio: mire allí antes de volver a importarla."
+      "maybeMade": "Puede que ya haya una copia de esta ficha en la página de inicio: mire allí antes de volver a importarla.",
+      "already": "Ya tiene esta ficha: «{name}», importada el {date}.",
+      "openMine": "Abrir la que tengo",
+      "copyAnyway": "Importar una copia"
     },
     "card": {
       "tags": "Etiquetas: {list}"

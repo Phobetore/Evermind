@@ -162,11 +162,6 @@ export async function installCard(read: ReadCard, portrait: File | null, known?:
   }
 }
 
-export async function importCard(file: File, known?: ReadonlySet<string>): Promise<{ character: Character; read: ReadCard }> {
-  const { read, portrait } = await readCardFile(file);
-  return { character: await installCard(read, portrait, known), read };
-}
-
 /** The portrait as a PNG: its own bytes when it is one, its size and every chunk kept; else drawn
  *  again, its longest side 1536 at most; a dark square for a card without one. */
 async function portraitPng(avatarUrl: string | null): Promise<Uint8Array<ArrayBuffer>> {

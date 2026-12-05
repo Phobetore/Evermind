@@ -53,7 +53,10 @@
       "dropHint": "ou cliquez pour en choisir une. Plusieurs à la fois, c'est possible.",
       "sizeNote": "15 Mo maximum par fichier. Rien n'est envoyé nulle part\u00a0: le fichier est lu par votre propre Evermind.",
       "sizeNote@anna": "15 Mo maximum par fichier. Le fichier est lu dans votre navigateur, puis rangé dans votre stockage Anna.",
-      "maybeMade": "Une copie de cette carte est peut-être déjà sur l'accueil\u00a0: regardez-y avant de l'importer à nouveau."
+      "maybeMade": "Une copie de cette carte est peut-être déjà sur l'accueil\u00a0: regardez-y avant de l'importer à nouveau.",
+      "already": "Cette fiche est déjà chez vous : « {name} », importée le {date}.",
+      "openMine": "Ouvrir celle que j'ai",
+      "copyAnyway": "Importer une copie"
     },
     "card": {
       "tags": "Tags : {list}"
