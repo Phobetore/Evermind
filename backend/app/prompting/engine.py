@@ -89,18 +89,21 @@ def _cut_to_send(text: str) -> str:
     return cut or cut_repeat(text) or text
 
 
-def sent_text(message: dict, text: str) -> str:
-    """What a model is sent of a character's turn (or of a passage of one recalled) whose text is
-    ``text``: a reply that loops makes every reply after it loop, so a loop is never sent back.
-    A version stopped for repeating itself sends what its stop left to send (``meta.repeated``),
-    for as long as its text opens with it: its stored text keeps the first time of the repeat,
-    which no longer tells a loop. The stored text itself never changes."""
+def sent_text(message: dict, text: str,
+              card_text: Callable[[str], str] = lambda text: text) -> str:
+    """What a model is sent of a character's turn (or of a passage of one recalled) whose stored
+    text is ``text``, in the card's voice (``card_text``): a reply that loops makes every reply
+    after it loop, so a loop is never sent back. A version stopped for repeating itself sends what
+    its stop left to send (``meta.repeated``), for as long as its text opens with it: its stored
+    text keeps the first time of the repeat, which no longer tells a loop. That is read on the
+    stored text, which it was cut from, before a marker is resolved or a name put in; any other
+    text is cut once they are, as the model reads it. The stored text itself never changes."""
     repeated = (message.get("meta") or {}).get("repeated")
     mark = repeated.get(str(_active_index(message))) if isinstance(repeated, dict) else None
     sent = mark.get("sent") if isinstance(mark, dict) else None
     if isinstance(sent, str) and sent and text.startswith(sent):
-        return sent
-    return _cut_to_send(text)
+        return card_text(sent)
+    return _cut_to_send(card_text(text))
 
 
 def is_out_of_character(message: dict) -> bool:
@@ -562,7 +565,7 @@ def build_chat_payload(character: dict, persona: dict | None, conversation: dict
             # model never reads a roll the player does not see. A loop is cut once its markers
             # are resolved, as the model would read it.
             if message["role"] == "assistant":
-                content = sent_text(message, card_text(active_content(message)))
+                content = sent_text(message, active_content(message), card_text)
             else:
                 content = active_content(message)
             content = substitute(content, char_name=char_name, user_name=user_name)

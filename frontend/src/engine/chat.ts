@@ -256,17 +256,23 @@ function cutToSend(text: string): string {
   return sent;
 }
 
-/** What a model is sent of a character's turn (or of a passage of one recalled) whose text is
- *  `text`: a reply that loops makes every reply after it loop, so a loop is never sent back. A
- *  version stopped for repeating itself sends what its stop left to send (`meta.repeated`), for as
- *  long as its text opens with it: its stored text keeps the first time of the repeat, which no
- *  longer tells a loop. The stored text itself never changes. */
-function sentText(message: ActiveMessage & { meta?: MessageMeta | null }, text: string): string {
+/** What a model is sent of a character's turn (or of a passage of one recalled) whose stored text
+ *  is `text`, in the card's voice (`cardText`): a reply that loops makes every reply after it
+ *  loop, so a loop is never sent back. A version stopped for repeating itself sends what its stop
+ *  left to send (`meta.repeated`), for as long as its text opens with it: its stored text keeps the
+ *  first time of the repeat, which no longer tells a loop. That is read on the stored text, which
+ *  it was cut from, before a marker is resolved or a name put in; any other text is cut once they
+ *  are, as the model reads it. The stored text itself never changes. */
+function sentText(
+  message: ActiveMessage & { meta?: MessageMeta | null },
+  text: string,
+  cardText: (text: string) => string = (same) => same,
+): string {
   const repeated = message.meta?.repeated;
   const mark = isRecord(repeated) ? repeated[String(activeIndex(message))] : undefined;
   const sent = isRecord(mark) ? mark.sent : undefined;
-  if (typeof sent === "string" && sent && text.startsWith(sent)) return sent;
-  return cutToSend(text);
+  if (typeof sent === "string" && sent && text.startsWith(sent)) return cardText(sent);
+  return cutToSend(cardText(text));
 }
 
 export function isOutOfCharacter(message: { meta?: MessageMeta | null }): boolean {
@@ -771,9 +777,7 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
       // never reads a roll the player does not see. A loop is cut once its markers are
       // resolved, as the model would read it.
       const said =
-        message.role === "assistant"
-          ? sentText(message, cardText(activeContent(message)))
-          : activeContent(message);
+        message.role === "assistant" ? sentText(message, activeContent(message), cardText) : activeContent(message);
       let content = substitute(said, charName, userName);
       // Player message modes: stored raw, marked up only for the model.
       const mode = message.meta?.mode;

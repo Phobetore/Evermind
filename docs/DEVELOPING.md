@@ -423,12 +423,13 @@ time is sent once instead (`cut_repeat`), so that no turn is ever empty. The rep
 text kept is cut on, and begins at its first time, the earliest of the signs that place it (a
 chain's first clause that opens on "et" a word before a cycle). Another sign's first time is not
 the loop's: a sentence said again after a loop would have the whole text left out, and the loop
-sent once in its place. The engines send each turn of the character's
-that way (`sent_text`), once a card's markers are resolved, and so each passage of the
-character's recalled under RELEVANT PAST and an opening folded into the system prompt; the
-player's turns go as they are, and what is stored never changes. A version stopped for repeating
-itself sends what its stop left to send (`meta.repeated`), for as long as its text still opens
-with it. The high signs decide here too: lower ones would cut, from every turn, a status table or
+sent once in its place. The engines send each turn of the character's that way (`sent_text`),
+once a card's markers are resolved, and so each passage of the character's recalled under
+RELEVANT PAST and an opening folded into the system prompt; the player's turns go as they are,
+and what is stored never changes. A version stopped for repeating itself sends what its stop left
+to send (`meta.repeated`), for as long as its stored text still opens with it: that is read before
+the markers are resolved, since it was cut from the stored text, and its own markers are resolved
+after. The high signs decide here too: lower ones would cut, from every turn, a status table or
 a refrain each reply carries, and the model would stop writing it. A reply that repeats itself,
 or was stopped for it, is not continued (`reply_repeats`): the model would read it cut, and what
 it added would be glued to the loop the story stores.
