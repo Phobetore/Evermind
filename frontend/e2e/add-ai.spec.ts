@@ -722,6 +722,9 @@ test.describe("adding AIs", () => {
     await chip(page, "Ollama");
     await expect(box.getByText(t("ai.add.unreachableLocal", { service: "Ollama", address: LOCAL_OLLAMA }))).toBeVisible();
     await expect(box.getByText(t("ai.add.inDocker"))).toBeVisible();
+    // Said with the failure, in the one announcement a screen reader makes of it.
+    await expect(box.getByRole("alert")).toContainText(t("ai.add.unreachableLocal", { service: "Ollama", address: LOCAL_OLLAMA }));
+    await expect(box.getByRole("alert")).toContainText(t("ai.add.inDocker"));
     const there = box.getByRole("button", { name: t("ai.add.tryAddress", { address: DOCKER_OLLAMA }) });
     expect(await misfits(page, "dialog[open]"), "the failure").toEqual([]);
     await there.click();
