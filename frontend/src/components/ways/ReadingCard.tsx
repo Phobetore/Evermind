@@ -4,6 +4,7 @@ import { estimateOf, estimateText, lengthGuessed, pages, readerOfAi, readingOf, 
 import { pagesPart, wayName } from "@/lib/ways";
 import type { Ai, WayFields } from "@/types";
 import { useId, useState } from "react";
+import { storyOf } from "./story";
 
 /** The margin of a reading capacity nothing has measured: 6 % of it, never under 200. */
 const WIDE_MARGIN = 0.06;
@@ -58,20 +59,13 @@ export function ReadingCard({ way, light, ais, hostWindow }: {
       {way.history_limit === 0 ? t("ways.card.askedAll") : t("ways.card.askedOnly", { count: way.history_limit })}
     </p>
   );
-  // What 100 messages cost with the AI under the way, and of what story: for a way that rereads all,
-  // one filling all the AI reads, the most it costs; for another, one of the messages it rereads,
-  // and none when not one fits, which the lines above say. A capacity nobody told is not said in
-  // pages, here either. Free or with no price, nothing of a story: there is no amount it would be of.
+  // What 100 messages cost with the AI under the way, and of what story. Free or with no price,
+  // nothing of a story: there is no amount it would be of.
   let estimate: React.ReactNode = null;
   if (ai) {
     const reader = readerOfAi(ai);
     const cost = estimateOf(reader, way);
-    const told = sizeTold(ai);
-    const reread = told ? (readingOf(reader, way).reread ?? way.history_limit) : way.history_limit;
-    const story = way.history_limit === 0
-      ? (told ? t("ways.card.referenceAll", { count: pages(ai.context.used) }) : t("ways.card.referenceAllUntold"))
-      : reread > 0 ? t("ways.card.referenceSome", { count: reread }) : null;
-    const notes = [story, lengthGuessed(reader) ? t("ways.card.guessedLength") : null].filter(Boolean).join(" ");
+    const notes = [storyOf(ai, way, t), lengthGuessed(reader) ? t("ways.card.guessedLength") : null].filter(Boolean).join(" ");
     estimate = (
       <p className="text-sm text-parchment-dim">
         {estimateText(cost, locale, t)}

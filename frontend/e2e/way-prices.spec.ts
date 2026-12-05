@@ -98,6 +98,11 @@ test("settings says what maximum costs at most, and a way's page the story its p
     await expect(line("maximum")).toContainText(/up to \$[\d.]+ per 100 messages/);
     await expect(line("maximum")).not.toContainText("at least");
     for (const id of ["light", "balanced", "immersive"]) await expect(line(id)).toContainText(/≈ \$[\d.]+ per 100 messages/);
+    // Each price says of what story it is: all it reads for Maximum, the messages each other rereads.
+    await expect(line("maximum")).toContainText(t("ways.card.referenceAll", { count: pages(1_048_576).toLocaleString("en") }));
+    for (const [id, count] of [["light", 16], ["balanced", 24], ["immersive", 60]] as const) {
+      await expect(line(id)).toContainText(t("ways.card.referenceSome", { count }));
+    }
 
     // Maximum: of a story that fills all the AI reads at once, in its pages.
     await page.goto("/#/settings/way/maximum");
@@ -138,6 +143,9 @@ test("the prices of the ways fit a small phone at a very large text size, in eve
 
       await page.goto("/#/settings");
       await expect(page.locator('main a[href="#/settings/way/maximum"]')).toContainText(t("money.upTo", { amount: "" }, locale).trim().split(" ")[0]);
+      await expect(page.locator('main a[href="#/settings/way/maximum"]'))
+        .toContainText(t("ways.card.referenceAll", { count: pages(1_048_576).toLocaleString(locale) }, locale));
+      await expect(page.locator('main a[href="#/settings/way/immersive"]')).toContainText(t("ways.card.referenceSome", { count: 60 }, locale));
       expect(await misfits(page), `settings in ${locale}`).toEqual([]);
 
       await page.goto("/#/settings/way/maximum");

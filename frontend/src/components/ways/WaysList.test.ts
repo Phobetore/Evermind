@@ -74,4 +74,29 @@ describe("settings' list of the ways", () => {
     expect(said.balanced).toMatch(/at least \$[\d.]+ per 100 messages \(≈ \$[\d.]+ with its thinking\)/);
     expect(lines([{ ...deepseek, reasons: false }]).balanced).toMatch(/≈ \$[\d.]+ per 100 messages/);
   });
+
+  test("says of what story each price is: all the ai reads for maximum, the messages it rereads for the others", () => {
+    const said = lines([deepseek]);
+    expect(said.maximum).toContain("Once the story fills all the AI reads at once (≈ 2,100 pages). A shorter story costs less.");
+    expect(said.light).toContain("For a story of 16 messages or more: what this way rereads.");
+    expect(said.balanced).toContain("For a story of 24 messages or more: what this way rereads.");
+    expect(said.immersive).toContain("For a story of 60 messages or more: what this way rereads.");
+    // The story after the price it is of, before what the way is.
+    expect(said.balanced.indexOf("For a story of")).toBeGreaterThan(said.balanced.indexOf("per 100 messages"));
+    expect(said.balanced.indexOf("For a story of")).toBeLessThan(said.balanced.indexOf("Replies of 1 to 3 paragraphs"));
+    // What an AI that reads less rereads of it, and nothing of pages for one that does not say.
+    // 8,192 read at once, by a model that does not think: 8 of immersive's 60 (as ReadingCard.test.ts counts it).
+    const small = { ...deepseek, reasons: false, context: { own: null, read: 8_192, read_kind: "served", used: 8_192, source: "read" }, margin: 491 } as Ai;
+    expect(lines([small]).immersive).toContain("For a story of 8 messages or more: what this way rereads.");
+    const untold = { ...deepseek, context: { own: null, read: null, read_kind: null, used: 16_384, source: "size_untold" } } as Ai;
+    expect(lines([untold]).maximum).toContain("Once the story fills all Evermind sends this AI at once. A shorter story costs less.");
+  });
+
+  test("says no story where no price is", () => {
+    const free = { ...deepseek, free: true, price: { read_in: 0, read_out: 0, own_in: null, own_out: null, varies: false } } as Ai;
+    const story = /For a story of|Once the story fills/;
+    for (const line of Object.values(lines([free]))) expect(line).not.toMatch(story);
+    for (const line of Object.values(lines([]))) expect(line).not.toMatch(story);
+    expect(Object.values(lines([deepseek])).every((line) => story.test(line))).toBe(true);
+  });
 });

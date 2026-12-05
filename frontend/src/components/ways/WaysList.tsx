@@ -6,6 +6,7 @@ import type { Ai, WayListed, Ways } from "@/types";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
+import { storyOf } from "./story";
 
 /** Settings' block of the ways to play: one line for each, which leads to its page, with what 100
  *  messages would cost under it with the default AI, where there are AIs. */
@@ -37,6 +38,8 @@ export function WaysList({ ways, ais }: { ways: Ways; ais: Ai[] | null }) {
 function WayLine({ way, offered, ai }: { way: WayListed; offered: boolean; ai: Ai | null }) {
   const { t, locale } = useI18n();
   const estimate = ai && estimateOf(readerOfAi(ai), way);
+  // A price says of what story it is, as on the way's page.
+  const story = ai && estimate?.kind === "amount" ? storyOf(ai, way, t) : null;
   const summary = waySummary(way, t);
   return (
     <div className="min-w-0 flex-1">
@@ -52,6 +55,7 @@ function WayLine({ way, offered, ai }: { way: WayListed; offered: boolean; ai: A
           <span className="ml-auto text-xs text-mist">{estimateText(estimate, locale, t)}</span>
         )}
       </div>
+      {story && <p className="mt-0.5 text-xs leading-relaxed text-mist-dim">{story}</p>}
       <p className="mt-0.5 text-xs leading-relaxed text-mist">
         {summary.text}
       </p>
