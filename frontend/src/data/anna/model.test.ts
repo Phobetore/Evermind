@@ -509,6 +509,19 @@ describe("a turn read back", () => {
     expect(count("history")).toBe(1);
   });
 
+  test("frames gone after a page was read: the history gives only what follows that page", async () => {
+    const pieces = Array.from({ length: 1_200 }, (_, i) => `${i} `);
+    const { session, streamId } = await ended(pieces);
+    // The frames go once their first page is read, as they do while a phone sleeps between two.
+    host.afterCall = (call) => {
+      if (call === "frames") store.model.framesKeptMs = 0;
+    };
+    const got = await readAll(back(session, streamId, "0 1 "));
+    host.afterCall = null;
+    expect(textOf(got, "0 1 ")).toBe(pieces.join(""));
+    expect(count("history")).toBe(1);
+  });
+
   test("frames that do not begin with what was shown give their whole text in its place", async () => {
     // What was shown has a Cyrillic "е" where the frames have a Latin "e".
     const shown = "Onе ";

@@ -437,7 +437,8 @@ export async function* replay(a: {
         yield { type: "failed", error: failureOf(status.error) ?? failed("model_error", status.error) };
         return;
       }
-      yield* fromHistory(host, session, a.after, a.signal);
+      // From what the pages read so far gave: the history repeats none of it.
+      yield* fromHistory(host, session, given === null ? a.after : reading.text.slice(0, given), a.signal);
       return;
     }
     for (const frame of page.frames) {
