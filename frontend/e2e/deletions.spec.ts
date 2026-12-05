@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answer, chat, conversationWithReply, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
+import { answer, chat, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, rootAt, t } from "./fixtures";
 
 /** A window that deletes says what goes with what it deletes: a conversation's messages and its
  *  memory, the messages after one, a card's conversations. */
@@ -55,6 +55,29 @@ test("deleting a conversation says how many messages and facts go with it, and t
   await expect(box(page)).toHaveAccessibleDescription(within(t("spending.kept")));
   await answer(page, false);
   await expect(row).toBeVisible();
+});
+
+test("deleting a conversation left at its greeting, or with no message at all, says what goes in its own words", async ({ page, request }) => {
+  const greeted = await makeConversation(request);
+  const bare = await makeConversation(request, { greeting: "" });
+  await request.post(`${API}/api/conversations/${bare.id}/memories`, { data: { content: "Vane hides a key." } });
+  try {
+    await page.goto("/#/chat");
+    for (const [id, said] of [
+      [greeted.id, t("chatList.confirmDeleteWhat", { count: 1, facts: t("chatList.factCount", { count: 0 }) })],
+      [bare.id, t("chatList.confirmDeleteMemory", { facts: t("chatList.factCount", { count: 1 }) })],
+    ]) {
+      await page.locator(`main a[href$="/chat/${id}"]`).getByRole("button", { name: t("common.delete"), exact: true }).click();
+      await expect(box(page)).toHaveAccessibleDescription(within(said));
+      await answer(page, false);
+    }
+    expect(t("chatList.confirmDeleteWhat", { count: 1, facts: "0 facts" })).toBe(
+      "Its message and its memory (0 facts, its summary) will be erased for good.",
+    );
+  } finally {
+    await request.delete(`${API}/api/characters/${greeted.character_id}`);
+    await request.delete(`${API}/api/characters/${bare.character_id}`);
+  }
 });
 
 test("Delete from here says how many messages follow, and what the memory does", async ({ page, request }) => {
