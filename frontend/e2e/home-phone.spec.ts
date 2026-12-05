@@ -5,8 +5,8 @@ import { inLocale, makeCharacter, misfits, rootAt, strings, t } from "./fixtures
 /**
  * The home page as a newcomer meets it on a phone, in every language: three buttons that show and
  * say what they open, a library that says its cards are in English, and the largest system text
- * (a root of 32 px, as Safari and Firefox set it) breaking no tab's word and keeping the library on
- * the screen. At 320 px a tile's badge leaves its star the room.
+ * (a root of 32 px, as Safari and Firefox set it) breaking no tab's word, and keeping the new
+ * persona's button and the library on the screen. At 320 px a tile's badge leaves its star the room.
  */
 
 const LOCALES = ["en", "fr", "de", "es"] as const;
@@ -140,6 +140,16 @@ for (const locale of LOCALES) {
     expect(outside, "a tab runs past the screen").toEqual([]);
   });
 
+  test(`under very large text the new persona's button wraps its words rather than run past the screen, in ${locale}`, async ({ page }) => {
+    await phone(page, locale, SMALLEST, 32);
+    await page.goto("/#/personas");
+    await at32(page);
+    const button = page.locator("main").getByRole("button", { name: t("personas.newPersona", undefined, locale), exact: true });
+    await expect(button).toBeVisible();
+    const box = (await button.boundingBox())!;
+    expect(box.x + box.width, "the button runs past the screen").toBeLessThanOrEqual(SMALLEST.width);
+    expect(await misfits(page)).toEqual([]);
+  });
 }
 
 for (const locale of LOCALES) {
