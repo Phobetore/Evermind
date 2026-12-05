@@ -173,9 +173,9 @@ How much of the story the AI rereads, and how long it answers, is a way to play.
 You pick one for each conversation, and before you do, Evermind shows what each
 would send the AI and, on a paid one, what a hundred messages would cost.
 
-If your AI is a paid one, the Spending page adds up what every call cost. Once a
-few replies have shown what the service really charges, the estimates follow
-that rather than the price it lists.
+If your AI is a paid one, the Spending page adds up what every call cost. Once
+the service has told Evermind what a few replies really cost, as OpenRouter
+does, the estimates follow that rather than the price it lists.
 
 Other things you get along the way. Swipe for a different take on the latest
 reply, or branch the story at any message and keep both versions running. Rewind
