@@ -328,8 +328,8 @@ describe("sorting", () => {
 
   test("cheapest key weighs 100 messages of the reference story", () => {
     // Nothing said of its size: 16,384, so a budget of 14,377, facts of 1,725 (12 % of it) and the
-    // whole story, 12,445 read and 450 written: 12,445 x 3 + 450 x 15 = 44,085 a message, per million.
-    expect(cheapest(row("x", { price: price(3, 15) }))).toBeCloseTo(4.4085, 10);
+    // whole story, 12,445 read and 400 written: 12,445 x 3 + 400 x 15 = 43,335 a message, per million.
+    expect(cheapest(row("x", { price: price(3, 15) }))).toBeCloseTo(4.3335, 10);
     expect(cheapest(row("x", { price: price(0, 0) }))).toBe(0);
     expect(cheapest(row("x", { price: price(null, null) }))).toBeNull();
     expect(cheapest(row("x", { price: price(1, null) }))).toBeNull();

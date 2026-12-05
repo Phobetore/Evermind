@@ -189,6 +189,26 @@ describe("a way's row in a sheet", () => {
   test("a single message not reread is said as before", () => {
     expect(sheetRow(0, 1, null, en)).toBe("Rereads 0 of the 1 messages");
   });
+
+  test("two ways that send twenty tokens apart say the same pages", () => {
+    // On a story of its greeting alone, as Light and Balanced send it.
+    expect(sheetRow(1, 1, 1_740, en)).toBe("Rereads the only message · ≈ 3.5 pages sent");
+    expect(sheetRow(1, 1, 1_760, en)).toBe(sheetRow(1, 1, 1_740, en));
+  });
+});
+
+describe("half a page", () => {
+  test.each([
+    ["en", "≈ 1 page", "≈ 1.5 pages", "≈ 3.5 pages sent"],
+    ["fr", "≈ 1 page", "≈ 1,5 pages", "≈ 3,5 pages envoyées"],
+    ["de", "≈ 1 Seite", "≈ 1,5 Seiten", "≈ 3,5 Seiten gesendet"],
+    ["es", "≈ 1 página", "≈ 1,5 páginas", "≈ 3,5 páginas enviadas"],
+  ] as const)("in %s takes the plural past one", (locale, one, more, sent) => {
+    const said = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
+    expect(pagesPart(500, said)).toBe(one);
+    expect(pagesPart(750, said)).toBe(more);
+    expect(pagesPart(1_740, said, true)).toBe(sent);
+  });
 });
 
 describe("a count beside its noun", () => {

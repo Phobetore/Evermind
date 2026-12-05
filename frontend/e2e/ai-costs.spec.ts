@@ -1,9 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { cheapestKey, estimateOf, estimateText, readerOfAi } from "../src/lib/estimate";
+import { cheapestKey, estimateOf, estimateOfSent, estimateText, readerOfAi } from "../src/lib/estimate";
 import { per100 } from "../src/lib/money";
 import { offeredWay } from "../src/lib/ways";
-import type { Ai, ProbeModel, Ways } from "../src/types";
+import type { Ai, Outlook, ProbeModel, Ways } from "../src/types";
 import { MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, stamp, t } from "./fixtures";
 
 /**
@@ -85,11 +85,11 @@ test("replies charged three times the price say so, and every estimate follows",
   await page.goto("/#/settings");
   await expect(page.locator(`main a[href="#/settings/ai/${ai.id}"]`)).toContainText(sentence);
 
-  // In the conversation's sheet of the ways, three times what the listed price makes.
-  const ways = (await (await request.get(`${API}/api/ways`)).json()) as Ways;
-  const balanced = ways.ways.find((way) => way.id === "balanced")!;
-  const charged = estimateOf(readerOfAi(paid), balanced);
-  const listed = estimateOf({ ...readerOfAi(paid), paidRatio: null }, balanced);
+  // In the conversation's sheet of the ways, three times what the listed price makes of what
+  // Balanced, the way it plays, would send of it now.
+  const { current } = (await (await request.get(`${API}/api/conversations/${convo.id}/outlook?only=current`)).json()) as Outlook;
+  const charged = estimateOfSent(readerOfAi(paid), current.way, current.used_tokens);
+  const listed = estimateOfSent({ ...readerOfAi(paid), paidRatio: null }, current.way, current.used_tokens);
   if (charged.kind !== "amount" || listed.kind !== "amount") throw new Error("no amount");
   expect(charged.per100 / listed.per100).toBeCloseTo(3, 10);
   await page.goto(`/#/chat/${convo.id}`);

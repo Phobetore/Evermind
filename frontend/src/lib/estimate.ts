@@ -1,6 +1,7 @@
-// What an AI would read of a long story under a way, and what 100 of its messages would cost: one
-// rule, so that the figure is the same wherever an AI or a way is chosen. Never under the input of
-// a conversation, and never worked out by the server.
+// What an AI would read of a long story under a way, and what 100 of its messages would cost, of
+// that story or of a conversation as it stands: one rule, so that the figure is the same wherever
+// an AI or a way is chosen. Never under the input of a conversation, and never worked out by the
+// server.
 
 import { factsBudget, loreBudget, passageBudget, replyReserve, type ReminderFields } from "@/engine";
 import type { Translate as T } from "@/i18n/I18nProvider";
@@ -14,16 +15,45 @@ import { per100 } from "./money";
 export const PAGE_TOKENS = 500;
 
 /** Tokens as pages: from 100 pages up to the nearest 10, which is all the figure is worth there;
- *  below, rounded and never less than one, so a small window does not read as nothing. */
+ *  under 10, to the half page, so that two prompts a few tokens apart do not read a page apart;
+ *  never less than one, so a small window does not read as nothing. */
 export function pages(tokens: number): number {
   const exact = tokens / PAGE_TOKENS;
-  return exact >= 100 ? Math.round(exact / 10) * 10 : Math.max(1, Math.round(exact));
+  if (exact >= 100) return Math.round(exact / 10) * 10;
+  return Math.max(1, exact < 10 ? Math.round(exact * 2) / 2 : Math.round(exact));
 }
 
 /** The mockup's long story: a card of 1,700 tokens, and messages of 280. */
 export const REFERENCE = { card: 1700, perMessage: 280 } as const;
-/** What a reply of each length takes, until the AI's own have been measured. */
-export const REPLY_GUESS: Record<Length, number> = { short: 170, medium: 450, long: 1100 };
+/** What a reply of each length takes, until the AI's own have been measured: asked for at most
+ *  100, 250 and 500 words, as the engine asks, a model writes 74, 263 and 568 on average, at 1.5
+ *  tokens a word. */
+export const REPLY_GUESS: Record<Length, number> = { short: 110, medium: 400, long: 850 };
+
+const LENGTHS: Length[] = ["short", "medium", "long"];
+
+/** What a reply of this length takes with this AI: as measured; never measured, the nearest length
+ *  measured, scaled as the guesses are, the shorter at an equal distance, and never under a shorter
+ *  length measured, so that a longer way is never priced under a shorter one; with nothing
+ *  measured, the guess. */
+export function replyTokensOf(reader: Reader, length: Length): number {
+  const own = reader.replyTokens[length];
+  if (own !== null) return own;
+  const at = LENGTHS.indexOf(length);
+  const measured = LENGTHS.filter((each) => reader.replyTokens[each] !== null);
+  if (measured.length === 0) return REPLY_GUESS[length];
+  const away = (each: Length) => Math.abs(LENGTHS.indexOf(each) - at);
+  // In order, short first: the first of the nearest is the shorter.
+  const nearest = measured.reduce((best, each) => (away(each) < away(best) ? each : best));
+  const scaled = (reader.replyTokens[nearest]! * REPLY_GUESS[length]) / REPLY_GUESS[nearest];
+  const shorter = measured.filter((each) => LENGTHS.indexOf(each) < at).map((each) => reader.replyTokens[each]!);
+  return Math.max(scaled, ...shorter);
+}
+
+/** No reply of any length measured yet: every length is the guess. */
+export function lengthGuessed(reader: Reader): boolean {
+  return LENGTHS.every((length) => reader.replyTokens[length] === null);
+}
 
 /** USD per million tokens, the price the AI's line shows. */
 export interface Pricing { input: number | null; output: number | null; free: boolean; varies: boolean; }
@@ -161,16 +191,17 @@ export function readingOf(reader: Reader, way: WayFields): Reading {
 
 export type Estimate =
   | { kind: "free" } | { kind: "none" } | { kind: "varies" }
-  /** fuller: with its thinking, for a model that reasons and has not answered yet. */
-  | { kind: "amount"; per100: number; fuller: number | null };
+  /** fuller: with its thinking, for a model that reasons and has not answered yet. ceiling: the
+   *  most it can cost, the story filling all the AI reads, for a way that rereads all of it. */
+  | { kind: "amount"; per100: number; fuller: number | null; ceiling: boolean };
 
 const PER_MILLION = 1_000_000;
 const MESSAGES = 100;
 
-/** What 100 messages of the reference story would cost: what is read at the input's price, a
- *  reply of the way's length (measured, else guessed) at the output's; times what its replies were
- *  charged for each dollar of that price, once that is known. */
-export function estimateOf(reader: Reader, way: WayFields): Estimate {
+/** What 100 messages cost when each sends `read()` tokens, in the server's, at the input's price,
+ *  with a reply of `length` at the output's; times what its replies were charged for each dollar
+ *  of that price, once that is known. */
+function costOf(reader: Reader, read: () => number, length: Length, ceiling: boolean): Estimate {
   const pricing = reader.pricing;
   if (pricing === null) return { kind: "none" };
   const { input, output } = pricing;
@@ -178,21 +209,31 @@ export function estimateOf(reader: Reader, way: WayFields): Estimate {
   if (pricing.free || (input === 0 && output === 0)) return { kind: "free" };
   if (pricing.varies) return { kind: "varies" };
   if (input === null || output === null) return { kind: "none" };
-  const read = Math.round(readingOf(reader, way).used * reader.ratio);
-  const reply = reader.replyTokens[way.reply_length] ?? REPLY_GUESS[way.reply_length];
-  const listed = ((read * input + reply * output) * MESSAGES) / PER_MILLION;
+  const listed = ((read() * input + replyTokensOf(reader, length) * output) * MESSAGES) / PER_MILLION;
   // Until its first reply, what its thinking takes is not known: the figure is a floor.
   const thinking = reader.reasons === true && !reader.thinkingMeasured
     ? (THINKING_ALLOWANCE * output * MESSAGES) / PER_MILLION
     : null;
   // A service may have a dearer host answer than the one its price is listed for: what it charged.
   const paid = reader.paidRatio ?? 1;
-  return { kind: "amount", per100: listed * paid, fuller: thinking === null ? null : (listed + thinking) * paid };
+  return { kind: "amount", per100: listed * paid, fuller: thinking === null ? null : (listed + thinking) * paid, ceiling };
+}
+
+/** What 100 messages of the reference story would cost. A way that rereads all has no story of
+ *  its own to be weighed on: its figure is the story filling all the AI reads, the most it costs. */
+export function estimateOf(reader: Reader, way: WayFields): Estimate {
+  return costOf(reader, () => Math.round(readingOf(reader, way).used * reader.ratio), way.reply_length, way.history_limit === 0);
+}
+
+/** What 100 messages would cost under a way as a conversation stands now: `sent`, what the server
+ *  counts the way would send of it (its outlook's used_tokens, already in the server's tokens). */
+export function estimateOfSent(reader: Reader, way: WayFields, sent: number): Estimate {
+  return costOf(reader, () => sent, way.reply_length, false);
 }
 
 const CENT = 0.01;
 
-/** The estimate in a sentence: "≈ $0.28 per 100 messages". */
+/** The estimate in a sentence: "≈ $0.28 per 100 messages", "up to $5.20 per 100 messages". */
 export function estimateText(estimate: Estimate, locale: string, t: T): string {
   switch (estimate.kind) {
     case "free":
@@ -202,9 +243,11 @@ export function estimateText(estimate: Estimate, locale: string, t: T): string {
     case "varies":
       return t("ai.priceVaries");
   }
-  const { per100: amount, fuller } = estimate;
+  const { per100: amount, fuller, ceiling } = estimate;
   // Under a cent even with its thinking: two figures of nothing would only look precise.
   if (amount > 0 && (fuller ?? amount) < CENT) return t("money.underACent", { amount: per100(CENT, locale) });
+  // The most it costs, its thinking in: a floor beside it would say less than the ceiling does.
+  if (ceiling) return t("money.upTo", { amount: per100(fuller ?? amount, locale) });
   if (fuller !== null) return t("money.atLeast", { amount: per100(amount, locale), fuller: per100(fuller, locale) });
   return t("money.estimate", { amount: per100(amount, locale) });
 }
