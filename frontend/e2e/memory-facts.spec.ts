@@ -439,6 +439,37 @@ test("the field comes past 20 facts, and a fact added, corrected or put back tha
   await expect(panel.locator("[data-fact]")).toHaveCount(20);
 });
 
+test("the field finds among what the chosen chip shows, and says none holds the words only when none does", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The pass's two facts tell of turns the model still reads, so the next reply goes without them;
+  // the 20 written by hand go with it.
+  const { convo, facts } = await withFacts(request);
+  for (let n = 1; n <= 20; n++) {
+    await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content: `Fact number ${n} of a long list.` } });
+  }
+  expect((await chat(request, { conversation_id: convo.id, mode: "send", content: "Second question." })).ok()).toBe(true);
+  const crypt = facts.find((f) => f.content.includes("crypt"))!;
+  const panel = await opened(page, convo.id);
+  const search = searchOf(panel);
+  const words = panel.locator("[data-fact-words] button");
+  const all = panel.getByRole("button", { name: said("showAll", { count: 22 }), exact: true });
+  const sent = panel.getByRole("button", { name: said("showSent", { count: 20 }), exact: true });
+
+  await sent.click();
+  await search.fill("number 7 of");
+  await expect(words).toHaveText(["Fact number 7 of a long list."]);
+
+  // Only a fact the reply went without holds these: the pressed chip is what hides it, and says so.
+  await search.fill("crypt");
+  await expect(panel.locator("[data-fact]")).toHaveCount(0);
+  await expect(sent).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.locator("[data-fact-search]").getByRole("status")).toBeEmpty();
+
+  await all.click();
+  await expect(panel.locator("[data-fact]")).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: crypt.content, exact: true })).toBeVisible();
+});
+
 for (const locale of ["en", "fr", "de", "es"]) {
   test(`the field that finds a fact, and what it says when it finds none, fit a phone in ${locale}`, async ({ page, request }) => {
     const convo = await withFactsAmong(request, 20, ACCENTED);
