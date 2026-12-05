@@ -1,12 +1,13 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { inLocale, makeCharacter, misfits, rootAt, strings, t } from "./fixtures";
+import { chat, conversationWithReply, inLocale, makeCharacter, misfits, rootAt, stopTurn, strings, t } from "./fixtures";
 
 /**
  * The home page as a newcomer meets it on a phone, in every language: three buttons that show and
  * say what they open, a library that says its cards are in English, and the largest system text
- * (a root of 32 px, as Safari and Firefox set it) breaking no tab's word, and keeping the new
- * persona's button and the library on the screen. At 320 px a tile's badge leaves its star the room.
+ * (a root of 32 px, as Safari and Firefox set it) breaking no tab's word, keeping the new persona's
+ * button and the library on the screen, and giving a message's text, and a reply's as it is
+ * written, the whole width of its message. At 320 px a tile's badge leaves its star the room.
  */
 
 const LOCALES = ["en", "fr", "de", "es"] as const;
@@ -151,6 +152,94 @@ for (const locale of LOCALES) {
     expect(await misfits(page)).toEqual([]);
   });
 }
+
+/** Ten messages: the greeting, three exchanges, then three of the person's left without a reply,
+ *  the first two of which the line "no reply" marks. Each of the person's long enough to fill lines. */
+async function tenMessages(request: APIRequestContext) {
+  const character = await card(request, { name: "Wilhelmina", greeting: "The lamp on the hill was lit again tonight." });
+  const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: character.id } })).json();
+  const say = (n: number) => chat(request, {
+    conversation_id: convo.id, mode: "send",
+    content: `Message ${n}: the road up the hill is long, and the lamp at its top is lit again tonight.`,
+  });
+  for (const n of [1, 2, 3]) await say(n);
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "MOCK_FAILS" } });
+  for (const n of [4, 5, 6]) await say(n);
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "" } });
+  return convo as { id: string };
+}
+
+/** Where each message's text begins from the message's own left edge, whether its avatar is beside
+ *  it, and whether its avatar and its name are drawn above it. */
+const shapes = (page: Page) => page.locator("[data-message-id]").evaluateAll((messages) => messages.map((el) => {
+  const edge = el.getBoundingClientRect();
+  const text = el.querySelector(".rp-prose")!.getBoundingClientRect();
+  const avatar = el.firstElementChild!.getBoundingClientRect();
+  const name = el.querySelector(".chat-name")!.getBoundingClientRect();
+  return {
+    indent: Math.round(text.left - edge.left),
+    avatarBeside: avatar.right <= text.left + 0.5,
+    avatarAbove: avatar.bottom <= text.top + 0.5,
+    nameAbove: name.bottom <= text.top + 0.5,
+  };
+}));
+
+for (const locale of LOCALES) {
+  test(`under very large text a message's text takes the whole width of the message, in ${locale}`, async ({ page, request }) => {
+    const convo = await tenMessages(request);
+    await phone(page, locale, PHONE);
+    await page.goto(`/#/chat/${convo.id}`);
+    await expect(page.locator("[data-message-id]")).toHaveCount(10);
+    // At the text size a phone comes with, the avatar stays beside the text.
+    for (const shape of await shapes(page)) {
+      expect(shape.indent, "at the usual size the text left the avatar's side").toBeGreaterThan(50);
+      expect(shape.avatarBeside, "at the usual size the avatar is not beside the text").toBe(true);
+    }
+    // The line of a message left without its reply stays with its name, above the text.
+    const marks = page.locator("[data-unanswered-mark]");
+    await expect(marks).toHaveCount(2);
+    const markAbove = () => marks.evaluateAll((all) => all.map((mark) => {
+      const text = mark.closest("[data-message-id]")!.querySelector(".rp-prose")!.getBoundingClientRect();
+      return mark.getBoundingClientRect().bottom <= text.top + 0.5;
+    }));
+    expect(await markAbove(), "the line 'no reply' went under the text").toEqual([true, true]);
+
+    await page.addInitScript(rootAt, "32px");
+    for (const size of [PHONE, SMALLEST]) {
+      await page.setViewportSize(size);
+      await page.reload();
+      await at32(page);
+      await expect(page.locator("[data-message-id]")).toHaveCount(10);
+      for (const shape of await shapes(page)) {
+        expect(shape.indent, `at ${size.width}px the text begins past the avatar's gutter`).toBeLessThanOrEqual(60);
+        expect(shape.avatarAbove, `at ${size.width}px the avatar is not above the text`).toBe(true);
+        expect(shape.nameAbove, `at ${size.width}px the name is not above the text`).toBe(true);
+      }
+      expect(await markAbove(), `at ${size.width}px the line 'no reply' went under the text`).toEqual([true, true]);
+      expect(await misfits(page), `at ${size.width}px`).toEqual([]);
+    }
+  });
+}
+
+test("under very large text the reply being written takes the whole width as well", async ({ page, request }) => {
+  const convo = await conversationWithReply(request, { slowly: true });
+  await phone(page, "en", PHONE, 32);
+  await page.goto(`/#/chat/${convo.id}`);
+  await at32(page);
+  // By the box rather than its example, which the largest text cuts short.
+  await page.locator("textarea").first().fill("And then?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  try {
+    // Its words, as they arrive: the bubble that the reply then takes the place of.
+    const words = page.locator(".stream-caret");
+    await expect(words).toBeVisible();
+    const indent = await words.evaluate((text) =>
+      text.getBoundingClientRect().left - text.closest(".msg-body")!.parentElement!.getBoundingClientRect().left);
+    expect(indent, "the reply being written keeps the avatar's gutter").toBeLessThanOrEqual(60);
+  } finally {
+    await stopTurn(request, convo.id);
+  }
+});
 
 for (const locale of LOCALES) {
   test(`at 320 pixels a tile's badge leaves its star the room, in ${locale}`, async ({ page, request }) => {

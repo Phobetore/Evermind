@@ -3,7 +3,7 @@ import { AiChip, AiSheet, AiUnread } from "@/components/chat/AiSheet";
 import { Backdrop } from "@/components/chat/Backdrop";
 import { CardSummary } from "@/components/chat/CardSummary";
 import { ChatInput } from "@/components/chat/ChatInput";
-import { ChatMessage } from "@/components/chat/ChatMessage";
+import { AVATAR_ABOVE_WHEN_NARROW, ChatMessage, NAME_BESIDE_WHEN_NARROW } from "@/components/chat/ChatMessage";
 import { ModelSilent } from "@/components/chat/ModelSilent";
 import { ChatSidePanel } from "@/components/chat/ChatSidePanel";
 import { ChatStatusRow } from "@/components/chat/ChatStatusRow";
@@ -95,9 +95,15 @@ function StreamBubble({ text, character, arriving, thinking, since, onGrow }: {
   useEffect(onGrow, [words, onGrow]);
   return (
     <div className="flex gap-3.5 px-1 py-3">
-      <Avatar name={character.name} src={smallPortrait(character)} className="mt-0.5 size-[40px] shrink-0 text-lg" />
+      <Avatar
+        name={character.name}
+        src={smallPortrait(character)}
+        className={clsx("mt-0.5 size-[40px] shrink-0 text-lg", AVATAR_ABOVE_WHEN_NARROW)}
+      />
       <div className="msg-body min-w-0 flex-1">
-        <span className="chat-name font-display font-semibold text-ember-300">{character.name}</span>
+        <div className={NAME_BESIDE_WHEN_NARROW}>
+          <span className="chat-name font-display font-semibold text-ember-300">{character.name}</span>
+        </div>
         <div className="mt-1">
           {words ? (
             // An action still being written shows closed, not as a bare asterisk.
