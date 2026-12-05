@@ -557,8 +557,15 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
   const whole = new WholeCharacters();
   let text = "";
   let heard = false;
+  // Its own signal: a stream left before its end (quiet, failed, or no longer read) is closed at the
+  // host, which a frame still awaited would otherwise keep open for the life of the page.
+  const own = new AbortController();
+  const follow = () => own.abort();
+  signal.addEventListener("abort", follow, { once: true });
+  let frames: AsyncIterator<LlmFrame> | null = null;
+  let ended = false;
   try {
-    const frames = host.llm.stream(requestOf(a), signal, a.mark)[Symbol.asyncIterator]();
+    frames = host.llm.stream(requestOf(a), own.signal, a.mark)[Symbol.asyncIterator]();
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const quiet = new Promise<"quiet">((resolve) => (timer = setTimeout(() => resolve("quiet"), QUIET_MS)));
@@ -572,7 +579,10 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
         if (!signal.aborted) yield { type: "failed", error: failed("model_connection_lost") };
         return;
       }
-      if (next.done) break;
+      if (next.done) {
+        ended = true;
+        break;
+      }
       const frame = next.value;
       heard = true;
       if (frame.event === "model_token") {
@@ -599,6 +609,13 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
     if (failure && !heard) yield { type: "failed", error: failure, atStart: true };
     else yield { type: "failed", error: failure ?? failed("model_connection_lost", error) };
     return;
+  } finally {
+    signal.removeEventListener("abort", follow);
+    if (!ended) {
+      own.abort();
+      // Not waited for: a stream that never answers its next frame may never answer this either.
+      void frames?.return?.()?.catch(() => {});
+    }
   }
   // Ended with no end: the rest of it cannot be read back.
   if (!signal.aborted) yield { type: "failed", error: failed("model_connection_lost") };

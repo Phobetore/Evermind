@@ -837,6 +837,39 @@ describe("a plain call to a model", () => {
     expect(state.events.map(kindOf)).toEqual(["delta"]);
   });
 
+  test.each(["goes quiet", "sends an error", "is left by its reader"])("a stream that %s is closed at the host, its signal never aborted", async (how) => {
+    let closed = false;
+    const custom = Object.create(host) as FakeHost;
+    Object.defineProperty(custom, "llm", {
+      value: {
+        ...host.llm,
+        async *stream(_: unknown, signal: AbortSignal) {
+          try {
+            yield { event: "model_token", text: "Some " };
+            if (how === "sends an error") yield { event: "error", code: "rate_limited" };
+            // Says nothing more, as a stream a phone's sleep cut off: only an abort ends this wait.
+            await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+          } finally {
+            closed = true;
+          }
+        },
+      },
+    });
+    useHost(custom);
+    const reading = stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal);
+    if (how === "is left by its reader") {
+      expect((await reading.next()).value).toMatchObject({ type: "delta" });
+      await reading.return(undefined);
+    } else {
+      const state = reader(reading);
+      await vi.advanceTimersByTimeAsync(QUIET_MS + SECOND);
+      expect(state.ended).toBe(true);
+      expect(kindOf(last(state.events))).toBe(how === "goes quiet" ? "model_connection_lost" : "model_rate_limited");
+    }
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(closed).toBe(true);
+  });
+
   test("a stream's failure keeps what came and says its kind; a stream cut off is the connection lost", async () => {
     store.model.queue("stream", { pieces: ["a", "b", "c"], fail: { code: "rate_limited", after: 2 } });
     const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
