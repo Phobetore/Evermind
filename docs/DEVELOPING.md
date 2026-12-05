@@ -411,6 +411,25 @@ emoji that closes each time stays, and so does a sentence end or a closing mark 
 ("parti ?", "là-bas. »"), unless only spaces, marks and a list's number stand before it on its
 line, or it holds to the word after it ("… il" at the start of a line or after "2)", "»Ich").
 
+A loop is never sent back to a model: once one is in the story, the replies after it copy it (6
+of 8 replies looped after a story whose last three replies looped, 1 of 8 once those were sent
+cut). `cut_before_repeat` gives what is sent: the repeat left out whole, its first time too, back
+to the last sentence end before it, which is a `.`, `!`, `?`, `…`, `*` or `»` followed by a space
+or the end of the text, unless only spaces, marks and a list's number stand before it on its line.
+With none before, what comes before the first time is sent, without what it would end on: the
+spaces, commas, semicolons, colons and line breaks, what opens its line, and the marks after a
+space that open the first time. A text that loops from its first word gives `""`, and its first
+time is sent once instead (`cut_repeat`), so that no turn is ever empty. The repeat begins at the
+earliest first time any of the lower signs finds. The engines send each turn of the character's
+that way (`sent_text`), once a card's markers are resolved, and so each passage of the
+character's recalled under RELEVANT PAST and an opening folded into the system prompt; the
+player's turns go as they are, and what is stored never changes. A version stopped for repeating
+itself sends what its stop left to send (`meta.repeated`), for as long as its text still opens
+with it. The high signs decide here too: lower ones would cut, from every turn, a status table or
+a refrain each reply carries, and the model would stop writing it. A reply that repeats itself,
+or was stopped for it, is not continued (`reply_repeats`): the model would read it cut, and what
+it added would be glued to the loop the story stores.
+
 The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
 replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 106
 healthy texts written to repeat on purpose: prayers, songs sung in full, chants, litanies, logs,
