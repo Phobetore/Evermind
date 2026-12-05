@@ -193,9 +193,9 @@ function sequence(words: readonly Word[], count: number): Place | null {
   return found;
 }
 
-/** The places the lower signs find in a text that loops, one for each sign that finds one. null
- *  when the text does not loop. */
-function begun(text: string): Place[] | null {
+/** The places the lower signs find in a text that loops: the cycle's, the chain's and the
+ *  sequence's, null for a sign that finds none. null when the text does not loop. */
+function begun(text: string): readonly [Place | null, Place | null, Place | null] | null {
   const words = wordsOf(text);
   const clauses = clausesOf(text);
   const loops =
@@ -203,12 +203,11 @@ function begun(text: string): Place[] | null {
     chain(clauses, CHAIN_CLAUSES, CHAIN_WORDS) !== null ||
     sequence(words, SEQUENCE_TIMES) !== null;
   if (!loops) return null;
-  const found = [
+  return [
     cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
     chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
     sequence(words, BEGIN_SEQUENCE_TIMES),
   ];
-  return found.filter((place): place is Place => place !== null);
 }
 
 /** Where the repeat in a text that loops begins, the start of its second time so that the first is
@@ -257,17 +256,25 @@ export function cutRepeat(text: string): string | null {
 /** What a model is sent back of a text that loops: what comes before its repeat, the first time
  *  left out too, back to the last sentence end before it. The repeat is the one the text kept is
  *  cut on, and begins at its first time: the earliest first time of the signs that place it, as a
- *  chain's first clause opens on "et" a word before a cycle does. Another sign's first time is not
- *  the loop's: a sentence said again after a loop would have the whole text left out, and the
- *  loop sent once in its place. A sentence end that opens a line ends nothing. With no sentence
- *  end before, what comes before the first time, without what it would end on: the spaces, commas,
- *  semicolons, colons and line breaks, what opens its line, and the marks after a space that open
- *  the first time. "" when the loop begins with the text; null when it does not loop. */
+ *  chain's first clause opens on "et" a word before a cycle does, and of a cycle whose first time
+ *  holds that place. Another sign's first time is not the loop's: a sentence said again after a
+ *  loop would have the whole text left out, and the loop sent once in its place. A sentence end
+ *  that opens a line ends nothing. With no sentence end before, what comes before the first time,
+ *  without what it would end on: the spaces, commas, semicolons, colons and line breaks, what
+ *  opens its line, and the marks after a space that open the first time. "" when the loop begins
+ *  with the text; null when it does not loop. */
 export function cutBeforeRepeat(text: string): string | null {
   const places = begun(text);
   if (places === null) return null;
-  const at = Math.min(...places.map(([second]) => second));
-  const start = Math.min(...places.filter(([second]) => second === at).map(([, first]) => first));
+  const [cycleFound] = places;
+  const found = places.filter((place): place is Place => place !== null);
+  const at = Math.min(...found.map(([second]) => second));
+  const starts = found.filter(([second]) => second === at).map(([, first]) => first);
+  // A cycle's times follow one another with nothing between, so once its first time has begun, so
+  // has the loop: a line a paragraph says twice places the repeat inside the paragraph's first
+  // time, and the paragraph's start is where the loop began.
+  if (cycleFound !== null && cycleFound[1] <= at) starts.push(cycleFound[1]);
+  const start = Math.min(...starts);
   let end = 0;
   for (const found of text.matchAll(SENTENCE_END)) {
     if (found.index + found[0].length > start) break;

@@ -206,9 +206,9 @@ def _sequence(words: list[tuple[str, int]], count: int) -> Place | None:
     return found
 
 
-def _begun(text: str) -> list[Place] | None:
-    """The places the lower signs find in a text that loops, one for each sign that finds one.
-    None when the text does not loop."""
+def _begun(text: str) -> tuple[Place | None, Place | None, Place | None] | None:
+    """The places the lower signs find in a text that loops: the cycle's, the chain's and the
+    sequence's, None for a sign that finds none. None when the text does not loop."""
     words = _words(text)
     clauses = _clauses(text)
     loops = (_cycle(words, CYCLE_TIMES, CYCLE_WORDS) is not None
@@ -216,10 +216,9 @@ def _begun(text: str) -> list[Place] | None:
              or _sequence(words, SEQUENCE_TIMES) is not None)
     if not loops:
         return None
-    found = (_cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
-             _chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
-             _sequence(words, BEGIN_SEQUENCE_TIMES))
-    return [place for place in found if place is not None]
+    return (_cycle(words, BEGIN_CYCLE_TIMES, BEGIN_CYCLE_WORDS),
+            _chain(clauses, BEGIN_CHAIN_CLAUSES, BEGIN_CHAIN_WORDS),
+            _sequence(words, BEGIN_SEQUENCE_TIMES))
 
 
 def _place(text: str) -> Place | None:
@@ -273,17 +272,25 @@ def cut_before_repeat(text: str) -> str | None:
     left out too, back to the last sentence end before it, since a model sent even one time of its
     loop goes on with it. The repeat is the one the text kept is cut on, and begins at its first
     time: the earliest first time of the signs that place it, as a chain's first clause opens on
-    "et" a word before a cycle does. Another sign's first time is not the loop's: a sentence said
-    again after a loop would have the whole text left out, and the loop sent once in its place. A
-    sentence end that opens a line, a list's number or an ellipsis, ends nothing. With no sentence
-    end before, what comes before the first time, without what it would end on: the spaces,
-    commas, semicolons, colons and line breaks, what opens its line, and the marks after a space
-    that open the first time. "" when the loop begins with the text; None when it does not loop."""
+    "et" a word before a cycle does, and of a cycle whose first time holds that place. Another
+    sign's first time is not the loop's: a sentence said again after a loop would have the whole
+    text left out, and the loop sent once in its place. A sentence end that opens a line, a list's
+    number or an ellipsis, ends nothing. With no sentence end before, what comes before the first
+    time, without what it would end on: the spaces, commas, semicolons, colons and line breaks,
+    what opens its line, and the marks after a space that open the first time. "" when the loop
+    begins with the text; None when it does not loop."""
     begun = _begun(text)
     if begun is None:
         return None
-    at = min(second for second, _ in begun)
-    start = min(first for second, first in begun if second == at)
+    cycle = begun[0]
+    at = _earliest(*begun)[0]
+    starts = [first for second, first in filter(None, begun) if second == at]
+    # A cycle's times follow one another with nothing between, so once its first time has begun,
+    # so has the loop: a line a paragraph says twice places the repeat inside the paragraph's
+    # first time, and the paragraph's start is where the loop began.
+    if cycle is not None and cycle[1] <= at:
+        starts.append(cycle[1])
+    start = min(starts)
     end = 0
     for found in _SENTENCE_END.finditer(text):
         if found.end() > start:

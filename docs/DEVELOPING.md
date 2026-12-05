@@ -421,12 +421,14 @@ spaces, commas, semicolons, colons and line breaks, what opens its line, and the
 space that open the first time. A text that loops from its first word gives `""`, and its first
 time is sent once instead (`cut_repeat`), so that no turn is ever empty. The repeat is the one the
 text kept is cut on, and begins at its first time, the earliest of the signs that place it (a
-chain's first clause that opens on "et" a word before a cycle). Another sign's first time is not
-the loop's: a sentence said again after a loop would have the whole text left out, and the loop
-sent once in its place. The engines send each turn of the character's that way (`sent_text`),
-once a card's markers are resolved, and so each passage of the character's recalled under
-RELEVANT PAST and an opening folded into the system prompt; the player's turns go as they are,
-and what is stored never changes. A version stopped for repeating itself sends what its stop left
+chain's first clause that opens on "et" a word before a cycle), and of a cycle whose first time
+holds that place: a cycle's times follow one another with nothing between, so a line a paragraph
+says twice, placing the repeat inside the paragraph's first time, still has the whole paragraph
+left out. Another sign's first time is not the loop's: a sentence said again after a loop would
+have the whole text left out, and the loop sent once in its place. The engines send each turn of
+the character's that way (`sent_text`), once a card's markers are resolved, and so each passage of
+the character's recalled under RELEVANT PAST and an opening folded into the system prompt; the
+player's turns go as they are, and what is stored never changes. A version stopped for repeating itself sends what its stop left
 to send (`meta.repeated`), for as long as its stored text still opens with it: that is read before
 the markers are resolved, since it was cut from the stored text, and its own markers are resolved
 after. The high signs decide here too: lower ones would cut, from every turn, a status table or
