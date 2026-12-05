@@ -233,8 +233,9 @@ test.describe("on a touch screen", () => {
       // The title is cut, not spread: it is wider than its place, if it is not.
       // By its own title: the avatar beside it has a title too.
       const title = page.getByTitle("Rename conversation");
+      // Cut in the part of it that gives way, the words before a branch's number.
       expect(
-        await title.locator("span").evaluate((span) => span.scrollWidth > span.clientWidth),
+        await title.locator("span").evaluateAll((spans) => spans.some((span) => span.scrollWidth > span.clientWidth)),
         `the title is not cut at ${width}px, so it is not what is being tested`,
       ).toBe(true);
       await expectInsideTheirParents(page.locator("header"), `with a long title at ${width}px`);
