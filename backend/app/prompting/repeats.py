@@ -18,6 +18,7 @@ cases record the text kept, never a place.
 """
 
 import re
+import unicodedata
 
 # A cycle: the same 2 to CYCLE_MAX_PERIOD words, CYCLE_DISTINCT of them different at least, said
 # again with nothing between, CYCLE_TIMES times in a row or more, the repeats covering CYCLE_WORDS
@@ -58,9 +59,13 @@ _CLAUSE = re.compile(r"[^,;:.!?…\n*—«»\"]+")
 _SPACE = " \t\r\n\N{NO-BREAK SPACE}\N{NARROW NO-BREAK SPACE}"
 # What the text kept does not end on.
 _TRAILING = _SPACE + ",;:"
-# Marks that open what follows them: an action, a line, an aside. After a space at the end of the
-# text kept, they open the repeat that was cut.
-_OPENING = "*_«‹\"“„‘'([—–¡¿"
+
+
+def _mark(ch: str) -> bool:
+    """A mark or a symbol, such as opens an action, a line, a list item or a sung line: an emoji
+    included, with the joiner that binds one and the sign that asks for its picture."""
+    kind = unicodedata.category(ch)
+    return kind[0] in "PS" or kind == "Cf" or ch == "\N{VARIATION SELECTOR-16}"
 
 
 def _words(text: str) -> list[tuple[str, int]]:
@@ -178,19 +183,23 @@ def repeat_start(text: str) -> int | None:
 
 def cut_repeat(text: str) -> str | None:
     """What a text that loops keeps: what comes before the repeat and its first time, without the
-    spaces, commas, semicolons, colons and line breaks it ends on, nor a mark left there to open
-    the repeat. None when it does not loop."""
+    spaces, commas, semicolons, colons and line breaks it ends on, nor the marks left there to
+    open the repeat. None when it does not loop."""
     at = repeat_start(text)
     if at is None:
         return None
+    word = _WORD.match(text, at).group(0)
     end = at
     while True:
         while end and text[end - 1] in _TRAILING:
             end -= 1
         mark = end
-        while mark and text[mark - 1] in _OPENING:
+        while mark and _mark(text[mark - 1]):
             mark -= 1
-        # Marks right after a word close what it says ("attend.*"): they stay.
-        if mark == end or not mark or text[mark - 1] not in _SPACE:
+        # Marks right after a word close what it says ("attend.*"): they stay. After a space, they
+        # open the second time when the first time opened on them too, and close the first when
+        # it did not ("au monde 💕").
+        if (mark == end or not mark or text[mark - 1] not in _SPACE
+                or text[mark:at] + word not in text[:mark]):
             return text[:end]
         end = mark

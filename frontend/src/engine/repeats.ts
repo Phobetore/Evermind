@@ -37,15 +37,25 @@ const LEADING = new Set([
 // Python's [^\W_]: its letters and digits are what Unicode calls letters and numbers. An apostrophe
 // between two of them stays in the word.
 const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+// The same, read only where it stands.
+const WORD_AT = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/uy;
 // A clause runs up to one of these marks.
 const CLAUSE = /[^,;:.!?…\n*—«»"]+/gu;
 // Spaces, a no-break one and a narrow no-break one included.
 const SPACE = " \t\r\n\u00a0\u202f";
 // What the text kept does not end on.
 const TRAILING = SPACE + ",;:";
-// Marks that open what follows them. After a space at the end of the text kept, they open the
-// repeat that was cut.
-const OPENING = "*_«‹\"“„‘'([—–¡¿";
+// A mark or a symbol, such as opens an action, a line, a list item or a sung line: an emoji
+// included, with the joiner that binds one and the sign that asks for its picture.
+const MARK = /^[\p{P}\p{S}\p{Cf}\uFE0F]$/u;
+
+/** The character that ends at `end`: two UTF-16 units for one beyond the basic plane. */
+function charBefore(text: string, end: number): string {
+  const low = text.charCodeAt(end - 1);
+  const high = end > 1 ? text.charCodeAt(end - 2) : 0;
+  const pair = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
+  return text.slice(pair ? end - 2 : end - 1, end);
+}
 
 type Word = readonly [word: string, at: number];
 type Clause = { opening: string; words: number; at: number };
@@ -166,18 +176,29 @@ function repeatStart(text: string): number | null {
 }
 
 /** What a text that loops keeps: what comes before the repeat and its first time, without the
- *  spaces, commas, semicolons, colons and line breaks it ends on, nor a mark left there to open
- *  the repeat. null when it does not loop. */
+ *  spaces, commas, semicolons, colons and line breaks it ends on, nor the marks left there to
+ *  open the repeat. null when it does not loop. */
 export function cutRepeat(text: string): string | null {
   const at = repeatStart(text);
   if (at === null) return null;
+  WORD_AT.lastIndex = at;
+  const word = WORD_AT.exec(text)![0];
   let end = at;
   for (;;) {
     while (end > 0 && TRAILING.includes(text[end - 1])) end--;
     let mark = end;
-    while (mark > 0 && OPENING.includes(text[mark - 1])) mark--;
-    // Marks right after a word close what it says ("attend.*"): they stay.
-    if (mark === end || mark === 0 || !SPACE.includes(text[mark - 1])) return text.slice(0, end);
+    while (mark > 0 && MARK.test(charBefore(text, mark))) mark -= charBefore(text, mark).length;
+    // Marks right after a word close what it says ("attend.*"): they stay. After a space, they
+    // open the second time when the first time opened on them too, and close the first when it
+    // did not ("au monde 💕").
+    if (
+      mark === end ||
+      mark === 0 ||
+      !SPACE.includes(text[mark - 1]) ||
+      !text.slice(0, mark).includes(text.slice(mark, at) + word)
+    ) {
+      return text.slice(0, end);
+    }
     end = mark;
   }
 }

@@ -242,6 +242,46 @@
   },
   {
    "fn": "cut_repeat",
+   "name": "lines that open on a dash keep their first time, not the dash that opens the second",
+   "input": {
+    "text": "*Il ne répond pas.*\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot.\n- Il pose la main sur la table et attend sans un mot."
+   },
+   "expected": "*Il ne répond pas.*\n- Il pose la main sur la table et attend sans un mot."
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a sung line between two notes keeps its closing note, not the one that opens the second time",
+   "input": {
+    "text": "*Elle fredonne en essuyant les verres, sans vous regarder.*\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪\n♪ Il pleut sur la ville et je t'attends encore ♪"
+   },
+   "expected": "*Elle fredonne en essuyant les verres, sans vous regarder.*\n♪ Il pleut sur la ville et je t'attends encore ♪"
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "a family emoji that opens each time is not kept at the end",
+   "input": {
+    "text": "*Elle vous tend la photo, cornée aux angles.* 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi. 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi."
+   },
+   "expected": "*Elle vous tend la photo, cornée aux angles.* 👨\u200d👩\u200d👧 Nous étions trois, et je reste seule sans toi."
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "lines that open on a candle emoji, its sign for a picture included, keep their first time",
+   "input": {
+    "text": "*La chapelle est froide.*\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus.\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus."
+   },
+   "expected": "*La chapelle est froide.*\n🕯\ufe0f Elle allume une bougie pour chacun de ceux qui ne sont pas revenus."
+  },
+  {
+   "fn": "cut_repeat",
+   "name": "an emoji that closes each time and opens none is kept at the end",
+   "input": {
+    "text": "*Elle vous écrit encore.* Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕 Je t'aime tellement, tu sais, plus que tout au monde 💕"
+   },
+   "expected": "*Elle vous écrit encore.* Je t'aime tellement, tu sais, plus que tout au monde 💕"
+  },
+  {
+   "fn": "cut_repeat",
    "name": "thirty-five clauses on « sans regarder », each clause mark between two of them",
    "input": {
     "text": "*Il reste debout près de l'établi.* Sans regarder la lettre, sans regarder l'enveloppe ouverte ; sans regarder le cachet rompu : sans regarder la date écrite en haut ! Sans regarder le nom du témoin ? Sans regarder la signature au bas de la page… sans regarder les ratures dans la marge\nsans regarder le tampon de la mairie *sans regarder la tache d'encre près du pli*, sans regarder le juge qui a signé « sans regarder le témoin qui a menti » sans regarder le greffier qui a tout écrit — sans regarder le prêtre qui a béni \"sans regarder l'autel où l'on a prié\" sans regarder le chœur qui a chanté, sans regarder la tombe, sans regarder la pierre qu'on a posée, sans regarder le nom gravé dessus, sans regarder la date gravée dessous, sans regarder les fleurs fanées, sans regarder la grille rouillée, sans regarder le gardien qui ferme, sans regarder la clé qu'il tourne, sans regarder la rue qui descend, sans regarder le canal en bas, sans regarder l'eau noire sous le pont, sans regarder le pont lui-même, sans regarder les péniches amarrées, sans regarder les hommes qui déchargent, sans regarder les sacs de toile, sans regarder ce qu'il y a dedans, sans regarder qui les porte, sans regarder qui les paie, sans regarder qui les attend, sans regarder rien du tout."

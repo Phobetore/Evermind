@@ -404,8 +404,9 @@ Once a sign tells a loop, the same signs set lower (4 times and 40 words, 12 cla
 4 times) find where it began, since a loop often starts in a repeat too short to tell one alone.
 The text is cut at the second time of the earliest of them: what came before and the first time
 are kept, never an empty text, without the spaces, commas, semicolons, colons and line breaks it
-would end on, nor an asterisk, quote, guillemet, bracket or dash left after a space to open the
-second time.
+would end on, nor the marks and symbols, emoji included, that stand after a space to open the
+second time: an asterisk, a quote, a dash, a list's bullet, a musical note. They are passed over
+only when the first time opened on them too; a note or an emoji that closes each time stays.
 
 The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
 replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 78
@@ -709,7 +710,9 @@ Some things cannot be the same between Python and JavaScript:
 - the letters that only Unicode 16 cases, which Node knows and Python 3.13 does not;
 - the letters that only Unicode 16 has (U+A7CB, U+1C89, U+105C0 and some 4,000 more), which
   Node reads as letters, so as words of a reply that repeats, and Python 3.13 does not. Both
-  lowercase every letter they share alike;
+  lowercase every letter they share alike. The same goes for the 752 marks and symbols only
+  Unicode 16 has, seven emoji among them, which Node can pass over at the end of the text kept
+  of a reply that repeats, and Python cannot;
 - a text that grows past the longest string V8 accepts, such as a name repeated
   by thousands of `{{char}}`;
 - a whole float such as `3.0` given as input, which `JSON.parse` hands back as an
