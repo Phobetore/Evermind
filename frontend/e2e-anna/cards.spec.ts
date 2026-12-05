@@ -54,7 +54,8 @@ test("deleting asks in a dialog of the interface", async ({ page }) => {
   });
   await open(page, `/characters/${card.id}/edit`);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByRole("alertdialog")).toContainText(/Delete .+Kept.+ and all its conversations/);
+  // The edition counts the card's conversations too: with none, the card is asked about alone.
+  await expect(page.getByRole("alertdialog")).toContainText(/Delete “.Kept.”\?/);
   await answer(page, false);
 
   await page.reload();
