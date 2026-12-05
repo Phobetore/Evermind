@@ -372,6 +372,22 @@ describe("the length of a reply", () => {
     expect(replyTokensOf(reader, "long")).toBe(500);
   });
 
+  test("never measured, is never over a longer one measured", () => {
+    const reader = readerOfAi(brume({ reply_tokens: { short: 800, medium: null, long: 1_500 } }));
+    // 800 × 400 / 110 is 2,909, over the 1,500 its long replies took.
+    expect(replyTokensOf(reader, "medium")).toBe(1_500);
+  });
+
+  test("in a conversation, balanced is never priced over immersive for what both would send", () => {
+    const ai = readerOfAi(brume({ reasons: true, thinking_measured: true, reply_tokens: { short: 800, medium: null, long: 1_500 } }));
+    for (const sent of [1_250, 21_000]) {
+      const medium = estimateOfSent(ai, balanced, sent);
+      const long = estimateOfSent(ai, BUILT_IN.immersive, sent);
+      if (medium.kind !== "amount" || long.kind !== "amount") throw new Error("no amount");
+      expect(medium.per100).toBeLessThanOrEqual(long.per100);
+    }
+  });
+
   test("a long reply never measured never costs less than a medium one measured", () => {
     const ai = readerOfAi(brume({ reply_tokens: { short: null, medium: 1_500, long: null } }));
     const medium = estimateOf(ai, balanced);

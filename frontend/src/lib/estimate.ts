@@ -34,8 +34,8 @@ const LENGTHS: Length[] = ["short", "medium", "long"];
 
 /** What a reply of this length takes with this AI: as measured; never measured, the nearest length
  *  measured, scaled as the guesses are, the shorter at an equal distance, and never under a shorter
- *  length measured, so that a longer way is never priced under a shorter one; with nothing
- *  measured, the guess. */
+ *  length measured nor over a longer one, so that a longer way is never priced under a shorter one;
+ *  with nothing measured, the guess. */
 export function replyTokensOf(reader: Reader, length: Length): number {
   const own = reader.replyTokens[length];
   if (own !== null) return own;
@@ -46,8 +46,10 @@ export function replyTokensOf(reader: Reader, length: Length): number {
   // In order, short first: the first of the nearest is the shorter.
   const nearest = measured.reduce((best, each) => (away(each) < away(best) ? each : best));
   const scaled = (reader.replyTokens[nearest]! * REPLY_GUESS[length]) / REPLY_GUESS[nearest];
-  const shorter = measured.filter((each) => LENGTHS.indexOf(each) < at).map((each) => reader.replyTokens[each]!);
-  return Math.max(scaled, ...shorter);
+  const tokensOf = (lengths: Length[]) => lengths.map((each) => reader.replyTokens[each]!);
+  const shorter = tokensOf(measured.filter((each) => LENGTHS.indexOf(each) < at));
+  const longer = tokensOf(measured.filter((each) => LENGTHS.indexOf(each) > at));
+  return Math.min(Math.max(scaled, ...shorter), ...longer);
 }
 
 /** No reply of any length measured yet: every length is the guess. */
