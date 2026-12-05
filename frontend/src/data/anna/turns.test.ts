@@ -767,6 +767,33 @@ describe("other words, more words", () => {
     expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome."]);
   });
 
+  test("a reply asked again for a message another window cut away while it is written gives back no message", async () => {
+    const { store, a, id } = await scene();
+    // A message left with no reply: the model refuses it at once.
+    store.model.queue("run", { pieces: [], fail: { code: "APP_INVALID_REQUEST", after: -1 } });
+    const { user_message } = await send(a, id, "Hello.", "c1");
+    await until(() => ended(store, id));
+    store.model.queue("run", { pieces: words(200), every: 500 });
+    const again = await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    expect(again.user_message?.id).toBe(user_message!.id);
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "").length > 20);
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    a.before = async (call, key) => {
+      if (call === "set" && key === `c/${id}`) await gate;
+    };
+    const b = await windowOn(store);
+    await b.data.conversations.get(id);
+    let cut = false;
+    void b.data.messages.removeFrom(user_message!.id).then(() => (cut = true));
+    await until(() => cut);
+    expect(await a.data.turns.start({ conversation_id: id, mode: "regenerate" })).toEqual({ user_message: null });
+    a.before = null;
+    open();
+    await until(() => ended(store, id));
+    expect((await messagesOf(a, id)).map((m) => m.content)).toEqual(["Welcome."]);
+  });
+
   test("edit and send again asks nothing new of the source: the message changed, what followed it cut, and a new reply", async () => {
     const { store, a, id } = await answered();
     const [, person, reply] = await messagesOf(a, id);
