@@ -1097,7 +1097,8 @@ function ChatView({ id }: { id: string }) {
                       {t("chat.unreplied.letEvermindRetry")}
                     </button>
                   )}
-                  {!busy && !lost && !refusal && (
+                  {/* Under a ceiling typed by hand that still holds, Retry would fail the same way. */}
+                  {!busy && !lost && !refusal && !liftable && (
                     <button className="btn btn-ghost max-w-full shrink-0 whitespace-normal !py-1.5 text-xs" disabled={lifting} onClick={retry}>
                       {t(tooLong ? "chat.truncated.button" : "chat.errors.retryButton")}
                     </button>
