@@ -1059,6 +1059,12 @@ def catalog_fixtures():
     return Path(__file__).parent / "fixtures" / "catalog"
 
 
+def said_as_a_number(resp: httpx.Response) -> None:
+    # The page keeps only the params that are numbers: true would be dropped, and nothing said.
+    flag = resp.json()["params"]["in_container"]
+    assert type(flag) is int, f"in_container is {flag!r}"
+
+
 @pytest.mark.parametrize(("docker", "base_url", "said"), [
     (True, OLLAMA, True),
     (True, "http://127.0.0.1:1234/v1", True),
@@ -1079,6 +1085,8 @@ async def test_a_server_on_this_pc_that_does_not_answer_says_evermind_runs_in_a_
         "provider": "openai-compatible", "base_url": base_url, "api_key": "", "family": "ollama"})
     assert (resp.status_code, resp.json()["kind"]) == (502, "unreachable")
     assert resp.json().get("params") == ({"in_container": 1} if said else None)
+    if said:
+        said_as_a_number(resp)
 
 
 async def test_a_server_on_this_pc_that_answers_with_a_failure_says_nothing_of_a_container(
@@ -1099,6 +1107,7 @@ async def test_a_saved_server_on_this_pc_says_it_too(client, monkeypatch, tmp_pa
     resp = await client.post("/api/connections/probe", json={"id": ai["service"]["id"], "fresh": True})
     assert (resp.status_code, resp.json()["kind"]) == (502, "unreachable")
     assert resp.json()["params"] == {"in_container": 1}
+    said_as_a_number(resp)
 
 
 async def test_shutdown_does_not_wait_for_a_stuck_read(client, lists):
