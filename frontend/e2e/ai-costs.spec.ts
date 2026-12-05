@@ -1,14 +1,16 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { estimateOf, readerOfAi } from "../src/lib/estimate";
+import { cheapestKey, estimateOf, estimateText, readerOfAi } from "../src/lib/estimate";
 import { per100 } from "../src/lib/money";
-import type { Ai, Ways } from "../src/types";
+import { offeredWay } from "../src/lib/ways";
+import type { Ai, ProbeModel, Ways } from "../src/types";
 import { MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, stamp, t } from "./fixtures";
 
 /**
  * What an AI really costs and how fast it answers, played against the mock model as OpenRouter
- * (its /many/ address): replies charged three times the price it lists, a speed test of a model
- * that thinks, and Spending after thirty cheap calls.
+ * (its /many/ address): replies charged three times the price it lists, then that price typed; the
+ * row of such an AI in its service's list; a speed test of a model that thinks; and Spending after
+ * thirty cheap calls. Beside it, a price another service lists.
  */
 
 const MANY = `${MOCK_ROOT}/many/api/v1`;
@@ -95,6 +97,93 @@ test("replies charged three times the price say so, and every estimate follows",
   const sheet = page.getByRole("dialog", { name: "Way to play" });
   await expect(sheet.getByRole("list").getByRole("button", { name: /^Balanced/ }).locator("[data-estimate]"))
     .toHaveText(t("money.estimate", { amount: per100(charged.per100, "en") }));
+
+  // The price they were really charged, typed on its page: they cost that price, and nothing more
+  // is said, nor multiplied.
+  expect((await request.put(`${API}/api/models/${ai.id}`, { data: { price_own_in: 0.153, price_own_out: 1.701 } })).ok()).toBe(true);
+  expect((await aiOf(request, ai.id)).price.paid).toEqual({ ratio: 1, n: 6 });
+  await openPage(page, ai.id);
+  await expect(page.locator("header [data-estimate]")).toBeVisible();
+  await expect(page.locator("[data-paid]")).toHaveCount(0);
+});
+
+/** The mock's OpenRouter list, as the server relays it to the page. */
+async function relayed(request: APIRequestContext): Promise<ProbeModel[]> {
+  const read = await request.post(`${API}/api/connections/probe`, {
+    data: { provider: "openai-compatible", base_url: MANY, api_key: "sk-e2e-any", family: "openrouter" },
+  });
+  return (await read.json()).models;
+}
+
+test("a row of a service's list already among the ais is that ai: what it was charged, and its place under Cheapest", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const all = await relayed(request);
+  // Ardoise Flash 7B, added as the page adds it from its row: 0.10 read and 0.15 written the
+  // million, which make 0.001003 of a reply here; the service charges three times that.
+  const flash = all.find((row) => row.id === "ardoise/ardoise-flash-7b")!;
+  const made = await request.post(`${API}/api/models`, {
+    data: {
+      service: { provider: "openai-compatible", base_url: MANY, api_key: `sk-e2e-costs-${stamp()}`, family: "openrouter" },
+      models: [{ model: flash.id, read: flash }],
+    },
+  });
+  expect(made.ok()).toBe(true);
+  const ai = (await made.json()).models[0] as Ai;
+  const convo = await conversationOn(request, ai, "MOCK_READS_10000 MOCK_SAYS_rain MOCK_COSTS_3009");
+  for (let n = 0; n < 6; n++) await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${n}.` });
+  const paid = await aiOf(request, ai.id);
+  expect(paid.price.paid).toEqual({ ratio: 3, n: 6 });
+
+  // The page's own order under Cheapest (lib/ai.ts, sortRows): what 100 messages cost, the row read
+  // as that AI, then what it reads, then the service's order. Then at its price alone, the AI's
+  // ratio left out: its place moves with what it was charged.
+  const way = offeredWay((await (await request.get(`${API}/api/ways`)).json()) as Ways);
+  const reads = (row: ProbeModel) => row.context.served ?? row.context.configured ?? row.context.max ?? -Infinity;
+  const placeOf = (as: Ai) => {
+    const weight = (row: ProbeModel) => cheapestKey(row, "openrouter", way, row.id === flash.id ? as : null) ?? Infinity;
+    return [...all].sort((a, b) => weight(a) - weight(b) || reads(b) - reads(a)).findIndex((row) => row.id === flash.id);
+  };
+  const at = placeOf(paid);
+  expect(at).not.toBe(placeOf({ ...paid, price: { ...paid.price, paid: null } }));
+
+  await page.goto("/#/settings");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  const box = page.getByRole("dialog", { name: "Add an AI" });
+  await box.getByRole("button", { name: /see its other models/ }).filter({ hasText: "/many/" }).click();
+  await expect(box.getByText(/^List read/)).toBeVisible();
+  await box.getByRole("combobox").selectOption({ label: "Cheapest" });
+  // Drawn a slice at a time: down to its place.
+  const rows = box.getByRole("checkbox");
+  await expect(rows.first()).toBeVisible();
+  while (await rows.count() <= at) {
+    const drawn = await rows.count();
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect.poll(() => rows.count()).toBeGreaterThan(drawn);
+  }
+  const line = box.locator("li").nth(at);
+  await expect(line).toContainText(flash.id);
+  // Under it, what the AI's own line says: its estimate tripled, and why.
+  await expect(line.locator("[data-paid]")).toHaveText(t("ai.paidMore", { count: 6, ratio: 3, service: `⁨${paid.service.name}⁩` }));
+  await expect(line.locator("[data-estimate]")).toHaveText(estimateText(estimateOf(readerOfAi(paid), way), "en", (key, vars) => t(key, vars)));
+});
+
+test("the price another service lists is not said to be OpenRouter's", async ({ page, request }) => {
+  const base_url = `${MOCK_ROOT}/priced/v1`;
+  await forgetServices(request, "/priced/");
+  try {
+    const made = await request.post(`${API}/api/models`, {
+      data: { service: { provider: "openai-compatible", base_url, api_key: `sk-e2e-costs-${stamp()}` }, models: [{ model: "evermind-demo", read: { price: LISTED } }] },
+    });
+    expect(made.ok()).toBe(true);
+    const ai = (await made.json()).models[0] as Ai;
+    expect(ai.service.family).not.toBe("openrouter");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPage(page, ai.id);
+    await expect(page.getByText(t("ai.page.priceKnown", { input: "0.051", output: "0.567" }))).toBeVisible();
+    await expect(page.getByText(t("ai.listedByOpenRouter"))).toHaveCount(0);
+  } finally {
+    await forgetServices(request, "/priced/");
+  }
 });
 
 test("a speed test of a model that thinks says its thinking, a rate that counts it, and what it cost", async ({ page, request }) => {
