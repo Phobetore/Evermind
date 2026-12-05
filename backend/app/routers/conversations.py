@@ -177,8 +177,10 @@ async def patch_message(message_id: str, payload: MessagePatch,
         variants[index] = payload.content
         # Words of the person's are not where the max tokens cut the model's. Cut short by a stop
         # or a failure, it stays so: the rewrite may only have put a typo right.
-        # Nor why they cut it (``cut``), which goes with the mark.
-        marks = {key: dict((message["meta"] or {}).get(key) or {}) for key in ("ceiling", "cut")}
+        # Nor why they cut it (``cut``), which goes with the mark. Nor where a repeat stopped it
+        # (``repeated``): what a model is sent of it would be the words before the rewrite.
+        marks = {key: dict((message["meta"] or {}).get(key) or {})
+                 for key in ("ceiling", "cut", "repeated")}
         if any(str(index) in mark for mark in marks.values()):
             meta = {k: v for k, v in message["meta"].items() if k not in marks}
             for key, mark in marks.items():

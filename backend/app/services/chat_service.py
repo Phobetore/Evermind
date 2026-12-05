@@ -9,7 +9,8 @@ Modes:
 A version is cut short (``meta.interrupted``) from its first write until its last says it is whole;
 one whose model stopped at the connection's max tokens is cut by its ceiling (``meta.ceiling``,
 and why in ``meta.cut``), which is no one's doing, and says so until it is continued to its end or rewritten. The person's message is ``unanswered`` (``true``, or how the model failed) until its reply exists
-or the person stops the turn.
+or the person stops the turn. A reply that starts repeating itself is stopped there, and keeps what
+came before the repeat with its first time (``meta.repeated``, with what a model is sent of it).
 """
 
 import asyncio
@@ -43,8 +44,9 @@ from ..prompting.engine import (
     trim_reply,
 )
 from ..prompting.payloads import build_impersonate_payload, prompt_tokens
+from ..prompting.repeats import cut_before_repeat, cut_repeat, repeat_start, repeat_words
 from ..prompting.tokens import estimate_tokens
-from ..providers import Answer, ProviderError, complete_answer, get_provider, max_tokens_sent
+from ..providers import Answer, ProviderError, get_provider, max_tokens_sent
 from ..providers.base import STOPPED_FOR_LENGTH, UNREACHABLE, CallFigures, unwritten
 from ..providers.catalog import family_of, is_local, is_loopback
 from ..repositories import characters as characters_repo
@@ -56,13 +58,20 @@ from ..repositories import personas as personas_repo
 from ..repositories import settings as settings_repo
 from ..repositories.base import new_id
 from . import calls, learning, limits, memory_service
-from .ai_call import call_for, for_engine, reply_room
+from .ai_call import call_for, for_engine, pen_ceiling, reply_room
 from .llm_json import describe_answer
 
 logger = logging.getLogger(__name__)
 
 # A reply in progress is saved this often: a server going down loses a second of it at most.
 _FLUSH_SECONDS = 1.0
+# A reply in progress is looked at for a repeat each time this many characters more have arrived,
+# and once more at its end: a loop is stopped some forty words after it is plain, not paid for to
+# the ceiling.
+REPEAT_CHECK_CHARS = 200
+# A pen stopped for repeating itself that keeps fewer words than this wrote nothing worth putting
+# in the box: it is answered as a pen that wrote nothing.
+PEN_MIN_WORDS = 3
 # What the context bar above the conversation shows of the last reply's prompt.
 # The facts sent go with them, by their ids, for the panel to mark them.
 _CONTEXT_SHOWN = ("used_tokens", "budget", "context_size", "messages_included", "messages_total",
@@ -183,6 +192,20 @@ def _cut_at_ceiling(message: dict) -> dict[str, int | None]:
 _THOUGHT_TOOK_THE_ROOM = 200
 
 
+def _stopped_for_repeating(message: dict) -> dict[str, dict]:
+    """Which versions of a reply were stopped for repeating themselves, by their index as a string,
+    each with the AI that wrote it and what a model is sent of it."""
+    repeated = (message.get("meta") or {}).get("repeated")
+    return repeated if isinstance(repeated, dict) else {}
+
+
+def _repeats(message: dict) -> bool:
+    """Whether the version of a reply shown repeats itself: its text loops, or it was stopped for
+    repeating itself (``meta.repeated``), its text then keeping the first time of the repeat."""
+    return (str(message.get("active_index") or 0) in _stopped_for_repeating(message)
+            or repeat_start(active_content(message)) is not None)
+
+
 def _cut_why(message: dict) -> dict[str, dict]:
     """Why each version ``meta.ceiling`` marks was cut, by the same index: ``mode``, the AI's
     ceiling then, ``length``, the way's, and ``thought``, whether its thinking took the room."""
@@ -253,6 +276,11 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             raise AppError("Nothing to continue: the last message is not a reply.",
                            kind="nothing_to_continue")
         target = messages[-1]
+        # A model is sent it cut before its repeat, so what it adds would be glued to a loop the
+        # story still stores: written again, it helps; continued, it would not.
+        if _repeats(target):
+            raise AppError("This reply repeats itself: write it again rather than continue it.",
+                           kind="reply_repeats")
         history = messages + [{"role": "user", "variants": [_CONTINUE_INSTRUCTION],
                                "position": target["position"] + 1}]
 
@@ -367,15 +395,22 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     index = (target["active_index"] if continue_mode else len(target["variants"])) if target else 0
     others = set(_cut_short(target)) - {index} if target else set()
     written = False
+    # What the turn adds, once what arrived was seen to repeat itself: fixed there, as more of the
+    # same could place the repeat elsewhere. And what a model is sent of the version so stopped.
+    kept: str | None = None
+    sent = ""
     # What each request to the model served, on its row.
     who = calls.for_conversation("reply" if request.mode == "send" else request.mode, convo,
                                  character, title=titled, message_id=turn.message_id,
                                  variant=index)
 
     async def read_model(provider) -> None:
-        """Touches no database, so that a stop, which cancels it, cannot land in a write."""
+        """Touches no database, so that a stop, which cancels it, cannot land in a write. A reply
+        seen to repeat itself ends here: leaving the stream closes it, and the request with it."""
         nonlocal usage, first_token_at, stop, thought
         stop, thought = None, 0
+        arrived = looked = 0  # characters of the reply received, and when they were looked at last
+        figures = getattr(provider, "figures", None)
         async with aclosing(provider.stream_chat(payload)) as stream:
             async for event in stream:
                 if event.type == "done":
@@ -391,13 +426,47 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                     show()
                 else:
                     turn.add(event.text)
+                arrived += len(event.text)
+                if arrived - looked >= REPEAT_CHECK_CHARS:
+                    looked = arrived
+                    if stopped_repeating(figures):
+                        break
+            else:
+                if arrived > looked:
+                    stopped_repeating(figures)  # what came since the last look, once it all came
+
+    def stopped_repeating(figures: CallFigures | None) -> bool:
+        """Whether what has arrived repeats itself, read as it would be saved. If so, what is kept
+        of it is fixed, and shown in place of what arrived: what came before the repeat, with its
+        first time. Only what the turn adds is cut, never the reply a continuation goes on with.
+        ``figures``: the call's, which then say it was cut."""
+        nonlocal kept, sent
+        full = existing + added_text()
+        whole = cut_repeat(full)
+        if whole is None:
+            return False
+        # A repeat placed inside the reply a continuation goes on with keeps nothing of what it
+        # adds: what is kept ends before that place.
+        kept = whole[len(existing):]
+        # Read on what arrived: what is kept no longer holds the repeat to find it by.
+        sent = cut_before_repeat(full) or whole
+        turn.replace(existing + kept)
+        if figures is not None:
+            # On the call's row, as for a reply its ceiling cut: it did not end on its own. Said
+            # here, before the stream is closed: a stop that lands while it closes would skip
+            # anything said after.
+            figures.cut = True
+        return True
 
     def show(ended: bool = False) -> None:
         """Shows what a continuation adds to the reply, joined to it, as far as that is sure:
         nothing while its start is held, unless it has ``ended``; and no space at its end yet, for
         a closing mark that follows takes it away with it. Thinking a model writes into it first
-        is never shown, as a reply's is not: the reply it goes on with is shown meanwhile."""
+        is never shown, as a reply's is not: the reply it goes on with is shown meanwhile. Nothing
+        more once what is kept of a repeat is fixed."""
         nonlocal holding, shown
+        if kept is not None:
+            return
         raw = "".join(chunks)
         body = strip_thought(raw)
         if not body:
@@ -413,13 +482,18 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             shown = added
 
     def added_text() -> str:
-        """What the turn adds to the message, as it is saved: a continuation joined to its reply."""
+        """What the turn adds to the message, as it is saved: a continuation joined to its reply,
+        and only what is kept once it was seen to repeat itself."""
+        if kept is not None:
+            return kept
         body = trim_reply("".join(chunks), char_name=char_name, user_name=user_name)
         return join_continuation(existing, body)[len(existing):] if continue_mode else body
 
-    async def save(ending: dict | None = None, at_ceiling: bool = False) -> None:
+    async def save(ending: dict | None = None, at_ceiling: bool = False,
+                   repeated: dict | None = None) -> None:
         """What has arrived, cut short unless ``ending`` says how a whole version ended;
-        ``at_ceiling``: it ended because the connection's max tokens were reached."""
+        ``at_ceiling``: it ended because the connection's max tokens were reached; ``repeated``:
+        it was stopped for repeating itself, and this is its mark."""
         nonlocal written
         body = added_text()
         if not body:
@@ -428,7 +502,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         # What the server counted of a version is that version's. Whether it read it whole names
         # its version: it goes once another is written whole, and holds until then.
         meta = {k: v for k, v in (target["meta"] if target else {}).items()
-                if k not in ("interrupted", "ceiling", "cut", "usage")
+                if k not in ("interrupted", "ceiling", "cut", "usage", "repeated")
                 and (k != "truncated" or ending is None)}
         meta.update(ending or {})
         if marks:
@@ -453,6 +527,14 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                                 "model_id": call["model_id"]}
         if cuts:
             meta["cut"] = cuts
+        # Stopped for repeating itself, by the same version's index: the AI that wrote it, and
+        # what a model is sent of it.
+        stops = ({k: v for k, v in _stopped_for_repeating(target).items() if k != str(index)}
+                 if target else {})
+        if repeated is not None:
+            stops[str(index)] = repeated
+        if stops:
+            meta["repeated"] = stops
         if target:
             variants = list(target["variants"])
             if continue_mode:
@@ -505,10 +587,12 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
                 await asyncio.shield(db.rollback())
                 raise
             error = None if turn.reading.cancelled() else turn.reading.exception()
-            # Whether it wrote is the reply's word, as it is saved, not the stream's.
+            # Whether it wrote is the reply's word, as it is saved, not the stream's. A stop that
+            # lands once the repeat was seen, while the stream closes, stopped nothing: the reply
+            # had ended there, as it is saved.
             recording.mark(calls.outcome_of(
                 error, getattr(provider, "figures", None) or CallFigures(),
-                stopped=turn.reading.cancelled(),
+                stopped=turn.reading.cancelled() and kept is None,
                 wrote=bool(added_text())),
                 error=error)
         if not chunks and not turn.stopped and learning.is_too_long(error):
@@ -573,19 +657,33 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         await save()  # what arrived is kept before whatever broke is told
         raise error
     failure = failed({"kind": error.kind, "message": error.message}) if error else None
-    if turn.stopped or failure is not None:
+    # A stop that lands once the repeat was seen changes nothing: the reply had ended there.
+    if (turn.stopped and kept is None) or failure is not None:
         # What arrived is the reply as far as it goes, every word of it.
         await save()
         if not text and answering is not None:
             await say_unanswered(None if turn.stopped else failure)
         return None if turn.stopped else failure
+    if kept == "" and continue_mode:
+        # A continuation that kept nothing: the reply is put back as it was before the turn, which
+        # a save of the second may have written with some of the repeat.
+        if written:
+            await convo_repo.update_message(db, target["id"], variants=target["variants"],
+                                            active_index=target["active_index"],
+                                            meta=target["meta"], reread=True)
+        return {"kind": "nothing_added", "message": "The model had nothing to add."}
     if not text:
         if continue_mode and trim_reply("".join(chunks), char_name=char_name,
                                         user_name=user_name).strip():
             # It wrote, but only what the reply already said: nothing to add, however long it
             # thought before.
             return {"kind": "nothing_added", "message": "The model had nothing to add."}
-        if why := unwritten(Answer(text, thought, stop)):
+        why = unwritten(Answer(text, thought, stop))
+        if why is not None and why.kind == MODEL_ONLY_THOUGHT and strip_thought("".join(chunks)):
+            # It wrote, read on what arrived: blanks, or a line trimming takes away. It did not
+            # only think, and its room is not what failed.
+            why = None
+        if why is not None:
             failure = {"kind": why.kind, "message": why.message}
             if why.reason:
                 failure["reason"] = why.reason
@@ -614,27 +712,79 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     context = {key: payload.stats[key] for key in _CONTEXT_SHOWN}
     context.update(reply_room=call["reserve"], history_limit=way["history_limit"])
     ending = {"perf": perf, "context": context}
-    at_ceiling = stop == STOPPED_FOR_LENGTH
-    # Only a whole reply teaches: what its server counted, against what the engine estimated.
-    figures = getattr(provider, "figures", None) or CallFigures()
-    estimate = payload.stats["used_tokens"]
-    cut = await learning.after_whole_reply(
-        db, call, ai[0], figures=figures, estimate=estimate,
-        # One cut at its ceiling, or a continuation, has no length of its own.
-        length=None if at_ceiling or continue_mode else way["reply_length"],
-        visible="".join(chunks),
-        earlier=_counted_before(messages, call, target))
-    if counts := learning.counts_of(figures.usage):
-        ending["usage"] = {"prompt": counts[0], "completion": counts[1],
-                           "model_id": call["model_id"], "model": call["model"]}
-    if cut is not None:
-        # The version it was read for, and the AI and the model that read it.
-        ending["truncated"] = {**cut, "version": index, "model_id": call["model_id"],
-                               "model": call["model"]}
-    await save(ending, at_ceiling=at_ceiling)
+    if kept is not None:
+        # Stopped for repeating itself: neither cut short by anyone nor at its ceiling, even when
+        # its server said it ran into it. It teaches nothing: it has no length of its own, and what
+        # its server counted, if it said, holds the repeat that is not kept.
+        await save(ending, repeated={"model_id": call["model_id"], "sent": sent})
+    else:
+        at_ceiling = stop == STOPPED_FOR_LENGTH
+        # Only a whole reply teaches: what its server counted, against what the engine estimated.
+        figures = getattr(provider, "figures", None) or CallFigures()
+        estimate = payload.stats["used_tokens"]
+        cut = await learning.after_whole_reply(
+            db, call, ai[0], figures=figures, estimate=estimate,
+            # One cut at its ceiling, or a continuation, has no length of its own.
+            length=None if at_ceiling or continue_mode else way["reply_length"],
+            visible="".join(chunks),
+            earlier=_counted_before(messages, call, target))
+        if counts := learning.counts_of(figures.usage):
+            ending["usage"] = {"prompt": counts[0], "completion": counts[1],
+                               "model_id": call["model_id"], "model": call["model"]}
+        if cut is not None:
+            # The version it was read for, and the AI and the model that read it.
+            ending["truncated"] = {**cut, "version": index, "model_id": call["model_id"],
+                                   "model": call["model"]}
+        await save(ending, at_ceiling=at_ceiling)
     await convo_repo.touch(db, convo["id"])
     memory_service.schedule_if_due(convo["id"])
     return None
+
+
+async def read_pen(provider, payload, *, typed: str, char_name: str,
+                   user_name: str) -> tuple[Answer, str | None]:
+    """What the pen wrote, read as a reply is, and stopped as one is: each time
+    ``REPEAT_CHECK_CHARS`` more have arrived, and once the stream ended, the text as the box would
+    hold it (what is ``typed`` and the words joined to it) is looked at for a repeat, and the call
+    is closed at the first. Then the second is what the pen adds that comes before the repeat,
+    fixed there: only what it adds is cut, never what is typed. None when it did not repeat."""
+    parts: list[str] = []
+    thought = 0
+    stop = None
+    arrived = looked = 0
+    kept: str | None = None
+    figures = getattr(provider, "figures", None)
+
+    def repeats() -> str | None:
+        body = trim_reply("".join(parts), char_name=char_name, user_name=user_name)
+        whole = cut_repeat(join_continuation(typed, body) if typed else body)
+        if whole is None:
+            return None
+        if figures is not None:
+            # On the call's row, as for a reply its ceiling cut: it did not end on its own. Said
+            # before the stream is closed: a cancel that lands while it closes would skip
+            # anything said after.
+            figures.cut = True
+        return whole[len(typed):]
+
+    async with aclosing(provider.stream_chat(payload)) as stream:
+        async for event in stream:
+            if event.type == "done":
+                stop = event.stop
+            elif event.type != "delta":
+                thought += event.count
+            else:
+                parts.append(event.text)
+                arrived += len(event.text)
+                if arrived - looked >= REPEAT_CHECK_CHARS:
+                    looked = arrived
+                    kept = repeats()
+                    if kept is not None:
+                        break
+        else:
+            if arrived > looked:
+                kept = repeats()
+    return Answer("".join(parts), thought, stop, figures=figures or CallFigures()), kept
 
 
 async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") -> dict:
@@ -650,17 +800,40 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
     payload = build_impersonate_payload(
         character, persona, convo, messages, for_engine(call),
         history_limit=ways.way_for(convo, settings)["history_limit"], draft=draft)
-    provider = get_provider(call)
+    # The budget and the story are those of a reply; what the pen may write is its own room.
+    room = pen_ceiling(call)
+    provider = get_provider({**call, "max_tokens": room})
+    # What is typed is what the pen's words are joined to, as the page joins them.
+    typed = draft if draft.strip() else ""
     async with calls.recording(provider, ai, calls.for_conversation("pen", convo, character),
                                prompt_estimate=prompt_tokens(payload)) as recording:
-        answer = await complete_answer(provider, payload)
-        text = trim_reply(answer.text, char_name=user_name, user_name=char_name)
+        answer, kept = await read_pen(provider, payload, typed=typed, char_name=user_name,
+                                      user_name=char_name)
+        if kept is None:
+            text = trim_reply(answer.text, char_name=user_name, user_name=char_name)
+        else:
+            # Stopped for repeating itself: what came before the repeat, if that is a few words.
+            text = kept if len(repeat_words(kept)) >= PEN_MIN_WORDS else ""
         recording.mark("whole" if text else "empty")
-    if answer.thought > 0:
+    # Whether the model wrote, read on what it sent rather than on what the box is given: blanks,
+    # a line trimming takes away or a loop the stop cut are words it wrote; thinking between
+    # <think> tags is not.
+    wrote = strip_thought(answer.text) != ""
+    # A pen that ran out of a room of its own, narrower than its AI's, without writing spent it on
+    # thinking, shown or not: some models reason without a word of it in the stream. Sent the
+    # same room again it would fail at every press; known to reason, it is sent its AI's.
+    ran_out = not wrote and answer.stop == STOPPED_FOR_LENGTH and room != call["max_tokens"]
+    if answer.thought > 0 or ran_out:
         await learned_it_reasons(db, call)
     if not text:
         logger.warning("impersonation: empty answer, %s, %d characters of reasoning, stopped with %r",
                        describe_answer(answer.text), answer.thought, answer.stop)
-        raise unwritten(Answer(text, answer.thought, answer.stop)) or AppError(
-            "The model did not suggest anything. Try again.", 502, kind=MODEL_EMPTY)
+        if kept is not None:
+            # It was stopped, so how its server ended it says nothing of why there is no text.
+            raise AppError("The model did not suggest anything. Try again.", 502, kind=MODEL_EMPTY)
+        why = unwritten(Answer(text, answer.thought, answer.stop))
+        if why is not None and why.kind == MODEL_ONLY_THOUGHT and wrote:
+            why = None  # it wrote, if nothing the box is given: it did not only think
+        raise why or AppError("The model did not suggest anything. Try again.", 502,
+                              kind=MODEL_EMPTY)
     return {"text": text}

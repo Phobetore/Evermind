@@ -117,6 +117,9 @@ const ADAPTERS: Record<string, Adapter> = {
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
   join_continuation: via(["joinContinuation"], (i) => engine.joinContinuation(i.existing, i.body)),
   continuation_settled: via(["continuationSettled"], (i) => engine.continuationSettled(i.existing, i.body)),
+  cut_repeat: via(["cutRepeat"], (i) => engine.cutRepeat(i.text)),
+  cut_before_repeat: via(["cutBeforeRepeat"], (i) => engine.cutBeforeRepeat(i.text)),
+  repeat_words: via(["repeatWords"], (i) => engine.repeatWords(i.text)),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),

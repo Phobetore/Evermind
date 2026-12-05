@@ -224,6 +224,22 @@ def _changed_parts(body: dict) -> tuple[str, str, str] | None:
     return system, story, closing
 
 
+# What the pen is sent as its ceiling since 3.11.1, where it was sent a reply's: its own room, when
+# a ceiling is sent at all. Nothing else of its request moves. The seed's AIs have not been seen
+# to reason.
+PEN_ROOM_SENT = 500
+_PEN = "You are ghost-writing the PLAYER's next message"
+
+
+def pen_as_changed(body: dict) -> dict:
+    """A pen's request with its own ceiling in place of the reply's."""
+    system = _system_of(body)
+    sent = body.get("max_tokens")
+    if not (isinstance(system, str) and system.startswith(_PEN) and isinstance(sent, int)):
+        return body
+    return {**body, "max_tokens": min(sent, PEN_ROOM_SENT)}
+
+
 def _turn_as_changed(body: dict) -> dict:
     parts = _changed_parts(body)
     if parts is None:
@@ -258,7 +274,7 @@ def as_changed(recorded):
             recorded = recorded.replace(before, after)
         return recorded
     if isinstance(recorded, dict):
-        recorded = _turn_as_changed(recorded)
+        recorded = pen_as_changed(_turn_as_changed(recorded))
         return {key: as_changed(value) for key, value in recorded.items()}
     if isinstance(recorded, list):
         return [as_changed(value) for value in recorded]
@@ -320,6 +336,23 @@ def test_a_reply_s_request_changes_as_named_and_in_nothing_else():
                   {"model": "m", "messages": [{"role": "system", "content": rules},
                                               {"role": "user", "content": f"Hi. {reminder}"}]}):
         assert as_changed(other) == other
+
+
+def test_a_pen_s_request_changes_its_ceiling_alone():
+    pen = {"model": "m", "stream": True, "max_tokens": 1024, "messages": [
+        {"role": "system", "content": f"{_PEN}. Write one short paragraph."},
+        {"role": "user", "content": "Hello."}]}
+    anthropic = {"model": "m", "system": f"{_PEN}. Write.", "max_tokens": 4096,
+                 "messages": [{"role": "user", "content": "Hello."}]}
+    assert as_changed(pen) == {**pen, "max_tokens": 500}
+    assert as_changed(anthropic) == {**anthropic, "max_tokens": 500}
+    # A ceiling lower than the pen's room is its own; none sent, none is.
+    assert as_changed({**pen, "max_tokens": 200}) == {**pen, "max_tokens": 200}
+    without = {k: v for k, v in pen.items() if k != "max_tokens"}
+    assert as_changed(without) == without
+    # A reply keeps its ceiling.
+    reply = {**pen, "messages": [{"role": "system", "content": "You are Serana."}]}
+    assert as_changed(reply) == reply
 
 
 def without_usage_asked(recorded: dict, sent: dict) -> dict:

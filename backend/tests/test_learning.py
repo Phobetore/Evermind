@@ -178,16 +178,18 @@ async def row_of(ai_id: str) -> dict:
 
 
 async def long_story(convo_id: str, count: int, characters: int) -> None:
-    """``count`` messages of ``characters`` each after the greeting, by SQL."""
+    """``count`` messages of ``characters`` each after the greeting, by SQL. Their words never
+    repeat: a sentence said again and again would be a loop, which a model is sent cut."""
     conn = await open_db()
     try:
         row = await (await conn.execute(
             "SELECT COALESCE(MAX(position), -1) AS p FROM messages WHERE conversation_id = ?",
             (convo_id,))).fetchone()
         start = row["p"] + 1
+        filler = " ".join(f"rain{i}" for i in range(characters // 5 + 1))
         for n in range(count):
             role = "user" if (start + n) % 2 else "assistant"
-            text = (f"Line {start + n}. " + "The rain goes on. " * characters)[:characters]
+            text = (f"Line {start + n}. " + filler)[:characters]
             await conn.execute(
                 "INSERT INTO messages (id, conversation_id, role, variants, position, meta,"
                 " created_at) VALUES (?, ?, ?, ?, ?, '{}', '2026-11-01T10:00:00+00:00')",

@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 
 from .test_requests_3_8 import VARIANTS, same, sent_in
-from .test_requests_before import CALLS
+from .test_requests_before import CALLS, pen_as_changed
 from .test_requests_before import RECORDED as BEFORE
 
 RECORDED = Path(__file__).resolve().parent / "fixtures" / "requests_3_11.json"
@@ -77,7 +77,8 @@ async def test_what_3_11_0_sent_is_sent_again(tmp_path):
         for conn_id, calls in recorded[variant].items():
             assert set(sent[conn_id]) == set(calls), (variant, conn_id)
             for call, body in calls.items():
-                assert same(body, sent[conn_id][call]), (variant, conn_id, call)
+                # But for the pen's own ceiling, which 3.11.1 names.
+                assert same(pen_as_changed(body), sent[conn_id][call]), (variant, conn_id, call)
 
 
 def test_the_recording_is_whole():

@@ -17,6 +17,13 @@ logger = logging.getLogger(__name__)
 _THINKING = object()
 
 
+@dataclass(frozen=True)
+class _Replaced:
+    """Handed to a turn's readers when what they were shown gives way to ``text``, all of it."""
+
+    text: str
+
+
 def _now() -> float:
     """The clock a turn is timed by, which tests move instead of waiting."""
     return time.monotonic()
@@ -45,6 +52,13 @@ class Turn:
         self.text += text
         for reader in self.readers:
             reader.put_nowait(text)
+
+    def replace(self, text: str) -> None:
+        """The message is now ``text``, whatever was shown of it: a reply stopped for repeating
+        itself keeps less than arrived, and no page goes on showing its repeat."""
+        self.text = text
+        for reader in self.readers:
+            reader.put_nowait(_Replaced(text))
 
     def think(self) -> None:
         """Said once to each reader: a page can wait long for a first word, and says why."""
@@ -195,7 +209,8 @@ def cancel_all() -> list[asyncio.Task]:
 
 
 async def follow(turn: Turn):
-    """The message as far as it has got, then the rest as it arrives."""
+    """The message as far as it has got, then the rest as it arrives, or all of it again when it
+    is replaced."""
     queue: asyncio.Queue = asyncio.Queue()
     turn.readers.add(queue)
     thinking = turn.thinking  # from now on, the queue says it
@@ -206,6 +221,11 @@ async def follow(turn: Turn):
         if thinking:
             yield {"thinking": True}
         while (delta := await queue.get()) is not None:
-            yield {"thinking": True} if delta is _THINKING else {"delta": delta}
+            if delta is _THINKING:
+                yield {"thinking": True}
+            elif isinstance(delta, _Replaced):
+                yield {"text": delta.text}
+            else:
+                yield {"delta": delta}
     finally:
         turn.readers.discard(queue)

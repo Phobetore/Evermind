@@ -167,7 +167,9 @@ async def test_the_rows_before_it_stay_whole_and_nothing_else_moves(start):
         run("UPDATE calls SET cut = 2 WHERE id = 'whole'")
 
 
-async def test_the_database_is_copied_first_under_3_11_0(start):
+async def test_the_database_is_copied_first_under_3_11_0(start, monkeypatch):
+    # The copy takes the running release's number: this is the release that made the update.
+    monkeypatch.setattr(db, "__version__", "3.11.0")
     await start()
     history_as_3_9_left_it()
 
