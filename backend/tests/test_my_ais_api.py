@@ -11,7 +11,7 @@ import time
 import httpx
 import pytest
 
-from app import db
+from app import config, db
 from app.config import db_path
 from app.errors import MODEL_ONLY_THOUGHT
 from app.providers import catalog, get_provider
@@ -1057,6 +1057,48 @@ def catalog_fixtures():
     from pathlib import Path
 
     return Path(__file__).parent / "fixtures" / "catalog"
+
+
+@pytest.mark.parametrize(("docker", "base_url", "said"), [
+    (True, OLLAMA, True),
+    (True, "http://127.0.0.1:1234/v1", True),
+    (True, "http://[::1]:8080/v1", True),
+    (False, OLLAMA, False),
+    (True, "http://192.168.1.20:11434/v1", False),
+    (True, "http://host.docker.internal:11434/v1", False),
+])
+async def test_a_server_on_this_pc_that_does_not_answer_says_evermind_runs_in_a_container(
+        client, monkeypatch, tmp_path, docker, base_url, said):
+    # In a container, "localhost" is the container itself: the page can offer the computer's own
+    # address instead. Every list read here finds no server (conftest).
+    flag = tmp_path / ".dockerenv"
+    if docker:
+        flag.touch()
+    monkeypatch.setattr(config, "_DOCKERENV", flag)
+    resp = await client.post("/api/connections/probe", json={
+        "provider": "openai-compatible", "base_url": base_url, "api_key": "", "family": "ollama"})
+    assert (resp.status_code, resp.json()["kind"]) == (502, "unreachable")
+    assert resp.json().get("params") == ({"in_container": 1} if said else None)
+
+
+async def test_a_server_on_this_pc_that_answers_with_a_failure_says_nothing_of_a_container(
+        client, monkeypatch, tmp_path, lists):
+    lists.routes["/v1/models"] = httpx.Response(500, json={"error": {"message": "broken"}})
+    (tmp_path / ".dockerenv").touch()
+    monkeypatch.setattr(config, "_DOCKERENV", tmp_path / ".dockerenv")
+    resp = await client.post("/api/connections/probe", json={
+        "provider": "openai-compatible", "base_url": OLLAMA, "api_key": "", "family": "ollama"})
+    assert (resp.status_code, resp.json()["kind"]) == (502, "model_error")
+    assert "params" not in resp.json()
+
+
+async def test_a_saved_server_on_this_pc_says_it_too(client, monkeypatch, tmp_path):
+    ai = await add_model(client, base_url=OLLAMA, model="m")
+    (tmp_path / ".dockerenv").touch()
+    monkeypatch.setattr(config, "_DOCKERENV", tmp_path / ".dockerenv")
+    resp = await client.post("/api/connections/probe", json={"id": ai["service"]["id"], "fresh": True})
+    assert (resp.status_code, resp.json()["kind"]) == (502, "unreachable")
+    assert resp.json()["params"] == {"in_container": 1}
 
 
 async def test_shutdown_does_not_wait_for_a_stuck_read(client, lists):
