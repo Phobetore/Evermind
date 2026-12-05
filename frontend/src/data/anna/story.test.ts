@@ -359,6 +359,41 @@ describe("adding where the story was read", () => {
     expect((await a.story.append(ID, first, first.id, { at: 1 })).id).toBe(kept.id);
   });
 
+  test("a message added where the story was read as ending in a closed page is refused once that page was rewritten, though the story looks the same", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const b = await windowOn(store);
+    // Written one by one after a short greeting, as a story grows: pages [0-2] and [3-4], and a tail.
+    await storyOf(a, []);
+    for (const m of [message(10, "g", { role: "assistant" }), ...sixLong()]) await a.story.append(ID, m, m.id);
+    const cutFromTail = async (w: Win) => {
+      const got = (await w.story.read(ID))!;
+      const from = got.story.last_position - got.story.tail.length + 1;
+      await w.story.cut(ID, got.messages[from].id, from);
+    };
+    // Cutting the tail's first line empties it: the story ends in its last closed page.
+    await cutFromTail(a);
+    const read = (await a.story.head(ID))!.story;
+    expect(read.tail).toEqual([]);
+    expect(read.pages.map((p) => [p.f, p.l])).toEqual([[0, 2], [3, 4]]);
+    expect(read.last_position).toBe(4);
+    const after = a.story.newest(read);
+    const at = read.last_position + 1;
+    // Elsewhere the last page is cut away and written again with new words until the tail
+    // spills, then the tail is cut again: the same shape, the last page under a new name.
+    const cutAt = read.pages.at(-1)!.f;
+    await b.story.cut(ID, (await b.story.read(ID))!.messages[cutAt].id, cutAt);
+    for (let i = cutAt; i <= at; i++) await b.story.append(ID, message(70_000, "z"), newId());
+    await cutFromTail(b);
+    const now = (await b.story.head(ID))!.story;
+    expect(now.tail).toEqual([]);
+    expect(now.pages.map((p) => [p.f, p.l])).toEqual([[0, 2], [3, 4]]);
+    expect(now.last_position).toBe(4);
+    const late = message(10, "n");
+    await expect(a.story.append(ID, late, late.id, { at, after })).rejects.toMatchObject({ kind: "conflict" });
+    expect((await a.story.read(ID))!.messages).toHaveLength(5);
+  });
+
   test("the first message gives a conversation with no title its title, in the same write, and dates it", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
