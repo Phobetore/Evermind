@@ -408,8 +408,8 @@ would end on, nor what stands there to open the second time: a list's number at 
 line, and the marks and symbols after a space, emoji included (an asterisk, a quote, a dash, a
 list's bullet, a musical note), when the same stands just before the first time. A note or an
 emoji that closes each time stays, and so does a sentence end or a closing mark after a space
-("parti ?", "là-bas. »"), unless it begins a line or holds to the word after it ("… il" at the
-start of a line, "»Ich").
+("parti ?", "là-bas. »"), unless only spaces, marks and a list's number stand before it on its
+line, or it holds to the word after it ("… il" at the start of a line or after "2)", "»Ich").
 
 The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
 replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 106

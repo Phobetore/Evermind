@@ -67,6 +67,17 @@ function charBefore(text: string, end: number): string {
   return text.slice(pair ? end - 2 : end - 1, end);
 }
 
+/** Whether only spaces, marks and digits stand between the start of its line and `at`: what opens
+ *  a line, such as a list's number, a bullet or a quote's mark. */
+function beginsLine(text: string, at: number): boolean {
+  while (at > 0 && text[at - 1] !== "\n") {
+    const ch = charBefore(text, at);
+    if (!SPACE.includes(ch) && !MARK.test(ch) && !"0123456789".includes(ch)) break;
+    at -= ch.length;
+  }
+  return at === 0 || text[at - 1] === "\n";
+}
+
 type Word = readonly [word: string, at: number];
 type Clause = { opening: string; words: number; at: number };
 
@@ -215,14 +226,14 @@ export function cutRepeat(text: string): string | null {
     // Marks right after a word close what it says ("attend.*"): they stay. After a space, they
     // open the second time when the same stands just before the first time ("- ", "* "), and close
     // the first otherwise ("au monde 💕"). A sentence end or a closing mark closes it all the same
-    // ("parti ?", "là-bas. »"), unless it begins a line or holds to the word after it ("\n… il",
+    // ("parti ?", "là-bas. »"), unless it begins a line or holds to the word after it ("\n2) … il",
     // "»Ich").
     if (
       mark === end ||
       mark === 0 ||
       !SPACE.includes(text[mark - 1]) ||
       !text.slice(0, first).endsWith(text.slice(mark, at)) ||
-      (text[mark - 1] !== "\n" && end !== at && Array.from(text.slice(mark, end)).some((ch) => CLOSING.test(ch)))
+      (end !== at && !beginsLine(text, mark) && Array.from(text.slice(mark, end)).some((ch) => CLOSING.test(ch)))
     ) {
       return text.slice(0, end);
     }

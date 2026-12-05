@@ -87,6 +87,15 @@ def _list_number(text: str, end: int) -> int | None:
     return start
 
 
+def _begins_line(text: str, at: int) -> bool:
+    """Whether only spaces, marks and digits stand between the start of its line and `at`: what
+    opens a line, such as a list's number, a bullet or a quote's mark."""
+    while at and text[at - 1] != "\n" and (text[at - 1] in _SPACE or _mark(text[at - 1])
+                                           or text[at - 1] in "0123456789"):
+        at -= 1
+    return not at or text[at - 1] == "\n"
+
+
 def _words(text: str) -> list[tuple[str, int]]:
     return [(m.group(0).lower(), m.start()) for m in _WORD.finditer(text)]
 
@@ -240,9 +249,9 @@ def cut_repeat(text: str) -> str | None:
         # open the second time when the same stands just before the first time ("- ", "* "), and
         # close the first otherwise ("au monde 💕"). A sentence end or a closing mark closes it
         # all the same ("parti ?", "là-bas. »"), unless it begins a line or holds to the word
-        # after it ("\n… il", "»Ich").
+        # after it ("\n2) … il", "»Ich").
         if (mark == end or not mark or text[mark - 1] not in _SPACE
                 or not text.endswith(text[mark:at], 0, first)
-                or (text[mark - 1] != "\n" and end != at and any(_closes(ch) for ch in text[mark:end]))):
+                or (end != at and not _begins_line(text, mark) and any(_closes(ch) for ch in text[mark:end]))):
             return text[:end]
         end = mark
