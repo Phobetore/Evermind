@@ -22,6 +22,13 @@ export function endOf(state: Extract<TurnState, { running: false }>, sawItRun: b
   return sawItRun ? { glance: state.glance ?? null, spent: state.spent ?? null } : { glance: null, spent: null };
 }
 
+/** Whether how a turn ended is said on this page: where it was asked for, which is where the person
+ *  who asked is. A turn whose window was closed has no such page left: its end is said on whichever
+ *  shows the story next. */
+export function saidHere(outcome: Outcome, askedHere: boolean): boolean {
+  return askedHere || !outcome || outcome.kind === "window_closed";
+}
+
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A message that got no answer, and that the server, answering since, does not have. */
@@ -188,7 +195,7 @@ export function useTurn(
           setWriting(null);
           text.set("");
           // How the turn this page asked for ended, while the server keeps it: a newer turn ends that.
-          if (asked.delete(id) || !state.outcome) setOutcome(state.outcome);
+          if (saidHere(state.outcome, asked.delete(id))) setOutcome(state.outcome);
           if (!waiting.has(id) && !(Date.now() < unsure.current && loadSending(id))) return;
           await pause(AFTER_A_FAILURE_MS); // what was asked for may arrive yet
           continue;

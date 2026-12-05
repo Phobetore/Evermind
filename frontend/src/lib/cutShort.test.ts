@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ceilingTokens, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutShort } from "./cutShort";
+import { ceilingTokens, closedWindowSpeaksOf, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutShort } from "./cutShort";
 import { translate } from "@/i18n/translate";
 
 test("the version on screen is one the server says was cut short", () => {
@@ -153,4 +153,13 @@ test("the ceiling that can be lifted is the one that cut the version on screen",
   expect(cutAtCeilingOf({ meta: cut, active_index: 1 }, fixed("b", 300))).toBe(true);
   // Cut where no ceiling was sent: nothing of the AI's to lift.
   expect(cutAtCeilingOf({ meta: { ceiling: { "0": null } }, active_index: 0 }, fixed("a", 300))).toBe(false);
+});
+
+test("a closed window's end speaks of the newest reply cut short, or of the person's message it left without one", () => {
+  expect(closedWindowSpeaksOf({ role: "assistant", meta: { interrupted: [0] }, active_index: 0 })).toBe(true);
+  expect(closedWindowSpeaksOf({ role: "user", meta: {}, active_index: 0 })).toBe(true);
+  // Taken away since, or another version on screen: it says nothing of what is shown.
+  expect(closedWindowSpeaksOf({ role: "assistant", meta: {}, active_index: 0 })).toBe(false);
+  expect(closedWindowSpeaksOf({ role: "assistant", meta: { interrupted: [0] }, active_index: 1 })).toBe(false);
+  expect(closedWindowSpeaksOf(undefined)).toBe(false);
 });

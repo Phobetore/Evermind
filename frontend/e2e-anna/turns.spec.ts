@@ -99,7 +99,9 @@ test("a reply whose window was closed is found by the next one", async ({ page }
   expect(await hostRuns(next)).toBe(1);
 });
 
-test("a reply cut by a closed window keeps what had come, marked cut short, and Regenerate writes another", async ({ page }) => {
+/** A reply whose window closed after its first words, and nothing of it can be read back since:
+ *  the next window opens on what had come. */
+async function cutByAClosedWindow(page: Page) {
   const convo = await makeConversation(page);
   // Nothing of a turn can be read back once its window is gone.
   await keep(page, { framesKeptMs: 0, sessionsKeptMs: 0 });
@@ -112,16 +114,44 @@ test("a reply cut by a closed window keeps what had come, marked cut short, and 
 
   const next = await closeWindow(page, { after: 61_000 });
   await expect(messages(next)).toHaveCount(3, { timeout: 20_000 });
+  return next;
+}
+
+const closedTooLong = "The window that was writing this reply was closed too long for it to be read back.";
+
+test("a reply cut by a closed window keeps what had come, marked cut short, says why, and Retry writes another", async ({ page }) => {
+  const next = await cutByAClosedWindow(page);
   const reply = messages(next).nth(2);
   await expect(reply).toContainText("Word 1. Word 2.");
   await expect(reply).not.toContainText("Word 40.");
   await expect(reply.getByText("interrupted", { exact: true })).toBeVisible();
+  // Said on this window, which never asked for it: the one that did is gone.
+  await expect(next.getByRole("alert")).toHaveText(closedTooLong);
 
   await scriptModel(next, "run", [{ pieces: ["A new reply."] }]);
-  await reply.getByTitle("Regenerate").click();
+  await next.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(reply).toContainText("A new reply.");
   await expect(reply.getByText("interrupted", { exact: true })).toHaveCount(0);
+  await expect(next.getByRole("alert")).toHaveCount(0);
   expect(await hostRuns(next)).toBe(2);
+  await next.reload();
+  await expect(messages(next).nth(2)).toContainText("A new reply.");
+  await expect(next.getByRole("alert")).toHaveCount(0);
+});
+
+test("a closed window's end is no longer said once the story is cut back past it", async ({ page }) => {
+  const next = await cutByAClosedWindow(page);
+  await expect(next.getByRole("alert")).toHaveText(closedTooLong);
+
+  await messages(next).nth(1).getByTitle("Delete from here").click();
+  await answer(next, true);
+  await expect(messages(next)).toHaveCount(1);
+  await next.reload();
+  await expect(messages(next)).toHaveCount(1);
+  // Long enough for the page to have read how the last turn ended.
+  await next.waitForTimeout(2_000);
+  await expect(next.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await expect(next.getByRole("alert")).toHaveCount(0);
 });
 
 test("a reply whose window closed before its first word says so, and Retry writes it", async ({ page }) => {

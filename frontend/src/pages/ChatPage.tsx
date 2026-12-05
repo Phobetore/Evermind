@@ -22,7 +22,7 @@ import { answering, sizeTold } from "@/lib/ai";
 import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
-import { cutAtCeilingOf, describeCut } from "@/lib/cutShort";
+import { closedWindowSpeaksOf, cutAtCeilingOf, describeCut } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
@@ -603,9 +603,12 @@ function ChatView({ id }: { id: string }) {
   const last = messages.at(-1);
   // What the person's last message says of its reply, if it has none: `true`, or why.
   const unanswered = !busy && last?.role === "user" ? last.meta?.unanswered : undefined;
+  // A closed window's end is said on every page that opens the story, until a newer turn ends: not
+  // once the story was cut back past what it speaks of.
+  const endSaid = outcome?.kind === "window_closed" && !closedWindowSpeaksOf(last) ? null : outcome;
   const failure: TurnFailure | null = busy
     ? null
-    : (outcome ?? (typeof unanswered === "object" && unanswered !== null ? (unanswered as TurnFailure) : null));
+    : (endSaid ?? (typeof unanswered === "object" && unanswered !== null ? (unanswered as TurnFailure) : null));
 
   /** The reply that failed, asked for again: a message that did not go is sent again with Send. */
   function retry() {
