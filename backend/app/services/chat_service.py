@@ -82,17 +82,42 @@ def message_sent_as(messages: list[dict], client_id: str | None) -> dict | None:
     return next((m for m in messages if (m.get("meta") or {}).get("client_id") == client_id), None)
 
 
+_TITLE_LENGTH = 60
+_AROUND_A_TITLE = " \"'«»*"
+# Where a sentence ends: its stops, and the quotes or the bracket that close it, before a space.
+_SENTENCE_END = re.compile(r"[.!?…]+[\"'»”’)]*(?= )")
+# What a title cut at a word does not end on: what announces the words that were left out.
+_BEFORE_A_CUT = " ,;:-–—«("
+
+
 def _auto_title(content: str) -> str:
     """Conversation title from the first user message, RP markup stripped."""
     # Bounded first: these patterns are quadratic on a long run of unclosed brackets.
     content = content[:1000]
     text = re.sub(r"\*[^*]*\*", " ", content)
     text = re.sub(r"\[[^\]]*\]", " ", text)
-    text = re.sub(r"\s+", " ", text).strip(" \"'«»*")
+    text = re.sub(r"\s+", " ", text).strip(_AROUND_A_TITLE)
     if not text:
         text = re.sub(r"[*\[\]]+", " ", content)
         text = re.sub(r"\s+", " ", text).strip()
-    return text[:60]
+    return _shortened(text)
+
+
+def _shortened(text: str) -> str:
+    """A title of 60 characters at most, never cut inside a word: the whole sentences that fit,
+    else the words before the last space and an ellipsis, else 59 characters of a word too long."""
+    if len(text) <= _TITLE_LENGTH:
+        return text
+    # With the character after the limit: a sentence that ends there is followed by a space.
+    head = text[:_TITLE_LENGTH + 1]
+    ends = [m.end() for m in _SENTENCE_END.finditer(head)]
+    if ends:
+        sentences = head[:ends[-1]].strip(_AROUND_A_TITLE)
+        if sentences.strip(".!?… "):  # dots alone are no sentence
+            return sentences
+    space = head.rfind(" ", 0, _TITLE_LENGTH)
+    words = head[:space].rstrip(_BEFORE_A_CUT) if space > 0 else ""
+    return (words or text[:_TITLE_LENGTH - 1]) + "…"
 
 
 async def _conversation(db: aiosqlite.Connection, convo_id: str) -> dict:

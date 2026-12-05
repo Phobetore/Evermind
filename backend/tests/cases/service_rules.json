@@ -627,7 +627,7 @@
    "input": {
     "content": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
    },
-   "expected": "word word word word word word word word word word word word "
+   "expected": "word word word word word word word word word word word word…"
   },
   {
    "fn": "auto_title",
@@ -635,15 +635,15 @@
    "input": {
     "content": "*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa* end"
    },
-   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
   },
   {
    "fn": "auto_title",
    "name": "a title is cut after an emoji, not inside it",
    "input": {
-    "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀"
+    "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀"
    },
-   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀…"
   },
   {
    "fn": "auto_title",
@@ -652,6 +652,94 @@
     "content": "*😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀* tail"
    },
    "expected": "tail"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title of 60 characters is kept as it is",
+   "input": {
+    "content": "Je pousse la porte de la taverne et je cherche le vieux mage"
+   },
+   "expected": "Je pousse la porte de la taverne et je cherche le vieux mage"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a longer title ends at its last whole word, with an ellipsis",
+   "input": {
+    "content": "Je pousse la porte de la taverne et cherche des yeux le vieux marchand gris"
+   },
+   "expected": "Je pousse la porte de la taverne et cherche des yeux le…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "whole sentences are kept while they fit",
+   "input": {
+    "content": "Une femme en gris ? Non. Elle se retourne lentement vers la fenêtre ouverte sur la cour."
+   },
+   "expected": "Une femme en gris ? Non."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence that ends at the limit is kept whole",
+   "input": {
+    "content": "La garde de nuit vient de passer devant la porte de la tour. Je me glisse dehors sans un bruit."
+   },
+   "expected": "La garde de nuit vient de passer devant la porte de la tour."
+  },
+  {
+   "fn": "auto_title",
+   "name": "an ellipsis ends a sentence",
+   "input": {
+    "content": "Attends… Je ne suis pas sûr de vouloir entrer dans cette maison abandonnée ce soir."
+   },
+   "expected": "Attends…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence closed by a quote is kept, the quote taken off",
+   "input": {
+    "content": "\"Hello there, stranger.\" She looks up from the fire and smiles at the newcomer."
+   },
+   "expected": "Hello there, stranger."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a comma before the cut is taken off",
+   "input": {
+    "content": "Elle attend sous la pluie depuis des heures, sans un mot, les yeux fixés sur la porte close."
+   },
+   "expected": "Elle attend sous la pluie depuis des heures, sans un mot…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a dash before the cut is taken off",
+   "input": {
+    "content": "Le vent hurle dans les ruines du vieux monastère abandonné — personne ne vient plus ici."
+   },
+   "expected": "Le vent hurle dans les ruines du vieux monastère abandonné…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "an opening guillemet before the cut is taken off",
+   "input": {
+    "content": "Il se tourne vers moi et murmure d'une voix à peine haute « Partez avant l'aube. »"
+   },
+   "expected": "Il se tourne vers moi et murmure d'une voix à peine haute…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "dots alone are no sentence to keep",
+   "input": {
+    "content": "... Elle attend sous la pluie depuis des heures sans bouger d'un pouce, immobile."
+   },
+   "expected": "... Elle attend sous la pluie depuis des heures sans bouger…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a word longer than a title is cut at 59 characters, with an ellipsis",
+   "input": {
+    "content": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah ! Qui est là ?"
+   },
+   "expected": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
   }
  ]
 }

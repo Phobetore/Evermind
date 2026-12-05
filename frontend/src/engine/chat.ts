@@ -16,7 +16,9 @@ import {
   type LoreEntrySettings,
 } from "./lorebook";
 import { expandMacros, hasOriginalMacro, substitute, substituteOriginal } from "./macros";
-import { PY_WS, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, pyWords, sliceCodePoints, stripThought } from "./text";
+import {
+  PY_WS, codePoints, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, pyWords, sliceCodePoints, stripThought,
+} from "./text";
 import { estimateTokens } from "./tokens";
 import { factsBudget, loreBudget, maxFacts, type Parts, type ReminderFields } from "./ways";
 
@@ -1033,6 +1035,20 @@ function stripChars(text: string, chars: Set<string>): string {
   return text.slice(start, end);
 }
 
+/** Python's `text.rstrip(chars)`, for characters of a single UTF-16 unit. */
+function rstripChars(text: string, chars: Set<string>): string {
+  let end = text.length;
+  while (end > 0 && chars.has(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+const TITLE_LENGTH = 60;
+// Where a sentence ends: its stops, and the quotes or the bracket that close it, before a space.
+const SENTENCE_END = /[.!?…]+["'»”’)]*(?= )/g;
+const STOPS_AND_SPACES = new Set([...".!?… "]);
+// What a title cut at a word does not end on: what announces the words that were left out.
+const BEFORE_A_CUT = new Set([..." ,;:-–—«("]);
+
 /** A conversation's title from its first message, the markup of a roleplay taken out. */
 export function autoTitle(content: string): string {
   // Bounded first: these patterns are quadratic on a long run of unclosed brackets.
@@ -1040,5 +1056,21 @@ export function autoTitle(content: string): string {
   let text = head.replace(/\*[^*]*\*/g, " ").replace(/\[[^\]]*\]/g, " ");
   text = stripChars(text.replace(SPACES, " "), AROUND_A_TITLE);
   if (!text) text = pyStrip(head.replace(/[*[\]]+/g, " ").replace(SPACES, " "));
-  return sliceCodePoints(text, 60);
+  return shortened(text);
+}
+
+/** A title of 60 characters at most, never cut inside a word: the whole sentences that fit, else
+ *  the words before the last space and an ellipsis, else 59 characters of a word too long. */
+function shortened(text: string): string {
+  if (codePoints(text) <= TITLE_LENGTH) return text;
+  // With the character after the limit: a sentence that ends there is followed by a space.
+  const head = sliceCodePoints(text, TITLE_LENGTH + 1);
+  const ends = [...head.matchAll(SENTENCE_END)].map((m) => m.index + m[0].length);
+  if (ends.length) {
+    const sentences = stripChars(head.slice(0, ends.at(-1)), AROUND_A_TITLE);
+    if (stripChars(sentences, STOPS_AND_SPACES)) return sentences; // dots alone are no sentence
+  }
+  const space = sliceCodePoints(head, TITLE_LENGTH).lastIndexOf(" ");
+  const words = space > 0 ? rstripChars(head.slice(0, space), BEFORE_A_CUT) : "";
+  return (words || sliceCodePoints(text, TITLE_LENGTH - 1)) + "…";
 }

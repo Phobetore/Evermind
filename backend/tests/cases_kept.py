@@ -20,12 +20,19 @@ CASES = Path(__file__).resolve().parent / "cases"
 # What a continuation tells the model: its reply was cut off, and it writes only what comes next,
 # glued to the reply's last word, repeating none of it.
 _CONTINUED = "a continuation is told its reply was cut off, and to write only what comes next"
+# A title longer than 60 characters is never cut inside a word: the whole sentences that fit, or
+# the words before the last space and an ellipsis; a single word too long, 59 characters and one.
+_TITLE_WHOLE = "a conversation's title is never cut inside a word"
 CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
     ("service_rules.json", "continue_instruction", "the instruction that continues a reply"):
         _CONTINUED,
     ("chat.json", "build_chat_payload",
      "a card's note when a reply is continued opens the instruction, the reply left as it stopped"):
         _CONTINUED,
+    ("service_rules.json", "auto_title", "a title is cut at 60 characters"): _TITLE_WHOLE,
+    ("service_rules.json", "auto_title", "only the first thousand characters are read"): _TITLE_WHOLE,
+    # Still cut after an emoji, now that of a word too long, three emoji in: 58 letters and one.
+    ("service_rules.json", "auto_title", "a title is cut after an emoji, not inside it"): _TITLE_WHOLE,
 }
 
 
