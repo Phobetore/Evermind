@@ -21,8 +21,8 @@ const CHAIN_WORDS = 150;
 const SEQUENCE_WORDS = 8;
 const SEQUENCE_DISTINCT = 4;
 const SEQUENCE_TIMES = 10;
-// Where a text that loops began: the same signs, set lower. Read only once the signs above tell a
-// loop, they always find a place then, the same or an earlier one.
+// Where a text that loops began: the same signs, set lower. Read once the signs above tell a loop,
+// they always find a place, the same or an earlier one.
 const BEGIN_CYCLE_TIMES = 4;
 const BEGIN_CYCLE_WORDS = 40;
 const BEGIN_CHAIN_CLAUSES = 12;

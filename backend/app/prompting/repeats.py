@@ -36,10 +36,10 @@ CHAIN_WORDS = 150
 SEQUENCE_WORDS = 8
 SEQUENCE_DISTINCT = 4
 SEQUENCE_TIMES = 10
-# Where a text that loops began: the same signs, set lower. Read only once the signs above tell a
-# loop, they always find a place then, the same or an earlier one; cut where the signs above fire,
-# the text kept would hold the start of the loop, such as a chain of fifteen clauses before the
-# cycle that settles it.
+# Where a text that loops began: the same signs, set lower. A loop often starts in a repeat too
+# short to tell one alone, such as a chain of fourteen clauses before the cycle that settles it;
+# cut where the signs above fire, the text kept would hold that start. Read once the signs above
+# tell a loop, they always find a place, the same or an earlier one.
 BEGIN_CYCLE_TIMES = 4
 BEGIN_CYCLE_WORDS = 40
 BEGIN_CHAIN_CLAUSES = 12
