@@ -93,6 +93,40 @@ test("a card's lorebook changes when the card is saved, and not when it is left"
   expect(await loreOf(request, card.id)).toEqual(["The harbour never freezes.", "The gate shuts at dusk."]);
 });
 
+test("a new opening takes the focus in view, and a removed one gives it to the one before, or to Add", async ({ page, request }) => {
+  const card = await makeCharacter(request, {
+    alternate_greetings: ["The first.", "The second.", "The third.", "The fourth.", "The fifth."],
+  });
+  try {
+    await page.goto(`/#/characters/${card.id}/edit`);
+    const add = page.getByRole("button", { name: t("characters.form.addGreetingButton"), exact: true });
+    const remove = t("characters.form.deleteGreetingAriaLabel");
+    const boxes = page.locator(`div:has(> button[aria-label="${remove}"]) > textarea`);
+    await expect(boxes).toHaveCount(5);
+
+    await add.click();
+    await expect(boxes).toHaveCount(6);
+    await expect(boxes.nth(5)).toBeFocused();
+    // On the screen, and clear of the bar at its foot.
+    await expect(boxes.nth(5)).toBeInViewport({ ratio: 1 });
+    const bar = (await page.locator("nav.fixed.bottom-0").boundingBox())!;
+    const box = (await boxes.nth(5).boundingBox())!;
+    expect(box.y + box.height, "the new opening is under the bar at the foot of the screen").toBeLessThanOrEqual(bar.y);
+    await page.keyboard.type("The sixth.");
+    await expect(boxes.nth(5)).toHaveValue("The sixth.");
+
+    await page.getByRole("button", { name: remove }).nth(5).click();
+    await expect(boxes).toHaveCount(5);
+    await expect(boxes.nth(4)).toBeFocused();
+    await expect(boxes.nth(4)).toHaveValue("The fifth.");
+    await page.getByRole("button", { name: remove }).first().click();
+    await expect(boxes).toHaveCount(4);
+    await expect(add).toBeFocused();
+  } finally {
+    await request.delete(`${API}/api/characters/${card.id}`);
+  }
+});
+
 test("an edit page that cannot read its card says so, and offers no form to save over its lorebook", async ({ page, request }) => {
   const card = await makeCharacter(request, { lore_entries: [{ keys: ["gate"], content: lore.gate }] });
   await page.route(`**/api/characters/${card.id}`, (route) => route.abort("internetdisconnected"));

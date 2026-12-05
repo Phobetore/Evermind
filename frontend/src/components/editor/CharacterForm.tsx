@@ -1,3 +1,4 @@
+import { AlternateGreetings } from "@/components/editor/AlternateGreetings";
 import { AssistProgress } from "@/components/editor/AssistProgress";
 import { Field } from "@/components/editor/Field";
 import { LorebookSection } from "@/components/editor/LorebookSection";
@@ -24,8 +25,7 @@ import { downloadBlob, isolated, newId } from "@/lib/utils";
 import type { Ai, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
 import { clsx } from "clsx";
 import {
-  BookOpenText, ChevronDown, FileDown, ImagePlus, Loader2, Plus, Sparkles, Trash2,
-  UserRound, X,
+  BookOpenText, ChevronDown, FileDown, ImagePlus, Loader2, Sparkles, Trash2, UserRound,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -666,49 +666,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           />
         </Field>
 
-        <div>
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="ui-label">{t("characters.form.alternateGreetingsLabel")}</span>
-            <button
-              type="button"
-              className="btn btn-ghost max-w-full whitespace-normal !px-2.5 !py-1 text-xs"
-              onClick={() => set("alternate_greetings", [...draft.alternate_greetings, ""])}
-            >
-              <Plus className="h-3.5 w-3.5" /> {t("characters.form.addGreetingButton")}
-            </button>
-          </div>
-          <div className="flex flex-col gap-2">
-            {draft.alternate_greetings.map((greeting, i) => (
-              <div key={i} className="flex gap-2">
-                <textarea
-                  className="field min-h-20 flex-1"
-                  value={greeting}
-                  onChange={(e) =>
-                    set(
-                      "alternate_greetings",
-                      draft.alternate_greetings.map((g, j) => (j === i ? e.target.value : g)),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="self-start rounded-lg p-2 text-mist-dim hover:bg-ink-800 hover:text-blood"
-                  onClick={() =>
-                    set("alternate_greetings", draft.alternate_greetings.filter((_, j) => j !== i))
-                  }
-                  aria-label={t("characters.form.deleteGreetingAriaLabel")}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-            {draft.alternate_greetings.length === 0 && (
-              <p className="text-xs text-mist-dim">
-                {t("characters.form.alternateGreetingsEmptyHint")}
-              </p>
-            )}
-          </div>
-        </div>
+        <AlternateGreetings
+          greetings={draft.alternate_greetings}
+          onChange={(greetings) => set("alternate_greetings", greetings)}
+        />
 
         <Field label={t("characters.form.tagsLabel")}>
           <TagInput value={draft.tags} onChange={(tags) => set("tags", tags)} />
