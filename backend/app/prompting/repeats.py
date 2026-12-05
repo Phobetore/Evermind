@@ -271,7 +271,10 @@ def cut_repeat(text: str) -> str | None:
 def cut_before_repeat(text: str) -> str | None:
     """What a model is sent back of a text that loops: what comes before its repeat, the first time
     left out too, back to the last sentence end before it, since a model sent even one time of its
-    loop goes on with it. The repeat begins at the earliest first time any lower sign finds. A
+    loop goes on with it. The repeat is the one the text kept is cut on, and begins at its first
+    time: the earliest first time of the signs that place it, as a chain's first clause opens on
+    "et" a word before a cycle does. Another sign's first time is not the loop's: a sentence said
+    again after a loop would have the whole text left out, and the loop sent once in its place. A
     sentence end that opens a line, a list's number or an ellipsis, ends nothing. With no sentence
     end before, what comes before the first time, without what it would end on: the spaces,
     commas, semicolons, colons and line breaks, what opens its line, and the marks after a space
@@ -279,7 +282,8 @@ def cut_before_repeat(text: str) -> str | None:
     begun = _begun(text)
     if begun is None:
         return None
-    start = min(first for _, first in begun)
+    at = min(second for second, _ in begun)
+    start = min(first for second, first in begun if second == at)
     end = 0
     for found in _SENTENCE_END.finditer(text):
         if found.end() > start:

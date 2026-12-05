@@ -255,15 +255,19 @@ export function cutRepeat(text: string): string | null {
 }
 
 /** What a model is sent back of a text that loops: what comes before its repeat, the first time
- *  left out too, back to the last sentence end before it. A sentence end that opens a line ends
- *  nothing. With no sentence end before, what comes before the first time, without what it would
- *  end on: the spaces, commas, semicolons, colons and line breaks, what opens its line, and the
- *  marks after a space that open the first time. "" when the loop begins with the text; null when
- *  it does not loop. */
+ *  left out too, back to the last sentence end before it. The repeat is the one the text kept is
+ *  cut on, and begins at its first time: the earliest first time of the signs that place it, as a
+ *  chain's first clause opens on "et" a word before a cycle does. Another sign's first time is not
+ *  the loop's: a sentence said again after a loop would have the whole text left out, and the
+ *  loop sent once in its place. A sentence end that opens a line ends nothing. With no sentence
+ *  end before, what comes before the first time, without what it would end on: the spaces, commas,
+ *  semicolons, colons and line breaks, what opens its line, and the marks after a space that open
+ *  the first time. "" when the loop begins with the text; null when it does not loop. */
 export function cutBeforeRepeat(text: string): string | null {
   const places = begun(text);
   if (places === null) return null;
-  const start = Math.min(...places.map(([, first]) => first));
+  const at = Math.min(...places.map(([second]) => second));
+  const start = Math.min(...places.filter(([second]) => second === at).map(([, first]) => first));
   let end = 0;
   for (const found of text.matchAll(SENTENCE_END)) {
     if (found.index + found[0].length > start) break;

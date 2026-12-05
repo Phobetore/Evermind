@@ -419,8 +419,11 @@ or the end of the text, unless only spaces, marks and a list's number stand befo
 With none before, what comes before the first time is sent, without what it would end on: the
 spaces, commas, semicolons, colons and line breaks, what opens its line, and the marks after a
 space that open the first time. A text that loops from its first word gives `""`, and its first
-time is sent once instead (`cut_repeat`), so that no turn is ever empty. The repeat begins at the
-earliest first time any of the lower signs finds. The engines send each turn of the character's
+time is sent once instead (`cut_repeat`), so that no turn is ever empty. The repeat is the one the
+text kept is cut on, and begins at its first time, the earliest of the signs that place it (a
+chain's first clause that opens on "et" a word before a cycle). Another sign's first time is not
+the loop's: a sentence said again after a loop would have the whole text left out, and the loop
+sent once in its place. The engines send each turn of the character's
 that way (`sent_text`), once a card's markers are resolved, and so each passage of the
 character's recalled under RELEVANT PAST and an opening folded into the system prompt; the
 player's turns go as they are, and what is stored never changes. A version stopped for repeating
