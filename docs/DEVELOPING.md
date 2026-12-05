@@ -232,9 +232,8 @@ stand-in answers next, for each kind of call), `openTab` (another tab, as anothe
 window or as the same one), `closeWindow` (a window closed, the host's clock
 moved on before the next one opens), `keep` (how long the host keeps what can be
 read back) and `later`. Before a change to the replies is merged, play the storm
-at 5,000 seeds, as under Tests:
-`STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts`, then its second
-part, with slow links and then with fast ones.
+at 5,000 seeds with the four commands under Tests: seeds 1 to 2,500 and 2,501 to
+5,000, each with slow links on odd seeds and then with fast links everywhere.
 
 ## Main API surface
 
