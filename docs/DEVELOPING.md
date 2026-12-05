@@ -800,10 +800,11 @@ Some things cannot be the same between Python and JavaScript:
 - an integer past 2^53, which a double rounds, and one in a model's answer past
   the largest double (about 1.8e308), which JavaScript reads as Infinity;
 - the letters that only Unicode 16 cases, which Node knows and Python 3.13 does not;
-- a letter of Unicode 15.1 that has a small form, in a browser whose Unicode is older than that
-  letter: the repeat detector reads it as a letter there too, from its tables, but the browser
+- a letter of Unicode 15.1 that has a small form, in a browser or a Python whose Unicode is
+  older than that letter (Python 3.11 knows Unicode 14.0, Python 3.12 knows 15.0): the repeat
+  detector reads it as a letter there too, from its tables, but `str.lower()` or the browser
   does not lower it, so a word written in capitals and in small letters is one word in Python
-  and two there;
+  3.13 and two there;
 - a text that grows past the longest string V8 accepts, such as a name repeated
   by thousands of `{{char}}`;
 - a whole float such as `3.0` given as input, which `JSON.parse` hands back as an
