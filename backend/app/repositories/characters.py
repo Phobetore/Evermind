@@ -162,13 +162,13 @@ async def search(db: aiosqlite.Connection, words: str) -> list[str]:
 
 async def same_card(db: aiosqlite.Connection, text: str) -> list[dict]:
     """The characters whose kept card file is this text, the oldest first (two made in one second,
-    by the rowid). The length is compared first, so that only a file of the same length is read
-    whole; SQLite and Python both count it in code points."""
+    by the rowid). Every kept file is read to be compared: SQLite counts the characters of a text
+    by reading it, so comparing lengths first would spare nothing."""
     rows = await (await db.execute(
         "SELECT characters.id, characters.name, characters.created_at FROM character_cards AS card"
         " JOIN characters ON characters.id = card.character_id"
-        " WHERE length(card.text) = ? AND card.text = ?"
-        " ORDER BY characters.created_at, characters.rowid", (len(text), text))).fetchall()
+        " WHERE card.text = ?"
+        " ORDER BY characters.created_at, characters.rowid", (text,))).fetchall()
     return [dict(row) for row in rows]
 
 

@@ -210,7 +210,7 @@ async def same_card(client, text: str):
 
 
 async def test_the_cards_read_from_the_same_file_are_found_by_its_text(client):
-    # An emoji outside the first plane: counted as one character by the server and by the base.
+    # An emoji outside the first plane: the file is found by its whole text, however a length counts it.
     text = '{"spec": "chara_card_v2", "data": {"name": "Serana 🌊"}}'
     first = await make(client, card=card(text=text))
     second = await make(client, name="Serana, again", card=card(text=text, format="png"))
