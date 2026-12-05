@@ -25,14 +25,53 @@ export function field(value: unknown, key: string): unknown {
 // is refused here, by a count rather than by recursion, so no stack can run out.
 const MAX_DEPTH = 900;
 
-/** Just past the string that opens at `i`; null if the text stops inside it. */
-function stringEnd(text: string, i: number): number | null {
+// What partialJson reads by, as llm_json.py does: JSON's own whitespace.
+const JSON_SPACE = " \t\r\n";
+const AFTER_A_STRING = ",:]}";
+
+function skipSpace(text: string, i: number): number {
+  while (i < text.length && JSON_SPACE.includes(text[i])) i++;
+  return i;
+}
+
+/** Whether the quote at `j` inside a string is one of its text: what follows it, spaces
+ *  aside, could not follow a string's end. A quote the text stops after may still end one. */
+function stray(text: string, j: number): boolean {
+  const k = skipSpace(text, j + 1);
+  return k < text.length && !AFTER_A_STRING.includes(text[k]);
+}
+
+/** The text with every stray quote inside a string escaped. */
+function freeQuotes(text: string): string {
+  const out: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let j = 0; j < text.length; j++) {
+    const ch = text[j];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') {
+        if (stray(text, j)) out.push("\\");
+        else inString = false;
+      }
+    } else if (ch === '"') {
+      inString = true;
+    }
+    out.push(ch);
+  }
+  return out.join("");
+}
+
+/** Just past the string that opens at `i`; null if the text stops inside it. `lenient`
+ *  reads a stray quote as text. */
+function stringEnd(text: string, i: number, lenient = false): number | null {
   let escaped = false;
   for (let j = i + 1; j < text.length; j++) {
     const ch = text[j];
     if (escaped) escaped = false;
     else if (ch === "\\") escaped = true;
-    else if (ch === '"') return j + 1;
+    else if (ch === '"' && !(lenient && stray(text, j))) return j + 1;
   }
   return null;
 }
@@ -240,29 +279,27 @@ export function parseLlmJson(text: string): Record<string, unknown> | null {
       if (found) return found;
     }
   }
+  // Only once nothing reads: a quote a line of dialogue holds is then taken as text.
+  for (const candidate of candidates) {
+    const found = tryDecode(repair(freeQuotes(candidate)));
+    if (found) return found;
+  }
   return null;
 }
 
-// What partialJson reads by, as llm_json.py does: JSON's own whitespace.
-const JSON_SPACE = " \t\r\n";
 const LITERAL_END = ",}]" + JSON_SPACE;
-
-function skipSpace(text: string, i: number): number {
-  while (i < text.length && JSON_SPACE.includes(text[i])) i++;
-  return i;
-}
 
 /** Just past the value that starts at `i`; null if the text stops before it is whole.
  *  A number or a literal is whole only once something follows it: "12" may yet be "123". */
-function valueEnd(text: string, i: number): number | null {
-  if (text[i] === '"') return stringEnd(text, i);
+function valueEnd(text: string, i: number, lenient = false): number | null {
+  if (text[i] === '"') return stringEnd(text, i, lenient);
   if (text[i] === "{" || text[i] === "[") {
     let depth = 0;
     let j = i;
     while (j < text.length) {
       const ch = text[j];
       if (ch === '"') {
-        const end = stringEnd(text, j);
+        const end = stringEnd(text, j, lenient);
         if (end === null) return null;
         j = end;
         continue;
@@ -281,21 +318,21 @@ function valueEnd(text: string, i: number): number | null {
   return j < text.length ? j : null;
 }
 
-function decode(token: string): Decoded | null {
-  return loads(repair(token));
+function decode(token: string, lenient = false): Decoded | null {
+  return loads(repair(lenient ? freeQuotes(token) : token));
 }
 
 /** The whole elements of the list that opens at `i` and that the text stops inside. */
-function listSoFar(text: string, i: number): unknown[] {
+function listSoFar(text: string, i: number, lenient = false): unknown[] {
   const items: unknown[] = [];
   i++;
   for (;;) {
     i = skipSpace(text, i);
     while (i < text.length && text[i] === ",") i = skipSpace(text, i + 1);
     if (i >= text.length || text[i] === "]") return items;
-    const end = valueEnd(text, i);
+    const end = valueEnd(text, i, lenient);
     if (end === null) return items;
-    const item = decode(text.slice(i, end));
+    const item = decode(text.slice(i, end), lenient);
     if (!item) return items;
     // Read alone, a number's source is the list's to keep, as when the list is read whole.
     if (item.source !== undefined) noteSource(items, String(items.length), item.source);
@@ -304,39 +341,57 @@ function listSoFar(text: string, i: number): unknown[] {
   }
 }
 
-function readPartial(text: string): [Record<string, unknown>, string | null] {
+/** What `partialReading` reads of an answer. */
+export interface Reading {
+  fields: Record<string, unknown>;
+  writing: string | null;
+  /** Where the reading stopped short of the text's end, in the answer without its thought;
+   *  null when it read to the end of the object, or to where the text stops. */
+  stop: number | null;
+  /** The field the stop leaves unread: the one whose value could not be read, or the one
+   *  just read, which a stray quote closed too early. */
+  field: string | null;
+}
+
+function readPartial(text: string, lenient = false): Reading {
   // A Map, since a field may be named "__proto__"; and the last of two equal names
   // wins in the place of the first, as in a dict.
   const fields = new Map<string, unknown>();
-  const done = (writing: string | null): [Record<string, unknown>, string | null] => [
-    Object.fromEntries(fields),
+  const done = (writing: string | null, stop: number | null = null, field: string | null = null): Reading => ({
+    fields: Object.fromEntries(fields),
     writing,
-  ];
+    stop,
+    field,
+  });
+  let last: string | null = null; // the name of the field read last
   let i = text.indexOf("{");
   if (i === -1) return done(null);
   i++;
   for (;;) {
     i = skipSpace(text, i);
     while (i < text.length && text[i] === ",") i = skipSpace(text, i + 1);
-    if (i >= text.length || text[i] !== '"') return done(null); // between two fields, at the end, or lost
-    const keyEnd = stringEnd(text, i);
+    if (i >= text.length || text[i] === "}") return done(null); // between two fields, or at the end
+    if (text[i] !== '"') return done(null, i, last); // lost
+    const keyEnd = stringEnd(text, i, lenient);
     if (keyEnd === null) return done(null); // the name itself is not whole yet
-    const name = decode(text.slice(i, keyEnd));
-    if (!name || typeof name.value !== "string") return done(null);
+    const name = decode(text.slice(i, keyEnd), lenient);
+    if (!name || typeof name.value !== "string") return done(null, i);
     const key = name.value;
+    const nameAt = i;
     i = skipSpace(text, keyEnd);
     if (i >= text.length) return done(key);
-    if (text[i] !== ":") return done(null);
+    if (text[i] !== ":") return done(null, nameAt, key);
     i = skipSpace(text, i + 1);
     if (i >= text.length) return done(key);
-    const end = valueEnd(text, i);
+    const end = valueEnd(text, i, lenient);
     if (end === null) {
-      if (text[i] === "[") fields.set(key, listSoFar(text, i));
+      if (text[i] === "[") fields.set(key, listSoFar(text, i, lenient));
       return done(key);
     }
-    const value = decode(text.slice(i, end));
-    if (!value) return done(null);
+    const value = decode(text.slice(i, end), lenient);
+    if (!value) return done(null, i, key);
     fields.set(key, value.value);
+    last = key;
     i = end;
   }
 }
@@ -346,7 +401,24 @@ function readPartial(text: string): [Record<string, unknown>, string | null] {
  *  short. A list still being written gives the elements it has finished, under its name,
  *  which is then the one being written. What parseLlmJson reads whole, this reads the same. */
 export function partialJson(text: string): [Record<string, unknown>, string | null] {
+  const { fields, writing } = partialReading(text);
+  return [fields, writing];
+}
+
+/** `partialJson`, and where its reading stopped short of the end of the text, if it did. */
+export function partialReading(text: string): Reading {
   const whole = parseLlmJson(text);
-  if (isRecord(whole)) return [whole, null];
-  return readPartial(stripThought(text));
+  if (isRecord(whole)) return { fields: whole, writing: null, stop: null, field: null };
+  const answer = stripThought(text);
+  const read = readPartial(answer);
+  if (read.stop === null && read.writing === null) return read;
+  // A quote inside a line closed it too early: read again with such quotes as text, and
+  // keep that reading only where it goes further.
+  const lenient = readPartial(answer, true);
+  if (read.stop === null) return lenient.stop === null && lenient.writing === null ? lenient : read;
+  // Read to the end, unless it is still in the field the first reading lost: a list the
+  // quotes ran away with, whose elements would be cut where they should not.
+  if (lenient.stop === null && (lenient.writing === null || lenient.writing !== read.field)) return lenient;
+  if (lenient.stop !== null && lenient.stop > read.stop) return lenient;
+  return read;
 }

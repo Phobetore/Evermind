@@ -766,6 +766,75 @@
     "fields": {},
     "writing": null
    }
+  },
+  {
+   "fn": "parse_llm_json",
+   "name": "a straight quote inside a line, followed by a word, is read as text",
+   "input": {
+    "text": "{\"greeting\": \"She says \"come in\" and smiles.\", \"tags\": [\"a\"]}"
+   },
+   "expected": {
+    "greeting": "She says \"come in\" and smiles.",
+    "tags": [
+     "a"
+    ]
+   }
+  },
+  {
+   "fn": "parse_llm_json",
+   "name": "a straight quote followed by spaces then a word is read as text too",
+   "input": {
+    "text": "{\"greeting\": \"He nods. \"Fine\"  then leaves.\", \"tags\": [\"b\"]}"
+   },
+   "expected": {
+    "greeting": "He nods. \"Fine\"  then leaves.",
+    "tags": [
+     "b"
+    ]
+   }
+  },
+  {
+   "fn": "parse_llm_json",
+   "name": "a straight quote inside a line followed by a comma ends the string, and nothing reads",
+   "input": {
+    "text": "{\"greeting\": \"She says \"come\", and smiles.\"}"
+   },
+   "expected": null
+  },
+  {
+   "fn": "partial_json",
+   "name": "a straight quote inside a line, followed by a word, is read as text",
+   "input": {
+    "text": "{\"greeting\": \"She says \"come in\" and smiles.\", \"tags\": [\"a\"]}"
+   },
+   "expected": {
+    "fields": {
+     "greeting": "She says \"come in\" and smiles.",
+     "tags": [
+      "a"
+     ]
+    },
+    "writing": null
+   }
+  },
+  {
+   "fn": "partial_json",
+   "name": "the fields after a straight quote inside a line of a list are read, in an answer cut short",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"alternate_greetings\": [\"*She leans in.* \"Closer now\" she says.\"], \"tags\": [\"a\"], \"example_dialogues\": \"<START"
+   },
+   "expected": {
+    "fields": {
+     "name": "Nyra",
+     "alternate_greetings": [
+      "*She leans in.* \"Closer now\" she says."
+     ],
+     "tags": [
+      "a"
+     ]
+    },
+    "writing": "example_dialogues"
+   }
   }
  ]
 }
