@@ -581,6 +581,11 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             await say_unanswered(None if turn.stopped else failure)
         return None if turn.stopped else failure
     if not text:
+        if continue_mode and trim_reply("".join(chunks), char_name=char_name,
+                                        user_name=user_name).strip():
+            # It wrote, but only what the reply already said: nothing to add, however long it
+            # thought before.
+            return {"kind": "nothing_added", "message": "The model had nothing to add."}
         if why := unwritten(Answer(text, thought, stop)):
             failure = {"kind": why.kind, "message": why.message}
             if why.reason:
