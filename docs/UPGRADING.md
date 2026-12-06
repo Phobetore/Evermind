@@ -8,7 +8,7 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
-## From 3.12.x to 3.13.0
+## From 3.11.x to 3.12.0
 
 This update asks for a restart and a reload of your pages, nothing more: the
 database does not change. Read it to know what changes.
@@ -63,7 +63,7 @@ database does not change. Read it to know what changes.
   no reply asks every 5 seconds how its turn stands, and follows a reply begun
   on the other device; a hidden page asks nothing. A device signed out from
   another one, or by a new password, says why on its login page.
-- **To go back to 3.12.x, start it on the same database**: nothing in it
+- **To go back to 3.11.x, start it on the same database**: nothing in it
   changed.
 - **For a program that calls the API:**
   - `POST /api/models/{id}/benchmark` also answers `total_seconds`, from the
