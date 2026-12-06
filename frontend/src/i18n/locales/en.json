@@ -302,6 +302,9 @@
       "kindScenario": "Scenario",
       "kindCharacter": "Character",
       "youArePlaying": "You are playing as",
+      "persona": {
+        "changed": "From the next reply on, the AI knows you as this persona. What is already written keeps the earlier name: messages, facts and summary."
+      },
       "directive": {
         "title": "Scene directive",
         "description": "A standing instruction reminded to the AI on every reply. It's the strongest lever for correcting a stubborn tic (\"always finish your sentences\", \"vary your phrasing\", \"stay explicit\"…).",
@@ -358,7 +361,7 @@
         "noMatch": "No fact matches “{text}”."
       },
       "sceneAnchor": {
-        "title": "Scene anchor",
+        "title": "The card's scenario",
         "youFallback": "you"
       },
       "cardSummary": "The card in short"

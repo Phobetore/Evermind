@@ -122,6 +122,8 @@ export interface ConversationPatch {
   summary_was?: string;
   author_note?: string;
   model_id?: string;
+  /** Another persona, from the next reply on; null: none. Honoured where `data.edition` is "http". */
+  persona_id?: string | null;
   /** The line saying an AI was removed has been seen. */
   model_lost_seen?: true;
   wallpaper_opacity?: number;

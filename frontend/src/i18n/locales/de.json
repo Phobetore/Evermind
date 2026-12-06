@@ -302,6 +302,9 @@
       "kindScenario": "Szenario",
       "kindCharacter": "Charakter",
       "youArePlaying": "Sie spielen als",
+      "persona": {
+        "changed": "Ab der nächsten Antwort kennt die KI Sie als diese Persona. Was schon geschrieben ist, behält den früheren Namen: Nachrichten, Fakten und Zusammenfassung."
+      },
       "directive": {
         "title": "Szenen-Anweisung",
         "description": "Eine dauerhafte Anweisung, an die die KI bei jeder Antwort erinnert wird. Der stärkste Hebel, um einen hartnäckigen Tick zu korrigieren („beende immer deine Sätze“, „variiere deine Formulierungen“, „bleib explizit“…).",
@@ -358,7 +361,7 @@
         "noMatch": "Kein Fakt passt zu „{text}“."
       },
       "sceneAnchor": {
-        "title": "Szenen-Anker",
+        "title": "Szenario der Karte",
         "youFallback": "Sie"
       },
       "cardSummary": "Die Karte in Kürze"

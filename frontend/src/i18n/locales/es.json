@@ -302,6 +302,9 @@
       "kindScenario": "Escenario",
       "kindCharacter": "Personaje",
       "youArePlaying": "Usted interpreta a",
+      "persona": {
+        "changed": "Desde la próxima respuesta, la IA le conoce como esta persona. Lo ya escrito conserva el nombre anterior: mensajes, hechos y resumen."
+      },
       "directive": {
         "title": "Directiva de escena",
         "description": "Una instrucción permanente que se recuerda a la IA en cada respuesta. Es la palanca más fuerte para corregir un tic tenaz («termina siempre tus frases», «varía tus formulaciones», «mantente explícito»…).",
@@ -358,7 +361,7 @@
         "noMatch": "Ningún hecho coincide con «{text}»."
       },
       "sceneAnchor": {
-        "title": "Ancla de escena",
+        "title": "Escenario de la ficha",
         "youFallback": "usted"
       },
       "cardSummary": "La ficha en breve"

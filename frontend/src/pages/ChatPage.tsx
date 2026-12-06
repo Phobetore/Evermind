@@ -30,6 +30,7 @@ import { factsSent } from "@/lib/consolidation";
 import { closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
+import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
 import { PATIENCE_MS, useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
@@ -198,7 +199,10 @@ function ChatView({ id }: { id: string }) {
   const navigate = useNavigate();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [persona, setPersona] = useState<Persona | null>(null);
+  // Every persona: the one the conversation is played as, found as the server finds it, and the
+  // others the panel offers.
+  const [personas, setPersonas] = useState<Persona[] | null>(null);
+  const persona = conversation && personas ? personaPlayed(personas, conversation.persona_id) : null;
   const [showCard, setShowCard] = useState(false);
   // Over the conversation on a phone, so open there only once asked for, and closed if the screen narrows.
   const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
@@ -605,13 +609,10 @@ function ChatView({ id }: { id: string }) {
     data.conversations.withoutMessages(id, { signal: reading.signal }).then(takeSummary, () => {});
   }, [id, summaryTaker]);
 
+  // Read again as the panel opens or closes: a persona made or renamed meanwhile is offered there.
   useEffect(() => {
-    const personaId = conversation?.persona_id;
-    if (!personaId) return;
-    data.personas.list()
-      .then((all) => setPersona(all.find((p) => p.id === personaId) ?? null))
-      .catch(() => {});
-  }, [conversation?.persona_id]);
+    data.personas.list().then(setPersonas, () => {});
+  }, [panelOpen]);
 
   const followBottom = useCallback(() => {
     const el = scrollRef.current;
@@ -1436,6 +1437,8 @@ function ChatView({ id }: { id: string }) {
           conversation={conversation}
           backdrop={backdrop}
           persona={persona}
+          personas={personas}
+          busy={busy}
           storyCuts={storyCuts}
           spent={spent}
           sentFacts={sentFacts}
@@ -1444,6 +1447,8 @@ function ChatView({ id }: { id: string }) {
           onConversationChange={(patch) => {
             if ("summary" in patch) summaries.current += 1;
             setConversation((c) => (c ? { ...c, ...patch } : c));
+            // What the AI reads changes with the persona: its description is in it.
+            if ("persona_id" in patch) outlookChanged();
           }}
           onShowCard={() => {
             setPanelByHand(false);

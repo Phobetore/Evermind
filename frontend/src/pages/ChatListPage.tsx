@@ -11,6 +11,7 @@ import { fold } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { clearDraft, pruneDrafts } from "@/lib/drafts";
 import { describeError } from "@/lib/errors";
+import { personaPlayed } from "@/lib/persona";
 import { PATIENCE_MS } from "@/lib/useTurn";
 import { conversationShownAt, isolated, smallPortrait, timeAgo } from "@/lib/utils";
 import type { Conversation, ConversationFound, Persona } from "@/types";
@@ -324,7 +325,7 @@ export function ChatListPage() {
       {summaryOf?.character && (
         <CardSummary
           character={summaryOf.character}
-          personaName={personas.find((p) => p.id === summaryOf.persona_id)?.name ?? null}
+          personaName={personaPlayed(personas, summaryOf.persona_id)?.name ?? null}
           onClose={() => setSummaryOf(null)}
         />
       )}

@@ -302,6 +302,9 @@
       "kindScenario": "Scénario",
       "kindCharacter": "Personnage",
       "youArePlaying": "Vous incarnez",
+      "persona": {
+        "changed": "Dès la prochaine réponse, l'IA vous connaît sous ce persona. Ce qui est déjà écrit garde l'ancien nom : messages, faits et résumé."
+      },
       "directive": {
         "title": "Directive de scène",
         "description": "Consigne permanente rappelée à l'IA à chaque réponse. C'est le levier le plus fort pour corriger un tic tenace («\u00a0finis toujours tes phrases\u00a0», «\u00a0varie tes formulations\u00a0», «\u00a0reste cru\u00a0»…).",
@@ -358,7 +361,7 @@
         "noMatch": "Aucun fait ne correspond à « {text} »."
       },
       "sceneAnchor": {
-        "title": "Ancrage de scène",
+        "title": "Scénario de la fiche",
         "youFallback": "vous"
       },
       "cardSummary": "La fiche en bref"

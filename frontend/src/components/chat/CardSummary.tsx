@@ -5,6 +5,7 @@ import { Tag } from "@/components/ui/Tag";
 import { speakingName } from "@/engine";
 import { useI18n } from "@/i18n/I18nProvider";
 import { plainPresentation } from "@/lib/cards/read";
+import { NO_PERSONA_NAME } from "@/lib/persona";
 import { chosenNotes, notesVersions } from "@/lib/presentation/notes";
 import { cardText, firstCodePoints, previewMacros, smallPortrait } from "@/lib/utils";
 import type { Character } from "@/types";
@@ -20,12 +21,14 @@ export function CardSummary({
   onClose,
 }: {
   character: Character;
+  /** The persona the conversation is played as; null: none, and the model reads "User". */
   personaName: string | null;
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
   const isScenario = character.kind === "scenario";
-  const you = personaName ?? t("chat.panel.sceneAnchor.youFallback");
+  // The name the model reads in this conversation, so that the screen and the story agree.
+  const you = personaName ?? NO_PERSONA_NAME;
   const name = speakingName(character);
   const { tagline, creator_notes, creator_notes_multilingual, description, card_rules } = character;
 

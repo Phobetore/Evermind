@@ -1,11 +1,14 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { answerLost, ERROR_LINE, inLocale, makeCharacter, misfits, t } from "./fixtures";
+import {
+  answerLost, conversation, conversationWithReply, ERROR_LINE, inLocale, makeCharacter, misfits, openPanel, stopTurn, t,
+} from "./fixtures";
 
 /**
  * The persona a conversation is played as is the one ticked on the Personas page,
  * and the greeting of a new conversation names the player the way that page says.
- * With none yet, the start window asks for the name the story will use.
+ * With none yet, the start window asks for the name the story will use; in a
+ * conversation, the panel changes the persona it is played as.
  */
 
 type Persona = { id: string; name: string; description: string; is_default: boolean };
@@ -138,6 +141,13 @@ async function phoneInFrench(page: Page) {
 
 const fr = (key: string, vars?: Record<string, string | number>) => t(key, vars, "fr");
 
+/** The conversation's panel, once the conversation is on screen: opened before, its button may not be there yet. */
+async function panelOn(page: Page, id: string, locale?: string) {
+  await page.goto(`/#/chat/${id}`);
+  await expect(page.locator("textarea").first()).toBeVisible();
+  return openPanel(page, locale);
+}
+
 /** The start window over the card's page, as the home page opens it. */
 async function startOn(page: Page, id: string) {
   await page.goto(`/#/characters/${id}?start=1`);
@@ -250,4 +260,85 @@ test("the start window's name, what it says under it and its button hold on a sm
     expect(await misfits(page, "dialog"), locale).toEqual([]);
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
   }
+});
+
+test("in a conversation, the panel changes the persona it is played as, says once what that changes, and the card's scenario follows", async ({
+  page, request,
+}) => {
+  const elise = await makePersona(request, "Élise");
+  const corvin = await makePersona(request, "Corvin");
+  const character = await makeCharacter(request, { name: "Greeter", scenario: "{{user}} arrive au port." });
+  const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: character.id } })).json();
+  await phoneInFrench(page);
+
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  await expect(playing).toHaveValue(elise.id);
+  // One is marked: no persona would be played as her all the same, and is not offered.
+  await expect(playing.locator("option")).toHaveText(["Élise", "Corvin"]);
+  await expect(panel.getByText(fr("chat.panel.sceneAnchor.title"), { exact: true })).toBeVisible();
+  await expect(panel.getByText("Élise arrive au port.", { exact: true })).toBeVisible();
+
+  // What the AI will read is read again: a persona's description counts in it.
+  const reread = page.waitForRequest((r) => r.url().includes(`/api/conversations/${convo.id}/outlook`));
+  await playing.selectOption(corvin.id);
+  const changed = panel.getByText(fr("chat.panel.persona.changed"));
+  await expect(changed).toBeVisible();
+  await expect(changed).toHaveAttribute("role", "status");
+  await reread;
+  await expect(panel.getByText("Corvin arrive au port.", { exact: true })).toBeVisible();
+  await expect(playing).toHaveValue(corvin.id);
+  expect((await conversation(request, convo.id)).persona_id).toBe(corvin.id);
+});
+
+test("with no persona, the panel offers none and its scenario names the player User, as the model reads it", async ({
+  page, request,
+}) => {
+  const character = await makeCharacter(request, { name: "Greeter", scenario: "{{user}} arrive au port." });
+  const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: character.id } })).json();
+  await phoneInFrench(page);
+
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  await expect(playing.locator("option")).toHaveText([fr("cards.startChatModal.noPersonaOption")]);
+  await expect(playing).toHaveValue("");
+  await expect(panel.getByText("User arrive au port.", { exact: true })).toBeVisible();
+});
+
+test("the persona cannot be changed while a reply is being written", async ({ page, request }) => {
+  await makePersona(request, "Élise");
+  await makePersona(request, "Corvin");
+  const slow = await conversationWithReply(request, { slowly: true });
+  await phoneInFrench(page);
+
+  await page.goto(`/#/chat/${slow.id}`);
+  await page.locator("textarea").first().fill("Encore.");
+  await page.locator(`button[title="${fr("chat.input.sendTitle")}"]`).click();
+  try {
+    const panel = await openPanel(page, "fr");
+    await expect(panel.getByLabel(fr("chat.panel.youArePlaying"))).toBeDisabled();
+  } finally {
+    await stopTurn(request, slow.id);
+  }
+  await expect(page.getByLabel(fr("chat.panel.youArePlaying"))).toBeEnabled();
+});
+
+test("a conversation started before any persona is played as the one marked since, and its card says that name, in it and in the list", async ({
+  page, request,
+}) => {
+  const character = await makeCharacter(request, {
+    name: "Greeter", description: "{{user}} arrive au port.", scenario: "{{user}} attend le bac.",
+  });
+  const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: character.id } })).json();
+  expect(convo.persona_id).toBeNull();
+  const corvin = await makePersona(request, "Corvin");
+  expect(corvin.is_default).toBe(true);
+
+  const panel = await panelOn(page, convo.id);
+  await expect(panel.getByLabel(t("chat.panel.youArePlaying"))).toHaveValue(corvin.id);
+  await expect(panel.getByText("Corvin attend le bac.", { exact: true })).toBeVisible();
+
+  await page.goto("/#/chat");
+  await page.locator(`a[href="#/chat/${convo.id}"]`).getByRole("button", { name: "About Greeter" }).click();
+  await expect(page.getByRole("dialog", { name: "Greeter" }).getByText("Corvin arrive au port.")).toBeVisible();
 });
