@@ -57,7 +57,8 @@ const DOCKER_HOST = "host.docker.internal";
 /** The same address with the computer's own name for its host, the rest as typed; null when it is
  *  not an address. */
 export function dockerAddress(address: string): string | null {
-  const parts = /^([a-z][a-z0-9+.-]*:\/\/)(\[[^\]]*\]|[^:/?#]*)(.*)$/i.exec(address.trim());
+  // A user name and password before the host (up to the last "@" of the authority) stay as typed.
+  const parts = /^([a-z][a-z0-9+.-]*:\/\/(?:[^/?#]*@)?)(\[[^\]]*\]|[^:/?#]*)(.*)$/i.exec(address.trim());
   return parts && parts[2] ? `${parts[1]}${DOCKER_HOST}${parts[3]}` : null;
 }
 

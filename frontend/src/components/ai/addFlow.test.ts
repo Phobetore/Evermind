@@ -178,6 +178,12 @@ describe("each step leads to the next", () => {
     expect(dockerAddress(" http://LOCALHOST/v1 ")).toBe("http://host.docker.internal/v1");
     expect(dockerAddress("localhost:11434")).toBeNull();
 
+    // A user name and password typed before the host stay as typed: only the host changes.
+    expect(dockerAddress("http://u:pw@localhost:11434/v1")).toBe("http://u:pw@host.docker.internal:11434/v1");
+    expect(dockerAddress("http://u@127.0.0.1:1234/v1/")).toBe("http://u@host.docker.internal:1234/v1/");
+    expect(dockerAddress("http://u:pw@[::1]:8080/v1?x=1")).toBe("http://u:pw@host.docker.internal:8080/v1?x=1");
+    expect(dockerAddress("http://u:p%40w@LOCALHOST/v1")).toBe("http://u:p%40w@host.docker.internal/v1");
+
     const inDocker = { kind: "unreachable", message: "", inContainer: true };
     const failed = run(initial(SETTINGS), { type: "chip", chip: chip("Ollama") }, { type: "failed", error: inDocker });
     expect(dockerRetry(failed)).toBe("http://host.docker.internal:11434/v1");
