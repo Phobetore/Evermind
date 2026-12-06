@@ -9,7 +9,7 @@ test("the list's field finds titles and names, and says it searches nothing else
   const titled = await conversationWith(page, ["The lantern is lit.", "Nobody answers."], { name: "Other" });
   await seed(page, ({ data }, id) => data.conversations.update(id, { title: "Harbour night" }), titled.id);
   await open(page, "/chat");
-  const field = page.getByRole("searchbox", { name: "Search titles and characters…" });
+  const field = page.getByRole("searchbox", { name: "Titles, characters…" });
   const rows = page.locator('main a[href*="#/chat/"]');
 
   await field.fill("wilhelmina");

@@ -258,6 +258,28 @@ test("a message far up a story of 200 is found, and opened on screen, lit", asyn
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
+  test(`what the field says it searches is read whole at 390 and 320 pixels, in ${locale}`, async ({ page, request }) => {
+    await makeConversation(request);
+    await inLocale(page, locale);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto("/#/chat");
+      await expect(field(page, locale)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const { needed, room } = await field(page, locale).evaluate((input: HTMLInputElement) => {
+        const drawn = getComputedStyle(input, "::placeholder");
+        const own = getComputedStyle(input);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${drawn.fontStyle} ${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily}`;
+        return {
+          needed: pen.measureText(input.placeholder).width,
+          room: input.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight),
+        };
+      });
+      expect(needed, `${width} pixels`).toBeLessThanOrEqual(room);
+    }
+  });
+
   for (const [width, height, root] of [[390, 844, 16], [320, 640, 32]] as const) {
     test(`a conversation found by a message fits ${width} pixels with a root of ${root}, in ${locale}`, async ({ page, request }) => {
       const word = `Lichtturmwärterhäuschen${unique()}`;
