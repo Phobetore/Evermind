@@ -43,16 +43,11 @@ test("under a ceiling typed by hand, a reply that only thought says why, and one
   const said = page.getByRole("alert");
   await expect(said).toHaveText(t("chat.unreplied.thoughtFixed", { tokens: "400" }));
   await expect(lift(page)).toBeVisible();
-  await expect(retry(page)).toBeVisible();
+  // Retry would ask under the same ceiling, and fail the same way: it is not offered.
+  await expect(retry(page)).toHaveCount(0);
   await noSidewaysScroll(page);
 
-  // Retry alone asks under the same ceiling, and fails the same way.
-  let ends = replyEnds(page, convo.id);
-  await retry(page).click();
-  await ends;
-  await expect(said).toHaveText(t("chat.unreplied.thoughtFixed", { tokens: "400" }));
-
-  ends = replyEnds(page, convo.id);
+  const ends = replyEnds(page, convo.id);
   await lift(page).click();
   await ends;
   await expect(said).toHaveCount(0);
@@ -216,7 +211,7 @@ test("while the AIs are read, a reply that only thought says its ceiling, and of
   await expect(said).toHaveText(t("chat.unreplied.thoughtFixed", { tokens: "400" }));
 });
 
-// The note and its two buttons on a phone, in each language, at the largest text.
+// The note and its button on a phone, in each language, at the largest text.
 for (const locale of ["en", "fr", "de", "es"]) {
   test(`the note of a reply that only thought fits a phone, in ${locale}`, { tag: "@desktop" }, async ({ page, request }) => {
     const { convo } = await underCeiling(request);

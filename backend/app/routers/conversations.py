@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request, UploadFile
 from ..db import get_db
 from ..errors import AppError, NotFoundError
 from ..models.schemas import BranchIn, ConversationIn, ConversationPatch, MessagePatch
-from ..prompting.engine import opening_greetings
+from ..prompting.engine import opening_greetings, opening_variant
 from ..repositories import calls as calls_repo
 from ..repositories import characters as characters_repo
 from ..repositories import conversations as repo
@@ -85,9 +85,13 @@ async def _create_conversation(db: aiosqlite.Connection, payload: ConversationIn
 
     convo = await repo.create(db, fields)
 
-    variants = opening_greetings(character, (persona or {}).get("name"), convo["id"])
+    persona_name = (persona or {}).get("name")
+    variants = opening_greetings(character, persona_name, convo["id"])
     if variants:
-        await repo.add_message(db, convo["id"], "assistant", variants, meta={"greeting": True})
+        # The opening shown when it was started is the one it starts on; the others stay beside it.
+        shown = opening_variant(character, persona_name, convo["id"], payload.opening or 0)
+        await repo.add_message(db, convo["id"], "assistant", variants, active_index=shown,
+                               meta={"greeting": True})
     return await repo.get(db, convo["id"])
 
 
@@ -182,8 +186,10 @@ async def patch_message(message_id: str, payload: MessagePatch,
         variants[index] = payload.content
         # Words of the person's are not where the max tokens cut the model's. Cut short by a stop
         # or a failure, it stays so: the rewrite may only have put a typo right.
-        # Nor why they cut it (``cut``), which goes with the mark.
-        marks = {key: dict((message["meta"] or {}).get(key) or {}) for key in ("ceiling", "cut")}
+        # Nor why they cut it (``cut``), which goes with the mark. Nor where a repeat stopped it
+        # (``repeated``): what a model is sent of it would be the words before the rewrite.
+        marks = {key: dict((message["meta"] or {}).get(key) or {})
+                 for key in ("ceiling", "cut", "repeated")}
         if any(str(index) in mark for mark in marks.values()):
             meta = {k: v for k, v in message["meta"].items() if k not in marks}
             for key, mark in marks.items():

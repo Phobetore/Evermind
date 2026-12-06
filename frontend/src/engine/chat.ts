@@ -15,7 +15,9 @@ import {
   withinBudget,
   type LoreEntrySettings,
 } from "./lorebook";
+import { isRecord } from "./llmJson";
 import { expandMacros, hasOriginalMacro, substitute, substituteOriginal } from "./macros";
+import { cutBeforeRepeat, cutRepeat } from "./repeats";
 import {
   PY_WS, codePoints, pyLower, pyLstrip, pyMin, pyRstrip, pyStrip, pyUpper, pyWords, sliceCodePoints, stripThought,
 } from "./text";
@@ -113,10 +115,13 @@ export interface PromptLoreEntry extends LoreEntrySettings {
   enabled?: boolean | null;
 }
 
-export interface PromptPassage {
+/** A turn recalled from earlier in the story. Its text is `content`; a character's also says, by
+ *  its `meta` and `active_index`, whether it was stopped for repeating itself. */
+export interface PromptPassage extends ActiveMessage {
   role?: string | null;
   content?: string | null;
   position?: number | null;
+  meta?: MessageMeta | null;
 }
 
 /** The arguments of Python's `build_chat_payload`, by the same names. */
@@ -129,7 +134,7 @@ export interface ChatInput {
   global_instructions?: string;
   memories?: readonly PromptMemory[] | null;
   lore_entries?: readonly PromptLoreEntry[] | null;
-  reply_length?: string;
+  reply_length?: string | null;
   history_limit?: number;
   relevance_scores?: Record<string, number> | null;
   retrieved_passages?: readonly PromptPassage[] | null;
@@ -144,6 +149,9 @@ export interface ChatInput {
   /** True: the stats also name the facts shown, by their ids, for a reply to keep what was sent
    *  with it. */
   fact_ids?: boolean;
+  /** True: the turns end on the instruction that continues a reply, which is told the most it
+   *  may add rather than the length of a reply. */
+  continuing?: boolean;
 }
 
 /** What the builder reports about the prompt it made: the first six are shown, the last
@@ -220,11 +228,56 @@ function sortedBy<T>(items: readonly T[], key: (item: T) => number, reverse = fa
   return keyed.map((entry) => entry.item);
 }
 
+function activeIndex(message: ActiveMessage): number {
+  const count = message.variants?.length || 1;
+  const index = message.active_index || 0;
+  return index >= 0 && index < count ? index : count - 1;
+}
+
 export function activeContent(message: ActiveMessage): string {
   const variants = message.variants?.length ? message.variants : [""];
-  let index = message.active_index || 0;
-  if (!(index >= 0 && index < variants.length)) index = variants.length - 1;
-  return variants[index];
+  return variants[activeIndex(message)];
+}
+
+// What each of the texts read last is sent as, the most recent kept, as Python's lru_cache keeps
+// them: every turn of the window is read at each build, and a turn builds several times.
+const SENT_KEPT = 1024;
+const sentCuts = new Map<string, string>();
+
+/** A character's text as a model is sent it: without its repeat, back to the sentence before it,
+ *  or its first time once when it repeats from its first word, never empty. Read once for each
+ *  text; a text that does not loop is read once in all. `||`, not `??`: an empty cut goes on to
+ *  the next. */
+function cutToSend(text: string): string {
+  let sent = sentCuts.get(text);
+  if (sent === undefined) {
+    const cut = cutBeforeRepeat(text);
+    sent = cut === null ? text : cut || cutRepeat(text) || text;
+    if (sentCuts.size >= SENT_KEPT) sentCuts.delete(sentCuts.keys().next().value as string);
+  } else {
+    sentCuts.delete(text);
+  }
+  sentCuts.set(text, sent);
+  return sent;
+}
+
+/** What a model is sent of a character's turn (or of a passage of one recalled) whose stored text
+ *  is `text`, in the card's voice (`cardText`): a reply that loops makes every reply after it
+ *  loop, so a loop is never sent back. A version stopped for repeating itself sends what its stop
+ *  left to send (`meta.repeated`), for as long as its text opens with it: its stored text keeps the
+ *  first time of the repeat, which no longer tells a loop. That is read on the stored text, which
+ *  it was cut from, before a marker is resolved or a name put in; any other text is cut once they
+ *  are, as the model reads it. The stored text itself never changes. */
+function sentText(
+  message: ActiveMessage & { meta?: MessageMeta | null },
+  text: string,
+  cardText: (text: string) => string = (same) => same,
+): string {
+  const repeated = message.meta?.repeated;
+  const mark = isRecord(repeated) ? repeated[String(activeIndex(message))] : undefined;
+  const sent = isRecord(mark) ? mark.sent : undefined;
+  if (typeof sent === "string" && sent && text.startsWith(sent)) return cardText(sent);
+  return cutToSend(cardText(text));
 }
 
 export function isOutOfCharacter(message: { meta?: MessageMeta | null }): boolean {
@@ -252,8 +305,22 @@ export interface GreetingCard extends PromptCharacter {
 /** The variants of a new conversation's first message, from the card's greeting and its
  *  alternates, the blank ones left out; none when nothing is left. */
 export function openingGreetings(character: GreetingCard, personaName: string | null, convoId: string): string[] {
+  return rankedOpenings(character, personaName, convoId).map(([, text]) => text);
+}
+
+/** Which of `openingGreetings` a new conversation starts on: the one from the card's opening
+ *  `opening` (0 its greeting, n its n-th alternate), the one shown when it was started. One the
+ *  blank ones left out, or one the card does not have: the first. */
+export function openingVariant(character: GreetingCard, personaName: string | null, convoId: string, opening: number): number {
+  const at = rankedOpenings(character, personaName, convoId).findIndex(([rank]) => rank === opening);
+  return at === -1 ? 0 : at;
+}
+
+/** The variants of a new conversation's first message, each with its rank on the card. */
+function rankedOpenings(character: GreetingCard, personaName: string | null, convoId: string): [number, string][] {
   const greetings = [character.greeting, ...(character.alternate_greetings ?? [])]
-    .filter((g): g is string => !!g && pyStrip(g) !== "");
+    .map((g, rank): [number, string | null | undefined] => [rank, g])
+    .filter((pair): pair is [number, string] => !!pair[1] && pyStrip(pair[1]) !== "");
   if (!greetings.length) return [];
   const userName = personaName || "User";
   const charName = speakingName(character);
@@ -261,9 +328,11 @@ export function openingGreetings(character: GreetingCard, personaName: string | 
   // the turns draw them, and a greeting they leave blank is dropped: the story would otherwise
   // open on a turn that says nothing.
   if (onCardRules(character)) {
-    return greetings.map((g) => expandMacros(g, charName, userName, convoId)).filter((v) => pyStrip(v) !== "");
+    return greetings
+      .map(([rank, g]): [number, string] => [rank, expandMacros(g, charName, userName, convoId)])
+      .filter(([, v]) => pyStrip(v) !== "");
   }
-  return greetings.map((g) => substitute(g, charName, userName));
+  return greetings.map(([rank, g]) => [rank, substitute(g, charName, userName)]);
 }
 
 /** The example dialogues as blocks, as SillyTavern reads them: split on <START> whatever its
@@ -461,8 +530,9 @@ function buildSystem(parts: SystemParts): { system: string; reminders: number } 
 
   if (passages?.length) {
     const lines = sortedBy(passages, (p) => p.position || 0).map((p) => {
-      const speaker = p.role === "assistant" ? charName : userName;
-      return `(turn ${p.position || 0}) ${speaker}: ${pyStrip(p.content || "")}`;
+      const character = p.role === "assistant";
+      const said = character ? sentText(p, p.content || "") : p.content || "";
+      return `(turn ${p.position || 0}) ${character ? charName : userName}: ${pyStrip(said)}`;
     });
     reminder(
       "### RELEVANT PAST (verbatim excerpts retrieved from earlier in this " +
@@ -494,15 +564,25 @@ function buildSystem(parts: SystemParts): { system: string; reminders: number } 
   };
 }
 
+// The length a way asks for, in words: read last, a count of words is kept better than a
+// description at the head of the prompt, and the same whatever the length of the story. A bound,
+// not a range: a model keeps to "at most" and runs past the top of "about".
 // A Map, not an object: "constructor" is no length.
-const LENGTH_OVERRIDES = new Map([
-  ["short", "LENGTH OVERRIDE: keep every reply to ONE tight paragraph. Dense, punchy, no padding."],
+const LENGTH_LINES = new Map([
+  ["short", "[Length: one tight paragraph, at most 100 words.]"],
+  ["medium", "[Length: 1 to 3 paragraphs, at most 250 words.]"],
   [
     "long",
-    "LENGTH OVERRIDE: write expansive replies of 3 to 5 rich paragraphs, " +
-      "with deep sensory and emotional detail — still ending on something " +
-      "{{user}} can react to.",
+    "[Length: 3 to 5 rich paragraphs, at most 500 words, still ending on something " +
+      "{{user}} can react to.]",
   ],
+]);
+// What a continuation may add, by the same length: told nothing, or a whole reply's count, it
+// writes a second reply's worth after the first.
+const CONTINUE_LENGTH_LINES = new Map([
+  ["short", "[Length: at most 60 more words.]"],
+  ["medium", "[Length: at most 150 more words.]"],
+  ["long", "[Length: at most 300 more words.]"],
 ]);
 
 interface Turn {
@@ -598,7 +678,7 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   const historyLimit = input.history_limit ?? 0;
   const relevanceScores = input.relevance_scores ?? null;
   const passages = input.retrieved_passages ?? null;
-  let globalInstructions = input.global_instructions ?? "";
+  const globalInstructions = input.global_instructions ?? "";
 
   const charName = speakingName(character);
   const userName = persona?.name || "User";
@@ -658,9 +738,6 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
   let depthCost = 0;
   for (const text of depthTexts.values()) depthCost += estimateTokens(text);
 
-  const lengthOverride = LENGTH_OVERRIDES.get(input.reply_length ?? "medium");
-  if (lengthOverride) globalInstructions = pyStrip(globalInstructions + "\n\n" + lengthOverride);
-
   // What the model reads last carries the most weight.
   const postBits: string[] = [];
   const cardNote = pyStrip(character.post_history_instructions || "");
@@ -677,6 +754,11 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
     // A fact said again is still a reminder, wherever it is said.
     restatedCost = estimateTokens(substitute(restated, charName, userName));
   }
+  // Before the scene directive, which the player wrote and which wins when it says otherwise.
+  // Null asks for no length; left out, the medium one. A continuation reads the most it may add.
+  const lines = input.continuing ? CONTINUE_LENGTH_LINES : LENGTH_LINES;
+  const lengthLine = input.reply_length === null ? undefined : lines.get(input.reply_length ?? "medium");
+  if (lengthLine) postBits.push(lengthLine);
   const sceneDirective = pyStrip(conversation?.author_note || "");
   if (sceneDirective) postBits.push(`[Scene directive from ${userName}]: ${sceneDirective}`);
   // Instructions their markers leave blank, a comment alone, are none: the reminder of who to
@@ -706,8 +788,10 @@ export function buildChatPayload(input: ChatInput): PromptPayload {
       const message = ordered[ordered.length - 1 - i];
       // The character's turns speak with the card's voice: a greeting, or a reply that copied
       // one of its markers. The player's keep what was typed, names put in, so that the model
-      // never reads a roll the player does not see.
-      const said = message.role === "assistant" ? cardText(activeContent(message)) : activeContent(message);
+      // never reads a roll the player does not see. A loop is cut once its markers are
+      // resolved, as the model would read it.
+      const said =
+        message.role === "assistant" ? sentText(message, activeContent(message), cardText) : activeContent(message);
       let content = substitute(said, charName, userName);
       // Player message modes: stored raw, marked up only for the model.
       const mode = message.meta?.mode;

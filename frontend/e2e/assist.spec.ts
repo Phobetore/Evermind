@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { addModel, cardEnds, makeCharacter, MOCK, t } from "./fixtures";
+import { addModel, cardEnds, inLocale, makeCharacter, MOCK, rootAt, t } from "./fixtures";
 import { expectWithin, pageFactor } from "./pace";
 
 /**
@@ -129,6 +129,7 @@ test("a model that only thinks is said so", async ({ page, request }) => {
   await expect(page.getByText(/The model is thinking/)).toBeVisible();
   await ended;
   await expect(said(page)).toContainText("spent its whole answer thinking");
+  await expect(said(page)).toHaveAttribute("role", "alert");
   await expect(stop(page)).toHaveCount(0);
   await expect(nameField(page)).toHaveValue("");
 });
@@ -207,3 +208,70 @@ test("the panel fits a narrow phone", async ({ page, request }) => {
   expect(overflow.guilty, `elements past the right edge: ${overflow.guilty}`).toEqual([]);
   expect(overflow.page).toBeLessThanOrEqual(320);
 });
+
+test("an opening the AI wrote that cannot be read is said, and the fields after it are kept", async ({ page, request }) => {
+  const ended = cardEnds(page);
+  // The stand-in model leaves straight quotes unescaped in a line of an alternate opening.
+  await ask(page, request, "A seller of maps MOCK_STRAY_QUOTE");
+
+  await ended;
+  await expect(nameField(page)).toHaveValue(NAME);
+  await expect(page.getByLabel(t("characters.form.exampleDialoguesLabel"))).toHaveValue(/Are your maps reliable/);
+  await expect(page.getByRole("button", { name: /^Remove\s+mystery$/i })).toHaveCount(1);
+  const sentence = said(page);
+  await expect(sentence).toContainText("could not be read");
+  await expect(sentence).toContainText("Alternate openings");
+  await expect(sentence).not.toContainText("Tags");
+  // Announced by a screen reader once, as it appears.
+  await expect(sentence).toHaveAttribute("role", "status");
+});
+
+/** A card with every field the assistant writes, and a lorebook entry with a key. */
+const FULL = {
+  personality: "Dry.", scenario: "A storm.", alternate_greetings: ["Hello."], example_dialogues: "<START>",
+  tags: ["sea"], lore_entries: [{ keys: ["lamp"], content: "It never goes out." }],
+};
+
+test("a card that lacks nothing says so before the call, and after it what was added", async ({ page, request }) => {
+  const card = await makeCharacter(request, FULL);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  const line = page.getByText(t("characters.assist.allFilled"));
+  await expect(line).toBeVisible();
+
+  const ended = cardEnds(page);
+  await brief(page).fill("A seller of maps MOCK_LORE");
+  await generate(page).click();
+  await ended;
+  await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedLore", { count: 1 }) })).toBeVisible();
+  await expect(nameField(page)).toHaveValue("Vane");
+  await expect(page.getByLabel("Personality")).toHaveValue("Dry.");
+
+  // A card with a field left empty is not told it lacks nothing.
+  const lacking = await makeCharacter(request, { ...FULL, scenario: "" });
+  await page.goto(`/#/characters/${lacking.id}/edit`);
+  await expect(brief(page)).toBeVisible();
+  await expect(line).toHaveCount(0);
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the line of a card that lacks nothing fits a small phone, in ${locale}, at the largest text`, async ({ page, request }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.addInitScript(rootAt, "32px");
+    await inLocale(page, locale);
+    const card = await makeCharacter(request, FULL);
+    await page.goto(`/#/characters/${card.id}/edit`);
+    const line = page.getByText(t("characters.assist.allFilled", undefined, locale));
+    await expect(line).toBeVisible();
+    // The line and the button above it, within the screen and their own boxes. The rest of the
+    // form is not this test's: its lorebook and its tags are measured where they are made.
+    for (const part of [line, page.getByRole("button", { name: t("characters.assist.generateButton", undefined, locale) })]) {
+      const box = await part.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, overflow: el.scrollWidth - el.clientWidth };
+      });
+      expect(box.left, `${locale}: starts off the screen`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${locale}: ends off the screen`).toBeLessThanOrEqual(320);
+      expect(box.overflow, `${locale}: wider than its box`).toBeLessThanOrEqual(0);
+    }
+  });
+}

@@ -73,6 +73,53 @@ test("settings lists the four ways with their sentence, the default and their co
   expect(order.indexOf("Ways to play")).toBe(order.indexOf("My AIs") + 1);
 });
 
+test("a built-in changed is marked and says its own values, and a copy says its own, unmarked", async ({ page, request }) => {
+  await request.put(`${API}/api/ways/balanced`, { data: { history_limit: 16 } });
+  await request.post(`${API}/api/ways`, { data: { from: "immersive", name: "Night shift" } });
+  await page.goto("/#/settings");
+  const balanced = page.locator("main a[href='#/settings/way/balanced']");
+  await expect(balanced.getByText("Modified", { exact: true })).toBeVisible();
+  await expect(balanced).toContainText("Medium replies, rereads the last 16 messages, normal reminders.");
+  await expect(balanced).not.toContainText(t("ways.summary.balanced"));
+  const light = page.locator("main a[href='#/settings/way/light']");
+  await expect(light).toContainText(t("ways.summary.light"));
+  await expect(light.getByText("Modified", { exact: true })).toHaveCount(0);
+  const copy = page.locator("main li a", { hasText: "Night shift" });
+  await expect(copy).toContainText("Long replies, rereads the last 60 messages, rich reminders.");
+  await expect(copy.getByText("Modified", { exact: true })).toHaveCount(0);
+
+  // Its original values back, it says its own sentence again.
+  await request.post(`${API}/api/ways/balanced/reset`);
+  await page.reload();
+  await expect(balanced).toContainText(t("ways.summary.balanced"));
+  await expect(balanced.getByText("Modified", { exact: true })).toHaveCount(0);
+});
+
+// A built-in changed and a copy, in every language, on two phones at the largest text: the mark
+// and the sentence of values wrap rather than slide the page sideways.
+test.describe("a way changed and a copy fit settings at 390, 320 and a 32 px root", () => {
+  for (const locale of ["en", "fr", "de", "es"]) {
+    test(`in ${locale}`, async ({ page, request }) => {
+      await request.put(`${API}/api/ways/balanced`, { data: { history_limit: 1 } });
+      await request.post(`${API}/api/ways`, { data: { from: "maximum", name: "Copy" } });
+      await inLocale(page, locale);
+      await page.addInitScript(rootAt, "32px");
+      for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+        await page.setViewportSize(size);
+        await page.goto("about:blank");
+        await page.goto("/#/settings");
+        const balanced = page.locator("main a[href='#/settings/way/balanced']");
+        await expect(balanced).toContainText(t("ways.modified", {}, locale));
+        await expect(balanced).toContainText(t("ways.made.reading_one", {}, locale));
+        await expect(page.locator("main li a", { hasText: "Copy" })).toContainText(t("ways.made.readingAll", {}, locale));
+        await page.waitForLoadState("networkidle");
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
+        expect(await misfits(page), `at ${size.width}px`).toEqual([]);
+      }
+    });
+  }
+});
+
 test("a choice saves at a touch and the next turn plays it", async ({ page, request }) => {
   const convo = await conversationWithReply(request, { says: "rain" });
   for (let turn = 0; turn < 9; turn++) {

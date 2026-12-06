@@ -52,6 +52,8 @@ export function LorebookSection({
   const changeDraft = (changes: Partial<LoreDraft>) => {
     latest.current = { ...latest.current, ...changes };
     onDraftChange(latest.current);
+    // What Add entry said of the entry was said of the draft as it was.
+    setError(null);
   };
 
   // Read when a save is stopped, and not as the person types: the focus must not follow the keys.
@@ -207,7 +209,8 @@ export function LorebookSection({
         <button type="button" className="btn btn-ghost max-w-full self-end whitespace-normal !py-1.5 text-xs" onClick={addEntry}>
           <Plus className="h-3.5 w-3.5" /> {t("lorebook.addEntryButton")}
         </button>
-        {error && <p className="text-xs text-blood">{error}</p>}
+        {/* A stopped save says what the entry lacks in its own words: not twice. */}
+        {error && !(refused > 0 && read.kind === "unfinished") && <p className="text-xs text-blood">{error}</p>}
         {refused > 0 && read.kind === "unfinished" && (
           <div data-lore-unfinished className="flex flex-col gap-2 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2">
             {/* Keyed by the save it answers: each stopped save is said again, once. */}

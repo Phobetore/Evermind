@@ -24,11 +24,14 @@ class Paced:
     script: ClassVar[list[str]] = []
     linger = False
     pause = 0.02
+    thoughts = 0  # characters of reasoning before the first piece, as a model that thinks says
 
     def __init__(self, connection):
         self.connection = connection
 
     async def stream_chat(self, payload):
+        if Paced.thoughts:
+            yield ProviderEvent(type="thought", count=Paced.thoughts)
         for piece in Paced.script:
             yield ProviderEvent(type="delta", text=piece)
             await asyncio.sleep(Paced.pause)
@@ -39,7 +42,7 @@ class Paced:
 
 @pytest.fixture()
 def paced(monkeypatch):
-    Paced.script, Paced.linger, Paced.pause = [REPLY], False, 0.02
+    Paced.script, Paced.linger, Paced.pause, Paced.thoughts = [REPLY], False, 0.02, 0
     monkeypatch.setattr("app.services.chat_service.get_provider", Paced)
     return Paced
 
@@ -144,6 +147,22 @@ async def test_a_continuation_that_only_says_the_reply_again_adds_nothing(client
     assert (await messages_of(client, convo_id))[-1]["variants"] == [REPLY]
     # The call wrote words, but none the reply did not have.
     assert [row["outcome"] for row in await recorded("continue")] == ["empty"]
+
+
+async def test_a_model_that_thought_then_only_said_the_reply_again_had_nothing_to_add(client, paced):
+    convo_id = await answered(client, paced)
+    paced.thoughts, paced.script = 1200, ["...comme un homme ", "qui compte"]
+
+    outcome = await send(client, convo_id, content=None, mode="continue")
+
+    # It wrote words after thinking: it did not spend its room thinking.
+    assert outcome["kind"] == "nothing_added"
+    assert (await messages_of(client, convo_id))[-1]["variants"] == [REPLY]
+
+    # One that thought and wrote nothing did.
+    paced.script = []
+    outcome = await send(client, convo_id, content=None, mode="continue")
+    assert outcome["kind"] == "model_only_thought"
 
 
 async def test_a_continuation_that_ends_while_its_start_is_held_shows_it_joined(client, paced):

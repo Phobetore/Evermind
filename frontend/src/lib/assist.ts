@@ -182,13 +182,23 @@ export interface AssistOutcome {
   missing: AssistField[];
   /** The model ran out of room. */
   cut: boolean;
+  /** Part of the answer could not be read. */
+  unread: boolean;
   stopped: boolean;
   error: AssistState["error"];
 }
 
 export function outcome(state: AssistState): AssistOutcome {
   const { lore_entries: lore = [], ...fields } = state.draft ?? {};
-  return { fields, lore, missing: state.missing, cut: state.cut, stopped: state.stopped, error: state.error };
+  return {
+    fields,
+    lore,
+    missing: state.missing,
+    cut: state.cut,
+    unread: state.unread === true,
+    stopped: state.stopped,
+    error: state.error,
+  };
 }
 
 const isEmpty = (value: unknown) =>
@@ -200,6 +210,22 @@ export function fieldsToTake(form: Partial<CharacterInput>, fields: Partial<Char
   return Object.fromEntries(
     Object.entries(fields).filter(([key]) => isEmpty(form[key as keyof CharacterInput])),
   ) as Partial<CharacterInput>;
+}
+
+/** Whether the card lacks nothing the assistant writes: every field filled, and a lorebook entry
+ *  with a key, as the server judges it. Asked then, the model only adds lorebook entries. */
+export function nothingMissing(form: Partial<CharacterInput>, lore: { keys: string[] }[]): boolean {
+  const filled = ASSIST_FIELDS.every(
+    (field) => field === "lore_entries" || !isEmpty(form[field as keyof CharacterInput]),
+  );
+  return filled && lore.some((entry) => entry.keys.some((key) => key.trim()));
+}
+
+/** What a job asked of a card that lacked nothing added: lorebook entries, as no field changes. */
+export function addedToAFullCard(entries: number, t: Translate): string {
+  return entries > 0
+    ? t("characters.assist.addedLore", { count: entries })
+    : t("characters.assist.addedNothing");
 }
 
 /** Whether anything of the card came. */
@@ -254,7 +280,13 @@ export function describeOutcome(
   const said: string[] = [];
   if (ended.error) said.push(describeFailure({ kind: ended.error.kind, message: ended.error.error, reason: ended.error.reason }, t));
   if (ended.missing.length > 0) {
-    const key = ended.cut ? "missingCut" : ended.stopped ? "missingStopped" : "missing";
+    const key = ended.cut
+      ? "missingCut"
+      : ended.stopped
+        ? "missingStopped"
+        : ended.unread
+          ? "missingUnread"
+          : "missing";
     said.push(t(`characters.assist.${key}`, { fields: ended.missing.map(label).join(", ") }));
   }
   return said.length > 0 ? said.join(" ") : null;

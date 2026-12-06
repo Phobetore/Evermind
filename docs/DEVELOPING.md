@@ -380,6 +380,157 @@ Three things are worth knowing before changing it:
   as instruction rather than as its voice, so it is only ever a fallback.
   Observed on `rocinante-x-12b-v1`; `snowpiercer-15b-v4` handles either.
 
+## Replies that repeat
+
+Some models, once they loop, say the same sentence again up to their ceiling, or chain clause
+after clause that opens alike, and every reply after copies them. `prompting/repeats.py` tells
+such a reply and where its repeat begins; `frontend/src/engine/repeats.ts` is its twin, and
+`backend/tests/cases/repeats.json` holds both. `cut_repeat` gives the text kept, or nothing when
+the text does not loop; `repeat_start` gives the place, in Python only, since a place counts code
+points there and UTF-16 units in TypeScript.
+
+The words read are runs of letters and digits, lowercased, an apostrophe between two of them
+included: "j'ai", "c'est", "I'm" are one word (`repeat_words`). Three signs tell a loop:
+
+- **a cycle**: the same 2 to 60 words, 3 of them different at least, said 8 times in a row or
+  more, the repeats covering 200 words or more;
+- **a chain**: 35 clauses in a row or more that open on the same two words, 200 words in all. A
+  clause runs up to `, ; : . ! ? …`, a line break, `*`, `—`, `«`, `»` or `"`; its first word is
+  passed over when it is a conjunction such as "et", "and", "y" or "und", and only the first;
+- **a sequence**: 8 words, 4 of them different at least, said 25 times anywhere in the text, none
+  overlapping the time counted before.
+
+Once a sign tells a loop, the same signs set lower (4 times and 40 words, 12 clauses and 80 words,
+4 times) find where it began, since a loop often starts in a repeat too short to tell one alone.
+The text is cut at the second time of the earliest of them: what came before and the first time
+are kept, never an empty text, without the spaces, commas, semicolons, colons and line breaks it
+would end on, nor what stands there to open the second time: a list's number at the start of a
+line, and the marks and symbols after a space, emoji included (an asterisk, a quote, a dash, a
+list's bullet, a musical note), when the same stands just before the first time. A note or an
+emoji that closes each time stays, and so does a sentence end or a closing mark after a space
+("parti ?", "là-bas. »"), unless only spaces, marks and a list's number stand before it on its
+line, or it holds to the word after it ("… il" at the start of a line or after "2)", "»Ich").
+
+What is a letter or a digit, a mark or a symbol (punctuation, symbols, emoji and format
+characters such as the joiner) and a closing mark is what Unicode 15.1 says, from tables both
+engines read, `prompting/unicode_classes.py` and `frontend/src/engine/unicodeClasses.ts`, never
+what the runtime's own Unicode says: Python 3.13 knows 15.1, Python 3.14 and Node 22 know 16.0,
+and a browser may know an older or a newer one. A character Unicode assigned after 15.1 is
+neither a letter nor a mark in either engine, so a letter or an emoji new in Unicode 16 that
+opens each time of a loop stays at the end of the text kept. 15.1 is the version the cases were
+written under, and every letter of it is lowercased alike by Python 3.13 and Node 22. From
+`backend/`, under a Python whose Unicode is 15.1, `python -m tests.test_repeats` writes both
+tables; `tests/test_repeats.py` holds that they are one and that they are 15.1's.
+
+A loop is never sent back to a model: once one is in the story, the replies after it copy it (6
+of 8 replies looped after a story whose last three replies looped, 1 of 8 once those were sent
+cut). `cut_before_repeat` gives what is sent: the repeat left out whole, its first time too, back
+to the last sentence end before it, which is a `.`, `!`, `?`, `…`, `*` or `»` followed by a space
+or the end of the text, unless only spaces, marks and a list's number stand before it on its line.
+With none before, what comes before the first time is sent, without what it would end on: the
+spaces, commas, semicolons, colons and line breaks, what opens its line, and the marks after a
+space that open the first time. A text that loops from its first word gives `""`, and its first
+time is sent once instead (`cut_repeat`), so that no turn is ever empty. The repeat is the one the
+text kept is cut on, and begins at its first time, the earliest of the signs that place it (a
+chain's first clause that opens on "et" a word before a cycle), and of a cycle whose first time
+holds that place: a cycle's times follow one another with nothing between, so a line a paragraph
+says twice, placing the repeat inside the paragraph's first time, still has the whole paragraph
+left out. Another sign's first time is not the loop's: a sentence said again after a loop would
+have the whole text left out, and the loop sent once in its place. The engines send each turn of
+the character's that way (`sent_text`), once a card's markers are resolved, and so each passage of
+the character's recalled under RELEVANT PAST and an opening folded into the system prompt; the
+player's turns go as they are, and what is stored never changes. A version stopped for repeating
+itself sends what its stop left to send (`meta.repeated`), for as long as its stored text still
+opens with it: that is read before the markers are resolved, since it was cut from the stored
+text, and its own markers are resolved after. The high signs decide here too: lower ones would
+cut, from every turn, a status table or a refrain each reply carries, and the model would stop
+writing it. A reply that repeats itself, or was stopped for it, is not continued
+(`reply_repeats`): the model would read it cut, and what it added would be glued to the loop the
+story stores.
+
+A reply, a version written again or a continuation is stopped as soon as it loops
+(`chat_service.run_turn`): its text, as it would be saved, is read each time 200 more characters
+have arrived (`REPEAT_CHECK_CHARS`) and once more at the stream's end. Once it loops, what is kept
+is fixed there (`cut_repeat`: more of the same could place the repeat elsewhere), the stream is
+left, which closes the request, and the call's row says `cut`. The version keeps what came before
+the repeat with its first time, saved as a whole reply is, never cut short nor at its ceiling, and
+`meta.repeated` marks it by its index with the AI that wrote it and what a model is sent of it
+(`sent`, `cut_before_repeat` read on what arrived, always the start of what is kept). Pages that
+follow the turn are given the kept text in place of what they were shown (`Turn.replace`). A
+continuation only ever loses what it adds; one that keeps nothing puts the reply back as it was
+before the turn and adds nothing. A version stopped so teaches its AI nothing (no length of its
+own, no count of what it wrote). Rewritten by hand, it loses its mark, as it loses `ceiling`. The
+page says why under the last reply and offers to write it again, as it does under one cut at its
+ceiling whose words loop, and never offers Continue under a reply that loops or was stopped for it
+(`lib/cutShort.ts`); an older one keeps a short mark. A stop by the person, before the loop was
+seen, stays theirs (`interrupted`).
+
+The pen has a room of its own and the same stop. It asks for one short paragraph, yet was sent a
+reply's ceiling (1024, 2048): the longest healthy pen measured is 107 tokens, and one that looped
+wrote 704 words. `ai_call.pen_ceiling` gives the ceiling it is sent, `PEN_ROOM` (500 tokens, about
+330 words) at most, under the one the call has: a ceiling set by hand below it stays, one that is
+not sent is not sent for the pen either, and a model that reasons keeps what it has, its thinking
+would take the room (a pen that spends it all thinking fails as it did and teaches its AI that it
+reasons, so the next is not sent it). A pen that sends nothing, or only thinking between `<think>`
+tags, and ends on a room of its own, narrower than its AI's, teaches the same: some models reason
+and show none of it. One that wrote, if only blanks, a loop or a line the box is never given, is
+told `model_empty` and teaches nothing; nor does one that ends empty on its AI's own ceiling, and a
+reply learns only from reasoning it shows and, when it wrote, is never told it only thought.
+Anthropic's pen is sent the room though its reply is sent the 4096 it requires. The room is not
+smaller because the stop must see a loop inside it: the loops measured, the fake model's and the
+704 words above, are seen once some 410 to 440 tokens of them have come, and their stream is
+closed before its end from some 470 to 480. At 300 the ceiling would end them first and the box
+would be given them. Only `max_tokens` changes in what is sent; the story is the one a reply
+reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CHECK_CHARS` and
+once at the end, `cut_repeat`), closes it at the first repeat and gives the box what the pen added
+before it. With a start typed, the text looked at is the start and the pen's words joined as the
+page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen that
+wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling.
+
+A known limit of the room: a pen that says a passage again only a few times and ends on its own,
+which the detector does not see (the last of the known limits below), is bounded by the room
+alone, and up to 500 tokens of it reach the box. One pen measured does so, a sentence said three
+times in 385 words, ended at 510 tokens. A room of 300 would have cut it before its second time,
+but given the box the start of the 704 words above, a loop the stop cannot see so soon. No room
+serves both; this one is set for the loop that runs to its ceiling.
+
+The thresholds come from 165 healthy replies of two testers and two models (none is cut), 55
+replies of a model that loops (44 caught, 38 of the 39 that run 600 words or more), and 106
+healthy texts written to repeat on purpose: prayers, songs sung in full, chants, litanies, logs,
+tables, lists, four of them still cut (below). A false alarm is the worst outcome, so they are set
+high, and a loop missed costs what it cost before. A model that loops otherwise, or a healthy
+reply taken for a loop, is settled with new cases in `repeats.json`, never by moving a threshold
+without replies to measure it on. The known limits, all but the last shown by cases with "known
+limit" in their name:
+
+- healthy texts that are still cut: a decade of the rosary, ten whole Hail Marys in a row; a
+  crowd that shouts a three-word cry 67 times or more; a refrain line sung twenty-five times or
+  more, as in "Old MacDonald" with thirteen animals, and the same way a table, a list or a listing
+  of code that says the same eight words on twenty-five lines, since the sequence counts its times
+  anywhere in a reply (forty lines of SQL that each add a column are cut after the first); a
+  song that adds a line each verse sung in full, as "There's a Hole in the Bottom of the
+  Sea" to its seventh verse. No threshold clears the rosary without losing a runaway: a cycle that
+  needs 415 words or 11 times loses two of the 55 loops, one of them a runaway, and one that reads
+  no period as long as the Hail Mary's 46 words loses that runaway;
+- a loop of two sentences in a language written without spaces (Chinese, Japanese) is not seen:
+  each sentence is one word there, and a cycle needs three different words. Three sentences or
+  more are seen. The chain and the sequence see nothing there either (no spaces, and `。，` are
+  not clause marks);
+- a loop whose every time runs past 60 words is no cycle: a paragraph of 61 words said eight
+  times is not seen, unless its clauses open alike, and the sequence sees it from its 25th time;
+- once a reply loops, the lower signs read all of it, so a chorus, an anaphora or a table said on
+  purpose earlier in that reply is taken for where the loop began, and the reply is cut at its
+  second time: a sea shanty's chorus sung four times, then a loop, keeps the shanty's first three
+  lines. Only a reply that loops loses words this way, and none of the healthy replies above
+  holds such a repeat. Reading the lower signs only near the loop would keep the chorus when
+  the loop comes a paragraph later, not when it follows at once, and would keep 553, 454, 249 and
+  235 words of where four of the 39 runaways began, against 70, 74, 41 and 63;
+- loops that stop on their own after a few repeats (a chain of 9, 13 or 14 clauses, a passage said
+  4 or 5 times, eight words said 11 times in 420 words) are not caught, nor a reply of 790 words
+  whose clauses that open alike are mixed with others every few clauses: 11 of the 55.
+
+A change that heals one of these changes its case on purpose (`CHANGED_ON_PURPOSE`).
+
 ## The memory of a long story
 
 A conversation remembers by facts and a summary, both tied to the story by message positions.
@@ -497,7 +648,11 @@ those copied names; only "Clear the history" removes rows.
   the AIs reads too: a local family at a private address with no price typed), and
   `cost_of` gives the cost: what the service reported; else,
   away from home, what the whole price makes; else nothing known. A refusal costs
-  zero, never "no price". A price counts only whole (read and written).
+  zero, never "no price". A price counts only whole (read and written). A call that did
+  not end on its own says `cut` (migration `026_call_cut.sql`): its model ran into its
+  ceiling, or Evermind stopped a reply that was repeating itself; it stays `whole`, and
+  the export writes `cut` for its outcome. One stopped is counted on what arrived
+  before the stop, estimated where the server never said it.
   `cost_upstream` is kept only when the service says the call was made with a key
   of one's own (`is_byok: true`, in the usage or in OpenRouter's record): on any
   other call OpenRouter's `upstream_inference_cost` is already inside its `cost`,
@@ -649,11 +804,21 @@ Some things cannot be the same between Python and JavaScript:
 - an integer past 2^53, which a double rounds, and one in a model's answer past
   the largest double (about 1.8e308), which JavaScript reads as Infinity;
 - the letters that only Unicode 16 cases, which Node knows and Python 3.13 does not;
+- a letter of Unicode 15.1 that has a small form, in a browser or a Python whose Unicode is
+  older than that letter (Python 3.11 knows Unicode 14.0, Python 3.12 knows 15.0): the repeat
+  detector reads it as a letter there too, from its tables, but `str.lower()` or the browser
+  does not lower it, so a word written in capitals and in small letters is one word in Python
+  3.13 and two there;
 - a text that grows past the longest string V8 accepts, such as a name repeated
   by thousands of `{{char}}`;
 - a whole float such as `3.0` given as input, which `JSON.parse` hands back as an
   integer;
 - an object key that reads as an integer, which JavaScript lists first.
+
+What a letter, a digit or a mark is, the repeat detector asks of no runtime: both engines read
+it from the tables of Unicode 15.1 they hold (see "Replies that repeat"), so a letter or an emoji
+Unicode added later, such as U+A7CB or U+1FAE9, is neither, in Python whatever its version and
+in any browser.
 
 ## Cards kept whole
 

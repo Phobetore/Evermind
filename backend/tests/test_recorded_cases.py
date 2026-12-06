@@ -20,7 +20,17 @@ from pydantic import ValidationError
 from app.db import MIGRATIONS_DIR
 from app.errors import AppError, _length_refusal
 from app.models import schemas
-from app.prompting import defaults, engine, lorebook, macros, memory_changes, payloads, tokens, ways
+from app.prompting import (
+    defaults,
+    engine,
+    lorebook,
+    macros,
+    memory_changes,
+    payloads,
+    repeats,
+    tokens,
+    ways,
+)
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
 from app.repositories import characters as characters_repo
 from app.repositories import conversations as conversations_repo
@@ -98,6 +108,11 @@ def parse_llm_json(text):
 def partial_json(text):
     fields, writing = llm_json.partial_json(text)
     return {"fields": _finite(fields), "writing": writing}
+
+
+def card_fields_after(text):
+    fields, unread = card_assistant.card_fields_after(text)
+    return {"fields": _finite(fields), "unread": unread}
 
 
 def with_room_for_a_card(connection, payload):
@@ -256,18 +271,19 @@ FUNCTIONS = {f.__name__: f for f in (
     memory_reply, consolidation_reply, summary_passes, default_prompts,
     build_chat_payload,
     engine.match_lore, engine.select_facts, engine.active_content, engine.is_out_of_character,
-    engine.split_examples, engine.speaking_name, engine.opening_greetings,
+    engine.split_examples, engine.speaking_name, engine.opening_greetings, engine.opening_variant,
     lorebook.key_matches, lorebook.strip_decorators,
     macros.substitute, macros.substitute_original, macros.has_original_macro, macros.expand_macros,
     tokens.estimate_tokens, engine.strip_thought, engine.trim_reply, payloads.words,
-    engine.join_continuation, engine.continuation_settled,
+    engine.join_continuation, engine.continuation_settled, repeats.cut_repeat, repeats.repeat_words,
+    repeats.cut_before_repeat,
     memory_changes.is_movable, payloads.movable_facts, payloads.consolidation_groups,
     memory_changes.answer_texts,
     memory_changes.unreadable_facts, memory_changes.summary_after,
     build_impersonate_payload, build_extraction_payload, build_consolidation_payload,
     build_card_payload,
     parse_llm_json, partial_json,
-    card_assistant.clean_card_draft, with_room_for_a_card,
+    card_assistant.clean_card_draft, with_room_for_a_card, card_fields_after,
     continue_instruction, auto_title, conversations_repo.branch_title,
     card_text.card_excerpt, card_text.cards_found, card_text.fold,
     backdrop_request, backdrop.new_picture, cleared_backdrop,

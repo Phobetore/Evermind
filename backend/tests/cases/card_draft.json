@@ -850,6 +850,82 @@
      }
     ]
    }
+  },
+  {
+   "fn": "card_fields_after",
+   "name": "the fields after a line that cannot be read are read from their names on",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she says.\"], \"example_dialogues\": \"<START>\", \"tags\": [\"noir\"], \"lore_entries\": [{\"keys\": [\"Mei\"], \"content\": \"His sister.\"}]}"
+   },
+   "expected": {
+    "fields": {
+     "example_dialogues": "<START>",
+     "tags": [
+      "noir"
+     ],
+     "lore_entries": [
+      {
+       "keys": [
+        "Mei"
+       ],
+       "content": "His sister."
+      }
+     ]
+    },
+    "unread": "alternate_greetings"
+   }
+  },
+  {
+   "fn": "card_fields_after",
+   "name": "a second break leaves out the field it cuts, and the fields after it are read",
+   "input": {
+    "text": "{\"name\": \"N\", \"greeting\": \"A \"b\", c.\", \"personality\": \"x\", \"scenario\": \"S \"t\", u.\", \"tags\": [\"a\"]}"
+   },
+   "expected": {
+    "fields": {
+     "personality": "x",
+     "tags": [
+      "a"
+     ]
+    },
+    "unread": "greeting"
+   }
+  },
+  {
+   "fn": "card_fields_after",
+   "name": "an answer read whole has nothing after",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"tags\": [\"a\"]}"
+   },
+   "expected": {
+    "fields": {},
+    "unread": null
+   }
+  },
+  {
+   "fn": "card_fields_after",
+   "name": "an answer cut short has nothing after: the field being written is no break",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"greeting\": \"She wai"
+   },
+   "expected": {
+    "fields": {},
+    "unread": null
+   }
+  },
+  {
+   "fn": "card_fields_after",
+   "name": "a field read before the break is not read again from a later name",
+   "input": {
+    "text": "{\"name\": \"Nyra\", \"greeting\": \"A \"b\", c.\", \"tagline\": \"T\", \"description\": \"She says \\\"name\\\": no.\", \"name\": \"Other\"}"
+   },
+   "expected": {
+    "fields": {
+     "tagline": "T",
+     "description": "She says \"name\": no."
+    },
+    "unread": "greeting"
+   }
   }
  ]
 }

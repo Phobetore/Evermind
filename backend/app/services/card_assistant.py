@@ -9,6 +9,7 @@ row of `calls`, like any other. Uses the requested AI, else the default one.
 
 import asyncio
 import logging
+import re
 import time
 import uuid
 from contextlib import aclosing
@@ -31,7 +32,7 @@ from ..errors import (
     error_body,
 )
 from ..models.schemas import CardAssistRequest
-from ..prompting.engine import PromptPayload
+from ..prompting.engine import PromptPayload, strip_thought
 from ..prompting.payloads import (
     CONTEXT_MARGIN,
     LIST_FIELDS,
@@ -49,7 +50,7 @@ from ..repositories import models as models_repo
 from ..repositories import settings as settings_repo
 from . import calls
 from .ai_call import call_for, reply_room
-from .llm_json import describe_answer, parse_llm_json, partial_json
+from .llm_json import describe_answer, parse_llm_json, partial_json, partial_reading
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,9 @@ _MAX_LORE_ENTRIES = 8
 # The fields of a card the model is asked for, in the order the prompt asks for them.
 CARD_FIELDS = ("name", "tagline", "description", "personality", "scenario", "greeting",
                "alternate_greetings", "example_dialogues", "tags", "lore_entries")
+
+# A card's field written as a name, where the reading of an answer can start again.
+_FIELD_NAME = re.compile(r'"(' + "|".join(CARD_FIELDS) + r')"[ \t\r\n]*:')
 
 # A whole card with a lorebook runs past 2048 tokens, and a card cut short loses its last fields.
 _CEILING = 4096
@@ -149,6 +153,33 @@ def clean_card_draft(draft: dict) -> dict:
     return out
 
 
+def card_fields_after(text: str) -> tuple[dict, str | None]:
+    """The card's fields an answer holds past where its reading stopped short of the end, read
+    again from each field's name on, and the field the stop left unread. Nothing when the answer
+    reads whole, or up to where it stops: a field being written is no break.
+
+    A field read before the stop is not taken again from a later name, and a field another stop
+    cuts further on is left out, as the first one is."""
+    reading = partial_reading(text)
+    if reading.stop is None:
+        return {}, None
+    answer = strip_thought(text)
+    before = {key for key in reading.fields if key != reading.field}
+    found: dict = {}
+    at = reading.stop
+    while name := _FIELD_NAME.search(answer, at):
+        part = partial_reading("{" + answer[name.start():])
+        for key, value in part.fields.items():
+            if (key in CARD_FIELDS and key not in found and key not in before
+                    and not (part.stop is not None and key == part.field)):
+                found[key] = value
+        if part.stop is None:
+            break
+        # The part's text has one character more than the answer's: the brace it opens with.
+        at = max(name.end(), name.start() + part.stop - 1)
+    return found, reading.field
+
+
 def _check_fits(connection: dict, payload: PromptPayload, request: CardAssistRequest) -> None:
     """Refuses a brief the connection's context cannot hold along with the instructions and room
     for a card, before the model is asked: past it, a server refuses the request, or quietly drops
@@ -207,6 +238,8 @@ class Job:
     ended: float | None = None
     draft: dict | None = None
     missing: list[str] = field(default_factory=list)
+    # The answer ended on its own and could not be read whole.
+    unread: bool = False
     error: dict | None = None
     finished: asyncio.Event = field(default_factory=asyncio.Event)
     reading: asyncio.Task | None = None  # the request to the model, which a stop cancels
@@ -341,15 +374,21 @@ async def _learn_it_reasons(call: dict) -> None:
                        type(exc).__name__)
 
 
+def _cleaned(parsed: dict, existing: dict) -> dict:
+    """What is kept of the fields read, without the lorebook's entries the card already has."""
+    cleaned = clean_card_draft(parsed)
+    if "lore_entries" in cleaned:
+        cleaned["lore_entries"] = _new_entries(cleaned["lore_entries"], existing)
+        if not cleaned["lore_entries"]:
+            del cleaned["lore_entries"]
+    return cleaned
+
+
 def _progress(job: Job) -> dict:
     """What the answer holds so far: read from the text when asked, not as each piece arrives."""
     if job.progress is None or job.progress[0] != job.written:
         parsed, writing = partial_json(job.text())
-        cleaned = clean_card_draft(parsed)
-        if "lore_entries" in cleaned:
-            cleaned["lore_entries"] = _new_entries(cleaned["lore_entries"], job.existing)
-            if not cleaned["lore_entries"]:
-                del cleaned["lore_entries"]
+        cleaned = _cleaned(parsed, job.existing)
         job.progress = (job.written, {
             "parsed": parsed,
             "cleaned": cleaned,
@@ -369,6 +408,16 @@ def _end(job: Job, error: BaseException | None) -> None:
     progress = _progress(job)
     whole = parse_llm_json(text) is not None
     draft = progress["cleaned"]
+    parsed = progress["parsed"]
+    # An answer that does not read whole, however it ended: what lies past where its reading
+    # stopped is read again from each field's name on, and the field the stop cut is left out, to
+    # be asked for again. Only one that ended on its own is said not to have been read.
+    unread = (error is None and not job.stopped and not whole and bool(text.strip())
+              and job.stop_reason != STOPPED_FOR_LENGTH)
+    if not whole:
+        after, cut_off = card_fields_after(text)
+        parsed = {**{k: v for k, v in parsed.items() if k != cut_off}, **after}
+        draft = _cleaned(parsed, job.existing)
 
     if error is not None:
         if isinstance(error, AppError):
@@ -383,12 +432,12 @@ def _end(job: Job, error: BaseException | None) -> None:
               MODEL_ONLY_THOUGHT)
     elif not text and (silence := unwritten(Answer(text, job.thought, job.stop_reason))):
         job.error = error_body(silence)
-    elif not draft and not progress["parsed"]:
+    elif not draft and not parsed:
         logger.warning("card assistant: unreadable answer, %s", describe_answer(text))
         _fail(job, "The model did not return a readable card. Try again.", MODEL_UNREADABLE)
     elif not draft:
         # The names tell why: a model that translated the field names, or nested the card under one key.
-        names = sorted(str(name)[:40] for name in progress["parsed"])[:12]
+        names = sorted(str(name)[:40] for name in parsed)[:12]
         logger.warning("card assistant: no card field in the answer, whose fields are %s; %s",
                        names, describe_answer(text))
         _fail(job, "The model returned an empty card. Try again.", MODEL_EMPTY)
@@ -411,7 +460,18 @@ def _end(job: Job, error: BaseException | None) -> None:
         isinstance(raw, dict) and words(raw.get("keys")) for raw in book)
     job.missing = [f for f in CARD_FIELDS if f not in (job.draft or {}) and f not in kept
                    and not (f == "lore_entries" and has_lore)]
-    if not whole and job.draft is not None and not job.stopped and not job.error:
+    job.unread = unread and job.error is None
+    if job.unread and job.draft is not None:
+        # Where the reading stopped and what is around it, which tells what the model wrote
+        # wrong; never the whole answer.
+        reading = partial_reading(text)
+        answer = strip_thought(text)
+        at = len(answer) if reading.stop is None else reading.stop
+        near = answer[max(0, at - 60):at + 60].replace("\r", "").replace("\n", "\\n")
+        logger.warning("card assistant: an answer could not be read past character %d of %d, in %s,"
+                       " missing %s: \"%s\"", at, len(answer), reading.field or reading.writing,
+                       job.missing, near)
+    elif not whole and job.draft is not None and not job.stopped and not job.error:
         logger.info("card assistant: a card was not finished (%s), missing %s; %s",
                     job.stop_reason, job.missing, describe_answer(text))
 
@@ -431,6 +491,7 @@ def _state_of(job: Job) -> dict:
         "draft": job.draft if ended else None,
         "missing": list(job.missing) if ended else [],
         "cut": ended and job.stop_reason == STOPPED_FOR_LENGTH,
+        "unread": job.unread,
         "stopped": job.stopped,
         "error": job.error if ended else None,
     }

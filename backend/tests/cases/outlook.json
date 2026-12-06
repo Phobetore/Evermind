@@ -75,7 +75,7 @@
     "current": {
      "model_id": null,
      "play_style": "balanced",
-     "used_tokens": 1156,
+     "used_tokens": 1184,
      "budget": 14377,
      "context_size": 16384,
      "messages_included": 3,
@@ -83,7 +83,7 @@
      "history_limit": 24,
      "reply_room": 1024,
      "parts": {
-      "card": 1085,
+      "card": 1113,
       "reminders": 0,
       "history": 71
      },
@@ -185,7 +185,7 @@
     "current": {
      "model_id": null,
      "play_style": "balanced",
-     "used_tokens": 1156,
+     "used_tokens": 1184,
      "budget": 14377,
      "context_size": 16384,
      "messages_included": 3,
@@ -193,7 +193,7 @@
      "history_limit": 24,
      "reply_room": 1024,
      "parts": {
-      "card": 1085,
+      "card": 1113,
       "reminders": 0,
       "history": 71
      },
@@ -221,7 +221,7 @@
      {
       "model_id": null,
       "play_style": "light",
-      "used_tokens": 1191,
+      "used_tokens": 1185,
       "budget": 14889,
       "context_size": 16384,
       "messages_included": 3,
@@ -229,7 +229,7 @@
       "history_limit": 16,
       "reply_room": 512,
       "parts": {
-       "card": 1120,
+       "card": 1114,
        "reminders": 0,
        "history": 71
       },
@@ -254,7 +254,7 @@
      {
       "model_id": null,
       "play_style": "balanced",
-      "used_tokens": 1156,
+      "used_tokens": 1184,
       "budget": 14377,
       "context_size": 16384,
       "messages_included": 3,
@@ -262,7 +262,7 @@
       "history_limit": 24,
       "reply_room": 1024,
       "parts": {
-       "card": 1085,
+       "card": 1113,
        "reminders": 0,
        "history": 71
       },
@@ -287,7 +287,7 @@
      {
       "model_id": null,
       "play_style": "immersive",
-      "used_tokens": 1211,
+      "used_tokens": 1199,
       "budget": 13353,
       "context_size": 16384,
       "messages_included": 3,
@@ -295,7 +295,7 @@
       "history_limit": 60,
       "reply_room": 2048,
       "parts": {
-       "card": 1140,
+       "card": 1128,
        "reminders": 0,
        "history": 71
       },
@@ -320,7 +320,7 @@
      {
       "model_id": null,
       "play_style": "maximum",
-      "used_tokens": 1211,
+      "used_tokens": 1199,
       "budget": 13353,
       "context_size": 16384,
       "messages_included": 3,
@@ -328,7 +328,7 @@
       "history_limit": 0,
       "reply_room": 2048,
       "parts": {
-       "card": 1140,
+       "card": 1128,
        "reminders": 0,
        "history": 71
       },
@@ -778,7 +778,7 @@
     "current": {
      "model_id": null,
      "play_style": "mine",
-     "used_tokens": 1420,
+     "used_tokens": 1417,
      "budget": 11305,
      "context_size": 16384,
      "messages_included": 5,
@@ -786,7 +786,7 @@
      "history_limit": 30,
      "reply_room": 4096,
      "parts": {
-      "card": 1151,
+      "card": 1148,
       "reminders": 120,
       "history": 149
      },
@@ -814,7 +814,7 @@
      {
       "model_id": null,
       "play_style": "light",
-      "used_tokens": 1401,
+      "used_tokens": 1403,
       "budget": 14889,
       "context_size": 16384,
       "messages_included": 5,
@@ -822,7 +822,7 @@
       "history_limit": 8,
       "reply_room": 512,
       "parts": {
-       "card": 1132,
+       "card": 1134,
        "reminders": 120,
        "history": 149
       },
@@ -847,7 +847,7 @@
      {
       "model_id": null,
       "play_style": "balanced",
-      "used_tokens": 1376,
+      "used_tokens": 1403,
       "budget": 14377,
       "context_size": 16384,
       "messages_included": 5,
@@ -855,7 +855,7 @@
       "history_limit": 24,
       "reply_room": 1024,
       "parts": {
-       "card": 1107,
+       "card": 1134,
        "reminders": 120,
        "history": 149
       },
@@ -880,7 +880,7 @@
      {
       "model_id": null,
       "play_style": "immersive",
-      "used_tokens": 1420,
+      "used_tokens": 1417,
       "budget": 12401,
       "context_size": 16384,
       "messages_included": 5,
@@ -888,7 +888,7 @@
       "history_limit": 60,
       "reply_room": 3000,
       "parts": {
-       "card": 1151,
+       "card": 1148,
        "reminders": 120,
        "history": 149
       },
@@ -913,7 +913,7 @@
      {
       "model_id": null,
       "play_style": "maximum",
-      "used_tokens": 1420,
+      "used_tokens": 1417,
       "budget": 13353,
       "context_size": 16384,
       "messages_included": 5,
@@ -921,7 +921,7 @@
       "history_limit": 0,
       "reply_room": 2048,
       "parts": {
-       "card": 1151,
+       "card": 1148,
        "reminders": 120,
        "history": 149
       },
@@ -946,7 +946,7 @@
      {
       "model_id": null,
       "play_style": "mine",
-      "used_tokens": 1420,
+      "used_tokens": 1417,
       "budget": 11305,
       "context_size": 16384,
       "messages_included": 5,
@@ -954,7 +954,7 @@
       "history_limit": 30,
       "reply_room": 4096,
       "parts": {
-       "card": 1151,
+       "card": 1148,
        "reminders": 120,
        "history": 149
       },
@@ -979,7 +979,7 @@
      {
       "model_id": null,
       "play_style": "w2",
-      "used_tokens": 1401,
+      "used_tokens": 1403,
       "budget": 14377,
       "context_size": 16384,
       "messages_included": 5,
@@ -987,7 +987,7 @@
       "history_limit": 0,
       "reply_room": 1024,
       "parts": {
-       "card": 1132,
+       "card": 1134,
        "reminders": 120,
        "history": 149
       },
@@ -2565,7 +2565,7 @@
     "current": {
      "model_id": null,
      "play_style": "balanced",
-     "used_tokens": 3389,
+     "used_tokens": 3417,
      "budget": 14377,
      "context_size": 16384,
      "messages_included": 10,
@@ -2573,7 +2573,7 @@
      "history_limit": 10,
      "reply_room": 1024,
      "parts": {
-      "card": 1107,
+      "card": 1135,
       "reminders": 862,
       "history": 1420
      },
@@ -2601,7 +2601,7 @@
      {
       "model_id": null,
       "play_style": "light",
-      "used_tokens": 3130,
+      "used_tokens": 3133,
       "budget": 14889,
       "context_size": 16384,
       "messages_included": 8,
@@ -2609,7 +2609,7 @@
       "history_limit": 8,
       "reply_room": 512,
       "parts": {
-       "card": 1132,
+       "card": 1135,
        "reminders": 862,
        "history": 1136
       },
@@ -2634,7 +2634,7 @@
      {
       "model_id": null,
       "play_style": "balanced",
-      "used_tokens": 5300,
+      "used_tokens": 5327,
       "budget": 14377,
       "context_size": 16384,
       "messages_included": 24,
@@ -2642,7 +2642,7 @@
       "history_limit": 24,
       "reply_room": 1024,
       "parts": {
-       "card": 1107,
+       "card": 1134,
        "reminders": 785,
        "history": 3408
       },
@@ -2667,7 +2667,7 @@
      {
       "model_id": null,
       "play_style": "immersive",
-      "used_tokens": 10196,
+      "used_tokens": 10193,
       "budget": 12401,
       "context_size": 16384,
       "messages_included": 60,
@@ -2675,7 +2675,7 @@
       "history_limit": 60,
       "reply_room": 3000,
       "parts": {
-       "card": 1152,
+       "card": 1149,
        "reminders": 554,
        "history": 8490
       },
@@ -2700,7 +2700,7 @@
      {
       "model_id": null,
       "play_style": "maximum",
-      "used_tokens": 13305,
+      "used_tokens": 13302,
       "budget": 13353,
       "context_size": 16384,
       "messages_included": 83,
@@ -2708,7 +2708,7 @@
       "history_limit": 0,
       "reply_room": 2048,
       "parts": {
-       "card": 1152,
+       "card": 1149,
        "reminders": 420,
        "history": 11733
       },
@@ -2733,7 +2733,7 @@
      {
       "model_id": null,
       "play_style": "mine",
-      "used_tokens": 5895,
+      "used_tokens": 5892,
       "budget": 11305,
       "context_size": 16384,
       "messages_included": 30,
@@ -2741,7 +2741,7 @@
       "history_limit": 30,
       "reply_room": 4096,
       "parts": {
-       "card": 1151,
+       "card": 1148,
        "reminders": 484,
        "history": 4260
       },
@@ -2766,7 +2766,7 @@
      {
       "model_id": null,
       "play_style": "w2",
-      "used_tokens": 14375,
+      "used_tokens": 14377,
       "budget": 14377,
       "context_size": 16384,
       "messages_included": 91,
@@ -2774,7 +2774,7 @@
       "history_limit": 0,
       "reply_room": 1024,
       "parts": {
-       "card": 1132,
+       "card": 1134,
        "reminders": 382,
        "history": 12861
       },
@@ -4351,7 +4351,7 @@
     "current": {
      "model_id": null,
      "play_style": "immersive",
-     "used_tokens": 11698,
+     "used_tokens": 11701,
      "budget": 14889,
      "context_size": 16384,
      "messages_included": 60,
@@ -4359,7 +4359,7 @@
      "history_limit": 60,
      "reply_room": 512,
      "parts": {
-      "card": 1131,
+      "card": 1134,
       "reminders": 2077,
       "history": 8490
      },
@@ -4387,7 +4387,7 @@
      {
       "model_id": null,
       "play_style": "light",
-      "used_tokens": 3130,
+      "used_tokens": 3133,
       "budget": 14889,
       "context_size": 16384,
       "messages_included": 8,
@@ -4395,7 +4395,7 @@
       "history_limit": 8,
       "reply_room": 512,
       "parts": {
-       "card": 1132,
+       "card": 1135,
        "reminders": 862,
        "history": 1136
       },
@@ -4420,7 +4420,7 @@
      {
       "model_id": null,
       "play_style": "balanced",
-      "used_tokens": 6834,
+      "used_tokens": 6862,
       "budget": 14377,
       "context_size": 16384,
       "messages_included": 24,
@@ -4428,7 +4428,7 @@
       "history_limit": 24,
       "reply_room": 1024,
       "parts": {
-       "card": 1106,
+       "card": 1134,
        "reminders": 2320,
        "history": 3408
       },
@@ -4453,7 +4453,7 @@
      {
       "model_id": null,
       "play_style": "immersive",
-      "used_tokens": 11470,
+      "used_tokens": 11467,
       "budget": 12401,
       "context_size": 16384,
       "messages_included": 60,
@@ -4461,7 +4461,7 @@
       "history_limit": 60,
       "reply_room": 3000,
       "parts": {
-       "card": 1151,
+       "card": 1148,
        "reminders": 1829,
        "history": 8490
       },
@@ -4486,7 +4486,7 @@
      {
       "model_id": null,
       "play_style": "maximum",
-      "used_tokens": 13321,
+      "used_tokens": 13319,
       "budget": 13353,
       "context_size": 16384,
       "messages_included": 73,
@@ -4494,7 +4494,7 @@
       "history_limit": 0,
       "reply_room": 2048,
       "parts": {
-       "card": 1151,
+       "card": 1149,
        "reminders": 1847,
        "history": 10323
       },
@@ -4519,7 +4519,7 @@
      {
       "model_id": null,
       "play_style": "mine",
-      "used_tokens": 6430,
+      "used_tokens": 6427,
       "budget": 11305,
       "context_size": 16384,
       "messages_included": 30,
@@ -4527,7 +4527,7 @@
       "history_limit": 30,
       "reply_room": 4096,
       "parts": {
-       "card": 1151,
+       "card": 1148,
        "reminders": 1019,
        "history": 4260
       },
@@ -4552,7 +4552,7 @@
      {
       "model_id": null,
       "play_style": "w2",
-      "used_tokens": 14275,
+      "used_tokens": 14277,
       "budget": 14377,
       "context_size": 16384,
       "messages_included": 79,
@@ -4560,7 +4560,7 @@
       "history_limit": 0,
       "reply_room": 1024,
       "parts": {
-       "card": 1132,
+       "card": 1134,
        "reminders": 1974,
        "history": 11169
       },
@@ -5745,7 +5745,7 @@
     "current": {
      "model_id": null,
      "play_style": "maximum",
-     "used_tokens": 2095,
+     "used_tokens": 2083,
      "budget": 1803,
      "context_size": 4096,
      "messages_included": 1,
@@ -5753,7 +5753,7 @@
      "history_limit": 0,
      "reply_room": 2048,
      "parts": {
-      "card": 1104,
+      "card": 1092,
       "reminders": 884,
       "history": 107
      },
@@ -5781,7 +5781,7 @@
      {
       "model_id": null,
       "play_style": "light",
-      "used_tokens": 3318,
+      "used_tokens": 3311,
       "budget": 3339,
       "context_size": 4096,
       "messages_included": 15,
@@ -5789,7 +5789,7 @@
       "history_limit": 16,
       "reply_room": 512,
       "parts": {
-       "card": 1120,
+       "card": 1113,
        "reminders": 593,
        "history": 1605
       },
@@ -5814,7 +5814,7 @@
      {
       "model_id": null,
       "play_style": "balanced",
-      "used_tokens": 3361,
+      "used_tokens": 3389,
       "budget": 2827,
       "context_size": 4096,
       "messages_included": 1,
@@ -5822,7 +5822,7 @@
       "history_limit": 24,
       "reply_room": 1024,
       "parts": {
-       "card": 1050,
+       "card": 1078,
        "reminders": 2204,
        "history": 107
       },
@@ -5847,7 +5847,7 @@
      {
       "model_id": null,
       "play_style": "immersive",
-      "used_tokens": 2095,
+      "used_tokens": 2083,
       "budget": 1803,
       "context_size": 4096,
       "messages_included": 1,
@@ -5855,7 +5855,7 @@
       "history_limit": 60,
       "reply_room": 2048,
       "parts": {
-       "card": 1104,
+       "card": 1092,
        "reminders": 884,
        "history": 107
       },
@@ -5880,7 +5880,7 @@
      {
       "model_id": null,
       "play_style": "maximum",
-      "used_tokens": 2095,
+      "used_tokens": 2083,
       "budget": 1803,
       "context_size": 4096,
       "messages_included": 1,
@@ -5888,7 +5888,7 @@
       "history_limit": 0,
       "reply_room": 2048,
       "parts": {
-       "card": 1104,
+       "card": 1092,
        "reminders": 884,
        "history": 107
       },
@@ -7073,7 +7073,7 @@
     "current": {
      "model_id": null,
      "play_style": "maximum",
-     "used_tokens": 1997,
+     "used_tokens": 1985,
      "budget": 824,
      "context_size": 2048,
      "messages_included": 1,
@@ -7081,7 +7081,7 @@
      "history_limit": 0,
      "reply_room": 2048,
      "parts": {
-      "card": 1104,
+      "card": 1092,
       "reminders": 786,
       "history": 107
      },
@@ -7109,7 +7109,7 @@
      {
       "model_id": null,
       "play_style": "light",
-      "used_tokens": 1861,
+      "used_tokens": 1854,
       "budget": 1336,
       "context_size": 2048,
       "messages_included": 1,
@@ -7117,7 +7117,7 @@
       "history_limit": 16,
       "reply_room": 512,
       "parts": {
-       "card": 1085,
+       "card": 1078,
        "reminders": 669,
        "history": 107
       },
@@ -7142,7 +7142,7 @@
      {
       "model_id": null,
       "play_style": "balanced",
-      "used_tokens": 3361,
+      "used_tokens": 3389,
       "budget": 824,
       "context_size": 2048,
       "messages_included": 1,
@@ -7150,7 +7150,7 @@
       "history_limit": 24,
       "reply_room": 1024,
       "parts": {
-       "card": 1050,
+       "card": 1078,
        "reminders": 2204,
        "history": 107
       },
@@ -7175,7 +7175,7 @@
      {
       "model_id": null,
       "play_style": "immersive",
-      "used_tokens": 1997,
+      "used_tokens": 1985,
       "budget": 824,
       "context_size": 2048,
       "messages_included": 1,
@@ -7183,7 +7183,7 @@
       "history_limit": 60,
       "reply_room": 2048,
       "parts": {
-       "card": 1104,
+       "card": 1092,
        "reminders": 786,
        "history": 107
       },
@@ -7208,7 +7208,7 @@
      {
       "model_id": null,
       "play_style": "maximum",
-      "used_tokens": 1997,
+      "used_tokens": 1985,
       "budget": 824,
       "context_size": 2048,
       "messages_included": 1,
@@ -7216,7 +7216,7 @@
       "history_limit": 0,
       "reply_room": 2048,
       "parts": {
-       "card": 1104,
+       "card": 1092,
        "reminders": 786,
        "history": 107
       },
@@ -8419,7 +8419,7 @@
     "current": {
      "model_id": null,
      "play_style": "roomy",
-     "used_tokens": 1881,
+     "used_tokens": 1868,
      "budget": 1803,
      "context_size": 4096,
      "messages_included": 1,
@@ -8427,7 +8427,7 @@
      "history_limit": 12,
      "reply_room": 3000,
      "parts": {
-      "card": 1105,
+      "card": 1092,
       "reminders": 669,
       "history": 107
      },
@@ -8455,7 +8455,7 @@
      {
       "model_id": null,
       "play_style": "light",
-      "used_tokens": 3318,
+      "used_tokens": 3311,
       "budget": 3339,
       "context_size": 4096,
       "messages_included": 15,
@@ -8463,7 +8463,7 @@
       "history_limit": 16,
       "reply_room": 512,
       "parts": {
-       "card": 1120,
+       "card": 1113,
        "reminders": 593,
        "history": 1605
       },
@@ -8488,7 +8488,7 @@
      {
       "model_id": null,
       "play_style": "balanced",
-      "used_tokens": 3361,
+      "used_tokens": 3389,
       "budget": 2827,
       "context_size": 4096,
       "messages_included": 1,
@@ -8496,7 +8496,7 @@
       "history_limit": 24,
       "reply_room": 1024,
       "parts": {
-       "card": 1050,
+       "card": 1078,
        "reminders": 2204,
        "history": 107
       },
@@ -8521,7 +8521,7 @@
      {
       "model_id": null,
       "play_style": "immersive",
-      "used_tokens": 2095,
+      "used_tokens": 2083,
       "budget": 1803,
       "context_size": 4096,
       "messages_included": 1,
@@ -8529,7 +8529,7 @@
       "history_limit": 60,
       "reply_room": 2048,
       "parts": {
-       "card": 1104,
+       "card": 1092,
        "reminders": 884,
        "history": 107
       },
@@ -8554,7 +8554,7 @@
      {
       "model_id": null,
       "play_style": "maximum",
-      "used_tokens": 2095,
+      "used_tokens": 2083,
       "budget": 1803,
       "context_size": 4096,
       "messages_included": 1,
@@ -8562,7 +8562,7 @@
       "history_limit": 0,
       "reply_room": 2048,
       "parts": {
-       "card": 1104,
+       "card": 1092,
        "reminders": 884,
        "history": 107
       },
@@ -8587,7 +8587,7 @@
      {
       "model_id": null,
       "play_style": "roomy",
-      "used_tokens": 1881,
+      "used_tokens": 1868,
       "budget": 1803,
       "context_size": 4096,
       "messages_included": 1,
@@ -8595,7 +8595,7 @@
       "history_limit": 12,
       "reply_room": 3000,
       "parts": {
-       "card": 1105,
+       "card": 1092,
        "reminders": 669,
        "history": 107
       },
@@ -9540,7 +9540,7 @@
     "current": {
      "model_id": null,
      "play_style": "w2",
-     "used_tokens": 5921,
+     "used_tokens": 5923,
      "budget": 14377,
      "context_size": 16384,
      "messages_included": 60,
@@ -9548,7 +9548,7 @@
      "history_limit": 0,
      "reply_room": 1024,
      "parts": {
-      "card": 1132,
+      "card": 1134,
       "reminders": 120,
       "history": 4669
      },
@@ -10495,7 +10495,7 @@
     "current": {
      "model_id": null,
      "play_style": "balanced",
-     "used_tokens": 3328,
+     "used_tokens": 3355,
      "budget": 14377,
      "context_size": 16384,
      "messages_included": 24,
@@ -10503,7 +10503,7 @@
      "history_limit": 24,
      "reply_room": 1024,
      "parts": {
-      "card": 1107,
+      "card": 1134,
       "reminders": 325,
       "history": 1896
      },
@@ -11690,7 +11690,7 @@
     "current": {
      "model_id": null,
      "play_style": "maximum",
-     "used_tokens": 10800,
+     "used_tokens": 10787,
      "budget": 185952,
      "context_size": 200000,
      "messages_included": 90,
@@ -11698,7 +11698,7 @@
      "history_limit": 0,
      "reply_room": 2048,
      "parts": {
-      "card": 1140,
+      "card": 1127,
       "reminders": 120,
       "history": 9540
      },

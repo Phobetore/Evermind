@@ -66,6 +66,9 @@ const ADAPTERS: Record<string, Adapter> = {
   split_examples: via(["splitExamples"], (i) => engine.splitExamples(i.text)),
   speaking_name: via(["speakingName"], (i) => engine.speakingName(i.character)),
   opening_greetings: via(["openingGreetings"], (i) => engine.openingGreetings(i.character, i.persona_name, i.convo_id)),
+  opening_variant: via(["openingVariant"], (i) =>
+    engine.openingVariant(i.character, i.persona_name, i.convo_id, i.opening),
+  ),
 
   substitute: via(["substitute"], (i) => engine.substitute(i.text, i.char_name, i.user_name)),
   substitute_original: via(["substituteOriginal"], (i) => engine.substituteOriginal(i.text, i.original)),
@@ -105,12 +108,19 @@ const ADAPTERS: Record<string, Adapter> = {
 
   clean_card_draft: via(["cleanCardDraft"], (i) => engine.cleanCardDraft(i.draft)),
   with_room_for_a_card: via(["withRoomForACard"], (i) => engine.withRoomForACard(i.connection, i.payload)),
+  card_fields_after: via(["cardFieldsAfter"], (i) => {
+    const [fields, unread] = engine.cardFieldsAfter(i.text);
+    return { fields, unread };
+  }),
 
   continue_instruction: via([], () => engine.CONTINUE_INSTRUCTION),
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
   branch_title: via(["branchTitle"], (i) => engine.branchTitle(i.title, i.taken)),
   join_continuation: via(["joinContinuation"], (i) => engine.joinContinuation(i.existing, i.body)),
   continuation_settled: via(["continuationSettled"], (i) => engine.continuationSettled(i.existing, i.body)),
+  cut_repeat: via(["cutRepeat"], (i) => engine.cutRepeat(i.text)),
+  cut_before_repeat: via(["cutBeforeRepeat"], (i) => engine.cutBeforeRepeat(i.text)),
+  repeat_words: via(["repeatWords"], (i) => engine.repeatWords(i.text)),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),

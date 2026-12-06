@@ -52,11 +52,18 @@ TEXT_FIELDS = ("name", "tagline", "description", "personality", "scenario",
 LIST_FIELDS = ("alternate_greetings", "tags")
 
 
+# What the player has typed in the box is the start of the message, kept as it is: the pen
+# writes what comes after it.
+PEN_BEGUN = ("{{user}} has already begun this message, and their words stay as they are: «{draft}». "
+             "Write only what comes after them, continuing their sentence if it is unfinished.")
+
+
 def build_impersonate_payload(character: dict, persona: dict | None, conversation: dict,
                               messages: list[dict], connection: dict,
-                              history_limit: int = 0) -> PromptPayload:
+                              history_limit: int = 0, draft: str = "") -> PromptPayload:
     """The prompt that ghost-writes the player's next message, from the same recent messages a
-    reply reads: the older ones are the story's summary's to tell, as they are for a reply."""
+    reply reads: the older ones are the story's summary's to tell, as they are for a reply.
+    ``draft``, what the player has typed of it; blank, the prompt is the one it always was."""
     char_name = speaking_name(character)
     user_name = (persona or {}).get("name") or "User"
     # Without what the card says to the character among the turns: the player's pen reads no
@@ -73,6 +80,11 @@ def build_impersonate_payload(character: dict, persona: dict | None, conversatio
     system = substitute(IMPERSONATE_PROMPT, char_name=char_name, user_name=user_name)
     if context_bits:
         system += "\n\n" + "\n\n".join(context_bits)
+    if draft and draft.strip():
+        # The names put in the sentence, never in the words typed, which go as they are.
+        before, after = (substitute(part, char_name=char_name, user_name=user_name)
+                         for part in PEN_BEGUN.split("{draft}"))
+        system += "\n\n" + before + draft.strip() + after
 
     # Flip roles: the character's turns become "user", the player's become
     # "assistant", so the model naturally continues as the player.

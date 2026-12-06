@@ -122,8 +122,33 @@ def acts(answer):
             and text.count("*") == 2)
 
 
+LOOP_START = ("*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* "
+              "Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas "
+              "tout, pas encore. Asseyez-vous d'abord. ")
+LOOP_SAID = "Elle nous a appelés. Elle nous a aidés. "
+
+
+def loops(answer, words: int = 400):
+    """Some forty healthy words, then the same two sentences again and again, ``words`` in all,
+    until its room runs out."""
+    text = answer["text"]
+    said = text.removeprefix(LOOP_START)
+    return (answer["status"] == 200 and said != text and len(text.split()) == words
+            and (LOOP_SAID * 200).startswith(said) and answer["finish"] == "length")
+
+
 CHAT_SWITCHES = {"MOCK_REASONS_ONLY": reasons_only, "MOCK_HITS_CEILING": hits_ceiling,
-                 "MOCK_WITHHOLDS": withholds, "MOCK_ACTS": acts}
+                 "MOCK_WITHHOLDS": withholds, "MOCK_ACTS": acts, "MOCK_LOOPS": loops}
+
+
+def test_a_model_that_loops_says_its_two_sentences_up_to_the_ceiling_it_was_sent(mock):
+    for ceiling in (300, 1024):
+        answer = ask(mock, CHAT, "MOCK_LOOPS", usage=True, ceiling=ceiling)
+        # What it wrote counts as the ceiling, give or take its last word.
+        assert ceiling <= answer["usage"]["completion_tokens"] < ceiling + 4
+        assert loops(answer, len(answer["text"].split()))
+    # The pen loops too.
+    assert loops(ask(mock, "You are ghost-writing Alex's next message to Vane.", "MOCK_LOOPS"))
 
 
 @pytest.mark.parametrize("switch", sorted(CHAT_SWITCHES))
@@ -340,3 +365,16 @@ def test_a_continuation_that_echoes_goes_on_with_another_reply_than_the_one_it_c
         text = continued(mock, held, "MOCK_ECHOES")
         assert "weighing something" not in text and "short laugh" not in text, text
         assert len(text.split()) > 10, text
+
+
+def test_a_card_with_a_stray_quote_holds_it_inside_an_alternate_opening_and_goes_on(mock):
+    system = "You are a card-writer."
+    text = ask(mock, system, "MOCK_STRAY_QUOTE")["text"]
+    whole = ask(mock, system, "an ordinary card")["text"]
+    assert json.loads(whole)["alternate_greetings"]
+    with pytest.raises(json.JSONDecodeError):
+        json.loads(text)
+    opening = text.index('"alternate_greetings"')
+    # A straight quote opens a line of dialogue in the opening, and closes before a comma.
+    assert '* "' in text[opening:] and '", ' in text[opening:text.index('"example_dialogues"')]
+    assert text.index('"example_dialogues"') > opening and '"tags"' in text[opening:]

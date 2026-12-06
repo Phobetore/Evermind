@@ -58,6 +58,27 @@ test("a model that thinks before it writes is said to think, with the seconds", 
   expect(said.filter((line) => line.includes("thinking")), "said once, without the count").toEqual(["Vane is thinking…"]);
 });
 
+test("a continuation that has added nothing yet says, under the reply, that the model thinks", async ({ page, request }) => {
+  const convo = await conversationWithReply(request);
+  const reply = (await (await request.get(`${API}/api/conversations/${convo.id}`)).json()).messages.at(-1);
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "MOCK_THINKS_200" } });
+  await page.goto(`/#/chat/${convo.id}`);
+  await expect(box(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  await page.getByRole("button", { name: "Continue the reply" }).click();
+
+  // The reply stays on screen, and what it waits for is said under it, with the seconds.
+  const said = page.locator(".msg-body").getByText(/^Vane is thinking…/);
+  await expect(said).toBeVisible();
+  await expect(said, "no seconds counted").toHaveText(/^Vane is thinking… [3-9] s$/, { timeout: 10_000 });
+  await expect(page.getByText(reply.content.split("\n")[0].replaceAll("*", "").slice(0, 30), { exact: false }).first())
+    .toBeVisible();
+  // Once words are added, it no longer waits.
+  await expect(said, "the words never came").toHaveCount(0, { timeout: 30_000 });
+  await stopTurn(request, convo.id);
+});
+
 test("a model that writes its thinking into the reply is said to think, on screen and aloud", async ({ page, request }) => {
   const convo = await conversationWithReply(request);
   // Some seconds of <think>… in the reply itself, which the server passes on as words.
