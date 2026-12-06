@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable
 from typing import Literal
 
 import aiosqlite
-from fastapi import APIRouter, Depends, Query, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, UploadFile
 
 from ..db import get_db
 from ..errors import AppError, NotFoundError
@@ -52,10 +52,11 @@ async def list_conversations(character_id: str | None = None,
 
 # Before the route of one conversation, which would take "search" for an id.
 @router.get("/conversations/search")
-async def search_conversations(q: str = Query("")):
+async def search_conversations(request: Request, q: str = Query("")):
     """The conversations one of whose messages holds `q`, in the list's order, 30 at most: each with
-    the newest such message's position and the words around them."""
-    return await repo.search(q)
+    the newest such message's position and the words around them. The page drops its question
+    when a letter follows a pause: a search nobody waits for any more stops."""
+    return await repo.search(q, gone=request.is_disconnected)
 
 
 @router.post("/conversations", status_code=201)

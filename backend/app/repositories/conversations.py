@@ -1,5 +1,6 @@
 import asyncio
 import re
+from collections.abc import Awaitable, Callable
 
 import aiosqlite
 
@@ -138,12 +139,17 @@ def _newest_holding(holds, words: str, rows) -> dict | None:
     return None
 
 
-async def search(words: str) -> list[dict]:
+async def _staying() -> bool:
+    return False
+
+
+async def search(words: str, gone: Callable[[], Awaitable[bool]] = _staying) -> list[dict]:
     """The conversations one of whose messages holds ``words`` in one piece, in the version it
     shows, whatever their case and their accents (``fold``), in the list's order: each once, with
     its newest such message's position and the words around them. Words of fewer than two
     characters find nothing. With no index, the messages of one conversation after another, the
-    newest first, by batches, read on a connection of its own and folded off the event loop."""
+    newest first, by batches, read on a connection of its own and folded off the event loop. Once
+    ``gone`` says nobody waits for the answer, no other batch is read."""
     words = words.strip()
     if len(words) < 2:
         return []
@@ -157,6 +163,8 @@ async def search(words: str) -> list[dict]:
                 " ORDER BY position DESC", (convo["id"],))
             try:
                 while batch := await cursor.fetchmany(_SEARCH_BATCH):
+                    if await gone():
+                        return found
                     hit = await asyncio.to_thread(_newest_holding, holds, words, batch)
                     if hit:
                         found.append({"id": convo["id"], **hit})

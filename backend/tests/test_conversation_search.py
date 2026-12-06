@@ -2,6 +2,7 @@
 in the version it shows, whatever their case and their accents, in the list's order, each with the
 newest such message and the words around them."""
 
+import asyncio
 import json
 import sqlite3
 import uuid
@@ -161,6 +162,45 @@ async def test_the_excerpt_is_the_words_around_them_cut_between_words(client):
     assert inner.split()[0] in words and inner.split()[-1] in words
     head, tail = inner.split("hidden lighthouse")
     assert abs(len(head) - len(tail)) < 20
+
+
+async def test_a_search_whose_asker_has_gone_stops_reading(client, monkeypatch):
+    # The page drops its question at each pause in the typing that a next letter ends: the server
+    # stops reading the base for it, rather than keep the next question waiting behind it.
+    from app.main import create_app
+    from app.services import message_search
+
+    for _ in range(3):
+        written(await made(client), "Nothing here.", "Nor here.", "Still nothing.")
+    # Looked at off the event loop: the asker goes as the first message is.
+    looked: list[str] = []
+    original = message_search.holder
+
+    def counting(words):
+        holds = original(words)
+
+        def holding(text):
+            looked.append(text)
+            return holds(text)
+        return holding
+
+    monkeypatch.setattr(message_search, "holder", counting)
+
+    async def receive():
+        if looked:
+            return {"type": "http.disconnect"}
+        await asyncio.sleep(3600)  # nothing else comes from a GET
+
+    async def send(message):
+        pass
+
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+             "scheme": "http", "path": "/api/conversations/search", "raw_path": b"/api/conversations/search",
+             "query_string": b"q=lantern", "headers": [(b"host", b"localhost")], "root_path": "",
+             "client": ("127.0.0.1", 50000), "server": ("localhost", 80)}
+    await create_app()(scope, receive, send)
+    # The batch it was looking at, and no more.
+    assert len(looked) == 3
 
 
 async def test_the_excerpt_is_one_line_without_the_asterisks_of_actions(client):
