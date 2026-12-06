@@ -404,14 +404,18 @@ export interface Searched {
 }
 
 const MARKS = /\p{M}/gu;
-// What a person types for a ligature or a sharp s, which NFKD leaves whole.
-const SPELLED: Readonly<Record<string, string>> = { "œ": "oe", "æ": "ae", "ß": "ss" };
-const TO_SPELL = /[œæß]/g;
+// What a person types for a ligature, a sharp s or an apostrophe, which NFKD leaves whole: an iPhone
+// types the curly apostrophe, most keyboards of Android the straight one, and a model writes either.
+const SPELLED: Readonly<Record<string, string>> = {
+  "œ": "oe", "æ": "ae", "ß": "ss", "’": "'", "‘": "'", "ʼ": "'",
+};
+const TO_SPELL = /[œæß’‘ʼ]/g;
 
 /** Python's `fold`: a text as a search compares it, its compatibility forms read as their letters
- *  ("ﬁ", "𝔇", a no-break space), lowered, its accents taken off, and œ, æ and ß spelled oe, ae and
- *  ss, so that "Frere" finds "Frère Anselme" and "coeur" finds "cœur". Both sides of a comparison
- *  are folded. Lowered after NFKD: a capital drawn in a mathematical style decomposes to a capital. */
+ *  ("ﬁ", "𝔇", a no-break space), lowered, its accents taken off, œ, æ and ß spelled oe, ae and ss,
+ *  and an apostrophe the straight one, so that "Frere" finds "Frère Anselme", "coeur" finds "cœur"
+ *  and "s'approche" finds "s’approche". Both sides of a comparison are folded. Lowered after NFKD:
+ *  a capital drawn in a mathematical style decomposes to a capital. */
 export const fold = (text: string): string => pyKnown(text, (piece) =>
   piece.normalize("NFKD").toLowerCase().replace(MARKS, "").replace(TO_SPELL, (letter) => SPELLED[letter]));
 

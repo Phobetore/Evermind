@@ -17,7 +17,7 @@ from bisect import bisect_right
 from collections.abc import Callable
 from itertools import accumulate
 
-from .card_text import SPELLED, binds, fold
+from .card_text import APOSTROPHES, SPELLED, binds, fold
 
 EXCERPT_LENGTH = 160  # three or four lines under a conversation's title, on a phone
 
@@ -58,10 +58,12 @@ def _marks() -> str:
 
 def _loose(needle: str) -> re.Pattern:
     """A pattern found wherever `needle`, folded, is in the folded text, and perhaps elsewhere: it is
-    read in the text decomposed and lowered, before `fold` takes the marks off and spells œ, æ and ß.
-    So marks may stand between its letters, œ and æ where it has oe and ae, and ß in a run of s. At
-    its ends, half of a ligature may give its first e, or its last o or a."""
+    read in the text decomposed and lowered, before `fold` takes the marks off and spells œ, æ, ß and
+    the apostrophes. So marks may stand between its letters, œ and æ where it has oe and ae, ß in a
+    run of s, and any apostrophe where it has the straight one. At its ends, half of a ligature may
+    give its first e, or its last o or a."""
     marks = _marks()
+    apostrophe = "[" + re.escape("'" + APOSTROPHES) + "]"
     out = []
     i, n = 0, len(needle)
     while i < n:
@@ -79,6 +81,8 @@ def _loose(needle: str) -> re.Pattern:
                 out.append("[eœæ]")
             elif i == n - 1 and c in "oa":
                 out.append(f"[{c}{_LIGATURES[c + 'e']}]")
+            elif c == "'":
+                out.append(apostrophe)
             else:
                 out.append(re.escape(c))
             out.append(marks)
@@ -131,7 +135,8 @@ def _other_holder(needle: str) -> Callable[[str], bool]:
         if text.isascii():  # folded, it is ASCII
             return False
         decomposed = unicodedata.normalize("NFKD", text).lower()
-        # The needle has no mark and no ligature: found here, it is in the folded text too.
+        # The needle has no mark, no ligature and no curly apostrophe: found here, it is in the
+        # folded text too.
         if needle in decomposed:
             return True
         if bones and bones not in _skeleton(decomposed):

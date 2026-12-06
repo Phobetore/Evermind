@@ -352,16 +352,20 @@ def _cut(text: str) -> str:
     return text[:cut].rstrip() + "…"
 
 
-# What a person types for a ligature or a sharp s, which NFKD leaves whole.
-SPELLED = (("œ", "oe"), ("æ", "ae"), ("ß", "ss"))
+# The apostrophes other than the straight one: an iPhone types the curly one, most keyboards of
+# Android the straight one, and a model writes either.
+APOSTROPHES = "’‘ʼ"
+# What a person types for a ligature, a sharp s or an apostrophe, which NFKD leaves whole.
+SPELLED = (("œ", "oe"), ("æ", "ae"), ("ß", "ss"), *((c, "'") for c in APOSTROPHES))
 
 
 def fold(text: str) -> str:
     """A text as a search compares it: its compatibility forms read as their letters ("ﬁ", "𝔇",
-    a no-break space), lowered, its accents taken off, and œ, æ and ß spelled oe, ae and ss, so
-    that "Frere" finds "Frère Anselme" and "coeur" finds "cœur". Both sides of a comparison are
-    folded. The browser edition folds by the same rule (frontend/src/engine/excerpt.ts), held to
-    it by tests/cases/card_search.json."""
+    a no-break space), lowered, its accents taken off, œ, æ and ß spelled oe, ae and ss, and an
+    apostrophe the straight one, so that "Frere" finds "Frère Anselme", "coeur" finds "cœur" and
+    "s'approche" finds "s’approche". Both sides of a comparison are folded. The browser edition
+    folds by the same rule (frontend/src/engine/excerpt.ts), held to it by
+    tests/cases/card_search.json."""
     # Lowered after NFKD: a capital drawn in a mathematical style decomposes to a capital.
     folded = unicodedata.normalize("NFKD", text).lower()
     # The marks are taken off in one pass of the regular expression's, not one of Python's over

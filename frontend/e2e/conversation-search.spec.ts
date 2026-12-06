@@ -114,6 +114,22 @@ test("titles and names are read whatever their accents, at once: eloise finds É
   await expect(said(page, "chatList.searchingMessages")).toBeVisible();
 });
 
+test("an apostrophe typed curly or straight finds the other, in a title and in a message", async ({ page, request }) => {
+  // A phone's keyboard types it curly or straight, and a model writes either.
+  const word = unique();
+  const shadow = await titled(request, `L’ombre du phare ${word}`);
+  const { id } = await saying(request, `Elle s'approche de ${word}.`);
+  await page.goto("/#/chat");
+
+  await field(page).fill(`l'ombre du phare ${word}`);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, shadow.id)).toBeVisible();
+
+  await field(page).fill(`s’approche de ${word}`);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, id).locator("mark")).toHaveText(`s'approche de ${word}`);
+});
+
 test("a conversation found by its name and by a message too opens at its end, with no words under it", async ({ page, request }) => {
   const word = unique();
   // Its greeting, a message of it, holds the words its character's name holds.

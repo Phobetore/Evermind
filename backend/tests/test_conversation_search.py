@@ -81,6 +81,17 @@ async def test_the_words_are_found_whatever_their_case_and_their_accents(client)
     assert await where("René") == [(convo["id"], 3)]
 
 
+async def test_an_apostrophe_typed_curly_or_straight_finds_the_other(client):
+    # A phone's keyboard types it curly or straight, and a model writes either.
+    convo = await made(client)
+    written(convo, "Elle s'approche de la porte.", "Il s’arrête devant l’épée.")
+
+    assert await found(client, "s’approche") == [
+        {"id": convo["id"], "position": 0, "excerpt": "Elle s'approche de la porte."}]
+    assert await found(client, "s'arrete devant l'epee") == [
+        {"id": convo["id"], "position": 1, "excerpt": "Il s’arrête devant l’épée."}]
+
+
 async def test_the_words_are_found_in_one_piece(client):
     convo = await made(client)
     written(convo, "La porte qui grince.")

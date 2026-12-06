@@ -788,6 +788,75 @@
    "expected": []
   },
   {
+   "fn": "cards_found",
+   "name": "words typed with a curly apostrophe find a card written with a straight one",
+   "input": {
+    "words": "s’approche",
+    "cards": [
+     {
+      "id": "straight",
+      "name": "Mira",
+      "tagline": "",
+      "description": "Elle s'approche de la porte."
+     },
+     {
+      "id": "curly",
+      "name": "Mira",
+      "tagline": "",
+      "description": "Elle s’approche de la porte."
+     },
+     {
+      "id": "none",
+      "name": "Mira",
+      "tagline": "",
+      "description": "Elle approche de la porte."
+     }
+    ]
+   },
+   "expected": [
+    "straight",
+    "curly"
+   ]
+  },
+  {
+   "fn": "cards_found",
+   "name": "words typed with a straight apostrophe find a card written with any other",
+   "input": {
+    "words": "L'OMBRE",
+    "cards": [
+     {
+      "id": "right",
+      "name": "L’ombre",
+      "tagline": "",
+      "description": ""
+     },
+     {
+      "id": "left",
+      "name": "",
+      "tagline": "l‘ombre",
+      "description": ""
+     },
+     {
+      "id": "letter",
+      "name": "",
+      "tagline": "",
+      "description": "Sous lʼombre."
+     },
+     {
+      "id": "none",
+      "name": "L ombre",
+      "tagline": "",
+      "description": ""
+     }
+    ]
+   },
+   "expected": [
+    "right",
+    "left",
+    "letter"
+   ]
+  },
+  {
    "fn": "fold",
    "name": "letters lose their accents and their case",
    "input": {
@@ -842,6 +911,14 @@
     "text": "a\u00a0b\u2009c"
    },
    "expected": "a b c"
+  },
+  {
+   "fn": "fold",
+   "name": "an apostrophe, curly or straight, is the straight one",
+   "input": {
+    "text": "S’approche, l‘eau, Hawaiʼi, l'air"
+   },
+   "expected": "s'approche, l'eau, hawai'i, l'air"
   },
   {
    "fn": "fold",

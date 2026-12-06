@@ -19,6 +19,11 @@ test("an accent written apart from its letter is found with it", () => {
   expect(found("un cafe\u0301 noir", "cafe")).toEqual(["cafe\u0301"]);
 });
 
+test("an apostrophe typed straight finds one written curly, and the other way round", () => {
+  expect(found("Elle s’approche.", "s'approche")).toEqual(["s’approche"]);
+  expect(found("Elle s'approche.", "S’APPROCHE")).toEqual(["s'approche"]);
+});
+
 test("each place the words are is found, and nothing where they are not", () => {
   expect(found("The bell, a Bell, the BELL.", "bell")).toEqual(["bell", "Bell", "BELL"]);
   expect(foundParts("Nothing here.", "bell")).toEqual([{ text: "Nothing here.", found: false }]);
