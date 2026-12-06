@@ -322,6 +322,8 @@ class ConversationPatch(Input):
     summary_was: str | None = None  # the summary the new one was typed over
     author_note: str | None = None
     model_id: str | None = Field(default=None, validation_alias=_AI)
+    # Another persona, from the next reply on; null sent on purpose: none. Left out: unchanged.
+    persona_id: str | None = None
     model_lost_seen: Literal[True] | None = None  # the line saying an AI was removed was seen
     backdrop: Literal["auto", "none", "image"] | None = None
     backdrop_strength: float | None = Field(default=None, ge=0, le=1)  # null: the device's

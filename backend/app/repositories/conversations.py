@@ -5,11 +5,12 @@ from collections.abc import Awaitable, Callable
 import aiosqlite
 
 from ..db import connect, write_transaction
-from ..errors import AppError
+from ..errors import AppError, NotFoundError
 from ..prompting import ways
 from ..prompting.memory_changes import MAX_TURNS_PER_RUN
 from ..services import backdrop, message_search
 from . import characters as characters_repo
+from . import personas as personas_repo
 from . import ways as ways_repo
 from .base import dumps, loads, new_id, now_iso
 
@@ -182,12 +183,20 @@ _BACKDROP = ("SELECT backdrop, backdrop_strength, wallpaper_path, wallpaper_opac
              " FROM conversations WHERE id = ?")
 
 
+async def _persona_there(db: aiosqlite.Connection, fields: dict) -> None:
+    """A persona asked for is one that exists; null, asked for, is none."""
+    asked = fields.get("persona_id")
+    if asked is not None and not await personas_repo.get(db, asked):
+        raise NotFoundError("Persona not found.", "persona")
+
+
 async def update(db: aiosqlite.Connection, convo_id: str, fields: dict) -> dict | None:
     row = await (await db.execute(_BACKDROP, (convo_id,))).fetchone()
     if not row:
         return None
     if backdrop.no_wallpaper(row, fields):  # before anything else in the request is written
         raise AppError("No wallpaper to show.", 409, kind="no_wallpaper")
+    await _persona_there(db, fields)
     if fields.get("summary") is not None:
         await _type_summary(db, convo_id, fields["summary"], fields.get("summary_was"))
     sets, params = [], []
@@ -209,6 +218,11 @@ async def update(db: aiosqlite.Connection, convo_id: str, fields: dict) -> dict 
         for key, value in backdrop.backdrop_writes(row, fields).items():
             sets.append(f"{key} = ?")
             params.append(value)
+        if "persona_id" in fields:
+            # Again where it is written, so that a persona deleted meanwhile is not chosen.
+            await _persona_there(db, fields)
+            sets.append("persona_id = ?")
+            params.append(fields["persona_id"])
         # Read where it is written, so that a way removed meanwhile is not chosen.
         play_style = row["play_style"]
         if fields.get("play_style") is not None:

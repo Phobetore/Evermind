@@ -122,6 +122,7 @@ async def conversation_outlook(convo_id: str, only: Literal["current"] | None = 
 @router.patch("/conversations/{convo_id}")
 async def patch_conversation(convo_id: str, payload: ConversationPatch,
                              db: aiosqlite.Connection = Depends(get_db)):
+    # Only what was sent (model_fields_set): a null persona sent is none, one left out is kept.
     fields = payload.model_dump(exclude_unset=True)
     if fields.get("model_id") is not None:
         # A page from before AIs names a service: its first AI. Nothing is never chosen.
