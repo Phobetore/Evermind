@@ -227,23 +227,24 @@ test("an address with ?at= opens the story at that message, lit a moment; one th
 });
 
 // A phone reloads a tab it dropped: once the page went to the start or to a find, the address no
-// longer names the message it opened at.
-test("an address with ?at= is let go once the page goes to the start or to a find", async ({ page, request }) => {
+// longer names the message it opened at, nor the words the search of the list found in it.
+test("an address with ?at= is let go once the page goes to the start or to a find, with its words", async ({ page, request }) => {
   const { id } = await longStory(page, request);
-  await page.goto(`/#/chat/${id}?at=3`);
+  const atThird = `/#/chat/${id}?${new URLSearchParams({ at: "3", q: "message 3" })}`;
+  await page.goto(atThird);
   await expect(message(page, "m3")).toHaveAttribute("data-found");
   await browse(page).click();
   await toStart(page).click();
   await expect(message(page, "m0")).toBeInViewport();
-  await expect(page, "the start kept the address").not.toHaveURL(/[?&]at=/);
+  await expect(page, "the start kept the address").not.toHaveURL(/[?&](at|q)=/);
 
-  await page.goto(`/#/chat/${id}?at=3`);
+  await page.goto(atThird);
   await expect(message(page, "m3")).toBeInViewport();
   await browse(page).click();
   await searchOpener(page).click();
   await field(page).fill("message 150.");
   await expect(message(page, "m150")).toBeInViewport();
-  await expect(page, "a find kept the address").not.toHaveURL(/[?&]at=/);
+  await expect(page, "a find kept the address").not.toHaveURL(/[?&](at|q)=/);
 });
 
 // The first time a tab draws a story, its fonts come in after the view is placed: the fifty messages

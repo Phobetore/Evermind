@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
-import { badGateway, conversationWithReply, inLocale, makeConversation, misfits, rootAt, stamp, t } from "./fixtures";
+import { badGateway, conversation, conversationWithReply, inLocale, makeConversation, misfits, rootAt, stamp, t } from "./fixtures";
 
 /** The list of conversations searched: its titles and its characters' names at once, its messages by
  *  the server once the typing pauses, a conversation found by a message opened at that message. */
@@ -273,11 +273,12 @@ test("a message far up a story of 200 is found, and opened on screen, lit", asyn
   await expect(message(page, "m200")).toHaveCount(0);
 });
 
-/** Whether `words`, in a message, are drawn inside the story's box. */
+/** Whether `words`, in what a message says (not in its header), are drawn inside the story's box. */
 function wordsInSight(page: Page, id: string, words: string) {
   return page.evaluate(([id, words]) => {
     const story = document.querySelector("[data-story]")!.getBoundingClientRect();
-    const walker = document.createTreeWalker(document.querySelector(`[data-message-id="${id}"]`)!, NodeFilter.SHOW_TEXT);
+    const said = document.querySelector(`[data-message-id="${id}"] [data-message-text]`)!;
+    const walker = document.createTreeWalker(said, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const at = node.textContent!.indexOf(words);
       if (at < 0) continue;
@@ -307,6 +308,25 @@ test("words found at the end of a long message are opened on screen, and marked"
   // Marked a moment, as the message is lit.
   await expect(message(page, mine.id)).not.toHaveAttribute("data-found");
   expect(await page.evaluate(() => CSS.highlights.has("found-words"))).toBe(false);
+});
+
+test("words the speaker's name holds too are marked where the message says them, at the end of a long reply", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Drawn over the message too, by its header.
+  const name = `Aldric${unique()}`;
+  const long = `${"La brume monte du port et les cloches sonnent au loin, lentement. ".repeat(32)}*${name} s'approche de la porte.*`;
+  const { id } = await makeConversation(request, { name, greeting: long });
+  const [greeting] = (await conversation(request, id)).messages;
+  await page.goto(`/#/chat/${id}?${new URLSearchParams({ at: String(greeting.position), q: name.toLowerCase() })}`);
+
+  await expect(message(page, greeting.id)).toHaveAttribute("data-found");
+  await expect(message(page, greeting.id).locator(".chat-name")).toHaveText(name);
+  const marked = await page.evaluate(() => [...(CSS.highlights.get("found-words") ?? [])].map((range) => ({
+    words: String(range),
+    inText: !!(range as Range).startContainer.parentElement?.closest("[data-message-text]"),
+  })));
+  expect(marked).toEqual([{ words: name, inText: true }]);
+  expect(await wordsInSight(page, greeting.id, name)).toBe(true);
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
