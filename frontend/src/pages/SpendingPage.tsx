@@ -8,7 +8,7 @@ import { data, type Cut, type SpendingQuery } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
 import {
-  daysOf, keepPeriod, keptPeriod, localDate, moneyText, PERIODS, rangeOf, spendingShown, type Period,
+  daysOf, decimalOfDevice, keepPeriod, keptPeriod, localDate, moneyText, PERIODS, rangeOf, spendingShown, type Period,
 } from "@/lib/spending";
 import { dayMonth, downloadBlob, isolated } from "@/lib/utils";
 import type { Spending } from "@/types";
@@ -260,7 +260,7 @@ function SpendingView() {
 
   async function exportFile() {
     try {
-      const { blob, filename } = await spending.exportCsv({ from, to });
+      const { blob, filename } = await spending.exportCsv({ from, to }, { decimal: decimalOfDevice() });
       downloadBlob(blob, filename);
       say(t("spending.exported", { name: filename }));
     } catch (error) {

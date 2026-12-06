@@ -17,15 +17,7 @@ from pathlib import Path
 CASES = Path(__file__).resolve().parent / "cases"
 
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
-# A loop sent back to a model makes the next reply loop: the stored text stays, what is sent of it
-# is cut before its repeat.
-CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
-    ("chat.json", "build_chat_payload",
-     "the latest message bigger than the whole budget stays"):
-        "a character's turn that repeats itself is sent cut, so its turn, one cycle of four words, is"
-        " no longer bigger than the budget, and a turn whose words are all different holds that rule"
-        " now",
-}
+CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {}
 
 
 def git(*args: str) -> str:

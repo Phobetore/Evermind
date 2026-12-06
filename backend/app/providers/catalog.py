@@ -67,8 +67,14 @@ _LOCAL_DEFAULTS: dict[str, Family] = {
     "http://localhost:5001/v1": "koboldcpp",
 }
 # OpenAI's list says nothing of what a model does: these are the ids of models that cannot chat,
-# and that, ticked, would make AIs that fail at every reply.
-_OPENAI_NOT_CHAT = ("embed", "tts", "whisper", "dall-e", "image", "moderation", "transcribe", "audio")
+# and that, ticked, would make AIs that fail at every reply. Besides embeddings, speech and images,
+# the models OpenAI serves only through its Realtime API (realtime), its Responses API
+# (computer-use, codex, -pro), its legacy Completions (davinci, babbage, instruct) or its Live API
+# (gpt-live). No word here may hold back a model /chat/completions serves (gpt-4o-search-preview
+# is one): a model left out by mistake can still be added by typing its name.
+_OPENAI_NOT_CHAT = ("embed", "tts", "whisper", "dall-e", "image", "moderation", "transcribe", "audio",
+                    "realtime", "computer-use", "codex", "davinci", "babbage", "instruct", "-pro",
+                    "gpt-live")
 _NUM_CTX = re.compile(r"^\s*num_ctx\s+(\d+)\s*$", re.MULTILINE)
 _DIGITS = re.compile(r"[0-9]{1,20}")
 

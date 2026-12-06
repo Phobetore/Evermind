@@ -219,6 +219,18 @@ describe("what is sent", () => {
     }
   });
 
+  test("an export for a sheet asks for it with its decimal mark, in the device's days", async () => {
+    const { tz, tzo } = zoneOfDevice();
+    const zone = `tz=${encodeURIComponent(tz)}&tzo=${tzo}`;
+    replies.push(new Response("id\r\n"), new Response("id\r\n"));
+    await data.spending!.exportCsv({ from: "2026-11-01", to: "2026-11-30" }, { decimal: "comma" });
+    await data.spending!.exportCsv({}, { decimal: "point" });
+    expect(calls.map((c) => c.url)).toEqual([
+      `api/spending/export.csv?from=2026-11-01&to=2026-11-30&sheet=1&decimal=comma&${zone}`,
+      `api/spending/export.csv?sheet=1&decimal=point&${zone}`,
+    ]);
+  });
+
   test("an export the server names no file for is saved under Evermind's own name", async () => {
     replies.push(new Response("id\n"));
     const file = await data.spending!.exportCsv({});

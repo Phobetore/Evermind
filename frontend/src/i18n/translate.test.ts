@@ -32,6 +32,17 @@ describe("a count", () => {
     expect(translate("en", "ai.list.count", { count: 0 })).toBe("0 models");
   });
 
+  // Half a page past one is more than a page: "1,5 pages", where French would have its singular.
+  it.each([
+    ["en", "≈ 1.5 pages"],
+    ["fr", "≈ 1,5 pages"],
+    ["de", "≈ 1,5 Seiten"],
+    ["es", "≈ 1,5 páginas"],
+  ] as const)("with a fraction takes the plural in %s", (locale, said) => {
+    expect(translate(locale, "ways.reading.pages", { count: 1.5 })).toBe(said);
+    expect(translate(locale, "ways.reading.pages", { count: 1 })).not.toBe(said.replace("1,5", "1").replace("1.5", "1"));
+  });
+
   it("with no form of its own keeps the sentence there is", () => {
     expect(translate("en", "time.minutesAgo", { count: 1 })).toBe("1 min ago");
   });
@@ -39,13 +50,12 @@ describe("a count", () => {
 
 describe("a number", () => {
   it.each([
-    ["en", "54.1 t/s · first token in 0.23s", "19%"],
-    ["fr", "54,1 t/s · 1er token en 0,23\u202fs", "19\u00a0%"],
-    ["de", "54,1 T/s · erstes Token in 0,23\u00a0s", "19\u00a0%"],
-    ["es", "54,1 t/s · primer token en 0,23\u00a0s", "19\u00a0%"],
+    ["en", "First word after 0.23\u00a0s · 54.1\u00a0t/s", "19%"],
+    ["fr", "Premier mot après 0,23\u202fs · 54,1\u202ft/s", "19\u00a0%"],
+    ["de", "Erstes Wort nach 0,23\u00a0s · 54,1\u00a0t/s", "19\u00a0%"],
+    ["es", "Primera palabra tras 0,23\u00a0s · 54,1\u00a0t/s", "19\u00a0%"],
   ] as const)("is written in %s as the language writes it", (locale, speed, share) => {
-    expect(translate(locale, "ai.benchmarkResult", { tokensPerSecond: 54.1, firstTokenSeconds: 0.23 }))
-      .toBe(speed);
+    expect(translate(locale, "ai.benchmarkResult", { first: 0.23, rate: 54.1 })).toBe(speed);
     expect(translate(locale, "display.scale", { pct: 19 })).toBe(share);
   });
 
@@ -86,19 +96,20 @@ describe("a price", () => {
   const price = { input: 5.7, output: 0.075 };
   it.each([
     ["en", "$5.70 read, $0.075 written, per million tokens"],
-    ["fr", "5,70 $ lus, 0,075 $ écrits, le million de tokens"],
-    ["de", "5,70 $ gelesen, 0,075 $ geschrieben, pro Million Tokens"],
-    ["es", "5,70 $ leídos, 0,075 $ escritos, por millón de tokens"],
+    // Its "$" never alone at the start of a line: a no-break space holds it to its amount.
+    ["fr", "5,70 $ lus, 0,075 $ écrits, le million de tokens"],
+    ["de", "5,70 $ gelesen, 0,075 $ geschrieben, pro Million Tokens"],
+    ["es", "5,70 $ leídos, 0,075 $ escritos, por millón de tokens"],
   ] as const)("keeps its cents and its small figures in %s", (locale, sentence) => {
     expect(translate(locale, "ai.priceKnown", price)).toBe(sentence);
   });
 
   it("that rounds to nothing is not written as nothing", () => {
     expect(translate("en", "ai.priceKnown", { input: 0.00001, output: 3 })).toBe("$0.00001 read, $3 written, per million tokens");
-    expect(translate("fr", "ai.priceKnown", { input: 0.0000001, output: 3 })).toContain("0,0000001 $ lus");
+    expect(translate("fr", "ai.priceKnown", { input: 0.0000001, output: 3 })).toContain("0,0000001 $ lus");
   });
 
   it("is written whole when it is", () => {
-    expect(translate("fr", "ai.priceKnown", { input: 3, output: 15 })).toBe("3 $ lus, 15 $ écrits, le million de tokens");
+    expect(translate("fr", "ai.priceKnown", { input: 3, output: 15 })).toBe("3 $ lus, 15 $ écrits, le million de tokens");
   });
 });

@@ -5,17 +5,17 @@ import { BUILT_IN } from "@/engine";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
-import { readerOfRow } from "@/lib/estimate";
 import { offeredWay } from "@/lib/ways";
 import type { Ai, Conversation, Family, Service, WayFields } from "@/types";
 import { clsx } from "clsx";
 import { ChevronRight, Loader2 } from "lucide-react";
-import { useEffect, useId, useReducer, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
+import { Link } from "react-router";
 import {
-  CHIPS, HOSTED_FAMILIES, LOCAL_FAMILIES, footOf, have, initial, reduce, serviceRef, toCreate,
-  type Chip, type FlowError, type FlowEvent, type FlowState, type Origin,
+  CHIPS, CREDIT_LINES, HOSTED_FAMILIES, KEY_PAGES, LOCAL_FAMILIES, addressParts, dockerRetry, footOf, have, initial, priceMissing, pricesUntold,
+  reduce, serviceRef, toCreate, type Chip, type FlowError, type FlowEvent, type FlowState, type Origin,
 } from "./addFlow";
-import { EstimateLine } from "./EstimateLine";
+import { RowCostLine } from "./CostLine";
 import { ModelPickList } from "./ModelPickList";
 
 type Connections = NonNullable<DataSource["connections"]>;
@@ -50,6 +50,8 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
   const [way, setWay] = useState<WayFields | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rereading, setRereading] = useState(false);
+  // The first AI the foot added: its page is where a price not given is typed.
+  const [added, setAdded] = useState<Ai | null>(null);
   // One read at a time: the one asked last is the only one whose answer counts.
   const reading = useRef<AbortController | null>(null);
   // Read before the request is sent: two touches in one frame both arrive before the button is
@@ -78,7 +80,12 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
   useEffect(() => () => reading.current?.abort(), []);
 
   function errorOf(error: unknown): FlowError {
-    return { kind: error instanceof DataError ? error.kind ?? "unexpected" : "unexpected", message: describeError(error, t) };
+    const told = error instanceof DataError ? error : null;
+    return {
+      kind: told?.kind ?? "unexpected",
+      message: describeError(error, t),
+      ...(told?.params?.in_container ? { inContainer: true } : {}),
+    };
   }
 
   /** Asks the server for the list, for the state the flow is now in. */
@@ -134,6 +141,7 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
       } else {
         const result = await connections.models.create(toCreate(state));
         setAis((before) => [...before.filter((ai) => !result.models.some((made) => made.id === ai.id)), ...result.models]);
+        setAdded(result.models.find((ai) => ai.model === state.picked[0]) ?? result.models[0] ?? null);
         dispatch({ type: "added" });
         onAdded(result);
       }
@@ -147,6 +155,9 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
   const saved = state.serviceId ? services?.find((s) => s.id === state.serviceId) ?? null : null;
   const family: Family = state.list?.family ?? state.chip?.family ?? saved?.family ?? "generic";
   const name = state.chip?.label ?? saved?.name ?? null;
+  // Made again only with the list or the AIs: « Cheapest » prices every row again when it changes.
+  const { list, serviceId } = state;
+  const mine = useMemo(() => have({ list, serviceId }, ais), [list, serviceId, ais]);
 
   return (
     <Modal title={t("ai.add.title")} onClose={onClose} wide tall>
@@ -156,6 +167,7 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
       {state.step === "key" && (
         <KeyStep
           service={name ?? ""}
+          family={family}
           initialKey={state.draft?.api_key ?? ""}
           onKey={(key) => go({ type: "key", key })}
           onBack={() => go({ type: "back" })}
@@ -193,7 +205,7 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
           name={name}
           family={family}
           way={way}
-          have={have(state, ais)}
+          have={mine}
           rereading={rereading}
           failure={state.error && failureLine(state.error, state, name, family, t)}
           onEvent={(event) => dispatch(event)}
@@ -206,9 +218,21 @@ export function AddAiFlow({ origin, onAdded, onClose }: {
         <div className="flex flex-col items-start gap-3" role="status">
           <p className="font-display text-lg font-semibold">{t("ai.add.done", { count: state.picked.length })}</p>
           <p className="text-sm text-mist">{t("ai.add.doneHint", { count: state.picked.length })}</p>
-          <button type="button" className="btn btn-primary mt-2" onClick={onClose}>
-            {t("ai.add.backToSettings")}
-          </button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {added && priceMissing(added) && (
+              // Its page, with the price's field open: Spending counts nothing of it until then.
+              <Link
+                to={`/settings/ai/${added.id}`}
+                state={{ price: true }}
+                className="btn btn-ghost max-w-full whitespace-normal"
+              >
+                {t("ai.add.typePrice")}
+              </Link>
+            )}
+            <button type="button" className="btn btn-primary max-w-full whitespace-normal" onClick={onClose}>
+              {t("ai.add.backToSettings")}
+            </button>
+          </div>
         </div>
       )}
     </Modal>
@@ -403,8 +427,9 @@ export function KeyField({ value, onChange, placeholder, id }: {
   );
 }
 
-function KeyStep({ service, initialKey, onKey, onBack }: {
+function KeyStep({ service, family, initialKey, onKey, onBack }: {
   service: string;
+  family: Family;
   initialKey: string;
   onKey(key: string): void;
   onBack(): void;
@@ -412,6 +437,10 @@ function KeyStep({ service, initialKey, onKey, onBack }: {
   const t = useT();
   const id = useId();
   const [key, setKey] = useState(initialKey);
+  // Named as the service's site is, whatever name its saved copy was given.
+  const site = CHIPS.find((chip) => chip.family === family)?.label ?? service;
+  const keysPage = KEY_PAGES[family];
+  const credit = CREDIT_LINES[family];
   return (
     <form
       className="flex flex-col gap-3"
@@ -422,6 +451,18 @@ function KeyStep({ service, initialKey, onKey, onBack }: {
     >
       <label htmlFor={id} className="font-display text-lg font-semibold">{t("ai.add.keyTitle", { service })}</label>
       <KeyField id={id} value={key} onChange={setKey} placeholder={t("ai.add.keyPlaceholder")} />
+      {keysPage && (
+        // Another tab, which learns nothing of this page; Evermind itself asks nothing of the site.
+        <a
+          className="self-start py-1 text-sm text-ember-400 underline underline-offset-2 hover:text-ember-300"
+          href={keysPage}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t("ai.add.noKeyYet", { service: site })}
+        </a>
+      )}
+      {credit && <p className="text-sm text-mist">{t(credit, { service: site })}</p>}
       <p className="text-sm text-mist">{t("ai.add.keyOnce")}</p>
       <div className="mt-2 flex flex-wrap justify-between gap-2">
         <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={onBack}>{t("ai.add.back")}</button>
@@ -476,12 +517,30 @@ function AddressStep({ initialAddress, initialKey, onAddress, onBack }: {
   );
 }
 
+/** A sentence whose address goes to the next line only between its pieces (addressParts). */
+function WithAddress({ said, address }: { said: string; address: string }) {
+  const at = said.indexOf(address);
+  if (at < 0) return <>{said}</>;
+  return (
+    <>
+      {said.slice(0, at)}
+      {addressParts(address).map((part, i) => (
+        <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>
+      ))}
+      {said.slice(at + address.length)}
+    </>
+  );
+}
+
 function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEvent(event: FlowEvent): void }) {
   const t = useT();
   const id = useId();
   // A local chip's address is put right here: the server may listen elsewhere, or on another PC.
   const [address, setAddress] = useState(state.draft?.base_url ?? "");
   const refused = state.error?.kind === "model_auth_refused";
+  // In Docker, the server on this PC is reached at the computer's own name.
+  const inDocker = state.error?.kind === "unreachable" && state.error.inContainer === true;
+  const there = dockerRetry(state);
   return (
     <form
       className="flex flex-col items-start gap-3"
@@ -490,7 +549,22 @@ function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEv
         onEvent({ type: "retry", ...(state.chip?.local ? { base_url: address } : {}) });
       }}
     >
-      <p role="alert" className="text-sm text-blood">{line}</p>
+      {/* Said with the failure, in the same announcement. */}
+      <div role="alert" className="flex flex-col gap-3">
+        <p className="text-sm text-blood">{line}</p>
+        {inDocker && <p className="text-sm text-parchment-dim">{t("ai.add.inDocker")}</p>}
+      </div>
+      {there && (
+        <button
+          type="button"
+          className="btn btn-primary max-w-full whitespace-normal break-words"
+          // Named whole: read from its pieces, the name would be "http:// host .docker …".
+          aria-label={t("ai.add.tryAddress", { address: there })}
+          onClick={() => onEvent({ type: "retry", base_url: there })}
+        >
+          <WithAddress said={t("ai.add.tryAddress", { address: there })} address={there} />
+        </button>
+      )}
       {state.chip?.local && (
         <label className="flex w-full flex-col gap-1.5 text-sm text-parchment-dim" htmlFor={id}>
           {t("ai.add.addressLabel")}
@@ -509,7 +583,9 @@ function Failed({ state, line, onEvent }: { state: FlowState; line: string; onEv
         </label>
       )}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="btn btn-primary max-w-full whitespace-normal">{t("ai.add.retry")}</button>
+        <button type="submit" className={clsx("btn max-w-full whitespace-normal", there ? "btn-ghost" : "btn-primary")}>
+          {t("ai.add.retry")}
+        </button>
         {refused && state.serviceId !== null && (
           <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={() => onEvent({ type: "newKey" })}>
             {t("ai.add.changeKey")}
@@ -533,7 +609,7 @@ function Pick({ state, name, family, way, have: already, rereading, failure, onE
   name: string | null;
   family: Family;
   way: WayFields | null;
-  have: Set<string>;
+  have: ReadonlyMap<string, Ai>;
   rereading: boolean;
   failure: string | null;
   onEvent(event: FlowEvent): void;
@@ -565,6 +641,9 @@ function Pick({ state, name, family, way, have: already, rereading, failure, onE
           <p className="text-sm text-mist">{t("ai.add.which")}</p>
         </div>
       )}
+      {state.list && pricesUntold(state.list) && (
+        <p className="text-sm text-parchment-dim">{t("ai.add.noPrices", { service: shownName })}</p>
+      )}
       {failure && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2">
           <p role="alert" className="min-w-0 flex-1 text-sm text-blood">{failure}</p>
@@ -591,7 +670,7 @@ function Pick({ state, name, family, way, have: already, rereading, failure, onE
         onUseAsIs={(id) => onEvent({ type: "useAsIs", id })}
         onAnswer={(id, answer) => onEvent({ type: "answer", id, answer })}
         onReread={onReread}
-        extra={way ? (row) => <EstimateLine reader={readerOfRow(row, family)} way={way} /> : undefined}
+        extra={way ? (row) => <RowCostLine row={row} ai={already.get(row.id) ?? null} family={family} way={way} /> : undefined}
       />
       {/* Stuck at the box's own edge, over its padding: no row shows below it. Unless it would take more
           than a third of the box (very large text on a small phone): it then comes after the list. */}

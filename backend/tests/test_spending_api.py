@@ -551,6 +551,124 @@ async def test_the_export_quotes_every_cell_a_sheet_would_run(client):
     assert got["service_name"] == "'\r=1+1"
 
 
+# The file a spreadsheet opens: three calls seeded out of order, then each file written out cell
+# by cell, quotes included, as its bytes must be.
+
+
+def three_calls() -> None:
+    put_call(id="call-a", started_at="2026-11-02T22:30:00.000+00:00",
+             ended_at="2026-11-02T22:30:04.250+00:00", conversation_title="At the inn, upstairs",
+             price_in=0.051, price_out=0.567, cost=0.0312, cost_source="reported",
+             reconciled_at="2026-11-02T22:31:00.500+00:00")
+    # In summer, when Paris is two hours ahead; a whole reply cut short.
+    put_call(id="call-b", started_at="2026-07-14T10:00:00.000+00:00",
+             ended_at="2026-07-14T10:00:09.999+00:00", card_name="Serana; the Pale", cut=1,
+             price_in=1.5e-07, cost=3e-05)
+    put_call(id="call-c", started_at="2026-11-03T08:00:00.000+00:00", ended_at=None,
+             outcome="failed", status=500, model_name="=1+1", cost=None, cost_source="none")
+
+
+SAME_CELLS = {
+    "purpose": "reply", "attempt": "0", "conversation_id": "convo-1",
+    "conversation_title": "At the inn", "card_id": "card-1", "card_name": "Serana",
+    "card_kind": "character", "model_id": "ai-1", "model_name": "Aurore", "service_id": "svc-1",
+    "service_name": "Lumen", "family": "generic", "local": "0", "loopback": "0",
+    "model_asked": "aurore", "tokens_in": "1000", "tokens_out": "100", "tokens_source": "server",
+    "price_source": "read", "currency": "USD",
+}
+
+# The form a program reads: instants in UTC as they are kept, decimal points, commas between.
+BARE_ROWS = [
+    {**SAME_CELLS, "id": "call-b", "started_at": "2026-07-14T10:00:00.000+00:00",
+     "ended_at": "2026-07-14T10:00:09.999+00:00", "outcome": "cut",
+     "card_name": "Serana; the Pale", "price_in": "0.00000015", "price_out": "50.0",
+     "cost": "0.00003", "cost_source": "computed"},
+    {**SAME_CELLS, "id": "call-a", "started_at": "2026-11-02T22:30:00.000+00:00",
+     "ended_at": "2026-11-02T22:30:04.250+00:00", "outcome": "whole",
+     "conversation_title": '"At the inn, upstairs"', "price_in": "0.051", "price_out": "0.567",
+     "cost": "0.0312", "cost_source": "reported",
+     "reconciled_at": "2026-11-02T22:31:00.500+00:00"},
+    {**SAME_CELLS, "id": "call-c", "started_at": "2026-11-03T08:00:00.000+00:00",
+     "outcome": "failed", "status": "500", "model_name": "'=1+1", "price_in": "5.0",
+     "price_out": "50.0", "cost_source": "none"},
+]
+
+# Paris's times, to the second, in the one form every spreadsheet reads as a date and a time.
+PARIS_TIMES = [
+    {"started_at": "2026-07-14 12:00:00", "ended_at": "2026-07-14 12:00:09"},
+    {"started_at": "2026-11-02 23:30:00", "ended_at": "2026-11-02 23:30:04",
+     "reconciled_at": "2026-11-02 23:31:00"},
+    {"started_at": "2026-11-03 09:00:00"},
+]
+
+ENGLISH_ROWS = [{**row, **times} for row, times in zip(BARE_ROWS, PARIS_TIMES, strict=True)]
+
+# A semicolon between the cells: the title with a comma needs no quotes, the name with a
+# semicolon does.
+COMMA_ROWS = [
+    {**ENGLISH_ROWS[0], "card_name": '"Serana; the Pale"', "price_in": "0,00000015",
+     "price_out": "50,0", "cost": "0,00003"},
+    {**ENGLISH_ROWS[1], "conversation_title": "At the inn, upstairs", "price_in": "0,051",
+     "price_out": "0,567", "cost": "0,0312"},
+    {**ENGLISH_ROWS[2], "price_in": "5,0", "price_out": "50,0"},
+]
+
+BOM = b"\xef\xbb\xbf"
+
+
+def written(separator: str, rows: list[dict]) -> bytes:
+    lines = [EXPORTED, *([row.get(column, "") for column in EXPORTED] for row in rows)]
+    return "".join(separator.join(cells) + "\r\n" for cells in lines).encode("utf-8")
+
+
+async def test_the_export_for_a_sheet_is_english_first_byte_for_byte(client):
+    three_calls()
+    resp = await client.get("/api/spending/export.csv", params={"sheet": 1, **PARIS})
+    assert resp.status_code == 200
+    assert resp.content[:3] == BOM
+    assert resp.content == BOM + written(",", ENGLISH_ROWS)
+    # The point asked by name is that same form.
+    resp = await client.get("/api/spending/export.csv",
+                            params={"sheet": 1, "decimal": "point", **PARIS})
+    assert resp.content == BOM + written(",", ENGLISH_ROWS)
+    assert resp.headers["content-type"] == "text/csv; charset=utf-8"
+    today = datetime.now(ZoneInfo("Europe/Paris")).date()
+    assert resp.headers["content-disposition"] == (
+        f'attachment; filename="evermind-spending-{today.isoformat()}.csv"')
+
+
+async def test_the_export_for_a_sheet_with_a_decimal_comma_parts_cells_with_semicolons(client):
+    three_calls()
+    resp = await client.get("/api/spending/export.csv",
+                            params={"sheet": 1, "decimal": "comma", **PARIS})
+    assert resp.content == BOM + written(";", COMMA_ROWS)
+
+
+async def test_the_export_for_a_sheet_says_the_times_of_the_zone_asked(client):
+    put_call(id="call-a", started_at="2026-11-02T22:30:00.000+00:00",
+             ended_at="2026-11-02T22:30:04.250+00:00")
+    # A zone Python does not know: the page's own offset, five and a half hours east.
+    resp = await client.get("/api/spending/export.csv",
+                            params={"sheet": 1, "tz": "Mars/Base", "tzo": "330"})
+    [_, line] = list(csv.reader(io.StringIO(resp.content.decode("utf-8-sig"))))
+    assert line[1:3] == ["2026-11-03 04:00:00", "2026-11-03 04:00:04"]
+
+
+async def test_the_export_without_sheet_is_the_form_a_program_reads_byte_for_byte(client):
+    three_calls()
+    resp = await client.get("/api/spending/export.csv", params=PARIS)
+    assert resp.content == written(",", BARE_ROWS)
+    # A decimal mark without the sheet, or with the sheet refused, leaves that form as it is.
+    for params in ({"decimal": "comma", **PARIS}, {"sheet": 0, "decimal": "comma", **PARIS}):
+        resp = await client.get("/api/spending/export.csv", params=params)
+        assert resp.content == written(",", BARE_ROWS)
+
+
+async def test_a_decimal_mark_that_is_neither_is_refused(client):
+    resp = await client.get("/api/spending/export.csv", params={"sheet": 1, "decimal": "dot"})
+    assert resp.status_code == 422
+
+
 # The measured figure.
 
 
@@ -620,24 +738,161 @@ async def test_the_list_of_the_ais_reads_no_year_of_replies(client):
                       started_at=calls.instant(start + timedelta(seconds=n * 571)))
                for n in range(55_000)])
     # The rule is the plan: calls searched by the index on (model_id, started_at), in its order;
-    # never the table scanned, nor its rows sorted.
+    # never the table scanned, nor its rows sorted. The same for the price paid and the time a
+    # reply takes, asked with it.
     conn = sqlite3.connect(db_path())
     try:
-        plan = [r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN {calls_repo.PER100}",
-                                           {"only": None})]
+        for query in (calls_repo.PER100, calls_repo.PAID, calls_repo.SPEED):
+            plan = [r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN {query}", {"only": None})]
+            assert "SEARCH x USING INDEX calls_model (model_id=?)" in plan, plan
+            assert all(step.split()[:2] == ["SCAN", "m"] for step in plan
+                       if step.startswith("SCAN")), plan
+            assert not [step for step in plan if "TEMP B-TREE" in step], plan
     finally:
         conn.close()
-    assert "SEARCH x USING INDEX calls_model (model_id=?)" in plan, plan
-    assert all(step.startswith("SCAN m ") for step in plan if step.startswith("SCAN")), plan
-    assert not [step for step in plan if "TEMP B-TREE" in step], plan
     took = []
     for _ in range(9):
         began = time.perf_counter()
         resp = await client.get("/api/models")
         took.append(time.perf_counter() - began)
     assert all(m["per100"]["n"] == 100 for m in resp.json())
+    assert all(m["speed"]["n"] == 20 for m in resp.json())
     # A loose bound only: a slow runner is not a broken plan.
     assert sorted(took)[4] < 0.25, took
+
+
+# The price paid.
+
+
+async def priced_ai(client, **price) -> dict:
+    """The AI as the page adds it, at the price its service lists: by default the price of the
+    rows (5 read, 50 written)."""
+    return await add_model(client, base_url=HOSTED, model="aurore", name="Aurore", as_added=True,
+                           read={"price": {"input": 5.0, "output": 50.0, **price}})
+
+
+def reported(ai_id: str, n: int, paid: float, **fields) -> list[dict]:
+    """Whole replies whose cost the service said, ``paid`` each: a price of 5 read and 50 written
+    makes 0.01 of their 1,000 read and 100 written."""
+    return replies(ai_id, n, cost=paid, cost_source="reported", **fields)
+
+
+async def paid_of(client, ai_id: str) -> dict | None:
+    [ai] = [m for m in (await client.get("/api/models")).json() if m["id"] == ai_id]
+    return ai["price"]["paid"]
+
+
+async def test_the_price_paid_needs_5_replies_whose_cost_the_service_said(client):
+    ai = await priced_ai(client)
+    put_calls(reported(ai["id"], 4, 0.03))
+    # Neither a cost worked out here, nor a pen's, nor a reply stopped.
+    put_calls(replies(ai["id"], 5, cost=0.03)
+              + reported(ai["id"], 5, 0.03, purpose="pen")
+              + reported(ai["id"], 5, 0.03, outcome="stopped"))
+    assert await paid_of(client, ai["id"]) is None
+    # A reply that had no price then counts: the price shown now prices its tokens.
+    put_calls(reported(ai["id"], 1, 0.03, purpose="regenerate", price_in=None, price_out=None,
+                       price_source=None))
+    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(3.0), "n": 5}
+
+
+async def test_the_price_paid_is_measured_against_the_price_shown_now(client):
+    ai = await priced_ai(client)
+    # Charged three times the price their rows were priced at.
+    put_calls(reported(ai["id"], 5, 0.03))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(3.0)
+    # The price its service lists, read again twice as high: they cost half again as much.
+    conn = sqlite3.connect(db_path())
+    try:
+        conn.execute("UPDATE models SET price_in = 10.0, price_out = 100.0 WHERE id = ?",
+                     (ai["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(1.5)
+    # The price they were really charged, typed: they cost exactly that, and nothing is to be said.
+    resp = await client.put(f"/api/models/{ai['id']}",
+                            json={"price_own_in": 15.0, "price_own_out": 150.0})
+    assert resp.status_code == 200, resp.text
+    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(1.0), "n": 5}
+
+
+async def test_the_price_paid_reads_the_cache_as_a_cost_worked_out_here_does(client):
+    ai = await priced_ai(client, cache_read=0.5)
+    # 800 of the 1,000 read came from the cache at its own price; 100 went to it, at none said.
+    put_calls(reported(ai["id"], 5, 0.02, tokens_cached=800, tokens_cache_write=100,
+                       price_cache_read=0.5))
+    tokens = calls.Tokens(1000, 100, 800, 100, None, "server")
+    listed = calls.money_of(tokens, calls.Pricing(5.0, 50.0, 0.5, None, "read"))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(0.02 / listed, abs=1e-4)
+    # A price typed has no cache prices: what came from the cache is at its input price.
+    resp = await client.put(f"/api/models/{ai['id']}", json={"price_own_in": 5.0})
+    assert resp.status_code == 200, resp.text
+    typed = calls.money_of(tokens, calls.Pricing(5.0, 50.0, None, None, "typed"))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(0.02 / typed, abs=1e-4)
+
+
+async def test_the_price_paid_is_of_the_last_100_replies_of_the_model_named_now(client):
+    ai = await priced_ai(client)
+    start = datetime.now(UTC) - timedelta(days=1)
+    put_calls([row_of(model_id=ai["id"], cost=0.1 if i < 20 else 0.02, cost_source="reported",
+                      started_at=calls.instant(start + timedelta(seconds=i))) for i in range(120)])
+    put_calls(reported(ai["id"], 30, 0.5, model_asked="aurore-old"))
+    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(2.0), "n": 100}
+
+
+async def test_the_price_paid_counts_what_a_key_of_one_s_own_billed(client):
+    ai = await priced_ai(client)
+    # OpenRouter's fee, and apart what the provider billed on the key: paid, both of them.
+    put_calls(reported(ai["id"], 5, 0.0005, cost_upstream=0.0095))
+    assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(1.0)
+
+
+async def test_no_price_or_a_price_of_nothing_has_no_ratio(client):
+    ai = await measured_ai(client)
+    put_calls(reported(ai["id"], 5, 0.03))
+    assert await paid_of(client, ai["id"]) is None
+    # A free model whose cost the service says (an OpenRouter ":free" one says 0): its replies are
+    # read, under its own server id, and their price makes nothing to measure against.
+    free = await add_model(client, base_url=HOSTED, model="aube", name="Aube", as_added=True,
+                           read={"price": {"input": 0.0, "output": 0.0}})
+    put_calls(reported(free["id"], 5, 0.0, price_in=0.0, price_out=0.0, model_asked="aube"))
+    assert await paid_of(client, free["id"]) is None
+
+
+# The time a reply takes in play.
+
+
+def timed(ai_id: str, seconds: list[float], **fields) -> list[dict]:
+    """Whole replies a minute apart, each ``seconds`` long, the first a day ago."""
+    start = datetime.now(UTC) - timedelta(days=1)
+    return [row_of(model_id=ai_id, started_at=calls.instant(start + timedelta(minutes=i)),
+                   ended_at=calls.instant(start + timedelta(minutes=i, seconds=took)), **fields)
+            for i, took in enumerate(seconds)]
+
+
+async def speed_of(client, ai_id: str) -> dict | None:
+    [ai] = [m for m in (await client.get("/api/models")).json() if m["id"] == ai_id]
+    return ai["speed"]
+
+
+async def test_the_time_in_play_is_the_median_of_whole_replies_from_5(client):
+    ai = await measured_ai(client)
+    put_calls(timed(ai["id"], [5, 7, 9, 30]))
+    # Neither a continuation, nor a pen, nor a speed test, nor a reply stopped.
+    put_calls(timed(ai["id"], [1] * 5, purpose="continue") + timed(ai["id"], [1] * 5, purpose="pen")
+              + timed(ai["id"], [1] * 5, purpose="speed")
+              + timed(ai["id"], [1] * 5, outcome="stopped"))
+    assert await speed_of(client, ai["id"]) is None
+    put_calls(timed(ai["id"], [6.5], purpose="regenerate"))
+    assert await speed_of(client, ai["id"]) == {"seconds": 7.0, "n": 5}
+
+
+async def test_the_time_in_play_is_of_the_last_20_replies_of_the_model_named_now(client):
+    ai = await measured_ai(client)
+    put_calls(timed(ai["id"], [60] * 10 + [4.2] * 20))
+    put_calls(timed(ai["id"], [90] * 30, model_asked="aurore-old"))
+    assert await speed_of(client, ai["id"]) == {"seconds": 4.2, "n": 20}
 
 
 # The detail of a line.

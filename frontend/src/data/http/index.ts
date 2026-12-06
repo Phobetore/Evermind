@@ -11,8 +11,8 @@ import { zoneOfDevice } from "./zone";
 import type {
   AiSaved, Asking, AssistInput, AssistState, BenchmarkResult, CharacterInput, ConsolidateResult,
   ConversationInput, ConversationPatch, Cut, ExtractResult, LoreEntryInput, ModelsCreate, ModelUpdate,
-  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SpendingQuery, StoredCard,
-  TurnRequest,
+  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SheetForm, SpendingQuery,
+  StoredCard, TurnRequest,
 } from "../types";
 import { DataError } from "../errors";
 
@@ -252,8 +252,10 @@ export const data: DataSource = {
       fresh<SpentTotal>(`api/spending/total?${inZone({
         model: q.model, card: q.card, conversation: q.conversation, days: q.days,
       })}`),
-    async exportCsv(q: SpendingQuery) {
-      const resp = await send(`api/spending/export.csv?${inZone({ from: q.from, to: q.to })}`);
+    async exportCsv(q: SpendingQuery, sheet?: SheetForm) {
+      const resp = await send(`api/spending/export.csv?${inZone({
+        from: q.from, to: q.to, sheet: sheet ? 1 : undefined, decimal: sheet?.decimal,
+      })}`);
       return { blob: await resp.blob(), filename: filenameOf(resp, "evermind-spending.csv") };
     },
     clear: (q: { before?: string; dryRun: boolean }) =>

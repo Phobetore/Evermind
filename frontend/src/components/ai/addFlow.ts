@@ -31,6 +31,83 @@ export const CHIPS: Chip[] = [
   { family: "mistral", label: "Mistral", provider: "openai-compatible", base_url: "https://api.mistral.ai/v1", local: false },
 ];
 
+/** The page where each paid service lets its account make a key, on the service's own domain:
+ *  opened in another tab, and only when touched. A service with none here shows no such line. */
+export const KEY_PAGES: Partial<Record<Family, string>> = {
+  openrouter: "https://openrouter.ai/keys",
+  openai: "https://platform.openai.com/api-keys",
+  anthropic: "https://platform.claude.com/settings/keys",
+  groq: "https://console.groq.com/keys",
+  mistral: "https://console.mistral.ai/api-keys",
+};
+
+/** What each paid service asks of its account before a key answers: OpenRouter's free models need
+ *  nothing, Groq's free plan answers within its limits, the others need credit or a payment method. */
+export const CREDIT_LINES: Partial<Record<Family, "ai.add.creditOpenRouter" | "ai.add.creditFree" | "ai.add.creditOther">> = {
+  openrouter: "ai.add.creditOpenRouter",
+  openai: "ai.add.creditOther",
+  anthropic: "ai.add.creditOther",
+  groq: "ai.add.creditFree",
+  mistral: "ai.add.creditOther",
+};
+
+/** The name Docker gives a container for the computer it runs on. */
+const DOCKER_HOST = "host.docker.internal";
+
+/** The same address with the computer's own name for its host, the rest as typed; null when it is
+ *  not an address. */
+export function dockerAddress(address: string): string | null {
+  // A user name and password before the host (up to the last "@" of the authority) stay as typed.
+  const parts = /^([a-z][a-z0-9+.-]*:\/\/(?:[^/?#]*@)?)(\[[^\]]*\]|[^:/?#]*)(.*)$/i.exec(address.trim());
+  return parts && parts[2] ? `${parts[1]}${DOCKER_HOST}${parts[3]}` : null;
+}
+
+/** An address in the pieces it may be cut into at the end of a line: after "//" and after a ":"
+ *  that does not open one, before a "." and before a lone "/". Cut anywhere else, "…:1143" then
+ *  "4/v1" reads as another port. */
+export function addressParts(address: string): string[] {
+  const parts: string[] = [];
+  let part = "";
+  for (let i = 0; i < address.length; i++) {
+    const [before, here, after] = [address[i - 1], address[i], address[i + 1]];
+    const cut = address.slice(i - 2, i) === "//"
+      || (before === ":" && here !== "/")
+      || here === "."
+      || (here === "/" && before !== "/" && after !== "/");
+    if (cut && part) {
+      parts.push(part);
+      part = "";
+    }
+    part += here;
+  }
+  if (part) parts.push(part);
+  return parts;
+}
+
+/** The address to try instead, when Evermind runs in Docker and a server on this PC did not answer:
+ *  only where the read was of the address on screen, which a saved service's is not. */
+export function dockerRetry(state: FlowState): string | null {
+  const { error, draft } = state;
+  if (state.step !== "failed" || error?.kind !== "unreachable" || !error.inContainer || !draft) return null;
+  if (state.serviceId !== null && !state.newKey) return null;
+  return dockerAddress(draft.base_url);
+}
+
+/** A list from a service not at home of which no row says a price, not even a part of one: what
+ *  its AIs cost cannot be counted until it is typed. */
+export function pricesUntold(list: ProbeResult): boolean {
+  return !list.local && list.models.length > 0
+    && list.models.every(({ price }) => price.input === null && price.output === null && !price.varies);
+}
+
+/** An AI whose replies Spending cannot count: online, its price neither read nor typed, and not one
+ *  that the service sets reply by reply. */
+export function priceMissing(ai: Ai): boolean {
+  const { price } = ai;
+  return !ai.service.local && !price.varies
+    && ((price.own_in ?? price.read_in) === null || (price.own_out ?? price.read_out) === null);
+}
+
 export type Step = "where" | "key" | "address" | "reading" | "failed" | "pick" | "done";
 
 /** What the person told of a ticked model that its server did not. */
@@ -43,6 +120,8 @@ export interface Answer {
 export interface FlowError {
   kind: string;
   message: string;
+  /** The server runs in a container and the address was on this PC: "localhost" is the container. */
+  inContainer?: boolean;
 }
 
 export interface FlowState {
@@ -258,11 +337,17 @@ export function toCreate(state: FlowState): ModelsCreate {
   };
 }
 
-/** The model ids already added on the service the list is of, so that a key typed again for a
- *  saved service still marks them. */
-export function have(state: FlowState, ais: Ai[]): Set<string> {
+/** The model ids already added on the service the list is of, each with its AI, so that a key typed
+ *  again for a saved service still marks them, and their rows are priced as those AIs. */
+export function have(state: Pick<FlowState, "list" | "serviceId">, ais: Ai[]): Map<string, Ai> {
   const service = state.list?.service_id ?? state.serviceId;
-  return new Set(service === null ? [] : ais.filter((ai) => ai.service.id === service).map((ai) => ai.model));
+  const mine = new Map<string, Ai>();
+  if (service === null) return mine;
+  for (const ai of ais) {
+    // A model is added once on a service; one renamed onto another's id is the first listed.
+    if (ai.service.id === service && !mine.has(ai.model)) mine.set(ai.model, ai);
+  }
+  return mine;
 }
 
 export type Foot =

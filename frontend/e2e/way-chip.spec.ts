@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
+import { estimateOf, estimateOfSent, estimateText, readerOfAi } from "../src/lib/estimate";
+import type { Ai, Outlook } from "../src/types";
 import { addModel, chat, conversation, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, MOCK, noSidewaysScroll, replyEnds, rootAt, stamp, stopTurn, t, waysAsStarted, wordPieces } from "./fixtures";
 
 /**
@@ -186,7 +188,7 @@ test("a small ai under immersive says it rereads n of 60 on the chip and in the 
   }
 });
 
-test("the current ai costs the same in both sheets", async ({ page, request }) => {
+test("both sheets price the current ai under the way as adjusted: the ways' of this story, the ais' of a long one", async ({ page, request }) => {
   // A short name, which the sheet does not cut in the middle; a capacity said, so that pages are.
   const priced = await anAi(request, `Dear ${Math.random().toString(36).slice(2, 6)}`, {
     price_own_in: 3, price_own_out: 15, context_own: 32768,
@@ -201,23 +203,31 @@ test("the current ai costs the same in both sheets", async ({ page, request }) =
     // A story of its greeting alone: one message, said as one, and no "1 pages" anywhere.
     await expect(sheet).toContainText(`What ${priced.name} reads: ≈ `);
     await expect(sheet).toContainText(t("ways.reading.rereadOne"));
-    await expect(rowOf(page, "Balanced")).toContainText(/Rereads the only message · ≈ \d+ pages? sent/);
+    await expect(rowOf(page, "Balanced")).toContainText(/Rereads the only message · ≈ [\d.]+ pages? sent/);
     expect(await sheet.innerText()).not.toMatch(/\b1 (messages|pages)\b/);
     const plain = await rowOf(page, "Balanced").locator("[data-estimate]").textContent();
     expect(plain).toContain("per 100 messages");
+    await expect(sheet).toContainText(t("ways.card.priceNow"));
     await sheet.getByText(t("ways.sheet.adjust")).click();
     await sheet.getByRole("group", { name: "Reply length to aim for" }).getByRole("button", { name: "Long", exact: true }).click();
     await expect(chipOf(page)).toHaveText("Balanced · adjusted");
     await expect(rowOf(page, "Balanced").locator("[data-estimate]")).not.toHaveText(plain!);
     const adjusted = await rowOf(page, "Balanced").locator("[data-estimate]").textContent();
+    // What the server counts this way, as adjusted, would send of the story now.
+    const ai = ((await (await request.get(`${API}/api/models`)).json()) as Ai[]).find((one) => one.id === priced.id)!;
+    const { current } = (await (await request.get(`${API}/api/conversations/${convo.id}/outlook?only=current`)).json()) as Outlook;
+    expect(current.way.reply_length).toBe("long");
+    expect(adjusted).toBe(estimateText(estimateOfSent(readerOfAi(ai), current.way, current.used_tokens), "en", (key, vars) => t(key, vars)));
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(sheet).toHaveCount(0);
 
     await aiChipOf(page).click();
     const aiRow = aiSheetOf(page).getByRole("list").getByRole("button", { name: new RegExp(`^${priced.name}`) });
-    // Under the conversation's way: the row also says what this AI rereads of it.
-    await expect(aiRow).toContainText(/Rereads the only message · ≈ \d+ pages? sent/);
-    await expect(aiRow.locator("[data-estimate]")).toHaveText(adjusted!);
+    // Under the conversation's way: the row also says what this AI rereads of it, and what 100
+    // messages of a long story would cost under the way as adjusted, as the sheet says under it.
+    await expect(aiRow).toContainText(/Rereads the only message · ≈ [\d.]+ pages? sent/);
+    await expect(aiRow.locator("[data-estimate]")).toHaveText(estimateText(estimateOf(readerOfAi(ai), current.way), "en", (key, vars) => t(key, vars)));
+    await expect(aiSheetOf(page)).toContainText(t("ways.card.reference"));
     await aiSheetOf(page).getByRole("button", { name: "Close" }).click();
 
     // Opened again, the way's sheet still says the adjusted figure for the way played.

@@ -1,13 +1,22 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { translate } from "@/i18n/translate";
 import type { Ai, ProbeModel, ProbeResult } from "@/types";
 import {
   CHIPS,
+  CREDIT_LINES,
+  HOSTED_FAMILIES,
+  KEY_PAGES,
   type FlowEvent,
   type FlowState,
   type Origin,
+  addressParts,
+  dockerAddress,
+  dockerRetry,
   footOf,
   have,
   initial,
+  priceMissing,
+  pricesUntold,
   reduce,
   toCreate,
 } from "./addFlow";
@@ -67,6 +76,49 @@ describe("the chips", () => {
     expect(CHIPS.filter((c) => c.provider === "anthropic").map((c) => c.family)).toEqual(["anthropic"]);
     expect(CHIPS.filter((c) => c.provider !== "openai-compatible")).toHaveLength(1);
   });
+
+  test("each paid service names the page its keys are made on, in https and on its own domain", () => {
+    // The domains each service is: Anthropic's console moved to claude.com.
+    const domains: Record<string, string[]> = {
+      openrouter: ["openrouter.ai"],
+      openai: ["openai.com"],
+      anthropic: ["anthropic.com", "claude.com"],
+      groq: ["groq.com"],
+      mistral: ["mistral.ai"],
+    };
+    expect(Object.keys(KEY_PAGES).sort()).toEqual([...HOSTED_FAMILIES].sort());
+    for (const [family, page] of Object.entries(KEY_PAGES)) {
+      const url = new URL(page!);
+      expect(url.protocol, family).toBe("https:");
+      expect(url.username + url.password, family).toBe("");
+      expect(domains[family].some((domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)), page).toBe(true);
+    }
+  });
+
+  test("each paid service says what its account needs before a key answers", () => {
+    expect(Object.keys(CREDIT_LINES).sort()).toEqual([...HOSTED_FAMILIES].sort());
+    expect(CREDIT_LINES).toEqual({
+      openrouter: "ai.add.creditOpenRouter",
+      // Its free plan answers, within its limits; a payment method only raises them.
+      groq: "ai.add.creditFree",
+      // No free use of the API: credit bought, or a plan that includes it.
+      openai: "ai.add.creditOther",
+      anthropic: "ai.add.creditOther",
+      mistral: "ai.add.creditOther",
+    });
+  });
+
+  test("in French, the lines of the key and the list read right before each service's name", () => {
+    // "de OpenAI" is wrong, "d'OpenAI" right: the sentences are worded so that no name needs it.
+    const elided = /\b(de|que|le|la|ne|se|ce|je|me|te) [aeiouyàâéèêëîïôûü]/i;
+    for (const { label, family } of CHIPS.filter((c) => HOSTED_FAMILIES.has(c.family))) {
+      for (const key of ["ai.add.noKeyYet", CREDIT_LINES[family]!, "ai.add.noPrices"]) {
+        const said = translate("fr", key, { service: label });
+        const before = said.slice(0, said.indexOf(label) + 1);
+        expect(before, `${key} for ${label}`).not.toMatch(new RegExp(`${elided.source}$`, "i"));
+      }
+    }
+  });
 });
 
 describe("each step leads to the next", () => {
@@ -117,6 +169,47 @@ describe("each step leads to the next", () => {
       step: "reading",
       draft: { base_url: "http://192.168.1.5:11434/v1", family: "ollama" },
     });
+  });
+
+  test("a server on this PC that Evermind in Docker cannot reach is offered at the computer's own address", () => {
+    expect(dockerAddress("http://localhost:11434/v1")).toBe("http://host.docker.internal:11434/v1");
+    expect(dockerAddress("http://127.0.0.1:1234/v1/")).toBe("http://host.docker.internal:1234/v1/");
+    expect(dockerAddress("http://[::1]:8080/v1")).toBe("http://host.docker.internal:8080/v1");
+    expect(dockerAddress(" http://LOCALHOST/v1 ")).toBe("http://host.docker.internal/v1");
+    expect(dockerAddress("localhost:11434")).toBeNull();
+
+    // A user name and password typed before the host stay as typed: only the host changes.
+    expect(dockerAddress("http://u:pw@localhost:11434/v1")).toBe("http://u:pw@host.docker.internal:11434/v1");
+    expect(dockerAddress("http://u@127.0.0.1:1234/v1/")).toBe("http://u@host.docker.internal:1234/v1/");
+    expect(dockerAddress("http://u:pw@[::1]:8080/v1?x=1")).toBe("http://u:pw@host.docker.internal:8080/v1?x=1");
+    expect(dockerAddress("http://u:p%40w@LOCALHOST/v1")).toBe("http://u:p%40w@host.docker.internal/v1");
+
+    const inDocker = { kind: "unreachable", message: "", inContainer: true };
+    const failed = run(initial(SETTINGS), { type: "chip", chip: chip("Ollama") }, { type: "failed", error: inDocker });
+    expect(dockerRetry(failed)).toBe("http://host.docker.internal:11434/v1");
+    expect(reduce(failed, { type: "retry", base_url: dockerRetry(failed)! })).toMatchObject({
+      step: "reading",
+      draft: { base_url: "http://host.docker.internal:11434/v1", family: "ollama" },
+    });
+    const other = run(initial(SETTINGS), { type: "other" }, { type: "address", base_url: "http://127.0.0.1:5001/v1", key: "" },
+      { type: "failed", error: inDocker });
+    expect(dockerRetry(other)).toBe("http://host.docker.internal:5001/v1");
+    // Not outside a container, nor for another failure.
+    expect(dockerRetry(run(initial(SETTINGS), { type: "chip", chip: chip("Ollama") },
+      { type: "failed", error: { kind: "unreachable", message: "" } }))).toBeNull();
+    expect(dockerRetry(run(initial(SETTINGS), { type: "chip", chip: chip("Ollama") },
+      { type: "failed", error: { ...broken, inContainer: true } }))).toBeNull();
+    // A saved service is read at its saved address: another one cannot be tried from here.
+    const saved = run(initial(SETTINGS), { type: "service", id: "s2", provider: "openai-compatible", base_url: "http://localhost:11434/v1" },
+      { type: "failed", error: inDocker });
+    expect(dockerRetry(saved)).toBeNull();
+  });
+
+  test("the address to try is cut only at its marks, never inside its port or a name", () => {
+    expect(addressParts("http://host.docker.internal:11434/v1")).toEqual(["http://", "host", ".docker", ".internal:", "11434", "/v1"]);
+    expect(addressParts("https://host.docker.internal/v1/")).toEqual(["https://", "host", ".docker", ".internal", "/v1", "/"]);
+    expect(addressParts("http://host.docker.internal:8080")).toEqual(["http://", "host", ".docker", ".internal:", "8080"]);
+    expect(addressParts("").join("")).toBe("");
   });
 
   test("cancel goes back to the step before the read, with no failure", () => {
@@ -210,6 +303,31 @@ describe("the choice", () => {
     const failed = reduce(adding, { type: "addFailed", error: broken });
     expect(failed).toMatchObject({ step: "pick", pending: false, picked: ["a/one"], addError: broken });
     expect(reduce(adding, { type: "added" })).toMatchObject({ step: "done", pending: false });
+  });
+
+  test("a list of a service that prices none of its rows is told so; one with any price, or at home, is not", () => {
+    expect(pricesUntold(list())).toBe(true);
+    const half = row("d/four", { price: { input: 1, output: null, varies: false, cache_read: null, cache_write: null } });
+    expect(pricesUntold(list({ models: [row("a/one"), half] }))).toBe(false);
+    const routed = row("e/auto", { price: { input: null, output: null, varies: true, cache_read: null, cache_write: null } });
+    expect(pricesUntold(list({ models: [row("a/one"), routed] }))).toBe(false);
+    const free = row("f/free", { price: { input: 0, output: 0, varies: false, cache_read: null, cache_write: null } });
+    expect(pricesUntold(list({ models: [free] }))).toBe(false);
+    expect(pricesUntold(list({ local: true }))).toBe(false);
+    expect(pricesUntold(list({ models: [] }))).toBe(false);
+  });
+
+  test("an AI added online with no price read or typed is offered its price", () => {
+    const price = { read_in: null, read_out: null, own_in: null, own_out: null, varies: false };
+    const ai = (over: Partial<Ai["price"]>, local = false) =>
+      ({ price: { ...price, ...over }, service: { local } }) as unknown as Ai;
+    expect(priceMissing(ai({}))).toBe(true);
+    expect(priceMissing(ai({ own_in: 1 }))).toBe(true);
+    expect(priceMissing(ai({ own_in: 1, own_out: 2 }))).toBe(false);
+    expect(priceMissing(ai({ read_in: 1, read_out: 2 }))).toBe(false);
+    expect(priceMissing(ai({ read_in: 1, own_out: 2 }))).toBe(false);
+    expect(priceMissing(ai({ varies: true }))).toBe(false);
+    expect(priceMissing(ai({}, true))).toBe(false);
   });
 
   test("after a new key and a read, with nothing ticked, the foot offers to save the key", () => {
@@ -355,10 +473,10 @@ describe("what is already there", () => {
   const ai = (id: string, service: string, model: string) => ({ id, model, service: { id: service } }) as unknown as Ai;
   const ais = [ai("m1", "s1", "a/one"), ai("m2", "s2", "b/two"), ai("m3", "s1", "c/three")];
 
-  test("the models of the service the list is of", () => {
-    expect(have(listed(), ais)).toEqual(new Set());
+  test("the models of the service the list is of, each with the ai it is", () => {
+    expect(have(listed(), ais)).toEqual(new Map());
     const read = run(initial(SETTINGS), { type: "chip", chip: chip("OpenRouter") }, { type: "key", key: "k" }, { type: "read", list: list({ service_id: "s1" }) });
-    expect(have(read, ais)).toEqual(new Set(["a/one", "c/three"]));
+    expect(have(read, ais)).toEqual(new Map([["a/one", ais[0]], ["c/three", ais[2]]]));
   });
 
   test("a key typed again for a saved service still marks its models", () => {
@@ -370,7 +488,7 @@ describe("what is already there", () => {
       { type: "key", key: "sk-new" },
       { type: "read", list: list({ service_id: null }) },
     );
-    expect(have(read, ais)).toEqual(new Set(["a/one", "c/three"]));
+    expect([...have(read, ais).keys()]).toEqual(["a/one", "c/three"]);
   });
 });
 

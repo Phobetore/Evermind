@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { translate } from "@/i18n/translate";
 import {
-  amountText, daysOf, duringText, keepPeriod, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf, servicesOf,
-  spendingShown, zoneOfDevice,
+  amountText, daysOf, decimalOfDevice, duringText, keepPeriod, keptPeriod, localDate, measuredText, moneyText, pagesOf, rangeOf,
+  servicesOf, spendingShown, zoneOfDevice,
 } from "./spending";
 import { dayMonth } from "./utils";
 
@@ -82,20 +82,59 @@ describe("the row rule", () => {
   test("an amount, the calls it could not price, or neither", () => {
     expect(moneyText(money(0.1, 184), "line", "en", en)).toBe("$0.10 + 184 calls without a price");
     expect(moneyText(money(0, 184), "line", "en", en)).toBe("price not given");
-    expect(moneyText(money(0.004, 0), "line", "en", en)).toBe("less than $0.01");
+    expect(moneyText(money(0.004, 0), "line", "en", en)).toBe("$0.004");
     expect(moneyText(money(0, 0), "total", "en", en)).toBe("$0");
     expect(moneyText(money(0, 0), "line", "en", en)).toBe("nothing");
     expect(moneyText(money(0.1, 1), "line", "en", en)).toBe("$0.10 + 1 call without a price");
     expect(moneyText(money(0.1, 184), "line", "fr", fr)).toBe(`0,10${NBSP}$ + 184 appels sans prix`);
   });
 
-  test("an amount has two decimals, and the sign alone in each language", () => {
+  test("an amount from ten cents has two decimals, and the sign alone in each language", () => {
     expect(amountText(18.424, "USD", "en", en)).toBe("$18.42");
     expect(amountText(18.424, "USD", "fr", fr)).toBe(`18,42${NBSP}$`);
     expect(amountText(18.424, "USD", "es", en)).toBe(`18,42${NBSP}$`);
     expect(amountText(1234.5, "USD", "en", en)).toBe("$1,234.50");
-    expect(amountText(0.005, "USD", "en", en)).toBe("$0.01");
+    expect(amountText(0.1, "USD", "en", en)).toBe("$0.10");
     expect(amountText(0, "USD", "en", en)).toBe("$0");
+  });
+
+  test("under ten cents, two significant figures: what a cheap model really cost", () => {
+    expect(amountText(0.0042, "USD", "en", en)).toBe("$0.0042");
+    expect(amountText(0.0042, "USD", "fr", fr)).toBe(`0,0042${NBSP}$`);
+    expect(amountText(0.031, "USD", "fr", fr)).toBe(`0,031${NBSP}$`);
+    expect(amountText(0.0324, "USD", "en", en)).toBe("$0.032");
+    expect(amountText(0.005, "USD", "en", en)).toBe("$0.005");
+    expect(amountText(0.05, "USD", "en", en)).toBe("$0.05");
+    // Rounded to two figures, it is ten cents: written as from ten cents.
+    expect(amountText(0.0996, "USD", "en", en)).toBe("$0.10");
+    expect(amountText(0.0001, "USD", "en", en)).toBe("$0.0001");
+  });
+
+  test("under a hundredth of a cent, less than that, in the sentence that says it", () => {
+    expect(amountText(0.00004, "USD", "en", en)).toBe("less than $0.0001");
+    expect(amountText(0.00004, "USD", "fr", fr)).toBe(`moins de 0,0001${NBSP}$`);
+  });
+
+  test("each amount of a period is rounded on its own: its lines and its total part by their roundings alone", () => {
+    const text = (cost: number) => amountText(cost, "USD", "en", en);
+    const shown = (said: string) => Number(said.replace("$", ""));
+    // Half the unit of the last figure written: how far rounding may have moved an amount.
+    const half = (said: string) => 0.5 * 10 ** -(said.split(".")[1]?.length ?? 0);
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    // Two conversations, then six more at 0.002: each line to two figures as the total is, the
+    // nearest, never a floor nor "less than". Written all to the same decimals they would add up
+    // to the figure, but the total would be "$0.0408", three figures, and over ten cents no longer
+    // to the cent.
+    for (const [lines, said, total] of [
+      [[0.0324, 0.0084], ["$0.032", "$0.0084"], "$0.041"],
+      [[0.0324, 0.0084, ...Array(6).fill(0.002)], ["$0.032", "$0.0084", ...Array(6).fill("$0.002")], "$0.053"],
+    ] as const) {
+      expect(lines.map(text)).toEqual(said);
+      expect(text(sum([...lines]))).toBe(total);
+      const gap = Math.abs(sum(said.map(shown)) - shown(total));
+      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeLessThanOrEqual(half(total) + sum(said.map(half)));
+    }
   });
 });
 
@@ -194,6 +233,20 @@ describe("the one guard", () => {
   test("Spending is shown only by a source that has it", () => {
     expect(spendingShown({})).toBe(false);
     expect(spendingShown({ spending: {} as never })).toBe(true);
+  });
+});
+
+describe("the file a spreadsheet opens", () => {
+  test("takes the device's decimal mark: a comma, or a point for any other", () => {
+    for (const [mark, decimal] of [[".", "point"], [",", "comma"], ["٫", "point"], ["", "point"]] as const) {
+      const parts = vi.spyOn(Intl.NumberFormat.prototype, "formatToParts").mockReturnValue(
+        [{ type: "integer", value: "1" }, ...(mark ? [{ type: "decimal" as const, value: mark }] : []), { type: "fraction", value: "5" }]);
+      try {
+        expect(decimalOfDevice(), mark).toBe(decimal);
+      } finally {
+        parts.mockRestore();
+      }
+    }
   });
 });
 

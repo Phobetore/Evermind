@@ -100,7 +100,10 @@ async def total(model: str | None = None, card: str | None = None,
 @router.get("/export.csv")
 async def export(first: str | None = Query(None, alias="from"),
                  last: str | None = Query(None, alias="to"), tz: str | None = None,
-                 tzo: str | None = None):
+                 tzo: str | None = None, sheet: bool = False,
+                 decimal: Literal["point", "comma"] = "point"):
+    # sheet: the file a spreadsheet on the device opens, with its decimal mark and its times.
+    # Without it, the form a program reads, which stays what it is.
     where = _zone(tz, tzo)
     start, end = _day(first), _day(last)
     if start is not None and end is not None and start > end:
@@ -108,8 +111,9 @@ async def export(first: str | None = Query(None, alias="from"),
     lo = periods.midnight(start, where) if start else None
     hi = periods.midnight(end + timedelta(days=1), where) if end else None
     name = f"evermind-spending-{periods.today(where).isoformat()}.csv"
+    form = repo.Sheet(where, comma=decimal == "comma") if sheet else None
     return StreamingResponse(
-        (line.encode("utf-8") async for line in repo.export_rows(lo, hi)),
+        (line.encode("utf-8") async for line in repo.export_rows(lo, hi, form)),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{name}"'})
 

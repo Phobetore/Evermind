@@ -1,10 +1,10 @@
 // How the page reads a period of Spending and writes what was spent: one rule for the page and for
 // every line that leads to it. Days are the device's own; the source tells the server its zone.
 
-import { data, type Cut, type DataSource } from "@/data";
+import { data, type Cut, type DataSource, type SheetForm } from "@/data";
 import type { Translate as T } from "@/i18n/I18nProvider";
 import type { Spending } from "@/types";
-import { per100 } from "./money";
+import { per100, twoFigures } from "./money";
 import { dayMonth } from "./utils";
 
 export { zoneOfDevice } from "@/data/http/zone";
@@ -91,12 +91,20 @@ function format(locale: string, currency: string, decimals: number): Intl.Number
   return made;
 }
 
-/** An amount spent: to the cent, and "less than 0.01" for what would round to nothing, which is
- *  not nothing. Nothing at all has no cents to show. */
+/** From ten cents an amount is said to the cent. */
+const TO_THE_CENT = 0.1;
+/** The least amount said: under it, "less than" it, as it is not nothing. */
+const LEAST_SAID = 0.0001;
+
+/** An amount spent: to the cent from ten cents; under, two significant figures, as an estimate is
+ *  written (lib/money.ts): a cheap model's replies are "0.0042", not all "less than 0.01". Nothing
+ *  at all has no cents to show. */
 export function amountText(cost: number, currency: string, locale: string, t: T): string {
   if (!(cost > 0)) return format(locale, currency, 0).format(0);
-  if (Math.round(cost * 100) === 0) return t("spending.money.under", { money: format(locale, currency, 2).format(0.01) });
-  return format(locale, currency, 2).format(cost);
+  if (cost < LEAST_SAID) return t("spending.money.under", { money: format(locale, currency, 4).format(LEAST_SAID) });
+  if (cost >= TO_THE_CENT) return format(locale, currency, 2).format(cost);
+  const { rounded, decimals } = twoFigures(cost);
+  return format(locale, currency, decimals).format(rounded);
 }
 
 /** The amount of a line or a total, with the calls it could not price; never zero for calls that
@@ -138,6 +146,14 @@ export function duringText(per: Period, since: string, locale: string, t: T, tod
 export function measuredText(measured: { cost: number; n: number; typed: boolean }, locale: string, t: T): string {
   const said = t("money.measured", { amount: per100(measured.cost, locale), count: measured.n });
   return measured.typed ? said + t("money.measuredTyped") : said;
+}
+
+/** The decimal mark of the device's own numbers, read with no language named: the browser's, not
+ *  the interface's, since the spreadsheet that opens the export is the device's. A mark that is
+ *  neither a comma nor a point is taken as a point. */
+export function decimalOfDevice(): SheetForm["decimal"] {
+  const mark = new Intl.NumberFormat().formatToParts(1.5).find((part) => part.type === "decimal")?.value;
+  return mark === "," ? "comma" : "point";
 }
 
 /** The one guard of every line, route and dialog of Spending: an edition without it draws none. */

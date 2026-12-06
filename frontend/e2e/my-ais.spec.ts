@@ -344,7 +344,7 @@ test.describe("my ais", () => {
     await expect(page.getByRole("heading", { name: "My AIs" })).toBeVisible();
   });
 
-  test("a server that does not say what it counts is said on the ai's page, and one that does is not", async ({ page, request }) => {
+  test("a server that does not say how much each reply read and wrote is said on the ai's page, and one that does is not", async ({ page, request }) => {
     const NO_USAGE = t("ai.page.noUsage");
     const quiet = await lmstudioAi(request, "Quiet");
     const told = await lmstudioAi(request, "Told");
@@ -388,6 +388,53 @@ test.describe("my ais", () => {
       await e2eDefault(request);
       await request.delete(`${API}/api/models/${ai.id}`);
     }
+  });
+
+  test("an ai's page names it once, in its title, and keeps what marks it; its line in my ais still names it", async ({ page, request }) => {
+    const ai = await lmstudioAi(request, "Named");
+    try {
+      // A reply that reasons first teaches its AI that it does.
+      const character = await makeCharacter(request);
+      const convo = await (await request.post(`${API}/api/conversations`, {
+        data: { character_id: character.id, model_id: ai.id },
+      })).json();
+      await chat(request, { conversation_id: convo.id, mode: "send", content: "MOCK_THINKS_3 The rain comes down." });
+      expect(((await aiOf(request, ai.id)) as Ai & { reasons: boolean | null }).reasons).toBe(true);
+
+      const head = page.locator("main header");
+      const thinks = head.getByText(t("ai.thinksBeforeWriting"), { exact: true });
+      const byDefault = head.getByText(t("ai.default"), { exact: true });
+      const named = async () => {
+        await expect(head.getByRole("heading", { level: 1 })).toHaveText(ai.name);
+        // Its words whole: a name cut in two pieces (AiLine's) reads as one there.
+        expect((await head.textContent())!.split(ai.name).length - 1, "the name said in the page's head").toBe(1);
+      };
+
+      // Marked by its thinking alone, then by being the default too.
+      await openPage(page, ai.id);
+      await named();
+      await expect(thinks).toBeVisible();
+      await expect(byDefault).toHaveCount(0);
+      await request.put(`${API}/api/models/${ai.id}`, { data: { is_default: true } });
+      await openPage(page, ai.id);
+      await named();
+      await expect(thinks).toBeVisible();
+      await expect(byDefault).toBeVisible();
+      await page.goto("/#/settings");
+      await expect(lineOf(page, ai.id)).toContainText(ai.name);
+    } finally {
+      await e2eDefault(request);
+      await request.delete(`${API}/api/models/${ai.id}`);
+    }
+  });
+
+  test("my ais is titled in words its capitals keep, in German", async ({ page }) => {
+    await inLocale(page, "de");
+    await page.goto("/#/settings");
+    const heading = page.getByRole("heading", { name: t("ai.mine", undefined, "de") });
+    await expect(heading).toBeVisible();
+    // Drawn in capitals: "Meine KIs" read "MEINE KIS".
+    expect(await heading.innerText()).toBe("KI-MODELLE");
   });
 
   test("a price typed is saved as typed, and a negative one is refused and said", async ({ page, request }) => {

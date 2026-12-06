@@ -4,10 +4,12 @@ routes with a whole connection: what it can no longer do is refused with a word 
 import aiosqlite
 from fastapi import APIRouter, Depends
 
+from .. import config
 from ..db import get_db
 from ..errors import KEY_NEEDED, PAGE_OUTDATED, RELOAD, SERVICE_IN_USE, AppError, NotFoundError
 from ..models.schemas import ConnectionBefore, ProbeIn, ServiceRef, ServiceUpdate
 from ..providers import catalog, get_provider
+from ..providers.base import UNREACHABLE, ProviderError
 from ..repositories import connections as repo
 from ..repositories.connections import bare
 
@@ -101,7 +103,15 @@ async def delete_service(service_id: str, db: aiosqlite.Connection = Depends(get
 async def probe(payload: ProbeIn, db: aiosqlite.Connection = Depends(get_db)):
     """Every model the service's server lists, as the page shows them; saves nothing."""
     service = await held_service(db, payload)
-    read = await catalog.read_catalog(service, fresh=payload.fresh)
+    try:
+        read = await catalog.read_catalog(service, fresh=payload.fresh)
+    except ProviderError as exc:
+        # In a container, "localhost" is the container, not the computer the server at home runs
+        # on: the page offers that computer's address. A flag as 1, as the page keeps only numbers.
+        if (exc.kind == UNREACHABLE and catalog.is_loopback(service["base_url"])
+                and config.in_container()):
+            exc.params = {**(exc.params or {}), "in_container": 1}
+        raise
     if not payload.draft:
         service_id = payload.id
     else:
