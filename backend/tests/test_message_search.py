@@ -52,7 +52,8 @@ def test_long_words_are_found_as_fold_finds_them():
         assert message_search.holder(words)(text) == (fold(words) in fold(text)), (words, text)
 
 
-# Words of the French a story is played in: one character in about forty-five carries an accent.
+# Words of the French a story is played in: one character in about forty-five carries an accent, and
+# a word cut short its apostrophe, curly as phones and models write it.
 _FRENCH = ("le la les un une des du de et à en dans sur sous avec pour par sans vers chez il elle "
            "on nous vous je me se lui son sa ses est était fut avait fait dit voit prend porte ouvre "
            "ferme tient garde main mur table chaise lit lampe bougie flamme ombre nuit jour matin "
@@ -65,7 +66,9 @@ _FRENCH = ("le la les un une des du de et à en dans sur sous avec pour par sans
            "répond demande sourit lève tourne avance recule attend écoute entend pense croit veut "
            "peut doit va vient reste part entre sort monte descend tombe court marche glisse frappe "
            "petit grand vieux jeune long lourd léger sombre clair tiède doux dur rouge noir blanc "
-           "gris bleu vert pâle profond étroit large vide plein calme lent rapide fragile")
+           "gris bleu vert pâle profond étroit large vide plein calme lent rapide fragile "
+           "l’ombre l’eau l’épée d’un d’une qu’il qu’elle s’arrête s’approche s’ouvre n’est "
+           "j’entends c’est jusqu’à aujourd’hui")
 
 
 def _french_messages(count: int, length: int = 2000) -> list[str]:
@@ -95,11 +98,13 @@ def _looking(words: str, texts: list[str]) -> float:
 def test_no_word_takes_longer_to_look_for_than_another_in_french():
     # Every message of a base is looked at for words found nowhere. So many French words start with
     # s or e that those cannot cost what three others do: through a base of 10,000 messages of
-    # 2,000 characters, that was the second the whole search has.
+    # 2,000 characters, that was the second the whole search has. Typed on a phone, an apostrophe is
+    # curly; pasted from a line said, words end with its closing quote, which most messages hold.
     texts = _french_messages(1500)
     assert all(not text.isascii() for text in texts)
     plain = _looking("zz", texts)
-    for words in ("soupirail", "sang", "s'en va", "essai", "ecureuil", "eloise"):
+    for words in ("soupirail", "sang", "s'en va", "s’en va", "s’approche de la porte", "sors ! »",
+                  "essai", "ecureuil", "eloise"):
         assert _looking(words, texts) < 1.6 * plain + 0.01, words
 
 

@@ -3,10 +3,10 @@
 The rule is the cards' (`card_text.fold`): words in one piece, whatever their case and their accents.
 There is no index: every message of a base may be read for a word found nowhere, so a message is
 folded only when a quick look says it may hold the words. Folding them all would take about a second
-on 10,000 messages of 2,000 characters. For words that fold to ASCII, as French, German and Spanish
-ones do, the quick look is made by str and bytes alone, in the same time whatever the words start
-with: a regular expression with no first letter to skip to, as one for a word starting with s has
-none, tries every place of every message.
+on 10,000 messages of 2,000 characters. The quick look first seeks the words' ASCII, all of words
+that fold to ASCII as French, German and Spanish ones do, by str and bytes alone, in the same time
+whatever the words start with: a regular expression with no first letter to skip to, as one for a
+word starting with s has none, tries every place of every message.
 """
 
 import functools
@@ -95,28 +95,36 @@ def holder(words: str) -> Callable[[str], bool]:
     return _ascii_holder(needle) if needle.isascii() else _other_holder(needle)
 
 
+def _skeleton(decomposed: str) -> bytes:
+    """A text decomposed and lowered, its ligatures spelled and all but its ASCII left out: what `fold`
+    makes of it less the letters it keeps that ASCII has not. Words found in the folded text have
+    their ASCII found here: those letters, left out on both sides, kept their order."""
+    for letter, spelled in SPELLED:
+        decomposed = decomposed.replace(letter, spelled)
+    return decomposed.encode("ascii", "ignore")
+
+
 def _ascii_holder(needle: str) -> Callable[[str], bool]:
-    """For words that fold to ASCII, as French, German or Spanish ones do. The text decomposed,
-    lowered, its ligatures spelled and all but its ASCII left out is what `fold` makes of it less the
-    letters it keeps that ASCII has not: words found in the folded text are found there too. Found
-    there, they may straddle a letter left out, and the folded text says."""
+    """For words that fold to ASCII, as French, German or Spanish ones do. Found in the text's
+    skeleton, they may straddle a letter left out, and the folded text says."""
     wanted = needle.encode()
 
     def holds(text: str) -> bool:
         if text.isascii():  # folded, it is only lowered
             return needle in text.lower()
-        lowered = unicodedata.normalize("NFKD", text).lower()
-        for letter, spelled in SPELLED:
-            lowered = lowered.replace(letter, spelled)
-        return wanted in lowered.encode("ascii", "ignore") and needle in fold(text)
+        decomposed = unicodedata.normalize("NFKD", text).lower()
+        return wanted in _skeleton(decomposed) and needle in fold(text)
     return holds
 
 
 def _other_holder(needle: str) -> Callable[[str], bool]:
-    """For words holding letters ASCII has not (Greek, Cyrillic, ø): `fold` keeps each of them as the
-    text decomposed and lowered has it, and the loose pattern of the words' start finds them there,
-    marks and ligatures between."""
+    """For words holding letters ASCII has not (Greek, Cyrillic, ø, a closing quote): `fold` keeps each
+    of them as the text decomposed and lowered has it, and the loose pattern of the words' start finds
+    them there, marks and ligatures between. Their ASCII is looked for first, as for words all ASCII:
+    a pattern starting with s or e has no first letter to skip to, and tries every place of every
+    message that holds the other letters, as most hold a quote."""
     letters = {c for c in needle if not c.isascii()}
+    bones = needle.encode("ascii", "ignore")
     loose = _loose(needle[:_LOOSE_LENGTH])
 
     def holds(text: str) -> bool:
@@ -126,6 +134,8 @@ def _other_holder(needle: str) -> Callable[[str], bool]:
         # The needle has no mark and no ligature: found here, it is in the folded text too.
         if needle in decomposed:
             return True
+        if bones and bones not in _skeleton(decomposed):
+            return False
         return (all(letter in decomposed for letter in letters)
                 and loose.search(decomposed) is not None and needle in fold(text))
     return holds
