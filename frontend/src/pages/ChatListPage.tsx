@@ -170,14 +170,16 @@ export function ChatListPage() {
 
       {!failure && !!conversations?.length && (
         <div role="search" className="relative mb-5">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-dim" />
+          {/* The icon and the field's sides in pixels at most: layout, not text, which stays at 16px on a
+              phone. In rem, the largest text would leave its words a third less room. */}
+          <Search className="pointer-events-none absolute left-[12px] top-1/2 size-[16px] -translate-y-1/2 text-mist-dim" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("chatList.searchPlaceholder")}
             aria-label={t("chatList.searchPlaceholder")}
-            className="field pl-9"
+            className="field pl-[min(2.25rem,36px)] pr-[min(0.85rem,14px)]"
             enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}

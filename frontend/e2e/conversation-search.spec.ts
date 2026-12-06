@@ -330,12 +330,15 @@ test("words the speaker's name holds too are marked where the message says them,
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
-  test(`what the field says it searches is read whole at 390 and 320 pixels, in ${locale}`, async ({ page, request }) => {
+  test(`what the field says it searches is read whole at 390 and 320 pixels, and with a root of 32, in ${locale}`, async ({ page, request }) => {
     await makeConversation(request);
     await inLocale(page, locale);
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 700 });
+    for (const [width, height, root] of [[390, 700, 16], [320, 700, 16], [320, 640, 32]] as const) {
+      await page.setViewportSize({ width, height });
       await page.goto("/#/chat");
+      // On the page drawn: the same address again draws no new page. The field's text stays at 16
+      // pixels on a phone whatever the root, and the room beside its icon must not shrink as it grows.
+      await page.evaluate(rootAt, `${root}px`);
       await expect(field(page, locale)).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const { needed, room } = await field(page, locale).evaluate((input: HTMLInputElement) => {
@@ -348,7 +351,7 @@ for (const locale of ["en", "fr", "de", "es"]) {
           room: input.clientWidth - parseFloat(own.paddingLeft) - parseFloat(own.paddingRight),
         };
       });
-      expect(needed, `${width} pixels`).toBeLessThanOrEqual(room);
+      expect(needed, `${width} pixels, a root of ${root}`).toBeLessThanOrEqual(room);
     }
   });
 
