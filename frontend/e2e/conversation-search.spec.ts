@@ -99,6 +99,82 @@ test("titles and names are found at once, while the messages are searched, and s
   await expect(rows(page)).toHaveCount(1);
 });
 
+test("titles and names are read whatever their accents, at once: eloise finds Éloïse before the server answers", async ({ page, request }) => {
+  const word = unique();
+  const letter = await titled(request, `La lettre d'Éloïse ${word}`);
+  const named = await makeConversation(request, { name: `Éloïse ${word}` });
+  // Never answered while the test looks: what is found is found by the page alone.
+  await page.route(searchOf, () => new Promise<void>(() => {}));
+  await page.goto("/#/chat");
+
+  await field(page).fill(`eloise ${word}`);
+  await expect(row(page, letter.id)).toBeVisible();
+  await expect(row(page, named.id)).toBeVisible();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(said(page, "chatList.searchingMessages")).toBeVisible();
+});
+
+test("a conversation found by its name and by a message too opens at its end, with no words under it", async ({ page, request }) => {
+  const word = unique();
+  // Its greeting, a message of it, holds the words its character's name holds.
+  const convo = await makeConversation(request, { name: `Wilhelmina ${word}`, greeting: `Wilhelmina ${word} waits.` });
+  await page.goto("/#/chat");
+  const answered = page.waitForResponse((r) => searchOf(new URL(r.url())));
+  await field(page).fill(`wilhelmina ${word}`);
+  expect(await (await answered).json()).toEqual([expect.objectContaining({ id: convo.id })]);
+
+  await expect(said(page, "chatList.searchingMessages")).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, convo.id)).toHaveAttribute("href", `#/chat/${convo.id}`);
+  await expect(row(page, convo.id).locator("mark")).toHaveCount(0);
+});
+
+test("the messages are asked of the server once the typing pauses, not at each letter", async ({ page, request }) => {
+  const word = `lantern${unique()}`;
+  const { id } = await saying(request, `The ${word} is lit.`);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (searchOf(url)) asked.push(url.searchParams.get("q") ?? "");
+  });
+  await page.goto("/#/chat");
+
+  await field(page).pressSequentially(word, { delay: 30 });
+  await expect(row(page, id).locator("mark")).toHaveText(word);
+  expect(asked).toEqual([word]);
+  // A pause, then more letters: asked once more, for all of them.
+  await field(page).pressSequentially(" is", { delay: 30 });
+  await expect(row(page, id).locator("mark")).toHaveText(`${word} is`);
+  expect(asked).toEqual([word, `${word} is`]);
+});
+
+test("a search of the messages that is never answered ends as one that failed", async ({ page, request }) => {
+  const word = unique();
+  const reef = await titled(request, `Reef ${word}`);
+  await page.clock.install();
+  // Held for good: no answer ever begins.
+  await page.route(searchOf, () => new Promise<void>(() => {}));
+  await page.goto("/#/chat");
+  const asked = page.waitForRequest((r) => searchOf(new URL(r.url())));
+  await field(page).fill(`reef ${word}`);
+  await page.clock.runFor(300);
+  await asked;
+  await expect(said(page, "chatList.searchingMessages")).toBeVisible();
+
+  await page.clock.runFor(10_000);
+  await expect(said(page, "chatList.searchFailed")).toBeVisible();
+  await expect(row(page, reef.id)).toBeVisible();
+});
+
+test("a list with no conversation has no field to search", async ({ page }) => {
+  await page.route((url) => url.pathname.endsWith("/api/conversations"), (route) =>
+    route.request().method() === "GET" ? route.fulfill({ json: [] }) : route.continue());
+  await page.goto("/#/chat");
+
+  await expect(page.getByText(t("chatList.emptyState.title"))).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+});
+
 test("an answer to words typed before others is not taken", async ({ page, request }) => {
   const word = unique();
   const quay = await titled(request, `Quay ${word}`);
@@ -149,13 +225,16 @@ test("one character is not asked of the server, and what no title holds is said 
     if (searchOf(new URL(r.url()))) asked.push(r.url());
   });
   await page.goto("/#/chat");
-  await field(page).fill("§");
+  // An emoji is one character, written with two units of JavaScript's.
+  for (const one of ["§", "🌙"]) {
+    await field(page).fill(one);
 
-  await expect(said(page, "chatList.noTitleMatch")).toBeVisible();
-  // Past the pause the search waits for after the last letter.
-  await page.waitForTimeout(600);
-  expect(asked).toEqual([]);
-  await expect(said(page, "chatList.searchingMessages")).toHaveCount(0);
+    await expect(said(page, "chatList.noTitleMatch")).toBeVisible();
+    // Past the pause the search waits for after the last letter.
+    await page.waitForTimeout(600);
+    expect(asked, one).toEqual([]);
+    await expect(said(page, "chatList.searchingMessages")).toHaveCount(0);
+  }
 });
 
 test("a message far up a story of 200 is found, and opened on screen, lit", async ({ page, request }) => {
