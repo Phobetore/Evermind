@@ -59,6 +59,13 @@ database does not change. Read it to know what changes.
   Docker**, when a server on this computer does not answer at `localhost`,
   Evermind says that `localhost` is the container, and a button tries the same
   address at `host.docker.internal`.
+- **OpenAI's list leaves out models that cannot chat.** When you add an AI on
+  OpenAI, the list no longer offers a model whose name holds `realtime`,
+  `computer-use`, `codex`, `davinci`, `babbage`, `instruct`, `-pro` or
+  `gpt-live`: OpenAI serves them through other doors than the one Evermind
+  talks to, and an AI made from one failed at every reply. An AI you already
+  made from one is not touched. To use such a model all the same, choose "Type
+  the model's name by hand" and write its name.
 - **A conversation open on two devices keeps up.** A page in sight that follows
   no reply asks every 5 seconds how its turn stands, and follows a reply begun
   on the other device; a hidden page asks nothing. A device signed out from
