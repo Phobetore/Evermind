@@ -323,6 +323,25 @@ test("the persona cannot be changed while a reply is being written", async ({ pa
   await expect(page.getByLabel(fr("chat.panel.youArePlaying"))).toBeEnabled();
 });
 
+test("on a card's page, the author's words name the player by the persona marked, else the interface's word", async ({
+  page, request,
+}) => {
+  const character = await makeCharacter(request, {
+    name: "Greeter", tagline: "{{user}} rencontre {{char}}.", creator_notes: "Écrit pour {{user}}.",
+  });
+  await phoneInFrench(page);
+
+  const you = fr("chat.panel.sceneAnchor.youFallback");
+  await page.goto(`/#/characters/${character.id}`);
+  await expect(page.getByText(`${you} rencontre Greeter.`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Écrit pour ${you}.`, { exact: true })).toBeVisible();
+
+  await makePersona(request, "Corvin");
+  await page.reload();
+  await expect(page.getByText("Corvin rencontre Greeter.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Écrit pour Corvin.", { exact: true })).toBeVisible();
+});
+
 test("a conversation started before any persona is played as the one marked since, and its card says that name, in it and in the list", async ({
   page, request,
 }) => {

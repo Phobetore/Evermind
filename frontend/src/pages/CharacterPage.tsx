@@ -13,6 +13,7 @@ import { data } from "@/data";
 import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
+import { NO_PERSONA_NAME } from "@/lib/persona";
 import { conversationShownAt, firstCodePoints, mediumPortrait, previewMacros, timeAgo } from "@/lib/utils";
 import type { Character, CharacterWithLore, Conversation } from "@/types";
 import { MessageCircle, Pencil, Star } from "lucide-react";
@@ -38,15 +39,17 @@ function CharacterDetail({ id }: { id: string }) {
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
   const [conversationsFailure, setConversationsFailure] = useState<{ error: unknown } | null>(null);
   const [favoriteFailure, setFavoriteFailure] = useState<{ error: unknown } | null>(null);
-  // The name the server gives the player in a new conversation, and in every prompt of it: the
-  // persona marked as the default, else "User" (backend/app/prompting, the same fallback), never
-  // a word of the interface. Until the list arrives, or if it cannot, the server's fallback.
-  const [player, setPlayer] = useState("User");
+  // The persona marked as the default, the one a new conversation is played as; none until the list
+  // arrives, or if it cannot.
+  const [marked, setMarked] = useState<string | null>(null);
+  // The name the server gives the player in a new conversation, and in every prompt of it: never a
+  // word of the interface.
+  const player = marked || NO_PERSONA_NAME;
 
   useEffect(() => {
     let live = true;
     data.personas.list().then(
-      (personas) => live && setPlayer(personas.find((persona) => persona.is_default)?.name || "User"),
+      (personas) => live && setMarked(personas.find((persona) => persona.is_default)?.name ?? null),
       () => {},
     );
     return () => {
@@ -77,8 +80,9 @@ function CharacterDetail({ id }: { id: string }) {
     readConversations();
   }, [id, search, readConversations, received]);
 
-  // For what the author shows the person (the tagline, the presentation): the person reading.
-  const you = t("chat.panel.sceneAnchor.youFallback");
+  // For what the author shows the person (the tagline, the presentation): the persona they will
+  // play, else the person reading.
+  const you = marked || t("chat.panel.sceneAnchor.youFallback");
   const name = character ? speakingName(character) : "";
   const rawTagline = character?.tagline ?? "";
   // From the card, without a bound of length: read once, and only what three lines can show is
