@@ -3,6 +3,7 @@ fast enough for every message of a base."""
 
 import asyncio
 import random
+import time
 
 from app.services import message_search
 from app.services.card_text import fold
@@ -10,26 +11,111 @@ from app.services.card_text import fold
 from .test_conversation_search import found, made, written
 
 # What folds in every way it can: case, accents composed or not, ligatures spelled, compatibility
-# forms, marks outside the common block and beyond the first plane, a final sigma.
+# forms, marks outside the common block and beyond the first plane, a final sigma, and letters that
+# fold leaves as they are.
 _ALPHABET = list("aeosnlrt EOSA") + [
     "é", "è", "É", "e\u0301", "o\u0302", "\u0301", "\u0308", "œ", "Œ", "æ", "Æ", "ß", "ẞ", "ss",
     "oe", "ae", "ﬁ", "ﬀ", "K", "ℯ", "\U0001d41e", "\u00a0", "İ", "ı", "Σ", "ς", "σ", "\u0e48", "\U0001d167",
-    "\U000e0101", "ŉ", "ǅ", "…", "'", "’",
+    "\U000e0101", "ŉ", "ǅ", "…", "'", "’", "ø", "Ø", "π",
 ]
+
+
+def _fuzzed(rng: random.Random, longest_text: int, longest_piece: int) -> tuple[str, str]:
+    text = "".join(rng.choice(_ALPHABET) for _ in range(rng.randint(0, longest_text)))
+    if rng.random() < 0.5:
+        words = "".join(rng.choice(_ALPHABET) for _ in range(rng.randint(1, 4)))
+    else:  # a piece of the text itself, which it often holds
+        start = rng.randint(0, len(text))
+        words = text[start:start + rng.randint(1, longest_piece)]
+    return words, text
 
 
 def test_the_quick_look_finds_what_fold_finds():
     rng = random.Random(6)
     for _ in range(4000):
-        text = "".join(rng.choice(_ALPHABET) for _ in range(rng.randint(0, 14)))
-        if rng.random() < 0.5:
-            words = "".join(rng.choice(_ALPHABET) for _ in range(rng.randint(1, 4)))
-        else:  # a piece of the text itself, which it often holds
-            start = rng.randint(0, len(text))
-            words = text[start:start + rng.randint(1, 5)]
+        words, text = _fuzzed(rng, 14, 5)
         if not fold(words):
             continue
         assert message_search.holder(words)(text) == (fold(words) in fold(text)), (words, text)
+
+
+def test_long_words_are_found_as_fold_finds_them():
+    # Past the length the quick look reads of them, the rest of the words is still compared: a
+    # piece of the text with a letter or two after it is often found nowhere.
+    rng = random.Random(7)
+    for _ in range(800):
+        words, text = _fuzzed(rng, 90, 70)
+        if rng.random() < 0.5:
+            words += "".join(rng.choice(_ALPHABET) for _ in range(rng.randint(1, 2)))
+        if not fold(words):
+            continue
+        assert message_search.holder(words)(text) == (fold(words) in fold(text)), (words, text)
+
+
+# Words of the French a story is played in: one character in about forty-five carries an accent.
+_FRENCH = ("le la les un une des du de et à en dans sur sous avec pour par sans vers chez il elle "
+           "on nous vous je me se lui son sa ses est était fut avait fait dit voit prend porte ouvre "
+           "ferme tient garde main mur table chaise lit lampe bougie flamme ombre nuit jour matin "
+           "soir vent pluie neige brume froid lumière silence bruit voix regard yeux visage épaule "
+           "bras pied pas couloir salle chambre jardin forêt chemin route rivière pont ville maison "
+           "château tour toit cave grenier clé lettre livre page encre plume papier carte coffre "
+           "verre vin pain eau feu pierre bois fer or cuivre corde lame épée cape manteau robe "
+           "doucement lentement soudain enfin encore toujours jamais déjà alors puis ensuite mais ou "
+           "donc car comme quand si que qui où ici loin près dehors dedans regarde murmure souffle "
+           "répond demande sourit lève tourne avance recule attend écoute entend pense croit veut "
+           "peut doit va vient reste part entre sort monte descend tombe court marche glisse frappe "
+           "petit grand vieux jeune long lourd léger sombre clair tiède doux dur rouge noir blanc "
+           "gris bleu vert pâle profond étroit large vide plein calme lent rapide fragile")
+
+
+def _french_messages(count: int, length: int = 2000) -> list[str]:
+    rng = random.Random(45)
+    words = _FRENCH.split()
+    messages = []
+    for _ in range(count):
+        text = ""
+        while len(text) < length:
+            sentence = " ".join(rng.choice(words) for _ in range(rng.randint(6, 16))).capitalize()
+            text += f"« {sentence} ! » " if rng.random() < 0.2 else f"{sentence}. "
+        messages.append(text[:length])
+    return messages
+
+
+def _looking(words: str, texts: list[str]) -> float:
+    """The shortest of three looks at every text for words none of them holds."""
+    holds = message_search.holder(words)
+    best = float("inf")
+    for _ in range(3):
+        start = time.perf_counter()
+        assert not any(holds(text) for text in texts), words
+        best = min(best, time.perf_counter() - start)
+    return best
+
+
+def test_no_word_takes_longer_to_look_for_than_another_in_french():
+    # Every message of a base is looked at for words found nowhere. So many French words start with
+    # s or e that those cannot cost what three others do: through a base of 10,000 messages of
+    # 2,000 characters, that was the second the whole search has.
+    texts = _french_messages(1500)
+    assert all(not text.isascii() for text in texts)
+    plain = _looking("zz", texts)
+    for words in ("soupirail", "sang", "s'en va", "essai", "ecureuil", "eloise"):
+        assert _looking(words, texts) < 1.6 * plain + 0.01, words
+
+
+def test_a_passage_pasted_whole_is_looked_for_at_once():
+    # What the quick look is made of does not grow with the words: a passage of a story pasted into
+    # the field is looked for as soon as a word is.
+    passages = {"French": _french_messages(1)[0],
+                "Greek": "Η πόρτα του φάρου άνοιξε αργά, και ο άνεμος μπήκε μέσα. " * 40}
+    for script, passage in passages.items():
+        message_search.holder(passage[:12])  # what is built once for all, built
+        start = time.perf_counter()
+        message_search.holder(passage[:12])
+        word = time.perf_counter() - start
+        start = time.perf_counter()
+        message_search.holder(passage[:2000])
+        assert time.perf_counter() - start < 3 * word + 0.05, script
 
 
 def test_words_that_fold_to_nothing_find_nothing():

@@ -353,7 +353,7 @@ def _cut(text: str) -> str:
 
 
 # What a person types for a ligature or a sharp s, which NFKD leaves whole.
-_SPELLED = (("œ", "oe"), ("æ", "ae"), ("ß", "ss"))
+SPELLED = (("œ", "oe"), ("æ", "ae"), ("ß", "ss"))
 
 
 def fold(text: str) -> str:
@@ -369,7 +369,7 @@ def fold(text: str) -> str:
     marks = "".join(c for c in set(folded) if unicodedata.category(c)[0] == "M")
     if marks:
         folded = re.sub(f"[{re.escape(marks)}]", "", folded)
-    for letter, spelled in _SPELLED:
+    for letter, spelled in SPELLED:
         folded = folded.replace(letter, spelled)
     return folded
 

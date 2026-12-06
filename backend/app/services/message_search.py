@@ -3,7 +3,10 @@
 The rule is the cards' (`card_text.fold`): words in one piece, whatever their case and their accents.
 There is no index: every message of a base may be read for a word found nowhere, so a message is
 folded only when a quick look says it may hold the words. Folding them all would take about a second
-on 10,000 messages of 2,000 characters.
+on 10,000 messages of 2,000 characters. For words that fold to ASCII, as French, German and Spanish
+ones do, the quick look is made by str and bytes alone, in the same time whatever the words start
+with: a regular expression with no first letter to skip to, as one for a word starting with s has
+none, tries every place of every message.
 """
 
 import functools
@@ -14,12 +17,15 @@ from bisect import bisect_right
 from collections.abc import Callable
 from itertools import accumulate
 
-from .card_text import binds, fold
+from .card_text import SPELLED, binds, fold
 
 EXCERPT_LENGTH = 160  # three or four lines under a conversation's title, on a phone
 
 # The ligatures `fold` spells, by what it spells them.
 _LIGATURES = {"oe": "œ", "ae": "æ"}
+# The characters of the words a loose pattern is built of at most: each costs nearly two
+# milliseconds to build, and eight letters of a word are about as rare as the word.
+_LOOSE_LENGTH = 8
 # Where a line may be cut: not at a no-break space.
 _CUT_AT = (" ", "\n")
 _WORD = 30  # the furthest a cut moves to a space, past which the run is no word to keep whole
@@ -86,14 +92,42 @@ def holder(words: str) -> Callable[[str], bool]:
     needle = fold(words)
     if not needle:
         return lambda text: False
-    loose = _loose(needle)
+    return _ascii_holder(needle) if needle.isascii() else _other_holder(needle)
+
+
+def _ascii_holder(needle: str) -> Callable[[str], bool]:
+    """For words that fold to ASCII, as French, German or Spanish ones do. The text decomposed,
+    lowered, its ligatures spelled and all but its ASCII left out is what `fold` makes of it less the
+    letters it keeps that ASCII has not: words found in the folded text are found there too. Found
+    there, they may straddle a letter left out, and the folded text says."""
+    wanted = needle.encode()
 
     def holds(text: str) -> bool:
         if text.isascii():  # folded, it is only lowered
             return needle in text.lower()
+        lowered = unicodedata.normalize("NFKD", text).lower()
+        for letter, spelled in SPELLED:
+            lowered = lowered.replace(letter, spelled)
+        return wanted in lowered.encode("ascii", "ignore") and needle in fold(text)
+    return holds
+
+
+def _other_holder(needle: str) -> Callable[[str], bool]:
+    """For words holding letters ASCII has not (Greek, Cyrillic, ø): `fold` keeps each of them as the
+    text decomposed and lowered has it, and the loose pattern of the words' start finds them there,
+    marks and ligatures between."""
+    letters = {c for c in needle if not c.isascii()}
+    loose = _loose(needle[:_LOOSE_LENGTH])
+
+    def holds(text: str) -> bool:
+        if text.isascii():  # folded, it is ASCII
+            return False
         decomposed = unicodedata.normalize("NFKD", text).lower()
         # The needle has no mark and no ligature: found here, it is in the folded text too.
-        return needle in decomposed or (loose.search(decomposed) is not None and needle in fold(text))
+        if needle in decomposed:
+            return True
+        return (all(letter in decomposed for letter in letters)
+                and loose.search(decomposed) is not None and needle in fold(text))
     return holds
 
 
