@@ -100,8 +100,8 @@ def holder(words: str) -> Callable[[str], bool]:
 
 
 def _skeleton(decomposed: str) -> bytes:
-    """A text decomposed and lowered, its ligatures spelled and all but its ASCII left out: what `fold`
-    makes of it less the letters it keeps that ASCII has not. Words found in the folded text have
+    """A text decomposed and lowered, spelled as `fold` spells it and all but its ASCII left out: what
+    `fold` makes of it less the letters it keeps that ASCII has not. Words found in the folded text have
     their ASCII found here: those letters, left out on both sides, kept their order."""
     for letter, spelled in SPELLED:
         decomposed = decomposed.replace(letter, spelled)
