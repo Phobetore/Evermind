@@ -38,6 +38,17 @@ export function foundParts(text: string, words: string): FoundPart[] {
   return parts;
 }
 
+/** Where `words` are first found in `text`, as `foundParts` finds them: their start and end in the
+ *  text's own units, for a range over it; null where they are not. */
+export function foundSpan(text: string, words: string): [number, number] | null {
+  let at = 0;
+  for (const part of foundParts(text, words)) {
+    if (part.found) return [at, at + part.text.length];
+    at += part.text.length;
+  }
+  return null;
+}
+
 /** A text with the words searched in bold, drawn as text: never read as HTML. */
 export function Found({ text, words }: { text: string; words: string }) {
   return (

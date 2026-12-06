@@ -510,6 +510,11 @@ textarea.field { resize: vertical; min-height: 5.5rem; }
   background: color-mix(in srgb, var(--color-ember-500) 18%, var(--color-ink-900));
   box-shadow: 0 0 0 0.4rem color-mix(in srgb, var(--color-ember-500) 18%, var(--color-ink-900));
 }
+/* In it, the words a search of the list found there (ChatPage.tsx), for as long. */
+::highlight(found-words) {
+  background-color: color-mix(in srgb, var(--color-ember-500) 45%, transparent);
+  color: var(--color-parchment);
+}
 /* The pale tints of a message: today's colour here, a plainer one over a picture. The buttons take
    the colour of their row, so that their own hover colours still win. */
 .msg-actions, .msg-interrupted, .msg-swipes { color: var(--color-mist-dim); }

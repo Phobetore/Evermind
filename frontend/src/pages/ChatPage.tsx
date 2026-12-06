@@ -18,6 +18,7 @@ import { DRAWN, around, fromStart, lastDrawn, rangeOf, withEarlier, withLater, t
 import { useConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { DisplayControls } from "@/components/display/DisplayControls";
 import { Avatar } from "@/components/ui/Avatar";
+import { foundSpan } from "@/components/ui/Found";
 import { PageWait } from "@/components/ui/PageWait";
 import { Sheet } from "@/components/ui/Sheet";
 import { DataError, data, type AiSaved, type Asking, type TurnRequest } from "@/data";
@@ -48,9 +49,14 @@ const ROOMY = "(min-width: 64rem)";
 const headerSquare =
   "inline-flex size-[44px] shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-ink-800 hover:text-parchment pointer-coarse:-my-1";
 
-/** Where the view goes once the window is drawn: to the story's end or start, to a message's top, or
- *  as far from the bottom as it was, earlier messages coming in above. */
-type Place = { to: "end" } | { to: "start" } | { to: "message"; id: string } | { to: "kept"; fromBottom: number };
+/** Where the view goes once the window is drawn: to the story's end or start, to a message's top (and
+ *  to words in it that a search found), or as far from the bottom as it was, earlier messages coming
+ *  in above. */
+type Place =
+  | { to: "end" }
+  | { to: "start" }
+  | { to: "message"; id: string; words?: string }
+  | { to: "kept"; fromBottom: number };
 /** The window over the story (storyWindow.ts) and where the view goes once it is drawn, applied once. */
 type View = Span & { place: Place | null };
 
@@ -70,6 +76,40 @@ function standing(message: HTMLElement, top: number): Reading {
   return box.top < top
     ? { id, share: box.height ? (top - box.top) / box.height : 0, gap: 0 }
     : { id, share: 0, gap: box.top - top };
+}
+
+/** The name of the mark over the words a message was opened at (styles.css). */
+const FOUND_WORDS = "found-words";
+
+/** Where a message's text first shows `words`, as the search of the list found them, across the runs
+ *  of text its actions and quotes are drawn in. */
+function wordsIn(message: HTMLElement, words: string): Range | null {
+  const shown = message.querySelector("[data-message-text]");
+  if (!shown) return null;
+  const runs: Text[] = [];
+  const walker = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
+  for (let run = walker.nextNode(); run; run = walker.nextNode()) runs.push(run as Text);
+  const span = foundSpan(runs.map((run) => run.data).join(""), words);
+  if (!span) return null;
+  const range = document.createRange();
+  let at = 0;
+  for (const run of runs) {
+    if (span[0] >= at && span[0] < at + run.length) range.setStart(run, span[0] - at);
+    if (span[1] <= at + run.length) {
+      range.setEnd(run, span[1] - at);
+      break;
+    }
+    at += run.length;
+  }
+  return range;
+}
+
+/** The words a message was opened at, marked while it is lit, where the browser can (Chrome, Safari
+ *  from 17.2); none, the mark goes. */
+function markWords(range: Range | null) {
+  if (!("highlights" in CSS)) return;
+  if (range) CSS.highlights.set(FOUND_WORDS, new Highlight(range));
+  else CSS.highlights.delete(FOUND_WORDS);
 }
 
 /** Keyed by the id, so that a branch starts from its own messages, not from those it was cut from. */
@@ -576,12 +616,18 @@ function ChatView({ id }: { id: string }) {
   const visibleMessages = useMemo(() => messages.filter((m) => m.id !== writing), [messages, writing]);
   const [lit, setLit] = useState<{ id: string; times: number } | null>(null);
   useEffect(() => {
-    if (!lit) return;
+    if (!lit) {
+      markWords(null);
+      return;
+    }
     const off = setTimeout(() => setLit(null), LIT_MS);
     return () => clearTimeout(off);
   }, [lit]);
+  useEffect(() => () => markWords(null), []);
   const [address, setAddress] = useSearchParams();
   const at = address.get("at");
+  // The words the search of the list found in that message (?q=).
+  const sought = address.get("q") ?? undefined;
   /** The address stops naming a message once the page takes the view elsewhere (to the end, where what
    *  is asked for here is written, to the start, to a find): a reload, or a phone reopening a tab it
    *  dropped, then opens the story as it does with nothing. The same link followed again names the
@@ -591,6 +637,7 @@ function ChatView({ id }: { id: string }) {
     setAddress((now) => {
       const next = new URLSearchParams(now);
       next.delete("at");
+      next.delete("q");
       return next;
     }, { replace: true });
   }
@@ -605,7 +652,7 @@ function ChatView({ id }: { id: string }) {
       if (index < 0) wanted = { first: null, last: null, place: { to: "end" } };
       else {
         const found = visibleMessages[index].id;
-        wanted = { ...around(visibleMessages, index), place: { to: "message", id: found } };
+        wanted = { ...around(visibleMessages, index), place: { to: "message", id: found, words: sought } };
         setLit({ id: found, times: (lit?.times ?? 0) + 1 });
       }
     }
@@ -664,6 +711,12 @@ function ChatView({ id }: { id: string }) {
       else {
         target = el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(place.id)}"]`);
         if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - ABOVE_FOUND;
+        const words = target && place.words ? wordsIn(target, place.words) : null;
+        // Below the story's foot, as at the end of a long reply: brought up to a third of its height,
+        // the message's top going out of sight above.
+        const below = words && words.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom - ABOVE_FOUND;
+        if (words && below) el.scrollTop += words.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3;
+        markWords(words);
       }
     }
     ownTop.current = el.scrollTop;

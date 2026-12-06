@@ -275,7 +275,8 @@ export function ChatMessage({
           </div>
         </div>
 
-        <div className="mt-1">
+        {/* What the message says, where the page looks for the words a search found in it. */}
+        <div data-message-text className="mt-1">
           {editing !== null ? (
             <div className="flex flex-col gap-2">
               <textarea

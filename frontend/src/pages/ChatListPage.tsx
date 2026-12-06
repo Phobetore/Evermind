@@ -122,11 +122,14 @@ export function ChatListPage() {
   const shown = !conversations || !typed
     ? conversations
     : conversations.filter((convo) => byTitle(convo) || byMessage?.has(convo.id));
-  // A conversation found by its title or its name opens at its end; found by a message alone, at it.
+  // A conversation found by its title or its name opens at its end; found by a message alone, at it,
+  // with the words, which a long reply may hold far below its top.
   const foundIn = (convo: Conversation) => (typed && !byTitle(convo) ? byMessage?.get(convo.id) : undefined);
   const opening = (convo: Conversation) => {
     const found = foundIn(convo);
-    return found ? `/chat/${convo.id}?at=${found.position}` : `/chat/${convo.id}`;
+    return found
+      ? `/chat/${convo.id}?${new URLSearchParams({ at: String(found.position), q: typed })}`
+      : `/chat/${convo.id}`;
   };
   const missed = searching
     ? t("chatList.searchingMessages")

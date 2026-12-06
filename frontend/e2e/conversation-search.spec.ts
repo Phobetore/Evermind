@@ -43,7 +43,7 @@ test("a word of a message finds its conversation, in bold in the words around it
 
   await expect(rows(page)).toHaveCount(1);
   const found = row(page, id);
-  await expect(found).toHaveAttribute("href", `#/chat/${id}?at=${mine.position}`);
+  await expect(found).toHaveAttribute("href", `#/chat/${id}?at=${mine.position}&q=${word}`);
   await expect(found).toContainText(`She lifts the ${word} high. Nobody answers.`);
   await expect(found.locator("mark")).toHaveText(word);
   await found.getByText("Nobody answers.").click();
@@ -255,6 +255,42 @@ test("a message far up a story of 200 is found, and opened on screen, lit", asyn
   await expect(message(page, "m3")).toBeInViewport();
   await expect(message(page, "m3")).toHaveAttribute("data-found");
   await expect(message(page, "m200")).toHaveCount(0);
+});
+
+/** Whether `words`, in a message, are drawn inside the story's box. */
+function wordsInSight(page: Page, id: string, words: string) {
+  return page.evaluate(([id, words]) => {
+    const story = document.querySelector("[data-story]")!.getBoundingClientRect();
+    const walker = document.createTreeWalker(document.querySelector(`[data-message-id="${id}"]`)!, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent!.indexOf(words);
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + words.length);
+      const box = range.getBoundingClientRect();
+      return box.top >= story.top && box.bottom <= story.bottom;
+    }
+    return false;
+  }, [id, words] as const);
+}
+
+test("words found at the end of a long message are opened on screen, and marked", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const word = `pierrelune${unique()}`;
+  // A reply of Immersif's length, the words in its last line.
+  const long = `${"La brume monte du port et les cloches sonnent au loin, lentement. ".repeat(32)}Elle serre la ${word} contre elle.`;
+  const { id, message: mine } = await saying(request, long);
+  await page.goto("/#/chat");
+  await field(page).fill(word);
+  await row(page, id).locator("mark").click();
+
+  await expect(message(page, mine.id)).toHaveAttribute("data-found");
+  expect(await wordsInSight(page, mine.id, word)).toBe(true);
+  expect(await page.evaluate(() => [...(CSS.highlights.get("found-words") ?? [])].map(String))).toEqual([word]);
+  // Marked a moment, as the message is lit.
+  await expect(message(page, mine.id)).not.toHaveAttribute("data-found");
+  expect(await page.evaluate(() => CSS.highlights.has("found-words"))).toBe(false);
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {

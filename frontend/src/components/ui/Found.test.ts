@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { Found, foundParts } from "./Found";
+import { Found, foundParts, foundSpan } from "./Found";
 
 const found = (text: string, words: string) =>
   foundParts(text, words).filter((part) => part.found).map((part) => part.text);
@@ -25,6 +25,15 @@ test("each place the words are is found, and nothing where they are not", () => 
   // Words that fold to nothing find nothing.
   expect(foundParts("e\u0301", "\u0301")).toEqual([{ text: "e\u0301", found: false }]);
   expect(foundParts("text", "")).toEqual([{ text: "text", found: false }]);
+});
+
+test("where the words are first found is said in the text's own units, an accent after them with them", () => {
+  expect(foundSpan("La lettre d'Éloïse.", "eloise")).toEqual([12, 18]);
+  expect(foundSpan("un café noir, un cafe noir", "cafe")).toEqual([3, 8]);
+  // An emoji before them takes two units.
+  expect(foundSpan("🌙 la lune", "LUNE")).toEqual([6, 10]);
+  expect(foundSpan("Nothing here.", "bell")).toBeNull();
+  expect(foundSpan("é", "́")).toBeNull();
 });
 
 test("the words found are marked, and the text is never read as HTML", () => {
