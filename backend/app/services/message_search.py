@@ -181,7 +181,8 @@ def excerpt(text: str, words: str) -> str:
             while _parts(text, low):
                 low += 1
         if high < n:
-            floor = max(high - _WORD, low + 1, end if end < high else 0)
+            # Never back into words that end at the cut or before it.
+            floor = max(high - _WORD, low + 1, end if end <= high else 0)
             space = max(text.rfind(c, floor, high) for c in _CUT_AT)
             if space >= 0:
                 high = space

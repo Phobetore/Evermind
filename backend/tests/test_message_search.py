@@ -145,6 +145,66 @@ def test_words_longer_than_the_excerpt_start_it():
     assert len(excerpt) <= message_search.EXCERPT_LENGTH + 2
 
 
+def _inner(excerpt: str) -> str:
+    """The excerpt without the marks of its cuts."""
+    return excerpt.removeprefix("…").removesuffix("…")
+
+
+def test_the_excerpt_keeps_an_emoji_of_joined_ones_whole_at_each_cut():
+    family = "\U0001f468‍\U0001f469‍\U0001f467"  # a man, a woman, a girl, joined
+    for before in range(len(family)):
+        for after in range(len(family)):
+            # No space near either cut: each falls inside the run, wherever it may land in an emoji.
+            text = f"{family * 60}{'x' * before} target {'y' * after}{family * 60}"
+            inner = _inner(message_search.excerpt(text, "target"))
+            assert "target" in inner
+            assert inner.startswith(family) and inner.endswith(family), (before, after)
+
+
+def test_the_excerpt_keeps_a_flag_whole_at_each_cut():
+    flag = "\U0001f1eb\U0001f1f7"  # two regional letters, F and R, drawn as one flag
+    for before in range(2):
+        for after in range(2):
+            text = f"{flag * 120}{'x' * before} target {'y' * after}{flag * 120}"
+            inner = _inner(message_search.excerpt(text, "target"))
+            assert "target" in inner
+            assert inner.startswith(flag) and inner.endswith(flag), (before, after)
+
+
+def test_the_excerpt_keeps_the_no_break_spaces_of_french_and_never_cuts_at_one():
+    said = "Il dit : « oui »."
+    assert message_search.excerpt(said, "oui") == said
+    # Wherever the window falls, a cut is at a space between words: never between "dit" and its
+    # ":", nor inside the quotes.
+    line = "Le capitaine dit : « rien ». "
+    for pad in range(len(line)):
+        text = f"{'x' * pad} {line * 8}target {line * 8}"
+        inner = _inner(message_search.excerpt(text, "target"))
+        assert "target" in inner
+        assert not inner.startswith((":", "»", "rien")), (pad, inner)
+        assert not inner.endswith(("dit", "«", "rien")), (pad, inner)
+
+
+def test_words_that_fill_the_excerpt_are_shown_whole_with_the_accents_after_them():
+    # The accents written apart after the words go with them: cut between a letter and its accent,
+    # the window would step back into the words.
+    for size in range(130, 159):
+        for accents in ("́", "́̈"):
+            words = ("the " * 60)[:size - 1] + "e"
+            text = f"{'before ' * 40}{words}{accents} {'after ' * 40}"
+            assert words + accents in message_search.excerpt(text, words), (size, accents)
+
+
+def test_long_words_are_never_cut_at_one_of_their_own_spaces():
+    # Words ending inside a longer one, their end among the last characters of the window, where the
+    # right cut looks for a space: with none after them, the cut is in the run after them, never at
+    # one of the words' own spaces.
+    for size in range(120, 159):
+        words = ("lantern " * 30)[:size].strip()
+        text = f"{'before ' * 40}{words}{'x' * 200}"
+        assert words in message_search.excerpt(text, words), size
+
+
 def test_a_text_that_folds_otherwise_whole_is_shown_from_its_start():
     # A final sigma folds otherwise in the whole text than alone: found, and shown from the start.
     text = "ΟΔΟΣ " + "λ" * 300
