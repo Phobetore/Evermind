@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { crc32, deflateRawSync, constants } from "node:zlib";
 import { API } from "../playwright.config";
 import { badGateway, cardPortrait, inLocale, makeCharacter, misfits, PNG, rootAt, stamp, t } from "./fixtures";
@@ -537,6 +538,49 @@ for (const locale of ["en", "fr", "de", "es"]) {
       expect((await listed(request)).filter((c) => c.name.startsWith("Again ")), "a card was made").toEqual([]);
     } finally {
       await request.delete(`${API}/api/characters/${kept.id}`);
+    }
+  });
+}
+
+/** A card of another platform, its report as long as one gets: what that one lacks is added to it. */
+function longReport(name: string) {
+  const file = new URL("../src/lib/cards/fixtures/chub-v2.json", import.meta.url);
+  const card = JSON.parse(readFileSync(file, "utf8")) as { data: Record<string, unknown> & { character_book: { entries: object[] } } };
+  Object.assign(card.data, {
+    name, system_prompt: "Stay in the harbor.", nickname: "Oye",
+    group_only_greetings: ["All of you, papers."], assets: [{ type: "icon", uri: "ccdefault:", name: "main", ext: "png" }],
+    creator_notes_multilingual: { fr: "Le port." },
+  });
+  card.data.character_book.entries.push({ keys: [], content: "The sea is always loud.", constant: true, enabled: true });
+  return Buffer.from(JSON.stringify({ ...card, spec: "chara_card_v3", spec_version: "3.9" }));
+}
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the report of an import, all of it opened, is read whole on a phone, and on a small one with very large text, in ${locale}`, async ({ page, request }) => {
+    const before = new Set((await listed(request)).map((c) => c.id));
+    const say = (key: string) => t(key, undefined, locale);
+    try {
+      await inLocale(page, locale);
+      for (const [size, root] of [[{ width: 390, height: 844 }, 16], [{ width: 320, height: 640 }, 32]] as const) {
+        if (root !== 16) await page.addInitScript(rootAt, `${root}px`);
+        await page.setViewportSize(size);
+        const { dialog, input } = await importWindow(page, locale);
+        const name = `Long ${stamp()}`;
+        await input.setInputFiles({ name: "long.json", mimeType: "application/json", buffer: longReport(name) });
+        const report = dialog.getByRole("group", { name });
+        await report.getByText(say("cards.report.kept"), { exact: true }).click();
+        for (const line of ["cards.report.systemPrompt", "cards.report.postHistory", "cards.report.newer"]) {
+          await expect(report.getByText(say(line), { exact: true })).toBeVisible();
+        }
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${root}px`);
+        // The window scrolls: what is under its edge is reached, what is past its side is not. And a
+        // word of a sentence may be cut at the end of its line.
+        const past = (await misfits(page, "dialog", { words: true }))
+          .filter((line) => !/are hidden by their box$|broken in the middle/.test(line));
+        expect.soft(past, `${size.width}px`).toEqual([]);
+      }
+    } finally {
+      for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
     }
   });
 }
