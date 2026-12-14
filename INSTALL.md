@@ -289,8 +289,9 @@ afresh.
 
 1. Go to **Discover**.
 2. Choose **Library**, under the title. Six ready-to-play cards come with Evermind:
-   four characters and two scenarios. They are written in English, and your
-   character answers in the language you write to it in.
+   four characters and two scenarios. They are written in English, their opening
+   message too: write in your own language, and the character most often answers
+   in it.
 3. Choose **Install** under one that appeals to you, then close the window with
    its X. The card is now on the Discover page.
 4. Open the card, then choose **Start a conversation**. (On a wide screen, a
@@ -300,8 +301,9 @@ afresh.
    leave it empty and it will say "User". Evermind keeps that name as your
    persona, which you can change under **Personas**. Choose **Enter the story**.
 
-That is it. Write in the box at the bottom and press Enter. Put *actions between
-asterisks* and they appear in italics.
+That is it. Write in the box at the bottom and press Enter. On a phone or a
+tablet Enter starts a new line: the button beside the box, a paper plane, sends.
+Put *actions between asterisks* and they appear in italics.
 
 Two things worth knowing early:
 
