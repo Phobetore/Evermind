@@ -1,6 +1,6 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { makeCharacter, t } from "./fixtures";
+import { inLocale, makeCharacter, t } from "./fixtures";
 
 /** What a card says beyond its text, in the lorebook and in the character's note: shown, changed
  *  only when someone changes it, and kept through a save made elsewhere in the form. */
@@ -113,6 +113,46 @@ test("a role, which Evermind does not follow, is said to be kept for the export,
   await expect(page.locator("label", { hasText: "Note role" }).getByText(t("lorebook.roleHint"))).toBeVisible();
 });
 
+/** How many pixels of the option it shows a closed choice cuts, 0 when it is read whole. It tells
+ *  nothing of what it hides: the same one with that option alone is as wide as the option needs. */
+const cutBy = (select: Locator) => select.evaluate((el: HTMLSelectElement) => {
+  const alone = el.cloneNode() as HTMLSelectElement;
+  alone.append(el.selectedOptions[0].cloneNode(true));
+  Object.assign(alone.style, { position: "absolute", visibility: "hidden", width: "max-content" });
+  el.after(alone);
+  const needed = alone.getBoundingClientRect().width;
+  alone.remove();
+  return Math.max(0, Math.ceil(needed - el.getBoundingClientRect().width));
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`an entry's place is read whole on its closed choice, and what Evermind does of one it does not have under it, in ${locale}`, async ({ page, request }) => {
+    // The three the form offers, one of the others of SillyTavern, and its named one.
+    const places = [0, 1, 4, 5, 7];
+    const card = await seed(request, {
+      lore_entries: places.map((position) => ({ keys: [`key${position}`], content: HOURS, position })),
+    });
+    await inLocale(page, locale);
+    await page.goto(`/#/characters/${card.id}/edit`);
+    const say = (key: string, vars?: Record<string, string>) => t(key, vars, locale);
+    for (const place of places) {
+      const settings = say("lorebook.settingsFor", { name: `key${place}` });
+      await page.getByRole("button", { name: settings, exact: true }).click();
+      const panel = page.getByRole("group", { name: settings, exact: true });
+      const choice = panel.getByLabel(new RegExp(`^${say("lorebook.placeLabel")}`));
+      await expect(choice).toHaveValue(String(place));
+      for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        expect.soft(await cutBy(choice), `"${await choice.locator("option:checked").textContent()}" at ${width}px`).toBe(0);
+      }
+      // What becomes of an entry put where Evermind has no place, in words no choice holds back.
+      for (const [hint, of] of [["lorebook.place.namedHint", 7], ["lorebook.place.otherHint", 5]] as const) {
+        await expect(panel.getByText(say(hint), { exact: true }), hint).toHaveCount(place === of ? 1 : 0);
+      }
+    }
+  });
+}
+
 test("a place SillyTavern has and Evermind does not is kept as it was", async ({ page, request }) => {
   const card = await seed(request, {
     lore_entries: [{ keys: ["harbour"], content: HOURS, position: 5 }],
@@ -120,7 +160,7 @@ test("a place SillyTavern has and Evermind does not is kept as it was", async ({
   await page.goto(`/#/characters/${card.id}/edit`);
   const panel = await openSettings(page);
   await expect(panel.getByLabel(/^Place/)).toHaveValue("5");
-  await expect(panel.getByRole("option", { name: /Another SillyTavern place \(5\)/ })).toHaveCount(1);
+  await expect(panel.getByRole("option", { name: t("lorebook.place.other", { place: "5" }), exact: true })).toHaveCount(1);
   await page.getByRole("textbox", { name: /^Description/ }).fill("Touched.");
   await save(page, card.id);
 

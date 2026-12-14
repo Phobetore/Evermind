@@ -548,7 +548,7 @@
       "changes": "Lo que cambiará en sus conversaciones:",
       "change": {
         "budget": "El lorebook recibe una parte de lo que la IA puede leer de una vez, en lugar de un tamaño fijo.",
-        "order": "Las entradas se colocan según su orden y su lugar, antes o después de la descripción.",
+        "order": "Las entradas se colocan según su orden y su lugar, antes o después de la ficha.",
         "wholeWords": "Las palabras clave solo encuentran palabras enteras, salvo que una entrada diga lo contrario.",
         "recursion": "El texto de una entrada puede activar otras.",
         "examples": "Los ejemplos de diálogo se envían en bloques separados.",
@@ -630,11 +630,13 @@
     "orderLabel": "Orden",
     "placeLabel": "Lugar",
     "place": {
-      "before": "Antes de la descripción",
-      "after": "Después de la descripción",
+      "before": "Antes de la ficha",
+      "after": "Después de la ficha",
       "depth": "En la conversación",
-      "other": "Otro lugar de SillyTavern ({place}), tratado como después de la descripción",
-      "named": "Lugar con nombre de SillyTavern ({place}): la entrada no se envía"
+      "other": "Otro lugar ({place})",
+      "named": "Lugar con nombre",
+      "otherHint": "Un lugar que solo tiene SillyTavern: Evermind coloca la entrada después de la ficha.",
+      "namedHint": "Evermind no envía esta entrada: SillyTavern la coloca en un lugar con nombre."
     },
     "depthLabel": "Profundidad",
     "roleLabel": "Rol",
@@ -682,8 +684,8 @@
       "loreNotStored_one": "{count:grouped} elemento del lorebook sin texto, o sin clave y no siempre activo: conservado, sin usar",
       "outletEntries": "{count:grouped} entradas colocadas en un lugar con nombre de SillyTavern",
       "outletEntries_one": "{count:grouped} entrada colocada en un lugar con nombre de SillyTavern",
-      "otherPlaces": "{count:grouped} entradas que SillyTavern coloca alrededor de las notas o los ejemplos; Evermind las coloca tras la descripción",
-      "otherPlaces_one": "{count:grouped} entrada que SillyTavern coloca alrededor de las notas o los ejemplos; Evermind la coloca tras la descripción",
+      "otherPlaces": "{count:grouped} entradas que SillyTavern coloca alrededor de las notas o los ejemplos; Evermind las coloca después de la ficha",
+      "otherPlaces_one": "{count:grouped} entrada que SillyTavern coloca alrededor de las notas o los ejemplos; Evermind la coloca después de la ficha",
       "regexKeys": "{count:grouped} entradas con un patrón de búsqueda en lugar de una palabra como clave («expresión regular»)",
       "regexKeys_one": "{count:grouped} entrada con un patrón de búsqueda en lugar de una palabra como clave («expresión regular»)",
       "decorators": "{count:grouped} entradas cuyo texto contiene ajustes, en líneas que empiezan por @@ («decoradores»)",

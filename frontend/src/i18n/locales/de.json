@@ -548,7 +548,7 @@
       "changes": "Was sich in ihren Unterhaltungen ändert:",
       "change": {
         "budget": "Das Lorebook bekommt einen Anteil an dem, was die KI auf einmal lesen kann, statt einer festen Größe.",
-        "order": "Einträge werden nach ihrer Reihenfolge und ihrem Platz eingefügt, vor oder nach der Beschreibung.",
+        "order": "Einträge werden nach ihrer Reihenfolge und ihrem Platz eingefügt, vor oder nach der Karte.",
         "wholeWords": "Stichwörter finden nur ganze Wörter, außer ein Eintrag sagt etwas anderes.",
         "recursion": "Der Text eines Eintrags kann andere Einträge auslösen.",
         "examples": "Beispieldialoge werden als getrennte Blöcke gesendet.",
@@ -630,11 +630,13 @@
     "orderLabel": "Reihenfolge",
     "placeLabel": "Platz",
     "place": {
-      "before": "Vor der Beschreibung",
-      "after": "Nach der Beschreibung",
+      "before": "Vor der Karte",
+      "after": "Nach der Karte",
       "depth": "In der Unterhaltung",
-      "other": "Anderer SillyTavern-Platz ({place}), wie nach der Beschreibung behandelt",
-      "named": "Benannter Ort von SillyTavern ({place}): Der Eintrag wird nicht gesendet"
+      "other": "Anderer Platz ({place})",
+      "named": "Benannter Ort",
+      "otherHint": "Ein Platz, den nur SillyTavern hat: Evermind fügt den Eintrag nach der Karte ein.",
+      "namedHint": "Evermind sendet diesen Eintrag nicht: SillyTavern setzt ihn an einen benannten Ort."
     },
     "depthLabel": "Tiefe",
     "roleLabel": "Rolle",
@@ -682,8 +684,8 @@
       "loreNotStored_one": "{count:grouped} Lorebook-Element ohne Text oder ohne Stichwort und nicht immer aktiv: behalten, nicht genutzt",
       "outletEntries": "{count:grouped} Einträge an einem benannten Ort von SillyTavern",
       "outletEntries_one": "{count:grouped} Eintrag an einem benannten Ort von SillyTavern",
-      "otherPlaces": "{count:grouped} Einträge, die SillyTavern um die Notizen oder die Beispiele setzt; Evermind setzt sie hinter die Beschreibung",
-      "otherPlaces_one": "{count:grouped} Eintrag, den SillyTavern um die Notizen oder die Beispiele setzt; Evermind setzt ihn hinter die Beschreibung",
+      "otherPlaces": "{count:grouped} Einträge, die SillyTavern um die Notizen oder die Beispiele setzt; Evermind fügt sie nach der Karte ein",
+      "otherPlaces_one": "{count:grouped} Eintrag, den SillyTavern um die Notizen oder die Beispiele setzt; Evermind fügt ihn nach der Karte ein",
       "regexKeys": "{count:grouped} Einträge mit einem Suchmuster statt eines Wortes als Stichwort („regulärer Ausdruck“)",
       "regexKeys_one": "{count:grouped} Eintrag mit einem Suchmuster statt eines Wortes als Stichwort („regulärer Ausdruck“)",
       "decorators": "{count:grouped} Einträge, deren Text Einstellungen enthält, in Zeilen, die mit @@ beginnen („Dekoratoren“)",

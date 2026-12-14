@@ -87,9 +87,12 @@ database does not change. Read it to know what changes.
   has measured yet is priced on an assumed length of reply, which it says too.
 - **The card's "Scene anchor" is now called "The card's scenario"**, in the
   panel. In the card form, "End-of-context instructions" is now "Instructions
-  sent last", a lorebook entry's place "At a depth" is now "In the
-  conversation", and "Custom system prompt" has a name of its own in French,
-  German and Spanish.
+  sent last", and "Custom system prompt" has a name of its own in French,
+  German and Spanish. A lorebook entry's places "Before the definition", "After
+  the definition" and "At a depth" are now "Before the card", "After the card"
+  and "In the conversation". An entry keeps the place it has, and under a place
+  that only SillyTavern has the form says what becomes of it: sent after the
+  card, or, for a named place, not sent.
 - **A request sent to an AI changes in two ways: the name you choose, and the
   lorebook entry you are writing.** A persona is sent as it always was, its name
   and, if it has one, its description; what changes is that Evermind now asks

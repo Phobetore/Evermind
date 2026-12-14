@@ -548,7 +548,7 @@
       "changes": "What will change in its conversations:",
       "change": {
         "budget": "The lorebook gets a share of what the AI can read at once, rather than a fixed size.",
-        "order": "Entries are placed by their order and their place, before or after the description.",
+        "order": "Entries are placed by their order and their place, before or after the card.",
         "wholeWords": "Keywords only find whole words, unless an entry says otherwise.",
         "recursion": "An entry's text can trigger other entries.",
         "examples": "Example dialogues are sent as separate blocks.",
@@ -630,11 +630,13 @@
     "orderLabel": "Order",
     "placeLabel": "Place",
     "place": {
-      "before": "Before the description",
-      "after": "After the description",
+      "before": "Before the card",
+      "after": "After the card",
       "depth": "In the conversation",
-      "other": "Another SillyTavern place ({place}), treated as after the description",
-      "named": "A named place of SillyTavern ({place}): the entry is not sent"
+      "other": "Other place ({place})",
+      "named": "Named place",
+      "otherHint": "A place only SillyTavern has: Evermind puts the entry after the card.",
+      "namedHint": "Evermind does not send this entry: SillyTavern puts it at a named place."
     },
     "depthLabel": "Depth",
     "roleLabel": "Role",
@@ -682,8 +684,8 @@
       "loreNotStored_one": "{count:grouped} lorebook item with no text, or with no keyword and not always on: kept, not used",
       "outletEntries": "{count:grouped} entries placed in a named place of SillyTavern",
       "outletEntries_one": "{count:grouped} entry placed in a named place of SillyTavern",
-      "otherPlaces": "{count:grouped} entries SillyTavern places around the notes or the examples; Evermind puts them after the description",
-      "otherPlaces_one": "{count:grouped} entry SillyTavern places around the notes or the examples; Evermind puts it after the description",
+      "otherPlaces": "{count:grouped} entries SillyTavern places around the notes or the examples; Evermind puts them after the card",
+      "otherPlaces_one": "{count:grouped} entry SillyTavern places around the notes or the examples; Evermind puts it after the card",
       "regexKeys": "{count:grouped} entries with a search pattern instead of a word as a key (“regular expression”)",
       "regexKeys_one": "{count:grouped} entry with a search pattern instead of a word as a key (“regular expression”)",
       "decorators": "{count:grouped} entries whose text holds settings, written on lines that start with @@ (“decorators”)",

@@ -10,6 +10,9 @@ const WHOLE = Number.MAX_SAFE_INTEGER;
 /** The places Evermind lets a person choose; the others SillyTavern has are shown as they are read. */
 const CHOSEN_PLACES = [0, 1, 4];
 
+/** A closed choice, its sides kept from growing with the text: they would take the room of its words. */
+const CHOICE = "field !px-[10px]";
+
 export const ROLES: NoteRole[] = ["system", "user", "assistant"];
 
 /**
@@ -91,6 +94,8 @@ export function LoreEntrySettings({
   // A place the form has no choice for stays on offer while it is the entry's, so that
   // the select shows what the card says and a save sends it back as it came.
   const unchosen = !CHOSEN_PLACES.includes(place);
+  // A closed choice shows one line and cuts what is longer: what becomes of the entry is said under it.
+  const placeHint = place === 7 ? t("lorebook.place.namedHint") : unchosen ? t("lorebook.place.otherHint") : undefined;
 
   return (
     <div
@@ -120,7 +125,7 @@ export function LoreEntrySettings({
         />
         <Field label={t("lorebook.logicLabel")}>
           <select
-            className="field"
+            className={CHOICE}
             value={entry.selective_logic}
             onChange={(e) => onChange({ selective_logic: Number(e.target.value) as LoreEntry["selective_logic"] })}
           >
@@ -139,9 +144,9 @@ export function LoreEntrySettings({
             onChange={(insertion_order) => onChange({ insertion_order })}
           />
         </Field>
-        <Field label={t("lorebook.placeLabel")}>
+        <Field label={t("lorebook.placeLabel")} hint={placeHint}>
           <select
-            className="field"
+            className={CHOICE}
             value={place}
             onChange={(e) => onChange({ position: Number(e.target.value) })}
           >
@@ -150,9 +155,7 @@ export function LoreEntrySettings({
             <option value={4}>{t("lorebook.place.depth")}</option>
             {unchosen && (
               <option value={place}>
-                {place === 7
-                  ? t("lorebook.place.named", { place })
-                  : t("lorebook.place.other", { place })}
+                {place === 7 ? t("lorebook.place.named") : t("lorebook.place.other", { place })}
               </option>
             )}
           </select>
@@ -167,7 +170,7 @@ export function LoreEntrySettings({
           </Field>
           <Field label={t("lorebook.roleLabel")} hint={t("lorebook.roleHint")}>
             <select
-              className="field"
+              className={CHOICE}
               value={entry.role}
               onChange={(e) => onChange({ role: e.target.value as NoteRole })}
             >

@@ -25,9 +25,9 @@ describe("what an AI reads with a reply", () => {
   const keys = [
     "chat.panel.facts.pinTitle", "chat.panel.facts.sentMark", "chat.panel.facts.addedPinned",
     "chat.panel.summary.placeholder", "characters.form.postHistoryHint", "lorebook.description",
-    "lorebook.place.named",
+    "lorebook.place.namedHint",
   ];
-  const sent = { en: /\bsent\b/iu, fr: /envoyé/iu, de: /gesendet/iu, es: /enviad|envía/iu };
+  const sent = { en: /\bsen[dt]\b/iu, fr: /envo(yé|ie)/iu, de: /sendet/iu, es: /enviad|envía/iu };
 
   it.each(languages)("is said to be sent wherever it is spoken of, in %s", (name, locale) => {
     const entries = entriesOf(locale);
@@ -78,14 +78,16 @@ describe("the words of a card, and of what an AI reads of it", () => {
     expect(hints.filter(([, sentence]) => !becomes[name].test(sentence)).map(([key]) => key)).toEqual([]);
   });
 
-  // The places of a lorebook entry are told from the field the form calls the description.
-  it.each(languages)("name an entry's places by the card's own field, in %s", (_name, locale) => {
+  // An entry is put around all the card says of the character or the scenario, not around one field:
+  // the one the form of a character calls the description has another name in a scenario's.
+  it.each(languages)("tell an entry's places from the card, never from one of its fields, in %s", (name, locale) => {
     const entries = entriesOf(locale);
-    const field = entries.get("characters.form.descriptionLabel")!.toLowerCase();
+    const field = new RegExp(`defini|défini|${entries.get("characters.form.descriptionLabel")!}`, "iu");
+    const card = { en: /the card\b/iu, fr: /la fiche\b/iu, de: /der Karte\b/iu, es: /la ficha\b/iu };
     const places = [
-      "lorebook.place.before", "lorebook.place.after", "lorebook.place.other",
+      "lorebook.place.before", "lorebook.place.after", "lorebook.place.otherHint", "characters.reread.change.order",
       "cards.report.otherPlaces", "cards.report.otherPlaces_one",
     ];
-    expect(places.filter((key) => !entries.get(key)!.toLowerCase().includes(field))).toEqual([]);
+    expect(places.filter((key) => !card[name].test(entries.get(key) ?? "") || field.test(entries.get(key)!))).toEqual([]);
   });
 });
