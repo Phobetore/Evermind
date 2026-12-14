@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { newLoreEntry, NO_LORE_DRAFT, readLoreDraft } from "./loreEntry";
+import { draftHeld, newLoreEntry, NO_LORE_DRAFT, readLoreDraft } from "./loreEntry";
 
 test("a new entry has the server's defaults", () => {
   // Written out here on purpose: these are the values of LoreEntryIn on the server.
@@ -49,4 +49,11 @@ test("a draft with only one of the two cannot be an entry", () => {
   expect(readLoreDraft(draft(["tide"], "", "  "))).toEqual({ kind: "unfinished", missing: "content" });
   expect(readLoreDraft(draft([], "tide", ""))).toEqual({ kind: "unfinished", missing: "content" });
   expect(readLoreDraft(draft([], "", "It turns at noon."))).toEqual({ kind: "unfinished", missing: "keys" });
+});
+
+test("what a draft holds is told whichever half it has, the word still in the box with its keywords", () => {
+  expect(draftHeld(NO_LORE_DRAFT)).toBeNull();
+  expect(draftHeld(draft([], "  ", " \n"))).toBeNull();
+  expect(draftHeld(draft(["tide"], " moon ", ""))).toEqual({ keys: ["tide", "moon"], content: "" });
+  expect(draftHeld(draft([], "", " It turns at noon. "))).toEqual({ keys: [], content: "It turns at noon." });
 });

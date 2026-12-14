@@ -198,7 +198,8 @@ automatic memory wait for the plan that brings the platform's models.
   `conversations`, `memories`; services are read, changed and removed under
   `/api/connections` and created with their first AIs by `POST /api/models`;
   `POST /api/connections/probe` reads a server's list of models
-- `POST /api/characters/assist`: drafts a card from a free-form brief
+- `POST /api/characters/assist`: drafts a card from a free-form brief and what the card already
+  holds (`existing`), the lorebook entry being written included (`existing.lore_draft`)
 - `POST /api/characters/same-card`: the characters made from a card file of exactly this text,
   so that importing it again can ask first; `GET /api/conversations/search?q=`: the conversations
   one of whose messages holds the words, whatever their accents (`fold`), 30 at most, read with no

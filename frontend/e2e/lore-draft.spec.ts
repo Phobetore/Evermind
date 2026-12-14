@@ -117,6 +117,126 @@ test("the card assistant adds its entries and leaves the one being typed as it w
   ]);
 });
 
+const brief = (page: Page) => page.getByPlaceholder(/^Describe the character you want/);
+const generate = (page: Page) => page.getByRole("button", { name: "Generate the card" });
+/** The keywords made tags under the lorebook, by the buttons that take each away. */
+const typedKeys = (page: Page) => page.locator("[data-lore-draft]").getByRole("button", { name: /^Remove / });
+/** A card that lacks nothing the assistant writes, so that only an entry can be added to it. */
+const FULL = {
+  personality: "Dry.", scenario: "A door.", alternate_greetings: ["Shut."], example_dialogues: "Hm.", tags: ["dry"], card_rules: 2,
+  lore_entries: [{ keys: ["gate"], content: "The gate shuts at dusk." }],
+};
+
+/** What the page sends when the card is asked for, and what the model read of it, both answered by
+ *  the test: nothing is written. */
+async function asked(page: Page): Promise<Record<string, unknown>> {
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/characters/assist"));
+  await page.route("**/api/characters/assist", (route) => route.fulfill({
+    status: 422, json: { error: "Too long.", kind: "brief_too_long", params: { needed: 20_000, context: 16_384 } },
+  }));
+  await brief(page).fill("A seller of maps");
+  await generate(page).click();
+  const body = (await sent).postDataJSON();
+  await expect(page.getByRole("alert").filter({ hasText: "too long for this model" })).toBeVisible();
+  await page.unroute("**/api/characters/assist");
+  return body;
+}
+
+test("the card assistant is told of the entry being typed, whichever half it has, and a refusal leaves it as it was", async ({ page, request }) => {
+  const card = await makeCharacter(request, { lore_entries: [{ keys: ["gate"], content: "The gate shuts at dusk." }] });
+  await page.goto(`/#/characters/${card.id}/edit`);
+  // With nothing typed, or spaces alone, the request is the one it was before there was a draft.
+  const before = await asked(page);
+  expect(before.existing).not.toHaveProperty("lore_draft");
+  await content(page).fill("  ");
+  await keys(page).fill(" ");
+  const { client_id: first, ...spaces } = await asked(page);
+  const { client_id: second, ...none } = before;
+  expect(first).not.toBe(second);
+  expect(spaces).toEqual(none);
+
+  await content(page).fill("The bell rings at noon.");
+  expect((await asked(page)).existing).toEqual({
+    ...before.existing as object, lore_draft: { keys: [], content: "The bell rings at noon." },
+  });
+  await expect(content(page)).toHaveValue("The bell rings at noon.");
+
+  // An entry of the book being edited goes as it stands in its box, once, in its own place.
+  await page.locator("textarea").filter({ hasText: "The gate shuts at dusk." }).fill("The gate is never shut.");
+  await content(page).fill("");
+  await keys(page).fill("bell");
+  await keys(page).press("Enter");
+  // A second word left in the box, whose placeholder went with the first.
+  await page.locator("[data-lore-draft] input").fill("noon");
+  const body = await asked(page) as { existing: { lore_entries: { keys: string[]; content: string }[]; lore_draft: unknown } };
+  expect(body.existing.lore_entries.map((e) => [e.keys, e.content])).toEqual([[["gate"], "The gate is never shut."]]);
+  expect(body.existing.lore_draft).toEqual({ keys: ["bell", "noon"], content: "" });
+  await expect(page.getByRole("button", { name: "Remove bell" })).toBeVisible();
+});
+
+test("an entry the model writes on the subject of the one being typed is not added, nor counted", async ({ page, request }) => {
+  const card = await makeCharacter(request, FULL);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  await keys(page).fill("Líghthouse");
+  await keys(page).press("Enter");
+  await content(page).fill("Nobody has lit it since the flood.");
+  const ended = cardEnds(page);
+  // The stand-in model answers with one entry, its keyword "lighthouse".
+  await brief(page).fill("A seller of maps MOCK_LORE");
+  await generate(page).click();
+  await ended;
+  await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedNothing") })).toBeVisible();
+  await expect(page.locator("textarea").filter({ hasText: "The lighthouse keeper is her brother." })).toHaveCount(0);
+  await expect(typedKeys(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Remove Líghthouse" })).toBeVisible();
+  await expect(content(page)).toHaveValue("Nobody has lit it since the flood.");
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${card.id}$`));
+  expect(await loreOf(request, card.id)).toEqual([
+    { keys: ["gate"], content: "The gate shuts at dusk." },
+    { keys: ["Líghthouse"], content: "Nobody has lit it since the flood." },
+  ]);
+});
+
+test("an entry finished and added while the card is written, and one typed since, keep their subjects, and a failure leaves what is typed", async ({ page, request }) => {
+  const card = await makeCharacter(request, FULL);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  // The card's end is the test's to give: the person types until then.
+  const state = {
+    id: "written", running: true, seconds: 1, thought: 0, written: 0, fields: [], lore: 0, writing: null,
+    draft: null, missing: [], cut: false, unread: false, stopped: false, error: null,
+  };
+  let now: Record<string, unknown> = state;
+  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id: "written" } }));
+  await page.route("**/api/characters/assist/written", (route) => route.fulfill({ json: now }));
+  await content(page).fill("Élise keeps the toll bridge.");
+  await brief(page).fill("A seller of maps");
+  await generate(page).click();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await keys(page).fill("Élise");
+  await page.getByRole("button", { name: t("lorebook.addEntryButton") }).click();
+  await expect(content(page)).toHaveValue("");
+  await keys(page).fill("mill");
+  await content(page).fill("The mill grinds at night.");
+  now = { ...state, running: false, draft: { lore_entries: [
+    { keys: ["the toll bridge", "elise"], content: "Its keeper, again." },
+    { keys: ["Mill", "the miller"], content: "It grinds, again." },
+    { keys: ["docks"], content: "Where salt is sold." },
+  ] } };
+  await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedLore", { count: 1 }) })).toBeVisible();
+  await expect(page.locator("textarea").filter({ hasText: "Where salt is sold." })).toBeVisible();
+  await expect(page.locator("textarea").filter({ hasText: /, again\.$/ })).toHaveCount(0);
+
+  now = { ...state, id: "failed", running: false, error: { error: "Connection reset.", kind: "model_connection_lost" } };
+  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id: "failed" } }));
+  await page.route("**/api/characters/assist/failed", (route) => route.fulfill({ json: now }));
+  await generate(page).click();
+  await expect(page.locator("p[role=alert]")).toBeVisible();
+  await expect(content(page)).toHaveValue("The mill grinds at night.");
+  await expect(page.getByRole("button", { name: "Remove mill" })).toBeVisible();
+});
+
 test("a form whose only change is an entry being typed asks before it is left", async ({ page, request }) => {
   const card = await makeCharacter(request);
   await page.goto(`/#/characters/${card.id}`);

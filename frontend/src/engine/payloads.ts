@@ -24,7 +24,7 @@ import {
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
 import { EARLIER_WORDS, MAX_TURNS_PER_RUN, factLabels, isMovable, summaryBlocks } from "./memoryChanges";
-import { pyStrip, pyWords } from "./text";
+import { pyStrip, pyWords, textOf } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
 export { words };
@@ -356,7 +356,15 @@ export interface CardInput {
   existing: Record<string, unknown> | null;
 }
 
-/** The prompt that turns a creator's brief into a card draft. */
+/** The lorebook entry the creator is writing and has not added: its keywords and its content,
+ *  either of which may not be there yet. */
+function draftedEntry(existing: Record<string, unknown> | null): { keys: string[]; content: string } {
+  const draft = existing?.lore_draft;
+  return isRecord(draft) ? { keys: words(draft.keys), content: textOf(draft.content) } : { keys: [], content: "" };
+}
+
+/** The prompt that turns a creator's brief into a card draft. An entry of the lorebook is told
+ *  by its keywords, and so is the one being written; while that one has none, by its content. */
 export function buildCardPayload(input: CardInput): PlainPayload {
   const { prompt, kind, existing } = input;
   const kindLine =
@@ -374,9 +382,14 @@ export function buildCardPayload(input: CardInput): PlainPayload {
   const knownKeys = (Array.isArray(entries) ? entries : []).flatMap((raw) =>
     isRecord(raw) ? words(raw.keys) : [],
   );
+  const drafted = draftedEntry(existing);
+  knownKeys.push(...drafted.keys);
   if (knownKeys.length) {
     // A Set keeps each keyword where it was first seen, as `dict.fromkeys` does.
     parts.push("EXISTING LOREBOOK KEYWORDS (cover other subjects):\n" + [...new Set(knownKeys)].join(", "));
+  }
+  if (drafted.content && !drafted.keys.length) {
+    parts.push("LOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\n" + drafted.content);
   }
 
   parts.push("Reply with the JSON now.");

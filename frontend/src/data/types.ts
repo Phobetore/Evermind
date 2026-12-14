@@ -21,7 +21,9 @@ export interface PortraitSizes { from: string; grid: Blob; backdrop: Blob }
 
 /** What a person asks for with "write this card for me", together with
  *  whatever is already filled in so the draft builds on it. `existing` holds
- *  card fields, plus `lore_entries` when the book has some. */
+ *  card fields, plus `lore_entries` when the book has some, and `lore_draft`
+ *  when an entry is being typed: its keywords and its content, one of which
+ *  may be missing. */
 export interface AssistInput {
   prompt: string;
   kind: Kind;

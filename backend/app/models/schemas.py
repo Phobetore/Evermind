@@ -155,6 +155,8 @@ class CardAssistRequest(Input):
     prompt: str = Field(min_length=3)
     kind: Kind = "character"
     model_id: str | None = Field(default=None, validation_alias=_AI)
+    # The card's fields already filled, `lore_entries` its lorebook, and `lore_draft` the entry being
+    # written and not added yet: {"keys": [...], "content": "..."}, either of which may be missing.
     existing: dict = {}
     # Sent again by a page that never heard the answer: it names the card that is already being written.
     client_id: str | None = Field(default=None, min_length=1, max_length=64)

@@ -3,7 +3,8 @@ import { DataError } from "@/data/errors";
 import type { AssistState } from "@/data";
 import {
   clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, formatClock, jobIdsOf, keepJobId, kept,
-  moveJob, nothingMissing, addedToAFullCard, outcome, progress, rememberJob, rememberedJob, scopeOf, type Followed,
+  moveJob, nothingMissing, addedToAFullCard, outcome, progress, rememberJob, rememberedJob, scopeOf, withoutTwins,
+  type Followed,
 } from "./assist";
 import { blockStorage, MemoryStorage, useStorage } from "./storage.fake";
 
@@ -555,6 +556,35 @@ describe("what the end of a job means for the form", () => {
 
   test("the lorebook is not among the fields to put over the form's", () => {
     expect(outcome(aState({ running: false, draft: { name: "Mira", lore_entries: book } })).fields).toEqual({ name: "Mira" });
+  });
+});
+
+describe("the entries a job wrote that the card has by its end", () => {
+  const entry = (...keys: string[]) => ({ keys, content: "c" });
+  const ended = (...lore: { keys: string[]; content: string }[]) =>
+    outcome(aState({ running: false, draft: { name: "Mira", lore_entries: lore }, missing: ["tags"] }));
+
+  test("one keyword of the entry being typed is enough, whatever its case and its accents", () => {
+    const left = withoutTwins(ended(entry("elise"), entry("the bridge", "ÉLISE"), entry("docks")), [], ["Élise", "toll"]);
+    expect(left.lore).toEqual([entry("docks")]);
+    expect(left).toMatchObject({ fields: { name: "Mira" }, missing: ["tags"] });
+  });
+
+  test("of the book's, every keyword: an entry that has another covers something else", () => {
+    const left = withoutTwins(ended(entry("Harbour "), entry("harbour", "quay")), [entry("harbour")], []);
+    expect(left.lore).toEqual([entry("harbour", "quay")]);
+  });
+
+  test("with nothing typed nor added since, nothing is left out", () => {
+    const whole = ended(entry("docks"));
+    expect(withoutTwins(whole, [], [])).toBe(whole);
+    // An accent alone is no keyword: it is every other's equal, once folded to nothing.
+    expect(withoutTwins(ended(entry("\u0301", "docks")), [], ["\u0300"]).lore).toHaveLength(1);
+  });
+
+  test("a lorebook left with nothing is missing, the one being typed not counted, unless the book has one", () => {
+    expect(withoutTwins(ended(entry("docks")), [], ["docks"])).toMatchObject({ lore: [], missing: ["tags", "lore_entries"] });
+    expect(withoutTwins(ended(entry("docks")), [entry("gate")], ["docks"])).toMatchObject({ lore: [], missing: ["tags"] });
   });
 });
 

@@ -87,12 +87,16 @@ database does not change. Read it to know what changes.
   has measured yet is priced on an assumed length of reply, which it says too.
 - **The card's "Scene anchor" is now called "The card's scenario"**, in the
   panel.
-- **A request sent to an AI changes in one way: the name you choose.** A
-  persona is sent as it always was, its name and, if it has one, its
-  description; what changes is that Evermind now asks for a name where a story
-  begins, and lets a conversation change its persona. With no persona, the AI
-  still reads "User". Nothing else of what is sent moves: no prompt, no rule, no
-  field.
+- **A request sent to an AI changes in two ways: the name you choose, and the
+  lorebook entry you are writing.** A persona is sent as it always was, its name
+  and, if it has one, its description; what changes is that Evermind now asks
+  for a name where a story begins, and lets a conversation change its persona.
+  With no persona, the AI still reads "User". The card assistant is told of the
+  entry you are typing and have not added, by its keywords as for those of the
+  lorebook, or by its content while it has none, so that it covers other
+  subjects; an entry it writes all the same under one of those keywords is not
+  added, and with nothing typed its request is the one it was. Nothing else of
+  what is sent moves: no prompt, no rule, no field.
 - **To go back to 3.12.x, start it on the same database**: nothing in it
   changed. A persona made by the start window is a persona like any other. A
   3.12.x page does not know the mark of a branch that ends on your message (see
@@ -120,6 +124,12 @@ database does not change. Read it to know what changes.
     of fewer than 2 characters (spaces off) find nothing, and no more than 30
     conversations are answered. A request the client drops stops reading.
   - `GET /api/characters/search?q=` folds accents and case as the page does.
+  - `POST /api/characters/assist` reads `lore_draft` in `existing`: the lorebook
+    entry being written, `{"keys": ["..."], "content": "..."}`, either of which
+    may be missing. An entry the AI writes that has one of its keys, whatever the
+    case and the accents, is left out of the card's draft. The entry being written
+    is not given back there, nor counted as a lorebook. Missing or empty, it
+    changes nothing.
   - Each conversation of `GET /api/conversations` carries `fact_count`: its facts
     in force, those neither forgotten nor set aside as out of date.
   - A branch made on a message of the person's carries, on that message,

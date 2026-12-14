@@ -488,6 +488,86 @@ async def test_assist_avoids_duplicating_existing_lore(client, fake_provider):
     assert "Kabukicho" in content
 
 
+def asked(fake_provider) -> str:
+    """What the model was asked, the instructions aside."""
+    return fake_provider.captured["payload"].messages[0]["content"]
+
+
+DRAFT = {"keys": ["Élise"], "content": "Élise keeps the toll bridge."}
+
+
+async def test_the_entry_being_written_is_read_as_those_of_the_book_and_is_none_of_them(
+        client, fake_provider):
+    await add_connection(client)
+    await answers(fake_provider, {"name": "Kenji"})
+    book = [{"keys": ["Kabukicho"], "content": "already written"}]
+    state = await assist(client, prompt="yakuza", existing={"lore_entries": book, "lore_draft": DRAFT})
+    assert "EXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, Élise\n" in asked(fake_provider)
+    assert "toll bridge" not in asked(fake_provider), "an entry of the book is read by its keywords alone"
+    assert "lore_draft" not in state["draft"] and "lore_entries" not in state["draft"]
+
+    # Alone, it is no lorebook: the card is told it lacks one.
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": DRAFT})
+    assert state["draft"] == {"name": "Kenji"}
+    assert "lore_entries" in state["missing"]
+
+
+async def test_an_entry_half_written_is_read_by_the_half_it_has(client, fake_provider):
+    await add_connection(client)
+    await assist(client, prompt="yakuza", existing={"lore_draft": {"keys": ["Élise"], "content": " "}})
+    assert "EXISTING LOREBOOK KEYWORDS (cover other subjects):\nÉlise\n" in asked(fake_provider)
+    assert "BEING WRITTEN" not in asked(fake_provider)
+    await assist(client, prompt="yakuza", existing={"lore_draft": {"keys": [], "content": " She keeps the bridge. "}})
+    assert ("LOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\n"
+            "She keeps the bridge.\n") in asked(fake_provider)
+    assert "LOREBOOK KEYWORDS" not in asked(fake_provider)
+
+
+@pytest.mark.parametrize("draft", [
+    {"keys": [], "content": ""}, {"keys": [" "], "content": " \n"}, {}, None, "Élise", ["Élise"],
+    {"keys": 5, "content": 7},
+])
+async def test_an_entry_with_nothing_in_it_changes_nothing_of_the_request(client, fake_provider, draft):
+    await add_connection(client)
+    existing = {"name": "Kenji", "lore_entries": [{"keys": ["Kabukicho"], "content": "already written"}]}
+    await assist(client, prompt="yakuza", existing=existing)
+    before = fake_provider.captured["payload"]
+    await assist(client, prompt="yakuza", existing={**existing, "lore_draft": draft})
+    assert fake_provider.captured["payload"] == before
+
+
+async def test_an_entry_the_model_writes_on_the_drafts_subject_is_left_out(client, fake_provider):
+    """One keyword of the draft's is enough, whatever its case and its accents: the model gives each
+    entry two to four, and the draft, often unfinished, may have one yet."""
+    await add_connection(client)
+    await answers(fake_provider, {"name": "Kenji", "lore_entries": [
+        {"keys": ["elise"], "content": "The keeper of the bridge, again."},
+        {"keys": ["the toll bridge", "ÉLISE"], "content": "The same, by another name first."},
+        {"keys": ["Docks"], "content": "Where the clan sells salt."},
+    ]})
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": DRAFT})
+    assert [e["keys"] for e in state["draft"]["lore_entries"]] == [["Docks"]]
+    assert state["lore"] == 1
+
+    # With nothing else written, the card got no entry, and is told so.
+    await answers(fake_provider, {"name": "Kenji", "lore_entries": [{"keys": ["elise"], "content": "Again."}]})
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": DRAFT})
+    assert (state["draft"], state["lore"]) == ({"name": "Kenji"}, 0)
+    assert "lore_entries" in state["missing"]
+
+    # A keyword that folds to nothing is no subject: it leaves nothing out.
+    await answers(fake_provider, {"name": "Kenji", "lore_entries": [{"keys": ["\u0301", "Docks"], "content": "c"}]})
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": {"keys": ["\u0300"], "content": "c"}})
+    assert state["lore"] == 1
+
+
+async def test_a_draft_too_long_for_the_ai_is_not_blamed_on_the_brief(client, fake_provider):
+    await add_connection(client, context_size=16_384)
+    resp = await client.post("/api/characters/assist", json={
+        "prompt": "A seller of maps", "existing": {"lore_draft": {"keys": [], "content": "y" * 60_000}}})
+    assert resp.status_code == 422 and resp.json()["kind"] == "card_too_long", resp.text
+
+
 async def test_assist_reads_lore_entries_from_a_list_only_and_their_keys_as_a_drafts(
         client, fake_provider):
     """A lorebook that is no list holds no entry, and fails no request. The keys of an entry

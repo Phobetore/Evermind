@@ -27,7 +27,7 @@ from .memory_changes import (
     is_movable,
     summary_blocks,
 )
-from .text import is_writable
+from .text import is_writable, text_of
 from .tokens import estimate_tokens
 
 # What the estimate of a prompt may miss: a ceiling past the context is refused by most servers.
@@ -250,8 +250,18 @@ def words(value: object) -> list[str]:
     return [w for x in items if type(x) in (str, int) and (w := str(x).strip()) and is_writable(w)]
 
 
+def drafted_entry(existing: dict | None) -> tuple[list[str], str]:
+    """The lorebook entry the creator is writing and has not added: its keywords and its content,
+    either of which may not be there yet."""
+    draft = (existing or {}).get("lore_draft")
+    if not isinstance(draft, dict):
+        return [], ""
+    return words(draft.get("keys")), text_of(draft.get("content"))
+
+
 def build_card_payload(prompt: str, kind: str, existing: dict | None) -> PromptPayload:
-    """The prompt that turns a creator's brief into a card draft."""
+    """The prompt that turns a creator's brief into a card draft. An entry of the lorebook is told
+    by its keywords, and so is the one being written; while that one has none, by its content."""
     kind_line = (
         "The card is a SCENARIO (the AI narrates the world and plays every character except the player)."
         if kind == "scenario"
@@ -266,9 +276,14 @@ def build_card_payload(prompt: str, kind: str, existing: dict | None) -> PromptP
     entries = (existing or {}).get("lore_entries")
     known_keys = [key for raw in (entries if isinstance(entries, list) else [])
                   if isinstance(raw, dict) for key in words(raw.get("keys"))]
+    drafted_keys, drafted_content = drafted_entry(existing)
+    known_keys += drafted_keys
     if known_keys:
         parts.append("EXISTING LOREBOOK KEYWORDS (cover other subjects):\n"
                      + ", ".join(dict.fromkeys(known_keys)))
+    if drafted_content and not drafted_keys:
+        parts.append("LOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\n"
+                     + drafted_content)
 
     parts.append("Reply with the JSON now.")
 
