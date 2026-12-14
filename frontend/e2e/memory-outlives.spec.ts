@@ -172,7 +172,7 @@ test("Try again under a failed Condense condenses, and the line and the mark go 
 
   const panel = await panelOf(page, id);
   const line = errorLine(panel);
-  await expect(line).toHaveText("Consolidation failed: The model reported an error: The mock was told to forget.");
+  await expect(line).toHaveText("Could not condense the facts: The model reported an error: The mock was told to forget.");
   const asked: string[] = [];
   page.on("request", (r) => r.method() === "POST" && r.url().includes("/memories/") && asked.push(r.url()));
   await panel.getByRole("button", { name: "Try again", exact: true }).click();
