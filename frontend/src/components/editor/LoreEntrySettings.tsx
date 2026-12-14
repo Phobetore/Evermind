@@ -161,10 +161,11 @@ export function LoreEntrySettings({
 
       {place === 4 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label={t("lorebook.depthLabel")}>
+          {/* Counted as the character's note is, and said in the same words. */}
+          <Field label={t("lorebook.depthLabel")} hint={t("characters.form.noteDepthHint", { count: entry.depth })}>
             <NumberField value={entry.depth} onChange={(depth) => onChange({ depth })} />
           </Field>
-          <Field label={t("lorebook.roleLabel")}>
+          <Field label={t("lorebook.roleLabel")} hint={t("lorebook.roleHint")}>
             <select
               className="field"
               value={entry.role}

@@ -47,3 +47,45 @@ describe("a card's system prompt", () => {
     expect(said.map(([key]) => key)).toEqual([]);
   });
 });
+
+describe("a card's last instructions", () => {
+  it.each(languages)("have one name, in the form and in the report of an import, in %s", (_name, locale) => {
+    const entries = entriesOf(locale);
+    expect(entries.get("cards.report.postHistory")).toBe(entries.get("characters.form.postHistoryLabel"));
+  });
+});
+
+describe("the words of a card, and of what an AI reads of it", () => {
+  // "Context" is how the code calls what an AI reads at once: in Evermind that is its reading
+  // capacity. It stays for what a story starts from, and for a person's background in French.
+  const context = /context|kontext/iu;
+  const ordinary = ["characters.form.startingSituationHint", "personas.descriptionHint"];
+
+  it.each(languages)("never call what an AI reads at once its context, in %s", (_name, locale) => {
+    const said = [...entriesOf(locale)].filter(([key, sentence]) =>
+      !ordinary.includes(key) && context.test(sentence.replace(/\{\w+(:\w+)?\}/g, "")));
+    expect(said.map(([key]) => key)).toEqual([]);
+  });
+
+  // A card writes {{char}} and {{user}}: a hint that shows one says whose name it stands for.
+  it.each(languages)("say what a mark they show becomes, in %s", (name, locale) => {
+    const becomes = {
+      en: /\bname|\bis you\b|rules/iu, fr: /\bnom\b|c'est vous|règles/iu, de: /name|sind Sie|regeln/iu, es: /nombre|es usted|reglas/iu,
+    };
+    const hints = [...entriesOf(locale)].filter(([key, sentence]) =>
+      key.startsWith("characters.form.") && key.endsWith("Hint") && sentence.includes("{{"));
+    expect(hints.length).toBeGreaterThan(0);
+    expect(hints.filter(([, sentence]) => !becomes[name].test(sentence)).map(([key]) => key)).toEqual([]);
+  });
+
+  // The places of a lorebook entry are told from the field the form calls the description.
+  it.each(languages)("name an entry's places by the card's own field, in %s", (_name, locale) => {
+    const entries = entriesOf(locale);
+    const field = entries.get("characters.form.descriptionLabel")!.toLowerCase();
+    const places = [
+      "lorebook.place.before", "lorebook.place.after", "lorebook.place.other",
+      "cards.report.otherPlaces", "cards.report.otherPlaces_one",
+    ];
+    expect(places.filter((key) => !entries.get(key)!.toLowerCase().includes(field))).toEqual([]);
+  });
+});

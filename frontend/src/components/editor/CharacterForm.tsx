@@ -839,7 +839,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                       onChange={(depth) => set("character_note_depth", depth)}
                     />
                   </Field>
-                  <Field label={t("characters.form.noteRoleLabel")}>
+                  <Field label={t("characters.form.noteRoleLabel")} hint={t("lorebook.roleHint")}>
                     <select
                       className="field"
                       value={draft.character_note_role}

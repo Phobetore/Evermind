@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { makeCharacter } from "./fixtures";
+import { makeCharacter, t } from "./fixtures";
 
 /** What a card says beyond its text, in the lorebook and in the character's note: shown, changed
  *  only when someone changes it, and kept through a save made elsewhere in the form. */
@@ -93,12 +93,24 @@ test("a setting changed in the form is the one saved", async ({ page, request })
   await panel.getByLabel("Always active").check();
   await panel.getByLabel("Secondary keys", { exact: true }).fill("lamp");
   await panel.getByLabel("Secondary keys", { exact: true }).press("Enter");
-  await panel.getByLabel(/^Place/).selectOption({ label: "At a depth" });
+  await panel.getByLabel(/^Place/).selectOption({ label: t("lorebook.place.depth") });
   await panel.getByLabel(/^Depth/).fill("2");
+  // A depth is a figure alone: its unit is said under it, as under the character's note.
+  await expect(panel.getByText(t("characters.form.noteDepthHint", { count: "2" }))).toBeVisible();
   await save(page, card.id);
 
   const [saved] = (await read(request, card.id)).lore_entries;
   expect(saved).toMatchObject({ constant: true, secondary_keys: ["lamp"], position: 4, depth: 2, content: HOURS });
+});
+
+test("a role, which Evermind does not follow, is said to be kept for the export, under an entry's and the note's", async ({ page, request }) => {
+  const card = await seed(request);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  const panel = await openSettings(page);
+  await expect(panel.getByLabel(/^Role/)).toHaveValue("user");
+  await expect(panel.getByText(t("lorebook.roleHint"))).toBeVisible();
+  await page.getByRole("button", { name: "Advanced settings" }).click();
+  await expect(page.locator("label", { hasText: "Note role" }).getByText(t("lorebook.roleHint"))).toBeVisible();
 });
 
 test("a place SillyTavern has and Evermind does not is kept as it was", async ({ page, request }) => {
