@@ -101,7 +101,7 @@ export function HomePage() {
   const searchFailed = !!answer && "failed" in answer;
 
   // Folded as the server folds the descriptions: "frere" finds "Frère Anselme". Typed but folded to
-  // nothing, accents alone, it finds nothing, as it does there.
+  // nothing, combining marks alone, it finds nothing, as it does there.
   const words = fold(typed);
   const holds = (text: string) => !typed || (!!words && fold(text).includes(words));
   // Found by the server or here, a card is then held to the tab, the tag and the favourites alike.

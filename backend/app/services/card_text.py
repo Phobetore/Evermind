@@ -381,10 +381,10 @@ def fold(text: str) -> str:
 def cards_found(words: str, cards: list[dict]) -> list[str]:
     """The ids of the cards, in their order, whose name, tagline or description holds `words` in
     one piece, whatever its case and its accents (`fold`): "elfe brume" does not find the two
-    words apart, and a text that folds to nothing, empty or accents alone, finds nothing. A card
-    is found too by a tag that `words` is, or begins, folded the same way and whatever the spaces
-    around either: "goth" finds "Gothic Horror", "horror" does not. The browser edition searches
-    its own cards by the same rule (frontend/src/engine/excerpt.ts), held to it by
+    words apart, and a text that folds to nothing, empty or combining marks alone, finds nothing. A
+    card is found too by a tag that `words` is, or begins, folded the same way and whatever the
+    spaces around either: "goth" finds "Gothic Horror", "horror" does not. The browser edition
+    searches its own cards by the same rule (frontend/src/engine/excerpt.ts), held to it by
     tests/cases/card_search.json."""
     needle = fold(words)
     if not needle:

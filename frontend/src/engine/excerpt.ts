@@ -429,8 +429,8 @@ export function tagFound(words: string, tags: readonly string[]): boolean {
 
 /** Python's `cards_found`: the ids of the cards, in their order, whose name, tagline or
  *  description holds `words` in one piece, whatever its case and its accents (`fold`), or that
- *  have a tag it begins (`tagFound`). A text that folds to nothing, empty or accents alone, finds
- *  nothing. */
+ *  have a tag it begins (`tagFound`). A text that folds to nothing, empty or combining marks
+ *  alone, finds nothing. */
 export function cardsFound(words: string, cards: readonly Searched[]): string[] {
   const needle = fold(words);
   if (!needle) return [];
