@@ -480,6 +480,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     ? t("characters.assist.briefPlaceholderScenario")
     : t("characters.assist.briefPlaceholderCharacter");
   const briefRoom = usePlaceholderRoom(briefPlaceholder);
+  const dialoguesRoom = usePlaceholderRoom(t("characters.form.exampleDialoguesPlaceholder"));
 
   return (
     // Gutters of 24px at most: layout, not text, so that a very large text keeps its room.
@@ -753,6 +754,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           hint={t("characters.form.exampleDialoguesHint")}
         >
           <textarea
+            ref={dialoguesRoom}
             className="field min-h-28"
             value={draft.example_dialogues}
             onChange={(e) => set("example_dialogues", e.target.value)}

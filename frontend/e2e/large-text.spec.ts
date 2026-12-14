@@ -149,6 +149,27 @@ for (const locale of [...LOCALES, "es"] as const) {
     expect(await misfits(page, "main", { words: true })).toEqual([]);
   });
 
+  test(`what the card form's boxes say they are for is still read whole once the text grows, in ${locale}`, async ({ page, request }) => {
+    const card = await makeCharacter(request, FULL);
+    await inLocale(page, locale);
+    await page.setViewportSize({ width: 320, height: 640 });
+    const cut = async () => (await misfits(page, "main", { words: true })).filter((line) => line.startsWith("the placeholder"));
+    for (const address of ["/#/characters/new", `/#/characters/${card.id}/edit`]) {
+      await page.goto(address);
+      const example = page.getByPlaceholder(t("lorebook.contentPlaceholder", undefined, locale));
+      await expect(example).toBeVisible();
+      // The same page drawn all along, its boxes measured again a moment after its text has changed.
+      let usual = 0;
+      for (const size of ["16px", "32px", "20px", "16px"]) {
+        await page.evaluate(rootAt, size);
+        await expect.poll(cut, { message: `${address}, at ${size}` }).toEqual([]);
+        usual ||= (await example.boundingBox())!.height;
+      }
+      // Back at the usual size, the box is no taller than it was.
+      await expect.poll(async () => (await example.boundingBox())!.height, address).toBe(usual);
+    }
+  });
+
   // The names are longer than what is left of the title's line, and each of their words shorter than one.
   test(`at the usual size the card form cuts no word that a line holds, in ${locale}`, async ({ page, request }) => {
     await inLocale(page, locale);
