@@ -13,7 +13,7 @@ from app.repositories import conversations as conversations_repo
 from app.repositories import personas as personas_repo
 from app.repositories.base import dumps
 
-from .conftest import FakeProvider, merge_answer, passes_after_the_facts, send
+from .conftest import FakeProvider, extract, merge_answer, passes_after_the_facts, send
 from .helpers import add_model
 
 SETTING = "default_persona_id"
@@ -198,6 +198,23 @@ async def test_a_conversation_played_as_another_persona_names_it_from_the_next_r
     assert greeting(after) == "Hello Alex."
 
 
+async def test_once_played_as_another_persona_the_memory_reads_every_message_of_the_player_under_it(
+        client, fake_provider):
+    """As the panel says it after the change: the earlier messages too carry the new name."""
+    await make_persona(client, "Alex")
+    morgan = await make_persona(client, "Morgan")
+    await connect(client)
+    convo = await start(client)
+    await send(client, convo["id"])
+
+    await play_as(client, convo["id"], morgan["id"])
+    await extract(client, convo["id"], {"facts": [], "summary": "They met."})
+
+    read = fake_provider.captured["payload"].messages[0]["content"]
+    assert "Morgan (turn 1): Hello there" in read
+    assert "Alex (turn" not in read
+
+
 async def test_no_persona_asked_for_on_purpose_plays_as_user_when_none_is_marked(
         client, fake_provider):
     alex = await make_persona(client, "Alex")
@@ -285,7 +302,7 @@ async def test_the_conversations_store_writes_the_persona_or_none(client):
         await db.close()
 
 
-GONE =pytest.mark.parametrize("setting", [SETTING, "default_connection_id"])
+GONE = pytest.mark.parametrize("setting", [SETTING, "default_connection_id"])
 
 
 @GONE
