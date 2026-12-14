@@ -86,7 +86,10 @@ database does not change. Read it to know what changes.
   stands**, as the list of ways has since 3.12.0, and says so. An AI no reply
   has measured yet is priced on an assumed length of reply, which it says too.
 - **The card's "Scene anchor" is now called "The card's scenario"**, in the
-  panel.
+  panel. In the card form, "End-of-context instructions" is now "Instructions
+  sent last", a lorebook entry's place "At a depth" is now "In the
+  conversation", and "Custom system prompt" has a name of its own in French,
+  German and Spanish.
 - **A request sent to an AI changes in two ways: the name you choose, and the
   lorebook entry you are writing.** A persona is sent as it always was, its name
   and, if it has one, its description; what changes is that Evermind now asks
