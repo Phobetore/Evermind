@@ -316,7 +316,7 @@
       },
       "summary": {
         "title": "Story summary",
-        "placeholder": "Updated automatically by memory. Injected into every turn.",
+        "placeholder": "Updated automatically by memory. Sent to the AI with every reply.",
         "help": "Your words stay as they are; memory writes what follows after them.",
         "saveButton": "Save summary",
         "saved": "Summary saved.",
@@ -329,7 +329,7 @@
         "extractTitle": "Read the latest turns now: record new facts and update the summary",
         "extractButton": "Remember",
         "description": "Canon the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their turn has left the recent messages, the most relevant first, as many as fit. Pin a fact to have it always sent. Touch a fact to correct it: a fact you corrected or wrote is yours, and the memory no longer changes it.",
-        "pinTitle": "Pin (always injected)",
+        "pinTitle": "Pin (always sent)",
         "unpinTitle": "Unpin",
         "turnBadge": "t.{turn}",
         "forgetAriaLabel": "Forget this fact",
@@ -512,9 +512,9 @@
       "exampleDialoguesPlaceholder": "<START>\n{{user}}: Are you okay?\n{{char}}: *She dusted off her cloak.* Define \"okay.\"",
       "advancedSettingsToggle": "Advanced settings",
       "systemPromptLabel": "Custom system prompt",
-      "systemPromptHint": "Replaces Evermind's default roleplay rules. {{original}} re-injects them.",
+      "systemPromptHint": "Replaces Evermind's default roleplay rules. To keep them too, write {{original}} where they should go.",
       "postHistoryLabel": "End-of-context instructions",
-      "postHistoryHint": "Injected after the history, as close as possible to generation (the \"post-history instructions\" field of V2 cards).",
+      "postHistoryHint": "Sent after the conversation, right before the AI writes (the \"post-history instructions\" field of V2 cards).",
       "creatorNotesHint": "Visible on the card, never sent to the model.",
       "creatorLabel": "Creator",
       "versionLabel": "Version",
@@ -600,7 +600,7 @@
   },
   "lorebook": {
     "title": "Lorebook",
-    "description": "World knowledge injected only when its keywords appear in the scene. Exported with the card (standard format).",
+    "description": "World knowledge sent to the AI only when its keywords appear in the scene. Exported with the card (standard format).",
     "descriptionUnsavedSuffix": " Saved together with the card.",
     "enabledLabel": "enabled",
     "deleteEntryAriaLabel": "Delete entry",
@@ -634,7 +634,7 @@
       "after": "After the definition",
       "depth": "At a depth",
       "other": "Another SillyTavern place ({place}), treated as after the definition",
-      "named": "Named spot ({place}), not inserted"
+      "named": "A named place of SillyTavern ({place}): the entry is not sent"
     },
     "depthLabel": "Depth",
     "roleLabel": "Role",

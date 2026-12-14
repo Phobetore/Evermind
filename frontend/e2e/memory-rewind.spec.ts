@@ -868,7 +868,7 @@ test("a fact that is gone says so when it is pinned, and leaves the list", async
 
   // Taken out behind the panel's back, as a pass of the memory or a cut in the story can.
   await request.delete(`${API}/api/memories/${fact.id}`);
-  await panel.getByTitle("Pin (always injected)").click();
+  await panel.getByTitle(t("chat.panel.facts.pinTitle")).click();
 
   await expect(panel).toContainText(t("errors.notFound.fact"));
   await expect(panel).not.toContainText("She keeps the key.");
