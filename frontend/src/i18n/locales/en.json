@@ -51,7 +51,7 @@
       "acceptsJson": "A JSON card exported from another tool.",
       "acceptsLorebook": "An attached lorebook comes along with it.",
       "dropTitle": "Drop a card here",
-      "dropHint": "or click to choose one. Several at once is fine.",
+      "dropHint": "or choose one. Several at once is fine.",
       "sizeNote": "Up to 15 MB per file. Nothing is uploaded anywhere: the file is read by your own copy of Evermind.",
       "sizeNote@anna": "Up to 15 MB per file. The file is read in your browser, then kept in your Anna storage.",
       "maybeMade": "A copy of this card may be on the home page already: look there before importing it again.",
@@ -210,7 +210,7 @@
     "input": {
       "modes": {
         "say": {
-          "label": "Say / action (click to change mode)",
+          "label": "Speech / action (press to change mode)",
           "placeholder": "Write to {name}… (*asterisks* for your actions)",
           "short": "Say"
         },

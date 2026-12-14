@@ -24,7 +24,7 @@ function elsewhere(request: Parameters<typeof turnRunning>[0], id: string, data:
   }).catch(() => {});
 }
 
-const sayMode = (page: Page) => page.locator('button[title^="Say / action"]');
+const sayMode = (page: Page) => page.getByTitle(t("chat.input.modes.say.label"), { exact: true });
 const narrationMode = (page: Page) => page.locator('button[title^="Narration"]');
 const narrating = (page: Page) => sayMode(page).click();
 

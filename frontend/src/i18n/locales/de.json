@@ -51,7 +51,7 @@
       "acceptsJson": "Eine JSON-Karte, aus einem anderen Werkzeug exportiert.",
       "acceptsLorebook": "Ein angehängtes Lorebook kommt mit.",
       "dropTitle": "Karte hier ablegen",
-      "dropHint": "oder klicken, um eine auszuwählen. Mehrere auf einmal geht auch.",
+      "dropHint": "oder wählen Sie eine aus. Mehrere auf einmal geht auch.",
       "sizeNote": "Höchstens 15 MB pro Datei. Nichts wird irgendwohin hochgeladen: Die Datei liest Ihr eigenes Evermind.",
       "sizeNote@anna": "Höchstens 15 MB pro Datei. Die Datei wird in Ihrem Browser gelesen und dann in Ihrem Anna-Speicher abgelegt.",
       "maybeMade": "Eine Kopie dieser Karte ist vielleicht schon auf der Startseite: Sehen Sie dort nach, bevor Sie sie erneut importieren.",
@@ -210,7 +210,7 @@
     "input": {
       "modes": {
         "say": {
-          "label": "Sprechen / Handlung (klicken, um den Modus zu wechseln)",
+          "label": "Rede / Handlung (zum Wechseln des Modus drücken)",
           "placeholder": "An {name} schreiben… (*Sternchen* für Ihre Handlungen)",
           "short": "Sprechen"
         },
