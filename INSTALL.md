@@ -288,9 +288,17 @@ afresh.
 ## Step 4: your first story
 
 1. Go to **Discover**.
-2. Click **Library**. Six ready-to-play cards come with Evermind: four characters
-   and two scenarios.
-3. Install one that appeals to you, then click **Start**.
+2. Choose **Library**, under the title. Six ready-to-play cards come with Evermind:
+   four characters and two scenarios. They are written in English, and your
+   character answers in the language you write to it in.
+3. Choose **Install** under one that appeals to you, then close the window with
+   its X. The card is now on the Discover page.
+4. Open the card, then choose **Start a conversation**. (On a wide screen, a
+   **Start** button also shows on the card when the pointer is over it.)
+5. A window opens, titled **Join** and the card's name. The first time, it asks
+   for **Your name in the story**: write the name the character will call you, or
+   leave it empty and it will say "User". Evermind keeps that name as your
+   persona, which you can change under **Personas**. Choose **Enter the story**.
 
 That is it. Write in the box at the bottom and press Enter. Put *actions between
 asterisks* and they appear in italics.
