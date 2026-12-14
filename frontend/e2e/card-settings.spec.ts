@@ -126,24 +126,30 @@ const cutBy = (select: Locator) => select.evaluate((el: HTMLSelectElement) => {
 });
 
 for (const locale of ["en", "fr", "de", "es"]) {
-  test(`an entry's place is read whole on its closed choice, and what Evermind does of one it does not have under it, in ${locale}`, async ({ page, request }) => {
+  test(`an entry's place and the effect of its secondary keys are read whole on their closed choices, and what Evermind does of a place it does not have under it, in ${locale}`, async ({ page, request }) => {
     // The three the form offers, one of the others of SillyTavern, and its named one.
     const places = [0, 1, 4, 5, 7];
     const card = await seed(request, {
-      lore_entries: places.map((position) => ({ keys: [`key${position}`], content: HOURS, position })),
+      lore_entries: places.map((position, n) => ({
+        keys: [`key${position}`], content: HOURS, position, selective: true, secondary_keys: ["lamp"], selective_logic: n % 4,
+      })),
     });
     await inLocale(page, locale);
     await page.goto(`/#/characters/${card.id}/edit`);
     const say = (key: string, vars?: Record<string, string>) => t(key, vars, locale);
-    for (const place of places) {
+    for (const [n, place] of places.entries()) {
       const settings = say("lorebook.settingsFor", { name: `key${place}` });
       await page.getByRole("button", { name: settings, exact: true }).click();
       const panel = page.getByRole("group", { name: settings, exact: true });
       const choice = panel.getByLabel(new RegExp(`^${say("lorebook.placeLabel")}`));
       await expect(choice).toHaveValue(String(place));
+      const effect = panel.getByLabel(new RegExp(`^${say("lorebook.logicLabel")}`));
+      await expect(effect).toHaveValue(String(n % 4));
       for (const width of [320, 390, 1280]) {
         await page.setViewportSize({ width, height: 844 });
-        expect.soft(await cutBy(choice), `"${await choice.locator("option:checked").textContent()}" at ${width}px`).toBe(0);
+        for (const closed of [choice, effect]) {
+          expect.soft(await cutBy(closed), `"${await closed.locator("option:checked").textContent()}" at ${width}px`).toBe(0);
+        }
       }
       // What becomes of an entry put where Evermind has no place, in words no choice holds back.
       for (const [hint, of] of [["lorebook.place.namedHint", 7], ["lorebook.place.otherHint", 5]] as const) {

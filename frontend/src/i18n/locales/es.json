@@ -624,7 +624,7 @@
     "logic": {
       "0": "y al menos una",
       "1": "salvo si están todas",
-      "2": "salvo si aparece alguna",
+      "2": "y ninguna",
       "3": "y todas"
     },
     "orderLabel": "Orden",

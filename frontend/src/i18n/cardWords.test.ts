@@ -111,8 +111,9 @@ describe("the words of a card, and of what an AI reads of it", () => {
   });
 
   // The rule drops the entry as soon as one secondary key is there, not when only one is.
-  it("say in French that one secondary key is enough to leave an entry out", () => {
-    expect(entriesOf(fr).get("lorebook.logic.2")).toMatch(/au moins une/u);
+  it.each(languages)("say that an entry asks for none of its secondary keys, in %s", (name, locale) => {
+    const none = { en: /\bnone\b/u, fr: /\baucune\b/u, de: /\bkeines\b/u, es: /\bninguna\b/u };
+    expect(entriesOf(locale).get("lorebook.logic.2")).toMatch(none[name]);
   });
 
   // "In der Unterhaltung", chosen in the form, is what the report says too.

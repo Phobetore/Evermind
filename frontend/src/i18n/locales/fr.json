@@ -624,7 +624,7 @@
     "logic": {
       "0": "et au moins une",
       "1": "sauf si toutes",
-      "2": "sauf si au moins une",
+      "2": "et aucune",
       "3": "et toutes"
     },
     "orderLabel": "Ordre",

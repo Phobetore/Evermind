@@ -624,7 +624,7 @@
     "logic": {
       "0": "and at least one",
       "1": "unless all of them",
-      "2": "unless any one of them",
+      "2": "and none of them",
       "3": "and all of them"
     },
     "orderLabel": "Order",

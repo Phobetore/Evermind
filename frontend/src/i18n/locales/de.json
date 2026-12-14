@@ -622,9 +622,9 @@
     "selectiveLabel": "Ein Zweitstichwort verlangen",
     "logicLabel": "Wirkung der Zweitstichwörter",
     "logic": {
-      "0": "und mindestens eines",
+      "0": "und mindestens eins",
       "1": "außer bei allen",
-      "2": "außer bei irgendeinem davon",
+      "2": "und keines",
       "3": "und alle"
     },
     "orderLabel": "Reihenfolge",
