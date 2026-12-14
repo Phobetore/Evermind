@@ -11,6 +11,7 @@ import { describeConsolidation, describeExtraction, inListOrder } from "@/lib/co
 import { backdropOf, useDisplay } from "@/lib/display";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { nameRead } from "@/lib/persona";
+import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { PATIENCE_MS } from "@/lib/useTurn";
 import { cardText, isolated, smallPortrait } from "@/lib/utils";
 import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
@@ -213,6 +214,9 @@ export function ChatSidePanel({
   const directiveTitle = useId();
   const summaryTitle = useId();
   const summaryHelp = useId();
+  // Under very large text a phone's box cuts what it says it is for, and nothing scrolls that.
+  const directiveRoom = usePlaceholderRoom(t("chat.panel.directive.placeholder"));
+  const summaryRoom = usePlaceholderRoom(t("chat.panel.summary.placeholder"));
   // The backdrop being asked for, until the server answers: one at a time, so that a second touch
   // while the Wi-Fi wakes up sends nothing.
   const [pending, setPending] = useState<Backdrop | null>(null);
@@ -879,6 +883,7 @@ export function ChatSidePanel({
           {t("chat.panel.directive.description")}
         </p>
         <textarea
+          ref={directiveRoom}
           className="field min-h-20 text-sm"
           value={directive}
           onChange={(e) => setDirectiveDraft(e.target.value)}
@@ -898,6 +903,7 @@ export function ChatSidePanel({
         {/* One long word at the largest text ("Zusammenfassung"): broken, not past the panel. */}
         <span id={summaryTitle} className="ui-label mb-1.5 block break-words">{t("chat.panel.summary.title")}</span>
         <textarea
+          ref={summaryRoom}
           className="field min-h-32 text-sm"
           value={summary}
           onChange={(e) => {

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, rootAt, t, wordPieces } from "./fixtures";
+import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, openPanel, rootAt, t, wordPieces } from "./fixtures";
 
 /**
  * The pages that did not fit a small phone at a very large text size: 320 by 640, with a root of
@@ -65,6 +65,22 @@ for (const locale of [...LOCALES, "es"] as const) {
 }
 
 for (const locale of [...LOCALES, "es"] as const) {
+  // A placeholder cannot be scrolled: what its box has no room for is never read.
+  test(`what the boxes of a conversation's panel say they are for is read whole, in ${locale}`, async ({ page, request }) => {
+    const convo = await makeConversation(request);
+    await large(page, locale);
+    await page.goto(`/#/chat/${convo.id}`);
+    // The panel's button comes with the conversation.
+    await expect(page.locator("textarea").first()).toBeVisible();
+    const panel = await openPanel(page, locale);
+    await at32(page);
+    const boxes = ["directive", "summary"].map((box) => t(`chat.panel.${box}.placeholder`, undefined, locale));
+    for (const said of boxes) await expect(panel.getByPlaceholder(said, { exact: true })).toBeVisible();
+    const cut = async () => (await misfits(page, "aside:has(textarea)", { words: true }))
+      .filter((line) => boxes.some((said) => line.startsWith(`the placeholder "${said.slice(0, 40)}"`)));
+    await expect.poll(cut).toEqual([]);
+  });
+
   test(`the folded buttons beside the box name the first two modes whole, in ${locale}`, async ({ page, request }) => {
     const convo = await makeConversation(request);
     await large(page, locale);
