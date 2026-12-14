@@ -212,12 +212,12 @@
         "say": {
           "label": "Speech / action (press to change mode)",
           "placeholder": "Write to {name}… (*asterisks* for your actions)",
-          "short": "Say"
+          "short": "Speech"
         },
         "narrate": {
           "label": "Narration: you describe the world, the scene, the events",
           "placeholder": "Describe the scene, the world, an event…",
-          "short": "Narrate"
+          "short": "Narration"
         },
         "ooc": {
           "label": "Out-of-character instruction: a note for the AI, invisible in the story",
@@ -231,7 +231,7 @@
       "sendTitle": "Send",
       "hintDefault": "Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply",
       "draftRestored": "Draft restored",
-      "more": "Say, narrate, out of character, or write mine for me",
+      "more": "Speech, narration, out of character, or write mine for me",
       "penLabel": "Write mine for me",
       "penAddedNothing": "The model only repeated what you had typed. Try again."
     },
@@ -393,7 +393,7 @@
       "quote": "a quoted line",
       "list": "a list",
       "code": "kept as typed",
-      "modes": "The button left of the box switches between speaking, narrating the scene yourself, and a note meant for the AI rather than the story."
+      "modes": "The button left of the box switches between speech, your own narration of the scene, and a note meant for the AI rather than the story."
     },
     "modelSilent": {
       "title": "No answer from the model.",

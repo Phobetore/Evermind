@@ -393,7 +393,7 @@
       "quote": "une ligne citée",
       "list": "une liste",
       "code": "conservé tel quel",
-      "modes": "Le bouton à gauche de la zone de saisie bascule entre parler, narrer la scène vous-même, et une note destinée à l'IA plutôt qu'à l'histoire."
+      "modes": "Le bouton à gauche de la zone de saisie bascule entre la parole, la narration de la scène par vous-même, et une note destinée à l'IA plutôt qu'à l'histoire."
     },
     "modelSilent": {
       "title": "Le modèle n'a pas répondu.",

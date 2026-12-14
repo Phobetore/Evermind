@@ -38,3 +38,18 @@ describe("what an AI reads each time", () => {
     expect(said.map(([key]) => key)).toEqual([]);
   });
 });
+
+describe("a mode of the text box", () => {
+  // The title of its button, the row folded on a small phone, the button that opens the row and the
+  // reminder of the panel.
+  it.each(languages)("has one name wherever it is spoken of, in %s", (_name, locale) => {
+    const entries = entriesOf(locale);
+    const plain = (key: string) => entries.get(`chat.${key}`)!.toLowerCase().replaceAll("-", " ");
+    const name = (mode: string) => plain(`input.modes.${mode}.short`);
+    for (const mode of ["say", "narrate", "ooc"]) {
+      expect.soft(plain(`input.modes.${mode}.label`)).toContain(name(mode));
+      expect.soft(plain("input.more")).toContain(name(mode));
+    }
+    for (const mode of ["say", "narrate"]) expect.soft(plain("writing.modes")).toContain(name(mode));
+  });
+});

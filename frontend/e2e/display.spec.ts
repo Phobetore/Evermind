@@ -546,11 +546,11 @@ test.describe("a phone set to very large text keeps every button and no sideways
 
       // The input folds its two buttons into one.
       await expect(more(page)).toBeVisible();
-      await expect(page.locator('button[title^="Say"]')).toBeHidden();
+      await expect(page.getByTitle(t("chat.input.modes.say.label"), { exact: true })).toBeHidden();
       await expect(page.getByTitle(t("chat.input.ghostwriteTitle"))).toBeHidden();
       await more(page).click();
       await expect(more(page)).toHaveAttribute("aria-expanded", "true");
-      const mode = page.getByRole("button", { name: "Say", exact: true });
+      const mode = page.getByRole("button", { name: t("chat.input.modes.say.short"), exact: true });
       await expect(mode).toBeFocused();
       expect(await mode.getAttribute("title")).toBeNull();
       await page.keyboard.press("Escape");

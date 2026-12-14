@@ -212,12 +212,12 @@
         "say": {
           "label": "Diálogo / acción (pulse para cambiar de modo)",
           "placeholder": "Escribir a {name}… (*asteriscos* para las acciones)",
-          "short": "Hablar"
+          "short": "Diálogo"
         },
         "narrate": {
           "label": "Narración: usted describe el mundo, la escena, los acontecimientos",
           "placeholder": "Describir la escena, el mundo, un acontecimiento…",
-          "short": "Narrar"
+          "short": "Narración"
         },
         "ooc": {
           "label": "Instrucción fuera de personaje: una nota para la IA, invisible en la historia",
@@ -231,7 +231,7 @@
       "sendTitle": "Enviar",
       "hintDefault": "Enter para enviar · Mayús+Enter para una nueva línea · pluma: la IA le redacta la respuesta",
       "draftRestored": "Borrador restaurado",
-      "more": "Hablar, narrar, fuera de personaje o escribir por mí",
+      "more": "Diálogo, narración, fuera de personaje o escribir por mí",
       "penLabel": "Escribir por mí",
       "penAddedNothing": "El modelo solo repitió lo que usted había escrito. Inténtelo de nuevo."
     },
@@ -393,7 +393,7 @@
       "quote": "una línea citada",
       "list": "una lista",
       "code": "se queda tal cual",
-      "modes": "El botón a la izquierda del cuadro alterna entre hablar, narrar la escena usted mismo, y una nota para la IA en vez de para la historia."
+      "modes": "El botón a la izquierda del cuadro alterna entre el diálogo, su propia narración de la escena y una nota para la IA en vez de para la historia."
     },
     "modelSilent": {
       "title": "El modelo no ha respondido.",

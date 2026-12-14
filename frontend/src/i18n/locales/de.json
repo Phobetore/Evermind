@@ -212,12 +212,12 @@
         "say": {
           "label": "Rede / Handlung (zum Wechseln des Modus drücken)",
           "placeholder": "An {name} schreiben… (*Sternchen* für Ihre Handlungen)",
-          "short": "Sprechen"
+          "short": "Rede"
         },
         "narrate": {
           "label": "Erzählung: Sie beschreiben die Welt, die Szene, die Ereignisse",
           "placeholder": "Die Szene, die Welt, ein Ereignis beschreiben…",
-          "short": "Erzählen"
+          "short": "Erzählung"
         },
         "ooc": {
           "label": "Anweisung außerhalb der Rolle: eine Notiz für die KI, in der Geschichte unsichtbar",
@@ -231,7 +231,7 @@
       "sendTitle": "Senden",
       "hintDefault": "Enter zum Senden · Umschalt+Enter für eine neue Zeile · Feder: Die KI entwirft Ihre Antwort",
       "draftRestored": "Entwurf wiederhergestellt",
-      "more": "Sprechen, erzählen, außerhalb der Rolle oder für mich schreiben",
+      "more": "Rede, Erzählung, außerhalb der Rolle oder für mich schreiben",
       "penLabel": "Für mich schreiben",
       "penAddedNothing": "Das Modell hat nur wiederholt, was Sie getippt hatten. Versuchen Sie es noch einmal."
     },
@@ -393,7 +393,7 @@
       "quote": "eine zitierte Zeile",
       "list": "eine Liste",
       "code": "bleibt, wie getippt",
-      "modes": "Der Knopf links vom Feld wechselt zwischen Sprechen, die Szene selbst erzählen, und einer Notiz an die KI statt an die Geschichte."
+      "modes": "Der Knopf links vom Feld wechselt zwischen Rede, eigener Erzählung der Szene und einer Notiz an die KI statt an die Geschichte."
     },
     "modelSilent": {
       "title": "Keine Antwort vom Modell.",

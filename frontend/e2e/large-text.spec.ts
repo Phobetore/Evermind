@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, heldJob, inLocale, makeCharacter, misfits, rootAt, t, wordPieces } from "./fixtures";
+import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, rootAt, t, wordPieces } from "./fixtures";
 
 /**
  * The pages that did not fit a small phone at a very large text size: 320 by 640, with a root of
@@ -61,6 +61,22 @@ for (const locale of [...LOCALES, "es"] as const) {
     await page.locator("main").getByRole("button", { name: t("common.delete", undefined, locale), exact: true }).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
     expect(await misfits(page)).toEqual([]);
+  });
+}
+
+for (const locale of [...LOCALES, "es"] as const) {
+  test(`the folded buttons beside the box name the first two modes whole, in ${locale}`, async ({ page, request }) => {
+    const convo = await makeConversation(request);
+    await large(page, locale);
+    await page.goto(`/#/chat/${convo.id}`);
+    await at32(page);
+    await page.getByRole("button", { name: t("chat.input.more", undefined, locale), exact: true }).click();
+    for (const mode of ["say", "narrate"]) {
+      const button = page.getByRole("button", { name: t(`chat.input.modes.${mode}.short`, undefined, locale), exact: true });
+      const [needed, room] = await button.locator("span").evaluate((name) => [name.scrollWidth, name.clientWidth]);
+      expect.soft(needed, `${mode}: ${needed}px in ${room}`).toBeLessThanOrEqual(room);
+      await button.click();
+    }
   });
 }
 
