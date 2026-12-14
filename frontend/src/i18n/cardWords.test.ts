@@ -90,4 +90,37 @@ describe("the words of a card, and of what an AI reads of it", () => {
     ];
     expect(places.filter((key) => !card[name].test(entries.get(key) ?? "") || field.test(entries.get(key)!))).toEqual([]);
   });
+
+  const ofLore = /^(lorebook|characters\.reread|cards\.report)\./;
+
+  it.each(languages)("say that an entry triggers others, never that it calls them, in %s", (_name, locale) => {
+    const said = [...entriesOf(locale)].filter(([key, sentence]) =>
+      ofLore.test(key) && /\bcall|\bappel|auf(ge)?ruf|\bruft\b|\bllam/iu.test(sentence));
+    expect(said.map(([key]) => key)).toEqual([]);
+  });
+
+  // A depth is a figure, and alone it says nothing of what it counts. Only a box's label may.
+  it.each(languages)("say what a depth counts, in %s", (name, locale) => {
+    const depth = /\bdepth|profondeur|\bTiefe|profundidad/iu;
+    const counted = { en: /\bmessages?\b/iu, fr: /\bmessages?\b/iu, de: /\bNachricht(en)?\b/iu, es: /\bmensajes?\b/iu };
+    const recalled = /^(cards\.report\.(depthEntries|characterNote)|characters\.form\.noteDepthHint)(_one)?$/;
+    const spoken = [...entriesOf(locale)].filter(([key, sentence]) =>
+      recalled.test(key) || (depth.test(sentence) && !key.endsWith("DepthLabel") && key !== "lorebook.depthLabel"));
+    expect(spoken.length).toBeGreaterThan(6);
+    expect(spoken.filter(([, sentence]) => !counted[name].test(sentence)).map(([key]) => key)).toEqual([]);
+  });
+
+  // The rule drops the entry as soon as one secondary key is there, not when only one is.
+  it("say in French that one secondary key is enough to leave an entry out", () => {
+    expect(entriesOf(fr).get("lorebook.logic.2")).toMatch(/au moins une/u);
+  });
+
+  // "In der Unterhaltung", chosen in the form, is what the report says too.
+  it("have one name for a conversation in German, and one for the character's note", () => {
+    const entries = entriesOf(de);
+    expect([...entries].filter(([, sentence]) => /gespräch/iu.test(sentence)).map(([key]) => key)).toEqual([]);
+    const note = entries.get("characters.form.noteLabel")!;
+    const told = ["cards.report.characterNote", "cards.report.characterNote_one", "characters.detail.characterNote"];
+    expect(told.filter((key) => !entries.get(key)!.startsWith(note))).toEqual([]);
+  });
 });

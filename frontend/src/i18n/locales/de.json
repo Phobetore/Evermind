@@ -554,7 +554,7 @@
         "examples": "Beispieldialoge werden als getrennte Blöcke gesendet.",
         "instructions": "Die zuletzt gesendeten Anweisungen der Karte ersetzen die Erinnerung an die KI, in ihrer Rolle zu bleiben.",
         "macros": "Platzhalter wie {{random}} (eine Zufallsauswahl) und {{roll}} (ein Würfelwurf) werden durch ihr Ergebnis ersetzt.",
-        "depth": "Die Notiz und die Einträge mit einer Tiefe, einer Zahl von Nachrichten vor dem Ende, werden als Anmerkungen des Autors in das Gespräch eingefügt: Die KI weiß, dass sie nicht von Ihnen stammen."
+        "depth": "Die Notiz und die Einträge mit einer Tiefe, einer Zahl von Nachrichten vor dem Ende, werden als Anmerkungen des Autors in die Unterhaltung eingefügt: Die KI weiß, dass sie nicht von Ihnen stammen."
       },
       "kind": "Charakter oder Szenario",
       "lore": "{count:grouped} Lorebook-Einträge",
@@ -668,10 +668,10 @@
       "loreConstant_one": "davon {count:grouped} immer aktiv",
       "secondaryKeys": "{count:grouped} Einträge mit Zweitstichwörtern",
       "secondaryKeys_one": "{count:grouped} Eintrag mit Zweitstichwörtern",
-      "depthEntries": "{count:grouped} Einträge, jeder so viele Nachrichten vor dem Ende, wie er verlangt, in das Gespräch eingefügt, als Anmerkungen des Autors",
-      "depthEntries_one": "{count:grouped} Eintrag, so viele Nachrichten vor dem Ende, wie er verlangt, in das Gespräch eingefügt, als Anmerkung des Autors",
-      "characterNote": "Notiz der Figur, {count:grouped} Nachrichten vor dem Ende in das Gespräch eingefügt, als Anmerkung des Autors",
-      "characterNote_one": "Notiz der Figur, {count:grouped} Nachricht vor dem Ende in das Gespräch eingefügt, als Anmerkung des Autors",
+      "depthEntries": "{count:grouped} Einträge, jeder so viele Nachrichten vor dem Ende, wie er verlangt, in die Unterhaltung eingefügt, als Anmerkungen des Autors",
+      "depthEntries_one": "{count:grouped} Eintrag, so viele Nachrichten vor dem Ende, wie er verlangt, in die Unterhaltung eingefügt, als Anmerkung des Autors",
+      "characterNote": "Notiz zur Figur, {count:grouped} Nachrichten vor dem Ende in die Unterhaltung eingefügt, als Anmerkung des Autors",
+      "characterNote_one": "Notiz zur Figur, {count:grouped} Nachricht vor dem Ende in die Unterhaltung eingefügt, als Anmerkung des Autors",
       "roleKept": "(die Karte verlangte die Rolle „{role}“: für den Export behalten, von Evermind nicht verwendet)",
       "rolesKept": "(die Karte verlangte die Rollen „{first}“ und „{second}“: für den Export behalten, von Evermind nicht verwendet)",
       "postHistory": "Zuletzt gesendete Anweisungen",
