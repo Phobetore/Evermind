@@ -86,9 +86,11 @@ async function fillCardForm(page: Page, locale: string) {
   await typed(keys, "Leuchtturmwärterin", "the old lighthouse");
   await content.fill("The old lighthouse is lit by Wilhelmina alone.");
   await main.getByRole("button", { name: say("lorebook.addEntryButton"), exact: true }).click();
-  await main.getByRole("button", { name: t("lorebook.settingsFor", { name: "Leuchtturmwärterin" }, locale), exact: true }).click();
+  const settings = t("lorebook.settingsFor", { name: "Leuchtturmwärterin" }, locale);
+  await main.getByRole("button", { name: settings, exact: true }).click();
   await typed(main.getByLabel(say("lorebook.secondaryKeysLabel"), { exact: true }), "Schiffbrüchige");
-  await main.getByLabel(say("lorebook.placeLabel")).selectOption("4");
+  // In the entry's own settings: a box's sentence may hold the word "place" too.
+  await main.getByRole("group", { name: settings, exact: true }).getByLabel(say("lorebook.placeLabel")).selectOption("4");
   await typed(keys, "Hafenmeisterei");
   await main.getByRole("button", { name: say("lorebook.addEntryButton"), exact: true }).click();
   await expect(main.getByText(say("lorebook.entryRequiredError"))).toBeVisible();
