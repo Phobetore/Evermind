@@ -55,6 +55,7 @@ export function StartChatModal({
   const unconfirmed = useRef<string | null>(null);
   const nameHint = useId();
   const nameKept = useId();
+  const enterButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     Promise.all([
@@ -141,7 +142,18 @@ export function StartChatModal({
                     autoCapitalize="words"
                     autoComplete="off"
                     aria-describedby={`${nameHint} ${nameKept}`}
-                    onChange={(e) => setName(e.target.value)}
+                    enterKeyHint="done"
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setClientId(newId());
+                    }}
+                    // To the button, which closes a phone's keyboard and brings the button out from
+                    // under it: the choices between them are seen before the story starts.
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault(); // or the same key presses the button it goes to
+                      enterButton.current?.focus();
+                    }}
                   />
                 </label>
                 <p id={nameHint} className="mt-1 text-xs leading-relaxed text-mist-dim">
@@ -237,6 +249,7 @@ export function StartChatModal({
 
         {/* Its words wrap on a small phone with large text, rather than run past its edges. */}
         <button
+          ref={enterButton}
           className="btn btn-primary w-full whitespace-normal"
           onClick={start}
           disabled={starting || personas === null}

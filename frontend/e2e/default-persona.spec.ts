@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
 import {
-  answerLost, conversation, conversationWithReply, ERROR_LINE, inLocale, makeCharacter, misfits, openPanel, stopTurn, t,
+  answerLost, conversation, conversationWithReply, ERROR_LINE, errorLine, inLocale, makeCharacter, misfits,
+  openPanel, settled, stopTurn, t,
 } from "./fixtures";
 
 /**
@@ -141,6 +142,10 @@ async function phoneInFrench(page: Page) {
 
 const fr = (key: string, vars?: Record<string, string | number>) => t(key, vars, "fr");
 
+/** How many conversations a card has. */
+const conversationsOf = async (request: APIRequestContext, id: string): Promise<number> =>
+  (await (await request.get(`${API}/api/conversations?character_id=${id}`)).json()).length;
+
 /** The conversation's panel, once the conversation is on screen: opened before, its button may not be there yet. */
 async function panelOn(page: Page, id: string, locale?: string) {
   await page.goto(`/#/chat/${id}`);
@@ -164,7 +169,11 @@ test("with no persona yet, the start window asks for the name the story says, an
   // What happens without a name is said before anyone enters.
   await expect(dialog).toContainText(fr("cards.startChatModal.nameHint", { name: "Greeter" }));
   await expect(dialog).toContainText(fr("cards.startChatModal.nameKept"));
-  await dialog.getByRole("textbox", { name: fr("cards.startChatModal.nameLabel") }).fill("Élise");
+  const name = dialog.getByRole("textbox", { name: fr("cards.startChatModal.nameLabel") });
+  // Heard with the box too, by who does not see what is under it.
+  await expect(name).toHaveAccessibleDescription(
+    `${fr("cards.startChatModal.nameHint", { name: "Greeter" })} ${fr("cards.startChatModal.nameKept")}`);
+  await name.fill("Élise");
   await dialog.getByRole("button", { name: fr("cards.startChatModal.enterButton") }).click();
   await expect(opening(page)).toContainText("Bonsoir, Élise.");
 
@@ -205,16 +214,14 @@ test("a name whose persona cannot be made starts nothing and says why; asked aga
   const enter = dialog.getByRole("button", { name: fr("cards.startChatModal.enterButton") });
   await enter.click();
   await expect(dialog.locator(ERROR_LINE)).toContainText(fr("errors.unreachable"));
-  const started = async () =>
-    (await (await request.get(`${API}/api/conversations?character_id=${character.id}`)).json()).length;
-  expect(await started()).toBe(0);
+  expect(await conversationsOf(request, character.id)).toBe(0);
   expect(await personas(request)).toEqual([]);
 
   refused = false;
   await enter.click();
   await expect(opening(page)).toContainText("Bonsoir, Élise.");
   expect((await personas(request)).map((p) => p.name)).toEqual(["Élise"]);
-  expect(await started()).toBe(1);
+  expect(await conversationsOf(request, character.id)).toBe(1);
 });
 
 test("a persona made whose answer was lost is the one the story starts with, not a second of the same name", async ({
@@ -237,6 +244,79 @@ test("a persona made whose answer was lost is the one the story starts with, not
   await enter.click();
   await expect(opening(page)).toContainText("Bonsoir, Élise.");
   expect((await personas(request)).map((p) => p.name)).toEqual(["Élise"]);
+});
+
+for (const [what, unanswered] of [
+  ["is refused", (route: Route) => route.abort()],
+  ["starts but its answer is lost", answerLost],
+] as const) {
+  test(`a name typed whose conversation ${what} makes one persona and one conversation, entered again`, async ({
+    page, request,
+  }) => {
+    const character = await makeCharacter(request, { name: "Greeter", greeting: "Bonsoir, {{user}}." });
+    await phoneInFrench(page);
+    let failed = false;
+    await page.route("**/api/conversations", async (route) => {
+      if (failed || route.request().method() !== "POST") return route.continue();
+      failed = true;
+      await unanswered(route);
+    });
+
+    const dialog = await startOn(page, character.id);
+    await dialog.getByRole("textbox", { name: fr("cards.startChatModal.nameLabel") }).fill("Élise");
+    const enter = dialog.getByRole("button", { name: fr("cards.startChatModal.enterButton") });
+    await enter.click();
+    await expect(errorLine(dialog)).toContainText(fr("errors.unreachable"));
+    await enter.click();
+    await expect(opening(page)).toContainText("Bonsoir, Élise.");
+    expect((await personas(request)).map((p) => p.name)).toEqual(["Élise"]);
+    expect(await conversationsOf(request, character.id)).toBe(1);
+  });
+}
+
+test("a name typed once a start without one lost its answer starts a conversation that says it", async ({ page, request }) => {
+  const character = await makeCharacter(request, { name: "Greeter", greeting: "Bonsoir, {{user}}." });
+  await phoneInFrench(page);
+  let lost = false;
+  await page.route("**/api/conversations", async (route) => {
+    if (lost || route.request().method() !== "POST") return route.continue();
+    lost = true;
+    await answerLost(route);
+  });
+
+  const dialog = await startOn(page, character.id);
+  const enter = dialog.getByRole("button", { name: fr("cards.startChatModal.enterButton") });
+  await enter.click();
+  await expect(errorLine(dialog)).toContainText(fr("errors.unreachable"));
+  await dialog.getByRole("textbox", { name: fr("cards.startChatModal.nameLabel") }).fill("Élise");
+  await enter.click();
+  // Not the one made without a name, which opens on "User".
+  await expect(opening(page)).toContainText("Bonsoir, Élise.");
+});
+
+test("Enter in the name's box goes to the button that starts the story, in view on a small phone, and starts nothing by itself", async ({
+  page, request,
+}) => {
+  const character = await makeCharacter(request, { name: "Greeter", greeting: "Bonsoir, {{user}}." });
+  await inLocale(page, "fr");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const dialog = await startOn(page, character.id);
+  const name = dialog.getByRole("textbox", { name: fr("cards.startChatModal.nameLabel") });
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px"));
+  await settled(page);
+  await name.fill("Élise");
+  await name.press("Enter");
+
+  // Out of the box, the phone's keyboard closes; the choices under the box were not skipped unseen.
+  const enter = dialog.getByRole("button", { name: fr("cards.startChatModal.enterButton") });
+  await expect(enter).toBeFocused();
+  await expect(enter).toBeInViewport({ ratio: 1 });
+  await expect(enter).toBeEnabled();
+  expect(await personas(request)).toEqual([]);
+  expect(await conversationsOf(request, character.id)).toBe(0);
+
+  await page.keyboard.press("Enter");
+  await expect(opening(page)).toContainText("Bonsoir, Élise.");
 });
 
 test("the start window's name, what it says under it and its button hold on a small phone with large text, in every language", async ({
