@@ -594,7 +594,12 @@ export function ChatSidePanel({
     // What the last change did stays true until this one is saved; why it was refused does not.
     setPersonaSaid((said) => (said === "changed" ? said : null));
     try {
-      const saved = await data.conversations.update(conversation.id, { persona_id: personaId });
+      const saved = await data.conversations.update(conversation.id, { persona_id: personaId }).catch(async (error) => {
+        // No answer came: the server may have taken the change all the same, and says what it holds.
+        const held = isUnanswered(error) ? await data.conversations.withoutMessages(conversation.id).catch(() => null) : null;
+        if (held?.persona_id !== personaId) throw error;
+        return held;
+      });
       write({ persona_id: saved.persona_id });
       setPersonaSaid("changed");
     } catch (e) {

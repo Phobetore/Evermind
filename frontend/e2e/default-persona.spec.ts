@@ -451,6 +451,34 @@ test("a change of persona refused says why in place of what the last one changed
   expect((await conversation(request, convo.id)).persona_id).toBe(corvin.id);
 });
 
+test("a change of persona the server took is shown made although its answer was lost, and one it never received is not", async ({
+  page, request,
+}) => {
+  const elise = await makePersona(request, "Élise");
+  const corvin = await makePersona(request, "Corvin");
+  const convo = await conversationNaming(request);
+  await phoneInFrench(page);
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  const address = `**/api/conversations/${convo.id}`;
+
+  await page.route(address, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    await answerLost(route);
+  });
+  await playing.selectOption(corvin.id);
+  await expect(panel.getByText(fr("chat.panel.persona.changed", { name: isolated("Corvin") }))).toBeVisible();
+  await expect(playing).toHaveValue(corvin.id);
+  await page.unroute(address);
+
+  // Cut before it reached the server: said, and the persona stays the one played.
+  await page.route(address, (route) => (route.request().method() === "PATCH" ? route.abort("connectionreset") : route.continue()));
+  await playing.selectOption(elise.id);
+  await expect(errorLine(panel).filter({ hasText: fr("errors.unreachable") })).toBeVisible();
+  await expect(playing).toHaveValue(corvin.id);
+  expect((await conversation(request, convo.id)).persona_id).toBe(corvin.id);
+});
+
 test("a persona made elsewhere is offered by the panel opened again", async ({ page, request }) => {
   await makePersona(request, "Élise");
   const convo = await conversationNaming(request);
