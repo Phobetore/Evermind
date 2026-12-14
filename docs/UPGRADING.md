@@ -8,6 +8,119 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.12.x to 3.13.0
+
+This update asks for a restart and a reload of your pages, nothing more: the
+database does not change. Read it to know what changes.
+
+- **Reload Evermind on every device that had it open**, a phone above all.
+- **The window that starts a story asks for your name** when you have no
+  persona yet. It is optional, and the window says that without one the
+  character will call you "User". A name typed there becomes your persona,
+  marked as the default, and later stories start with it, with no question. Once
+  you have a persona the window shows the list of personas, as before.
+- **A conversation can change persona.** In its panel, where it says who you
+  are playing, choose another persona: from the next reply on, the AI calls you
+  by that name and reads its description. All your messages in that conversation
+  are shown under the new name, the earlier ones too. It changes no word already
+  written: a message, a fact or the summary may still say the earlier name. The
+  memory reads the turns it has not yet read under the new name, and does not
+  go back over those it has read. The choice waits while a reply is being
+  written.
+- **The home page tells its three buttons apart on a phone**: Favorites,
+  Library and Import show their word under their icon. On a phone, a card's tile
+  has no Start button: open the card and press "Start a conversation". When the
+  interface is not in English, the library says that its cards are written in
+  English, and they are not translated.
+- **A file imported again asks first.** When the text of a card file is one
+  Evermind has already read, the window says which card it made of it and when,
+  and offers "Open the one I have" or "Import a copy". The other files of the
+  same drop go in without a question. A card with no kept file, made in the
+  form, is never found this way.
+- **A card is exported from its page**, as JSON or PNG, and the page says when a
+  file leaves something out. A JSON file cut short or a PNG whose card is
+  spoiled is now said to be damaged, rather than to be no card.
+- **Searches ignore accents and letter case.** "frere" finds "Frère Anselme",
+  "coeur" finds "cœur", "strasse" finds "Straße", and a curly apostrophe is a
+  straight one. It holds for the cards of the home page (name, tagline,
+  description, tags), for conversations, and for the facts. Accents alone find
+  nothing.
+- **The list of conversations searches the messages too.** Titles and card
+  names are found as you type; once the typing pauses, the messages are read,
+  and a conversation one of whose messages holds the words shows it, with the
+  words around them in bold, and opens at that message, the words marked. Only
+  the version of a message that is shown is read, and at most 30 conversations
+  are found.
+- **A long story is gone through from the menu in its header**: "Go to the
+  start", and a search in that story, which moves from result to result. Only a
+  window of the story is drawn, a hundred messages at a time, with a button for
+  the messages before and the messages after. A conversation's address followed
+  by `?at=` and a message's position (`?at=12`) opens the story at that
+  message, lit for a moment; a position the story does not have opens it at its
+  end. A conversation opened with no `?at=` arrives at its end, as before.
+- **The facts' panel has a field once there are more than 20 facts**, which finds
+  one whatever its accents, and says when none holds the words.
+- **Titles.** An automatic title is never cut inside a word: the whole sentences
+  that fit in 60 characters, else the words before the last space and an
+  ellipsis; a first sentence of fewer than 15 characters ("Hi.") is not the
+  title by itself. It holds for conversations to come: the titles already
+  written are not redone. A branch takes its origin's title followed by a number,
+  "(2)", "(3)", the first number that no conversation of the same story holds.
+- **A branch that ends on your message says so**, under the story: "This branch
+  stops at your message." and a button to ask for the reply, which is not asked
+  for by itself.
+- **Deleting says what goes.** A conversation's window counts its messages and
+  its memory (the facts in force, and its summary); "Delete from here" says how
+  many messages follow, and that the memory goes back to what it knew then; a
+  card's window counts its conversations. The browser edition, which counts no
+  facts, asks about a conversation it deletes alone.
+- **A reply's column on a narrow screen**: where the column is narrow for the
+  size of the text, the avatar and the name go above a message and its text
+  takes the whole width.
+- **In a conversation, the list of AIs prices each AI on this story as it
+  stands**, as the list of ways has since 3.12.0, and says so. An AI no reply
+  has measured yet is priced on an assumed length of reply, which it says too.
+- **The card's "Scene anchor" is now called "The card's scenario"**, in the
+  panel.
+- **A request sent to an AI changes in one way: the name you choose.** A
+  persona is sent as it always was, its name and, if it has one, its
+  description; what changes is that Evermind now asks for a name where a story
+  begins, and lets a conversation change its persona. With no persona, the AI
+  still reads "User". Nothing else of what is sent moves: no prompt, no rule, no
+  field.
+- **To go back to 3.12.x, start it on the same database**: nothing in it
+  changed. A persona made by the start window is a persona like any other. A
+  3.12.x page does not know the mark of a branch that ends on your message (see
+  below): it shows that message as one whose reply failed, and Retry asks for
+  the reply.
+- **For a program that calls the API:**
+  - `PATCH /api/conversations/{id}` takes `persona_id`: the id of the persona
+    to play as from the next reply on. `null` sent on purpose is no persona of its
+    own: the conversation then plays as the persona marked as the default, else
+    as "User". Left out, the persona is unchanged. An id that no persona has
+    answers `404` (`not_found`, resource `persona`) with nothing of the request
+    written; so does one deleted while the request is being served.
+  - `POST /api/characters/same-card` takes `{"text": "<the card file's text>"}`
+    (at least 2 characters; a missing or shorter text answers `422`) and answers
+    the characters whose kept card file is exactly that text, the oldest first:
+    `[{"id", "name", "created_at"}]`, an empty list when there is none.
+  - `GET /api/conversations/search?q=<words>` answers the conversations one of
+    whose messages holds the words in one piece, in the version shown, whatever
+    the case and the accents, in the order of `GET /api/conversations`: `[{"id",
+    "position", "excerpt"}]`, each conversation once, at its newest such message.
+    `position` is that message's, as `?at=` takes it; `excerpt` is the words with
+    what surrounds them, 160 characters at most, on one line. Words of fewer than 2
+    characters (spaces off) find nothing, and no more than 30 conversations are
+    answered. A request the client drops stops reading.
+  - `GET /api/characters/search?q=` folds accents and case as the page does.
+  - Each conversation of `GET /api/conversations` carries `fact_count`: its facts
+    in force, those neither forgotten nor set aside as out of date.
+  - A branch made on a message of the person's carries, on that message,
+    `meta.unanswered` as `{"kind": "branch_end"}` until a reply exists, where it
+    used to carry nothing; its title is its origin's followed by " (n)", `n` from
+    2, and empty when the origin has none.
+  - No migration, and no new setting.
+
 ## From 3.11.x to 3.12.0
 
 This update asks for a restart and a reload of your pages, nothing more: the

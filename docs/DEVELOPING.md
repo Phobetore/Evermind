@@ -199,6 +199,10 @@ automatic memory wait for the plan that brings the platform's models.
   `/api/connections` and created with their first AIs by `POST /api/models`;
   `POST /api/connections/probe` reads a server's list of models
 - `POST /api/characters/assist`: drafts a card from a free-form brief
+- `POST /api/characters/same-card`: the characters made from a card file of exactly this text,
+  so that importing it again can ask first; `GET /api/conversations/search?q=`: the conversations
+  one of whose messages holds the words, whatever their accents (`fold`), 30 at most, read with no
+  index; `PATCH /api/conversations/{id}` takes `persona_id`
 - `POST /api/conversations/{id}/memories/extract`, `.../memories/consolidate`: run by a task
   of the server's own, as a reply is, and answered at its end; a client that goes away cancels
   nothing, only the server's stop does, and what a pass writes is one transaction. One at a
