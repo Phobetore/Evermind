@@ -4,7 +4,7 @@ import {
   connectionBack, connectionDiesDuring, countingPosts, countingStreams, expectPickedUp, goWithinThePage,
   phoneComesBack, report, retryButton, stopButton, writing,
 } from "./connection";
-import { answerLost, chat, conversation, conversationWithReply, stopTurn, turnRunning } from "./fixtures";
+import { answerLost, chat, conversation, conversationWithReply, stopTurn, t, turnRunning } from "./fixtures";
 
 /**
  * What happens when two things meant for the same turn, or for two turns, arrive in
