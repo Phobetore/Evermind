@@ -303,7 +303,8 @@
       "kindCharacter": "Charakter",
       "youArePlaying": "Sie spielen als",
       "persona": {
-        "changed": "Ab der nächsten Antwort kennt die KI Sie als diese Persona. Was schon geschrieben ist, behält den früheren Namen: Nachrichten, Fakten und Zusammenfassung."
+        "changed": "Ab der nächsten Antwort nennt die KI Sie {name}. Alle Ihre Nachrichten tragen jetzt diesen Namen, auch die früheren. Die schon geschriebenen Worte ändern sich nicht: In einer Nachricht, einem Fakt oder der Zusammenfassung kann noch der frühere Name stehen.",
+        "changedToNone": "Ab der nächsten Antwort nennt die KI Sie „User“. Alle Ihre Nachrichten erscheinen jetzt ohne Persona, auch die früheren. Die schon geschriebenen Worte ändern sich nicht: In einer Nachricht, einem Fakt oder der Zusammenfassung kann noch der frühere Name stehen."
       },
       "directive": {
         "title": "Szenen-Anweisung",

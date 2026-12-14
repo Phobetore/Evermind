@@ -303,7 +303,8 @@
       "kindCharacter": "Personnage",
       "youArePlaying": "Vous incarnez",
       "persona": {
-        "changed": "Dès la prochaine réponse, l'IA vous connaît sous ce persona. Ce qui est déjà écrit garde l'ancien nom : messages, faits et résumé."
+        "changed": "Dès la prochaine réponse, l'IA vous appelle {name}. Tous vos messages portent maintenant ce nom, les anciens aussi. Les mots déjà écrits ne changent pas : un message, un fait ou le résumé peut encore dire l'ancien nom.",
+        "changedToNone": "Dès la prochaine réponse, l'IA vous appelle « User ». Tous vos messages s'affichent maintenant sans persona, les anciens aussi. Les mots déjà écrits ne changent pas : un message, un fait ou le résumé peut encore dire l'ancien nom."
       },
       "directive": {
         "title": "Directive de scène",

@@ -12,7 +12,7 @@ import { backdropOf, useDisplay } from "@/lib/display";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { nameRead } from "@/lib/persona";
 import { PATIENCE_MS } from "@/lib/useTurn";
-import { cardText, smallPortrait } from "@/lib/utils";
+import { cardText, isolated, smallPortrait } from "@/lib/utils";
 import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
 import { BrainCircuit, Image as ImageIcon, Layers, Loader2, Megaphone, Pin, Plus, RotateCcw, SlidersHorizontal, Type, X } from "lucide-react";
@@ -57,7 +57,7 @@ export function ChatSidePanel({
   personas?: Persona[] | null;
   /** The last read of them failed. */
   personasFailure?: { error: unknown } | null;
-  /** Reads them again. */
+  /** Reads them again: one may have been made or removed elsewhere. */
   onReadPersonas?: () => void;
   /** A reply is being written: the persona it is written for stays until it ends. */
   busy?: boolean;
@@ -220,10 +220,10 @@ export function ChatSidePanel({
   const display = useDisplay();
   const shown = backdropOf(conversation, character, display);
   const choicesId = useId();
-  // Another persona asked for, until the server answers; then what that changes, said once.
+  // Another persona asked for, until the server answers; then what that changed, or why it was
+  // refused: one line, so that the two never stand together.
   const [choosingPersona, setChoosingPersona] = useState(false);
-  const [personaChanged, setPersonaChanged] = useState(false);
-  const [personaError, setPersonaError] = useState<string | null>(null);
+  const [personaSaid, setPersonaSaid] = useState<"changed" | { refused: string } | null>(null);
 
   /** The server's answer, all of it: sending or removing a picture changes the choice and its strength too. */
   const tookBackdrop = (c: Conversation) => onConversationChange({
@@ -586,16 +586,20 @@ export function ChatSidePanel({
     }
   }
 
-  /** Another persona, or none, from the next reply on: what is already written keeps its name. */
+  /** Another persona, or none, from the next reply on. One change at a time: the choice stays enabled
+   *  meanwhile, since disabled it would lose the focus of who plays with a keyboard or a screen reader. */
   async function playAs(personaId: string | null) {
+    if (choosingPersona) return;
     setChoosingPersona(true);
-    setPersonaError(null);
+    // What the last change did stays true until this one is saved; why it was refused does not.
+    setPersonaSaid((said) => (said === "changed" ? said : null));
     try {
       const saved = await data.conversations.update(conversation.id, { persona_id: personaId });
       write({ persona_id: saved.persona_id });
-      setPersonaChanged(true);
+      setPersonaSaid("changed");
     } catch (e) {
-      setPersonaError(describeError(e, t));
+      setPersonaSaid({ refused: describeError(e, t) });
+      onReadPersonas(); // one that is gone is offered no more
     }
     setChoosingPersona(false);
   }
@@ -671,11 +675,15 @@ export function ChatSidePanel({
         <div>
           <label className="block">
             <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
-            {/* What the conversation holds, never what was just touched: it changes once the server has agreed. */}
+            {/* What the conversation holds, never what was just touched: it changes once the server has
+                agreed. The personas are read again as it takes the focus: on a wide screen the panel
+                stays open, and its opening reads them once. */}
             <select
-              className="field"
+              className="field aria-busy:cursor-wait aria-busy:opacity-60"
               value={persona?.id ?? ""}
-              disabled={busy || choosingPersona || !personas}
+              disabled={busy || !personas}
+              aria-busy={choosingPersona}
+              onFocus={onReadPersonas}
               onChange={(e) => void playAs(e.target.value || null)}
             >
               {!personas && <option value="">{t("common.loading")}</option>}
@@ -690,10 +698,19 @@ export function ChatSidePanel({
               )}
             </select>
           </label>
-          <p role="status" className="break-words text-xs leading-relaxed text-mist [&:not(:empty)]:mt-1.5">
-            {personaChanged && t("chat.panel.persona.changed")}
+          <p
+            role="status"
+            className={clsx(
+              "break-words text-xs leading-relaxed [&:not(:empty)]:mt-1.5",
+              personaSaid && personaSaid !== "changed" ? "text-blood" : "text-mist",
+            )}
+          >
+            {personaSaid === "changed"
+              ? persona
+                ? t("chat.panel.persona.changed", { name: isolated(persona.name) })
+                : t("chat.panel.persona.changedToNone")
+              : personaSaid?.refused}
           </p>
-          {personaError && <p className="mt-1.5 break-words text-xs text-blood">{personaError}</p>}
         </div>
       )}
 
@@ -873,7 +890,8 @@ export function ChatSidePanel({
       </div>
 
       <div>
-        <span id={summaryTitle} className="ui-label mb-1.5 block">{t("chat.panel.summary.title")}</span>
+        {/* One long word at the largest text ("Zusammenfassung"): broken, not past the panel. */}
+        <span id={summaryTitle} className="ui-label mb-1.5 block break-words">{t("chat.panel.summary.title")}</span>
         <textarea
           className="field min-h-32 text-sm"
           value={summary}

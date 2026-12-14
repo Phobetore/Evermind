@@ -303,7 +303,8 @@
       "kindCharacter": "Character",
       "youArePlaying": "You are playing as",
       "persona": {
-        "changed": "From the next reply on, the AI knows you as this persona. What is already written keeps the earlier name: messages, facts and summary."
+        "changed": "From the next reply on, the AI calls you {name}. All your messages now carry this name, the earlier ones too. The words already written do not change: a message, a fact or the summary may still say the earlier name.",
+        "changedToNone": "From the next reply on, the AI calls you “User”. All your messages are now shown without a persona, the earlier ones too. The words already written do not change: a message, a fact or the summary may still say the earlier name."
       },
       "directive": {
         "title": "Scene directive",

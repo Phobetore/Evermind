@@ -1,8 +1,8 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { API } from "../playwright.config";
 import {
-  answerLost, conversation, conversationWithReply, ERROR_LINE, errorLine, inLocale, makeCharacter, misfits,
-  openPanel, settled, stopTurn, t,
+  answerLost, chat, conversation, conversationWithReply, ERROR_LINE, errorLine, inLocale, makeCharacter, misfits,
+  openPanel, panelCloser, settled, stopTurn, t,
 } from "./fixtures";
 
 /**
@@ -141,6 +141,9 @@ async function phoneInFrench(page: Page) {
 }
 
 const fr = (key: string, vars?: Record<string, string | number>) => t(key, vars, "fr");
+
+/** A name as a sentence holds it: between the marks that keep one written right to left in its place. */
+const isolated = (name: string) => String.fromCodePoint(0x2068) + name + String.fromCodePoint(0x2069);
 
 /** How many conversations a card has. */
 const conversationsOf = async (request: APIRequestContext, id: string): Promise<number> =>
@@ -354,16 +357,19 @@ test("the start window's name, what it says under it and its button hold on a sm
   }
 });
 
-test("in a conversation, the panel changes the persona it is played as, says once what that changes, and the card's scenario follows", async ({
+test("in a conversation, the panel changes the persona it is played as, says what that changes, and the card's scenario and the messages follow", async ({
   page, request,
 }) => {
   const elise = await makePersona(request, "Élise");
   const corvin = await makePersona(request, "Corvin");
-  const character = await makeCharacter(request, { name: "Greeter", scenario: "{{user}} arrive au port." });
-  const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: character.id } })).json();
+  const convo = await conversationNaming(request);
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "Je suis Élise." });
+  const mine = page.locator("[data-message-id]", { hasText: "Je suis Élise." });
   await phoneInFrench(page);
 
-  const panel = await panelOn(page, convo.id, "fr");
+  await page.goto(`/#/chat/${convo.id}`);
+  await expect(mine.getByText("Élise", { exact: true })).toBeVisible();
+  const panel = await openPanel(page, "fr");
   const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
   await expect(playing).toHaveValue(elise.id);
   // One is marked: no persona would be played as her all the same, and is not offered.
@@ -374,13 +380,139 @@ test("in a conversation, the panel changes the persona it is played as, says onc
   // What the AI will read is read again: a persona's description counts in it.
   const reread = page.waitForRequest((r) => r.url().includes(`/api/conversations/${convo.id}/outlook`));
   await playing.selectOption(corvin.id);
-  const changed = panel.getByText(fr("chat.panel.persona.changed"));
+  const changed = panel.getByText(fr("chat.panel.persona.changed", { name: isolated("Corvin") }));
   await expect(changed).toBeVisible();
   await expect(changed).toHaveAttribute("role", "status");
   await reread;
   await expect(panel.getByText("Corvin arrive au port.", { exact: true })).toBeVisible();
   await expect(playing).toHaveValue(corvin.id);
   expect((await conversation(request, convo.id)).persona_id).toBe(corvin.id);
+
+  // As the sentence says: the earlier message carries the new name, its words are left as they were.
+  await panelCloser(page, "fr").click();
+  await expect(mine.getByText("Corvin", { exact: true })).toBeVisible();
+  await expect(mine.getByText("Je suis Élise.", { exact: true })).toBeVisible();
+});
+
+test("played as no persona, the panel says the AI will say User, and the earlier messages carry no persona's name", async ({
+  page, request,
+}) => {
+  const elise = await makePersona(request, "Élise");
+  const convo = await conversationNaming(request);
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "Bonsoir." });
+  // None is marked any more: none can be chosen.
+  await request.put(`${API}/api/personas/${elise.id}`, { data: { is_default: false } });
+  const mine = page.locator("[data-message-id]", { hasText: "Bonsoir." });
+  await phoneInFrench(page);
+
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  await expect(playing).toHaveValue(elise.id);
+  await playing.selectOption("");
+  const changed = panel.getByText(fr("chat.panel.persona.changedToNone"));
+  await expect(changed).toBeVisible();
+  await expect(changed).toHaveAttribute("role", "status");
+  await expect(playing).toHaveValue("");
+  await expect(panel.getByText("User arrive au port.", { exact: true })).toBeVisible();
+
+  await panelCloser(page, "fr").click();
+  await expect(mine.getByText(fr("chat.message.youFallback"), { exact: true })).toBeVisible();
+  await expect(mine.getByText("Élise", { exact: true })).toHaveCount(0);
+});
+
+test("a change of persona refused says why in place of what the last one changed, and what is gone is offered no more", async ({
+  page, request,
+}) => {
+  await makePersona(request, "Élise");
+  const corvin = await makePersona(request, "Corvin");
+  const mara = await makePersona(request, "Mara");
+  const convo = await conversationNaming(request);
+  await phoneInFrench(page);
+
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  // The focus first, and what it reads: Mara is still offered once she is gone.
+  const read = personasRead(page);
+  await playing.focus();
+  await read;
+  await playing.selectOption(corvin.id);
+  const changed = panel.getByText(fr("chat.panel.persona.changed", { name: isolated("Corvin") }));
+  await expect(changed).toBeVisible();
+
+  await request.delete(`${API}/api/personas/${mara.id}`);
+  await playing.selectOption(mara.id);
+  const refused = errorLine(panel).filter({ hasText: fr("errors.notFound.persona") });
+  await expect(refused).toBeVisible();
+  // Heard as the change is.
+  await expect(refused).toHaveAttribute("role", "status");
+  await expect(changed).toHaveCount(0);
+  await expect(playing).toHaveValue(corvin.id);
+  await expect(playing.locator("option")).toHaveText(["Élise", "Corvin"]);
+  expect((await conversation(request, convo.id)).persona_id).toBe(corvin.id);
+});
+
+test("a persona made elsewhere is offered by the panel opened again", async ({ page, request }) => {
+  await makePersona(request, "Élise");
+  const convo = await conversationNaming(request);
+  await phoneInFrench(page);
+
+  const panel = await panelOn(page, convo.id, "fr");
+  const offered = panel.getByLabel(fr("chat.panel.youArePlaying")).locator("option");
+  await expect(offered).toHaveText(["Élise"]);
+  await panelCloser(page, "fr").click();
+  await expect(panel).toHaveCount(0);
+  await makePersona(request, "Corvin");
+  await openPanel(page, "fr");
+  await expect(offered).toHaveText(["Élise", "Corvin"]);
+});
+
+test("beside the story on a wide screen, where the panel stays open, the persona's choice reads the personas again as it takes the focus", async ({
+  page, request,
+}) => {
+  await makePersona(request, "Élise");
+  const convo = await conversationNaming(request);
+  await inLocale(page, "fr");
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  await expect(playing.locator("option")).toHaveText(["Élise"]);
+  await makePersona(request, "Corvin");
+  await playing.focus();
+  await expect(playing.locator("option")).toHaveText(["Élise", "Corvin"]);
+});
+
+test("the persona's choice keeps the focus while its change is saved, and a second change meanwhile is not sent", async ({
+  page, request,
+}) => {
+  await makePersona(request, "Élise");
+  const corvin = await makePersona(request, "Corvin");
+  const mara = await makePersona(request, "Mara");
+  const convo = await conversationNaming(request);
+  await phoneInFrench(page);
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  let letGo = () => {};
+  const waiting = new Promise<void>((resolve) => (letGo = resolve));
+  const asked: unknown[] = [];
+  await page.route(`**/api/conversations/${convo.id}`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    asked.push(route.request().postDataJSON());
+    await waiting;
+    await route.continue();
+  });
+
+  await playing.focus();
+  await playing.selectOption(corvin.id);
+  await expect(playing).toHaveAttribute("aria-busy", "true");
+  await expect(playing).toBeFocused();
+  await playing.selectOption(mara.id);
+  letGo();
+  await expect(panel.getByText(fr("chat.panel.persona.changed", { name: isolated("Corvin") }))).toBeVisible();
+  await expect(playing).toHaveAttribute("aria-busy", "false");
+  await expect(playing).toHaveValue(corvin.id);
+  await expect(playing).toBeFocused();
+  expect(asked).toEqual([{ persona_id: corvin.id }]);
 });
 
 test("until the personas come, a conversation names the player by the interface's word, never User", async ({ page, request }) => {
@@ -470,6 +602,36 @@ test("when the personas cannot be had, a conversation's panel says so with a way
   await expect(panel.getByText("Élise arrive au port.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(panel.getByLabel(fr("chat.panel.youArePlaying")).locator("option")).toHaveText(["Élise"]);
+});
+
+test("the persona's choice, and what it says once changed, hold on a small phone with large text, in every language", async ({
+  page, request,
+}) => {
+  const elise = await makePersona(request, "Élise");
+  const corvin = await makePersona(request, "Corvin-Bartholomew Featherstonehaugh");
+  const convo = await conversationNaming(request);
+  await request.put(`${API}/api/personas/${elise.id}`, { data: { is_default: false } });
+  for (const locale of ["en", "fr", "de", "es"]) {
+    await inLocale(page, locale);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/#/chat/${convo.id}`);
+    // A hash alone loads no page: loaded again, in the language just chosen.
+    await page.reload();
+    const panel = await panelOn(page, convo.id, locale);
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px"));
+    const playing = panel.getByLabel(t("chat.panel.youArePlaying", undefined, locale));
+    for (const [id, said] of [
+      [corvin.id, t("chat.panel.persona.changed", { name: isolated(corvin.name) }, locale)],
+      ["", t("chat.panel.persona.changedToNone", undefined, locale)],
+    ]) {
+      await playing.selectOption(id);
+      const line = panel.getByText(said);
+      await expect(line, locale).toBeVisible();
+      expect(await misfits(page, "aside:has(textarea)"), locale).toEqual([]);
+      const past = await line.evaluate((p) => [p, p.closest("aside")!].map((box) => box.scrollWidth - box.clientWidth));
+      expect(past, `${locale}: how far the line and the panel slide`).toEqual([0, 0]);
+    }
+  }
 });
 
 test("with no persona, the panel offers none and its scenario names the player User, as the model reads it", async ({

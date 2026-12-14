@@ -303,7 +303,8 @@
       "kindCharacter": "Personaje",
       "youArePlaying": "Usted interpreta a",
       "persona": {
-        "changed": "Desde la próxima respuesta, la IA le conoce como esta persona. Lo ya escrito conserva el nombre anterior: mensajes, hechos y resumen."
+        "changed": "Desde la próxima respuesta, la IA le llama {name}. Todos sus mensajes llevan ahora este nombre, también los anteriores. Las palabras ya escritas no cambian: un mensaje, un hecho o el resumen pueden decir aún el nombre anterior.",
+        "changedToNone": "Desde la próxima respuesta, la IA le llama «User». Todos sus mensajes aparecen ahora sin persona, también los anteriores. Las palabras ya escritas no cambian: un mensaje, un hecho o el resumen pueden decir aún el nombre anterior."
       },
       "directive": {
         "title": "Directiva de escena",
