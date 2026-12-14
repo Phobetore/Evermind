@@ -57,8 +57,9 @@ export function TagInput({
             type="button"
             onClick={() => onChange(value.filter((tagValue) => tagValue !== tag))}
             // On a touch screen its box is the 44px a thumb needs, the margins putting the cross back
-            // in its place: nothing of it runs past the button, at any size of text.
-            className="shrink-0 text-mist-dim hover:text-blood pointer-coarse:-m-[max(0px,22px-0.375rem)] pointer-coarse:p-[max(0px,22px-0.375rem)]"
+            // in its place: nothing of it runs past the button, at any size of text. The keyboard's ring
+            // stays around the cross: around the box, it would cross the tag's words.
+            className="shrink-0 text-mist-dim hover:text-blood pointer-coarse:-m-(--reach) pointer-coarse:p-(--reach) pointer-coarse:outline-offset-[calc(2px-var(--reach))] [--reach:max(0px,22px-0.375rem)]"
             aria-label={t("ui.tagInput.removeAriaLabel", { tag: firstCodePoints(tag, 2_000) })}
           >
             <X className="h-3 w-3" />
