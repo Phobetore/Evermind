@@ -26,8 +26,9 @@
 
 Evermind is for writing stories with characters that answer back properly. You
 pick someone to talk to, or a world to walk into, and it takes it from there.
-There is no meter running and nobody vetting what you write. None of it sits on
-anyone else's server.
+Nobody else charges you or counts what you use, and nobody vets what you write.
+If anything costs money, it is the AI service you chose, and Evermind shows you
+what it comes to. None of it sits on anyone else's server.
 
 I built it because the hosted platforms kept deciding what my characters were
 allowed to say, and because every one of them eventually forgot what the story
@@ -167,6 +168,14 @@ around the community work here, and anything you build can be taken elsewhere.
 </td>
 </tr>
 </table>
+
+How much of the story the AI rereads, and how long it answers, is a way to play.
+You pick one for each conversation, and before you do, Evermind shows what each
+would send the AI and, on a paid one, what a hundred messages would cost.
+
+If your AI is a paid one, the Spending page adds up what every call cost. Once
+the service has told Evermind what a few replies really cost, as OpenRouter
+does, the estimates follow that rather than the price it lists.
 
 Other things you get along the way. Swipe for a different take on the latest
 reply, or branch the story at any message and keep both versions running. Rewind

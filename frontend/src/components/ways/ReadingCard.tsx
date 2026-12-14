@@ -1,9 +1,10 @@
 import { useI18n } from "@/i18n/I18nProvider";
 import { sizeTold } from "@/lib/ai";
-import { estimateOf, estimateText, pages, readerOfAi, readingOf, type Reader, type Reading } from "@/lib/estimate";
+import { estimateOf, estimateText, lengthGuessed, pages, readerOfAi, readingOf, type Reader, type Reading } from "@/lib/estimate";
 import { pagesPart, wayName } from "@/lib/ways";
 import type { Ai, WayFields } from "@/types";
 import { useId, useState } from "react";
+import { storyOf } from "./story";
 
 /** The margin of a reading capacity nothing has measured: 6 % of it, never under 200. */
 const WIDE_MARGIN = 0.06;
@@ -20,7 +21,9 @@ function readerOfWindow(window: number): Reader {
     replyTokens: { short: null, medium: null, long: null },
     reasons: null,
     thinkingMeasured: false,
+    thinkingTokens: null,
     pricing: null,
+    paidRatio: null,
   };
 }
 
@@ -56,13 +59,25 @@ export function ReadingCard({ way, light, ais, hostWindow }: {
       {way.history_limit === 0 ? t("ways.card.askedAll") : t("ways.card.askedOnly", { count: way.history_limit })}
     </p>
   );
-  // What 100 messages of a long story cost with the AI under the way.
-  const estimate = ai && (
-    <p className="text-sm text-parchment-dim">
-      {estimateText(estimateOf(readerOfAi(ai), way), locale, t)}{" "}
-      <small className="text-xs text-mist">{t("ways.card.reference")}</small>
-    </p>
-  );
+  // What 100 messages cost with the AI under the way, and of what story. Free or with no price,
+  // nothing of a story: there is no amount it would be of.
+  let estimate: React.ReactNode = null;
+  if (ai) {
+    const reader = readerOfAi(ai);
+    const cost = estimateOf(reader, way);
+    const notes = [storyOf(ai, way, t), lengthGuessed(reader) ? t("ways.card.guessedLength") : null].filter(Boolean).join(" ");
+    estimate = (
+      <p className="text-sm text-parchment-dim">
+        {estimateText(cost, locale, t)}
+        {cost.kind === "amount" && notes && (
+          <>
+            {" "}
+            <small className="text-xs text-mist">{notes}</small>
+          </>
+        )}
+      </p>
+    );
+  }
   let body: React.ReactNode;
   if (listed && listed.length === 0) {
     body = <p className="text-sm text-mist">{t("ways.card.noAi")}</p>;
@@ -136,8 +151,8 @@ function Lines({ reading, window, name }: { reading: Reading; window: number; na
   ] as const;
   return (
     <>
-      <p className="font-display text-base text-parchment">{t("ways.card.sent", { pages: reading.pages })}</p>
-      {name !== null && <p className="text-sm text-parchment-dim">{t("ways.card.reads", { name, pages: pages(window) })}</p>}
+      <p className="font-display text-base text-parchment">{t("ways.card.sent", { count: reading.pages })}</p>
+      {name !== null && <p className="text-sm text-parchment-dim">{t("ways.card.reads", { name, count: pages(window) })}</p>}
       {/* The words are in the key under it: the bar only draws them. */}
       <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full bg-ink-700">
         {segments.map((segment) => (
@@ -153,9 +168,9 @@ function Lines({ reading, window, name }: { reading: Reading; window: number; na
         ))}
       </ul>
       {over ? (
-        <p className="text-sm text-parchment-dim">
-          {t("ways.reading.over", { sent: pagesPart(sent, t), capacity: pagesPart(window, t) })}
-        </p>
+        // No figure of what is sent: the reply's room it leaves out, it can read as less than the
+        // capacity it does not fit in.
+        <p className="text-sm text-parchment-dim">{t("ways.reading.overRoom", { capacity: pagesPart(window, t) })}</p>
       ) : reading.full && (
         <p className="text-sm text-parchment-dim">
           {reading.asked === null

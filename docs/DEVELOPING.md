@@ -232,6 +232,15 @@ automatic memory wait for the plan that brings the platform's models.
   gives each AI a `per100`; `PUT /api/models/{id}` answers `repriced`; and
   `GET .../turn` carries `glance` and `spent` once the turn has ended, until
   anything is written through the API
+- Beside `per100`, each AI carries `price.paid` (what its replies were charged
+  against the price it shows, once their service has reported that for 5 of
+  them), `speed` (how long its replies take in play) and `thinking_tokens`.
+  `POST /api/models/{id}/benchmark` answers `first_token_seconds`,
+  `thinking_seconds`, `total_seconds`, `tokens_per_s` (the thinking counted),
+  `tokens`, `thought_tokens` and `cost`. `GET /api/spending/export.csv?sheet=1`
+  is the file the page saves, for a spreadsheet (`decimal=point` or `comma`, the
+  device's times); without `sheet`, it is the file a program reads: instants in
+  UTC, decimal points, commas between the columns
 - `GET /api/library`: the cards in `library/`. The browser reads and writes card
   files itself (`frontend/src/lib/cards.ts`), and installs or imports a card by
   creating a character
@@ -262,7 +271,9 @@ adds `"resource"` (`character`, `conversation`, `message`, `persona`,
 `"params"`, the numbers its sentence is made of: the card assistant's refusals
 before the model is asked, `brief_too_long`, `card_too_long` and
 `context_too_small`, carry `needed` (the tokens the request would take, to the
-hundred above) and `context` (what the AI reads). The sentence is for
+hundred above) and `context` (what the AI reads); a probe that fails as
+`unreachable` on an address of this computer, while Evermind runs in a
+container, carries `in_container` (`1`). The sentence is for
 whoever reads the API; the interface shows its own text for the `kind`, and for how a reply
 failed, which `GET /api/conversations/{id}/turn` tells, in the person's language
 (`frontend/src/lib/errors.ts`, sentences under `errors` in the locale files). A

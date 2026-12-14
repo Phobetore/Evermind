@@ -5,9 +5,9 @@ import { data, type ConversationPatch } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { UNSENT_ROOM, sizeTold } from "@/lib/ai";
 import { describeError } from "@/lib/errors";
-import { estimateOf, estimateText, readerOfAi } from "@/lib/estimate";
+import { estimateOfSent, estimateText, lengthGuessed, readerOfAi } from "@/lib/estimate";
 import { sheetRow, wayName } from "@/lib/ways";
-import type { Ai, Conversation, Outlook, WayFields } from "@/types";
+import type { Ai, Conversation, Outlook, OutlookEntry, WayFields } from "@/types";
 import { clsx } from "clsx";
 import { Check, ChevronRight, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -103,9 +103,11 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
   const adjusted = (change: WayChange) => adjust((held) => ({ play_overrides: { ...(held.play_overrides ?? {}), ...change } }));
 
   const reader = ai && readerOfAi(ai);
-  const priced = (way: WayFields) => {
+  /** What the way would send of this story now, as the server counts it, not of a long one: the
+   *  same reading costs the same under two ways, and a price grows as the story does. */
+  const priced = (entry: OutlookEntry & { way: WayFields }) => {
     if (!reader) return null;
-    const estimate = estimateOf(reader, way);
+    const estimate = estimateOfSent(reader, entry.way, entry.used_tokens);
     // As an AI's line says it: free, no price or one that varies is said by the line in the AI's sheet.
     return estimate.kind === "amount" ? estimateText(estimate, locale, t) : null;
   };
@@ -116,8 +118,10 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
   const wayShown = wayName(current.way, t);
   // The way played: as the conversation plays it, adjustments in, as the AI's sheet counts it.
   const shownOf = (entry: Outlook["ways"][number]) => (entry.way.id === current.way.id ? current : entry);
-  // The rows' estimates are of a long story, as everywhere an AI or a way is chosen: said once.
-  const anyPriced = outlook.ways.some((entry) => priced(shownOf(entry).way) !== null);
+  // The rows' estimates are of this story as it stands, said once; and, until a reply has measured
+  // one, of a length of reply assumed, which the first replies will move.
+  const anyPriced = outlook.ways.some((entry) => priced(shownOf(entry)) !== null);
+  const guessed = anyPriced && reader !== null && lengthGuessed(reader);
 
   return (
     <Sheet title={t("ways.sheet.title")} hint={t("ways.sheet.hint")} alert={failed} onClose={onClose}>
@@ -131,7 +135,7 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
               {outlook.ways.map((entry) => {
                 const chosen = entry.way.id === current.way.id;
                 const shown = shownOf(entry);
-                const estimate = priced(shown.way);
+                const estimate = priced(shown);
                 return (
                   <li key={entry.way.id}>
                     <button
@@ -167,7 +171,8 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
                 );
               })}
             </ul>
-            {anyPriced && <p className="text-xs text-mist">{t("ways.card.reference")}</p>}
+            {anyPriced && <p className="text-xs text-mist">{t("ways.card.priceNow")}</p>}
+            {guessed && <p className="text-xs text-mist">{t("ways.card.guessedLength")}</p>}
           </div>
         )}
 

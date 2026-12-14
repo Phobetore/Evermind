@@ -25,11 +25,17 @@ function decimalsOf(rounded: number): number {
   return point < 0 ? 0 : written.length - point - 1;
 }
 
+/** A positive amount rounded to two significant figures, and the decimals that writes it: at least
+ *  two, the cents, and as many as the two figures need ("0,012"). */
+export function twoFigures(value: number): { rounded: number; decimals: number } {
+  const rounded = Number(value.toPrecision(2));
+  return { rounded, decimals: Math.max(2, decimalsOf(rounded)) };
+}
+
 /** Dollars for 100 messages, rounded to two significant figures: no cents from 10 up, and always
  *  cents below, at least two decimals and as many as the two figures need ("0,012 $"). */
 export function per100(value: number, locale: string): string {
   if (!(value > 0)) return format(locale, 2).format(0);
-  const rounded = Number(value.toPrecision(2));
-  const decimals = rounded >= 10 ? 0 : Math.max(2, decimalsOf(rounded));
-  return format(locale, decimals).format(rounded);
+  const { rounded, decimals } = twoFigures(value);
+  return format(locale, rounded >= 10 ? 0 : decimals).format(rounded);
 }

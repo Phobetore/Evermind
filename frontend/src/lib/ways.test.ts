@@ -1,5 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { BUILT_IN, LEVELS } from "@/engine";
+import deWords from "@/i18n/locales/de.json";
+import enWords from "@/i18n/locales/en.json";
+import esWords from "@/i18n/locales/es.json";
+import frWords from "@/i18n/locales/fr.json";
 import { translate } from "@/i18n/translate";
 import type { Outlook, OutlookEntry, Way } from "@/types";
 import { asked, isFull, lighterSaying, nameOfId, offeredWay, pagesPart, readingLine, sheetRow, wayLabel, wayName, waySummary } from "./ways";
@@ -129,20 +133,33 @@ describe("the reading line", () => {
   const none = entry({ messages_total: 0, messages_included: 0, used_tokens: 400 });
   const one = entry({ messages_total: 1, messages_included: 1, used_tokens: 400 });
   test.each([
-    ["en", "What Brume reads: ≈ 1 page · no message to reread yet", "What Brume reads: ≈ 1 page · rereads 1 message, all it was asked",
-      "No message to reread yet", "Rereads 1 message, all it was asked"],
-    ["fr", "Ce que Brume lit : ≈ 1 page · aucun message à relire pour l'instant", "Ce que Brume lit : ≈ 1 page · relit 1 message, le seul demandé",
-      "Aucun message à relire pour l'instant", "Relit 1 message, le seul demandé"],
-    ["de", "Was Brume liest: ≈ 1 Seite · noch keine Nachricht zu lesen", "Was Brume liest: ≈ 1 Seite · liest 1 Nachricht erneut, mehr ist nicht verlangt",
-      "Noch keine Nachricht zu lesen", "Liest 1 Nachricht erneut, mehr ist nicht verlangt"],
-    ["es", "Lo que Brume lee: ≈ 1 página · aún no hay mensajes que releer", "Lo que Brume lee: ≈ 1 página · relee 1 mensaje, el único pedido",
-      "Aún no hay mensajes que releer", "Relee 1 mensaje, el único pedido"],
+    ["en", "What Brume reads: ≈ 1 page · no message to reread yet", "What Brume reads: ≈ 1 page · rereads the story's only message",
+      "No message to reread yet", "Rereads the story's only message"],
+    ["fr", "Ce que Brume lit : ≈ 1 page · aucun message à relire pour l'instant", "Ce que Brume lit : ≈ 1 page · relit le seul message de l'histoire",
+      "Aucun message à relire pour l'instant", "Relit le seul message de l'histoire"],
+    ["de", "Was Brume liest: ≈ 1 Seite · noch keine Nachricht zu lesen", "Was Brume liest: ≈ 1 Seite · liest die einzige Nachricht der Geschichte erneut",
+      "Noch keine Nachricht zu lesen", "Liest die einzige Nachricht der Geschichte erneut"],
+    ["es", "Lo que Brume lee: ≈ 1 página · aún no hay mensajes que releer", "Lo que Brume lee: ≈ 1 página · relee el único mensaje de la historia",
+      "Aún no hay mensajes que releer", "Relee el único mensaje de la historia"],
   ] as const)("in %s says none and one message, and one page, as they are", (locale, lineNone, lineOne, aloneNone, aloneOne) => {
     const said = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
     expect(readingLine(none, "Brume", said)).toBe(lineNone);
     expect(readingLine(one, "Brume", said)).toBe(lineOne);
     expect(readingLine(none, null, said)).toBe(aloneNone);
     expect(readingLine(one, null, said)).toBe(aloneOne);
+  });
+
+  // A way of one's own may ask for a single message: of a longer story, it is not the only one.
+  test.each([
+    ["en", "What Brume reads: ≈ 1 page · rereads 1 message, all it was asked", "Rereads 1 message, all it was asked"],
+    ["fr", "Ce que Brume lit : ≈ 1 page · relit 1 message, le seul demandé", "Relit 1 message, le seul demandé"],
+    ["de", "Was Brume liest: ≈ 1 Seite · liest 1 Nachricht erneut, mehr ist nicht verlangt", "Liest 1 Nachricht erneut, mehr ist nicht verlangt"],
+    ["es", "Lo que Brume lee: ≈ 1 página · relee 1 mensaje, el único pedido", "Relee 1 mensaje, el único pedido"],
+  ] as const)("in %s says one message asked of a longer story as the one asked", (locale, line, alone) => {
+    const said = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
+    const asked = entry({ messages_total: 5, messages_included: 1, history_limit: 1, used_tokens: 400 });
+    expect(readingLine(asked, "Brume", said)).toBe(line);
+    expect(readingLine(asked, null, said)).toBe(alone);
   });
 
   test.each([
@@ -175,6 +192,26 @@ describe("a way's row in a sheet", () => {
 
   test("a single message not reread is said as before", () => {
     expect(sheetRow(0, 1, null, en)).toBe("Rereads 0 of the 1 messages");
+  });
+
+  test("two ways that send twenty tokens apart say the same pages", () => {
+    // On a story of its greeting alone, as Light and Balanced send it.
+    expect(sheetRow(1, 1, 1_740, en)).toBe("Rereads the only message · ≈ 3.5 pages sent");
+    expect(sheetRow(1, 1, 1_760, en)).toBe(sheetRow(1, 1, 1_740, en));
+  });
+});
+
+describe("half a page", () => {
+  test.each([
+    ["en", "≈ 1 page", "≈ 1.5 pages", "≈ 3.5 pages sent"],
+    ["fr", "≈ 1 page", "≈ 1,5 pages", "≈ 3,5 pages envoyées"],
+    ["de", "≈ 1 Seite", "≈ 1,5 Seiten", "≈ 3,5 Seiten gesendet"],
+    ["es", "≈ 1 página", "≈ 1,5 páginas", "≈ 3,5 páginas enviadas"],
+  ] as const)("in %s takes the plural past one", (locale, one, more, sent) => {
+    const said = (key: string, vars?: Record<string, string | number>) => translate(locale, key, vars);
+    expect(pagesPart(500, said)).toBe(one);
+    expect(pagesPart(750, said)).toBe(more);
+    expect(pagesPart(1_740, said, true)).toBe(sent);
   });
 });
 
@@ -266,5 +303,23 @@ describe("a way's sentence in settings", () => {
         expect(made.split(",")[0], id).toBe(own.split(",")[0]);
       }
     }
+  });
+});
+
+describe("the counts the ways say", () => {
+  const ungrouped = (block: object, prefix = "ways."): string[] =>
+    Object.entries(block).flatMap(([key, value]) =>
+      value && typeof value === "object"
+        ? ungrouped(value, `${prefix}${key}.`)
+        : /\{(count|read|asked|total)\}/.test(String(value)) ? [`${prefix}${key}`] : []);
+
+  // A story of 3476 messages is said "3 476" in French, as its pages are: never as a code.
+  test.each([["en", enWords], ["fr", frWords], ["de", deWords], ["es", esWords]] as const)("are grouped as the language writes them, in %s", (_name, words) => {
+    expect(ungrouped(words.ways)).toEqual([]);
+  });
+
+  test("of a long story, set its thousands apart", () => {
+    expect(fr("ways.card.fullAll", { read: 3476, count: 3476 })).toMatch(/elle relit 3\s476 messages/u);
+    expect(en("ways.reading.rereadSome", { read: 1200, asked: 3476 })).toBe("rereads 1,200 of the 3,476 asked");
   });
 });

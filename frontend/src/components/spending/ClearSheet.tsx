@@ -2,12 +2,15 @@ import { Sheet } from "@/components/ui/Sheet";
 import { data } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { describeError } from "@/lib/errors";
-import { FIRST_DAY, LAST_DAY } from "@/lib/spending";
+import { FIRST_DAY, LAST_DAY, localDate } from "@/lib/spending";
 import { dayMonth } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 type Counted = { calls: number; first: string | null; last: string | null };
+
+/** Whether two instants fall on one day of the device's calendar. */
+const sameDay = (a: string, b: string) => localDate(new Date(a)) === localDate(new Date(b));
 
 /** Clearing the history of Spending: everything, or what came before a day. Nothing is chosen on
  *  opening; a choice asks the server what would go, and says it, before "Clear" can be pressed. */
@@ -52,14 +55,18 @@ export function ClearSheet({ onClose, onCleared }: { onClose(): void; onCleared(
     }
   }
 
+  // Calls all of one day of the device's are said on that day once, not "from it to it".
+  const oneDay = !!shown?.first && !!shown.last && sameDay(shown.first, shown.last);
   const said = !chosen ? t("spending.clear.choose")
     : !shown ? ""
       : shown.calls === 0 ? t("spending.clear.none")
-        : t("spending.clear.count", {
-          count: shown.calls,
-          first: dayMonth(shown.first ?? "", locale),
-          last: dayMonth(shown.last ?? "", locale),
-        });
+        : shown.calls > 1 && oneDay
+          ? t("spending.clear.countSameDay", { count: shown.calls, first: dayMonth(shown.first ?? "", locale) })
+          : t("spending.clear.count", {
+            count: shown.calls,
+            first: dayMonth(shown.first ?? "", locale),
+            last: dayMonth(shown.last ?? "", locale),
+          });
   const radio = "size-[20px] shrink-0 accent-ember-500";
 
   return (
