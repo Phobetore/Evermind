@@ -147,7 +147,14 @@ def test_words_longer_than_the_excerpt_start_it():
     text = f"Before it. {words} After it."
     excerpt = message_search.excerpt(text, words)
     assert excerpt.startswith("…lighthouse lighthouse")
-    assert len(excerpt) <= message_search.EXCERPT_LENGTH + 2
+    assert len(excerpt) <= 162
+
+
+def test_the_excerpt_is_at_most_160_characters_of_the_message_and_the_marks_of_its_cuts():
+    # No space near a cut, as in Japanese: the excerpt is as long as it gets.
+    around = "雨" * 200
+    assert message_search.excerpt(f"{around}灯台{around}", "灯台") == f"…{'雨' * 79}灯台{'雨' * 79}…"
+    assert len(message_search.excerpt(f"灯台{around}", "灯台")) == 161
 
 
 def _inner(excerpt: str) -> str:
