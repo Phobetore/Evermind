@@ -28,10 +28,9 @@ database does not change. Read it to know what changes.
   go back over those it has read. The choice waits while a reply is being
   written.
 - **The home page tells its three buttons apart on a phone**: Favorites,
-  Library and Import show their word under their icon. On a phone, a card's tile
-  has no Start button: open the card and press "Start a conversation". When the
-  interface is not in English, the library says that its cards are written in
-  English, and they are not translated.
+  Library and Import show their word under their icon. When the interface is not
+  in English, the library says that its cards are written in English, and they
+  are not translated.
 - **A file imported again asks first.** When the text of a card file is one
   Evermind has already read, the window says which card it made of it and when,
   and offers "Open the one I have" or "Import a copy". The other files of the
@@ -43,8 +42,7 @@ database does not change. Read it to know what changes.
 - **Searches ignore accents and letter case.** "frere" finds "Frère Anselme",
   "coeur" finds "cœur", "strasse" finds "Straße", and a curly apostrophe is a
   straight one. It holds for the cards of the home page (name, tagline,
-  description, tags), for conversations, and for the facts. Accents alone find
-  nothing.
+  description, tags), for conversations, and for the facts.
 - **The list of conversations searches the messages too.** Titles and card
   names are found as you type; once the typing pauses, the messages are read,
   and a conversation one of whose messages holds the words shows it, with the
@@ -55,9 +53,10 @@ database does not change. Read it to know what changes.
   start", and a search in that story, which moves from result to result. Only a
   window of the story is drawn, a hundred messages at a time, with a button for
   the messages before and the messages after. A conversation's address followed
-  by `?at=` and a message's position (`?at=12`) opens the story at that
-  message, lit for a moment; a position the story does not have opens it at its
-  end. A conversation opened with no `?at=` arrives at its end, as before.
+  by `?at=` and a message's position opens the story at that message, lit for a
+  moment. Positions are counted from 0: `?at=0` is the first message, `?at=12`
+  the thirteenth. A position the story does not have opens it at its end. A
+  conversation opened with no `?at=` arrives at its end, as before.
 - **The facts' panel has a field once there are more than 20 facts**, which finds
   one whatever its accents, and says when none holds the words.
 - **Titles.** An automatic title is never cut inside a word: the whole sentences
@@ -65,7 +64,9 @@ database does not change. Read it to know what changes.
   ellipsis; a first sentence of fewer than 15 characters ("Hi.") is not the
   title by itself. It holds for conversations to come: the titles already
   written are not redone. A branch takes its origin's title followed by a number,
-  "(2)", "(3)", the first number that no conversation of the same story holds.
+  "(2)", "(3)", the first number that no conversation of the same story holds. It
+  takes the place of the number the origin's title ends on, if it has one: a
+  branch of "The ball (2)" is "The ball (3)", not "The ball (2) (2)".
 - **A branch that ends on your message says so**, under the story: "This branch
   stops at your message." and a button to ask for the reply, which is not asked
   for by itself.
@@ -99,7 +100,8 @@ database does not change. Read it to know what changes.
     own: the conversation then plays as the persona marked as the default, else
     as "User". Left out, the persona is unchanged. An id that no persona has
     answers `404` (`not_found`, resource `persona`) with nothing of the request
-    written; so does one deleted while the request is being served.
+    written. One deleted while the request is being served answers the same, but
+    a `summary` sent with it may already be saved.
   - `POST /api/characters/same-card` takes `{"text": "<the card file's text>"}`
     (at least 2 characters; a missing or shorter text answers `422`) and answers
     the characters whose kept card file is exactly that text, the oldest first:
@@ -108,17 +110,21 @@ database does not change. Read it to know what changes.
     whose messages holds the words in one piece, in the version shown, whatever
     the case and the accents, in the order of `GET /api/conversations`: `[{"id",
     "position", "excerpt"}]`, each conversation once, at its newest such message.
-    `position` is that message's, as `?at=` takes it; `excerpt` is the words with
-    what surrounds them, 160 characters at most, on one line. Words of fewer than 2
-    characters (spaces off) find nothing, and no more than 30 conversations are
-    answered. A request the client drops stops reading.
+    `position` is that message's, from 0, as `?at=` takes it; `excerpt` is the
+    words with what surrounds them, on one line: at most 160 characters of the
+    message, without its asterisks, and a "…" at each end where it is cut. Words
+    of fewer than 2 characters (spaces off) find nothing, and no more than 30
+    conversations are answered. A request the client drops stops reading.
   - `GET /api/characters/search?q=` folds accents and case as the page does.
   - Each conversation of `GET /api/conversations` carries `fact_count`: its facts
     in force, those neither forgotten nor set aside as out of date.
   - A branch made on a message of the person's carries, on that message,
     `meta.unanswered` as `{"kind": "branch_end"}` until a reply exists, where it
-    used to carry nothing; its title is its origin's followed by " (n)", `n` from
-    2, and empty when the origin has none.
+    used to carry nothing.
+  - The title of any branch is its origin's, without the " (n)" it ends on if it
+    has one, followed by " (n)", `n` the first number from 2 that gives a title
+    no conversation of the same story holds. It is empty when the origin has
+    none.
   - No migration, and no new setting.
 
 ## From 3.11.x to 3.12.0
