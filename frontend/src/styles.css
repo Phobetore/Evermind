@@ -143,6 +143,16 @@ input, textarea, select, button {
   color: var(--color-mist);
 }
 
+/* A word wider than its line, as the largest text makes a long German one on a phone, breaks
+   between its syllables. A shorter word goes whole to the next line, where the browser knows
+   hyphenate-limit-chars. */
+.syllables {
+  overflow-wrap: break-word;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  hyphenate-limit-chars: 10;
+}
+
 .field {
   width: 100%;
   background: var(--color-ink-900);

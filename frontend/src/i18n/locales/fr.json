@@ -28,7 +28,8 @@
       "subtitle": "Des personnages à rencontrer, des mondes à explorer, animés par le modèle d'IA de votre choix, chez vous.",
       "subtitle@anna": "Des personnages à rencontrer, des mondes à explorer, animés par les modèles qu'Anna met à votre disposition."
     },
-    "searchPlaceholder": "Rechercher un nom, une ambiance…",
+    "searchPlaceholder": "Nom, ambiance…",
+    "searchLabel": "Rechercher un nom, une ambiance…",
     "favoritesOnlyTitle": "Ne montrer que les favoris",
     "favorites": "Favoris",
     "libraryTitle": "Bibliothèque de démarrage",

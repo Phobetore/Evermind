@@ -1,4 +1,4 @@
-import { TagText } from "@/components/ui/Tag";
+import { WholeTagText } from "@/components/ui/Tag";
 import { useT } from "@/i18n/useT";
 import { addTag } from "@/lib/tags";
 import { firstCodePoints } from "@/lib/utils";
@@ -42,7 +42,7 @@ export function TagInput({
     // Rows of tags are further apart on a touch screen, so that the 44px
     // reachable area of one tag's remove button does not meet the next row's.
     <div
-      className="field flex flex-wrap items-center gap-1.5 py-2 pointer-coarse:gap-y-6"
+      className="field flex flex-wrap items-center gap-1.5 px-[min(0.85rem,13.6px)] py-2 pointer-coarse:gap-y-6"
       // The box is what is seen, so the box is what is touched, not only the
       // line of text inside it.
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.querySelector("input")?.focus()}
@@ -50,13 +50,15 @@ export function TagInput({
       {value.map((tag) => (
         <span
           key={tag}
-          className="inline-flex max-w-full items-center gap-1 rounded-full border border-ink-600 bg-ink-800 px-2.5 py-0.5 font-display text-xs text-parchment-dim"
+          className="inline-flex max-w-full items-center gap-1 rounded-xl border border-ink-600 bg-ink-800 px-[min(0.625rem,10px)] py-0.5 font-display text-xs text-parchment-dim"
         >
-          <TagText tag={tag} />
+          <WholeTagText tag={tag} />
           <button
             type="button"
             onClick={() => onChange(value.filter((tagValue) => tagValue !== tag))}
-            className="touch-target shrink-0 text-mist-dim hover:text-blood"
+            // On a touch screen its box is the 44px a thumb needs, the margins putting the cross back
+            // in its place: nothing of it runs past the button, at any size of text.
+            className="shrink-0 text-mist-dim hover:text-blood pointer-coarse:-m-[max(0px,22px-0.375rem)] pointer-coarse:p-[max(0px,22px-0.375rem)]"
             aria-label={t("ui.tagInput.removeAriaLabel", { tag: firstCodePoints(tag, 2_000) })}
           >
             <X className="h-3 w-3" />
@@ -78,7 +80,9 @@ export function TagInput({
         }}
         onBlur={commit}
         placeholder={value.length === 0 ? effectivePlaceholder : ""}
-        className="min-w-[min(8rem,100%)] flex-1 bg-transparent text-sm outline-none placeholder:text-mist-dim"
+        // What the box asks for is one line, which cannot wrap: it keeps the size a phone comes with,
+        // to be read whole in a narrow box under very large text.
+        className="min-w-[min(8rem,100%)] flex-1 bg-transparent text-sm outline-none placeholder:text-[min(0.875rem,14px)] placeholder:text-mist-dim"
       />
     </div>
   );

@@ -28,7 +28,8 @@
       "subtitle": "Charaktere zum Kennenlernen, Welten zum Entdecken – zum Leben erweckt vom KI-Modell Ihrer Wahl, direkt bei Ihnen zu Hause.",
       "subtitle@anna": "Charaktere zum Kennenlernen, Welten zum Entdecken – zum Leben erweckt von den Modellen, die Anna bereitstellt."
     },
-    "searchPlaceholder": "Nach Name, Stimmung suchen…",
+    "searchPlaceholder": "Name, Stimmung…",
+    "searchLabel": "Nach Name, Stimmung suchen…",
     "favoritesOnlyTitle": "Nur Favoriten anzeigen",
     "favorites": "Favoriten",
     "libraryTitle": "Einsteiger-Bibliothek",

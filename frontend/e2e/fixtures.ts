@@ -315,11 +315,16 @@ export async function inLocale(page: Page, locale: string): Promise<void> {
  *  break anywhere is, passes); text inside a child set to break anywhere; text cut by an ellipsis in
  *  a child (the words are whole, only hidden); and anything that is not a button, a select, a link
  *  drawn as a button (a.btn) or a [role=button]: labels, headings, paragraphs and fields are not
- *  looked at, beyond the page sliding. */
-export async function misfits(page: Page, within = "body"): Promise<string[]> {
+ *  looked at, beyond the page sliding.
+ *
+ *  With `words`, everything written is looked at too, chips, labels and sentences alike: a text past
+ *  the screen's edges, run out of the box it is written in, or hidden by one (an ellipsis, a clip);
+ *  a word broken that a line of its own would hold; and a field's placeholder wider than the field,
+ *  or taller than a text box. What a select has chosen is not: it is read whole once it is opened. */
+export async function misfits(page: Page, within = "body", { words = false } = {}): Promise<string[]> {
   // Measured in the page's own fonts: a fallback font has other widths.
   await page.evaluate(() => document.fonts.ready);
-  return page.evaluate((selector) => {
+  return page.evaluate(([selector, words]) => {
     const found: string[] = [];
     const root = document.documentElement;
     const width = root.clientWidth;
@@ -358,8 +363,68 @@ export async function misfits(page: Page, within = "body"): Promise<string[]> {
         }
       }
     }
+    if (!words) return found;
+    const written = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    for (let node = written.nextNode(); node; node = written.nextNode()) {
+      const text = node.textContent!.trim();
+      const box = node.parentElement!;
+      // What only a screen reader is told is drawn nowhere; a select draws its choices its own way.
+      if (!text || !box.checkVisibility({ visibilityProperty: true }) || box.closest(".sr-only, select, textarea, script, style")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const lines = [...range.getClientRects()].filter((line) => line.width > 0);
+      const left = Math.min(...lines.map((line) => line.left));
+      const right = Math.max(...lines.map((line) => line.right));
+      const name = text.slice(0, 40);
+      if (right > width + 0.5 || left < -0.5) found.push(`the words "${name}" at ${Math.round(left)}..${Math.round(right)} of ${width}`);
+      for (let el: HTMLElement | null = box; el && el !== main && el !== document.body; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        if (style.display === "inline" || style.display === "contents") continue;
+        const own = el.getBoundingClientRect();
+        const out = Math.round(Math.max(right - own.right, own.left - left));
+        const hides = style.overflow !== "visible" && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+        if (out > 1) found.push(`the words "${name}" run out of their box by ${out}px`);
+        else if (hides) found.push(`the words "${name}" are hidden by their box`);
+        else continue;
+        break;
+      }
+      let around = box;
+      while (getComputedStyle(around).display === "inline") around = around.parentElement!;
+      const style = getComputedStyle(around);
+      const room = around.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      for (const word of node.textContent!.matchAll(/[^\s-]+/g)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const pieces = [...range.getClientRects()].filter((piece) => piece.width > 0);
+        const long = pieces.reduce((sum, piece) => sum + piece.width, 0);
+        if (new Set(pieces.map((piece) => Math.round(piece.top))).size > 1 && long <= room) {
+          found.push(`"${word[0]}" broken in the middle, ${Math.round(long)}px in ${Math.round(room)}`);
+        }
+      }
+    }
+    for (const field of scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")) {
+      if (!field.placeholder || field.value || !field.checkVisibility()) continue;
+      const style = getComputedStyle(field);
+      const drawn = getComputedStyle(field, "::placeholder");
+      const many = field.tagName === "TEXTAREA";
+      const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const high = field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const probe = document.createElement("div");
+      probe.textContent = field.placeholder;
+      for (const key of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight"] as const) probe.style[key] = drawn[key];
+      Object.assign(probe.style, {
+        position: "absolute", visibility: "hidden", overflowWrap: "break-word",
+        whiteSpace: many ? "pre-wrap" : "pre", width: many ? `${room}px` : "auto",
+      });
+      document.body.append(probe);
+      const { width: wide, height: tall } = probe.getBoundingClientRect();
+      probe.remove();
+      if (many ? tall > high + 0.5 : wide > room + 0.5) {
+        found.push(`the placeholder "${field.placeholder.slice(0, 40)}" takes ${Math.round(many ? tall : wide)}px of ${Math.round(many ? high : room)}`);
+      }
+    }
     return found;
-  }, within);
+  }, [within, words] as const);
 }
 
 /** The pieces a word is drawn in, one for each line it spans, within the element `within` selects:

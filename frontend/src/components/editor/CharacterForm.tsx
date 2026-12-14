@@ -473,7 +473,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     // Gutters of 24px at most: layout, not text, so that a very large text keeps its room.
     <div className="mx-auto max-w-3xl px-[min(1.5rem,24px)] py-10">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 animate-rise">
-        <h1 ref={heading} tabIndex={-1} className="min-w-0 break-words font-display text-3xl font-semibold outline-none">
+        <h1 ref={heading} tabIndex={-1} className="syllables min-w-0 font-display text-3xl font-semibold outline-none">
           {editing ? t("characters.form.editCardTitle", { name: initial!.name }) : t("characters.form.newCardTitle")}
         </h1>
         {editing && (
@@ -757,11 +757,11 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           onClick={() => setAdvanced(!advanced)}
           className="touch-target flex items-center gap-2 self-start font-display text-sm font-medium text-mist transition-colors hover:text-parchment"
         >
-          <ChevronDown className={clsx("h-4 w-4 transition-transform", advanced && "rotate-180")} />
+          <ChevronDown className={clsx("h-4 w-4 shrink-0 transition-transform", advanced && "rotate-180")} />
           {t("characters.form.advancedSettingsToggle")}
         </button>
         {advanced && (
-          <div className="flex flex-col gap-5 rounded-xl border border-ink-700 bg-ink-900/60 p-5 animate-fade">
+          <div className="flex flex-col gap-5 rounded-xl border border-ink-700 bg-ink-900/60 px-[min(1.25rem,20px)] py-5 animate-fade">
             <Field
               label={t("characters.form.systemPromptLabel")}
               hint={t("characters.form.systemPromptHint")}
@@ -830,7 +830,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                 </div>
                 {Object.keys(draft.creator_notes_multilingual).length > 0 && (
                   <div className="flex flex-col gap-4">
-                    <span className="ui-label">{t("characters.form.multilingualLabel")}</span>
+                    <span className="ui-label syllables">{t("characters.form.multilingualLabel")}</span>
                     {Object.entries(draft.creator_notes_multilingual).map(([language, text]) => (
                       <Field key={language} label={language}>
                         <textarea

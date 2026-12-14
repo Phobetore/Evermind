@@ -28,7 +28,8 @@
       "subtitle": "Characters to meet, worlds to explore, brought to life by the AI model of your choice, all running at home.",
       "subtitle@anna": "Characters to meet, worlds to explore, brought to life by the models Anna provides."
     },
-    "searchPlaceholder": "Search by name, mood…",
+    "searchPlaceholder": "Name, mood…",
+    "searchLabel": "Search by name, mood…",
     "favoritesOnlyTitle": "Show favorites only",
     "favorites": "Favorites",
     "libraryTitle": "Starter library",

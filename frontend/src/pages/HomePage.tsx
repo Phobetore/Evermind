@@ -167,14 +167,17 @@ export function HomePage() {
         </div>
 
         {/* A floor over 192px pushes Create onto a line of its own at 1280px. */}
-        <div className="relative sm:min-w-48 sm:flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-dim" />
+        <div role="search" className="relative sm:min-w-48 sm:flex-1">
+          {/* The icon and the field's sides in pixels at most, as in the list of conversations: in rem, the
+              largest text would leave what it searches a third less room on a phone. */}
+          <Search className="pointer-events-none absolute left-[12px] top-1/2 size-[16px] -translate-y-1/2 text-mist-dim" />
           <input
             ref={searchField}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("home.searchPlaceholder")}
-            className="field pl-9"
+            aria-label={t("home.searchLabel")}
+            className="field pl-[min(2.25rem,36px)] pr-[min(0.85rem,14px)]"
           />
         </div>
 

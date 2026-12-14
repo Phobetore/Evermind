@@ -5,7 +5,8 @@ import { chat, conversationWithReply, inLocale, makeCharacter, misfits, rootAt, 
 /**
  * The home page as a newcomer meets it on a phone, in every language: three buttons that show and
  * say what they open, a library that says its cards are in English, and the largest system text
- * (a root of 32 px, as Safari and Firefox set it) breaking no tab's word, keeping the new persona's
+ * (a root of 32 px, as Safari and Firefox set it) breaking no tab's word, leaving what the search
+ * field says it searches read whole, keeping the new persona's
  * button and the library on the screen, and giving a message's text, and a reply's as it is
  * written, the whole width of its message. At 320 px a tile's badge leaves its star the room.
  */
@@ -156,6 +157,21 @@ for (const locale of LOCALES) {
       return box.left < -0.5 || box.right > innerWidth + 0.5 || el.scrollWidth > el.clientWidth + 1;
     }).map((el) => el.textContent));
     expect(outside, "a tab runs past the screen").toEqual([]);
+  });
+
+  test(`what the search field says it searches is read whole at 390 and 320 pixels, and with a root of 32, in ${locale}`, async ({ page }) => {
+    await inLocale(page, locale);
+    for (const [size, root] of [[PHONE, 16], [SMALLEST, 16], [SMALLEST, 32]] as const) {
+      await page.setViewportSize(size);
+      await page.goto("/#/");
+      // On the page drawn: the same address again draws no new page.
+      await page.evaluate(rootAt, `${root}px`);
+      const field = page.getByPlaceholder(t("home.searchPlaceholder", undefined, locale), { exact: true });
+      await expect(field).toBeVisible();
+      // A screen reader is told it whole, as a sentence.
+      await expect(field).toHaveAccessibleName(t("home.searchLabel", undefined, locale));
+      expect(await misfits(page, "main [role=search]", { words: true }), `at ${size.width}px with a root of ${root}px`).toEqual([]);
+    }
   });
 
   test(`under very large text the new persona's button wraps its words rather than run past the screen, in ${locale}`, async ({ page }) => {

@@ -28,7 +28,8 @@
       "subtitle": "Personajes que conocer, mundos que explorar, que cobran vida con el modelo de IA que elija, sin salir de casa.",
       "subtitle@anna": "Personajes que conocer, mundos que explorar, que cobran vida con los modelos que Anna pone a su disposición."
     },
-    "searchPlaceholder": "Buscar por nombre, ambiente…",
+    "searchPlaceholder": "Nombre, ambiente…",
+    "searchLabel": "Buscar por nombre, ambiente…",
     "favoritesOnlyTitle": "Mostrar solo favoritos",
     "favorites": "Favoritos",
     "libraryTitle": "Biblioteca inicial",

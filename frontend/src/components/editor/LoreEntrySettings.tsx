@@ -68,7 +68,7 @@ function Switch({
         onChange={(e) => onChange(e.target.checked)}
         className="h-4 w-4 shrink-0 accent-[#8b66b3]"
       />
-      {label}
+      <span className="syllables min-w-0 [hyphenate-limit-chars:12]">{label}</span>
     </label>
   );
 }
@@ -97,7 +97,7 @@ export function LoreEntrySettings({
       id={id}
       role="group"
       aria-label={label}
-      className="mt-3 flex flex-col gap-4 rounded-md border border-ink-700 bg-ink-850/60 p-3 animate-fade"
+      className="mt-3 flex flex-col gap-4 rounded-md border border-ink-700 bg-ink-850/60 px-[min(0.75rem,12px)] py-3 animate-fade"
     >
       <Switch
         label={t("lorebook.constantLabel")}
@@ -106,7 +106,7 @@ export function LoreEntrySettings({
       />
 
       <div className="flex flex-col gap-2">
-        <span className="ui-label">{t("lorebook.secondaryKeysLabel")}</span>
+        <span className="ui-label syllables">{t("lorebook.secondaryKeysLabel")}</span>
         <TagInput
           value={entry.secondary_keys}
           onChange={(secondary_keys) => onChange({ secondary_keys })}
@@ -131,7 +131,7 @@ export function LoreEntrySettings({
         </Field>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t("lorebook.orderLabel")}>
           <NumberField
             value={entry.insertion_order}
@@ -160,7 +160,7 @@ export function LoreEntrySettings({
       </div>
 
       {place === 4 && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label={t("lorebook.depthLabel")}>
             <NumberField value={entry.depth} onChange={(depth) => onChange({ depth })} />
           </Field>

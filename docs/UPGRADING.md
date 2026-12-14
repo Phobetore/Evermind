@@ -78,6 +78,10 @@ database does not change. Read it to know what changes.
 - **A reply's column on a narrow screen**: where the column is narrow for the
   size of the text, the avatar and the name go above a message and its text
   takes the whole width.
+- **The card form under very large text**: on a small phone the page no longer
+  slides sideways, and a long tag, keyword or label takes several lines there
+  rather than be cut. The home page's search field says what it searches in two
+  words, read whole on the same phone.
 - **In a conversation, the list of AIs prices each AI on this story as it
   stands**, as the list of ways has since 3.12.0, and says so. An AI no reply
   has measured yet is priced on an assumed length of reply, which it says too.

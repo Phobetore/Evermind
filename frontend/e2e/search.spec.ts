@@ -24,7 +24,7 @@ async function homeOf(page: Page, ids: string[]) {
   await page.goto("/#/");
 }
 
-const searchOf = (page: Page) => page.getByPlaceholder("Search by name, mood…");
+const searchOf = (page: Page) => page.getByPlaceholder("Name, mood…");
 const tileOf = (page: Page, id: string) => page.locator(`main a[href$="/characters/${id}"]`);
 const settledSearch = (page: Page) => expect(page.getByText(t("home.searchingDescriptions"))).toHaveCount(0);
 

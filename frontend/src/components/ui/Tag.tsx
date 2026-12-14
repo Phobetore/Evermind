@@ -15,6 +15,18 @@ export function TagText({ tag }: { tag: string }) {
   );
 }
 
+/** The same text where the card is edited, read whole: on as many lines as it takes, a word longer
+ *  than the line broken between its syllables where the browser knows them. Past six lines, more
+ *  than any word or name asks for, it is cut as the other is. The chip takes max-w-full. */
+export function WholeTagText({ tag }: { tag: string }) {
+  const shown = firstCodePoints(tag, 2_000);
+  return (
+    <span className="syllables line-clamp-6 min-w-0" title={shown}>
+      {shown}
+    </span>
+  );
+}
+
 export function Tag({
   children,
   tone = "neutral",
