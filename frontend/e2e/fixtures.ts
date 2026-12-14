@@ -207,6 +207,19 @@ export function cardEnds(page: Page): Promise<unknown> {
   });
 }
 
+/** A card being written whose end is the test's to give, with what the model wrote: the page finds it
+ *  running until then, `shown` being what the server says of it. */
+export async function heldJob(page: Page, id: string, shown: Record<string, unknown> = {}) {
+  const running = {
+    id, running: true, seconds: 1, thought: 0, written: 0, fields: [], lore: 0, writing: null,
+    draft: null, missing: [], cut: false, unread: false, stopped: false, error: null, ...shown,
+  };
+  let now: Record<string, unknown> = running;
+  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id } }));
+  await page.route(`**/api/characters/assist/${id}`, (route) => route.fulfill({ json: now }));
+  return { ends: (how: Record<string, unknown>) => { now = { ...running, running: false, ...how }; } };
+}
+
 /** Settles once the server has answered the page's Remember, which is when the panel shows what it wrote. */
 export const remembered = (page: Page) =>
   page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/memories/extract"));
@@ -318,9 +331,10 @@ export async function inLocale(page: Page, locale: string): Promise<void> {
  *  looked at, beyond the page sliding.
  *
  *  With `words`, everything written is looked at too, chips, labels and sentences alike: a text past
- *  the screen's edges, run out of the box it is written in, or hidden by one (an ellipsis, a clip);
- *  a word broken that a line of its own would hold; and a field's placeholder wider than the field,
- *  or taller than a text box. What a select has chosen is not: it is read whole once it is opened. */
+ *  the screen's edges, run out of the box it is written in (over the sides of a button, its own too),
+ *  or hidden by one (an ellipsis, a clip); a word broken that a line of its own would hold; an icon
+ *  squeezed by the words beside it; and a field's placeholder wider than the field, or taller than a
+ *  text box. What a select has chosen is not: it is read whole once it is opened. */
 export async function misfits(page: Page, within = "body", { words = false } = {}): Promise<string[]> {
   // Measured in the page's own fonts: a fallback font has other widths.
   await page.evaluate(() => document.fonts.ready);
@@ -364,6 +378,26 @@ export async function misfits(page: Page, within = "body", { words = false } = {
       }
     }
     if (!words) return found;
+    for (const icon of scope.querySelectorAll<SVGSVGElement>("svg[viewBox]")) {
+      const { width: drawn, height } = icon.getBoundingClientRect();
+      const { width: across, height: down } = icon.viewBox.baseVal;
+      const whole = height * across / down;
+      if (height > 0 && drawn < whole - 0.5) {
+        const beside = icon.parentElement!.textContent!.trim().slice(0, 40);
+        found.push(`an icon beside "${beside}" squeezed to ${Math.round(drawn)}px of ${Math.round(whole)}`);
+      }
+    }
+    /** How wide a word is on one line: broken by the browser, it is drawn with a hyphen more. */
+    const whole = (word: string, style: CSSStyleDeclaration) => {
+      const probe = document.createElement("span");
+      probe.textContent = word;
+      for (const key of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "textTransform"] as const) probe.style[key] = style[key];
+      Object.assign(probe.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre" });
+      document.body.append(probe);
+      const { width } = probe.getBoundingClientRect();
+      probe.remove();
+      return width;
+    };
     const written = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     for (let node = written.nextNode(); node; node = written.nextNode()) {
       const text = node.textContent!.trim();
@@ -381,7 +415,9 @@ export async function misfits(page: Page, within = "body", { words = false } = {
         const style = getComputedStyle(el);
         if (style.display === "inline" || style.display === "contents") continue;
         const own = el.getBoundingClientRect();
-        const out = Math.round(Math.max(right - own.right, own.left - left));
+        // A button's sides are between its words and its edge: words over them sit off its middle.
+        const sides = el.matches("button, a.btn") ? [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)] : [0, 0];
+        const out = Math.round(Math.max(right - (own.right - sides[1]), own.left + sides[0] - left));
         const hides = style.overflow !== "visible" && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
         if (out > 1) found.push(`the words "${name}" run out of their box by ${out}px`);
         else if (hides) found.push(`the words "${name}" are hidden by their box`);
@@ -396,10 +432,10 @@ export async function misfits(page: Page, within = "body", { words = false } = {
         range.setStart(node, word.index);
         range.setEnd(node, word.index + word[0].length);
         const pieces = [...range.getClientRects()].filter((piece) => piece.width > 0);
-        const long = pieces.reduce((sum, piece) => sum + piece.width, 0);
-        if (new Set(pieces.map((piece) => Math.round(piece.top))).size > 1 && long <= room) {
-          found.push(`"${word[0]}" broken in the middle, ${Math.round(long)}px in ${Math.round(room)}`);
-        }
+        if (new Set(pieces.map((piece) => Math.round(piece.top))).size < 2) continue;
+        const long = whole(word[0], getComputedStyle(box));
+        // A pixel short of the room, which is told rounded.
+        if (long <= room - 1) found.push(`"${word[0]}" broken in the middle, ${Math.round(long)}px in ${Math.round(room)}`);
       }
     }
     for (const field of scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")) {

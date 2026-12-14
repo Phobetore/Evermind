@@ -174,7 +174,7 @@ export function LorebookSection({
                   aria-label={settingsName(entry, i)}
                   className="mt-2 flex items-center gap-1.5 font-display text-xs font-medium pointer-coarse:min-h-11 text-mist transition-colors hover:text-parchment"
                 >
-                  <ChevronDown className={clsx("h-3.5 w-3.5 shrink-0 transition-transform", open.has(entry.id) && "rotate-180")} />
+                  <ChevronDown className={clsx("h-3.5 w-3.5 transition-transform", open.has(entry.id) && "rotate-180")} />
                   {t("lorebook.settingsButton")}
                 </button>
                 {open.has(entry.id) && (
@@ -210,16 +210,17 @@ export function LorebookSection({
           onChange={(e) => changeDraft({ content: e.target.value })}
           placeholder={t("lorebook.contentPlaceholder")}
         />
-        <button type="button" className="btn btn-ghost max-w-full self-end whitespace-normal !py-1.5 text-xs" onClick={addEntry}>
+        {/* Under very large text the icon of a button goes above its words, which take the width. */}
+        <button type="button" className="btn btn-ghost max-w-full flex-wrap gap-y-1 self-end whitespace-normal !py-1.5 text-xs" onClick={addEntry}>
           <Plus className="h-3.5 w-3.5" /> {t("lorebook.addEntryButton")}
         </button>
         {/* A stopped save says what the entry lacks in its own words: not twice. */}
         {error && !(refused > 0 && read.kind === "unfinished") && <p className="text-xs text-blood">{error}</p>}
         {refused > 0 && read.kind === "unfinished" && (
-          <div data-lore-unfinished className="flex flex-col gap-2 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2">
+          <div data-lore-unfinished className="flex flex-col gap-2 rounded-lg border border-blood/40 bg-blood/10 px-[min(0.75rem,12px)] py-2">
             {/* Keyed by the save it answers: each stopped save is said again, once. */}
             <p key={refused} role="alert" className="break-words text-sm text-blood">{t("lorebook.draftUnfinished")}</p>
-            <button type="button" className="btn btn-ghost max-w-full self-start whitespace-normal !py-1.5 text-xs" onClick={clearDraft}>
+            <button type="button" className="btn btn-ghost max-w-full flex-wrap gap-y-1 self-start whitespace-normal !py-1.5 text-xs" onClick={clearDraft}>
               <Trash2 className="h-3.5 w-3.5" /> {t("lorebook.clearDraftButton")}
             </button>
           </div>

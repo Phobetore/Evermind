@@ -170,7 +170,20 @@ for (const locale of LOCALES) {
       await expect(field).toBeVisible();
       // A screen reader is told it whole, as a sentence.
       await expect(field).toHaveAccessibleName(t("home.searchLabel", undefined, locale));
-      expect(await misfits(page, "main [role=search]", { words: true }), `at ${size.width}px with a root of ${root}px`).toEqual([]);
+      const at = `at ${size.width}px with a root of ${root}px`;
+      expect(await misfits(page, "main [role=search]", { words: true }), at).toEqual([]);
+      // The icon and the sides take no more of the field than at the usual size.
+      const { wide, room, textAt, iconEnds } = await field.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const [before, after] = [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
+        return {
+          wide: box.width, room: el.clientWidth - before - after, textAt: box.left + el.clientLeft + before,
+          iconEnds: el.parentElement!.querySelector("svg")!.getBoundingClientRect().right,
+        };
+      });
+      expect(wide - room, `${at}, beside the words`).toBeLessThanOrEqual(52);
+      expect(iconEnds, `${at}, the icon runs under the words`).toBeLessThan(textAt);
     }
   });
 

@@ -30,7 +30,7 @@ export function AlternateGreetings({ greetings, onChange }: {
   return (
     <div>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-        <span className="ui-label syllables min-w-0">{t("characters.form.alternateGreetingsLabel")}</span>
+        <span className="ui-label">{t("characters.form.alternateGreetingsLabel")}</span>
         <button
           ref={add}
           type="button"

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, inLocale, makeCharacter, misfits, rootAt, t, wordPieces } from "./fixtures";
+import { chat, heldJob, inLocale, makeCharacter, misfits, rootAt, t, wordPieces } from "./fixtures";
 
 /**
  * The pages that did not fit a small phone at a very large text size: 320 by 640, with a root of
@@ -95,13 +95,16 @@ async function fillCardForm(page: Page, locale: string) {
   await main.getByRole("button", { name: say("characters.form.advancedSettingsToggle") }).click();
 }
 
+/** A card that has all the form can draw of a card saved. */
+const FULL = {
+  name: "Wilhelmina", card_rules: 2, tags: ["slow burn"],
+  creator_notes_multilingual: { de: "Für lange Abende." },
+  lore_entries: [{ keys: ["Sturmflut", "the night of the flood"], content: "The flood took the lower town." }],
+};
+
 for (const locale of [...LOCALES, "es"] as const) {
   test(`the card form, all of it opened, fits and is read whole, in ${locale}`, async ({ page, request }) => {
-    const card = await makeCharacter(request, {
-      name: "Wilhelmina", card_rules: 2, tags: ["slow burn"],
-      creator_notes_multilingual: { de: "Für lange Abende." },
-      lore_entries: [{ keys: ["Sturmflut", "the night of the flood"], content: "The flood took the lower town." }],
-    });
+    const card = await makeCharacter(request, FULL);
     await large(page, locale);
     for (const address of ["/#/characters/new", `/#/characters/${card.id}/edit`]) {
       await page.goto(address);
@@ -111,14 +114,86 @@ for (const locale of [...LOCALES, "es"] as const) {
       expect.soft(await misfits(page, "main", { words: true }), `${address}, as it opens`).toEqual([]);
       await fillCardForm(page, locale);
       expect.soft(await misfits(page, "main", { words: true }), `${address}, all of it opened`).toEqual([]);
+
+      // Stopped by the entry half written, the save shows the button that clears it.
+      const editing = address.endsWith("edit");
+      await page.getByLabel(t("personas.nameLabel", undefined, locale), { exact: true }).fill("Wilhelmina");
+      await page.getByRole("button", { name: t(editing ? "common.save" : "characters.form.createButton", undefined, locale), exact: true }).click();
+      await expect(page.getByRole("button", { name: t("lorebook.clearDraftButton", undefined, locale) })).toBeVisible();
+      // And the card is asked for, the button saying that it is being written.
+      await heldJob(page, "never-ends", {
+        written: 900, fields: ["name", "tagline", "description", "alternate_greetings", "example_dialogues"], lore: 2, writing: "lore_entries",
+      });
+      await page.getByPlaceholder(t("characters.assist.briefPlaceholderCharacter", undefined, locale)).fill("A seller of maps");
+      await page.getByRole("button", { name: t("characters.assist.generateButton", undefined, locale), exact: true }).click();
+      await expect(page.getByRole("list", { name: t("characters.assist.progressLabel", undefined, locale) }).getByText(/ 2$/)).toBeVisible();
+      expect.soft(await misfits(page, "main", { words: true }), `${address}, its save stopped and its card being written`).toEqual([]);
+      await page.evaluate(() => localStorage.removeItem("evermind:assist:new"));
+      await page.unrouteAll();
+    }
+  });
+
+  test(`the card form fits where the browser cuts no word between its syllables, in ${locale}`, async ({ page, request }) => {
+    const card = await makeCharacter(request, FULL);
+    await large(page, locale);
+    await page.goto(`/#/characters/${card.id}/edit`);
+    await at32(page);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    // As a browser does that has no dictionary of the language, or has not fetched it yet.
+    await page.evaluate(() => {
+      const none = new CSSStyleSheet();
+      none.replaceSync("* { -webkit-hyphens: manual !important; hyphens: manual !important }");
+      document.adoptedStyleSheets = [none];
+    });
+    await fillCardForm(page, locale);
+    expect(await misfits(page, "main", { words: true })).toEqual([]);
+  });
+
+  // The names are longer than what is left of the title's line, and each of their words shorter than one.
+  test(`at the usual size the card form cuts no word that a line holds, in ${locale}`, async ({ page, request }) => {
+    await inLocale(page, locale);
+    for (const name of ["The Lighthouse Keeper", "Evangeline Montgomery"]) {
+      const card = await makeCharacter(request, { ...FULL, name });
+      await page.goto(`/#/characters/${card.id}/edit`);
+      await expect(page.getByRole("heading", { level: 1, name: t("characters.form.editCardTitle", { name }, locale), exact: true })).toBeVisible();
+      await fillCardForm(page, locale);
+      for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+        await page.setViewportSize(size);
+        const cut = (await misfits(page, "main", { words: true })).filter((line) => line.includes("broken in the middle"));
+        expect.soft(cut, `${name}, at ${size.width}px`).toEqual([]);
+      }
     }
   });
 }
 
-// The syllables of the form's longest German labels, by where each may be cut.
-const SYLLABLES: Record<string, number[]> = { Ausgangssituation: [3, 8, 10, 12, 13], Zweitstichwörter: [5, 10, 13] };
+test("under very large text the boxes of the card form leave their words the room they have at the usual size", async ({ page, request }) => {
+  const card = await makeCharacter(request, FULL);
+  await inLocale(page, "en");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/#/characters/${card.id}/edit`);
+  await fillCardForm(page, "en");
+  const main = page.locator("main");
+  // But the openings', each beside the button that removes it.
+  const fields = main.locator(".field").filter({ hasNotText: /^The (gate was shut|lamp had gone out)\.$/ });
+  const widths = () => fields.evaluateAll((all) => all.map((field) => field.getBoundingClientRect().width));
+  // A chip is as wide as its words: what it keeps at its sides is looked at itself.
+  const chips = ["enemies to lovers", "the old lighthouse", "Hafenmeisterei", "Schiffbrüchige"].map((text) => main.getByText(text, { exact: true }));
+  const sides = () => Promise.all(chips.map((text) => text.evaluate((el) => {
+    const style = getComputedStyle(el.parentElement!);
+    return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  })));
+  const usual = { widths: await widths(), sides: await sides() };
+  expect(usual.widths.length).toBeGreaterThan(25);
+  await page.evaluate(rootAt, "32px");
+  const grown = { widths: await widths(), sides: await sides() };
+  expect(grown.sides).toEqual(usual.sides);
+  expect(grown.widths.map((width, i) => Math.min(width, usual.widths[i]))).toEqual(usual.widths);
+});
 
-test("a german label of the card form longer than its line is cut between its syllables", async ({ page, request }) => {
+// The syllables of the form's longest German words, by where each may be cut.
+const SYLLABLES: Record<string, number[]> = { bearbeiten: [2, 4, 7], Ausgangssituation: [3, 8, 10, 12, 13], Zweitstichwörter: [5, 10, 13] };
+
+test("a german word of the card form longer than its line is cut between its syllables", async ({ page, request }) => {
   const card = await makeCharacter(request, { card_rules: 2, lore_entries: [{ keys: ["Flut"], content: "The flood." }] });
   await large(page, "de");
   await page.goto(`/#/characters/${card.id}/edit`);

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { cardEnds, inLocale, makeCharacter, misfits, t } from "./fixtures";
+import { cardEnds, heldJob, inLocale, makeCharacter, misfits, t } from "./fixtures";
 
 /** An entry typed under the lorebook and never added is kept by the save, or stops it and says why:
  *  it is never lost without a word. */
@@ -199,18 +199,6 @@ test("an entry the model writes on the subject of the one being typed is not add
   ]);
 });
 
-/** A card being written whose end is the test's to give, with what the model wrote: the person types
- *  until then. */
-async function heldJob(page: Page, id: string) {
-  const running = {
-    id, running: true, seconds: 1, thought: 0, written: 0, fields: [], lore: 0, writing: null,
-    draft: null, missing: [], cut: false, unread: false, stopped: false, error: null,
-  };
-  let now: Record<string, unknown> = running;
-  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id } }));
-  await page.route(`**/api/characters/assist/${id}`, (route) => route.fulfill({ json: now }));
-  return { ends: (how: Record<string, unknown>) => { now = { ...running, running: false, ...how }; } };
-}
 const stop = (page: Page) => page.getByRole("button", { name: "Stop", exact: true });
 const entryBox = (page: Page, text: string | RegExp) => page.locator("textarea").filter({ hasText: text });
 

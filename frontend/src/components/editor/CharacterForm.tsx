@@ -484,8 +484,14 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   return (
     // Gutters of 24px at most: layout, not text, so that a very large text keeps its room.
     <div className="mx-auto max-w-3xl px-[min(1.5rem,24px)] py-10">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 animate-rise">
-        <h1 ref={heading} tabIndex={-1} className="syllables min-w-0 font-display text-3xl font-semibold outline-none">
+      <header className="@container mb-8 flex flex-wrap items-center justify-between gap-4 animate-rise">
+        {/* A name goes whole onto a line that holds it: a word is cut between syllables only where the
+            column is too narrow for ten letters of this size. */}
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 break-words font-display text-3xl font-semibold outline-none @max-[9rem]:hyphens-auto @max-[9rem]:[hyphenate-limit-chars:10]"
+        >
           {editing ? t("characters.form.editCardTitle", { name: initial!.name }) : t("characters.form.newCardTitle")}
         </h1>
         {editing && (
@@ -560,9 +566,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           ))}
         </div>
 
-        <div className="rounded-xl border border-ember-600/35 bg-ember-glow/40 p-4">
+        {/* Its sides in pixels at most, as the lorebook's: layout, not text. */}
+        <div className="rounded-xl border border-ember-600/35 bg-ember-glow/40 px-[min(1rem,16px)] py-4">
           <div className="mb-2 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-ember-400" />
+            <Sparkles className="h-4 w-4 shrink-0 text-ember-400" />
             <span className="font-display text-sm font-semibold text-ember-300">
               {t("characters.assist.heading")}
             </span>
@@ -601,9 +608,11 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                 {t("characters.assist.fieldsKeptHint")}
               </p>
             </div>
+            {/* Under very large text its icon goes above its words, which take the width, its sides
+                staying as they are. */}
             <button
               type="button"
-              className="btn btn-primary max-w-full whitespace-normal !py-2 text-sm"
+              className="btn btn-primary max-w-full flex-wrap gap-y-1 whitespace-normal px-[min(1.1rem,17.6px)] !py-2 text-sm"
               onClick={generate}
               disabled={!brief.trim() || generating}
             >
@@ -842,7 +851,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                 </div>
                 {Object.keys(draft.creator_notes_multilingual).length > 0 && (
                   <div className="flex flex-col gap-4">
-                    <span className="ui-label syllables">{t("characters.form.multilingualLabel")}</span>
+                    <span className="ui-label">{t("characters.form.multilingualLabel")}</span>
                     {Object.entries(draft.creator_notes_multilingual).map(([language, text]) => (
                       <Field key={language} label={language}>
                         <textarea
