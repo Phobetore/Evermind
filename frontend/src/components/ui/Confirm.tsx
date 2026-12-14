@@ -75,16 +75,17 @@ function ConfirmBox({ question, action, danger, details, cancel: no, settle }: A
   }, []);
 
   // What is said under the question describes the box: the focus goes to Cancel, past it, and
-  // a screen reader would not read it out otherwise. Its sentences only, not the label of a tick
-  // among them: heard before the tick says it is one, its words would read as a statement, the
-  // opposite of what the unticked box does, and they are heard again as it takes the focus.
+  // a screen reader would not read it out otherwise. Its paragraphs only, not the label of a tick
+  // among them, which holds none: heard before the tick says it is one, its words would read as a
+  // statement, the opposite of what the unticked box does, and they are heard again as it takes
+  // the focus.
   const said = useId();
   const under = useRef<HTMLDivElement>(null);
   const [describedBy, setDescribedBy] = useState<string>();
   useLayoutEffect(() => {
     const block = under.current;
     if (!block) return setDescribedBy(undefined);
-    const sentences = [...block.querySelectorAll("p")].filter((p) => !p.closest("label"));
+    const sentences = [...block.querySelectorAll("p")];
     sentences.forEach((p, n) => {
       p.id ||= `${said}-${n}`;
     });
