@@ -199,42 +199,147 @@ test("an entry the model writes on the subject of the one being typed is not add
   ]);
 });
 
+/** A card being written whose end is the test's to give, with what the model wrote: the person types
+ *  until then. */
+async function heldJob(page: Page, id: string) {
+  const running = {
+    id, running: true, seconds: 1, thought: 0, written: 0, fields: [], lore: 0, writing: null,
+    draft: null, missing: [], cut: false, unread: false, stopped: false, error: null,
+  };
+  let now: Record<string, unknown> = running;
+  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id } }));
+  await page.route(`**/api/characters/assist/${id}`, (route) => route.fulfill({ json: now }));
+  return { ends: (how: Record<string, unknown>) => { now = { ...running, running: false, ...how }; } };
+}
+const stop = (page: Page) => page.getByRole("button", { name: "Stop", exact: true });
+const entryBox = (page: Page, text: string | RegExp) => page.locator("textarea").filter({ hasText: text });
+
 test("an entry finished and added while the card is written, and one typed since, keep their subjects, and a failure leaves what is typed", async ({ page, request }) => {
   const card = await makeCharacter(request, FULL);
   await page.goto(`/#/characters/${card.id}/edit`);
-  // The card's end is the test's to give: the person types until then.
-  const state = {
-    id: "written", running: true, seconds: 1, thought: 0, written: 0, fields: [], lore: 0, writing: null,
-    draft: null, missing: [], cut: false, unread: false, stopped: false, error: null,
-  };
-  let now: Record<string, unknown> = state;
-  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id: "written" } }));
-  await page.route("**/api/characters/assist/written", (route) => route.fulfill({ json: now }));
+  const job = await heldJob(page, "written");
   await content(page).fill("Élise keeps the toll bridge.");
   await brief(page).fill("A seller of maps");
   await generate(page).click();
-  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await expect(stop(page)).toBeVisible();
   await keys(page).fill("Élise");
   await page.getByRole("button", { name: t("lorebook.addEntryButton") }).click();
   await expect(content(page)).toHaveValue("");
   await keys(page).fill("mill");
   await content(page).fill("The mill grinds at night.");
-  now = { ...state, running: false, draft: { lore_entries: [
+  job.ends({ draft: { lore_entries: [
     { keys: ["the toll bridge", "elise"], content: "Its keeper, again." },
     { keys: ["Mill", "the miller"], content: "It grinds, again." },
     { keys: ["docks"], content: "Where salt is sold." },
-  ] } };
+  ] } });
   await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedLore", { count: 1 }) })).toBeVisible();
-  await expect(page.locator("textarea").filter({ hasText: "Where salt is sold." })).toBeVisible();
-  await expect(page.locator("textarea").filter({ hasText: /, again\.$/ })).toHaveCount(0);
+  await expect(entryBox(page, "Where salt is sold.")).toBeVisible();
+  await expect(entryBox(page, /, again\.$/)).toHaveCount(0);
 
-  now = { ...state, id: "failed", running: false, error: { error: "Connection reset.", kind: "model_connection_lost" } };
-  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id: "failed" } }));
-  await page.route("**/api/characters/assist/failed", (route) => route.fulfill({ json: now }));
+  (await heldJob(page, "failed")).ends({ error: { error: "Connection reset.", kind: "model_connection_lost" } });
   await generate(page).click();
   await expect(page.locator("p[role=alert]")).toBeVisible();
   await expect(content(page)).toHaveValue("The mill grinds at night.");
   await expect(page.getByRole("button", { name: "Remove mill" })).toBeVisible();
+});
+
+const WRITTEN = { draft: { lore_entries: [
+  { keys: ["the keeper", "elise"], content: "She keeps it, again." },
+  { keys: ["docks"], content: "Where salt is sold." },
+] } };
+
+test("an entry finished and saved with a new card while it is written keeps its subject once the form opens again", async ({ page, request }) => {
+  const name = `Finished ${Date.now()}`;
+  await page.goto("/#/characters/new");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  const job = await heldJob(page, "saved-meanwhile");
+  await content(page).fill("Élise keeps the toll bridge.");
+  await brief(page).fill("A seller of maps");
+  await generate(page).click();
+  await expect(stop(page)).toBeVisible();
+  await keys(page).fill("Élise");
+  await page.getByRole("button", { name: "Create card" }).click();
+  await expect(page).toHaveURL(/#\/characters\/(?!new$)[^/]+$/);
+  const id = page.url().split("/").pop()!;
+
+  await page.getByRole("link", { name: "Edit" }).click();
+  await expect(stop(page)).toBeVisible();
+  job.ends(WRITTEN);
+  await expect(entryBox(page, "Where salt is sold.")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${id}$`));
+  expect(await loreOf(request, id)).toEqual([
+    { keys: ["Élise"], content: "Élise keeps the toll bridge." },
+    { keys: ["docks"], content: "Where salt is sold." },
+  ]);
+});
+
+test("an entry begun, finished and saved while the card is written keeps its subject once the form opens again", async ({ page, request }) => {
+  const card = await makeCharacter(request, FULL);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  const job = await heldJob(page, "begun-since");
+  await brief(page).fill("A seller of maps");
+  await generate(page).click();
+  await expect(stop(page)).toBeVisible();
+  await keys(page).fill("Élise");
+  await content(page).fill("Élise keeps the toll bridge.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/characters/${card.id}$`));
+
+  await page.getByRole("link", { name: "Edit" }).click();
+  await expect(stop(page)).toBeVisible();
+  // The book's own "gate", which the card was asked for with, is no subject kept from it.
+  const guard = { keys: ["gate", "the guard"], content: "He opens it at dawn." };
+  job.ends({ draft: { lore_entries: [...WRITTEN.draft.lore_entries, guard] } });
+  await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedLore", { count: 2 }) })).toBeVisible();
+  await expect(entryBox(page, "Where salt is sold.")).toBeVisible();
+  await expect(entryBox(page, guard.content)).toBeVisible();
+  await expect(entryBox(page, /, again\.$/)).toHaveCount(0);
+});
+
+test("a start asked again after its answer was lost leaves out the twin of an entry added between the two", async ({ page, request }) => {
+  const card = await makeCharacter(request, FULL);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  // The server begins the card, and the page never hears of it.
+  const ids: string[] = [];
+  let lost = true;
+  await page.route("**/api/characters/assist", async (route) => {
+    const answer = await route.fetch();
+    ids.push((await answer.json()).id);
+    if (lost) await route.abort();
+    else await route.fulfill({ response: answer });
+    lost = false;
+  });
+  await content(page).fill("Nobody has lit it since the flood.");
+  // The stand-in model answers with one entry, its keyword "lighthouse".
+  await brief(page).fill("A seller of maps MOCK_LORE");
+  await generate(page).click();
+  await expect(page.locator("p[role=alert]")).toBeVisible();
+
+  await keys(page).fill("Líghthouse");
+  await page.getByRole("button", { name: t("lorebook.addEntryButton") }).click();
+  const ended = cardEnds(page);
+  await generate(page).click();
+  await ended;
+  expect(ids).toEqual([ids[0], ids[0]]);
+  await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedNothing") })).toBeVisible();
+  await expect(entryBox(page, "The lighthouse keeper is her brother.")).toHaveCount(0);
+  await expect(entryBox(page, "Nobody has lit it since the flood.")).toHaveCount(1);
+});
+
+test("an entry added before the card is asked for shares a keyword with a new one, which covers something else", async ({ page, request }) => {
+  const card = await makeCharacter(request, FULL);
+  await page.goto(`/#/characters/${card.id}/edit`);
+  const job = await heldJob(page, "told-of-it");
+  await keys(page).fill("harbour");
+  await content(page).fill("The harbour freezes in winter.");
+  await page.getByRole("button", { name: t("lorebook.addEntryButton") }).click();
+  await brief(page).fill("A seller of maps");
+  await generate(page).click();
+  await expect(stop(page)).toBeVisible();
+  job.ends({ draft: { lore_entries: [{ keys: ["harbour", "quay"], content: "Where the boats unload." }] } });
+  await expect(page.getByRole("status").filter({ hasText: t("characters.assist.addedLore", { count: 1 }) })).toBeVisible();
+  await expect(entryBox(page, "Where the boats unload.")).toBeVisible();
 });
 
 test("a form whose only change is an entry being typed asks before it is left", async ({ page, request }) => {

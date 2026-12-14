@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DataError } from "@/data/errors";
 import type { AssistState } from "@/data";
 import {
-  clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, formatClock, jobIdsOf, keepJobId, kept,
+  addedSince, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, formatClock, jobIdsOf, keepJobId, kept,
   moveJob, nothingMissing, addedToAFullCard, outcome, progress, rememberJob, rememberedJob, scopeOf, withoutTwins,
   type Followed,
 } from "./assist";
@@ -24,8 +24,8 @@ describe("a job being remembered", () => {
   beforeEach(() => useStorage(new MemoryStorage()));
 
   test("is kept for its card until it is forgotten, and not for another", () => {
-    rememberJob("c1", { id: "j1", brief: "A tired keeper", kind: "scenario" });
-    expect(rememberedJob("c1")).toEqual({ id: "j1", brief: "A tired keeper", kind: "scenario" });
+    rememberJob("c1", { id: "j1", brief: "A tired keeper", kind: "scenario", told: [["gate", "the door"], []] });
+    expect(rememberedJob("c1")).toEqual({ id: "j1", brief: "A tired keeper", kind: "scenario", told: [["gate", "the door"], []] });
     expect(rememberedJob("c2")).toBeNull();
     expect(rememberedJob("new")).toBeNull();
     forgetJob("c1");
@@ -35,15 +35,25 @@ describe("a job being remembered", () => {
   test("goes under a key of its own, with the card's id, or new for a card not saved yet", () => {
     const storage = new MemoryStorage();
     useStorage(storage);
-    rememberJob(scopeOf(undefined), { id: "j1", brief: "x", kind: "character" });
-    rememberJob(scopeOf("c1"), { id: "j2", brief: "y", kind: "character" });
+    rememberJob(scopeOf(undefined), { id: "j1", brief: "x", kind: "character", told: [] });
+    rememberJob(scopeOf("c1"), { id: "j2", brief: "y", kind: "character", told: [] });
     expect(Object.keys(storage).sort()).toEqual(["evermind:assist:c1", "evermind:assist:new"]);
-    expect(JSON.parse(storage.getItem("evermind:assist:new")!)).toEqual({ id: "j1", brief: "x", kind: "character" });
+    expect(JSON.parse(storage.getItem("evermind:assist:new")!)).toEqual({ id: "j1", brief: "x", kind: "character", told: [] });
   });
 
   test("a kind nobody knows, in storage, is a character", () => {
     localStorage.setItem("evermind:assist:c1", JSON.stringify({ id: "j1", brief: "x", kind: "poem" }));
     expect(rememberedJob("c1")?.kind).toBe("character");
+  });
+
+  test("of what it was told, what is no list of keywords, in storage, is nothing", () => {
+    const told = (kept: unknown) => {
+      localStorage.setItem("evermind:assist:c1", JSON.stringify({ id: "j1", brief: "x", kind: "character", told: kept }));
+      return rememberedJob("c1")?.told;
+    };
+    expect(told(undefined)).toEqual([]);
+    expect(told("gate")).toEqual([]);
+    expect(told([["gate", 7], "door", null])).toEqual([["gate"]]);
   });
 
   test.each([
@@ -57,7 +67,7 @@ describe("a job being remembered", () => {
 
   test("blocked storage loses the job and nothing else", () => {
     blockStorage();
-    expect(() => rememberJob("c1", { id: "j1", brief: "x", kind: "character" })).not.toThrow();
+    expect(() => rememberJob("c1", { id: "j1", brief: "x", kind: "character", told: [] })).not.toThrow();
     expect(rememberedJob("c1")).toBeNull();
     expect(() => forgetJob("c1")).not.toThrow();
   });
@@ -68,7 +78,7 @@ describe("a job being remembered", () => {
       throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
     };
     useStorage(full);
-    expect(() => rememberJob("c1", { id: "j1", brief: "x", kind: "character" })).not.toThrow();
+    expect(() => rememberJob("c1", { id: "j1", brief: "x", kind: "character", told: [] })).not.toThrow();
     expect(rememberedJob("c1")).toBeNull();
   });
 });
@@ -77,14 +87,14 @@ describe("a job that follows its card", () => {
   beforeEach(() => useStorage(new MemoryStorage()));
 
   test("a job begun on a card not saved yet is the saved card's, and the next new card does not find it", () => {
-    rememberJob("new", { id: "j1", brief: "A keeper", kind: "scenario" });
+    rememberJob("new", { id: "j1", brief: "A keeper", kind: "scenario", told: [["gate"]] });
     moveJob("new", "c1");
-    expect(rememberedJob("c1")).toEqual({ id: "j1", brief: "A keeper", kind: "scenario" });
+    expect(rememberedJob("c1")).toEqual({ id: "j1", brief: "A keeper", kind: "scenario", told: [["gate"]] });
     expect(rememberedJob("new")).toBeNull();
   });
 
   test("with no job, nothing moves, and a job of the saved card is not touched", () => {
-    rememberJob("c1", { id: "j2", brief: "x", kind: "character" });
+    rememberJob("c1", { id: "j2", brief: "x", kind: "character", told: [] });
     moveJob("new", "c1");
     expect(rememberedJob("c1")?.id).toBe("j2");
   });
@@ -120,7 +130,7 @@ describe("the jobs that wrote a card not saved yet", () => {
   });
 
   test("move with the running job to the card it became", () => {
-    rememberJob("new", { id: "j2", brief: "A keeper", kind: "character" });
+    rememberJob("new", { id: "j2", brief: "A keeper", kind: "character", told: [] });
     keepJobId("new", "j1");
     keepJobId("new", "j2");
     moveJob("new", "c1");
@@ -585,6 +595,25 @@ describe("the entries a job wrote that the card has by its end", () => {
   test("a lorebook left with nothing is missing, the one being typed not counted, unless the book has one", () => {
     expect(withoutTwins(ended(entry("docks")), [], ["docks"])).toMatchObject({ lore: [], missing: ["tags", "lore_entries"] });
     expect(withoutTwins(ended(entry("docks")), [entry("gate")], ["docks"])).toMatchObject({ lore: [], missing: ["tags"] });
+  });
+});
+
+describe("the entries a job was not told of", () => {
+  const entry = (...keys: string[]) => ({ keys });
+
+  test("are those added since, whichever order the book is in", () => {
+    const book = [entry("Élise"), entry("gate", "the door"), entry("harbour")];
+    expect(addedSince(book, [["harbour"], ["gate", "the door"]])).toEqual([entry("Élise")]);
+    expect(addedSince(book, [])).toEqual(book);
+  });
+
+  test("one finished with a keyword more than it was told with is one of them, and so is a second on the same keywords", () => {
+    expect(addedSince([entry("mill", "the miller")], [["mill"]])).toEqual([entry("mill", "the miller")]);
+    expect(addedSince([entry("harbour"), entry("harbour")], [["harbour"]])).toEqual([entry("harbour")]);
+  });
+
+  test("a save, which drops the spaces around a keyword and one of spaces, makes none of them new", () => {
+    expect(addedSince([entry("gate"), entry()], [[" gate ", " "], [""]])).toEqual([]);
   });
 });
 

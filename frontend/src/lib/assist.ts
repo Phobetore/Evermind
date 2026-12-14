@@ -21,6 +21,9 @@ export interface RememberedJob {
   id: string;
   brief: string;
   kind: Kind;
+  /** The keywords of each entry the lorebook had when the job was asked for: kept with the job, which
+   *  may end after a save, a reload, or on a page opened since. */
+  told: string[][];
 }
 
 /** What a card is called while it is not saved: there is one such card in the form at a time. */
@@ -37,7 +40,13 @@ export function rememberedJob(scope: string): RememberedJob | null {
   try {
     const kept = JSON.parse(data.device.get(PREFIX + scope) ?? "null");
     if (typeof kept?.id !== "string" || typeof kept?.brief !== "string") return null;
-    return { id: kept.id, brief: kept.brief, kind: kept.kind === "scenario" ? "scenario" : "character" };
+    return {
+      id: kept.id,
+      brief: kept.brief,
+      kind: kept.kind === "scenario" ? "scenario" : "character",
+      told: (Array.isArray(kept.told) ? kept.told : []).filter(Array.isArray)
+        .map((keys: unknown[]) => keys.filter((key) => typeof key === "string")),
+    };
   } catch {
     return null; // nothing readable was kept
   }
@@ -200,6 +209,19 @@ export function outcome(state: AssistState): AssistOutcome {
     stopped: state.stopped,
     error: state.error,
   };
+}
+
+/** The entries of the book a job was not told of: typed, or finished, since it was asked for. By
+ *  their keywords, as a save gives every entry another id. */
+export function addedSince<T extends { keys: string[] }>(book: T[], told: string[][]): T[] {
+  const named = (keys: string[]) => JSON.stringify(keys.map((key) => key.trim()).filter(Boolean));
+  const left = new Map<string, number>();
+  for (const keys of told) left.set(named(keys), (left.get(named(keys)) ?? 0) + 1);
+  return book.filter(({ keys }) => {
+    const n = left.get(named(keys)) ?? 0;
+    left.set(named(keys), n - 1);
+    return n <= 0;
+  });
 }
 
 const keyed = (lore: { keys: string[] }[]) => lore.some((entry) => entry.keys.some((key) => key.trim()));

@@ -13,7 +13,7 @@ import { useConfirm } from "@/components/ui/Confirm";
 import { data, DataError, type AssistField, type AssistState, type CharacterInput, type OriginalCard } from "@/data";
 import { useT } from "@/i18n/useT";
 import {
-  addedToAFullCard, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId,
+  addedSince, addedToAFullCard, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId,
   moveJob, nothingMissing, outcome, rememberJob, rememberedJob, scopeOf, withoutTwins,
 } from "@/lib/assist";
 import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard, type RereadMode } from "@/lib/cards";
@@ -167,8 +167,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const created = useRef("");
   // The card a job belongs to: a card saved meanwhile is no longer "new".
   const scopeNow = useCallback(() => scopeOf(initial?.id || created.current), [initial?.id]);
-  // A start whose answer was lost, which may have begun a job: asked again for the same brief, it is that job.
-  const lostStart = useRef<{ clientId: string; brief: string } | null>(null);
+  // A start whose answer was lost, which may have begun a job: asked again for the same brief, it is that
+  // job, which was told of the book as it was then.
+  const lostStart = useRef<{ clientId: string; brief: string; told: string[][] } | null>(null);
 
   useEffect(() => {
     data.connections?.models.list().then(setAis).catch(() => {});
@@ -193,8 +194,8 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const settled = useRef("");
   const here = useRef(false);
   const job = useRef("");
-  // The entries of the book the job was told of: any other was typed since.
-  const told = useRef(new Set(initial?.lore_entries.map((entry) => entry.id)));
+  // The entries of the book the job was told of, by their keywords: any other was typed since.
+  const told = useRef(remembered?.told ?? []);
   // What the callbacks below need of the page as it is now, without being made again for it.
   const latest = useRef({ t, kind: draft.kind, draft, loreEntries, loreDraft });
   useEffect(() => {
@@ -207,7 +208,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     if (settled.current === state.id) return;
     settled.current = state.id;
     const { loreEntries: book, loreDraft: typing } = latest.current;
-    const since = book.filter((entry) => !told.current.has(entry.id)).flatMap((entry) => entry.keys);
+    const since = addedSince(book, told.current).flatMap((entry) => entry.keys);
     const ended = withoutTwins(outcome(state), book, [...since, ...(draftHeld(typing)?.keys ?? [])]);
     // A card that lacked nothing when the job ended gets entries alone: what came is what is said.
     const full = nothingMissing(latest.current.draft, latest.current.loreEntries);
@@ -328,6 +329,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     setAssistNote(null);
     setSeen({ state: null, at: Date.now() });
     const clientId = clientIdFor(lostStart.current, brief);
+    const toldNow = lostStart.current?.clientId === clientId
+      ? lostStart.current.told
+      : loreEntries.map((entry) => entry.keys);
     try {
       const existing: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(draft)) {
@@ -336,7 +340,6 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       }
       delete existing.kind;
       existing.lore_entries = loreEntries.length > 0 ? loreEntries : undefined;
-      told.current = new Set(loreEntries.map((entry) => entry.id));
       // The entry being typed, apart from the book's: a subject the assistant leaves to the person.
       const held = draftHeld(loreDraft);
       if (held) existing.lore_draft = held;
@@ -352,13 +355,14 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       });
       // Written down before anything else: from here the job is the server's, and a page that is
       // left or reloaded from now on finds it again.
-      rememberJob(scopeNow(), { id, brief, kind: draft.kind });
+      told.current = toldNow;
+      rememberJob(scopeNow(), { id, brief, kind: draft.kind, told: toldNow });
       // A card not saved yet claims it at its first save.
       if (!cardId) keepJobId(scopeNow(), id);
       lostStart.current = null;
       if (here.current) watch(id);
     } catch (e) {
-      lostStart.current = isUnanswered(e) ? { clientId, brief } : null;
+      lostStart.current = isUnanswered(e) ? { clientId, brief, told: toldNow } : null;
       setAssistError(describeError(e, t, t("characters.assist.generateError")));
       setGenerating(false);
       setSeen(null);
