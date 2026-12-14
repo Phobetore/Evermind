@@ -156,7 +156,7 @@ test("the way back from a fact forgotten is where the fact was, on a small phone
 
   await expect(panel.getByRole("button", { name: "Fact number 1 of a long list.", exact: true })).toBeHidden();
   await expect(panel.getByRole("button", { name: said("undo", undefined, "de"), exact: true })).toBeInViewport();
-  await expect(panel.getByRole("status")).toHaveText(said("forgotten", undefined, "de"));
+  await expect(panel.getByRole("status").and(panel.locator("[data-facts-told]"))).toHaveText(said("forgotten", undefined, "de"));
   expect(await factsMisfit(page), "forgotten in place, at 320px in de").toEqual([]);
 });
 
