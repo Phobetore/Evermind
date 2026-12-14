@@ -318,7 +318,7 @@ test("Enter in the name's box goes to the button that starts the story, in view 
   const dialog = await startOn(page, character.id);
   const name = dialog.getByRole("textbox", { name: fr("cards.startChatModal.nameLabel") });
   await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px"));
-  await settled(page);
+  await settled(page, true);
   await name.fill("Élise");
   await name.press("Enter");
 
