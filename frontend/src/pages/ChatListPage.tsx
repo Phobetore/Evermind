@@ -31,7 +31,7 @@ export function ChatListPage() {
   const confirm = useConfirm();
   // The conversation whose card is shown in short, and the personas, for the {{user}} of its card.
   const [summaryOf, setSummaryOf] = useState<Conversation | null>(null);
-  const [personas, setPersonas] = useState<Persona[]>([]);
+  const [personas, setPersonas] = useState<Persona[] | null>(null);
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -325,7 +325,7 @@ export function ChatListPage() {
       {summaryOf?.character && (
         <CardSummary
           character={summaryOf.character}
-          personaName={personaPlayed(personas, summaryOf.persona_id)?.name ?? null}
+          persona={personaPlayed(personas, summaryOf.persona_id)}
           onClose={() => setSummaryOf(null)}
         />
       )}

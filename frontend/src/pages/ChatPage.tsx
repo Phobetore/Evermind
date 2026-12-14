@@ -202,7 +202,9 @@ function ChatView({ id }: { id: string }) {
   // Every persona: the one the conversation is played as, found as the server finds it, and the
   // others the panel offers.
   const [personas, setPersonas] = useState<Persona[] | null>(null);
-  const persona = conversation && personas ? personaPlayed(personas, conversation.persona_id) : null;
+  const [personasFailure, setPersonasFailure] = useState<{ error: unknown } | null>(null);
+  // Undefined until they come: not the same as none.
+  const persona = conversation ? personaPlayed(personas, conversation.persona_id) : undefined;
   const [showCard, setShowCard] = useState(false);
   // Over the conversation on a phone, so open there only once asked for, and closed if the screen narrows.
   const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
@@ -609,10 +611,26 @@ function ChatView({ id }: { id: string }) {
     data.conversations.withoutMessages(id, { signal: reading.signal }).then(takeSummary, () => {});
   }, [id, summaryTaker]);
 
+  // Each read that answers is taken, over a slow link the first to come too, unless one sent after it
+  // has answered already: late, it would take back what that one brought.
+  const personasAsked = useRef(0);
+  const personasTaken = useRef(0);
+  const readPersonas = useCallback(() => {
+    const sent = ++personasAsked.current;
+    data.personas.list().then(
+      (listed) => {
+        if (sent < personasTaken.current) return;
+        personasTaken.current = sent;
+        setPersonas(listed);
+        setPersonasFailure(null);
+      },
+      (error) => {
+        if (sent === personasAsked.current) setPersonasFailure({ error });
+      },
+    );
+  }, []);
   // Read again as the panel opens or closes: a persona made or renamed meanwhile is offered there.
-  useEffect(() => {
-    data.personas.list().then(setPersonas, () => {});
-  }, [panelOpen]);
+  useEffect(readPersonas, [panelOpen, readPersonas]);
 
   const followBottom = useCallback(() => {
     const el = scrollRef.current;
@@ -1287,7 +1305,7 @@ function ChatView({ id }: { id: string }) {
                   key={message.id}
                   message={message}
                   character={character}
-                  persona={persona}
+                  persona={persona ?? null}
                   isLast={message.id === last?.id}
                   after={messages.length - 1 - placeOf.get(message.id)!}
                   busy={busy}
@@ -1438,6 +1456,8 @@ function ChatView({ id }: { id: string }) {
           backdrop={backdrop}
           persona={persona}
           personas={personas}
+          personasFailure={personasFailure}
+          onReadPersonas={readPersonas}
           busy={busy}
           storyCuts={storyCuts}
           spent={spent}
@@ -1534,7 +1554,7 @@ function ChatView({ id }: { id: string }) {
         />
       )}
       {showCard && (
-        <CardSummary character={character} personaName={persona?.name ?? null} onClose={() => setShowCard(false)} />
+        <CardSummary character={character} persona={persona} onClose={() => setShowCard(false)} />
       )}
     </div>
   );

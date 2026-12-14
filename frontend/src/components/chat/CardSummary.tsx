@@ -5,10 +5,10 @@ import { Tag } from "@/components/ui/Tag";
 import { speakingName } from "@/engine";
 import { useI18n } from "@/i18n/I18nProvider";
 import { plainPresentation } from "@/lib/cards/read";
-import { NO_PERSONA_NAME } from "@/lib/persona";
+import { nameRead } from "@/lib/persona";
 import { chosenNotes, notesVersions } from "@/lib/presentation/notes";
 import { cardText, firstCodePoints, previewMacros, smallPortrait } from "@/lib/utils";
-import type { Character } from "@/types";
+import type { Character, Persona } from "@/types";
 import { ArrowRight } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router";
@@ -17,18 +17,17 @@ import { Link } from "react-router";
  *  to the whole card. The card's page lists its conversations, which is the way back. */
 export function CardSummary({
   character,
-  personaName,
+  persona,
   onClose,
 }: {
   character: Character;
-  /** The persona the conversation is played as; null: none, and the model reads "User". */
-  personaName: string | null;
+  /** The persona the conversation is played as; null: none; undefined: not known yet. */
+  persona: Persona | null | undefined;
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
   const isScenario = character.kind === "scenario";
-  // The name the model reads in this conversation, so that the screen and the story agree.
-  const you = personaName ?? NO_PERSONA_NAME;
+  const you = nameRead(persona, t("chat.panel.sceneAnchor.youFallback"));
   const name = speakingName(character);
   const { tagline, creator_notes, creator_notes_multilingual, description, card_rules } = character;
 

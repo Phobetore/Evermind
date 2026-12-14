@@ -146,6 +146,18 @@ const fr = (key: string, vars?: Record<string, string | number>) => t(key, vars,
 const conversationsOf = async (request: APIRequestContext, id: string): Promise<number> =>
   (await (await request.get(`${API}/api/conversations?character_id=${id}`)).json()).length;
 
+/** A card that names the player, and a conversation with it, played as the persona marked if one is. */
+async function conversationNaming(request: APIRequestContext) {
+  const character = await makeCharacter(request, {
+    name: "Greeter", tagline: "{{user}} rencontre {{char}}.", scenario: "{{user}} arrive au port.",
+  });
+  return (await request.post(`${API}/api/conversations`, { data: { character_id: character.id } })).json();
+}
+
+/** The read of the personas the page sends next, answered. */
+const personasRead = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname === "/api/personas");
+
 /** The conversation's panel, once the conversation is on screen: opened before, its button may not be there yet. */
 async function panelOn(page: Page, id: string, locale?: string) {
   await page.goto(`/#/chat/${id}`);
@@ -371,11 +383,99 @@ test("in a conversation, the panel changes the persona it is played as, says onc
   expect((await conversation(request, convo.id)).persona_id).toBe(corvin.id);
 });
 
+test("until the personas come, a conversation names the player by the interface's word, never User", async ({ page, request }) => {
+  await makePersona(request, "Élise");
+  const convo = await conversationNaming(request);
+  await phoneInFrench(page);
+  let letGo = () => {};
+  const waiting = new Promise<void>((resolve) => (letGo = resolve));
+  let reads = 0;
+  await page.route("**/api/personas", async (route) => {
+    // The page's own read is late; the one the panel sends as it opens never answers.
+    if (++reads > 1) return;
+    await waiting;
+    await route.continue();
+  });
+
+  const panel = await panelOn(page, convo.id, "fr");
+  const playing = panel.getByLabel(fr("chat.panel.youArePlaying"));
+  const you = fr("chat.panel.sceneAnchor.youFallback");
+  await expect(panel.getByText(`${you} arrive au port.`, { exact: true })).toBeVisible();
+  // Its place is held meanwhile: nothing under it moves as the personas come.
+  await expect(playing).toBeDisabled();
+  await expect(playing.locator("option")).toHaveText([fr("common.loading")]);
+  letGo();
+  await expect(panel.getByText("Élise arrive au port.", { exact: true })).toBeVisible();
+  await expect(playing.locator("option")).toHaveText(["Élise"]);
+  await expect(playing).toBeEnabled();
+});
+
+test("a read of the personas that answers after a later one does not take back what that one brought", async ({ page, request }) => {
+  await makePersona(request, "Élise");
+  const convo = await conversationNaming(request);
+  await phoneInFrench(page);
+  let letGo = () => {};
+  const waiting = new Promise<void>((resolve) => (letGo = resolve));
+  let first = true;
+  await page.route("**/api/personas", async (route) => {
+    if (!first) return route.continue();
+    first = false;
+    // Read before Corvin is made, and late to arrive.
+    const response = await route.fetch();
+    await waiting;
+    await route.fulfill({ response });
+  });
+
+  await page.goto(`/#/chat/${convo.id}`);
+  await expect(page.locator("textarea").first()).toBeVisible();
+  await expect.poll(() => first).toBe(false);
+  await makePersona(request, "Corvin");
+  const panel = await openPanel(page, "fr");
+  const offered = panel.getByLabel(fr("chat.panel.youArePlaying")).locator("option");
+  await expect(offered).toHaveText(["Élise", "Corvin"]);
+  const late = personasRead(page);
+  letGo();
+  await late;
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  await expect(offered).toHaveText(["Élise", "Corvin"]);
+});
+
+test("when the personas cannot be had, a conversation's panel says so with a way to read them again, and no screen names the player User", async ({
+  page, request,
+}) => {
+  await makePersona(request, "Élise");
+  const convo = await conversationNaming(request);
+  await phoneInFrench(page);
+  let reachable = false;
+  await page.route("**/api/personas", (route) => (reachable ? route.continue() : route.abort()));
+  const you = fr("chat.panel.sceneAnchor.youFallback");
+  const summary = page.getByRole("dialog", { name: "Greeter" });
+  const about = { name: fr("chat.cardSummary.aboutAriaLabel", { name: "Greeter" }) };
+
+  await page.goto("/#/chat");
+  await page.locator(`a[href="#/chat/${convo.id}"]`).getByRole("button", about).click();
+  await expect(summary.getByText(`${you} rencontre Greeter.`, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/#/chat/${convo.id}`);
+  await page.locator("header").getByRole("button", about).click();
+  await expect(summary.getByText(`${you} rencontre Greeter.`, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const panel = await openPanel(page, "fr");
+  await expect(panel.getByText(`${you} arrive au port.`, { exact: true })).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText(fr("errors.unreachable"));
+  reachable = true;
+  await panel.getByRole("alert").getByRole("button", { name: fr("common.reload") }).click();
+  await expect(panel.getByText("Élise arrive au port.", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByLabel(fr("chat.panel.youArePlaying")).locator("option")).toHaveText(["Élise"]);
+});
+
 test("with no persona, the panel offers none and its scenario names the player User, as the model reads it", async ({
   page, request,
 }) => {
-  const character = await makeCharacter(request, { name: "Greeter", scenario: "{{user}} arrive au port." });
-  const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: character.id } })).json();
+  const convo = await conversationNaming(request);
   await phoneInFrench(page);
 
   const panel = await panelOn(page, convo.id, "fr");

@@ -2,6 +2,7 @@ import { WITH_ACTION_MS } from "@/components/chat/ChatToast";
 import type { ConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
+import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
 import { fold, speakingName } from "@/engine";
@@ -9,7 +10,7 @@ import { useT } from "@/i18n/useT";
 import { describeConsolidation, describeExtraction, inListOrder } from "@/lib/consolidation";
 import { backdropOf, useDisplay } from "@/lib/display";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
-import { NO_PERSONA_NAME } from "@/lib/persona";
+import { nameRead } from "@/lib/persona";
 import { PATIENCE_MS } from "@/lib/useTurn";
 import { cardText, smallPortrait } from "@/lib/utils";
 import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
@@ -34,6 +35,8 @@ export function ChatSidePanel({
   backdrop,
   persona,
   personas = null,
+  personasFailure = null,
+  onReadPersonas = () => {},
   busy = false,
   storyCuts = 0,
   spent = null,
@@ -47,10 +50,15 @@ export function ChatSidePanel({
   conversation: Conversation;
   /** The conversation's backdrop, as the page holds it: a choice made here goes through it. */
   backdrop: ConversationBackdrop;
-  /** The persona the conversation is played as, found as the server finds it; null: none. */
-  persona: Persona | null;
+  /** The persona the conversation is played as, found as the server finds it; null: none;
+   *  undefined: not known yet. */
+  persona: Persona | null | undefined;
   /** Every persona, to play as another; null until they come. */
   personas?: Persona[] | null;
+  /** The last read of them failed. */
+  personasFailure?: { error: unknown } | null;
+  /** Reads them again. */
+  onReadPersonas?: () => void;
   /** A reply is being written: the persona it is written for stays until it ends. */
   busy?: boolean;
   /** Changes when the server takes the memory back, with a cut or a reply written over. */
@@ -648,7 +656,18 @@ export function ChatSidePanel({
       </div>
 
       {/* Chosen here where the source takes the choice; elsewhere, said as it is. */}
-      {data.edition === "http" && personas ? (
+      {data.edition !== "http" ? (
+        persona && (
+          <div className="break-words text-sm text-mist">
+            {t("chat.panel.youArePlaying")} <span className="font-display font-semibold text-parchment-dim">{persona.name}</span>
+          </div>
+        )
+      ) : !personas && personasFailure ? (
+        <div>
+          <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
+          <LoadFailure error={personasFailure.error} onRetry={onReadPersonas} />
+        </div>
+      ) : (
         <div>
           <label className="block">
             <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
@@ -656,16 +675,17 @@ export function ChatSidePanel({
             <select
               className="field"
               value={persona?.id ?? ""}
-              disabled={busy || choosingPersona}
+              disabled={busy || choosingPersona || !personas}
               onChange={(e) => void playAs(e.target.value || null)}
             >
-              {personas.map((p) => (
+              {!personas && <option value="">{t("common.loading")}</option>}
+              {personas?.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
               {/* With a persona marked, none would be played as that one all the same. */}
-              {!personas.some((p) => p.is_default) && (
+              {personas && !personas.some((p) => p.is_default) && (
                 <option value="">{t("cards.startChatModal.noPersonaOption")}</option>
               )}
             </select>
@@ -675,12 +695,6 @@ export function ChatSidePanel({
           </p>
           {personaError && <p className="mt-1.5 break-words text-xs text-blood">{personaError}</p>}
         </div>
-      ) : (
-        persona && (
-          <div className="break-words text-sm text-mist">
-            {t("chat.panel.youArePlaying")} <span className="font-display font-semibold text-parchment-dim">{persona.name}</span>
-          </div>
-        )
       )}
 
       {/* What the text box understands: only what this app renders or does. */}
@@ -1224,8 +1238,10 @@ export function ChatSidePanel({
           <span className="ui-label mb-1.5 block">{t("chat.panel.sceneAnchor.title")}</span>
           {/* The API bounds no scenario, and it is drawn on every visit to a conversation. */}
           <PlainText
-            // The name the model reads, so that the screen and the story agree.
-            text={cardText(character.scenario, character.card_rules, speakingName(character), persona?.name ?? NO_PERSONA_NAME)}
+            text={cardText(
+              character.scenario, character.card_rules, speakingName(character),
+              nameRead(persona, t("chat.panel.sceneAnchor.youFallback")),
+            )}
             className="text-sm leading-relaxed text-mist"
           />
         </div>
