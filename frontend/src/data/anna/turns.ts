@@ -1400,12 +1400,22 @@ export async function stopBeforeRemoving(conversationId: string): Promise<void> 
   }
 }
 
+/** Where the character's line begins (`marks`) in what a pen wrote so far, or -1. The thinking a
+ *  model may write first can quote it, and is passed over; what follows is searched as the model
+ *  wrote it, for `stripThought` takes away the line break such a line begins with. */
+function otherLineAt(raw: string, marks: readonly string[]): number {
+  const from = thoughtFirst(raw) ? raw.indexOf("</think>") : 0;
+  if (from < 0) return -1;
+  const found = marks.map((mark) => raw.indexOf(mark, from)).filter((at) => at >= 0);
+  return found.length ? Math.min(...found) : -1;
+}
+
 /** What the pen wrote, read from a plain stream as a reply is, and stopped as one is: each time
  *  REPEAT_CHECK_CHARS more have come, and once it all came, it is looked at for a repeat. `kept`: what
  *  is kept of one that repeats itself, fixed where it was seen to; null when it did not. It ends too
  *  where the character's line begins (`marks`), as a reply ends at the person's: the server asks its
- *  model to stop there, which this host cannot be asked. Leaving the stream closes it at the host. A
- *  failure on the way gives none of its words. */
+ *  model to stop there, which this host cannot be asked, and nothing from there on is kept. Leaving
+ *  the stream closes it at the host. A failure on the way gives none of its words. */
 async function readPen(call: PlainCall, typed: string, speaker: string, other: string, marks: readonly string[]) {
   let raw = "";
   let thought = 0;
@@ -1422,8 +1432,9 @@ async function readPen(call: PlainCall, typed: string, speaker: string, other: s
     if (event.type === "delta") {
       raw += event.text;
       arrived += codePoints(event.text);
-      const said = stripThought(raw);
-      if (marks.some((mark) => said.includes(mark))) {
+      const at = otherLineAt(raw, marks);
+      if (at >= 0) {
+        raw = raw.slice(0, at);
         stop = "stop_sequence";
         break;
       }

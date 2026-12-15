@@ -309,6 +309,17 @@ describe("a pen that repeats itself", () => {
     expect(await learned(s.store)).toBeNull();
   });
 
+  test("a pen that begins the character's line right after its thinking gives the box none of it, and is ended there", async () => {
+    for (const blanks of ["\n", "\n\n"]) {
+      const s = await scene();
+      s.store.model.queue("stream", writes(`<think>Hm, elle parle.</think>${blanks}Ana: ${times("Entrez donc.", 60)}`));
+      await expect(s.press("*Je pose la lanterne*"), JSON.stringify(blanks)).rejects.toMatchObject({ kind: "model_empty", status: 502 });
+      expect(s.left().closed).toBe(true);
+      expect(s.left().early).toBeGreaterThan(3 * SECOND);
+      expect(await learned(s.store)).toBeNull();
+    }
+  });
+
   test("a pen stopped writes nothing to the store and leaves no turn", async () => {
     const s = await scene();
     const before = await server(s.store).list({ prefix: "" });
