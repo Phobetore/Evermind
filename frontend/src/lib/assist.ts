@@ -21,10 +21,30 @@ export interface RememberedJob {
   id: string;
   brief: string;
   kind: Kind;
-  /** The keywords of each entry the lorebook had when the job was asked for: kept with the job, which
-   *  may end after a save, a reload, or on a page opened since. */
-  told: string[][];
+  /** The entries the lorebook had when the job was asked for (`toldOf`): kept with the job, which may
+   *  end after a save, a reload, or on a page opened since. */
+  told: string[];
 }
+
+/** A short stand-in for the keywords of an entry, as a save keeps them: the 53 bits of cyrb53,
+ *  too many for two entries to share them by chance. A lorebook of a thousand entries told so takes
+ *  some 16 KB of what the device may keep, however long its keywords. */
+function fingerprint(keys: string[]): string {
+  const text = JSON.stringify(keys.map((key) => key.trim()).filter(Boolean));
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    a = Math.imul(a ^ unit, 0x9e3779b1);
+    b = Math.imul(b ^ unit, 0x5f356495);
+  }
+  a = Math.imul(a ^ (a >>> 16), 0x85ebca6b) ^ Math.imul(b ^ (b >>> 13), 0xc2b2ae35);
+  b = Math.imul(b ^ (b >>> 16), 0x85ebca6b) ^ Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+  return (0x100000000 * (b & 0x1fffff) + (a >>> 0)).toString(36);
+}
+
+/** The entries of a book as a job is told of them, and as the device keeps them with it. */
+export const toldOf = (book: { keys: string[] }[]): string[] => book.map(({ keys }) => fingerprint(keys));
 
 /** What a card is called while it is not saved: there is one such card in the form at a time. */
 export const scopeOf = (cardId: string | undefined) => cardId || "new";
@@ -44,8 +64,10 @@ export function rememberedJob(scope: string): RememberedJob | null {
       id: kept.id,
       brief: kept.brief,
       kind: kept.kind === "scenario" ? "scenario" : "character",
-      told: (Array.isArray(kept.told) ? kept.told : []).filter(Array.isArray)
-        .map((keys: unknown[]) => keys.filter((key) => typeof key === "string")),
+      // An earlier version kept the keywords themselves, in a list for each entry.
+      told: (Array.isArray(kept.told) ? kept.told : []).flatMap((entry: unknown) =>
+        typeof entry === "string" ? [entry]
+        : Array.isArray(entry) ? [fingerprint(entry.filter((key) => typeof key === "string"))] : []),
     };
   } catch {
     return null; // nothing readable was kept
@@ -210,15 +232,15 @@ export function outcome(state: AssistState): AssistOutcome {
   };
 }
 
-/** The entries of the book a job was not told of: typed, or finished, since it was asked for. By
- *  their keywords, as a save gives every entry another id. */
-export function addedSince<T extends { keys: string[] }>(book: T[], told: string[][]): T[] {
-  const named = (keys: string[]) => JSON.stringify(keys.map((key) => key.trim()).filter(Boolean));
+/** The entries of the book a job was not told of (`toldOf`): typed, or finished, since it was asked
+ *  for. By their keywords, as a save gives every entry another id. */
+export function addedSince<T extends { keys: string[] }>(book: T[], told: string[]): T[] {
   const left = new Map<string, number>();
-  for (const keys of told) left.set(named(keys), (left.get(named(keys)) ?? 0) + 1);
+  for (const entry of told) left.set(entry, (left.get(entry) ?? 0) + 1);
   return book.filter(({ keys }) => {
-    const n = left.get(named(keys)) ?? 0;
-    left.set(named(keys), n - 1);
+    const entry = fingerprint(keys);
+    const n = left.get(entry) ?? 0;
+    left.set(entry, n - 1);
     return n <= 0;
   });
 }

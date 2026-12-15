@@ -14,6 +14,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.doUnmock("@/data/edition");
 });
 
 /** A window on this server, with its own modules, and the calls it makes. Several are opened one
@@ -353,6 +354,37 @@ test("a message on its way that nearly fills the store holds a draft back for as
   device.set(`${DRAFT}c1`, `${draft} and more still`);
   await later(2_000);
   expect(await kept(store)).toEqual({ [`${DRAFT}c1`]: `${draft} and more still` });
+});
+
+test("a card being written on a lorebook of a thousand entries leaves a draft its room, and both are found again", async () => {
+  /** A window, and what its card form keeps of a card being written. */
+  const editorOn = async (store: FakeStore) => {
+    const { device } = await windowOn(store);
+    await device.ready;
+    return { device, ...(await import("@/lib/assist")) };
+  };
+  vi.doMock("@/data/edition", () => import("./index"));
+  const store = new FakeStore();
+  // Keywords that weigh more, together, than one value of the storage may hold.
+  const book = Array.from({ length: 1_000 }, (_, n) => ({
+    keys: Array.from({ length: 6 }, (_, k) => `the ${k} keyword of the entry ${n}, which is a long one`),
+  }));
+  expect(JSON.stringify(book).length).toBeGreaterThan(262_144);
+  // A brief nearly as long as the model's window holds.
+  const job = { id: "j1", brief: "b".repeat(45_000), kind: "character" as const };
+  const draft = "d".repeat(100_000);
+
+  const first = await editorOn(store);
+  first.device.set(`${DRAFT}c1`, draft);
+  first.rememberJob("card", { ...job, told: first.toldOf(book) });
+  await later(2_000);
+
+  const second = await editorOn(store);
+  expect(second.device.get(`${DRAFT}c1`)).toBe(draft);
+  const found = second.rememberedJob("card")!;
+  expect(found).toMatchObject(job);
+  const typed = { keys: ["mill"] };
+  expect(second.addedSince([...book, typed], found.told)).toEqual([typed]);
 });
 
 test("the host's language is handed on as it is", async () => {
