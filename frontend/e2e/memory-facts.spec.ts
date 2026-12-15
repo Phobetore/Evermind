@@ -13,7 +13,7 @@ const said = (key: string, vars?: Record<string, string | number>, locale = "en"
 
 type Fact = {
   id: string; content: string; source: string; is_pinned: boolean; previous_content: string | null;
-  corrected_at: number | null; created_at: string;
+  corrected_at: number | null; created_at: string; source_position: number;
 };
 
 const factsOf = async (request: APIRequestContext, id: string): Promise<Fact[]> =>
@@ -94,6 +94,21 @@ test("a fact is corrected where it stands, and is the person's from then on", as
   await panel.getByRole("button", { name: t("common.cancel"), exact: true }).click();
   await expect(box).toBeHidden();
   await expect(fact).toBeFocused();
+});
+
+test("a fact says the message it comes from, counted from the first as a person counts", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { convo } = await withFacts(request);
+  // The opening, the question and the reply: the pass reads up to the third.
+  const facts = await factsOf(request, convo.id);
+  expect(facts.map((fact) => fact.source_position)).toContain(2);
+  const panel = await opened(page, convo.id, "fr");
+  for (const fact of facts.filter((each) => each.source_position > 0)) {
+    const told = said("messageBadge", { number: fact.source_position + 1 }, "fr");
+    const button = panel.getByRole("button", { name: fact.content, exact: true });
+    await expect(button.getByText(told, { exact: true })).toBeVisible();
+    await expect(button).toHaveAccessibleDescription(told);
+  }
 });
 
 test("a fact forgotten can be had back for nine seconds, and from the forgotten after", async ({ page, request }) => {
@@ -216,7 +231,7 @@ test("a fact the memory corrected says so, shows what it said, and puts that bac
   expect(fact, "the mock's second pass corrects a fact").toBeTruthy();
   const panel = await opened(page, convo.id);
 
-  const badge = panel.getByRole("button", { name: said("correctedBadge", { turn: fact.corrected_at! }), exact: true });
+  const badge = panel.getByRole("button", { name: said("correctedBadge", { number: fact.corrected_at! + 1 }), exact: true });
   await expect(badge).toHaveAttribute("aria-expanded", "false");
   await badge.click();
   await expect(badge).toHaveAttribute("aria-expanded", "true");
@@ -242,7 +257,7 @@ test("a fact put back to the words a later pass wrote again is listed once", asy
     "the third pass writes the old words again").toHaveLength(1);
   const panel = await opened(page, convo.id);
 
-  await panel.getByRole("button", { name: said("correctedBadge", { turn: fact.corrected_at! }), exact: true }).click();
+  await panel.getByRole("button", { name: said("correctedBadge", { number: fact.corrected_at! + 1 }), exact: true }).click();
   await panel.getByRole("button", { name: said("putBack"), exact: true }).click();
 
   await expect(panel.getByRole("button", { name: said("putBack"), exact: true })).toBeHidden();
@@ -521,7 +536,7 @@ for (const locale of ["en", "fr", "de", "es"]) {
     await expect(panel.getByRole("button", { name: said("showAll", { count: facts.length }, locale), exact: true })).toBeVisible();
     expect(await factsMisfit(page), `listed, at 320px in ${locale}`).toEqual([]);
 
-    await panel.getByRole("button", { name: said("correctedBadge", { turn: corrected.corrected_at! }, locale), exact: true }).click();
+    await panel.getByRole("button", { name: said("correctedBadge", { number: corrected.corrected_at! + 1 }, locale), exact: true }).click();
     await expect(panel.getByRole("button", { name: said("putBack", undefined, locale), exact: true })).toBeVisible();
     expect(await factsMisfit(page), `corrected, at 320px in ${locale}`).toEqual([]);
 
@@ -534,5 +549,42 @@ for (const locale of ["en", "fr", "de", "es"]) {
     await expect(panel.getByRole("button", { name: said("undo", undefined, locale), exact: true })).toBeVisible();
     await panel.getByText(said("forgottenList", { count: 1 }, locale), { exact: true }).click();
     expect(await factsMisfit(page), `forgotten, at 320px in ${locale}`).toEqual([]);
+  });
+}
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  // A placeholder cannot be scrolled: what its box has no room for is never read.
+  test(`the box a fact is added in says what it is for whole, its button under it on a small phone with very large text, in ${locale}`, async ({ page, request }) => {
+    const convo = await makeConversation(request);
+    await inLocale(page, locale);
+    const placeholder = said("addPlaceholder", undefined, locale);
+    for (const [width, height, root] of [[390, 844, ""], [320, 640, "32px"]] as const) {
+      await page.setViewportSize({ width, height });
+      if (root) await page.addInitScript(rootAt, root);
+      await page.goto(`/#/chat/${convo.id}`);
+      // The second time the address is the same: only a reload runs the larger root.
+      await page.reload();
+      await expect(page.locator("textarea").first()).toBeVisible();
+      const panel = await openPanel(page, locale);
+      if (root) expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
+      const box = panel.getByPlaceholder(placeholder, { exact: true });
+      const add = panel.getByRole("button", { name: said("addAriaLabel", undefined, locale), exact: true });
+      await box.scrollIntoViewIfNeeded();
+      const cut = async () => (await misfits(page, "aside:has(textarea)", { words: true }))
+        .filter((line) => line.startsWith(`the placeholder "${placeholder.slice(0, 40)}"`));
+      await expect.poll(cut, `at ${width}px`).toEqual([]);
+      const [field, button] = [(await box.boundingBox())!, (await add.boundingBox())!];
+      expect(Math.min(button.width, button.height), `the button's target at ${width}px`).toBeGreaterThanOrEqual(44);
+      if (root) {
+        expect(button.y, "the button is not under the box").toBeGreaterThanOrEqual(field.y + field.height);
+        const row = await box.evaluate((el) => el.parentElement!.getBoundingClientRect().width);
+        expect(field.width, "the box does not take the whole row").toBeGreaterThanOrEqual(row - 1);
+      } else {
+        // Beside it, as they always were, the box as high as one line.
+        expect(Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)), "not on one row").toBeLessThan(1);
+        expect(button.x, "the button is not beside the box").toBeGreaterThanOrEqual(field.x + field.width);
+        expect(field.height, "the box is taller than a line").toBeLessThanOrEqual(button.height + 1);
+      }
+    }
   });
 }

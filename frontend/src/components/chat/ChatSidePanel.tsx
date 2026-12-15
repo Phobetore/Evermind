@@ -217,6 +217,7 @@ export function ChatSidePanel({
   // Under very large text a phone's box cuts what it says it is for, and nothing scrolls that.
   const directiveRoom = usePlaceholderRoom(t("chat.panel.directive.placeholder"));
   const summaryRoom = usePlaceholderRoom(t("chat.panel.summary.placeholder"));
+  const addRoom = usePlaceholderRoom(t("chat.panel.facts.addPlaceholder"));
   // The backdrop being asked for, until the server answers: one at a time, so that a second touch
   // while the Wi-Fi wakes up sends nothing.
   const [pending, setPending] = useState<Backdrop | null>(null);
@@ -1110,7 +1111,7 @@ export function ChatSidePanel({
                           }}
                           title={t("chat.panel.facts.editTitle")}
                           // Heard with its words by one going from fact to fact: whether it was
-                          // sent, its turn, and that it is theirs now.
+                          // sent, the message it comes from, and that it is theirs now.
                           aria-describedby={[
                             sent?.has(memory.id) ? `${beforeId}-sent` : "",
                             memory.source_position > 0 ? `${beforeId}-turn` : "",
@@ -1122,10 +1123,11 @@ export function ChatSidePanel({
                           {/* A word as long as a handle breaks where it must rather than push the row wide. */}
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             {memory.content}
-                            {/* Not part of its name, which is its words: said after them, as their turn. */}
+                            {/* Not part of its name, which is its words: said after them, as the message they
+                                come from. Its position counts from 0; a person counts the first message as 1. */}
                             {memory.source_position > 0 && (
                               <span id={`${beforeId}-turn`} aria-hidden className="ml-1 text-[0.68rem] text-mist-dim">
-                                {t("chat.panel.facts.turnBadge", { turn: memory.source_position })}
+                                {t("chat.panel.facts.messageBadge", { number: memory.source_position + 1 })}
                               </span>
                             )}
                           </span>
@@ -1139,7 +1141,8 @@ export function ChatSidePanel({
                             onClick={() => setBefore((open) => (open === memory.id ? null : memory.id))}
                             className="touch-target mb-1 text-left text-[0.68rem] text-arcane-300 underline decoration-dotted underline-offset-2 hover:text-parchment"
                           >
-                            {t("chat.panel.facts.correctedBadge", { turn: memory.corrected_at! })}
+                            {/* Counted from 1, as the message the fact comes from. */}
+                            {t("chat.panel.facts.correctedBadge", { number: memory.corrected_at! + 1 })}
                           </button>
                         )}
                       </div>
@@ -1204,12 +1207,22 @@ export function ChatSidePanel({
             </ul>}
           </details>
         )}
-        <div className="mt-2 flex gap-1.5">
-          <input
-            className="field flex-1 !py-1.5 text-sm"
+        {/* A container: under 16rem of its own width, as on a phone under very large text, the box takes
+            the row and the button goes under it. A box of one line otherwise, as high as the button, that
+            grows to the lines its placeholder needs: what a placeholder has no room for is never read. */}
+        <div className="@container/add mt-2 flex flex-wrap gap-1.5">
+          <textarea
+            ref={addRoom}
+            rows={1}
+            className="field min-w-0 flex-1 resize-none !py-1.5 text-sm pointer-coarse:min-h-11 @max-[16rem]/add:basis-full"
             value={newFact}
             onChange={(e) => setNewFact(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addFact()}
+            onKeyDown={(e) => {
+              // A fact is one line: Enter adds it rather than start another.
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              void addFact();
+            }}
             placeholder={t("chat.panel.facts.addPlaceholder")}
           />
           <button

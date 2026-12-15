@@ -87,7 +87,7 @@ test("a failed Condense is named as one, a failed pass is not, and a Condense un
   expect(button(running, "Try again")).toEqual({ disabled: true, spinning: true });
 });
 
-test("Condense says it merges the older turns' facts", () => {
+test("Condense says it merges the facts of older messages", () => {
   const html = opened({});
-  expect(html).toContain('title="Merge the redundant facts of older turns"');
+  expect(html).toContain('title="Merge the redundant facts of older messages"');
 });
