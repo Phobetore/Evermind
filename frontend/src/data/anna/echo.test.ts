@@ -384,4 +384,29 @@ describe("more of a reply that first says it again", () => {
     await until(() => ended(store, id));
     expect((await lastOf(b, id)).content).toBe(kept);
   });
+
+  test("whoever follows a turn before it says which message it writes into is sent back to ask, and then shown the reply it goes on with", async () => {
+    const { store, a, id } = await answered();
+    const reply = await lastOf(a, id);
+    store.model.queue("run", { pieces: ['"comme un homme ', "qui compte ", "ses sous."], every: 5 * SECOND });
+    // What the turn reads is slow to come: until it does, nothing says which message it writes into.
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    a.before = (_, key) => (key === `f/${id}` ? gate : undefined);
+    const going = more(a, id);
+    await until(async () => (await rootOf(store, id)).turn !== null);
+    const b = await windowOn(store);
+    const early = [a, b].map((w) => shownTo(w, id));
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    open();
+    await going;
+    await until(() => early.every((seen) => seen.over));
+    // Nothing of the reply's words under a message that is not it.
+    for (const seen of early) expect(seen.texts).toEqual([""]);
+    for (const w of [a, b]) expect(await w.data.turns.state(id)).toMatchObject({ running: true, message_id: reply.id, text: REPLY });
+    const late = [a, b].map((w) => shownTo(w, id));
+    await until(() => late.every((seen) => seen.over));
+    for (const { texts } of late) grows(texts, `${REPLY} ses sous.`);
+    expect((await lastOf(b, id)).content).toBe(`${REPLY} ses sous.`);
+  });
 });

@@ -1071,6 +1071,8 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
       T.prefix = target.content;
       T.shown = T.prefix;
     }
+    // Followed before it was known which message it writes into: whoever asks again is told.
+    if (target) for (const reader of [...T.readers]) reader({ end: true });
     T.rec.names = who;
     T.rec.cut_at = prompt.payload.stop;
     again = {
@@ -1183,7 +1185,8 @@ async function followRoot(id: string, onEvent: (event: TurnEvent) => void, signa
     }
     const now = await kv.read<TurnRoot>(keys.turn(id));
     const turn = now?.value.turn;
-    if (!now || !turn || turn.run_id !== seen.run_id) break;
+    // Its root says only now which message it writes into: whoever asks again is told that message.
+    if (!now || !turn || turn.run_id !== seen.run_id || messageOf(turn) !== messageOf(seen)) break;
     etag = now.etag;
     seen = turn;
     const text = textOf(turn);
