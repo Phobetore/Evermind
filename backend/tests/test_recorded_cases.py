@@ -298,6 +298,13 @@ def cards_order(cards):
     return _in_a_database(fill, characters_repo.list_tiles)
 
 
+async def _written_again(db, convo_id, moment):
+    """The call of a reply of ``convo_id`` written again whole, ended at ``moment``."""
+    await db.execute("INSERT INTO calls (id, conversation_id, purpose, outcome, started_at, ended_at)"
+                     " VALUES (?, ?, 'regenerate', 'whole', ?, ?)",
+                     (f"k-{convo_id}", convo_id, moment, moment))
+
+
 def conversations_order(conversations):
     async def fill(db):
         await db.execute("INSERT INTO characters (id, name, created_at, updated_at) VALUES ('c', 'C', '', '')")
@@ -308,6 +315,8 @@ def conversations_order(conversations):
                 await db.execute("INSERT INTO messages (id, conversation_id, role, position, created_at)"
                                  " VALUES (?, ?, 'user', 0, ?)",
                                  (f"m-{c['id']}", c["id"], c["last_message_at"]))
+            if c.get("rewritten_at"):
+                await _written_again(db, c["id"], c["rewritten_at"])
     return _in_a_database(fill, conversations_repo.list_all)
 
 
@@ -325,9 +334,30 @@ def conversation_shown_at(conversation):
                 await db.execute("INSERT INTO messages (id, conversation_id, role, position,"
                                  " created_at) VALUES ('m', 'v', 'user', 0, ?)",
                                  (conversation["last_message_at"],))
+            if conversation.get("rewritten_at"):
+                await _written_again(db, "v", conversation["rewritten_at"])
             await db.commit()
             [listed] = await conversations_repo.list_all(db)
             return listed["active_at"]
+    return asyncio.run(run_it())
+
+
+def fact_count(facts):
+    """How many facts the list says a conversation has."""
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await db.execute("INSERT INTO characters (id, name, created_at, updated_at)"
+                             " VALUES ('c', 'C', '', '')")
+            await db.execute("INSERT INTO conversations (id, character_id, created_at, updated_at)"
+                             " VALUES ('v', 'c', '', '')")
+            for f in facts:
+                await db.execute("INSERT INTO memories (id, conversation_id, content, created_at,"
+                                 " outdated_at, forgotten_at) VALUES (?, 'v', ?, '', ?, ?)",
+                                 (f["id"], f["id"], f["outdated_at"], f["forgotten_at"]))
+            await db.commit()
+            [listed] = await conversations_repo.list_all(db)
+            return listed["fact_count"]
     return asyncio.run(run_it())
 
 
@@ -432,7 +462,7 @@ FUNCTIONS = {f.__name__: f for f in (
     reply_ceiling,
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, conversation_shown_at, facts_order,
-    personas_order, library_order, story_titles, branch_meta,
+    personas_order, library_order, fact_count, story_titles, branch_meta,
     card_save, whole_characters, unwritten,
     memory_constants, memory_service.pass_due, memory_service.pass_window,
     memory_service.left_after_reply, memory_service.pass_ceiling, memory_service.second_ask,

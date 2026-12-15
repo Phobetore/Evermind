@@ -2002,6 +2002,81 @@
     "succeeded": null
    },
    "expected": null
+  },
+  {
+   "fn": "fact_count",
+   "name": "every fact in force",
+   "input": {
+    "facts": [
+     {
+      "id": "a",
+      "outdated_at": null,
+      "forgotten_at": null
+     },
+     {
+      "id": "b",
+      "outdated_at": null,
+      "forgotten_at": null
+     },
+     {
+      "id": "c",
+      "outdated_at": null,
+      "forgotten_at": null
+     }
+    ]
+   },
+   "expected": 3
+  },
+  {
+   "fn": "fact_count",
+   "name": "one forgotten and one found out of date are set aside, not counted",
+   "input": {
+    "facts": [
+     {
+      "id": "a",
+      "outdated_at": null,
+      "forgotten_at": null
+     },
+     {
+      "id": "b",
+      "outdated_at": 4,
+      "forgotten_at": null
+     },
+     {
+      "id": "c",
+      "outdated_at": null,
+      "forgotten_at": "2026-11-12T10:00:08+00:00"
+     },
+     {
+      "id": "d",
+      "outdated_at": null,
+      "forgotten_at": null
+     }
+    ]
+   },
+   "expected": 2
+  },
+  {
+   "fn": "fact_count",
+   "name": "one found out of date at the first message is set aside too",
+   "input": {
+    "facts": [
+     {
+      "id": "a",
+      "outdated_at": 0,
+      "forgotten_at": null
+     }
+    ]
+   },
+   "expected": 0
+  },
+  {
+   "fn": "fact_count",
+   "name": "no fact at all",
+   "input": {
+    "facts": []
+   },
+   "expected": 0
   }
  ]
 }

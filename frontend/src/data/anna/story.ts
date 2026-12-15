@@ -34,14 +34,17 @@ export type Fields = {
   play_style?: string; play_overrides?: PlayOverrides | null;
 };
 /** `edits`, `edit_n`, `edits_floor`: every change of a message already there, noted by the update
- *  that makes it (`noted`); a root from before has none. */
+ *  that makes it (`noted`); a root from before has none. `rewritten_at`: when a reply was last
+ *  written again or carried on whole, which its message, dated when it was first written, does not
+ *  say; absent while none was, and from a root from before. */
 export type Story = { id: string } & Fields &
   { pages: PageRef[]; tail: StoredMessage[]; last_position: number; recent: { k: string; p: number }[] } &
-  { edits?: { n: number; p: number }[]; edit_n?: number; edits_floor?: number };
-/** The line of the list, written in the metadata of c/{id} with every write of the root. */
+  { edits?: { n: number; p: number }[]; edit_n?: number; edits_floor?: number } & { rewritten_at?: string };
+/** The line of the list, written in the metadata of c/{id} with every write of the root. One
+ *  written before `rewritten_at` was lacks it. */
 export type Line = Pick<Fields, "character_id" | "persona_id" | "title" | "model" | "client_id" | "forked_from"
   | "created_at" | "updated_at"> & { wallpaper: string | null; message_count: number; last_message_at: string | null }
-  & Shown & Played;
+  & { rewritten_at?: string | null } & Shown & Played;
 
 /** The way a conversation plays, as the interface reads it. */
 export type Played = { play_style: string; play_overrides: PlayOverrides | null };
@@ -135,7 +138,8 @@ export function line(story: Story): Line {
     character_id: story.character_id, persona_id: story.persona_id, title: story.title, model: story.model,
     client_id: story.client_id, forked_from: story.forked_from, created_at: story.created_at,
     updated_at: story.updated_at, wallpaper: story.wallpaper ? story.wallpaper.media : null,
-    message_count: story.last_position + 1, last_message_at: last ?? null, ...backdropOf(story), ...wayOf(story),
+    message_count: story.last_position + 1, last_message_at: last ?? null, rewritten_at: story.rewritten_at ?? null,
+    ...backdropOf(story), ...wayOf(story),
   };
 }
 
@@ -1166,8 +1170,9 @@ export async function writeVersion(id: string, w: VersionWrite): Promise<{ reply
     const out = await put(id, now, spot, made, leaf);
     return tidy(id, noted({
       ...out, recent: [...out.recent, { k: w.key, p: w.target.at }].slice(-RECENT),
-      // Only a whole version dates the conversation, as the server's touch does.
-      ...(whole && r.ending !== null ? { updated_at: w.now } : {}),
+      // Only a whole version dates the conversation, as the server's touch does, and moves it up
+      // its list, as the end of the server's call does.
+      ...(whole && r.ending !== null ? { updated_at: w.now, rewritten_at: w.now } : {}),
     }, w.target.at, before), leaf);
   });
   await dropPages(id, done.before, done.after);

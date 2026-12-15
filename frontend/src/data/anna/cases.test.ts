@@ -1,15 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { conversationShownAt } from "@/lib/utils";
 import { DataError } from "../errors";
 import { checkedAssist } from "./assist";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
-import { branchMeta, checkedPatch, checkedStart, conversationOrder, storyTitles } from "./conversations";
+import { activeAt, branchMeta, checkedPatch, checkedStart, conversationOrder, storyTitles } from "./conversations";
 import { checkWritable } from "./input";
 import { byFileName } from "./library";
 import * as learning from "./learning";
 import { countedBefore } from "./hostModel";
-import { checkedFact, factOrder } from "./memories";
+import { checkedFact, factCount, factOrder } from "./memories";
 import { unwritten } from "./model";
 import * as pass from "./pass";
 import { checkedPersona, personaOrder } from "./personas";
@@ -92,14 +91,14 @@ const sortedIds = <T extends { id: string }>(rows: T[], order: (a: T, b: T) => n
 const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   input_refusal: (i) => refusalOf(i.model as string, i.body),
   cards_order: (i) => sortedIds((i.cards as Rows).map((c) => ({ ...c, name: "C" })), cardOrder),
-  conversations_order: (i) => sortedIds(i.conversations as Rows, conversationOrder),
-  // The list's own rule, for an edition whose list does not say active_at.
-  conversation_shown_at: (i) => conversationShownAt(i.conversation as Rows[number]),
+  conversations_order: (i) => sortedIds((i.conversations as Rows).map((c) => ({ ...c, active_at: activeAt(c) })), conversationOrder),
+  conversation_shown_at: (i) => activeAt(i.conversation as Rows[number]),
   story_titles: (i) => storyTitles(i.conversations as Rows, i.source as string).sort(),
   branch_meta: (i) => branchMeta(
     i.meta as Record<string, unknown>, new Map(Object.entries(i.copies as Record<string, string>)), i.ends_on_theirs as boolean,
   ),
   facts_order: (i) => sortedIds(i.facts as Rows, factOrder),
+  fact_count: (i) => factCount(i.facts as Rows),
   personas_order: (i) => sortedIds(i.personas as Rows, personaOrder),
   library_order: (i) => [...(i.filenames as string[])].sort(byFileName),
   card_save: (i) => cardSave(i.stored as string, i.request),

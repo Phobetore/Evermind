@@ -13,6 +13,7 @@ import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationPatch } from "../types";
 import { flagField, textField } from "./characters";
+import type { Meta } from "./host";
 import { atMost, checkWritable, refused } from "./input";
 import * as kv from "./kv";
 import { keys } from "./schema";
@@ -119,6 +120,14 @@ function fact(raw: Record<string, unknown>): StoredFact {
  *  sent with a turn, read by a pass or changed. */
 export const inForce = (f: StoredFact): boolean =>
   (f.outdated_at === undefined || f.outdated_at === null) && (f.forgotten_at === undefined || f.forgotten_at === null);
+
+/** How many of these facts are in force. */
+export const factCount = (facts: readonly StoredFact[]): number => facts.filter(inForce).length;
+
+/** The line of `f/{id}` in a listing, written with every write of the root, as one that leaves it
+ *  out wipes it: how many facts of the whole memory are in force, for the list of conversations to
+ *  say it without reading one. */
+const lineFor = (memory: StoredMemory): Meta => ({ fact_count: factCount(memory.facts) });
 
 /** A fact with its fields set, those that are null or empty left out. */
 function withMarks(
@@ -561,7 +570,8 @@ export async function changeMemory(
     const written = await finished(id, next.memory, next.texts ?? new Map(), leaf, root.sliced, read.bases);
     last = { before: read.memory, after: written.whole };
     return written.root;
-  });
+    // The whole memory's, never the root's: the root holds only the facts that came after its sets.
+  }, { meta: () => lineFor(last.after as StoredMemory) });
   if (done.changed) await dropUnnamed(id, last.before, last.after);
   return { memory: last.after, changed: done.changed };
 }
@@ -583,7 +593,7 @@ export async function seed(conversationId: string, memory: StoredMemory, texts: 
     if (cur) return undefined;
     const rows = memory.rows.map((r) => ({ ...r, k: "" }));
     return (await finished(conversationId, { ...memory, rows, sliced: [] }, texts, leaf)).root;
-  }, { create: true });
+  }, { create: true, meta: () => lineFor(memory) });
 }
 
 /** The memory taken back to `to` by the rules of `rewound`, the texts of the lines it needs read. */

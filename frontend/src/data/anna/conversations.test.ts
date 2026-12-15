@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { openingGreetings, type GreetingCard } from "@/engine";
+import type { Memory } from "@/types";
 import type { CharacterInput, ConversationPatch, OriginalCard } from "../types";
 import { fakePrepare } from "./fake/media";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -265,6 +266,107 @@ describe("conversations, as the server treats them", () => {
     await w.data.conversations.update(a.id, { title: "Renamed too" });
     expect((await w.data.conversations.list({ character_id: id })).map((x) => x.id)).toEqual([a.id, c.id, b.id]);
     expect((await w.data.conversations.list()).map((x) => x.id)).toContain(elsewhere.id);
+  });
+
+  /** The reply at 1 of `convo` written again, or carried on, by the turn's own write. */
+  const writtenAgain = (w: Win, convo: string, reply: string, s: number, how: { continues?: boolean; whole?: boolean } = {}) =>
+    w.story.writeVersion(convo, {
+      key: newId(), target: { id: reply, at: 1, index: 0 }, continues: how.continues ?? false, now: at(s),
+      reply: { body: " *She smiles.*", ending: how.whole === false ? null : {}, atCeiling: false, sent: null, cut: null },
+    });
+
+  test("a reply written again or carried on moves its conversation up", async () => {
+    fakeClock();
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const first = await start(w, id);
+    const second = await start(w, id);
+    const ofFirst = await say(w, first.id, "*She nods.*", { role: "assistant", created_at: at(1) });
+    const ofSecond = await say(w, second.id, "*She nods.*", { role: "assistant", created_at: at(2) });
+    const listed = async () => {
+      const list = await w.data.conversations.list();
+      return { order: list.map((c) => (c.id === first.id ? "first" : "second")), at: list[0].active_at };
+    };
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(2) });
+
+    // One cut short is no whole reply: it moves nothing.
+    await writtenAgain(w, first.id, ofFirst.id, 10, { whole: false });
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(2) });
+
+    await writtenAgain(w, first.id, ofFirst.id, 20);
+    expect(await listed()).toEqual({ order: ["first", "second"], at: at(20) });
+    await writtenAgain(w, second.id, ofSecond.id, 30, { continues: true });
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(30) });
+
+    // The message keeps the date it was first written on, and a change of the fields moves nothing.
+    pass(100_000);
+    await w.data.conversations.update(first.id, { title: "Renamed" });
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(30) });
+    expect((await w.data.conversations.list())[0].last_message_at).toBe(at(2));
+    // A branch is of the moment it was made: no reply was written again in it.
+    const branch = await w.data.messages.branch(ofSecond.id);
+    expect((await w.data.conversations.list()).find((c) => c.id === branch.id)!.active_at).toBe(branch.created_at);
+  });
+
+  test("each conversation says the moment it is placed by", async () => {
+    fakeClock();
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const made = await start(w, id);
+    expect((await w.data.conversations.list())[0].active_at).toBe(made.created_at);
+    await say(w, made.id, "one", { created_at: at(7) });
+    const [shown] = await w.data.conversations.list();
+    expect(shown.active_at).toBe(at(7));
+    const [byCard] = await w.data.conversations.list({ character_id: id });
+    expect(byCard.active_at).toBe(shown.active_at);
+  });
+
+  test("each conversation counts its messages and the facts its panel shows", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    const other = await start(w, id);
+    const facts: Memory[] = [];
+    for (const content of ["A.", "B.", "C.", "D."]) facts.push(await w.data.memories.create(told.id, { content }));
+    await w.data.memories.remove(facts[0].id);
+    // Found out of date, as a pass leaves it.
+    const memories = await import("./memories");
+    await memories.changeMemory(told.id, async (now) => ({ memory: { ...now, facts: memories.outdate(now.facts, facts[1].id, 0) } }));
+
+    const counts = async (window = w) => new Map((await window.data.conversations.list()).map((c) => [c.id, [c.message_count, c.fact_count]]));
+    expect(await counts()).toEqual(new Map([[told.id, [1, 2]], [other.id, [1, 0]]]));
+    await w.data.memories.restore!(facts[0].id);
+    expect((await counts()).get(told.id)).toEqual([1, 3]);
+    // A branch counts its own copies.
+    const branch = await w.data.messages.branch(told.messages![0].id);
+    expect((await counts()).get(branch.id)).toEqual([1, 3]);
+
+    // However many its memory keeps apart from its root.
+    for (let n = 0; n < 20; n++) await w.data.memories.create(other.id, { content: `${n} `.padEnd(1_900, "x") });
+    expect((await server(store).value<StoredMemory>(`f/${other.id}`))!.sliced).not.toEqual([]);
+    expect((await counts(await windowOn(store))).get(other.id)).toEqual([1, 20]);
+  });
+
+  test("a memory that does not say how many facts it holds leaves them out of the list, until it is written again", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const made = await start(w, id);
+    await w.data.memories.create(made.id, { content: "A." });
+    // As it was kept before it said so: the platform wipes what a write does not say again.
+    await server(store).put(`f/${made.id}`, (await server(store).value(`f/${made.id}`))!);
+    const v = await windowOn(store);
+    expect((await v.data.conversations.list())[0]).not.toHaveProperty("fact_count");
+    await v.data.memories.create(made.id, { content: "B." });
+    expect((await v.data.conversations.list())[0].fact_count).toBe(2);
+  });
+
+  test("the list asks for one listing of each kind, however many conversations there are, and reads none of them", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    for (let n = 0; n < 5; n++) {
+      const made = await start(w, id);
+      await w.data.memories.create(made.id, { content: "A." });
+    }
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    v.calls.length = 0;
+    expect(await v.data.conversations.list()).toHaveLength(5);
+    expect(v.calls.map((c) => `${c.call} ${c.key}`).sort()).toEqual(["list c/", "list char/", "list f/", "list per/"]);
   });
 
   test("a conversation read has its card, its messages or not, its backdrop, its revision and the state of its memory", async () => {

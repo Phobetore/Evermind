@@ -834,9 +834,11 @@ export async function storm(
     // As the pass will: a person's summary at 0 that it reads past tells turns past its line too.
     const rows = memory.rows.filter((row) => row.p < at).map((row) => (row.p === 0 && row.t === 1 ? { ...row, t: 2 } : row));
     // What the story owes the memory stays owed: it keeps facts of words a change since may have
-    // rewritten, which only the memory taken back drops. The next reader takes it back.
+    // rewritten, which only the memory taken back drops. The next reader takes it back. It found no
+    // fact: its line says as many as before.
     store.apply("set", {
       key: `f/${id}`, value: { ...memory, summary: `P${k}`, position: at, rows: [...rows, { p: at, t: 0, k }] },
+      metadata: raw.items(`f/${id}`)[0].metadata,
     });
     return true;
   };
@@ -1737,6 +1739,9 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
   // 4.
   for (const l of await data.conversations.list()) {
     if (!raw.alive(l.character_id)) say(`inv4 ${l.id.slice(0, 6)} is listed with its card ${raw.has(`char/${l.character_id}`) ? "marked" : "gone"}`);
+    // Whatever last wrote its memory, a pass's lease or a cut as much as a fact, said how many it holds.
+    const facts = await data.memories.list(l.id);
+    if (l.fact_count !== facts.length) say(`inv7 ${l.id.slice(0, 6)} is listed with ${l.fact_count} facts, and its panel shows ${facts.length}`);
   }
   if ((await data.personas.list()).filter((p) => p.is_default).length > 1) say("inv4 two personas are the default");
 

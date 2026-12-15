@@ -195,29 +195,35 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
   return out;
 }
 
-type Placed = Pick<Conversation, "created_at" | "updated_at" | "last_message_at">;
+/** The moment the list places a conversation by and shows: its last message, or its last change
+ *  when it has none, and a reply written again or carried on since; never before it was made, as a
+ *  branch's copied messages are. A change of its fields does not move up one with messages. */
+export function activeAt(c: Pick<story.Line, "created_at" | "updated_at" | "last_message_at" | "rewritten_at">): string {
+  const moments = [textOf(c.last_message_at ?? c.updated_at), textOf(c.created_at), textOf(c.rewritten_at)];
+  return moments.reduce((newest, moment) => (moment > newest ? moment : newest));
+}
 
-/** Newest first, by the time of the last message, or of the last change when there is none, as
- *  the server's ORDER BY: a change of its fields does not move up a conversation with messages. */
-const placedAt = (c: Placed) => {
-  const last = c.last_message_at ?? c.updated_at;
-  return last > c.created_at ? last : c.created_at;
-};
-
-export function conversationOrder(a: Placed, b: Placed): number {
-  const [x, y] = [placedAt(a), placedAt(b)];
+/** Newest first by that moment, as the server's ORDER BY. */
+export function conversationOrder(a: Pick<Conversation, "active_at">, b: Pick<Conversation, "active_at">): number {
+  const [x, y] = [textOf(a.active_at), textOf(b.active_at)];
   return x < y ? 1 : x > y ? -1 : 0;
 }
 
+/** Four listings, and the cards changed since this page last read them: what a row says of its
+ *  conversation and of its memory is in the line of each, so that neither is read. */
 async function list(query?: { character_id?: string }): Promise<Conversation[]> {
-  const [rows, cards, personas] = await Promise.all([lines(), kv.readAll<CardRoot>("char/"), kv.listKeys("per/")]);
+  const [rows, cards, personas, memories] = await Promise.all([
+    lines(), kv.readAll<CardRoot>("char/"), kv.listKeys("per/"), kv.listKeys("f/"),
+  ]);
   const live = new Map(cards.filter((item) => alive(item.value)).map((item) => [item.key.slice("char/".length), item.value]));
   const there = new Set(personas.map((item) => item.key.slice("per/".length)));
+  const counted = new Map(memories.map((item) => [item.key.slice("f/".length), item.metadata.fact_count]));
   const shown = new Map<string, Promise<Conversation["character"]>>();
   const out = await Promise.all(rows
     .filter((row) => live.has(row.character_id) && (!query?.character_id || row.character_id === query.character_id))
     .map(async (row): Promise<Conversation> => {
       if (!shown.has(row.character_id)) shown.set(row.character_id, shownCard(live.get(row.character_id)!, { whole: false }));
+      const facts = counted.get(row.id);
       return {
         id: row.id,
         character_id: row.character_id,
@@ -233,7 +239,10 @@ async function list(query?: { character_id?: string }): Promise<Conversation[]> 
         created_at: textOf(row.created_at),
         updated_at: textOf(row.updated_at),
         message_count: row.message_count,
+        // Left out for a memory not written since its line says it, rather than read for it.
+        ...(typeof facts === "number" ? { fact_count: facts } : {}),
         last_message_at: row.last_message_at ?? null,
+        active_at: activeAt(row),
         character: await shown.get(row.character_id),
       };
     }));
