@@ -1,3 +1,4 @@
+import { rewrittenMeta } from "@/engine/service";
 import type { Message } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
@@ -40,7 +41,8 @@ async function rereads(conversationId: string, id: string, position: number, cho
  *  next pass reads the newest 40 turns only (MAX_TURNS_PER_RUN), and what the memory let go before
  *  them is not read again. */
 export const messages: DataSource["messages"] = {
-  /** With `content`, `active_index` names the variant the words go into, which is then shown. */
+  /** With `content`, `active_index` names the variant the words go into, which is then shown, and
+   *  loses the marks that say how the model's words ended there. */
   async update(id, changes) {
     checkWritable(changes);
     const asked = changes.active_index ?? null;
@@ -56,8 +58,9 @@ export const messages: DataSource["messages"] = {
         throw new DataError("Variant index out of range.", { kind: "variant_out_of_range", status: 400 });
       }
       const variants = [...now.variants];
-      if (typeof changes.content === "string") variants[index] = changes.content;
-      return { ...message, variants, active_index: chosen ?? message.active_index };
+      if (typeof changes.content !== "string") return { ...message, variants, active_index: chosen ?? message.active_index };
+      variants[index] = changes.content;
+      return { ...message, variants, active_index: chosen ?? message.active_index, meta: rewrittenMeta(message.meta, index) };
     };
     const newest = await rereads(conversationId, id, position, chosen);
     if (newest) {

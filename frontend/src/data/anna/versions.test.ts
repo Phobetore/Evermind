@@ -129,6 +129,31 @@ describe("versions without a limit", () => {
     expect(whole.meta.interrupted).toEqual([1]);
   });
 
+  test("the mark of a version stopped for repeating itself goes apart with it, alone or in a pack, and comes back when it is shown", async () => {
+    // 60 KB each: the first sent apart alone. 8 KB each: those apart go together in packs.
+    for (const [size, most] of [[60_000, 5], [8_000, 60]]) {
+      const { store, a, id, reply } = await scene(size);
+      const mark = { model_id: "m", sent: "1:" };
+      await a.story.writeVersion(id, {
+        key: a.kv.id32(), target: { id: reply.id, at: 2, index: 1 }, continues: false,
+        reply: { body: text(1, size), ending: WHOLE, atCeiling: false, sent: null, cut: null, repeated: mark }, now: NOW,
+      });
+      expect((await a.story.read(id))!.messages[2].meta.repeated).toEqual({ "1": mark });
+      for (let n = 2; n <= most; n++) await regenerate(a, id, reply.id, n, size);
+      const b = await windowOn(store);
+      const now = (await b.story.read(id))!.messages[2];
+      expect(now.variants[1]).toBe("");
+      expect(now.meta.repeated).toBeUndefined();
+      expect(await b.data.messages.update(reply.id, { active_index: 1 })).toMatchObject({ content: text(1, size), meta: { repeated: { "1": mark } } });
+      // Read with every version, as a branch copies it, the mark is at its version's place.
+      await b.data.messages.update(reply.id, { active_index: most });
+      const branch = await b.data.messages.branch(reply.id);
+      const copied = (await (await windowOn(store)).story.readWhole(branch.id))!.messages[2];
+      expect(copied.variants[1]).toBe(text(1, size));
+      expect(copied.meta.repeated).toEqual({ "1": mark });
+    }
+  });
+
   test("a branch keeps every version, under names of its own", async () => {
     const { store, a, id, reply } = await scene(8_000);
     for (let n = 1; n <= 60; n++) await regenerate(a, id, reply.id, n, 8_000);

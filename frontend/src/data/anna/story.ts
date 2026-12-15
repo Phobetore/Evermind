@@ -4,7 +4,7 @@
  *  new page instead, and the root names the new one in the same write. Every change of a
  *  conversation is that one conditional write of its root. */
 import type { Backdrop, Message, PlayOverrides } from "@/types";
-import { savedVersion, titleGiven, unansweredMeta, type CeilingCut } from "@/engine/service";
+import { alsoAnswered, savedVersion, titleGiven, unansweredMeta, type CeilingCut, type RepeatMark } from "@/engine/service";
 import { DataError } from "../errors";
 import type { Asking } from "../types";
 import type { Meta } from "./host";
@@ -15,13 +15,13 @@ import { keys } from "./schema";
 
 /** A message as it is kept: without the text it shows, which a reader works out again. `away`: the
  *  versions kept apart from it, by the name of the leaf that holds them (`keys.variant`); each is
- *  "" in `variants`, and the marks it had (`interrupted`, `ceiling`, `cut`) went with it. The
- *  version shown is always in the message. */
+ *  "" in `variants`, and the marks it had (`interrupted`, `ceiling`, `cut`, `repeated`) went with
+ *  it. The version shown is always in the message. */
 export type StoredMessage = Omit<Message, "content" | "conversation_id"> & { away?: Record<string, number[]> };
 /** What a leaf of versions holds: the id of its message, and each version by its index, its text
  *  and its marks. A leaf is written once; one that holds several is a pack. */
 export type VersionLeaf = { m: string; v: Record<string, { t: string; k?: Marks }> };
-type Marks = { interrupted?: true; ceiling?: unknown; cut?: unknown };
+type Marks = { interrupted?: true; ceiling?: unknown; cut?: unknown; repeated?: unknown };
 /** A closed page: its name, its first and last positions, and the created_at of its last message. */
 export type PageRef = { n: string; f: number; l: number; at: string };
 export type Fields = {
@@ -235,13 +235,15 @@ const leavesOf = (message: StoredMessage) => new Set(awayOf(message).values());
 
 const recordOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {});
 
+/** The marks a meta keeps by version, in the order the server writes them after `interrupted`. */
+const BY_VERSION = ["ceiling", "cut", "repeated"] as const;
+
 /** The marks of version `i` in a message's meta, if it has any. */
 function marksOf(meta: Record<string, unknown>, i: number): Marks | undefined {
   const marks: Marks = {};
   if (Array.isArray(meta.interrupted) && meta.interrupted.includes(i)) marks.interrupted = true;
   const at = String(i);
-  if (Object.hasOwn(recordOf(meta.ceiling), at)) marks.ceiling = recordOf(meta.ceiling)[at];
-  if (Object.hasOwn(recordOf(meta.cut), at)) marks.cut = recordOf(meta.cut)[at];
+  for (const name of BY_VERSION) if (Object.hasOwn(recordOf(meta[name]), at)) marks[name] = recordOf(meta[name])[at];
   return Object.keys(marks).length ? marks : undefined;
 }
 
@@ -253,7 +255,7 @@ function withoutMarks(meta: Record<string, unknown>, i: number): Record<string, 
     if (left.length) out.interrupted = left;
     else delete out.interrupted;
   }
-  for (const name of ["ceiling", "cut"] as const) {
+  for (const name of BY_VERSION) {
     if (!isObject(out[name])) continue;
     const left = { ...(out[name] as Record<string, unknown>) };
     delete left[String(i)];
@@ -271,8 +273,9 @@ function withMarks(meta: Record<string, unknown>, i: number, marks: Marks | unde
     const list = Array.isArray(out.interrupted) ? out.interrupted.filter((n) => n !== i) : [];
     out.interrupted = [...list, i].sort((a, b) => a - b);
   }
-  if (Object.hasOwn(marks, "ceiling")) out.ceiling = { ...recordOf(out.ceiling), [String(i)]: marks.ceiling };
-  if (Object.hasOwn(marks, "cut")) out.cut = { ...recordOf(out.cut), [String(i)]: marks.cut };
+  for (const name of BY_VERSION) {
+    if (Object.hasOwn(marks, name)) out[name] = { ...recordOf(out[name]), [String(i)]: marks[name] };
+  }
   return out;
 }
 
@@ -888,6 +891,48 @@ export async function edit(
   return shown(got.out as StoredMessage, id);
 }
 
+/** The story from its last reply on, in order: the tail, then the closed pages before it, newest
+ *  first, for as long as they hold only messages of the person's. A page that cannot be read ends
+ *  it there: a reply is never held for a mark out of reach. */
+async function sinceLastReply(id: string, root: Story, tail: StoredMessage[]): Promise<StoredMessage[]> {
+  let found = tail;
+  for (let i = root.pages.length - 1; i >= 0 && found.every((m) => m.role === "user"); i--) {
+    let messages: readonly StoredMessage[] | null;
+    try {
+      messages = await page(keys.page(id, root.pages[i].n));
+    } catch (error) {
+      if ((error as { kind?: unknown }).kind !== "schema") throw error;
+      messages = null;
+    }
+    if (!messages) break;
+    found = [...placed(messages, root.pages[i].f), ...found];
+  }
+  return found;
+}
+
+/** The root with these metas given to the messages at these positions, in its tail or in its closed
+ *  pages. A closed page never changes: its messages go into new pages, the others stay. */
+async function withMetas(id: string, root: Story, metas: ReadonlyMap<number, Record<string, unknown>>, leaf: kv.Leaf): Promise<Story> {
+  if (!metas.size) return root;
+  const given = (m: StoredMessage) => (metas.has(m.position) ? { ...m, meta: metas.get(m.position)! } : m);
+  const pages: PageRef[] = [];
+  const writes: (() => Promise<void>)[] = [];
+  for (const p of root.pages) {
+    const messages = [...metas.keys()].some((at) => p.f <= at && at <= p.l) ? await page(keys.page(id, p.n)) : null;
+    if (!messages) {
+      pages.push(p);
+      continue;
+    }
+    for (const part of fill(placed(messages, p.f).map(given))) {
+      const name = pageName(pages.length);
+      pages.push(ref(name, part));
+      writes.push(() => leaf(keys.page(id, name), { messages: part }));
+    }
+  }
+  await leaves(writes);
+  return { ...root, pages, tail: placed(root.tail, tailStart(root)).map(given) };
+}
+
 /** What the end of a turn writes, in one update of the root. `key`: the reply's id, written once
  *  whatever happens to the answer of a write. `answering`: the person's message the reply answers,
  *  where the turn read it, and what it is then said to wait for (`null`: nothing more). `reply`:
@@ -896,15 +941,27 @@ export async function edit(
 export type TurnWrite = {
   key: string;
   answering: { id: string; at: number; unanswered: unknown } | null;
-  reply: { body: string; ending: Record<string, unknown> | null; atCeiling: boolean; sent: number | null; cut: CeilingCut | null } | null;
+  reply: {
+    body: string; ending: Record<string, unknown> | null; atCeiling: boolean; sent: number | null; cut: CeilingCut | null;
+    /** Stopped for repeating itself: its mark. */
+    repeated?: RepeatMark | null;
+  } | null;
   mustBeLast?: boolean;
   now: string;
 };
 
-/** The end of a turn: its reply as a new message, and the mark of the person's message. A reply is
- *  written only while the message it answers is still the last: one cut away or answered by another
- *  meanwhile gets none, as a reply to a story the model did not read. `answered`: whether the
- *  person's message is still there. */
+/** The reply with less in its mark, or null when there is nothing to take out. What a model is sent
+ *  of a reply stopped for its repeat (`sent`) says most of its text again: past half of what a message
+ *  holds, both do not fit. The text and the mark stay, and a model is then sent the text itself. */
+const lighter = (reply: NonNullable<TurnWrite["reply"]>): NonNullable<TurnWrite["reply"]> | null =>
+  (reply.repeated?.sent ? { ...reply, repeated: { ...reply.repeated, sent: "" } } : null);
+
+/** The end of a turn: its reply as a new message, and the mark of the person's message. A reply
+ *  answers every message of the person's since the last one, not only the newest: one left without
+ *  its reply keeps its mark until then, wherever it is kept. A reply is written only while the
+ *  message it answers is still the last: one cut away or answered by another meanwhile gets none, as
+ *  a reply to a story the model did not read. `answered`: whether the person's message is still
+ *  there. */
 export async function writeTurn(id: string, w: TurnWrite): Promise<{ reply: Message | null; answered: boolean }> {
   const got: { reply: StoredMessage | null; answered: boolean } = { reply: null, answered: false };
   const done = await aimed(id, async (now, leaf) => {
@@ -932,10 +989,10 @@ export async function writeTurn(id: string, w: TurnWrite): Promise<{ reply: Mess
     let out: Story = now;
     const writes = w.reply !== null && (w.answering === null || last);
     if (writes) {
-      const r = w.reply!;
+      let r = w.reply!;
       const madeOf = (body: string, whole: boolean): StoredMessage => {
         const saved = whole
-          ? savedVersion(null, 0, body, "", false, r.ending, r.atCeiling, r.sent, r.cut)
+          ? savedVersion(null, 0, body, "", false, r.ending, r.atCeiling, r.sent, r.cut, r.repeated ?? null)
           : savedVersion(null, 0, body, "", false, null, false, null, null);
         return {
           id: w.key, role: "assistant", variants: saved.variants, active_index: saved.active_index,
@@ -943,6 +1000,11 @@ export async function writeTurn(id: string, w: TurnWrite): Promise<{ reply: Mess
         };
       };
       let made = madeOf(r.body, true);
+      const less = lighter(r);
+      if (less && kv.sizeOf(made) > MESSAGE_MAX) {
+        r = less;
+        made = madeOf(r.body, true);
+      }
       if (kv.sizeOf(made) > MESSAGE_MAX) {
         // Longer than a message holds: kept as far as it fits, and marked cut short.
         let low = 0;
@@ -965,28 +1027,18 @@ export async function writeTurn(id: string, w: TurnWrite): Promise<{ reply: Mess
     }
     if (spot !== null) {
       const message = spot.where === "tail" ? tail[spot.index] : spot.all[spot.index];
-      const meta = unansweredMeta(isObject(message.meta) ? message.meta : {}, writes ? null : w.answering!.unanswered);
-      if (!same(meta, message.meta)) {
-        const after = { ...message, meta };
-        if (spot.where === "tail") {
-          const changed = [...out.tail];
-          changed[spot.index] = after;
-          out = { ...out, tail: changed };
-        } else {
-          // A closed page never changes: its messages go into new pages.
-          const messages = [...spot.all];
-          messages[spot.index] = after;
-          const refs: PageRef[] = [];
-          await leaves(fill(messages).map((part, i) => {
-            const name = pageName(spot!.where === "page" ? spot!.at + i : i);
-            refs.push(ref(name, part));
-            return () => leaf(keys.page(id, name), { messages: part });
-          }));
-          const pages = [...out.pages];
-          pages.splice(spot.at, 1, ...refs);
-          out = { ...out, pages };
-        }
+      const metas = new Map<number, Record<string, unknown>>();
+      const history = await sinceLastReply(id, now, tail);
+      const meta = unansweredMeta(recordOf(message.meta), writes ? null : w.answering!.unanswered);
+      // Followed by a reply, it waits for none, whatever the late end of a page that lost its turn
+      // would say: another took the turn over, and it or the next turn answered.
+      const followed = history.some((m) => m.role === "assistant" && m.position > message.position);
+      if (!followed && !same(meta, message.meta)) metas.set(message.position, meta);
+      if (writes) {
+        const also = alsoAnswered(history, message.id);
+        for (const m of history) if (also.includes(m.id)) metas.set(m.position, unansweredMeta(recordOf(m.meta), null));
       }
+      out = await withMetas(id, out, metas, leaf);
     }
     return out === now ? undefined : tidy(id, out, leaf);
   });
@@ -1050,14 +1102,15 @@ export async function writeVersion(id: string, w: VersionWrite): Promise<{ reply
     const base = w.continues ? await bringIn(id, before, w.target.index) : before;
     const index = w.continues ? w.target.index : base.variants.length;
     const existing = w.continues ? (base.variants[index] ?? "") : "";
-    const r = w.reply;
+    let r = w.reply;
     const madeOf = (body: string, whole: boolean): StoredMessage => {
       const saved = whole
-        ? savedVersion(base, index, body, existing, w.continues, r.ending, r.atCeiling, r.sent, r.cut)
+        ? savedVersion(base, index, body, existing, w.continues, r.ending, r.atCeiling, r.sent, r.cut, r.repeated ?? null)
         : savedVersion(base, index, body, existing, w.continues, null, false, null, null);
       return { ...base, variants: saved.variants, active_index: saved.active_index, meta: saved.meta };
     };
     const holds = (body: string, whole: boolean) => kv.sizeOf(bare(madeOf(body, whole), index)) <= MESSAGE_MAX;
+    if (!holds(r.body, true)) r = lighter(r) ?? r;
     let body = r.body;
     let whole = true;
     if (!holds(body, true)) {

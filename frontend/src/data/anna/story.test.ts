@@ -488,6 +488,141 @@ describe("the end of a turn", () => {
     expect((await read.read(ID))!.messages[2].meta).toEqual({ unanswered: why });
   });
 
+  /** A story of the person's messages, each still waiting, after a reply, in the tail. */
+  const marked = (letter: string, over: Partial<StoredMessage> = {}) => message(5, letter, { meta: { unanswered: true }, ...over });
+
+  test("a reply answers every message since the last one, in one write of the story", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const failed = marked("b", { meta: { client_id: "c1", unanswered: { kind: "model_empty", message: "Nothing." } } });
+    const { person, at } = await waiting(a, [message(5, "g", { role: "assistant" }), failed, message(5, "c"), marked("d")]);
+    a.calls.length = 0;
+    await a.story.writeTurn(ID, { key: "r".repeat(32), answering: { id: person.id, at, unanswered: null }, reply: reply("Hello."), now: "x" });
+    expect(sent(a)).toEqual([`c/${ID}`]);
+    const read = (await (await windowOn(store)).story.read(ID))!;
+    expect(read.messages.map((m) => m.meta.unanswered)).toEqual(Array.from({ length: 6 }, () => undefined));
+    // Only the mark goes.
+    expect(read.messages[1].meta).toEqual({ client_id: "c1" });
+  });
+
+  test("a reply leaves the marks from before the last reply", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const { person, at } = await waiting(a, [marked("a"), message(5, "g", { role: "assistant" }), marked("b")]);
+    await a.story.writeTurn(ID, { key: "r".repeat(32), answering: { id: person.id, at, unanswered: null }, reply: reply("Hello."), now: "x" });
+    const read = (await a.story.read(ID))!;
+    expect(read.messages.map((m) => m.meta.unanswered)).toEqual([true, undefined, undefined, undefined, undefined]);
+  });
+
+  test("a turn that writes no reply leaves the marks of the messages before the one it answers", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const { person, at } = await waiting(a, [marked("a")]);
+    const why = { kind: "model_empty", message: "Nothing." };
+    await a.story.writeTurn(ID, { key: "r".repeat(32), answering: { id: person.id, at, unanswered: why }, reply: null, now: "x" });
+    expect((await a.story.read(ID))!.messages.map((m) => m.meta.unanswered)).toEqual([true, why]);
+  });
+
+  /** The six long messages, the last four the person's after a reply, all but one still waiting:
+   *  pages [0, 1], [2, 3], [4], and 5 in the tail. */
+  async function acrossPages(a: Win) {
+    const roles = ["assistant", "user", "assistant", "user", "user", "user"] as const;
+    const long = sixLong().map((m, i) => ({ ...m, role: roles[i], meta: roles[i] === "user" ? { unanswered: true } : {} }));
+    await storyOf(a, long);
+    return long;
+  }
+
+  test("a reply answers the messages kept in closed pages too, in the same write of the story, and rewrites no other page", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const long = await acrossPages(a);
+    const before = (await server(store).value<Story>(`c/${ID}`)).pages.map((p) => p.n);
+    expect(before).toHaveLength(3);
+    a.calls.length = 0;
+    await a.story.writeTurn(ID, { key: "r".repeat(32), answering: { id: long[5].id, at: 5, unanswered: null }, reply: reply("Hello."), now: "x" });
+    await a.kv.idle();
+    expect(count(a, "set", `c/${ID}`)).toBeLessThanOrEqual(2);
+    const root = await server(store).value<Story>(`c/${ID}`);
+    // The first page, which no mark left, is the same one.
+    expect(root.pages[0].n).toBe(before[0]);
+    expect(root.pages.some((p) => before.slice(1).includes(p.n))).toBe(false);
+    expect(await pageKeys(store)).toEqual(named(root));
+    const b = await windowOn(store);
+    const read = (await b.story.read(ID))!;
+    expect(read.incomplete).toBe(false);
+    expect(read.messages.map((m) => m.meta.unanswered)).toEqual([undefined, true, ...Array.from({ length: 5 }, () => undefined)]);
+    expect(read.messages.map((m) => m.position)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(read.messages.slice(0, 6).map((m) => m.content.length)).toEqual(Array.from({ length: 6 }, () => 70_000));
+  });
+
+  test("a reply whose story lost a page is written all the same, the messages it can reach answered", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const long = await acrossPages(a);
+    const root = await server(store).value<Story>(`c/${ID}`);
+    await server(store).storage.delete({ key: `m/${ID}/${root.pages[1].n}` });
+    const b = await windowOn(store);
+    const done = await b.story.writeTurn(ID, { key: "r".repeat(32), answering: { id: long[5].id, at: 5, unanswered: null }, reply: reply("Hello."), now: "x" });
+    expect(done).toMatchObject({ answered: true, reply: { content: "Hello.", position: 6 } });
+    const read = (await b.story.read(ID))!;
+    expect(read.messages.map((m) => [m.position, m.meta.unanswered])).toEqual([[0, undefined], [1, true], [4, undefined], [5, undefined], [6, undefined]]);
+  });
+
+  test("the late end of a page that lost its turn never says that a message waits which a reply has answered since", async () => {
+    const late = { kind: "window_closed", message: "Gone." };
+    // Answered by the page that took the turn over, or with the next message by the next turn.
+    for (const next of [[], [message(5, "n")]]) {
+      const store = new FakeStore();
+      const a = await windowOn(store);
+      const { person, at } = await waiting(a);
+      for (const m of next) await a.story.append(ID, m, m.id);
+      const asked = next[0] ?? person;
+      const key = "r".repeat(32);
+      await a.story.writeTurn(ID, { key, answering: { id: asked.id, at: at + next.length, unanswered: null }, reply: reply("Hello."), now: "x" });
+      const b = await windowOn(store);
+      const own = next.length ? "l".repeat(32) : key;
+      expect(await b.story.writeTurn(ID, { key: own, answering: { id: person.id, at, unanswered: late }, reply: null, now: "x" }))
+        .toMatchObject({ answered: true });
+      expect((await b.story.read(ID))!.messages.filter((m) => "unanswered" in m.meta)).toEqual([]);
+    }
+  });
+
+  test("a reply stopped for repeating itself keeps its mark, as a whole reply ends", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const { person, at } = await waiting(a);
+    const repeated = { model_id: "m", sent: "Hel" };
+    await a.story.writeTurn(ID, {
+      key: "r".repeat(32), answering: { id: person.id, at, unanswered: null }, reply: { ...reply("Hello."), repeated }, now: "2026-11-29T10:00:00+00:00",
+    });
+    const read = (await a.story.read(ID))!;
+    expect(read.messages[1].meta).toEqual({ ...whole, repeated: { "0": repeated } });
+    expect(read.story.updated_at).toBe("2026-11-29T10:00:00+00:00");
+  });
+
+  test("a reply stopped for repeating itself, too long for its mark to say what a model is sent of it, keeps its text and is still said stopped", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const { person, at } = await waiting(a);
+    const body = "x".repeat(120_000);
+    await a.story.writeTurn(ID, {
+      key: "r".repeat(32), answering: { id: person.id, at, unanswered: null },
+      reply: { ...reply(body), repeated: { model_id: "m", sent: body.slice(0, 119_000) } }, now: "x",
+    });
+    const kept = (await a.story.read(ID))!.messages[1];
+    expect(kept.content).toBe(body);
+    expect(kept.meta).toEqual({ ...whole, repeated: { "0": { model_id: "m", sent: "" } } });
+    // And as a version of it, beside the first.
+    await a.story.writeVersion(ID, {
+      key: "v".repeat(32), target: { id: kept.id, at: 1, index: 1 }, continues: false,
+      reply: { ...reply(body.replaceAll("x", "y")), repeated: { model_id: "m", sent: "y".repeat(119_000) } }, now: "x",
+    });
+    const version = (await a.story.read(ID))!.messages[1];
+    expect(version.content).toBe("y".repeat(120_000));
+    expect(version.meta.repeated).toEqual({ "1": { model_id: "m", sent: "" } });
+    expect(version.meta).not.toHaveProperty("interrupted");
+  });
+
   test("a message that must still be the last is refused once another follows it", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
