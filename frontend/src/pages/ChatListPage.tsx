@@ -202,11 +202,12 @@ export function ChatListPage() {
           {shown.map((convo) => (
             // A container: under 16rem of its own width, as on a phone of 320px or under very large text,
             // the name and the title go under the avatar and its buttons, as a message's do in a
-            // conversation, and are read whole there: beside them, the name kept a letter or two.
+            // conversation, and are read whole there: beside them, the name kept a letter or two. Its
+            // sides and gaps in px, which the largest text leaves the words.
             <Link
               key={convo.id}
               to={opening(convo)}
-              className="group panel @container/row flex flex-wrap items-center gap-4 px-5 py-4 transition-all hover:-translate-y-0.5 hover:border-ember-600/40"
+              className="group panel @container/row flex flex-wrap items-center gap-[16px] px-[20px] py-[16px] transition-all hover:-translate-y-0.5 hover:border-ember-600/40"
             >
               {convo.character ? (
                 // The card in short, as from the conversation's own header; the rest of the row opens the conversation.
@@ -290,25 +291,30 @@ export function ChatListPage() {
                   </p>
                 )}
               </div>
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setRenameDraft(convo.title || "");
-                  setRenamingId(convo.id);
-                }}
-                className="hover-actions rounded-lg p-2 text-mist-dim hover:bg-ink-700 hover:text-parchment pointer-coarse:p-3.5 @max-[16rem]/row:ml-auto"
-                aria-label={t("chatList.renameLabel")}
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
-              <button
-                onClick={(e) => remove(e, convo)}
-                className="hover-actions rounded-lg p-2 text-mist-dim hover:bg-blood/15 hover:text-blood pointer-coarse:p-3.5"
-                aria-label={t("common.delete")}
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {/* Together, at the end of the avatar's line where the row is narrow, and there as wide as a
+                  finger's reach whatever the text's size: apart, each alone on its line under the largest
+                  text, they came a screen before the name of the conversation they go with. */}
+              <div className="flex shrink-0 gap-[16px] @max-[16rem]/row:ml-auto">
+                <button
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRenameDraft(convo.title || "");
+                    setRenamingId(convo.id);
+                  }}
+                  className={`hover-actions rounded-lg p-2 text-mist-dim hover:bg-ink-700 hover:text-parchment pointer-coarse:p-3.5 ${NARROW_ACTION}`}
+                  aria-label={t("chatList.renameLabel")}
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={(e) => remove(e, convo)}
+                  className={`hover-actions rounded-lg p-2 text-mist-dim hover:bg-blood/15 hover:text-blood pointer-coarse:p-3.5 ${NARROW_ACTION}`}
+                  aria-label={t("common.delete")}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
               <FoundLine found={foundIn(convo)} words={typed} />
               {writeError?.id === convo.id && (
                 <p
@@ -337,6 +343,10 @@ export function ChatListPage() {
     </div>
   );
 }
+
+/** A button of a narrow row: a finger's reach, 44px each way at the least, its icon in the middle and
+ *  its sides in px, which the largest text does not grow. */
+const NARROW_ACTION = "@max-[16rem]/row:grid @max-[16rem]/row:place-items-center @max-[16rem]/row:!p-[6px] @max-[16rem]/row:min-h-[44px] @max-[16rem]/row:min-w-[44px]";
 
 /** The words around those found in a message, under the row and its whole width: beside the
  *  buttons, a phone would give them a few words a line. */

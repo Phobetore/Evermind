@@ -395,6 +395,14 @@ for (const locale of ["fr", "de"] as const) {
       const [a, n] = [avatar.getBoundingClientRect(), name.getBoundingClientRect()];
       return { beside: n.left >= a.right && n.top < a.bottom, cut: name.scrollWidth > name.clientWidth + 1 };
     });
+    /** Where the row's two buttons are, and how far down the row its name, title and count end. */
+    const shape = () => found.evaluate((link, names) => {
+      const top = link.getBoundingClientRect().top;
+      const [rename, remove] = names.map((name) => [...link.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name)!
+        .getBoundingClientRect());
+      const said = link.querySelector("h2")!.parentElement!.parentElement!.getBoundingClientRect();
+      return { together: Math.abs(rename.top - remove.top) < 1, read: said.bottom - top, high: link.getBoundingClientRect().height };
+    }, [t("chatList.renameLabel", undefined, locale), t("common.delete", undefined, locale)]);
 
     // A phone with the usual text: the row is as it was, the name beside the avatar.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -410,6 +418,11 @@ for (const locale of ["fr", "de"] as const) {
     const count = t("chatList.messageCount", { count: 1 }, locale);
     await expect(found).toContainText(count);
     expect(await misfits(page, `main a[href^="#/chat/${convo.id}"]`, { words: true })).toEqual([]);
+    // Its two buttons side by side, and the whole row on the screen: a button alone on its line came
+    // before the name of the conversation it goes with, a screen and more down.
+    const narrow = await shape();
+    expect(narrow.together, "Rename and Delete are apart").toBe(true);
+    expect(narrow.high, "the row is higher than the screen").toBeLessThanOrEqual(640);
 
     // Found by a message, it still says which conversation it is.
     await field(page, locale).fill(word);
@@ -417,5 +430,9 @@ for (const locale of ["fr", "de"] as const) {
     await expect(found.locator("h2")).toBeVisible();
     expect((await placed()).cut, "found, the name is cut").toBe(false);
     expect(await misfits(page, `main a[href^="#/chat/${convo.id}"]`, { words: true })).toEqual([]);
+    // The words around those found come after: the name, the title and the count are on its first screen.
+    const searched = await shape();
+    expect(searched.together, "found, Rename and Delete are apart").toBe(true);
+    expect(searched.read, "found, the name, the title and the count end past the first screen").toBeLessThanOrEqual(640);
   });
 }
