@@ -328,3 +328,49 @@ test("the german word for a second keyword is cut after its first part only, whe
     expect([["Zweitstichwort"], ["Zweit", "stichwort"]], `drawn as ${pieces.join(" / ")} at ${size.width}px`).toContainEqual(pieces);
   }
 });
+
+for (const locale of ["de", "fr"] as const) {
+  test(`a window's title takes all the room beside its close button and breaks only where its language allows, in ${locale}`, async ({ page, request }) => {
+    const convo = await makeConversation(request, { name: "Éloïse" });
+    await large(page, locale);
+    const say = (key: string, vars?: Record<string, string>) => t(key, vars, locale);
+    // A long title, a long word, and a name as short as a title gets.
+    const windows = [
+      { title: say("cards.startChatModal.title", { name: "Éloïse" }), open: async () => {
+        await page.goto(`/#/characters/${convo.character_id}`);
+        await page.getByRole("button", { name: say("characters.detail.startConversationButton") }).click();
+      } },
+      { title: say("home.libraryTitle"), open: async () => {
+        await page.goto("/#/");
+        await page.getByTitle(say("home.libraryTitle"), { exact: true }).click();
+      } },
+      { title: "Éloïse", open: async () => {
+        await page.goto("/#/chat");
+        await page.getByRole("button", { name: say("chat.cardSummary.aboutAriaLabel", { name: "Éloïse" }) }).first().click();
+      } },
+    ];
+    for (const { title, open } of windows) {
+      await open();
+      await at32(page);
+      const heading = page.locator("dialog[open] h2").first();
+      await expect(heading).toHaveText(title);
+      const room = await heading.evaluate((h2) => {
+        const row = h2.parentElement!;
+        const close = row.querySelector("button")!;
+        return {
+          title: h2.getBoundingClientRect().width,
+          left: row.getBoundingClientRect().width - close.getBoundingClientRect().width - parseFloat(getComputedStyle(row).columnGap),
+          // The sides of the close button, which the text's size has no reason to grow.
+          sides: parseFloat(getComputedStyle(close).paddingLeft) + parseFloat(getComputedStyle(close).paddingRight),
+        };
+      });
+      expect(room.title, `"${title}" leaves room unused`).toBeGreaterThanOrEqual(room.left - 1);
+      expect(room.sides, `the close button beside "${title}" grew with the text`).toBeLessThanOrEqual(24);
+      // What the window scrolls to is hidden by it, on purpose.
+      const words = await misfits(page, "dialog[open] h2", { words: true });
+      expect(words.filter((line) => !line.endsWith("are hidden by their box")), `"${title}"`).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+    }
+  });
+}
