@@ -496,13 +496,14 @@ export async function misfits(page: Page, within = "body", { words = false, syll
   }, [within, words, syllables] as const);
 }
 
-/** The pieces a word is drawn in, one for each line it spans, within the element `within` selects:
- *  ["Spielweise"] whole, ["Spiel", "weise"] where it breaks. A word hyphenated by the browser is cut
- *  where the language allows; one broken anywhere, where the line ran out. Its first occurrence. */
-export async function wordPieces(page: Page, within: string, word: string): Promise<string[]> {
+/** The pieces a word is drawn in, one for each line it spans, within the element `within` selects (the
+ *  first) or is: ["Spielweise"] whole, ["Spiel", "weise"] where it breaks. A word hyphenated by the
+ *  browser is cut where the language allows; one broken anywhere, where the line ran out. Its first
+ *  occurrence. */
+export async function wordPieces(page: Page, within: string | Locator, word: string): Promise<string[]> {
   await page.evaluate(() => document.fonts.ready);
-  return page.evaluate(([selector, wanted]) => {
-    const scope = document.querySelector(selector)!;
+  const element = typeof within === "string" ? page.locator(within).first() : within;
+  return element.evaluate((scope, wanted) => {
     const texts = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
       const at = (node.textContent ?? "").indexOf(wanted);
@@ -523,8 +524,8 @@ export async function wordPieces(page: Page, within: string, word: string): Prom
       }
       return pieces;
     }
-    throw new Error(`no ${wanted} in ${selector}`);
-  }, [within, word] as const);
+    throw new Error(`no ${wanted} in ${scope.outerHTML.slice(0, 80)}`);
+  }, word);
 }
 
 /** The button that opens the conversation's side panel, by the name a person hears for it: the icon

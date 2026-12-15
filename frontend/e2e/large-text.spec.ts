@@ -270,7 +270,7 @@ test("under very large text the boxes of the card form leave their words the roo
 });
 
 // The syllables of the form's longest German words, by where each may be cut.
-const SYLLABLES: Record<string, number[]> = { bearbeiten: [2, 4, 7], Ausgangssituation: [3, 8, 10, 12, 13], Zweitstichwörter: [5, 10, 13] };
+const SYLLABLES: Record<string, number[]> = { bearbeiten: [2, 4, 7], Ausgangssituation: [3, 8, 10, 12, 13] };
 
 test("a german word of the card form longer than its line is cut between its syllables", async ({ page, request }) => {
   const card = await makeCharacter(request, { card_rules: 2, lore_entries: [{ keys: ["Flut"], content: "The flood." }] });
@@ -288,7 +288,11 @@ test("a german word of the card form longer than its line is cut between its syl
   }
 });
 
-test("the german word for a second keyword is cut after its first part only, where it is cut at all", async ({ page, request }) => {
+/** Where a word of the labels for the second keywords, in the plural, may be cut: between its syllables,
+ *  never so that a piece reads as a word it is not ("Zweitstich", a second stab). One not here is whole. */
+const KEYWORD_CUTS: Record<string, number[]> = { Stichwörter: [5, 8] };
+
+test("the german words for second keywords are cut only where no piece reads as another word, in the singular as in the plural", async ({ page, request }) => {
   // The entry's settings are the card rules' second level.
   const card = await makeCharacter(request, { card_rules: 2, lore_entries: [{ keys: ["Flut"], content: "The flood." }] });
   await inLocale(page, "de");
@@ -326,6 +330,20 @@ test("the german word for a second keyword is cut after its first part only, whe
       return [];
     });
     expect([["Zweitstichwort"], ["Zweit", "stichwort"]], `drawn as ${pieces.join(" / ")} at ${size.width}px`).toContainEqual(pieces);
+
+    // The two labels in the plural, of the same entry's settings.
+    for (const key of ["lorebook.secondaryKeysLabel", "lorebook.logicLabel"]) {
+      const text = t(key, undefined, "de");
+      const scope = page.locator("main .ui-label").filter({ hasText: new RegExp(`^${text}$`) });
+      await expect(scope).toHaveCount(1);
+      for (const word of text.split(" ")) {
+        const drawn = await wordPieces(page, scope, word);
+        const cuts = drawn.slice(0, -1).map((_, i) => drawn.slice(0, i + 1).join("").length);
+        for (const at of cuts) {
+          expect.soft(KEYWORD_CUTS[word] ?? [], `"${word}" of "${text}" drawn as ${drawn.join(" / ")} at ${size.width}px`).toContain(at);
+        }
+      }
+    }
   }
 });
 
