@@ -162,7 +162,8 @@ never taken over, that what another window is shown never goes back, that a repl
 that repeats itself is kept with the first time of its repeat and says it was
 stopped, that more of a reply never says that reply's end twice, that a reply follows
 the line it answers and leaves no message before it waiting, that the list counts the
-facts each conversation's panel shows, and that a stop is never refused for a race.
+facts each conversation's panel shows, that a search finds what the stories say, that a
+card is found by the file it was read from, and that a stop is never refused for a race.
 
 `npm test` plays 100 seeds, in under a minute. Before a change to the store or to
 the replies is merged, play 5,000, with slow links on odd seeds and then with fast
@@ -244,6 +245,19 @@ last written before it said so is listed without its count. A branch is numbered
 among the titles of its story, listed as it is written, one branch at a time in a
 page; what the server answers for these is recorded in
 `backend/tests/cases/branches.json` and `list_orders.json`.
+
+The messages are searched without an index, as on a server, by the same rule
+(`frontend/src/engine/messageSearch.ts`, held to the server's by
+`backend/tests/cases/message_search.json`): each story in the order of the list, eight
+at once, from its newest page back, and no further than the message found. The first
+search reads every root and the closed pages it comes to. What it read stays in memory
+(`src/data/anna/search.ts`), 16 million characters of it at most, the first stories of
+the list kept rather than the last, for as long as a root's etag in the listing is the
+one it was read under: the next letter typed costs two listings. A word found nowhere
+but at the start of the oldest of fifty conversations, 3.3 MB of them, takes 60 reads
+the first time, none the second. A file imported again is known from the metadata of its card's key
+(`char/{id}`), which says the length and the SHA-256 of the text the card was read from:
+only a card that can be the same is read and compared.
 
 It does not choose a model yet: it asks for one default, named in one place
 (`DEFAULT_MODEL` in `src/data/anna/model.ts`). It counts no spending, and
