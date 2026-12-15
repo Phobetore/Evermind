@@ -21,7 +21,10 @@ import * as turnRoot from "./turnRoot";
 
 /** What names a set of slices: its name, how many there are, and the print of what they hold. */
 type Pointer = { set: string; count: number; hash: string };
-type CardPointer = Pointer & { format: "png" | "json"; read_at: string };
+/** What tells the text of one card file from any other's: its length, and its hash. */
+type Print = { size: number; hash: string };
+/** `print`: of the text the card was read from; absent from one kept before its line said it. */
+type CardPointer = Pointer & { format: "png" | "json"; read_at: string; print?: Print };
 
 /** `char/{id}`. Read loosely: a root written by an earlier version, or by hand, may lack fields. */
 export type CardRoot = {
@@ -233,6 +236,15 @@ function readingOf(read: Fields) {
   };
 }
 
+const printOf = async (text: string): Promise<Print> => ({ size: text.length, hash: await hashOf(text) });
+
+/** What a listing says of a card, written in the metadata of `char/{id}` with every write of the
+ *  root, as the platform wipes what a write leaves out: the print of the file it was read from, null
+ *  when it was read from none. Left out where the root does not know it. */
+const withLine = {
+  meta: ({ card, deleting }: CardRoot) => (!card || deleting ? { file: null } : card.print ? { file: card.print } : {}),
+};
+
 /** A copy with every object's keys sorted: a print must not depend on the order they were given in. */
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -303,7 +315,7 @@ function loreSlices(entries: StoredEntry[], places: number[]): StoredEntry[][] {
 }
 
 type LorePlan = { slices: StoredEntry[][]; hash: string };
-type CardPlan = { slices: Slice[]; hash: string; format: "png" | "json" };
+type CardPlan = { slices: Slice[]; hash: string; format: "png" | "json"; print: Print };
 type NotesPlan = { value: Record<string, string>; slices: Slice[]; hash: string };
 type Greetings = { greeting: string; alternate_greetings: string[] };
 /** The greetings a write sends: one of the two left out of a change is the card's own. */
@@ -338,7 +350,7 @@ async function planOf(fields: Fields): Promise<Plan> {
     const parts: [string, string][] = [["text", text], ["read", JSON.stringify(readingOf(read))]];
     if (other_text !== null) parts.push(["other_text", other_text]);
     const slices = cut(parts);
-    plan.card = { slices, hash: await hashOf(JSON.stringify(slices)), format };
+    plan.card = { slices, hash: await hashOf(JSON.stringify(slices)), format, print: await printOf(text) };
   }
   if (fields.creator_notes_multilingual !== undefined) plan.notes = await notesPlan(fields.creator_notes_multilingual);
   if (fields.greeting !== undefined || fields.alternate_greetings !== undefined) {
@@ -412,15 +424,15 @@ async function compose(
   }
 
   if (plan.card) {
-    const { slices, hash, format } = plan.card;
+    const { slices, hash, format, print } = plan.card;
     const kept = current?.card;
     // The same card again keeps its slices, if none is missing: one listing, no value read.
     const whole = kept?.hash === hash &&
       listed(id, kept, new Set((await kv.listKeys(`card/${id}/${kept.set}/`)).map((item) => item.key)));
-    if (kept && whole) next.card = { ...kept, format, read_at: now };
+    if (kept && whole) next.card = { ...kept, format, read_at: now, print };
     else {
       const set = fresh(slices, (s, n) => keys.card(id, s, n));
-      next.card = { set, count: slices.length, hash, format, read_at: now };
+      next.card = { set, count: slices.length, hash, format, read_at: now, print };
     }
   }
 
@@ -709,7 +721,7 @@ function keepExcerpts(made: { key: string; read: CardRoot; excerpt: string }[]):
       if (!alive(current) || current.name !== read.name || current.description !== read.description) return undefined;
       // Working an excerpt out is no edit: the card keeps its date, and its place in the list.
       return { ...current, excerpt, excerpt_rule: EXCERPT_RULE };
-    }))));
+    }, withLine))));
 }
 
 /** Every card as the home page draws it. An excerpt is worked out here only for a root that does
@@ -808,7 +820,7 @@ async function create(input: Parameters<DataSource["characters"]["create"]>[0]):
   const made = await kv.update<CardRoot>(
     keys.character(id),
     (current, leaf) => (current ? undefined : compose(id, null, base, plan, now, leaf, { resource: "card" })),
-    { create: true },
+    { create: true, ...withLine },
   );
   return written(id, made.after ?? base, plan);
 }
@@ -841,7 +853,7 @@ async function update(
     if (fields.is_favorite !== undefined) base.is_favorite = fields.is_favorite;
     if (edited) base.updated_at = now;
     return compose(id, current, base, plan, now, leaf, { resource: "card" });
-  });
+  }, withLine);
   if (done.changed) dropReplaced(id, done.before, done.after);
   return written(id, (done.after ?? done.before)!, plan);
 }
@@ -856,7 +868,7 @@ async function uploadAvatar(id: string, file: File): Promise<Character> {
     const base: CardRoot = { ...current, updated_at: now };
     // A card that cannot hold the thumbnail even with its notes moved out: the portrait is refused.
     return compose(id, current, base, {}, now, leaf, { resource: "portrait", image });
-  });
+  }, withLine);
   if (done.changed) dropReplaced(id, done.before, done.after);
   return written(id, done.after!, {});
 }
@@ -881,24 +893,57 @@ async function card(id: string): Promise<StoredCard | null> {
     if (!root || !alive(root.value)) throw notFound();
     const kept = root.value.card ?? null;
     if (!kept) return null;
-    const slices = await wholeSet(await readSet(kept.count, (n) => keys.card(id, kept.set, n)), kept.hash);
-    if (slices && inOrder(slices)) {
-      const fields = join(slices);
-      try {
-        return {
-          text: fields.get("text") ?? "",
-          format: kept.format,
-          read: JSON.parse(fields.get("read") ?? ""),
-          other_text: fields.get("other_text") ?? null,
-          read_at: kept.read_at,
-        };
-      } catch {
-        // A reading that does not parse is no card either: the export starts from the fields.
-        return null;
-      }
-    }
-    if (pass === 2) return null;
+    const stored = await readCard(id, kept);
+    if (stored || pass === 2) return stored;
   }
+}
+
+/** A card put back together from the slices its pointer names; null when one is missing or damaged,
+ *  or when its reading does not parse. */
+async function readCard(id: string, kept: CardPointer): Promise<StoredCard | null> {
+  const slices = await wholeSet(await readSet(kept.count, (n) => keys.card(id, kept.set, n)), kept.hash);
+  if (!slices || !inOrder(slices)) return null;
+  const fields = join(slices);
+  try {
+    return {
+      text: fields.get("text") ?? "",
+      format: kept.format,
+      read: JSON.parse(fields.get("read") ?? ""),
+      other_text: fields.get("other_text") ?? null,
+      read_at: kept.read_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The characters whose card was read from a file of exactly this text, the oldest first. A listing
+ *  says which cards can be: only those are read, and compared. One kept before its line said so is
+ *  read too, once: what tells it apart is then kept with it. */
+async function sameCard(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]> {
+  lengthWithin(textField(text), 2, Infinity);
+  const print = await printOf(text);
+  const got = await kv.inBatches((await kv.listKeys("char/")).map((item) => async () => {
+    const file = item.metadata.file as Print | null | undefined;
+    if (file === null || (file && (file.size !== print.size || file.hash !== print.hash))) return null;
+    const root = (await kv.readAt<CardRoot>(item))?.value;
+    if (!alive(root) || !root.card) return null;
+    const stored = await readCard(root.id, root.card);
+    if (stored && !root.card.print) keepPrint(root.id, root.card.set, stored.text);
+    return stored?.text === text ? { id: root.id, name: textOf(root.name), created_at: textOf(root.created_at) } : null;
+  }));
+  return got.filter((same) => same !== null)
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+}
+
+/** The print of a card's file, kept with the card that is still the one it was taken of: no edit, so
+ *  the card keeps its date. */
+function keepPrint(id: string, set: string, text: string): void {
+  kv.later(async () => {
+    const print = await printOf(text);
+    await kv.update<CardRoot>(keys.character(id), (current) =>
+      (alive(current) && current.card?.set === set ? { ...current, card: { ...current.card, print } } : undefined), withLine);
+  });
 }
 
 /** The card is marked, which is the moment of its deletion: from then on neither it nor its
@@ -922,7 +967,7 @@ async function remove(id: string): Promise<void> {
       deleting: true, lore: current.lore ?? null, avatar: current.avatar ?? null, card: current.card ?? null,
       notes: current.notes ?? null, greet: current.greet ?? null,
     } as unknown as CardRoot;
-  });
+  }, withLine);
   kv.later(() => finishDeleting(id));
 }
 
@@ -959,6 +1004,7 @@ export const characters: DataSource["characters"] = {
   create,
   update,
   card,
+  sameCard,
   remove,
   uploadAvatar,
   saveSizes,

@@ -68,8 +68,8 @@ export interface DataSource {
     /** The card the character was read from, or null for one made here. */
     card(id: string): Promise<StoredCard | null>;
     /** The characters whose card was read from a file of exactly this text (`OriginalCard.text`),
-     *  the oldest first. Absent, an import asks nothing and makes a card of every file. */
-    sameCard?(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]>;
+     *  the oldest first. */
+    sameCard(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]>;
     /** Her calls stay in Spending under her name; `forgetName`: under no name, her
      *  conversations' titles forgotten with it. */
     remove(id: string, options?: { forgetName?: boolean }): Promise<void>;

@@ -1730,7 +1730,11 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
     if (got.has_card) {
       const kept = await data.characters.card(c.id).catch((error: unknown) => kindOf(error));
       if (typeof kept === "string" || kept === null) say(`inv3 card ${c.id.slice(0, 6)} has a card that does not read: ${kept}`);
-      else if (!allowed("card", creation?.card).includes(kept.text)) say(`inv3 card ${c.id.slice(0, 6)} keeps a card no single read gave it`);
+      else {
+        if (!allowed("card", creation?.card).includes(kept.text)) say(`inv3 card ${c.id.slice(0, 6)} keeps a card no single read gave it`);
+        // Whatever last wrote the card, its file imported again is known for it.
+        if (!(await data.characters.sameCard(kept.text)).some((same) => same.id === c.id)) say(`inv3 card ${c.id.slice(0, 6)} is not found by the file it keeps`);
+      }
     }
   }
 

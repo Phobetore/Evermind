@@ -963,6 +963,177 @@ describe("the card kept whole", () => {
   });
 });
 
+describe("a file imported again", () => {
+  const text = '{"spec": "chara_card_v2", "data": {"name": "Serana 🌊"}}';
+  const sliced = (w: Win) => w.calls.filter((c) => c.call === "get" && c.key.startsWith("card/")).map((c) => c.key.split("/")[1]);
+
+  test("the cards read from the same file are found by its text", async () => {
+    const w = await windowOn(new FakeStore());
+    const first = await w.data.characters.create({ ...card({ name: "Serana" }), card: kept(text) });
+    const second = await w.data.characters.create({ ...card({ name: "Serana, again" }), card: { ...kept(text), format: "json" } });
+    // Of the same length, one character apart; made here, with no card file at all.
+    await w.data.characters.create({ ...card({ name: "Lydia" }), card: kept(text.replace("Serana", "Seranb")) });
+    await w.data.characters.create(card({ name: "Valerica" }));
+    const same = await w.data.characters.sameCard(text);
+    const told = [first, second].map(({ id, name, created_at }) => ({ id, name, created_at }));
+    expect(same).toHaveLength(2);
+    expect(same).toEqual(expect.arrayContaining(told));
+    expect(await w.data.characters.sameCard(`${text} `)).toEqual([]);
+    expect(await w.data.characters.sameCard('{"spec": "chara_card_v2"}')).toEqual([]);
+  });
+
+  test("the oldest comes first, whichever was changed last", async () => {
+    fakeClock();
+    const w = await windowOn(new FakeStore());
+    const made: string[] = [];
+    for (const name of ["One", "Two", "Three", "Four"]) {
+      made.push((await w.data.characters.create({ ...card({ name }), card: kept(text) })).id);
+      pass(2_000);
+    }
+    await w.data.characters.update(made[0], { name: "One, renamed" });
+    expect((await w.data.characters.sameCard(text)).map((c) => c.id)).toEqual(made);
+  });
+
+  test("the text asked about is bounded as a card file is", async () => {
+    const w = await windowOn(new FakeStore());
+    for (const asked of [undefined, "", "{"]) {
+      await expect(w.data.characters.sameCard(asked as string), String(asked)).rejects.toMatchObject(refusal);
+    }
+    expect(await w.data.characters.sameCard("{}")).toEqual([]);
+  });
+
+  test("only the card that can be the same is read, whatever was written of the others since", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const ids: string[] = [];
+    for (let n = 0; n < 12; n++) {
+      ids.push((await w.data.characters.create({ ...card({ name: `Card ${n}`, description: "A long winter by the sea." }), card: kept(`{"n": ${n}}`) })).id);
+    }
+    const bare = (await w.data.characters.create(card({ name: "Made here" }))).id;
+    // Each kind of write of a card says again what tells its file apart: the platform wipes what a
+    // write leaves out.
+    await w.data.characters.update(ids[0], { is_favorite: true });
+    await w.data.characters.update(ids[1], { name: "Renamed" });
+    await w.data.characters.uploadAvatar(ids[2], PNG());
+    await w.data.characters.update(ids[3], { lore_entries: [entry(["harbour"], "Ships.")] });
+    await w.data.characters.update(bare, { is_favorite: true });
+    const excerpt = await server(store).value<Record<string, unknown>>(`char/${ids[4]}`);
+    await new FakeHost(store).storage.set({
+      key: `char/${ids[4]}`, value: { ...excerpt, excerpt_rule: 0 },
+      metadata: (await new FakeHost(store).storage.list({ prefix: `char/${ids[4]}` })).items[0].metadata!,
+    });
+    await (await windowOn(store)).data.characters.tiles();
+    await (await import("./kv")).idle();
+
+    const v = await windowOn(store);
+    await v.data.personas.list();
+    v.calls.length = 0;
+    expect(await v.data.characters.sameCard('{"n": 99}')).toEqual([]);
+    expect(v.calls.map((c) => `${c.call} ${c.key}`)).toEqual(["list char/"]);
+    for (const n of [0, 1, 2, 3, 4, 11]) {
+      v.calls.length = 0;
+      expect((await v.data.characters.sameCard(`{"n": ${n}}`)).map((c) => c.id), `card ${n}`).toEqual([ids[n]]);
+      expect(new Set(sliced(v)), `card ${n}`).toEqual(new Set([ids[n]]));
+    }
+  });
+
+  test("a card given another file is found by that one alone, and one deleted by none", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create({ ...card(), card: kept(text) });
+    await w.data.characters.update(made.id, { card: kept('{"another": 1}') });
+    expect(await w.data.characters.sameCard(text)).toEqual([]);
+    expect((await w.data.characters.sameCard('{"another": 1}')).map((c) => c.id)).toEqual([made.id]);
+    // Marked, and its window gone before what goes with it: gone for every reader.
+    w.hook = (call, key) => {
+      if (call === "delete" && !key.startsWith("card/")) w.host.halt();
+    };
+    void w.data.characters.remove(made.id).catch(() => {});
+    while (!(await server(store).value<{ deleting?: boolean }>(`char/${made.id}`)).deleting) await new Promise((done) => setTimeout(done, 1));
+    const v = await windowOn(store);
+    expect(await v.data.characters.sameCard('{"another": 1}')).toEqual([]);
+    expect(count(v, "get", `char/${made.id}`), "its line says it has no file any more").toBe(0);
+    // Marked by a page from before the line said anything.
+    await server(store).put(`char/${made.id}`, await server(store).value(`char/${made.id}`));
+    expect(await v.data.characters.sameCard('{"another": 1}')).toEqual([]);
+    expect(sliced(v)).toEqual([]);
+  });
+
+  test("a card kept before its line said so is read and compared, once", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const ids: string[] = [];
+    for (let n = 0; n < 3; n++) ids.push((await w.data.characters.create({ ...card({ name: `Old ${n}` }), card: kept(`{"n": ${n}}`) })).id);
+    for (const id of ids) {
+      const root = await server(store).value<{ card: Record<string, unknown> }>(`char/${id}`);
+      const { print, ...before } = root.card;
+      expect(print).toBeDefined();
+      await server(store).put(`char/${id}`, { ...root, card: before });
+    }
+    pass(60_000);
+    const v = await windowOn(store);
+    // One whose slices are not whole is no card to compare, and is looked at again.
+    const [damaged] = await server(store).keys(`card/${ids[2]}/`);
+    await server(store).drop(damaged);
+    expect((await v.data.characters.sameCard('{"n": 1}')).map((c) => c.id)).toEqual([ids[1]]);
+    expect(new Set(sliced(v))).toEqual(new Set(ids));
+    await v.kv.idle();
+    v.calls.length = 0;
+    expect((await v.data.characters.sameCard('{"n": 1}')).map((c) => c.id)).toEqual([ids[1]]);
+    expect(new Set(sliced(v))).toEqual(new Set([ids[1], ids[2]]));
+    // To say it is no edit: the card keeps its date, and all it held.
+    for (const id of ids) {
+      const root = await server(store).value<{ updated_at: string; created_at: string; card: { text?: string } }>(`char/${id}`);
+      expect(root.updated_at).toBe(root.created_at);
+    }
+    expect((await v.data.characters.card(ids[0]))!.text).toBe('{"n": 0}');
+  });
+
+  test("an old card given another file while it is compared keeps what tells the new one apart", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create({ ...card(), card: kept(text) });
+    const root = await server(store).value<{ card: Record<string, unknown> }>(`char/${made.id}`);
+    const { print, ...before } = root.card;
+    expect(print).toBeDefined();
+    await server(store).put(`char/${made.id}`, { ...root, card: before });
+    const v = await windowOn(store);
+    let changed = false;
+    v.host.afterCall = async (call, key) => {
+      if (changed || call !== "get" || !key.startsWith("card/")) return;
+      changed = true;
+      await w.data.characters.update(made.id, { card: kept('{"another": 1}') });
+    };
+    await v.data.characters.sameCard(text);
+    await v.kv.idle();
+    expect(changed).toBe(true);
+    expect((await v.data.characters.sameCard('{"another": 1}')).map((c) => c.id)).toEqual([made.id]);
+  });
+
+  test("an old card sent the same file again says so from then on", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create({ ...card(), card: kept(text) });
+    const root = await server(store).value<{ card: Record<string, unknown> }>(`char/${made.id}`);
+    const { print, ...before } = root.card;
+    expect(print).toBeDefined();
+    await server(store).put(`char/${made.id}`, { ...root, card: before });
+    const v = await windowOn(store);
+    await v.data.characters.update(made.id, { card: kept(text) });
+    expect((await server(store).value<{ card: { print?: unknown } }>(`char/${made.id}`)).card.print).toEqual(print);
+  });
+
+  test("a card whose file can no longer be read is not the same", async () => {
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create({ ...card(), card: kept(text) });
+    const [slice] = await server(store).keys(`card/${made.id}/`);
+    await server(store).put(slice, { f: "text", s: "{}" });
+    expect(await w.data.characters.sameCard(text)).toEqual([]);
+  });
+});
+
 describe("the card in slices", () => {
   test("a card of 7 MB is kept in slices and read back whole", async () => {
     const store = new FakeStore();

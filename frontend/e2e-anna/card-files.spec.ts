@@ -56,6 +56,31 @@ test("a card exported as PNG is downloaded, and imports back the same", async ({
   expect(second.avatar_url, "the portrait came back with it").toMatch(/^data:image\//);
 });
 
+test("a file imported again asks first, after a reload too, and makes a copy only when asked", async ({ page }) => {
+  const file = (name: string, card: string) => ({
+    name, mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ spec: "chara_card_v2", spec_version: "2.0", data: { name: card, description: "Written elsewhere.", first_mes: "Hello." } })),
+  });
+  await open(page, "/");
+  await importFile(page, file("twice.json", "Twice"));
+  const [first] = await ids(page);
+
+  // With another, which goes in without a question.
+  await open(page, "/");
+  await page.getByTitle(/^import a card/i).click();
+  const importing = page.getByRole("dialog");
+  await importing.locator('input[type="file"]').setInputFiles([file("twice.json", "Twice"), file("other.json", "Other")]);
+  const row = importing.locator("li", { hasText: "twice.json" });
+  await expect(row.getByRole("status")).toContainText("Twice");
+  await expect(importing.locator("li", { hasText: "other.json" }).locator("svg.lucide-check")).toBeVisible();
+  await expect(row.getByRole("link")).toHaveAttribute("href", new RegExp(`#/characters/${first}$`));
+  const count = () => page.evaluate(() => [...window.evermindFake!.store.dump().matchAll(/"char\/[0-9a-f]{32}"/g)].length);
+  expect(await count()).toBe(2);
+  await row.getByRole("button", { name: "Import a copy" }).click();
+  await expect(row.locator("svg.lucide-check")).toBeVisible();
+  expect(await count()).toBe(3);
+});
+
 test("a card imported keeps its card through a reload, and its JSON export carries what Evermind does not read", async ({ page }) => {
   const card = {
     spec: "chara_card_v2", spec_version: "2.0",
