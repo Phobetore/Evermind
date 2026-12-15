@@ -195,22 +195,31 @@ test("an answer to words typed before others is not taken", async ({ page, reque
   const word = unique();
   const quay = await titled(request, `Quay ${word}`);
   const other = await saying(request, "Elsewhere.");
-  let stale = Promise.resolve();
-  await page.route(searchOf, (route: Route) => {
-    if (!new URL(route.request().url()).searchParams.get("q")?.startsWith("stale")) return route.continue();
-    // Answered late, naming a conversation the newer words do not find.
-    stale = new Promise<void>((done) => setTimeout(done, 1500)).then(() =>
-      route.fulfill({ json: [{ id: other.id, position: 1, excerpt: "stale" }] }).catch(() => {}));
-    return stale;
+  // The older words are answered whole before the newer are typed: dropping the question asked for
+  // them stops nothing then. The newer words' answer is held until the page has been looked at.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(searchOf, async (route: Route) => {
+    if (new URL(route.request().url()).searchParams.get("q")?.startsWith("stale")) {
+      // Naming a conversation the newer words do not find.
+      return route.fulfill({ json: [{ id: other.id, position: 1, excerpt: "stale" }] });
+    }
+    await held;
+    return route.continue().catch(() => {});
   });
   await page.goto("/#/chat");
 
-  const asked = page.waitForRequest((r) => searchOf(new URL(r.url())));
   await field(page).fill(`stale${word}`);
-  await asked;
+  await expect(row(page, other.id), "the answer to the words it was asked for is taken").toBeVisible();
+  const asked = page.waitForRequest((r) => searchOf(new URL(r.url())) && new URL(r.url()).searchParams.get("q") === `quay ${word}`);
   await field(page).fill(`quay ${word}`);
+  await asked;
+  // The only answer there is meanwhile is to other words: the newer are still being searched.
+  await expect(said(page, "chatList.searchingMessages")).toBeVisible();
+  await expect(row(page, other.id)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(1);
-  await stale;
+
+  release();
   await expect(said(page, "chatList.searchingMessages")).toHaveCount(0);
   await expect(row(page, other.id)).toHaveCount(0);
   await expect(row(page, quay.id)).toBeVisible();
