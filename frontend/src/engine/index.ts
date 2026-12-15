@@ -44,6 +44,7 @@ export { substitute, substituteOriginal, hasOriginalMacro, expandMacros } from "
 export { estimateTokens } from "./tokens";
 export { cutRepeat, cutBeforeRepeat, repeatWords } from "./repeats";
 export { cardExcerpt, cardsFound, EXCERPT_RULE, fold, tagFound } from "./excerpt";
+export { excerpt, holder } from "./messageSearch";
 export { noWallpaper, backdropWrites, newPicture, CLEARED_BACKDROP } from "./backdrop";
 export {
   wayOf,

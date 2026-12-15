@@ -47,6 +47,7 @@ from app.services import (
     learning,
     llm_json,
     memory_service,
+    message_search,
     turns,
 )
 from app.services.outlook import reading
@@ -195,6 +196,11 @@ def pen_outcome(raw, thought, stop, kept, own_room, char_name, user_name):
     end = chat_service.pen_outcome(raw, thought, stop, kept, own_room, char_name, user_name)
     failure = end["failure"] and {k: v for k, v in end["failure"].items() if k != "message"}
     return {**end, "failure": failure}
+
+
+def holds(words, text):
+    """Whether a search of the messages for those words finds that text."""
+    return message_search.holder(words)(text)
 
 
 def backdrop_request(row, fields):
@@ -456,6 +462,7 @@ FUNCTIONS = {f.__name__: f for f in (
     ai_call.pen_ceiling, chat_service.pen_stopped_at_repeat, pen_outcome,
     turns.joins_turn,
     card_text.card_excerpt, card_text.cards_found, card_text.fold,
+    holds, message_search.excerpt,
     backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,

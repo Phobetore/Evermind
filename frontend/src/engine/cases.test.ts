@@ -164,6 +164,8 @@ const ADAPTERS: Record<string, Adapter> = {
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),
   fold: via(["fold"], (i) => engine.fold(i.text)),
+  holds: via(["holder"], (i) => engine.holder(i.words)(i.text)),
+  excerpt: via(["excerpt"], (i) => engine.excerpt(i.text, i.words)),
   backdrop_request: via(["noWallpaper", "backdropWrites"], (i) =>
     engine.noWallpaper(i.row, i.fields) ? { refused: "no_wallpaper" } : { writes: engine.backdropWrites(i.row, i.fields) },
   ),

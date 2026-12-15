@@ -357,10 +357,11 @@ function enoughLetters(text: string): boolean {
 }
 
 /** Whether a code point belongs to the one before it: cutting before it splits a character. */
-function binds(c: string): boolean {
+export function binds(c: string): boolean {
   const point = c.codePointAt(0) as number;
   return (
-    MARK.test(c) ||
+    // A mark Unicode 16 added, which Python 3.13 does not know, is none here either.
+    (MARK.test(c) && pyKnown(c, () => "") === "") ||
     point === 0x200d ||
     point === 0xfe0e ||
     point === 0xfe0f ||
@@ -389,7 +390,7 @@ function cut(text: string): string {
   return pyRstrip(head.slice(0, end).join("")) + "…";
 }
 
-function isRegional(c: string): boolean {
+export function isRegional(c: string): boolean {
   const point = c.codePointAt(0) as number;
   return point >= 0x1f1e6 && point <= 0x1f1ff;
 }
