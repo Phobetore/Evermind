@@ -1208,13 +1208,14 @@ export function ChatSidePanel({
           </details>
         )}
         {/* A container: under 16rem of its own width, as on a phone under very large text, the box takes
-            the row and the button goes under it. A box of one line otherwise, as high as the button, that
-            grows to the lines its placeholder needs: what a placeholder has no room for is never read. */}
+            the row and the button goes under it. A box of one line otherwise, as high as the button, its
+            line in its middle as in a box of one line (not a text box's height), that grows to the lines
+            its placeholder needs: what a placeholder has no room for is never read. */}
         <div className="@container/add mt-2 flex flex-wrap gap-1.5">
           <textarea
             ref={addRoom}
             rows={1}
-            className="field min-w-0 flex-1 resize-none !py-1.5 text-sm pointer-coarse:min-h-11 @max-[16rem]/add:basis-full"
+            className="field min-h-0 min-w-0 flex-1 resize-none !py-1.5 text-sm pointer-coarse:!py-[calc((2.75rem_-_2px_-_1lh)/2)] @max-[16rem]/add:basis-full"
             value={newFact}
             onChange={(e) => setNewFact(e.target.value)}
             onKeyDown={(e) => {

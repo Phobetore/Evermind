@@ -356,6 +356,23 @@ test("a fact added while only the sent are shown is shown with all the others @d
   await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeInViewport();
 });
 
+test("with a mouse, the box a fact is added in is one line high beside its button @desktop", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  const panel = await opened(page, convo.id);
+  const box = panel.getByPlaceholder(said("addPlaceholder"), { exact: true });
+  const add = panel.getByRole("button", { name: said("addAriaLabel"), exact: true });
+  const [field, button] = [(await box.boundingBox())!, (await add.boundingBox())!];
+  expect(Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)), "not on one row").toBeLessThan(1);
+  expect(field.height, "the box is taller than its button").toBeLessThanOrEqual(button.height + 1);
+  // Under the height of two lines, which a box of text would have, and its button with it.
+  const twoLines = await box.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const sides = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"] as const;
+    return 2 * parseFloat(style.lineHeight) + sides.reduce((sum, side) => sum + parseFloat(style[side]), 0);
+  });
+  expect(field.height, "the box is as high as two lines").toBeLessThan(twoLines);
+});
+
 /** The field that finds a fact among many, by the name a person hears for it. */
 const searchOf = (panel: Locator, locale = "en") =>
   panel.getByRole("searchbox", { name: said("search", undefined, locale), exact: true });
@@ -584,6 +601,13 @@ for (const locale of ["en", "fr", "de", "es"]) {
         expect(Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)), "not on one row").toBeLessThan(1);
         expect(button.x, "the button is not beside the box").toBeGreaterThanOrEqual(field.x + field.width);
         expect(field.height, "the box is taller than a line").toBeLessThanOrEqual(button.height + 1);
+        // Its line in its middle, as a box of one line draws it.
+        const off = await box.evaluate((el) => {
+          const style = getComputedStyle(el);
+          const room = el.getBoundingClientRect().height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+          return Math.abs(parseFloat(style.paddingTop) - (room - parseFloat(style.lineHeight)) / 2);
+        });
+        expect(off, "its line is not in its middle").toBeLessThan(1);
       }
     }
   });
