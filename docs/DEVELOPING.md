@@ -228,9 +228,12 @@ server's, recorded in `backend/tests/cases/service_rules.json` and answered by
 `frontend/src/engine/service.ts`. Regenerate keeps every version; continue,
 stop, edit and send again, the pen and the card assistant all work, and so does
 the memory: a pass every eight replies, Remember and Condense by hand, each under
-a lease in the store, so that two passes are never paid at once. A memory pass
-and the pen are plain calls to the platform's models, and a card a plain stream:
-a card whose window goes keeps the fields that were complete.
+a lease in the store, so that two passes are never paid at once. A memory pass is
+a plain call to the platform's models, and a card and the pen plain streams: a
+card whose window goes keeps the fields that were complete. The pen goes on from
+what is typed, has the server's room and its stop, and its stream is closed at the
+first repeat, or where it begins the character's line, which this host cannot be
+asked to stop at.
 
 It does not choose a model yet: it asks for one default, named in one place
 (`DEFAULT_MODEL` in `src/data/anna/model.ts`). It counts no spending, and
@@ -555,10 +558,12 @@ smaller because the stop must see a loop inside it: the loops measured, the fake
 closed before its end from some 470 to 480. At 300 the ceiling would end them first and the box
 would be given them. Only `max_tokens` changes in what is sent; the story is the one a reply
 reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CHECK_CHARS` and
-once at the end, `cut_repeat`), closes it at the first repeat and gives the box what the pen added
-before it. With a start typed, the text looked at is the start and the pen's words joined as the
-page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen that
-wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling.
+once at the end, `pen_stopped_at_repeat`), closes it at the first repeat and gives the box what the
+pen added before it. With a start typed, the text looked at is the start and the pen's words joined
+as the page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen
+that wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling. The
+room, the stop and how a pen ends (`pen_outcome`) are recorded in `service_rules.json`, and the
+browser edition answers them alike.
 
 A known limit of the room: a pen that says a passage again only a few times and ends on its own,
 which the detector does not see (the last of the known limits below), is bounded by the room
