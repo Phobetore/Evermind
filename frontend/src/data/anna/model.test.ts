@@ -203,6 +203,15 @@ describe("a turn read live", () => {
     expect(kindOf(last(await readAll((await sent()).events)))).toBe("model_only_thought");
   });
 
+  test("a turn of blanks up to its ceiling, or that its filter stopped, wrote: how it stopped is told, for whoever judges what it wrote", async () => {
+    for (const [word, stop] of [["maxTokens", "length"], ["contentFilter", "contentFilter"]] as const) {
+      store.model.queue("run", { pieces: [" ", "\n"], stop: word });
+      const got = await readAll((await sent()).events);
+      expect(textOf(got)).toBe(" \n");
+      expect(last(got)).toMatchObject({ type: "done", stop });
+    }
+  });
+
   test("a refusal at the start is told by its kind, and nothing is read back", async () => {
     store.model.queue("run", { pieces: ["x"], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
     const got = await readAll((await sent()).events);
@@ -811,6 +820,12 @@ describe("a plain call to a model", () => {
     store.model.queue("stream", { pieces: [], usage: { prompt: 1, completion: 0, reasoning: 40 } });
     const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(got.map(kindOf)).toEqual(["model_only_thought"]);
+  });
+
+  test("a stream of blanks wrote, whatever it reasoned: how it stopped is told, for whoever judges what it wrote", async () => {
+    store.model.queue("stream", { pieces: [" ", "\n"], stop: "maxTokens", usage: { prompt: 1, completion: 50, reasoning: 40 } });
+    const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
+    expect(last(got)).toMatchObject({ type: "done", stop: "length", usage: { reasoning: 40 } });
   });
 
   test("a stream that ends without its end is the connection lost, its words kept", async () => {

@@ -260,6 +260,39 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect(await a.data.turns.state(id)).toMatchObject({ running: false, outcome: { kind: "model_empty", mode: "send" } });
   });
 
+  // What a model may write up to its ceiling that a reply never keeps, live or by a plain stream.
+  const NOT_KEPT: [string, string[], "run" | "stream"][] = [
+    ["their line", ["\nAlex: ", "I nod."], "run"], ["blanks", [" ", "\n"], "run"],
+    ["their line by a plain stream", ["\nAlex: ", "I nod."], "stream"], ["blanks by a plain stream", [" ", "\n"], "stream"],
+  ];
+
+  test.each(NOT_KEPT)("a reply that wrote only what is not kept is an empty reply, never only thought (%s)", async (_, pieces, call) => {
+    const { store, a, id } = await scene();
+    if (call === "stream") a.host.failNext("session", "permission_denied");
+    store.model.queue(call, { pieces, stop: "maxTokens", usage: { prompt: 100, completion: 1024 } });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_empty", mode: "send" });
+    const asked = (await messagesOf(a, id)).at(-1)!;
+    expect(asked).toMatchObject({ role: "user", meta: { unanswered: { kind: "model_empty" } } });
+    // Asked once, and nothing learned: it wrote.
+    expect(store.model.runs.length + store.model.streams.length).toBe(1);
+    expect(await server(store).has("hm/qwen3.8-flash")).toBe(false);
+  });
+
+  test.each(NOT_KEPT)("a continuation that wrote only what is not kept has nothing to add (%s)", async (_, pieces, call) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["*She smiles.*"] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    if (call === "stream") a.host.failNext("session", "permission_denied");
+    store.model.queue(call, { pieces, stop: "maxTokens", usage: { prompt: 100, completion: 1024 } });
+    await a.data.turns.start({ conversation_id: id, mode: "continue" });
+    await until(() => ended(store, id));
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "nothing_added", mode: "continue" });
+    expect((await messagesOf(a, id)).at(-1)!.variants).toEqual(["*She smiles.*"]);
+  });
+
   test("a message left unanswered keeps its mark while the next fails too, and a reply answers every message since the last one", async () => {
     const { store, a, id } = await scene();
     for (const content of ["First", "Second"]) {

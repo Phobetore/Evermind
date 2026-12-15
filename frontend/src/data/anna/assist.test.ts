@@ -129,6 +129,16 @@ describe("a card written by the assistant", () => {
     }
   });
 
+  test("an answer of blanks is a card that could not be read, never only thought, as the server says it", async () => {
+    for (const reasoning of [0, 300]) {
+      const store = new FakeStore();
+      const a = await windowOn(store);
+      store.model.queue("stream", { pieces: [" ", "\n"], stop: "maxTokens", usage: { prompt: 500, completion: 900, reasoning } });
+      const end = (await followed(a, await begin(a))).at(-1)!;
+      expect(end.error).toMatchObject({ kind: "model_unreadable" });
+    }
+  });
+
   test("the model is always sent a ceiling, raised to what a whole card needs", async () => {
     // A way whose reply is given little room, and one that leaves the room to the model.
     for (const room of [300, null]) {

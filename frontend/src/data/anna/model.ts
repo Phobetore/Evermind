@@ -276,10 +276,11 @@ class Reading {
     if (typeof done.model === "string" && done.model) this.model = done.model;
   }
 
-  /** The end of the turn: a failure when how it ended says why nothing is written. */
+  /** The end of the turn: a failure when no character came and how it ended says why. One of blanks
+   *  wrote: what it wrote and how it stopped are for whoever reads it to judge, as the server does. */
   end(): ModelEvent {
     const text = this.text.length >= this.shown.length ? this.text : this.shown;
-    const why = unwritten({ text, thought: 0, stop: this.stop });
+    const why = text === "" ? unwritten({ text, thought: 0, stop: this.stop }) : null;
     return why ? { type: "failed", error: why } : { type: "done", stop: this.stop, usage: this.usage, model: this.model };
   }
 }
@@ -612,7 +613,8 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
       } else if (frame.event === "complete") {
         const stop = stopOf(frame.stopReason);
         const usage = usageOf(frame.usage);
-        const why = unwritten({ text, thought: usage.reasoning ?? 0, stop });
+        // As a turn ends: one of blanks wrote.
+        const why = text === "" ? unwritten({ text, thought: usage.reasoning ?? 0, stop }) : null;
         const model = typeof frame.model === "string" && frame.model ? frame.model : null;
         yield why ? { type: "failed", error: why, usage, model } : { type: "done", stop, usage, model };
         return;
