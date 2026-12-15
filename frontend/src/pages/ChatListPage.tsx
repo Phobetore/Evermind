@@ -200,10 +200,13 @@ export function ChatListPage() {
       ) : (
         <div className="stagger flex flex-col gap-3">
           {shown.map((convo) => (
+            // A container: under 16rem of its own width, as on a phone of 320px or under very large text,
+            // the name and the title go under the avatar and its buttons, as a message's do in a
+            // conversation, and are read whole there: beside them, the name kept a letter or two.
             <Link
               key={convo.id}
               to={opening(convo)}
-              className="group panel flex flex-wrap items-center gap-4 px-5 py-4 transition-all hover:-translate-y-0.5 hover:border-ember-600/40"
+              className="group panel @container/row flex flex-wrap items-center gap-4 px-5 py-4 transition-all hover:-translate-y-0.5 hover:border-ember-600/40"
             >
               {convo.character ? (
                 // The card in short, as from the conversation's own header; the rest of the row opens the conversation.
@@ -223,11 +226,11 @@ export function ChatListPage() {
               ) : (
                 <Avatar name="?" className="h-12 w-12 shrink-0 text-lg" />
               )}
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 @max-[16rem]/row:order-last @max-[16rem]/row:basis-full">
                 {/* Below sm a badge is its icon, its word kept for a screen reader: on a phone the line has
                     about 140px, and the words would push the name out of it. */}
                 <div className="flex items-baseline gap-2">
-                  <h2 className="truncate font-display font-semibold">
+                  <h2 className="truncate font-display font-semibold @max-[16rem]/row:whitespace-normal @max-[16rem]/row:break-words">
                     {convo.character?.name ?? t("chatList.deletedCharacter")}
                   </h2>
                   {convo.character?.kind === "scenario" && (
@@ -276,7 +279,9 @@ export function ChatListPage() {
                     }}
                   />
                 ) : (
-                  <p className="text-sm text-mist">
+                  // Narrow, the time, the title and the count are one text that goes on to as many lines
+                  // as it needs: on one, the title took them all, and the count had none.
+                  <p className="text-sm text-mist @max-[16rem]/row:break-words @max-[16rem]/row:[&_span]:whitespace-normal @max-[16rem]/row:[&>span]:block">
                     <ConversationTitle
                       title={convo.title || t("chatList.newConversationFallback")}
                       lead={<span className="sm:hidden">{timeAgo(conversationShownAt(convo), t)} · </span>}
@@ -292,7 +297,7 @@ export function ChatListPage() {
                   setRenameDraft(convo.title || "");
                   setRenamingId(convo.id);
                 }}
-                className="hover-actions rounded-lg p-2 text-mist-dim hover:bg-ink-700 hover:text-parchment pointer-coarse:p-3.5"
+                className="hover-actions rounded-lg p-2 text-mist-dim hover:bg-ink-700 hover:text-parchment pointer-coarse:p-3.5 @max-[16rem]/row:ml-auto"
                 aria-label={t("chatList.renameLabel")}
               >
                 <Pencil className="h-4 w-4" />
@@ -308,7 +313,7 @@ export function ChatListPage() {
               {writeError?.id === convo.id && (
                 <p
                   role="alert"
-                  className="basis-full rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood"
+                  className="basis-full rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood @max-[16rem]/row:order-last"
                 >
                   {describeError(writeError.error, t)}
                 </p>
@@ -338,7 +343,8 @@ export function ChatListPage() {
 function FoundLine({ found, words }: { found: ConversationFound | undefined; words: string }) {
   if (!found) return null;
   return (
-    <p className="min-w-0 basis-full text-sm text-mist [overflow-wrap:anywhere]">
+    // After the name and the title wherever they are, under the avatar too.
+    <p className="min-w-0 basis-full text-sm text-mist [overflow-wrap:anywhere] @max-[16rem]/row:order-last">
       <Found text={found.excerpt} words={words} />
     </p>
   );

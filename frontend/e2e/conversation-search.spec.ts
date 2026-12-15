@@ -371,3 +371,42 @@ for (const locale of ["en", "fr", "de", "es"]) {
     });
   }
 }
+
+for (const locale of ["fr", "de"] as const) {
+  test(`a row of the list reads its name, title, time and count on a small phone with very large text, found by a message too, in ${locale}`, async ({ page, request }) => {
+    const word = unique();
+    const convo = await titled(request, "Le frère d'Éloïse a le cœur lourd depuis l'hiver dernier… (2)", {
+      name: "Frère Anselme", greeting: `Éloïse pose la main sur son cœur ${word}.`,
+    });
+    await inLocale(page, locale);
+    const found = row(page, convo.id);
+    /** Where the name is drawn, beside the avatar or under it, and whether it is cut. */
+    const placed = () => found.evaluate((link) => {
+      const [avatar, name] = [link.querySelector("button, div")!, link.querySelector("h2")!];
+      const [a, n] = [avatar.getBoundingClientRect(), name.getBoundingClientRect()];
+      return { beside: n.left >= a.right && n.top < a.bottom, cut: name.scrollWidth > name.clientWidth + 1 };
+    });
+
+    // A phone with the usual text: the row is as it was, the name beside the avatar.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/chat");
+    await expect(found).toBeVisible();
+    expect((await placed()).beside, "at 390px").toBe(true);
+
+    await page.addInitScript(rootAt, "32px");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.reload();
+    await expect(found).toBeVisible();
+    expect(await placed(), "at 320px with a root of 32px").toEqual({ beside: false, cut: false });
+    const count = t("chatList.messageCount", { count: 1 }, locale);
+    await expect(found).toContainText(count);
+    expect(await misfits(page, `main a[href^="#/chat/${convo.id}"]`, { words: true })).toEqual([]);
+
+    // Found by a message, it still says which conversation it is.
+    await field(page, locale).fill(word);
+    await expect(found.locator("mark")).toBeVisible();
+    await expect(found.locator("h2")).toBeVisible();
+    expect((await placed()).cut, "found, the name is cut").toBe(false);
+    expect(await misfits(page, `main a[href^="#/chat/${convo.id}"]`, { words: true })).toEqual([]);
+  });
+}
