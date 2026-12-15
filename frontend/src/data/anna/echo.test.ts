@@ -294,6 +294,28 @@ describe("more of a reply that first says it again", () => {
     expect(reply.meta.interrupted).toEqual([0]);
   });
 
+  test.each([200, 1_000, 3_000])("a stop asked while the window that takes the turn over still reads its prompt shows the start that was held once, the host saying how the run stands %i ms later", async (late) => {
+    const { store, b, id } = await takenOver(() => null);
+    let seen: ReturnType<typeof shownTo> | null = null;
+    b.before = (call, key) => {
+      // The card and the memory are slow to come, and so is what the host says of the run.
+      const wait = call === "get" && /^(char|f)\//.test(key) ? 2 * SECOND : call === "runStatus" ? late : 0;
+      return wait ? new Promise((resolve) => setTimeout(resolve, wait)) : undefined;
+    };
+    // As the page does: how the turn stands, then its reply followed.
+    void b.data.turns.state(id).then(() => (seen = shownTo(b, id)));
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(seen).toBeNull();
+    void b.data.turns.stop(id);
+    await until(() => ended(store, id), 5 * MINUTE);
+    const reply = await lastOf(b, id);
+    expect(reply.content).toBe(joinContinuation(REPLY, '"comme un'));
+    expect(reply.meta.interrupted).toEqual([0]);
+    const { texts } = seen!;
+    grows(texts, reply.content);
+    expect(texts.at(-1)).toBe(reply.content);
+  });
+
   test("a window that takes the turn over and is refused the story for good leaves the reply as it was, stops the run and says why", async () => {
     const { store, b, id, before } = await takenOver(() => Object.assign(new Error("Refused."), { code: "invalid_path" }));
     expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: { message: "Refused.", mode: "continue" } });

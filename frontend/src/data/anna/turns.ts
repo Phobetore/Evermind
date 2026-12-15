@@ -355,13 +355,16 @@ function take(T: Leading, event: Extract<ModelEvent, { type: "delta" } | { type:
   return at >= 0;
 }
 
-/** Stops the turn, keeping the words shown: the reading ends, and the host is asked to stop the
- *  run at best, or as soon as it is sent. A reply seen to repeat itself had ended there: a stop
- *  asked since stops nothing. */
-function requestStop(T: Leading): void {
+/** Stops the turn, keeping the words shown, or `keep`: the reading ends, and the host is asked to
+ *  stop the run at best, or as soon as it is sent. A reply seen to repeat itself had ended there: a
+ *  stop asked since stops nothing. */
+function requestStop(T: Leading, keep = wordsOf(T)): void {
   if (T.stopped || T.repeat !== null) return;
-  T.keep = wordsOf(T);
+  T.keep = keep;
   T.stopped = true;
+  // Nothing more comes: a start still held back is shown from now on. Said at once, or whoever begins
+  // to follow before the end is written would be given it whole, then again at the end.
+  tell(T);
   T.reader.abort();
   if (T.sent && T.session) void cancelRun(T.session, T.rec.run_id);
 }
@@ -899,10 +902,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   }
   // Stopped, here or by a stop asked while its page was gone: it ends with the words every window
   // was shown, and its run is cancelled.
-  if (stopped || (await root.stopAsked(id, rec))) {
-    requestStop(T);
-    T.keep = rec.partial;
-  }
+  if (stopped || (await root.stopAsked(id, rec))) requestStop(T, rec.partial);
   void beating(T);
   void consume(T, replay({
     session: T.session, runId: T.rec.run_id, streamId: T.streamId, after: T.raw, signal: T.reader.signal, resumed: true,
