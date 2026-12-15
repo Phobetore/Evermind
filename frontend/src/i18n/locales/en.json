@@ -674,6 +674,11 @@
       "characterNote_one": "Character's note, recalled {count:grouped} message from the end, slipped into the conversation as an author's note",
       "roleKept": "(the card asked for the role “{role}”: kept for the export, not used by Evermind)",
       "rolesKept": "(the card asked for the roles “{first}” and “{second}”: kept for the export, not used by Evermind)",
+      "role": {
+        "system": "system instruction",
+        "user": "player",
+        "assistant": "character"
+      },
       "postHistory": "Instructions sent last",
       "systemPrompt": "System prompt",
       "examples": "Example dialogues: {count:grouped} blocks",

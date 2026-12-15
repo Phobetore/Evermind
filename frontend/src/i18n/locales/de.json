@@ -674,6 +674,11 @@
       "characterNote_one": "Notiz zur Figur, {count:grouped} Nachricht vor dem Ende in die Unterhaltung eingefügt, als Anmerkung des Autors",
       "roleKept": "(die Karte verlangte die Rolle „{role}“: für den Export behalten, von Evermind nicht verwendet)",
       "rolesKept": "(die Karte verlangte die Rollen „{first}“ und „{second}“: für den Export behalten, von Evermind nicht verwendet)",
+      "role": {
+        "system": "Systemanweisung",
+        "user": "Spieler",
+        "assistant": "Figur"
+      },
       "postHistory": "Zuletzt gesendete Anweisungen",
       "systemPrompt": "Systemanweisung",
       "examples": "Beispieldialoge: {count:grouped} Blöcke",

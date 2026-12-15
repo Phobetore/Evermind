@@ -56,9 +56,10 @@ export function ImportReport({
   const say = ({ key, line }: Sentence) => {
     // The places of a card are said as the form names them, not by their paths in the file.
     const names = key === "unreadFields" ? unreadLabels(line.names ?? [], read.character, t) : line.names ?? [];
-    // A role is named only when the card asked for one Evermind does not follow, as the form names it;
-    // there are two such roles at most, each named in its own quotes.
-    const [first, second] = (line.roles ?? []).map((role) => t(`lorebook.role.${role}`));
+    // A role is named only when the card asked for one Evermind does not follow; there are two such
+    // roles at most, each named in its own quotes. In words of its own, which a player reads in this
+    // sentence: the form's "Person" would read as nobody in French, and as a persona in Spanish.
+    const [first, second] = (line.roles ?? []).map((role) => t(`cards.report.role.${role}`));
     const roles = second
       ? ` ${t("cards.report.rolesKept", { first, second })}`
       : first ? ` ${t("cards.report.roleKept", { role: first })}` : "";

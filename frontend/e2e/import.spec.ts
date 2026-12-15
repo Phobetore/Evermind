@@ -475,9 +475,10 @@ test("the report says a note is slipped in as an author's note, and names a role
     const note = t("cards.report.characterNote", { count: "2" });
     const line = (file: string, said = note) => dialog.locator("li", { hasText: file }).locator("li", { hasText: said });
     await expect(line("system.json")).toHaveText(note);
-    await expect(line("user.json")).toHaveText(`${note} ${t("cards.report.roleKept", { role: t("lorebook.role.user") })}`);
+    // The roles in a player's words, not in the app's: "Person" would read as nobody in French.
+    await expect(line("user.json")).toHaveText(`${note} ${t("cards.report.roleKept", { role: t("cards.report.role.user") })}`);
     const deep = t("cards.report.depthEntries", { count: "3" });
-    const both = t("cards.report.rolesKept", { first: t("lorebook.role.user"), second: t("lorebook.role.assistant") });
+    const both = t("cards.report.rolesKept", { first: t("cards.report.role.user"), second: t("cards.report.role.assistant") });
     await expect(line("deep.json", deep)).toHaveText(`${deep} ${both}`);
   } finally {
     for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
