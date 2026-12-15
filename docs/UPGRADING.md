@@ -59,6 +59,9 @@ database does not change. Read it to know what changes.
   conversation opened with no `?at=` arrives at its end, as before.
 - **The facts' panel has a field once there are more than 20 facts**, which finds
   one whatever its accents, and says when none holds the words.
+- **The facts' panel speaks of messages.** A fact says the message it comes
+  from, "message 12", counted from the start of the story, where it said
+  "t.12"; a fact you corrected says the message it was corrected at.
 - **Titles.** An automatic title is never cut inside a word: the whole sentences
   that fit in 60 characters, else the words before the last space and an
   ellipsis; a first sentence of fewer than 15 characters ("Hi.") is not the
@@ -75,9 +78,12 @@ database does not change. Read it to know what changes.
   many messages follow, and that the memory goes back to what it knew then; a
   card's window counts its conversations. The browser edition, which counts no
   facts, asks about a conversation it deletes alone.
-- **A reply's column on a narrow screen**: where the column is narrow for the
+- **A conversation on a narrow screen**: where the column is narrow for the
   size of the text, the avatar and the name go above a message and its text
-  takes the whole width.
+  takes the whole width. Where the header is narrow (a screen of about 350
+  pixels or less, or very large text), the display button "Aa" is a choice of
+  the menu in the header, so that the character's name has room. In the list of
+  conversations, a narrow row puts the name and the title under the avatar.
 - **The card form under very large text**: on a small phone the page no longer
   slides sideways, and a long tag, keyword or label takes several lines there
   rather than be cut. The home page's search field says what it searches in two
