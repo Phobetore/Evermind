@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, inLocale, makeConversation, misfits, openPanel, rootAt, t } from "./fixtures";
+import { chat, inLocale, makeConversation, misfits, openPanel, rootAt, settled, t } from "./fixtures";
 
 /**
  * The facts in the panel: a fact is corrected where it stands, a fact forgotten can be had back,
@@ -356,12 +356,21 @@ test("a fact added while only the sent are shown is shown with all the others @d
   await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeInViewport();
 });
 
-test("with a mouse, the box a fact is added in is one line high beside its button @desktop", async ({ page, request }) => {
+test("the box a fact is added in is one line high beside its button, with a mouse as on a touch screen @desktop", async ({ page, request }) => {
   const convo = await makeConversation(request);
   const panel = await opened(page, convo.id);
   const box = panel.getByPlaceholder(said("addPlaceholder"), { exact: true });
-  const add = panel.getByRole("button", { name: said("addAriaLabel"), exact: true });
-  const [field, button] = [(await box.boundingBox())!, (await add.boundingBox())!];
+  await expect(box).toBeVisible();
+  // Once the panel has stopped rising into place (a phone's covers the story), and both at once: two
+  // reads apart, the panel would have moved between them.
+  await settled(page);
+  const [field, button] = await panel.evaluate((aside, [placeholder, name]) => [
+    [...aside.querySelectorAll("textarea")].find((el) => el.placeholder === placeholder)!,
+    [...aside.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === name)!,
+  ].map((el) => {
+    const { y, height } = el.getBoundingClientRect();
+    return { y, height };
+  }), [said("addPlaceholder"), said("addAriaLabel")]);
   expect(Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)), "not on one row").toBeLessThan(1);
   expect(field.height, "the box is taller than its button").toBeLessThanOrEqual(button.height + 1);
   // Under the height of two lines, which a box of text would have, and its button with it.
