@@ -152,7 +152,7 @@ async function onOrigin(page: Page): Promise<void> {
 }
 
 /** What the stand-in of the host's models answers next to calls of this kind, after what it was
- *  given already. A reply ("run"), a memory pass or the pen ("complete") and a card ("stream") each
+ *  given already. A reply ("run"), a memory pass ("complete") and a card or the pen ("stream") each
  *  take from a line of their own: a pass that starts while a reply is written never takes the
  *  reply's. Given at once to an edition open in this tab, otherwise to the next one opened. */
 export async function scriptModel(page: Page, kind: ModelCall, scripts: Script[]): Promise<void> {

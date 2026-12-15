@@ -237,15 +237,68 @@ test("a message edited is sent again, and gets a new reply", async ({ page }) =>
   await expect(page.getByText("Under the mat.")).toHaveCount(0);
 });
 
-test("write for me puts a line in the box", async ({ page }) => {
-  const convo = await makeConversation(page);
-  await scriptModel(page, "complete", [{ pieces: ["I step ", "closer."] }]);
-  await open(page, `/chat/${convo.id}`);
-  await expect(messages(page).first()).toBeVisible();
+test.describe("write for me", () => {
+  // The phone's project at 390 px wide, the desktop as it is.
+  test.beforeEach(async ({ page }, info) => {
+    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+  });
 
-  await page.getByTitle("Write my reply for me (editable before sending)").click();
-  await expect(box(page)).toHaveValue("I step closer.");
-  await expect(messages(page)).toHaveCount(1);
+  const pen = (page: Page) => page.getByTitle("Write my reply for me (editable before sending)");
+  /** The streams the host was asked, and how long before its end the last one was left, in ms. */
+  const asked = (page: Page) => page.evaluate(() => {
+    const { store } = window.evermindFake!;
+    store.pull();
+    const { streams } = store.model;
+    return { systems: streams.map((s) => s.request.systemPrompt ?? ""), early: streams.at(-1)!.until - store.now() };
+  });
+
+  test("write for me puts a line in the box", async ({ page }) => {
+    const convo = await makeConversation(page);
+    await scriptModel(page, "stream", [{ pieces: ["I step ", "closer."] }]);
+    await open(page, `/chat/${convo.id}`);
+    await expect(messages(page).first()).toBeVisible();
+
+    await pen(page).click();
+    await expect(box(page)).toHaveValue("I step closer.");
+    await expect(messages(page)).toHaveCount(1);
+  });
+
+  test("write for me goes on from what is typed, its start never said twice, and pressed again writes only its own part again", async ({ page }) => {
+    const convo = await makeConversation(page);
+    const typed = "I set the lantern down";
+    await scriptModel(page, "stream", [
+      { pieces: ["I set the ", "lantern down ", "and step back."] }, { pieces: ["and ", "close the door."] },
+    ]);
+    await open(page, `/chat/${convo.id}`);
+    await expect(messages(page).first()).toBeVisible();
+    await box(page).fill(typed);
+
+    await pen(page).click();
+    await expect(box(page)).toHaveValue(`${typed} and step back.`);
+    await expect(pen(page)).toBeEnabled();
+    await pen(page).click();
+    await expect(box(page)).toHaveValue(`${typed} and close the door.`);
+    // Each was told what was typed, and only that, as the start of the message.
+    const { systems } = await asked(page);
+    expect(systems.map((system) => system.includes(`«${typed}»`))).toEqual([true, true]);
+    await expect(messages(page)).toHaveCount(1);
+  });
+
+  test("write for me that repeats itself is stopped, and the box holds what came before", async ({ page }) => {
+    const convo = await makeConversation(page);
+    const start = "*I put the letter down.* Sit down first.";
+    const said = ["She called us all.", "She helped us all."];
+    const loop = Array.from({ length: 160 }, (_, i) => ` ${said[i % 2]}`);
+    await scriptModel(page, "stream", [{ pieces: [start, ...loop], every: 30, stop: "maxTokens" }]);
+    await open(page, `/chat/${convo.id}`);
+    await expect(messages(page).first()).toBeVisible();
+
+    await pen(page).click();
+    await expect(box(page)).toHaveValue(`${start} ${said.join(" ")}`);
+    // Left long before its end: the rest of the loop is not waited for.
+    expect((await asked(page)).early).toBeGreaterThan(500);
+    await expect(messages(page)).toHaveCount(1);
+  });
 });
 
 test("out of credits says why, in the person's language", async ({ page }) => {
