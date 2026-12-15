@@ -19,7 +19,7 @@ let first: number | null = null;
 let played = 0;
 /** Seeds left unplayed because the twenty minutes ran out. */
 let cut = 0;
-const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0 };
+const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, echoesShown: 0 };
 
 // Written straight out: the runner keeps quiet what a test that passes prints on the console.
 afterAll(() => {
@@ -29,7 +29,7 @@ afterAll(() => {
   process.stdout.write(`storm: ${seen.runs} replies sent to the host, ${seen.takeovers} taken over by another page, `
     + `${seen.passes} passes of the memory paid\n`);
   process.stdout.write(`storm: ${seen.repeated} versions kept of a reply stopped for repeating itself, `
-    + `${seen.echoed} of more of a reply that first said it again\n`);
+    + `${seen.echoed} of more of a reply that first said it again, ${seen.echoesShown} shown to another window as they said it\n`);
 });
 
 it("the same seed plays the same storm", async () => {
@@ -60,6 +60,7 @@ it.for(seeds)("the storm of seed %i keeps every invariant", { timeout: 120_000 }
     seen.passes += checked.passes;
     seen.repeated += checked.repeated;
     seen.echoed += checked.echoed;
+    seen.echoesShown += checked.echoesShown;
   } finally {
     played++;
   }
@@ -73,11 +74,12 @@ it("every seed asked for was played", () => {
 
 // A rule that no seed could break would be held by nothing. Asked of a hundred seeds or more: a
 // seed or two played alone rarely land a pass inside a cut.
-it.skipIf(SEEDS < 100)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, and joins more of a reply that said it again", () => {
+it.skipIf(SEEDS < 100)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, and shows one to another window", () => {
   if (played < SEEDS) return;
   expect(seen.inside).toBeGreaterThan(0);
   expect(seen.takeovers).toBeGreaterThan(0);
   expect(seen.passes).toBeGreaterThan(0);
   expect(seen.repeated).toBeGreaterThan(0);
   expect(seen.echoed).toBeGreaterThan(0);
+  expect(seen.echoesShown).toBeGreaterThan(0);
 });
