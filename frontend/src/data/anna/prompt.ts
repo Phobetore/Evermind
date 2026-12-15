@@ -129,7 +129,7 @@ export function names(inputs: Pick<TurnInputs, "character" | "persona">): { char
  *  turn sends, the connection, the way's length, history and reminders. No passage and no score
  *  of relevance: this edition has no search of meaning. */
 export function chatInput(
-  inputs: TurnInputs, history: ChatInput["messages"], a: { connection: ChatInput["connection"]; way: Way; fold?: boolean },
+  inputs: TurnInputs, history: ChatInput["messages"], a: { connection: ChatInput["connection"]; way: Way; fold?: boolean; continuing?: boolean },
 ): ChatInput {
   const reminders = Object.fromEntries(REMINDER_FIELDS.map((key) => [key, a.way[key]])) as unknown as ReminderFields;
   return {
@@ -142,6 +142,8 @@ export function chatInput(
     memories: inputs.memories,
     lore_entries: inputs.lore_entries,
     reply_length: a.way.reply_length,
+    // More of a reply is told the most it may add, by the way's length.
+    continuing: a.continuing ?? false,
     history_limit: a.way.history_limit,
     relevance_scores: null,
     retrieved_passages: null,
@@ -155,13 +157,13 @@ export function chatInput(
 /** The prompt of a turn under the conversation's way, with what the host's model is given: the
  *  max tokens the turn sends (null: none), the room the prompt kept for the reply and the ratio
  *  it was counted at. `learned`: what the model's replies taught, null for one never measured. */
-export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], fold = false, learned: ModelRow | null = null): {
+export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], fold = false, learned: ModelRow | null = null, continuing = false): {
   payload: PromptPayload; sent: number | null; reserve: number; ratio: number | null; way: Way;
 } {
   const way = wayFor(inputs.conversation, inputs.settings);
   const { sent, connection } = hostReply(way.reply_room, learned);
   return {
-    payload: buildChatPayload(chatInput(inputs, history, { connection, way, fold })), sent, reserve: connection.max_tokens,
+    payload: buildChatPayload(chatInput(inputs, history, { connection, way, fold, continuing })), sent, reserve: connection.max_tokens,
     ratio: connection.token_ratio, way,
   };
 }

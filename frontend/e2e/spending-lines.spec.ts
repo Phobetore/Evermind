@@ -153,8 +153,8 @@ test("a price typed on an ai's page says the earlier calls it priced", async ({ 
     await page.getByLabel("Written", { exact: true }).fill("15");
     await page.getByLabel("Written", { exact: true }).press("Tab");
     await expect(page.getByText(t("spending.repriced_one"))).toBeVisible();
-    // The line is read again: the call has an amount now.
-    await expect(lead).toHaveText(/^Spent with it: (less than \$0\.01|\$\d+\.\d\d) in the last 30 days$/);
+    // The line is read again: the call has an amount now, with two significant figures under ten cents.
+    await expect(lead).toHaveText(/^Spent with it: (less than \$0\.0001|\$0\.0\d{1,4}|\$\d+\.\d\d) in the last 30 days$/);
   } finally {
     await drop(request, ai);
   }

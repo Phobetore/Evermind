@@ -32,6 +32,25 @@ async function failedMidway(page: Page, request: APIRequestContext) {
   return convo;
 }
 
+test("a reply cut in the middle of an action shows it closed, and keeps its words as they came", async ({
+  page, request,
+}) => {
+  const convo = await conversationWithReply(request, { says: "alpha", failsMidway: true, acts: true });
+  await page.goto(`/#/chat/${convo.id}`);
+  await page.locator("textarea").first().fill("Go on.");
+  const over = replyEnds(page, convo.id);
+  await page.locator('button[title="Send"]').click();
+  await over;
+
+  const body = reply(page).locator(".rp-prose");
+  await expect(body.locator("em")).toHaveText(WORDS);
+  await expect(body).not.toContainText("*");
+  await page.reload();
+  await expect(reply(page).locator(".rp-prose em")).toHaveText(WORDS);
+  const read = await (await request.get(`${API}/api/conversations/${convo.id}`)).json();
+  expect(read.messages.at(-1).variants).toEqual([`*${WORDS}`]);
+});
+
 /** The model works again. */
 const mendModel = (request: APIRequestContext, id: string) =>
   request.patch(`${API}/api/conversations/${id}`, { data: { author_note: "MOCK_SAYS_alpha" } });

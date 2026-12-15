@@ -173,6 +173,54 @@
    ]
   },
   {
+   "fn": "conversation_shown_at",
+   "name": "one with messages shows its last message, not a change of its fields",
+   "input": {
+    "conversation": {
+     "created_at": "2026-11-12T10:00:01+00:00",
+     "updated_at": "2026-11-12T10:00:30+00:00",
+     "last_message_at": "2026-11-12T10:00:04+00:00"
+    }
+   },
+   "expected": "2026-11-12T10:00:04+00:00"
+  },
+  {
+   "fn": "conversation_shown_at",
+   "name": "one with no message shows its last change",
+   "input": {
+    "conversation": {
+     "created_at": "2026-11-12T10:00:01+00:00",
+     "updated_at": "2026-11-12T10:00:07+00:00",
+     "last_message_at": null
+    }
+   },
+   "expected": "2026-11-12T10:00:07+00:00"
+  },
+  {
+   "fn": "conversation_shown_at",
+   "name": "a branch, its copied messages older than it, shows when it was made",
+   "input": {
+    "conversation": {
+     "created_at": "2026-11-12T10:00:20+00:00",
+     "updated_at": "2026-11-12T10:00:20+00:00",
+     "last_message_at": "2026-11-12T10:00:03+00:00"
+    }
+   },
+   "expected": "2026-11-12T10:00:20+00:00"
+  },
+  {
+   "fn": "conversation_shown_at",
+   "name": "a branch talked in since shows its newest message",
+   "input": {
+    "conversation": {
+     "created_at": "2026-11-12T10:00:20+00:00",
+     "updated_at": "2026-11-12T10:00:20+00:00",
+     "last_message_at": "2026-11-12T10:00:40+00:00"
+    }
+   },
+   "expected": "2026-11-12T10:00:40+00:00"
+  },
+  {
    "fn": "facts_order",
    "name": "pinned first, then by position, then by date",
    "input": {

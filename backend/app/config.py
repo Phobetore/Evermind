@@ -77,10 +77,15 @@ def semantic_installed() -> bool:
     return importlib.util.find_spec("sentence_transformers") is not None
 
 
+def in_container() -> bool:
+    """Whether the server runs in a Docker container, where "localhost" is the container itself."""
+    return _DOCKERENV.exists()
+
+
 def install_kind() -> str:
     """``docker`` in a container of the published image, ``built`` in one built from the source,
     ``clone`` where git can update the source, ``zip`` otherwise."""
-    if _DOCKERENV.exists():
+    if in_container():
         # SEMANTIC=true reaches the container through the .env: the image was built, or meant to be.
         built = semantic_installed() or os.environ.get("SEMANTIC") == "true"
         return "built" if built else "docker"

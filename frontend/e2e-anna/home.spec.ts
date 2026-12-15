@@ -5,7 +5,7 @@ import { makeCard, open } from "./fixtures";
  *  the page over the names and taglines at once and over the descriptions after. */
 
 const tileOf = (page: Page, id: string) => page.locator(`main a.card-tile[href$="/characters/${id}"]`);
-const searchOf = (page: Page) => page.getByPlaceholder("Search by name, mood…");
+const searchOf = (page: Page) => page.getByPlaceholder("Name, mood…");
 
 test("the grid shows each card with its name, its text and its tags", async ({ page }) => {
   const tagged = await makeCard(page, { name: "Lamplighter", tagline: "Keeps the lamp lit", tags: ["quiet", "night"] });

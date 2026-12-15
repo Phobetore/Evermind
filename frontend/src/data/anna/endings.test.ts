@@ -85,7 +85,7 @@ async function over(w: Win, id: string): Promise<Extract<TurnState, { running: f
 function drawn(message: Message): string {
   vi.stubGlobal("document", { activeElement: null, documentElement: {} });
   const element = createElement(ChatMessage, {
-    message, character: { name: "Ana" } as Character, persona: null, isLast: true, busy: false,
+    message, character: { name: "Ana" } as Character, persona: null, isLast: true, after: 0, busy: false,
     onSwipe: () => {}, onRegenerate: () => {}, onContinue: () => {}, onEdit: async () => true,
     onDeleteFrom: async () => {}, onBranch: async () => {}, onLongHere: async () => {},
   });

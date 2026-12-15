@@ -322,7 +322,7 @@ def _enough_letters(text: str) -> bool:
     return False
 
 
-def _binds(c: str) -> bool:
+def binds(c: str) -> bool:
     """Whether a code point belongs to the one before it: cutting before it splits a character."""
     point = ord(c)
     return (unicodedata.category(c)[0] == "M" or point in (0x200D, 0xFE0E, 0xFE0F)
@@ -339,7 +339,7 @@ def _cut(text: str) -> str:
             cut = space
     # Never between a character and what composes it, without Intl.Segmenter on the other side,
     # whose cuts follow the browser's version of ICU.
-    while cut > 0 and (_binds(text[cut]) or text[cut - 1] == "‍"):
+    while cut > 0 and (binds(text[cut]) or text[cut - 1] == "‍"):
         cut -= 1
     flags = 0
     while flags < cut and 0x1F1E6 <= ord(text[cut - 1 - flags]) <= 0x1F1FF:
@@ -352,19 +352,46 @@ def _cut(text: str) -> str:
     return text[:cut].rstrip() + "…"
 
 
+# The apostrophes other than the straight one: an iPhone types the curly one, most keyboards of
+# Android the straight one, and a model writes either.
+APOSTROPHES = "’‘ʼ"
+# What a person types for a ligature, a sharp s or an apostrophe, which NFKD leaves whole.
+SPELLED = (("œ", "oe"), ("æ", "ae"), ("ß", "ss"), *((c, "'") for c in APOSTROPHES))
+
+
+def fold(text: str) -> str:
+    """A text as a search compares it: its compatibility forms read as their letters ("ﬁ", "𝔇",
+    a no-break space), lowered, its accents taken off, œ, æ and ß spelled oe, ae and ss, and an
+    apostrophe the straight one, so that "Frere" finds "Frère Anselme", "coeur" finds "cœur" and
+    "s'approche" finds "s’approche". Both sides of a comparison are folded. The browser edition
+    folds by the same rule (frontend/src/engine/excerpt.ts), held to it by
+    tests/cases/card_search.json."""
+    # Lowered after NFKD: a capital drawn in a mathematical style decomposes to a capital.
+    folded = unicodedata.normalize("NFKD", text).lower()
+    # The marks are taken off in one pass of the regular expression's, not one of Python's over
+    # each character: a description of megabytes is searched at each pause in the typing.
+    marks = "".join(c for c in set(folded) if unicodedata.category(c)[0] == "M")
+    if marks:
+        folded = re.sub(f"[{re.escape(marks)}]", "", folded)
+    for letter, spelled in SPELLED:
+        folded = folded.replace(letter, spelled)
+    return folded
+
+
 def cards_found(words: str, cards: list[dict]) -> list[str]:
     """The ids of the cards, in their order, whose name, tagline or description holds `words` in
-    one piece, whatever its case: "elfe brume" does not find the two words apart, and an empty
-    text finds nothing. A card is found too by a tag that `words` is, or begins, whatever the
-    case and the spaces around either: "goth" finds "Gothic Horror", "horror" does not. The
-    browser edition searches its own cards by the same rule (frontend/src/engine/excerpt.ts),
-    held to it by tests/cases/card_search.json."""
-    needle = words.lower()
+    one piece, whatever its case and its accents (`fold`): "elfe brume" does not find the two
+    words apart, and a text that folds to nothing, empty or combining marks alone, finds nothing. A
+    card is found too by a tag that `words` is, or begins, folded the same way and whatever the
+    spaces around either: "goth" finds "Gothic Horror", "horror" does not. The browser edition
+    searches its own cards by the same rule (frontend/src/engine/excerpt.ts), held to it by
+    tests/cases/card_search.json."""
+    needle = fold(words)
     if not needle:
         return []
     # Spaces alone begin every tag: they find none.
     start = needle.strip()
     return [card["id"] for card in cards
-            if needle in card["name"].lower() or needle in card["tagline"].lower()
-            or needle in card["description"].lower()
-            or (start and any(tag.lower().strip().startswith(start) for tag in card.get("tags", [])))]
+            if needle in fold(card["name"]) or needle in fold(card["tagline"])
+            or needle in fold(card["description"])
+            or (start and any(fold(tag).strip().startswith(start) for tag in card.get("tags", [])))]

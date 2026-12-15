@@ -4,7 +4,574 @@
    "fn": "continue_instruction",
    "name": "the instruction that continues a reply",
    "input": {},
-   "expected": "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+   "expected": "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "the reply's last words said again after a quote are left out",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Puis il les range, sans un mot."
+   },
+   "expected": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ses sous. Puis il les range, sans un mot."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "the reply's last words said again are left out",
+   "input": {
+    "existing": "*Elle repose la tasse.* Tu n'as pas tort, mais tu oublies une chose : la nuit tombe vite ici, et les loups",
+    "body": "la nuit tombe vite ici, et les loups ne sortent qu'une fois les feux éteints. *Elle se lève.*"
+   },
+   "expected": "*Elle repose la tasse.* Tu n'as pas tort, mais tu oublies une chose : la nuit tombe vite ici, et les loups ne sortent qu'une fois les feux éteints. *Elle se lève.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "the reply's last sentence said again from its start is left out",
+   "input": {
+    "existing": "Il hoche la tête. Tu reviendras demain, quand la neige aura cessé",
+    "body": "Tu reviendras demain, quand la neige aura cessé de tomber. Pas avant."
+   },
+   "expected": "Il hoche la tête. Tu reviendras demain, quand la neige aura cessé de tomber. Pas avant."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in asterisks leaves no lone asterisk",
+   "input": {
+    "existing": "Elle attend.\n\nLe vent se lève sur la lande",
+    "body": "*Le vent  se lève\nsur la lande*, froid et salé."
+   },
+   "expected": "Elle attend.\n\nLe vent se lève sur la lande, froid et salé."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a reply told again from its start keeps only what comes after it",
+   "input": {
+    "existing": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures.",
+    "body": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. Enfin, le silence."
+   },
+   "expected": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. Enfin, le silence."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an overlap too short to be a repeat is kept",
+   "input": {
+    "existing": "Il se tait. Elle",
+    "body": "Elle se lève et part."
+   },
+   "expected": "Il se tait. Elle Elle se lève et part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a reply cut in the middle of a word is finished by what follows its repeat",
+   "input": {
+    "existing": "Il compte ses so",
+    "body": "compte ses sous un par un."
+   },
+   "expected": "Il compte ses sous un par un."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a continuation that only says the reply's end again adds nothing",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ses sous.",
+    "body": "...comme un homme qui compte ses sous."
+   },
+   "expected": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a continuation that says nothing again is joined by a space between words",
+   "input": {
+    "existing": "Il sourit.",
+    "body": "Puis il part."
+   },
+   "expected": "Il sourit. Puis il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a continuation that begins with a line break is joined as it is",
+   "input": {
+    "existing": "Il sourit.",
+    "body": "\n\n— Allons-y."
+   },
+   "expected": "Il sourit.\n\n— Allons-y."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a reply that ends on a space is joined without another",
+   "input": {
+    "existing": "Il sourit. ",
+    "body": "Puis il part."
+   },
+   "expected": "Il sourit. Puis il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an empty continuation adds nothing",
+   "input": {
+    "existing": "Il sourit.",
+    "body": ""
+   },
+   "expected": "Il sourit."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "one long word said again is no repeat",
+   "input": {
+    "existing": "Il murmure : extraordinairement",
+    "body": "extraordinairement calme, il attend."
+   },
+   "expected": "Il murmure : extraordinairement extraordinairement calme, il attend."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "two short words said again are no repeat",
+   "input": {
+    "existing": "Il dit oui",
+    "body": "dit oui, puis part."
+   },
+   "expected": "Il dit oui dit oui, puis part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat that begins further back than the end looked at is kept",
+   "input": {
+    "existing": "Puis. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44.",
+    "body": "Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Fin."
+   },
+   "expected": "Puis. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Elle parle de la mer : la vague 1, la vague 2, la vague 3, la vague 4, la vague 5, la vague 6, la vague 7, la vague 8, la vague 9, la vague 10, la vague 11, la vague 12, la vague 13, la vague 14, la vague 15, la vague 16, la vague 17, la vague 18, la vague 19, la vague 20, la vague 21, la vague 22, la vague 23, la vague 24, la vague 25, la vague 26, la vague 27, la vague 28, la vague 29, la vague 30, la vague 31, la vague 32, la vague 33, la vague 34, la vague 35, la vague 36, la vague 37, la vague 38, la vague 39, la vague 40, la vague 41, la vague 42, la vague 43, la vague 44. Fin."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by an ellipsis is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "…comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a long dash is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "— comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a short dash is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "– comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a hyphen is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "- comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by an apostrophe is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "'comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a curly apostrophe is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "‘comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a closing curly apostrophe is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "’comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a closing curly quote is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "”comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat opened by a closing guillemet is left out",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "»comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in guillemets is left out with its closing one",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "«\u00a0comme un homme qui compte ses sous.\u00a0»"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in guillemets is left out with its closing one and the space before it",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "«\u00a0comme un homme qui compte ses sous.\u00a0» Puis il les range."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Puis il les range."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in curly quotes is left out with its closing one",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "“comme un homme qui compte ses sous.” Puis il les range."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Puis il les range."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in low quotes is left out with its closing one",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "„comme un homme qui compte ses sous.“"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat in quotes over an action leaves no lone quote",
+   "input": {
+    "existing": "\"Cartographe, ça, je l'entends. Ce que j'entends aussi, c'est que vous m'avez servi une profession en manière de réponse.\" *Je reprends le tisonnier et je le plante dans le sable de l'âtre, pointe en bas, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous avant de marchander, et qui sait déjà que vous en avez moins que vous ne le dites.\""
+   },
+   "expected": "\"Cartographe, ça, je l'entends. Ce que j'entends aussi, c'est que vous m'avez servi une profession en manière de réponse.\" *Je reprends le tisonnier et je le plante dans le sable de l'âtre, pointe en bas, comme un homme qui compte ses sous avant de marchander, et qui sait déjà que vous en avez moins que vous ne le dites."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote that only closes the repeat leaves nothing to add",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte\""
+   },
+   "expected": "Elle sourit, comme un homme qui compte"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote the reply leaves open is closed after the repeat",
+   "input": {
+    "existing": "Il dit : \"Tu reviendras demain, quand la neige aura cessé",
+    "body": "\"quand la neige aura cessé de tomber.\" Il part."
+   },
+   "expected": "Il dit : \"Tu reviendras demain, quand la neige aura cessé de tomber.\" Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote the reply opens before the words said again is the reply's own",
+   "input": {
+    "existing": "Elle murmure. \"Tu reviendras demain, quand la neige aura cessé.\" Il part",
+    "body": "\"Tu reviendras demain, quand la neige aura cessé.\" Il part sans un mot. \"Adieu.\""
+   },
+   "expected": "Elle murmure. \"Tu reviendras demain, quand la neige aura cessé.\" Il part sans un mot. \"Adieu.\""
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote in a later paragraph is not the repeat's",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous.\n\n\"Adieu\", dit-il."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous.\n\n\"Adieu\", dit-il."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a guillemet closing one opened after the repeat is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "«\u00a0comme un homme qui compte ses sous, «\u00a0les miens\u00a0», dit-il."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous, «\u00a0les miens\u00a0», dit-il."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat after a reply that ends on a space is glued without another",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte ",
+    "body": "comme un homme qui compte ses sous."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a repeat followed only by spaces adds nothing",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "comme un homme qui compte   "
+   },
+   "expected": "Elle sourit, comme un homme qui compte"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk left open before a repeat does not take one that opens an action later",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit \"non\" puis *sourit*."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit \"non\" puis *sourit*."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote left open before a repeat does not take one that opens a speech later",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Puis il dit : \"Bonjour\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Puis il dit : \"Bonjour\"."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk left open before a repeat does not take one that opens the next action",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il se lève. *Il marche.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il se lève. *Il marche.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote left open before a repeat does not take one glued to the speech it opens",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Il dit :\"Bonjour\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit :\"Bonjour\"."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote that closes a speech just before the reply's last words is not taken for one the repeat opened",
+   "input": {
+    "existing": "Il hoche la tête. Il dit \"Viens.\" comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous.\" Il part."
+   },
+   "expected": "Il hoche la tête. Il dit \"Viens.\" comme un homme qui compte ses sous. Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a guillemet the reply left open keeps its closer in the continuation",
+   "input": {
+    "existing": "Il dit : « Je ne sais vraiment pas ce que",
+    "body": "« vraiment pas ce que je veux. » Il part."
+   },
+   "expected": "Il dit : « Je ne sais vraiment pas ce que je veux. » Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk between two digits after a repeat in asterisks is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit 3*4 font douze.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit 3*4 font douze.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote glued to a word and followed by an ellipsis opens a speech after a repeat in quotes",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Il dit :\"...Bonjour\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit :\"...Bonjour\"."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a quote after a space opens a speech after a repeat in quotes, even before punctuation",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses sous. Il murmure : \"… non\"."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il murmure : \"… non\"."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a closing parenthesis closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit (comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*) Il part."
+   },
+   "expected": "Elle sourit (comme un homme qui compte ses sous) Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a closing bracket closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit [comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*] Il part."
+   },
+   "expected": "Elle sourit [comme un homme qui compte ses sous] Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a straight single quote closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle dit 'comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*' Il part."
+   },
+   "expected": "Elle dit 'comme un homme qui compte ses sous' Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a curly single quote closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle dit ‘comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*’ Il part."
+   },
+   "expected": "Elle dit ‘comme un homme qui compte ses sous’ Il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before an em dash closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*—il part."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous—il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before an en dash closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*–il part."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous–il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a hyphen closes a repeat in asterisks",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous*-il part."
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous-il part."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a minus sign after a repeat in asterisks is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit 3*-4 font.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit 3*-4 font.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "an asterisk before a hyphen with another asterisk after it on the line is kept",
+   "input": {
+    "existing": "Elle sourit, comme un homme qui compte",
+    "body": "*comme un homme qui compte ses sous. Il dit ce mot*-ci.*"
+   },
+   "expected": "Elle sourit, comme un homme qui compte ses sous. Il dit ce mot*-ci.*"
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a whole reply said again in guillemets leaves no lone closer",
+   "input": {
+    "existing": "Je ne sais pas ce que je veux",
+    "body": "« Je ne sais pas ce que je veux », dit-elle."
+   },
+   "expected": "Je ne sais pas ce que je veux, dit-elle."
+  },
+  {
+   "fn": "join_continuation",
+   "name": "a whole reply said again in asterisks leaves no lone asterisk",
+   "input": {
+    "existing": "Le vent se lève sur la lande",
+    "body": "*Le vent se lève sur la lande* et la pluie suit."
+   },
+   "expected": "Le vent se lève sur la lande et la pluie suit."
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start that may still be the reply's end said again is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\"comme un ho"
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a quote alone is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\""
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "nothing yet is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": ""
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start that the reply's end does not hold is settled",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "Puis il"
+   },
+   "expected": true
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "the reply's end said whole and what follows it is settled",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "\"comme un homme qui compte ses"
+   },
+   "expected": true
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start that may still be the reply told again from its start is held",
+   "input": {
+    "existing": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures.",
+    "body": "La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. La pluie tambourine contre les vitres de l'auberge depuis des heures. "
+   },
+   "expected": false
+  },
+  {
+   "fn": "continuation_settled",
+   "name": "a start longer than the end looked at is settled",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "expected": true
   },
   {
    "fn": "auto_title",
@@ -60,7 +627,7 @@
    "input": {
     "content": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
    },
-   "expected": "word word word word word word word word word word word word "
+   "expected": "word word word word word word word word word word word word…"
   },
   {
    "fn": "auto_title",
@@ -68,15 +635,15 @@
    "input": {
     "content": "*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa* end"
    },
-   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
   },
   {
    "fn": "auto_title",
    "name": "a title is cut after an emoji, not inside it",
    "input": {
-    "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀"
+    "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀"
    },
-   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀…"
   },
   {
    "fn": "auto_title",
@@ -85,6 +652,332 @@
     "content": "*😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀* tail"
    },
    "expected": "tail"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title of 60 characters is kept as it is",
+   "input": {
+    "content": "Je pousse la porte de la taverne et je cherche le vieux mage"
+   },
+   "expected": "Je pousse la porte de la taverne et je cherche le vieux mage"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a longer title ends at its last whole word, with an ellipsis",
+   "input": {
+    "content": "Je pousse la porte de la taverne et cherche des yeux le vieux marchand gris"
+   },
+   "expected": "Je pousse la porte de la taverne et cherche des yeux le…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "whole sentences are kept while they fit",
+   "input": {
+    "content": "Une femme en gris ? Non. Elle se retourne lentement vers la fenêtre ouverte sur la cour."
+   },
+   "expected": "Une femme en gris ? Non."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence that ends at the limit is kept whole",
+   "input": {
+    "content": "La garde de nuit vient de passer devant la porte de la tour. Je me glisse dehors sans un bruit."
+   },
+   "expected": "La garde de nuit vient de passer devant la porte de la tour."
+  },
+  {
+   "fn": "auto_title",
+   "name": "an ellipsis ends a sentence",
+   "input": {
+    "content": "Je ne suis pas sûr de vouloir entrer… Cette maison est abandonnée depuis des années."
+   },
+   "expected": "Je ne suis pas sûr de vouloir entrer…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence closed by a quote is kept, the quote taken off",
+   "input": {
+    "content": "\"Hello there, stranger.\" She looks up from the fire and smiles at the newcomer."
+   },
+   "expected": "Hello there, stranger."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a comma before the cut is taken off",
+   "input": {
+    "content": "Elle attend sous la pluie depuis des heures, sans un mot, les yeux fixés sur la porte close."
+   },
+   "expected": "Elle attend sous la pluie depuis des heures, sans un mot…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a dash before the cut is taken off",
+   "input": {
+    "content": "Le vent hurle dans les ruines du vieux monastère abandonné — personne ne vient plus ici."
+   },
+   "expected": "Le vent hurle dans les ruines du vieux monastère abandonné…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "an opening guillemet before the cut is taken off",
+   "input": {
+    "content": "Il se tourne vers moi et murmure d'une voix à peine haute « Partez avant l'aube. »"
+   },
+   "expected": "Il se tourne vers moi et murmure d'une voix à peine haute…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "dots alone are no sentence to keep",
+   "input": {
+    "content": "... Elle attend sous la pluie depuis des heures sans bouger d'un pouce, immobile."
+   },
+   "expected": "... Elle attend sous la pluie depuis des heures sans bouger…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a word longer than a title is cut at 59 characters, with an ellipsis",
+   "input": {
+    "content": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah ! Qui est là ?"
+   },
+   "expected": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title of 60 characters with an emoji in it is kept as it is",
+   "input": {
+    "content": "😀 Je pousse la porte de la taverne et je cherche le vieux ma"
+   },
+   "expected": "😀 Je pousse la porte de la taverne et je cherche le vieux ma"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title is cut at the last space of its first 60 characters, an emoji counted as one",
+   "input": {
+    "content": "😀 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbb cc"
+   },
+   "expected": "😀 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence that ends at the limit is kept whole, an emoji counted as one",
+   "input": {
+    "content": "😀 Il fait nuit. La garde passe devant les portes de la tour. Je sors."
+   },
+   "expected": "😀 Il fait nuit. La garde passe devant les portes de la tour."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a first sentence of one short word is no title: the words before the cut are",
+   "input": {
+    "content": "Hi. I wanted to ask you about the dragon that lives in the mountains to the north."
+   },
+   "expected": "Hi. I wanted to ask you about the dragon that lives in the…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "an abbreviation that opens a message is no sentence to keep",
+   "input": {
+    "content": "M. Dupont entre dans la taverne et demande une chambre pour la nuit au patron."
+   },
+   "expected": "M. Dupont entre dans la taverne et demande une chambre pour…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a word and its ellipsis are no sentence to keep",
+   "input": {
+    "content": "Attends… Je ne suis pas sûr de vouloir entrer dans cette maison abandonnée ce soir."
+   },
+   "expected": "Attends… Je ne suis pas sûr de vouloir entrer dans cette…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences of 15 characters are kept",
+   "input": {
+    "content": "Il fait froid ! Je resserre mon manteau et presse le pas vers la ville."
+   },
+   "expected": "Il fait froid !"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences of 14 characters are not",
+   "input": {
+    "content": "Il fait froid. Je resserre mon manteau et presse le pas vers la ville."
+   },
+   "expected": "Il fait froid. Je resserre mon manteau et presse le pas…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences shorter than 15 characters are not, an emoji counted as one",
+   "input": {
+    "content": "😀😀😀😀😀😀😀 Hi. Then the whole of it runs well past sixty characters for sure."
+   },
+   "expected": "😀😀😀😀😀😀😀 Hi. Then the whole of it runs well past sixty…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a long run of dots is no sentence to keep either",
+   "input": {
+    "content": "................ Elle attend sous la pluie depuis des heures sans bouger d'un pouce."
+   },
+   "expected": "................ Elle attend sous la pluie depuis des…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a quote closed inside the sentences kept stays with them",
+   "input": {
+    "content": "She whispers, \"Run.\" Then the lights go out and the whole room falls silent at once."
+   },
+   "expected": "She whispers, \"Run.\""
+  },
+  {
+   "fn": "auto_title",
+   "name": "a short message keeps the quote it closes",
+   "input": {
+    "content": "She whispers, \"Run.\""
+   },
+   "expected": "She whispers, \"Run.\""
+  },
+  {
+   "fn": "auto_title",
+   "name": "a short message keeps the single quote it closes",
+   "input": {
+    "content": "He only said 'later.'"
+   },
+   "expected": "He only said 'later.'"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a closing guillemet after its space ends a sentence with its stop",
+   "input": {
+    "content": "Il dit « Partez. » Puis il sort sans un regard pour la salle, qui retient son souffle."
+   },
+   "expected": "Il dit « Partez. »"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch takes its story's title and the number 2",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "the next branch takes the first number no conversation of the story holds",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le bal (2)"
+    ]
+   },
+   "expected": "Le bal (3)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch of a branch is numbered from the story's title",
+   "input": {
+    "title": "Le bal (2)",
+    "taken": [
+     "Le bal",
+     "Le bal (2)"
+    ]
+   },
+   "expected": "Le bal (3)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number no conversation holds any more is taken again",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le bal (3)"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch renamed holds no number",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le duel"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "an origin without a title gives a branch without one",
+   "input": {
+    "title": "",
+    "taken": [
+     "",
+     ""
+    ]
+   },
+   "expected": ""
+  },
+  {
+   "fn": "branch_title",
+   "name": "a title of spaces is no title",
+   "input": {
+    "title": "  ",
+    "taken": [
+     "  "
+    ]
+   },
+   "expected": ""
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number inside the title is part of it",
+   "input": {
+    "title": "Chapitre (2) le retour",
+    "taken": [
+     "Chapitre (2) le retour"
+    ]
+   },
+   "expected": "Chapitre (2) le retour (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "only the number at the end is taken off",
+   "input": {
+    "title": "Le bal (2) (5)",
+    "taken": [
+     "Le bal (2) (5)"
+    ]
+   },
+   "expected": "Le bal (2) (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number in other digits is part of the title",
+   "input": {
+    "title": "Le bal (٢)",
+    "taken": [
+     "Le bal (٢)"
+    ]
+   },
+   "expected": "Le bal (٢) (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a title that is only a number keeps it",
+   "input": {
+    "title": "(2)",
+    "taken": [
+     "(2)"
+    ]
+   },
+   "expected": "(2) (2)"
   },
   {
    "fn": "whole_characters",
@@ -1292,7 +2185,7 @@
     "continue_line": {
      "role": "user",
      "variants": [
-      "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+      "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
      ],
      "position": 3
     }
@@ -1330,7 +2223,7 @@
     "continue_line": {
      "role": "user",
      "variants": [
-      "[Continue your previous reply exactly where it stopped. Do not repeat anything, do not start over — just keep going seamlessly.]"
+      "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
      ],
      "position": 1
     }
@@ -1394,6 +2287,146 @@
    }
   },
   {
+   "fn": "turn_shape",
+   "name": "a reply whose text repeats itself is not continued",
+   "input": {
+    "messages": [
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hello"
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "She waits by the door. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. "
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "reply_repeats",
+     "message": "This reply repeats itself: write it again rather than continue it."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a version stopped for repeating itself is not continued",
+   "input": {
+    "messages": [
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hello"
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "One.",
+       "Two."
+      ],
+      "active_index": 1,
+      "position": 1,
+      "meta": {
+       "repeated": {
+        "1": {
+         "model_id": "ai-1",
+         "sent": "Two."
+        }
+       }
+      }
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "reply_repeats",
+     "message": "This reply repeats itself: write it again rather than continue it."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "another version than the one stopped for repeating itself is continued",
+   "input": {
+    "messages": [
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hello"
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "One.",
+       "Two."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "repeated": {
+        "1": {
+         "model_id": "ai-1",
+         "sent": "Two."
+        }
+       }
+      }
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "a1",
+    "index": 0,
+    "history": 2,
+    "continue_line": {
+     "role": "user",
+     "variants": [
+      "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     ],
+     "position": 2
+    }
+   }
+  },
+  {
    "fn": "saved_version",
    "name": "a new reply as it arrives is cut short",
    "input": {
@@ -1405,7 +2438,8 @@
     "ending": null,
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1440,7 +2474,8 @@
     },
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1512,7 +2547,8 @@
     },
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1592,7 +2628,8 @@
     "ending": null,
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1626,7 +2663,7 @@
   },
   {
    "fn": "saved_version",
-   "name": "a continuation joins its version with a space",
+   "name": "a continuation is written after the version it goes on with",
    "input": {
     "target": {
      "id": "a",
@@ -1639,7 +2676,7 @@
      "meta": {}
     },
     "index": 0,
-    "body": "world.",
+    "body": " world.",
     "existing": "Hello",
     "continue_mode": true,
     "ending": {
@@ -1654,7 +2691,8 @@
     },
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1675,7 +2713,7 @@
   },
   {
    "fn": "saved_version",
-   "name": "a continuation of a version that ends in a space adds none",
+   "name": "what a continuation adds is written as it is given",
    "input": {
     "target": {
      "id": "a",
@@ -1703,7 +2741,8 @@
     },
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1760,7 +2799,7 @@
      }
     },
     "index": 0,
-    "body": "And on.",
+    "body": " And on.",
     "existing": "One.",
     "continue_mode": true,
     "ending": {
@@ -1775,7 +2814,8 @@
     },
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1854,7 +2894,8 @@
      "length": "medium",
      "thought": 0,
      "model_id": "ai-1"
-    }
+    },
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1923,7 +2964,8 @@
      "length": "medium",
      "thought": 0,
      "model_id": "ai-1"
-    }
+    },
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -1979,7 +3021,8 @@
      "length": "medium",
      "thought": 1500,
      "model_id": "ai-1"
-    }
+    },
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -2035,7 +3078,8 @@
      "length": "medium",
      "thought": 1500,
      "model_id": "ai-1"
-    }
+    },
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -2080,7 +3124,7 @@
      "meta": {}
     },
     "index": 0,
-    "body": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "body": " zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
     "existing": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
     "continue_mode": true,
     "ending": {
@@ -2100,7 +3144,8 @@
      "length": "medium",
      "thought": 9,
      "model_id": "ai-1"
-    }
+    },
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -2174,7 +3219,8 @@
     "ending": null,
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -2232,7 +3278,8 @@
      "mode": "auto",
      "model_id": "ai-1",
      "thought": 5
-    }
+    },
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -2288,7 +3335,8 @@
      "mode": "auto",
      "model_id": "ai-1",
      "thought": 5
-    }
+    },
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -2353,7 +3401,8 @@
     "ending": null,
     "at_ceiling": false,
     "sent": null,
-    "cut": null
+    "cut": null,
+    "repeated": null
    },
    "expected": {
     "variants": [
@@ -2380,175 +3429,239 @@
    }
   },
   {
-   "fn": "continue_joiner",
-   "name": "a version that is empty takes no space",
+   "fn": "saved_version",
+   "name": "a new reply stopped for repeating itself says by whom and what is sent of it",
    "input": {
+    "index": 0,
     "existing": "",
-    "body": "Hi."
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": null,
+    "body": "She waits. The rain falls.",
+    "repeated": {
+     "model_id": "ai-1",
+     "sent": "She waits."
+    }
    },
-   "expected": ""
+   "expected": {
+    "variants": [
+     "She waits. The rain falls."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "repeated": {
+      "0": {
+       "model_id": "ai-1",
+       "sent": "She waits."
+      }
+     }
+    }
+   }
   },
   {
-   "fn": "continue_joiner",
-   "name": "a version that ends in a space takes no other",
+   "fn": "saved_version",
+   "name": "one more version keeps the mark of another stopped for repeating itself",
    "input": {
-    "existing": "Hello ",
-    "body": "world"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "words that begin with a new line take no space",
-   "input": {
-    "existing": "Hello",
-    "body": "\nworld"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "two words would touch: a space goes between",
-   "input": {
-    "existing": "Hello",
-    "body": "world"
-   },
-   "expected": " "
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "a version that ends in a no-break space takes no other",
-   "input": {
-    "existing": "Hello\u00a0",
-    "body": "world"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "an emoji on each side takes a space",
-   "input": {
-    "existing": "a😀",
-    "body": "😀b"
-   },
-   "expected": " "
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "a version that ends in a unit separator takes no space",
-   "input": {
-    "existing": "Hello\u001f",
-    "body": "x"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "a version that ends in a next line takes no space",
-   "input": {
-    "existing": "Hello\u0085",
-    "body": "x"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "words that begin with a next line take no space",
-   "input": {
-    "existing": "Hello",
-    "body": "\u0085x"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "continue_joiner",
-   "name": "a version that ends in a byte order mark is not ending in a space",
-   "input": {
-    "existing": "Hello\ufeff",
-    "body": "x"
-   },
-   "expected": " "
-  },
-  {
-   "fn": "live_joiner",
-   "name": "nothing shown yet takes no space",
-   "input": {
+    "index": 1,
     "existing": "",
-    "first": "Hi"
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {
+      "repeated": {
+       "0": {
+        "model_id": "ai-1",
+        "sent": "She waits."
+       }
+      }
+     }
+    },
+    "body": "Two.",
+    "repeated": null
    },
-   "expected": ""
+   "expected": {
+    "variants": [
+     "One.",
+     "Two."
+    ],
+    "active_index": 1,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "repeated": {
+      "0": {
+       "model_id": "ai-1",
+       "sent": "She waits."
+      }
+     }
+    }
+   }
   },
   {
-   "fn": "live_joiner",
-   "name": "two words would touch: a space is shown",
+   "fn": "saved_version",
+   "name": "a version continued loses its own mark of a repeat",
    "input": {
-    "existing": "Hello",
-    "first": "world"
+    "index": 0,
+    "existing": "One.",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {
+      "repeated": {
+       "0": {
+        "model_id": "ai-1",
+        "sent": "She waits."
+       }
+      }
+     }
+    },
+    "body": " And on.",
+    "repeated": null
    },
-   "expected": " "
+   "expected": {
+    "variants": [
+     "One. And on."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
   },
   {
-   "fn": "live_joiner",
-   "name": "a first piece that begins with a space takes no other",
+   "fn": "saved_version",
+   "name": "a mark of repeats that is no object marks no version",
    "input": {
-    "existing": "Hello",
-    "first": " world"
+    "index": 1,
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {
+      "repeated": [
+       0
+      ]
+     }
+    },
+    "body": "Two.",
+    "repeated": {
+     "model_id": "ai-1",
+     "sent": "She waits."
+    }
    },
-   "expected": ""
-  },
-  {
-   "fn": "live_joiner",
-   "name": "a version that ends in a new line takes no space",
-   "input": {
-    "existing": "Hello\n",
-    "first": "x"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "live_joiner",
-   "name": "an empty first piece takes no space",
-   "input": {
-    "existing": "Hello",
-    "first": ""
-   },
-   "expected": ""
-  },
-  {
-   "fn": "live_joiner",
-   "name": "a version that ends in a unit separator shows no space",
-   "input": {
-    "existing": "Hello\u001f",
-    "first": "x"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "live_joiner",
-   "name": "a version that ends in a next line shows no space",
-   "input": {
-    "existing": "Hello\u0085",
-    "first": "x"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "live_joiner",
-   "name": "a first piece that begins with a next line shows no space",
-   "input": {
-    "existing": "Hello",
-    "first": "\u0085x"
-   },
-   "expected": ""
-  },
-  {
-   "fn": "live_joiner",
-   "name": "a version that ends in a byte order mark is not ending in a space",
-   "input": {
-    "existing": "Hello\ufeff",
-    "first": "x"
-   },
-   "expected": " "
+   "expected": {
+    "variants": [
+     "One.",
+     "Two."
+    ],
+    "active_index": 1,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "repeated": {
+      "1": {
+       "model_id": "ai-1",
+       "sent": "She waits."
+      }
+     }
+    }
+   }
   },
   {
    "fn": "fold_again",
@@ -2685,7 +3798,9 @@
     "stop": "stop",
     "error_kind": null,
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": true,
+    "said": true
    },
    "expected": {
     "saved": "whole",
@@ -2702,7 +3817,9 @@
     "stop": "stop",
     "error_kind": null,
     "stopped": true,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": true,
+    "said": true
    },
    "expected": {
     "saved": "cut",
@@ -2719,7 +3836,9 @@
     "stop": "stop",
     "error_kind": null,
     "stopped": true,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": "cut",
@@ -2736,7 +3855,9 @@
     "stop": "stop",
     "error_kind": "model_error",
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": true,
+    "said": true
    },
    "expected": {
     "saved": "cut",
@@ -2755,7 +3876,9 @@
     "stop": "stop",
     "error_kind": "model_error",
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": "cut",
@@ -2774,7 +3897,9 @@
     "stop": "stop",
     "error_kind": "model_error",
     "stopped": true,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": "cut",
@@ -2791,7 +3916,9 @@
     "stop": "stop",
     "error_kind": null,
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": null,
@@ -2810,7 +3937,9 @@
     "stop": "length",
     "error_kind": null,
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": null,
@@ -2829,7 +3958,9 @@
     "stop": "content_filter",
     "error_kind": null,
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": null,
@@ -2849,7 +3980,9 @@
     "stop": "stop",
     "error_kind": null,
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": null,
@@ -2868,7 +4001,9 @@
     "stop": null,
     "error_kind": null,
     "stopped": false,
-    "continue_mode": false
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": null,
@@ -2887,7 +4022,9 @@
     "stop": "stop",
     "error_kind": null,
     "stopped": false,
-    "continue_mode": true
+    "continue_mode": true,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": null,
@@ -2906,12 +4043,120 @@
     "stop": "stop",
     "error_kind": null,
     "stopped": false,
-    "continue_mode": true
+    "continue_mode": true,
+    "wrote": false,
+    "said": false
    },
    "expected": {
     "saved": null,
     "failure": {
      "kind": "model_only_thought"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation that only said its reply again added nothing, however long it thought",
+   "input": {
+    "text": "",
+    "thought": 900,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": true,
+    "said": true
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply of blanks after thinking did not only think: it is empty",
+   "input": {
+    "text": "",
+    "thought": 900,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation of blanks after thinking added nothing",
+   "input": {
+    "text": "",
+    "thought": 900,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply of blanks at its ceiling did not only think: it is empty",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "length",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply of blanks its server withheld is withheld",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
     },
     "unanswered": "failure"
    }

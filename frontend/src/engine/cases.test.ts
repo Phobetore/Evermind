@@ -66,6 +66,9 @@ const ADAPTERS: Record<string, Adapter> = {
   split_examples: via(["splitExamples"], (i) => engine.splitExamples(i.text)),
   speaking_name: via(["speakingName"], (i) => engine.speakingName(i.character)),
   opening_greetings: via(["openingGreetings"], (i) => engine.openingGreetings(i.character, i.persona_name, i.convo_id)),
+  opening_variant: via(["openingVariant"], (i) =>
+    engine.openingVariant(i.character, i.persona_name, i.convo_id, i.opening),
+  ),
 
   substitute: via(["substitute"], (i) => engine.substitute(i.text, i.char_name, i.user_name)),
   substitute_original: via(["substituteOriginal"], (i) => engine.substituteOriginal(i.text, i.original)),
@@ -117,21 +120,29 @@ const ADAPTERS: Record<string, Adapter> = {
     const payload = engine.buildCardPayload({ prompt: brief, kind: i.kind, existing: i.existing });
     return engine.cardBriefFits(i.connection, payload, brief, i.existing, i.kind);
   }),
+  card_fields_after: via(["cardFieldsAfter"], (i) => {
+    const [fields, unread] = engine.cardFieldsAfter(i.text);
+    return { fields, unread };
+  }),
 
   continue_instruction: via([], () => engine.CONTINUE_INSTRUCTION),
   auto_title: via(["autoTitle"], (i) => engine.autoTitle(i.content)),
+  branch_title: via(["branchTitle"], (i) => engine.branchTitle(i.title, i.taken)),
+  join_continuation: via(["joinContinuation"], (i) => engine.joinContinuation(i.existing, i.body)),
+  continuation_settled: via(["continuationSettled"], (i) => engine.continuationSettled(i.existing, i.body)),
+  cut_repeat: via(["cutRepeat"], (i) => engine.cutRepeat(i.text)),
+  cut_before_repeat: via(["cutBeforeRepeat"], (i) => engine.cutBeforeRepeat(i.text)),
+  repeat_words: via(["repeatWords"], (i) => engine.repeatWords(i.text)),
 
   turn_shape: via(["turnShape"], (i) => engine.turnShape(i.messages, i.mode, i.content, i.client_id, i.message_mode)),
   saved_version: via(["savedVersion"], (i) =>
-    engine.savedVersion(i.target, i.index, i.body, i.existing, i.continue_mode, i.ending, i.at_ceiling, i.sent, i.cut),
+    engine.savedVersion(i.target, i.index, i.body, i.existing, i.continue_mode, i.ending, i.at_ceiling, i.sent, i.cut, i.repeated),
   ),
-  continue_joiner: via(["continueJoiner"], (i) => engine.continueJoiner(i.existing, i.body)),
-  live_joiner: via(["liveJoiner"], (i) => engine.liveJoiner(i.existing, i.first)),
   fold_again: via(["foldAgain"], (i) =>
     engine.foldAgain(i.folded, i.wrote, i.continue_mode, i.stopped, i.silent, i.refused, i.first_role),
   ),
   turn_outcome: via(["turnOutcome"], (i) =>
-    engine.turnOutcome(i.text, i.thought, i.stop, i.error_kind, i.stopped, i.continue_mode),
+    engine.turnOutcome(i.text, i.thought, i.stop, i.error_kind, i.stopped, i.continue_mode, i.wrote, i.said),
   ),
   turn_perf: via(["turnPerf"], (i) => engine.turnPerf(i.started_at, i.first_token_at, i.now, i.usage, i.text)),
   unanswered_meta: via(["unansweredMeta"], (i) => engine.unansweredMeta(i.meta, i.why)),
@@ -141,6 +152,7 @@ const ADAPTERS: Record<string, Adapter> = {
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),
+  fold: via(["fold"], (i) => engine.fold(i.text)),
   backdrop_request: via(["noWallpaper", "backdropWrites"], (i) =>
     engine.noWallpaper(i.row, i.fields) ? { refused: "no_wallpaper" } : { writes: engine.backdropWrites(i.row, i.fields) },
   ),

@@ -126,11 +126,13 @@ export async function makeConversation(request: APIRequestContext, fields: Recor
  *  and sleeps tuned to one machine fail on another. */
 export async function conversationWithReply(
   request: APIRequestContext,
-  { slowly = false, failing = false, failsMidway = false, silent = false, quiet = false, says }: {
+  { slowly = false, failing = false, failsMidway = false, acts = false, silent = false, quiet = false, says }: {
     slowly?: boolean;
     failing?: boolean;
     /** The model writes four words and the connection to it breaks. */
     failsMidway?: boolean;
+    /** The reply is one action, between asterisks. */
+    acts?: boolean;
     /** The model ends its reply without a word. */
     silent?: boolean;
     /** The model takes eight seconds over its first word. */
@@ -147,6 +149,7 @@ export async function conversationWithReply(
     slowly && "SLOWLY",
     failing && "MOCK_FAILS", // a model that refuses a couple of seconds into a turn
     failsMidway && "MOCK_FAILS_MIDWAY",
+    acts && "MOCK_ACTS",
     silent && "MOCK_SILENT",
     quiet && "MOCK_QUIET",
     says && `MOCK_SAYS_${says}`,
@@ -202,6 +205,19 @@ export function cardEnds(page: Page): Promise<unknown> {
     // A read the page gave up on brings no word.
     return (await r.json().catch(() => ({ running: true }))).running === false;
   });
+}
+
+/** A card being written whose end is the test's to give, with what the model wrote: the page finds it
+ *  running until then, `shown` being what the server says of it. */
+export async function heldJob(page: Page, id: string, shown: Record<string, unknown> = {}) {
+  const running = {
+    id, running: true, seconds: 1, thought: 0, written: 0, fields: [], lore: 0, writing: null,
+    draft: null, missing: [], cut: false, unread: false, stopped: false, error: null, ...shown,
+  };
+  let now: Record<string, unknown> = running;
+  await page.route("**/api/characters/assist", (route) => route.fulfill({ status: 202, json: { id } }));
+  await page.route(`**/api/characters/assist/${id}`, (route) => route.fulfill({ json: now }));
+  return { ends: (how: Record<string, unknown>) => { now = { ...running, running: false, ...how }; } };
 }
 
 /** Settles once the server has answered the page's Remember, which is when the panel shows what it wrote. */
@@ -312,11 +328,22 @@ export async function inLocale(page: Page, locale: string): Promise<void> {
  *  break anywhere is, passes); text inside a child set to break anywhere; text cut by an ellipsis in
  *  a child (the words are whole, only hidden); and anything that is not a button, a select, a link
  *  drawn as a button (a.btn) or a [role=button]: labels, headings, paragraphs and fields are not
- *  looked at, beyond the page sliding. */
-export async function misfits(page: Page, within = "body"): Promise<string[]> {
+ *  looked at, beyond the page sliding.
+ *
+ *  With `words`, everything written is looked at too, chips, labels and sentences alike: a text past
+ *  the screen's edges, run out of the box it is written in (over the sides of a button, its own too),
+ *  or hidden by one (an ellipsis, a clip); a word broken that a line of its own would hold; an icon
+ *  squeezed by the words beside it; and a field's placeholder wider than the field, or taller than a
+ *  text box. What a select has chosen is not: it is read whole once it is opened.
+ *
+ *  With `syllables` too, a word wider than its line is not let through either unless each of its
+ *  lines but the last ends in the hyphen the browser draws where its language allows a cut: a word
+ *  cut where the line ran out ("Starte / r") reads as two words. Text set to break anywhere, as a
+ *  name or an address is on purpose, is let be. */
+export async function misfits(page: Page, within = "body", { words = false, syllables = false } = {}): Promise<string[]> {
   // Measured in the page's own fonts: a fallback font has other widths.
   await page.evaluate(() => document.fonts.ready);
-  return page.evaluate((selector) => {
+  return page.evaluate(([selector, words, syllables]) => {
     const found: string[] = [];
     const root = document.documentElement;
     const width = root.clientWidth;
@@ -355,17 +382,128 @@ export async function misfits(page: Page, within = "body"): Promise<string[]> {
         }
       }
     }
+    if (!words) return found;
+    for (const icon of scope.querySelectorAll<SVGSVGElement>("svg[viewBox]")) {
+      const { width: drawn, height } = icon.getBoundingClientRect();
+      const { width: across, height: down } = icon.viewBox.baseVal;
+      const whole = height * across / down;
+      if (height > 0 && drawn < whole - 0.5) {
+        const beside = icon.parentElement!.textContent!.trim().slice(0, 40);
+        found.push(`an icon beside "${beside}" squeezed to ${Math.round(drawn)}px of ${Math.round(whole)}`);
+      }
+    }
+    /** How wide a word is on one line: broken by the browser, it is drawn with a hyphen more. */
+    const whole = (word: string, style: CSSStyleDeclaration) => {
+      const probe = document.createElement("span");
+      probe.textContent = word;
+      for (const key of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "textTransform"] as const) probe.style[key] = style[key];
+      Object.assign(probe.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre" });
+      document.body.append(probe);
+      const { width } = probe.getBoundingClientRect();
+      probe.remove();
+      return width;
+    };
+    const written = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    for (let node = written.nextNode(); node; node = written.nextNode()) {
+      const text = node.textContent!.trim();
+      const box = node.parentElement!;
+      // What only a screen reader is told is drawn nowhere; a select draws its choices its own way.
+      if (!text || !box.checkVisibility({ visibilityProperty: true }) || box.closest(".sr-only, select, textarea, script, style")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const lines = [...range.getClientRects()].filter((line) => line.width > 0);
+      const left = Math.min(...lines.map((line) => line.left));
+      const right = Math.max(...lines.map((line) => line.right));
+      const name = text.slice(0, 40);
+      if (right > width + 0.5 || left < -0.5) found.push(`the words "${name}" at ${Math.round(left)}..${Math.round(right)} of ${width}`);
+      for (let el: HTMLElement | null = box; el && el !== main && el !== document.body; el = el.parentElement) {
+        const style = getComputedStyle(el);
+        if (style.display === "inline" || style.display === "contents") continue;
+        const own = el.getBoundingClientRect();
+        // A button's sides are between its words and its edge: words over them sit off its middle.
+        const sides = el.matches("button, a.btn") ? [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)] : [0, 0];
+        const out = Math.round(Math.max(right - (own.right - sides[1]), own.left + sides[0] - left));
+        const hides = style.overflow !== "visible" && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+        if (out > 1) found.push(`the words "${name}" run out of their box by ${out}px`);
+        else if (hides) found.push(`the words "${name}" are hidden by their box`);
+        else continue;
+        break;
+      }
+      let around = box;
+      while (getComputedStyle(around).display === "inline") around = around.parentElement!;
+      const style = getComputedStyle(around);
+      const room = around.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      for (const word of node.textContent!.matchAll(/[^\s-]+/g)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const pieces = [...range.getClientRects()].filter((piece) => piece.width > 0);
+        if (new Set(pieces.map((piece) => Math.round(piece.top))).size < 2) continue;
+        const long = whole(word[0], getComputedStyle(box));
+        // A pixel short of the room, which is told rounded.
+        if (long <= room - 1) found.push(`"${word[0]}" broken in the middle, ${Math.round(long)}px in ${Math.round(room)}`);
+        else if (syllables && style.overflowWrap !== "anywhere" && getComputedStyle(box).overflowWrap !== "anywhere") {
+          // The letters of each line, by the last of each letter's boxes: the letter after a hyphen the
+          // browser put in is also given the hyphen's box, on the line before. A soft hyphen not cut
+          // at has no box.
+          const lines = new Map<number, { letters: string; drawn: number }>();
+          for (let i = word.index; i < word.index + word[0].length; i++) {
+            const letter = document.createRange();
+            letter.setStart(node, i);
+            letter.setEnd(node, i + 1);
+            const boxes = [...letter.getClientRects()].filter((piece) => piece.width > 0);
+            if (!boxes.length) continue;
+            const top = Math.round(boxes[boxes.length - 1].top);
+            lines.set(top, { letters: (lines.get(top)?.letters ?? "") + node.textContent![i], drawn: 0 });
+          }
+          // How wide the word is drawn on each line: a hyphen drawn is a box of its own after the letters.
+          for (const piece of pieces) {
+            const line = lines.get(Math.round(piece.top));
+            if (line) line.drawn += piece.width;
+          }
+          const hyphen = whole("-", getComputedStyle(box));
+          const tops = [...lines.keys()].sort((a, b) => a - b);
+          const bare = tops.slice(0, -1).filter((top) => {
+            const { letters, drawn } = lines.get(top)!;
+            return drawn - whole(letters, getComputedStyle(box)) < hyphen / 2;
+          });
+          const drawnAs = tops.map((top) => lines.get(top)!.letters.replace(/\u00ad/g, "")).join(" / ");
+          if (bare.length) found.push(`"${word[0]}" broken where no hyphen is drawn, as ${drawnAs}`);
+        }
+      }
+    }
+    for (const field of scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")) {
+      if (!field.placeholder || field.value || !field.checkVisibility()) continue;
+      const style = getComputedStyle(field);
+      const drawn = getComputedStyle(field, "::placeholder");
+      const many = field.tagName === "TEXTAREA";
+      const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const high = field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const probe = document.createElement("div");
+      probe.textContent = field.placeholder;
+      for (const key of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight"] as const) probe.style[key] = drawn[key];
+      Object.assign(probe.style, {
+        position: "absolute", visibility: "hidden", overflowWrap: "break-word",
+        whiteSpace: many ? "pre-wrap" : "pre", width: many ? `${room}px` : "auto",
+      });
+      document.body.append(probe);
+      const { width: wide, height: tall } = probe.getBoundingClientRect();
+      probe.remove();
+      if (many ? tall > high + 0.5 : wide > room + 0.5) {
+        found.push(`the placeholder "${field.placeholder.slice(0, 40)}" takes ${Math.round(many ? tall : wide)}px of ${Math.round(many ? high : room)}`);
+      }
+    }
     return found;
-  }, within);
+  }, [within, words, syllables] as const);
 }
 
-/** The pieces a word is drawn in, one for each line it spans, within the element `within` selects:
- *  ["Spielweise"] whole, ["Spiel", "weise"] where it breaks. A word hyphenated by the browser is cut
- *  where the language allows; one broken anywhere, where the line ran out. Its first occurrence. */
-export async function wordPieces(page: Page, within: string, word: string): Promise<string[]> {
+/** The pieces a word is drawn in, one for each line it spans, within the element `within` selects (the
+ *  first) or is: ["Spielweise"] whole, ["Spiel", "weise"] where it breaks. A word hyphenated by the
+ *  browser is cut where the language allows; one broken anywhere, where the line ran out. Its first
+ *  occurrence. */
+export async function wordPieces(page: Page, within: string | Locator, word: string): Promise<string[]> {
   await page.evaluate(() => document.fonts.ready);
-  return page.evaluate(([selector, wanted]) => {
-    const scope = document.querySelector(selector)!;
+  const element = typeof within === "string" ? page.locator(within).first() : within;
+  return element.evaluate((scope, wanted) => {
     const texts = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
       const at = (node.textContent ?? "").indexOf(wanted);
@@ -386,8 +524,8 @@ export async function wordPieces(page: Page, within: string, word: string): Prom
       }
       return pieces;
     }
-    throw new Error(`no ${wanted} in ${selector}`);
-  }, [within, word] as const);
+    throw new Error(`no ${wanted} in ${scope.outerHTML.slice(0, 80)}`);
+  }, word);
 }
 
 /** The button that opens the conversation's side panel, by the name a person hears for it: the icon

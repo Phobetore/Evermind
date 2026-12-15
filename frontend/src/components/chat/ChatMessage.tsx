@@ -1,8 +1,11 @@
 import { RpText } from "@/components/chat/RpText";
 import { Avatar } from "@/components/ui/Avatar";
 import { useConfirm } from "@/components/ui/Confirm";
+import { cutRepeat } from "@/engine";
 import { useT } from "@/i18n/useT";
-import { describeCut, isCutAtCeiling, isCutShort, type CutAction } from "@/lib/cutShort";
+import {
+  closeOpenAction, describeCut, isCutAtCeiling, isCutForRepeat, isCutShort, type CutAction,
+} from "@/lib/cutShort";
 import { copyText, nothingFocused, smallPortrait } from "@/lib/utils";
 import type { Character, Message, Persona } from "@/types";
 import { clsx } from "clsx";
@@ -10,13 +13,22 @@ import {
   Check, ChevronLeft, ChevronRight, Copy, GitBranch, Loader2, Pencil, RefreshCcw, StepForward,
   Trash2, X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+/** A column narrow for the size of the text: in rem, which grows with the system's text, so that at
+ *  390px only a very large text (about 150 % and up) gets there. The avatar's gutter would leave
+ *  three words to a line: the avatar leaves the flow for the message's top corner, the text takes
+ *  the whole width, and the name's line keeps the room beside the avatar and at least its height.
+ *  For the message being written too (ChatPage), which the reply then takes the place of. */
+export const AVATAR_ABOVE_WHEN_NARROW = "@max-[16rem]/column:absolute";
+export const NAME_BESIDE_WHEN_NARROW = "@max-[16rem]/column:min-h-[42px] @max-[16rem]/column:pl-[calc(40px+0.875rem)]";
 
 export function ChatMessage({
   message,
   character,
   persona,
   isLast,
+  after,
   busy,
   replyRef,
   onSwipe,
@@ -26,12 +38,18 @@ export function ChatMessage({
   onDeleteFrom,
   onBranch,
   onLetEvermind,
+  onLetEvermindRetry,
   onLongHere,
+  unanswered = false,
+  fadeIn = true,
+  found = false,
 }: {
   message: Message;
   character: Character;
   persona: Persona | null;
   isLast: boolean;
+  /** How many messages of the story follow it: what Delete from here takes with it. */
+  after: number;
   busy: boolean;
   /** Its Regenerate button, for the focus to come back to once a reply is written. */
   replyRef?: React.Ref<HTMLButtonElement>;
@@ -44,9 +62,19 @@ export function ChatMessage({
   onBranch: () => Promise<unknown>;
   /** Given while the AI answering keeps a ceiling of its own: lifts it, for a reply cut at a figure. */
   onLetEvermind?: () => Promise<unknown>;
+  /** Given with it: lifts that ceiling, then asks for the reply again, for one whose thinking took
+   *  the room under it. */
+  onLetEvermindRetry?: () => Promise<unknown>;
   /** Given where the page can adjust its conversation: long replies here, for a reply that filled
    *  the room its way keeps. */
   onLongHere?: () => Promise<unknown>;
+  /** A message of the person's left without its reply, which another of theirs follows. */
+  unanswered?: boolean;
+  /** False for the reply that takes the place of the one just being written, already on screen:
+   *  fading in, it would blink. */
+  fadeIn?: boolean;
+  /** The message the page was asked to show (an address with ?at=, a search), lit a moment. */
+  found?: boolean;
 }) {
   const t = useT();
   // The version being rewritten: a swipe that lands meanwhile changes the one shown, not this.
@@ -63,8 +91,11 @@ export function ChatMessage({
   /** Asked before the work is marked as under way: while the box is open the button stays enabled,
    *  so that a No hands the focus back to it, and no spinner shows for what nobody has agreed to. */
   async function act(what: "branch" | "delete", action: () => Promise<unknown>) {
+    const deleting = after ? t("chat.message.confirmDeleteFrom", { count: after }) : t("chat.message.confirmDeleteLast");
+    // Under the question, which names the box alone and is kept short for its title.
+    const memory = after ? <p>{t("chat.message.confirmDeleteMemory")}</p> : undefined;
     const asked = what === "delete"
-      ? await confirm(t("chat.message.confirmDeleteFrom"), { action: t("common.delete"), danger: true })
+      ? await confirm(deleting, { action: t("common.delete"), danger: true, details: memory })
       : await confirm(t("chat.message.confirmBranch"), { action: t("chat.message.branchAction") });
     if (!asked) return;
     setWorking(what);
@@ -81,11 +112,20 @@ export function ChatMessage({
   const variants = message.variants;
   const canSwipe = !isUser && variants.length > 1;
   const interrupted = isCutShort(message);
+  // Stopped because it was repeating itself: what came before the repeat is kept, with its first time.
+  const stopped = isCutForRepeat(message);
+  // Whether the words of the last reply repeat themselves, read once for each text: continued, the
+  // reply would go on with its repeat, and the server refuses to.
+  const repeats = useMemo(
+    () => isLast && !isUser && cutRepeat(message.content) !== null,
+    [isLast, isUser, message.content],
+  );
   // Why it is cut when no one cut it, with the buttons that help: its AI's ceiling, the room its
-  // way keeps, or its thinking. Said in full on the last reply, where Continue is; an older one
-  // keeps a mark, as "interrupted".
-  const cut = isLast ? describeCut(message, t) : null;
+  // way keeps, its thinking, or a repeat. Said in full on the last reply, where Continue is; an
+  // older one keeps a mark, as "interrupted".
+  const cut = isLast ? describeCut(message, t, repeats) : null;
   const cutAtCeiling = !isLast && isCutAtCeiling(message);
+  const cutForRepeat = !isLast && stopped;
   // The gesture that was missing the day a reply is cut at 1,024: nobody has to know where the
   // setting is. Each button only where the page can do what it says, and not while a reply is
   // being written.
@@ -94,12 +134,14 @@ export function ChatMessage({
     retry: busy ? undefined : onRegenerate,
     longHere: busy ? undefined : onLongHere,
     letEvermind: onLetEvermind,
+    letEvermindRetry: busy ? undefined : onLetEvermindRetry,
   };
   const helpWords: Record<CutAction, string> = {
     extend: t("chat.message.extend"),
     retry: t("chat.message.retry"),
     longHere: t("chat.message.longHere"),
     letEvermind: t("ai.notice.letEvermind"),
+    letEvermindRetry: t("chat.unreplied.letEvermindRetry"),
   };
   const offered = cut ? cut.actions.filter((action) => helps[action] !== undefined) : [];
 
@@ -148,12 +190,12 @@ export function ChatMessage({
   return (
     // Named so a test can point at one message rather than at a run of its
     // text, which asterisks turn into several elements.
-    <div data-message-id={message.id} className="group flex gap-3.5 px-1 py-3 animate-fade">
-      <Avatar name={name} src={avatarSrc} className="mt-0.5 size-[40px] shrink-0 text-lg" />
+    <div data-message-id={message.id} data-found={found || undefined} className={clsx("group flex gap-3.5 px-1 py-3", fadeIn && "animate-fade")}>
+      <Avatar name={name} src={avatarSrc} className={clsx("mt-0.5 size-[40px] shrink-0 text-lg", AVATAR_ABOVE_WHEN_NARROW)} />
       <div className="msg-body min-w-0 flex-1">
         {/* Wraps, for the sake of a touch screen: six buttons of 44px are wider
             than the name and the column beside it on some phones. */}
-        <div className="flex flex-wrap items-baseline gap-x-2.5 pointer-coarse:items-center">
+        <div className={clsx("flex flex-wrap items-baseline gap-x-2.5 pointer-coarse:items-center", NAME_BESIDE_WHEN_NARROW)}>
           <span
             className={clsx(
               "chat-name font-display font-semibold",
@@ -175,9 +217,19 @@ export function ChatMessage({
           {interrupted && (
             <span className="msg-interrupted text-[0.68rem] uppercase tracking-wide">{t("chat.message.interrupted")}</span>
           )}
+          {unanswered && (
+            <span data-unanswered-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">
+              {t("chat.unreplied.mark")}
+            </span>
+          )}
           {cutAtCeiling && (
             <span data-ceiling-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">
               {t("chat.message.cutAtCeilingShort")}
+            </span>
+          )}
+          {cutForRepeat && (
+            <span data-repeat-mark className="text-[0.68rem] uppercase tracking-wide text-mist-dim">
+              {t("chat.message.cutRepeatShort")}
             </span>
           )}
 
@@ -194,7 +246,8 @@ export function ChatMessage({
                     <RefreshCcw className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
-                {!isUser && (
+                {/* Not under a reply that repeats itself, or was stopped for it: it is written again. */}
+                {!isUser && !stopped && !repeats && (
                   <IconButton title={t("chat.message.continueTitle")} onClick={onContinue}>
                     <StepForward className="h-3.5 w-3.5" />
                   </IconButton>
@@ -240,7 +293,8 @@ export function ChatMessage({
           </div>
         </div>
 
-        <div className="mt-1">
+        {/* What the message says, where the page looks for the words a search found in it. */}
+        <div data-message-text className="mt-1">
           {editing !== null ? (
             <div className="flex flex-col gap-2">
               <textarea
@@ -274,17 +328,20 @@ export function ChatMessage({
               {message.content}
             </p>
           ) : (
-            <RpText text={message.content} />
+            // A version cut in the middle of an action shows it closed, not a bare asterisk.
+            <RpText
+              text={interrupted || isCutAtCeiling(message) || stopped ? closeOpenAction(message.content) : message.content}
+            />
           )}
         </div>
 
         {/* Not live: the page says it once, as the reply comes in, and a screen reader finds it here.
             The buttons go under one another when they do not fit side by side. */}
         {/* In a column narrower than any phone's (beside the side panel, at the largest text), the
-            line and its buttons take the room under the avatar too, and the buttons a thinner side:
-            their words then stand whole where they can. */}
+            buttons take a thinner side: their words then stand whole where they can. The line and
+            its buttons have the message's whole width there, as its text has. */}
         {cut && editing === null && (
-          <div className="mt-1.5 flex flex-col items-start gap-1.5 @max-[240px]/column:-ml-[calc(40px+0.875rem)]">
+          <div className="mt-1.5 flex flex-col items-start gap-1.5">
             <p data-ceiling className="text-xs leading-snug text-mist-dim">{cut.text}</p>
             {offered.length > 0 && (
               <div data-cut-actions className="flex max-w-full flex-wrap gap-1.5">

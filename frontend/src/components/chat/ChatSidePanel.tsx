@@ -2,14 +2,17 @@ import { WITH_ACTION_MS } from "@/components/chat/ChatToast";
 import type { ConversationBackdrop } from "@/components/chat/useConversationBackdrop";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { Avatar } from "@/components/ui/Avatar";
+import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PlainText } from "@/components/ui/PlainText";
 import { data, DataError } from "@/data";
-import { speakingName } from "@/engine";
+import { fold, speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeConsolidation, describeExtraction, inListOrder } from "@/lib/consolidation";
 import { backdropOf, useDisplay } from "@/lib/display";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
-import { cardText, smallPortrait } from "@/lib/utils";
+import { nameRead } from "@/lib/persona";
+import { usePlaceholderRoom } from "@/lib/placeholderRoom";
+import { cardText, isolated, smallPortrait } from "@/lib/utils";
 import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
 import { BrainCircuit, Image as ImageIcon, Layers, Loader2, Megaphone, Pin, Plus, RotateCcw, SlidersHorizontal, Type, X } from "lucide-react";
@@ -24,10 +27,17 @@ type Operation = NonNullable<Conversation["memory_operation"]>;
 const runningOperation = (read: Pick<Conversation, "memory_running" | "memory_operation">): Operation | null =>
   read.memory_running ? (read.memory_operation ?? "pass") : null;
 
+/** Past this many facts one is hard to find by eye, on a phone most of all: a field finds it. */
+const FACTS_SEARCHED_PAST = 20;
+
 export function ChatSidePanel({
   conversation,
   backdrop,
   persona,
+  personas = null,
+  personasFailure = null,
+  onReadPersonas = () => {},
+  busy = false,
   storyCuts = 0,
   spent = null,
   sentFacts = null,
@@ -40,7 +50,17 @@ export function ChatSidePanel({
   conversation: Conversation;
   /** The conversation's backdrop, as the page holds it: a choice made here goes through it. */
   backdrop: ConversationBackdrop;
-  persona: Persona | null;
+  /** The persona the conversation is played as, found as the server finds it; null: none;
+   *  undefined: not known yet. */
+  persona: Persona | null | undefined;
+  /** Every persona, to play as another; null until they come. */
+  personas?: Persona[] | null;
+  /** The last read of them failed. */
+  personasFailure?: { error: unknown } | null;
+  /** Reads them again: one may have been made or removed elsewhere. */
+  onReadPersonas?: () => void;
+  /** A reply is being written: the persona it is written for stays until it ends. */
+  busy?: boolean;
   /** Changes when the server takes the memory back, with a cut or a reply written over. */
   storyCuts?: number;
   /** What the conversation has cost, as the last turn's end said it: the line follows it while the
@@ -138,7 +158,20 @@ export function ChatSidePanel({
   }, [editing?.id]);
   const sent = useMemo(() => (sentFacts ? new Set(sentFacts) : null), [sentFacts]);
   const sentCount = sent ? memories.filter((m) => sent.has(m.id)).length : 0;
-  const listedFacts = sent && onlySent ? memories.filter((m) => sent.has(m.id)) : memories;
+  // What the field over a long list holds, folded as a search of the cards is: "eloise" finds
+  // "Éloïse". Once come, it stays while the panel is open: gone as the facts drop to 20, it would
+  // take the focus from the one typing in it, and pull the list up under a finger.
+  const [factSearch, setFactSearch] = useState("");
+  const [searchCame, setSearchCame] = useState(false);
+  const searchable = searchCame || memories.length > FACTS_SEARCHED_PAST;
+  if (searchable && !searchCame) setSearchCame(true);
+  const sought = fold(factSearch).trim();
+  /** Whether the field lets this fact through. */
+  const holds = (fact: Memory) => !sought || fold(fact.content).includes(sought);
+  const listedFacts = memories.filter((m) => (!sent || !onlySent || sent.has(m.id)) && holds(m));
+  // Said only when no fact holds the words: when the choice of the sent hides those that do, its
+  // pressed chip is what says so.
+  const noneHolds = !!sought && !memories.some(holds);
   // The fact just forgotten keeps its place in the list for its way back: on a phone the end of a
   // long list is screens away from the fact touched.
   const forgotHere = told && "forgot" in told ? told : null;
@@ -180,6 +213,10 @@ export function ChatSidePanel({
   const directiveTitle = useId();
   const summaryTitle = useId();
   const summaryHelp = useId();
+  // Under very large text a phone's box cuts what it says it is for, and nothing scrolls that.
+  const directiveRoom = usePlaceholderRoom(t("chat.panel.directive.placeholder"));
+  const summaryRoom = usePlaceholderRoom(t("chat.panel.summary.placeholder"));
+  const addRoom = usePlaceholderRoom(t("chat.panel.facts.addPlaceholder"));
   // The backdrop being asked for, until the server answers: one at a time, so that a second touch
   // while the Wi-Fi wakes up sends nothing.
   const [pending, setPending] = useState<Backdrop | null>(null);
@@ -187,6 +224,10 @@ export function ChatSidePanel({
   const display = useDisplay();
   const shown = backdropOf(conversation, character, display);
   const choicesId = useId();
+  // Another persona asked for, until the server answers; then what that changed, or why it was
+  // refused: one line, so that the two never stand together.
+  const [choosingPersona, setChoosingPersona] = useState(false);
+  const [personaSaid, setPersonaSaid] = useState<"changed" | { refused: string } | null>(null);
 
   /** The server's answer, all of it: sending or removing a picture changes the choice and its strength too. */
   const tookBackdrop = (c: Conversation) => onConversationChange({
@@ -417,6 +458,7 @@ export function ChatSidePanel({
       setForgotten((prev) => prev.filter((m) => m.id !== saved.id));
       setNewFact("");
       setOnlySent(false);
+      showing(saved);
       drawOut(saved.id);
       setTold({ added: saved.id });
       sayFor("told", WITH_ACTION_MS, () => setTold(null));
@@ -428,6 +470,11 @@ export function ChatSidePanel({
   function drawOut(id: string) {
     setJustAdded(id);
     sayFor("added", 1600, () => setJustAdded(null));
+  }
+
+  /** A fact added, put back or corrected here is seen: the field is emptied if it would hide it. */
+  function showing(fact: Memory) {
+    if (!holds(fact)) setFactSearch("");
   }
 
   /** The fact just added, gone to see: brought into view and given the focus. */
@@ -502,6 +549,7 @@ export function ChatSidePanel({
       refocus.current = back.id;
       setForgotten((prev) => prev.filter((m) => m.id !== memory.id));
       setOnlySent(false);
+      showing(back);
     } catch (e) {
       failedMemory(e);
     }
@@ -534,11 +582,35 @@ export function ChatSidePanel({
       refocus.current = memory.id;
       setEditing(null);
       setBefore(null);
+      showing(updated);
       setMadeTheirs(memory.id);
       sayFor("theirs", 6000, () => setMadeTheirs(null));
     } catch (e) {
       failedMemory(e);
     }
+  }
+
+  /** Another persona, or none, from the next reply on. One change at a time: the choice stays enabled
+   *  meanwhile, since disabled it would lose the focus of who plays with a keyboard or a screen reader. */
+  async function playAs(personaId: string | null) {
+    if (choosingPersona) return;
+    setChoosingPersona(true);
+    // What the last change did stays true until this one is saved; why it was refused does not.
+    setPersonaSaid((said) => (said === "changed" ? said : null));
+    try {
+      const saved = await data.conversations.update(conversation.id, { persona_id: personaId }).catch(async (error) => {
+        // No answer came: the server may have taken the change all the same, and says what it holds.
+        const held = isUnanswered(error) ? await data.conversations.withoutMessages(conversation.id).catch(() => null) : null;
+        if (held?.persona_id !== personaId) throw error;
+        return held;
+      });
+      write({ persona_id: saved.persona_id });
+      setPersonaSaid("changed");
+    } catch (e) {
+      setPersonaSaid({ refused: describeError(e, t) });
+      onReadPersonas(); // one that is gone is offered no more
+    }
+    setChoosingPersona(false);
   }
 
   async function saveSummary() {
@@ -596,9 +668,58 @@ export function ChatSidePanel({
         </button>
       </div>
 
-      {persona && (
-        <div className="break-words text-sm text-mist">
-          {t("chat.panel.youArePlaying")} <span className="font-display font-semibold text-parchment-dim">{persona.name}</span>
+      {/* Chosen here where the source takes the choice; elsewhere, said as it is. */}
+      {data.edition !== "http" ? (
+        persona && (
+          <div className="break-words text-sm text-mist">
+            {t("chat.panel.youArePlaying")} <span className="font-display font-semibold text-parchment-dim">{persona.name}</span>
+          </div>
+        )
+      ) : !personas && personasFailure ? (
+        <div>
+          <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
+          <LoadFailure error={personasFailure.error} onRetry={onReadPersonas} />
+        </div>
+      ) : (
+        <div>
+          <label className="block">
+            <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
+            {/* What the conversation holds, never what was just touched: it changes once the server has
+                agreed. The personas are read again as it takes the focus: on a wide screen the panel
+                stays open, and its opening reads them once. */}
+            <select
+              className="field aria-busy:cursor-wait aria-busy:opacity-60"
+              value={persona?.id ?? ""}
+              disabled={busy || !personas}
+              aria-busy={choosingPersona}
+              onFocus={onReadPersonas}
+              onChange={(e) => void playAs(e.target.value || null)}
+            >
+              {!personas && <option value="">{t("common.loading")}</option>}
+              {personas?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {/* With a persona marked, none would be played as that one all the same. */}
+              {personas && !personas.some((p) => p.is_default) && (
+                <option value="">{t("cards.startChatModal.noPersonaOption")}</option>
+              )}
+            </select>
+          </label>
+          <p
+            role="status"
+            className={clsx(
+              "break-words text-xs leading-relaxed [&:not(:empty)]:mt-1.5",
+              personaSaid && personaSaid !== "changed" ? "text-blood" : "text-mist",
+            )}
+          >
+            {personaSaid === "changed"
+              ? persona
+                ? t("chat.panel.persona.changed", { name: isolated(persona.name) })
+                : t("chat.panel.persona.changedToNone")
+              : personaSaid?.refused}
+          </p>
         </div>
       )}
 
@@ -762,6 +883,7 @@ export function ChatSidePanel({
           {t("chat.panel.directive.description")}
         </p>
         <textarea
+          ref={directiveRoom}
           className="field min-h-20 text-sm"
           value={directive}
           onChange={(e) => setDirectiveDraft(e.target.value)}
@@ -778,8 +900,10 @@ export function ChatSidePanel({
       </div>
 
       <div>
-        <span id={summaryTitle} className="ui-label mb-1.5 block">{t("chat.panel.summary.title")}</span>
+        {/* One long word at the largest text ("Zusammenfassung"): broken, not past the panel. */}
+        <span id={summaryTitle} className="ui-label mb-1.5 block break-words">{t("chat.panel.summary.title")}</span>
         <textarea
+          ref={summaryRoom}
           className="field min-h-32 text-sm"
           value={summary}
           onChange={(e) => {
@@ -861,6 +985,25 @@ export function ChatSidePanel({
                 {label}
               </button>
             ))}
+          </div>
+        )}
+        {searchable && (
+          <div data-fact-search className="mb-2">
+            <input
+              type="search"
+              className="field !py-1.5 text-sm"
+              value={factSearch}
+              onChange={(e) => setFactSearch(e.target.value)}
+              placeholder={t("chat.panel.facts.search")}
+              aria-label={t("chat.panel.facts.search")}
+              enterKeyHint="search"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {/* There with the field, so that what comes into it is heard; under it, in view while typing. */}
+            <p role="status" className="break-words text-xs text-mist [&:not(:empty)]:mt-1.5">
+              {noneHolds && t("chat.panel.facts.noMatch", { text: factSearch.trim() })}
+            </p>
           </div>
         )}
         <div className="flex flex-col gap-1.5">
@@ -967,7 +1110,7 @@ export function ChatSidePanel({
                           }}
                           title={t("chat.panel.facts.editTitle")}
                           // Heard with its words by one going from fact to fact: whether it was
-                          // sent, its turn, and that it is theirs now.
+                          // sent, the message it comes from, and that it is theirs now.
                           aria-describedby={[
                             sent?.has(memory.id) ? `${beforeId}-sent` : "",
                             memory.source_position > 0 ? `${beforeId}-turn` : "",
@@ -979,10 +1122,11 @@ export function ChatSidePanel({
                           {/* A word as long as a handle breaks where it must rather than push the row wide. */}
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             {memory.content}
-                            {/* Not part of its name, which is its words: said after them, as their turn. */}
+                            {/* Not part of its name, which is its words: said after them, as the message they
+                                come from. Its position counts from 0; a person counts the first message as 1. */}
                             {memory.source_position > 0 && (
                               <span id={`${beforeId}-turn`} aria-hidden className="ml-1 text-[0.68rem] text-mist-dim">
-                                {t("chat.panel.facts.turnBadge", { turn: memory.source_position })}
+                                {t("chat.panel.facts.messageBadge", { number: memory.source_position + 1 })}
                               </span>
                             )}
                           </span>
@@ -996,7 +1140,8 @@ export function ChatSidePanel({
                             onClick={() => setBefore((open) => (open === memory.id ? null : memory.id))}
                             className="touch-target mb-1 text-left text-[0.68rem] text-arcane-300 underline decoration-dotted underline-offset-2 hover:text-parchment"
                           >
-                            {t("chat.panel.facts.correctedBadge", { turn: memory.corrected_at! })}
+                            {/* Counted from 1, as the message the fact comes from. */}
+                            {t("chat.panel.facts.correctedBadge", { number: memory.corrected_at! + 1 })}
                           </button>
                         )}
                       </div>
@@ -1061,12 +1206,23 @@ export function ChatSidePanel({
             </ul>}
           </details>
         )}
-        <div className="mt-2 flex gap-1.5">
-          <input
-            className="field flex-1 !py-1.5 text-sm"
+        {/* A container: under 16rem of its own width, as on a phone under very large text, the box takes
+            the row and the button goes under it. A box of one line otherwise, as high as the button, its
+            line in its middle as in a box of one line (not a text box's height), that grows to the lines
+            its placeholder needs: what a placeholder has no room for is never read. */}
+        <div className="@container/add mt-2 flex flex-wrap gap-1.5">
+          <textarea
+            ref={addRoom}
+            rows={1}
+            className="field min-h-0 min-w-0 flex-1 resize-none !py-1.5 text-sm pointer-coarse:!py-[calc((2.75rem_-_2px_-_1lh)/2)] @max-[16rem]/add:basis-full"
             value={newFact}
             onChange={(e) => setNewFact(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addFact()}
+            onKeyDown={(e) => {
+              // A fact is one line: Enter adds it rather than start another.
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              void addFact();
+            }}
             placeholder={t("chat.panel.facts.addPlaceholder")}
           />
           <button
@@ -1124,7 +1280,10 @@ export function ChatSidePanel({
           <span className="ui-label mb-1.5 block">{t("chat.panel.sceneAnchor.title")}</span>
           {/* The API bounds no scenario, and it is drawn on every visit to a conversation. */}
           <PlainText
-            text={cardText(character.scenario, character.card_rules, speakingName(character), persona?.name ?? t("chat.panel.sceneAnchor.youFallback"))}
+            text={cardText(
+              character.scenario, character.card_rules, speakingName(character),
+              nameRead(persona, t("chat.panel.sceneAnchor.youFallback")),
+            )}
             className="text-sm leading-relaxed text-mist"
           />
         </div>

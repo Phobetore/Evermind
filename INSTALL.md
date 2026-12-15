@@ -196,10 +196,10 @@ your computer, until you stop it with `docker compose down`.
 
 > **One thing to remember with Docker.** Your AI is running on your computer, but
 > Evermind is running inside its box, and inside that box "localhost" means the
-> box itself. So in Step 3, wherever an address says `localhost`, type
+> box itself. So wherever an address says `localhost`, Evermind needs
 > `host.docker.internal` instead. For LM Studio that means
-> `http://host.docker.internal:1234/v1`: the first try fails, and Step 3 says where
-> to change it.
+> `http://host.docker.internal:1234/v1`: in Step 3 the first try fails, and
+> Evermind offers a button that tries that address.
 >
 > On Linux, if Evermind still cannot reach it, your AI is listening for this
 > computer alone, which leaves the box out: let it listen on the network
@@ -257,11 +257,18 @@ In Evermind, go to **Settings**, then **My AIs**, then **Add**.
 2. For a local model, Evermind asks the server at once. For an online service,
    it first asks for your API key: paste it (on a phone, long press in the
    field, then **Paste**) and click **See the models**. The key is asked once
-   for the whole service, however many models you add from it.
+   for the whole service, however many models you add from it. If you have no
+   key yet, the link under the field (**Create one on OpenRouter's keys page**,
+   for OpenRouter) opens the page of the service's own site where you make one,
+   in another tab; OpenRouter, OpenAI, Anthropic, Groq and Mistral have such a
+   link. Evermind itself sends nothing there.
 3. If you used Docker, the first try fails, with a sentence like "LM Studio does
-   not answer at http://localhost:1234/v1". Inside the box, `localhost` is the
-   box itself. Under that sentence, change the **Server address** to
-   `http://host.docker.internal:1234/v1` and click **Try again**.
+   not answer at http://localhost:1234/v1", and Evermind says that inside its
+   box, `localhost` is the box itself. Click the button it offers under that,
+   **Try http://host.docker.internal:1234/v1**. The **Server address** field
+   below it is for a model that runs somewhere else. On Linux, if this try fails
+   too, your AI's server listens on `127.0.0.1`, for this computer alone, which
+   leaves the box out: let it listen on the network, as Step 2 says.
 4. Evermind then shows the whole list of the server's models (a search field
    appears above it when it is long, 12 models or more). Tick the ones you
    want. You do not type the model's name, and you do not set its size:
@@ -281,12 +288,22 @@ afresh.
 ## Step 4: your first story
 
 1. Go to **Discover**.
-2. Click **Library**. Six ready-to-play cards come with Evermind: four characters
-   and two scenarios.
-3. Install one that appeals to you, then click **Start**.
+2. Choose **Library**, under the title. Six ready-to-play cards come with Evermind:
+   four characters and two scenarios. They are written in English, their opening
+   message too: write in your own language, and the character most often answers
+   in it.
+3. Choose **Install** under one that appeals to you, then close the window with
+   its X. The card is now on the Discover page.
+4. Open the card, then choose **Start a conversation**. (On a wide screen, a
+   **Start** button also shows on the card when the pointer is over it.)
+5. A window opens, titled **Join** and the card's name. The first time, it asks
+   for **Your name in the story**: write the name the character will call you, or
+   leave it empty and it will say "User". Evermind keeps that name as your
+   persona, which you can change under **Personas**. Choose **Enter the story**.
 
-That is it. Write in the box at the bottom and press Enter. Put *actions between
-asterisks* and they appear in italics.
+That is it. Write in the box at the bottom and press Enter. On a phone or a
+tablet Enter starts a new line: the button beside the box, a paper plane, sends.
+Put *actions between asterisks* and they appear in italics.
 
 Two things worth knowing early:
 

@@ -19,6 +19,24 @@ test("a conversation opens on the greeting, with the persona's name in it", asyn
   await expect(page.locator("[data-message-id]").first()).toContainText("Welcome, Owen.");
 });
 
+test("the panel says the persona a conversation is played as, and offers no choice of another, which this edition would not take", async ({ page }) => {
+  await seed(page, async ({ data }) => {
+    await data.personas.create({ name: "Owen", description: "", is_default: true });
+    await data.personas.create({ name: "Mara", description: "", is_default: false });
+  });
+  const convo = await makeConversation(page, { scenario: "{{user}} waits for the ferry." });
+  await open(page, `/chat/${convo.id}`);
+  const opener = page.getByRole("button", { name: "Conversation memory and settings" });
+  const close = page.getByRole("button", { name: "Close panel" });
+  await expect(opener.or(close).first()).toBeVisible();
+  if (await opener.isVisible()) await opener.click();
+
+  const panel = page.locator("aside:has(textarea)");
+  await expect(panel.getByText("You are playing as Owen", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Owen waits for the ferry.", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("combobox")).toHaveCount(0);
+});
+
 test("a message edited, a branch taken, a message deleted with what follows: each is there after a reload", async ({ page }) => {
   const convo = await conversationWith(page, ["Tell me.", "Nothing to tell.", "Then leave.", "As you wish."]);
   const [, question, reply, last, end] = convo.messages;
@@ -53,6 +71,20 @@ test("a message edited, a branch taken, a message deleted with what follows: eac
   await expect(page.locator(`main a[href$="/chat/${convo.id}"]`)).toBeVisible();
 });
 
+test("deleting a conversation asks about it alone: this edition counts none of its facts, and says nothing of them", async ({ page }) => {
+  const convo = await conversationWith(page, ["Tell me.", "Nothing to tell."]);
+  await open(page, "/chat");
+  const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
+
+  const box = page.getByRole("alertdialog");
+  await expect(box).toHaveAccessibleName(/^Delete the conversation /);
+  await expect(box).toHaveAccessibleDescription("");
+  await expect(box).not.toContainText(/memory|facts/);
+  await answer(page, false);
+  await expect(row).toBeVisible();
+});
+
 test("a draft typed is back after a reload", async ({ page }) => {
   const convo = await makeConversation(page);
   await open(page, `/chat/${convo.id}`);
@@ -77,6 +109,23 @@ test("a message sent gets its reply, written in the story and there after a relo
   await expect(page.locator("[data-message-id]")).toHaveCount(3);
   await expect(page.locator("[data-message-id]").nth(1)).toContainText("Are you there?");
   await expect(page.locator("[data-message-id]").last()).toContainText("Hello.");
+});
+
+test("a reply that only thought says to try again, and nothing of a page of AIs the edition does not have", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await seed(page, async ({ story }, id) => {
+    const message = {
+      id: crypto.randomUUID().replace(/-/g, ""), role: "user", variants: ["What now?"], active_index: 0,
+      meta: { unanswered: { kind: "model_only_thought", message: "Only thought." } },
+      created_at: new Date().toISOString().slice(0, 19),
+    };
+    await story.append(id, message as never, message.id);
+  }, convo.id);
+
+  await open(page, `/chat/${convo.id}`);
+  await expect(page.getByRole("alert")).toHaveText(
+    "The model spent its whole answer thinking and wrote nothing. Try again: Evermind now knows it thinks first and leaves it room. If it happens again, use an AI that does not think as long.",
+  );
 });
 
 test("a story with a page that cannot be read still opens, and says so", async ({ page }) => {

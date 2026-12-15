@@ -294,10 +294,10 @@ test("a conversation and the list of conversations ask for the copy, not the who
   page.on("request", (r) => {
     if (r.url().includes("/api/media/")) asked.push(fileName(r.url()));
   });
-  // A fresh load of each page, with the copies now kept.
-  await page.goto("/");
+  // A fresh load, with the copies now kept, and not by way of the home page: its tiles draw the whole
+  // portrait on a wide screen, on purpose.
+  await page.goto("about:blank");
   await page.goto(`/#/chat/${convo.id}`);
-  await page.reload();
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
   await expect.poll(() => asked).toContain(copy);
   await page.goto("/#/chat");

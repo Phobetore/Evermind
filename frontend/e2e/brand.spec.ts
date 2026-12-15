@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { GATED } from "../playwright.config";
-import { makeCharacter, makeConversation } from "./fixtures";
+import { makeCharacter, makeConversation, policyViolations, watchPolicy } from "./fixtures";
 
 /**
  * Evermind's mark: the tab shows it, it winks when the pointer or the keyboard comes to it, and its
@@ -63,6 +63,87 @@ test("the tab's icon is Evermind's own mark", async ({ request }) => {
   // Its spark: a four-pointed star cut in the mask, which no stock icon draws here.
   expect(drawing).toContain("M45 20.5C48.3 26.7 48.3 26.7 54 30");
   expect(drawing).not.toMatch(/lucide|venetian/i);
+});
+
+test("a first opening shows the mark and a moving bar until its script has come, and no words", async ({ page }) => {
+  await watchPolicy(page);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  // The app's own script, as a weak link brings it: long after the page and its stylesheet.
+  await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+    await released;
+    await route.continue();
+  });
+
+  await page.goto("/#/chat", { waitUntil: "commit" });
+
+  const root = page.locator("#root");
+  const mark = root.locator('img[src$="favicon.svg"]');
+  await expect(mark).toBeVisible();
+  // Its size is its own, before any sheet is read: nothing jumps when the picture arrives.
+  await expect(mark).toHaveAttribute("width", /\d+/);
+  await expect(mark).toHaveAttribute("height", /\d+/);
+  const bar = root.locator(".boot-bar");
+  await expect(bar).toBeVisible();
+  expect(await bar.evaluate((el) => getComputedStyle(el, "::after").animationName), "the bar does not move").not.toBe("none");
+  // The language is not known yet: nothing is said, in any of them.
+  await expect(root).toHaveText("");
+  // Centred in the screen, at any width.
+  const [shown, screen] = [await mark.boundingBox(), page.viewportSize()!];
+  expect(Math.abs(shown!.x + shown!.width / 2 - screen.width / 2)).toBeLessThan(2);
+
+  release();
+  await expect(mark, "the page did not replace it").toHaveCount(0);
+  await expect(root).not.toHaveText("");
+  expect(await policyViolations(page)).toEqual([]);
+});
+
+test("a first opening draws its first screen before the main stylesheet has come", async ({ page }) => {
+  await watchPolicy(page);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  // The main sheet, which shares the weak link with the script: the first screen does not wait for it.
+  await page.route(/\/assets\/index-[^/]+\.(css|js)$/, async (route) => {
+    await released;
+    await route.continue();
+  });
+
+  await page.goto("/#/chat", { waitUntil: "commit" });
+
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByName("first-contentful-paint").length),
+    { message: "nothing was painted while the main sheet was on its way" }).toBe(1);
+  const drawn = await page.evaluate(() => ({
+    boot: getComputedStyle(document.querySelector(".boot")!).display,
+    ground: getComputedStyle(document.documentElement).backgroundColor,
+    ember: getComputedStyle(document.querySelector(".boot-bar")!, "::after").animationName,
+  }));
+  // The theme's own dark ground, not a white flash before it.
+  expect(drawn).toEqual({ boot: "flex", ground: "rgb(15, 13, 18)", ember: "boot-run" });
+  release();
+  await expect(page.locator("#root .boot"), "the page did not replace it").toHaveCount(0);
+  expect(await policyViolations(page)).toEqual([]);
+});
+
+test("a first opening, for one who asks for less motion, shows the bar whole and only dimming", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+    await released;
+    await route.continue();
+  });
+
+  await page.goto("/#/chat", { waitUntil: "commit" });
+
+  const bar = page.locator("#root .boot-bar");
+  await expect(bar).toBeVisible();
+  const ember = await bar.evaluate((el) => {
+    const after = getComputedStyle(el, "::after");
+    return { animation: after.animationName, width: after.width, bar: getComputedStyle(el).width };
+  });
+  expect(ember.animation, "it still runs across").not.toMatch(/boot-run|none/);
+  expect(ember.width, "it is not whole").toBe(ember.bar);
+  release();
 });
 
 test("the mark beside the name winks once when the pointer comes over the name", { tag: "@desktop" }, async ({ page }, testInfo) => {

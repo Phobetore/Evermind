@@ -63,16 +63,16 @@ describe("a sentence reads right where it is shown", () => {
     // One action, one name: "Continuar la respuesta" everywhere else.
     ["es", "chat.message.extend", "Continuar"],
     // What an AI reads at once is said in pages, in every language.
-    ["en", "ways.card.reads", "{name} can read ≈ {pages:grouped} pages at once"],
-    ["de", "ways.card.reads", "{name} kann ≈ {pages:grouped} Seiten auf einmal lesen"],
-    ["es", "ways.card.reads", "{name} puede leer ≈ {pages:grouped} páginas de una vez"],
+    ["en", "ways.card.reads", "{name} can read ≈ {count:grouped} pages at once"],
+    ["de", "ways.card.reads", "{name} kann ≈ {count:grouped} Seiten auf einmal lesen"],
+    ["es", "ways.card.reads", "{name} puede leer ≈ {count:grouped} páginas de una vez"],
     // A way's name is a name: it does not go into every sentence, so it reads as one alone.
     ["fr", "ways.names.maximum", "Maximum"],
     ["es", "ways.names.maximum", "Máximo"],
-    ["en", "ways.usage", "{count} conversations play this way. What you change here changes for all of them."],
-    ["fr", "ways.usage", "{count} conversations jouent de cette façon. Ce que vous changez ici change pour toutes."],
-    ["de", "ways.usage", "{count} Unterhaltungen nutzen diese Spielweise. Was Sie hier ändern, ändert sich für alle."],
-    ["es", "ways.usage", "{count} conversaciones usan esta forma de jugar. Lo que cambie aquí cambia para todas."],
+    ["en", "ways.usage", "{count:grouped} conversations play this way. What you change here changes for all of them."],
+    ["fr", "ways.usage", "{count:grouped} conversations jouent de cette façon. Ce que vous changez ici change pour toutes."],
+    ["de", "ways.usage", "{count:grouped} Unterhaltungen nutzen diese Spielweise. Was Sie hier ändern, ändert sich für alle."],
+    ["es", "ways.usage", "{count:grouped} conversaciones usan esta forma de jugar. Lo que cambie aquí cambia para todas."],
     ["en", "ways.usage_one", "1 conversation plays this way. What you change here changes for it."],
     ["fr", "ways.usage_one", "1 conversation joue de cette façon. Ce que vous changez ici change pour elle."],
     ["de", "ways.usage_one", "1 Unterhaltung nutzt diese Spielweise. Was Sie hier ändern, ändert sich für sie."],

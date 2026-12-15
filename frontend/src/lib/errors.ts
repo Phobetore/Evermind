@@ -39,6 +39,9 @@ const KIND_KEYS: Record<string, string> = {
   png_without_card: "errors.pngWithoutCard",
   card_too_large: "errors.cardTooLarge",
   unrecognized_card_file: "errors.unrecognizedCardFile",
+  // What the bytes show of a card that cannot be read: a JSON cut short, a PNG's card chunk spoiled.
+  card_file_damaged: "errors.cardFileDamaged",
+  png_card_damaged: "errors.pngCardDamaged",
   variant_out_of_range: "errors.variantOutOfRange",
   fact_exists: "errors.factExists",
   fact_empty: "errors.factEmpty",
@@ -73,6 +76,8 @@ const KIND_KEYS: Record<string, string> = {
   empty_message: "errors.emptyMessage",
   nothing_to_regenerate: "errors.nothingToRegenerate",
   nothing_to_continue: "errors.nothingToContinue",
+  // A reply that repeats itself is sent cut: what a continuation adds would be glued to its loop.
+  reply_repeats: "errors.replyRepeats",
   turn_running: "errors.turnRunning",
   // A text refused for its length, wherever it was typed: `limit` is the bound, `length` its own.
   text_too_long: "errors.textTooLong",
@@ -93,8 +98,12 @@ const KIND_KEYS: Record<string, string> = {
   // No answer from Evermind itself.
   network: "errors.unreachable",
   offline: "errors.offline",
-  // The page's own: a message that got no answer, and that the server, answering since, does not have.
+  // The page's own: a message that got no answer, and that the server, answering since, does not
+  // have; and one whose request is still on its way, which may yet arrive.
   not_sent: "errors.notSent",
+  not_arrived: "chat.stream.notArrived",
+  // The person's message a branch ends on, whose reply waits for them to ask for it: nothing failed.
+  branch_end: "chat.branchEnd.text",
   // The Anna edition's storage: a value over what it keeps (its resource unknown), a full storage,
   // a change made elsewhere at the same time, a store this version cannot read, and what this
   // edition does not do yet.

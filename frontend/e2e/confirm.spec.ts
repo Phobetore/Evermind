@@ -314,8 +314,10 @@ test("the second click of a double click on Delete from here lands on the button
   const messages = page.locator("[data-message-id]");
   await expect(messages).toHaveCount(story.length);
 
-  await messages.last().hover();
-  await messages.last().getByTitle("Delete from here").click();
+  // Asked of the first: the question of a message with others after it says how many, and is
+  // longer than the last one's, which moves the button that confirms.
+  await messages.first().hover();
+  await messages.first().getByTitle("Delete from here").click();
   const confirms = (await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).boundingBox())!;
   await answer(page, false);
 

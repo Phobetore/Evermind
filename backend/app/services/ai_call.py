@@ -23,6 +23,13 @@ THINKING_HEADROOM = 2
 THINKING_FLOOR = 1024
 # Anthropic refuses a request with no ceiling, so its provider always sends at least this.
 ANTHROPIC_FLOOR = 4096
+# What the pen, one short paragraph, is sent as its ceiling at most: some 330 words, four times the
+# longest healthy pen measured (107 tokens), where a reply's room (1024, 2048) lets a pen that
+# loops write on. Not less: the stop sees the loops measured once some 410 to 440 tokens of them
+# have come, and closes their stream early from some 470 to 480; at 300 the ceiling would end them
+# first. A pen that says a passage again a few times and ends, which the stop does not see, is
+# held by this room alone.
+PEN_ROOM = 500
 # A way that leaves the reply's room to the AI: the most the prompt keeps for it.
 OPEN_ROOM = 4096
 # Nothing told, by a hosted service or an unknown server: the default Evermind has always used.
@@ -190,6 +197,19 @@ def call_for(model: dict, service: dict, *, room: int | None) -> dict:
         "service_id": service.get("id"),
         "reasons": model.get("reasons"),
     }
+
+
+def pen_ceiling(call: dict) -> int | None:
+    """The ceiling the pen is sent: its own room at most, under the one a request on this call
+    carries. A model that reasons keeps the call's, its thinking would take the pen's room. One
+    that is sent none is sent none, and only the pen's stop protects it; Anthropic is sent one
+    always, so its pen is sent the room even where its reply is sent the floor."""
+    sent = call["max_tokens"]
+    if call.get("reasons") == 1:
+        return sent
+    if sent is None:
+        return PEN_ROOM if call.get("provider") == "anthropic" else None
+    return min(sent, PEN_ROOM)
 
 
 def for_engine(call: dict) -> dict:

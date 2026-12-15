@@ -5,10 +5,10 @@
  *  and lets the turn go. A turn the host may have had is read back, never sent again: another
  *  window follows it by its root while its page lives, and takes it over once that page is gone. */
 import {
-  foldAgain, joinsTurn, liveJoiner, turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type TurnMessage,
+  foldAgain, joinsTurn, turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type TurnMessage,
   type TurnShape,
 } from "@/engine/service";
-import { trimReply, type PromptStats } from "@/engine/chat";
+import { joinContinuation, stripThought, trimReply, type PromptStats } from "@/engine/chat";
 import { buildImpersonatePayload } from "@/engine/payloads";
 import { wayFor } from "@/engine/ways";
 import type { Message, Outlook, TurnEvent, TurnFailure, TurnState } from "@/types";
@@ -173,7 +173,7 @@ const shownOf = (T: Leading) => (T.final ? T.raw : T.raw.slice(0, T.raw.length -
  *  server joins them while they come. */
 function displayed(T: Leading): string {
   const words = shownOf(T);
-  return T.prefix ? T.prefix + liveJoiner(T.prefix, words) + words : words;
+  return T.prefix ? joinContinuation(T.prefix, words) : words;
 }
 
 /** The message a turn writes into: the reply it gives a version, or the new one. */
@@ -354,7 +354,9 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   T.finished = true;
   if (result.kind !== "stopped") T.final = true;
   const words = T.stopped && T.keep !== null ? T.keep : T.raw;
-  const body = trimReply(words, T.rec.names.char, T.rec.names.user);
+  const written = trimReply(words, T.rec.names.char, T.rec.names.user);
+  // More of a reply is what it adds to the version it goes on with, joined to it.
+  const body = T.rec.mode === "continue" ? joinContinuation(T.prefix, written).slice(T.prefix.length) : written;
   const error = result.kind === "error" ? result.error : null;
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
@@ -362,7 +364,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // the stream is told. With none, the engine says it itself. Words that end for any other reason
   // are the reply, whole, as the server keeps them.
   const withheld = result.kind === "done" && body !== "" && stop === FILTERED;
-  const end = turnOutcome(body, 0, stop, error ? (error.kind ?? "model_error") : withheld ? "model_withheld" : null, T.stopped, continues);
+  const end = turnOutcome(body, 0, stop, error ? (error.kind ?? "model_error") : withheld ? "model_withheld" : null, T.stopped, continues, stripThought(T.raw) !== "", written.trim() !== "");
   let failure: TurnFailure | null = null;
   if (end.failure) {
     const kind = end.failure.kind;
@@ -717,6 +719,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean): Promise
       const { learned } = await learnedFor(inputs.messages);
       const prompt = turnPrompt(
         inputs, "refused" in shape || rec.mode === "send" ? inputs.messages : historyOf(inputs.messages, shape) as Message[], false, learned,
+        rec.mode === "continue",
       );
       Object.assign(T, {
         ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
@@ -897,7 +900,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     const history = added ? [...messages, added] : (historyOf(messages, shape) as Message[]);
     const who = names(inputs);
     const { learned } = await learnedFor(messages, guess);
-    const prompt = turnPrompt(inputs, history, false, learned);
+    const prompt = turnPrompt(inputs, history, false, learned, mode === "continue");
     ({ system, content: turnContent } = sessionPrompt(prompt.payload, who));
     Object.assign(T, {
       ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
@@ -917,7 +920,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     again = {
       firstRole: prompt.payload.messages[0]?.role ?? null,
       build: () => {
-        const folded = turnPrompt(inputs, history, true, learned);
+        const folded = turnPrompt(inputs, history, true, learned, mode === "continue");
         return { ...sessionPrompt(folded.payload, who), ceiling: folded.sent, stats: folded.payload.stats };
       },
     };
@@ -979,7 +982,7 @@ async function shownBy(id: string, turn: TurnRecord, asking?: Asking): Promise<(
   if (turn.mode !== "continue" || turn.base.target === null) return (partial) => partial;
   const got = await story.read(id, asking, { listed: true });
   const existing = got?.messages.find((m) => m.id === turn.base.target)?.content ?? "";
-  return (partial) => existing + liveJoiner(existing, partial) + partial;
+  return (partial) => joinContinuation(existing, partial);
 }
 
 /** The root as fresh as a read, for a listing when it has not changed, then its date listed after

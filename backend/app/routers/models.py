@@ -12,9 +12,10 @@ from ..errors import MODEL_UNREADABLE, AppError, NotFoundError
 from ..models.schemas import ModelsCreate, ModelUpdate, ObservedIn, RefreshIn
 from ..prompting.engine import PromptPayload
 from ..prompting.payloads import prompt_tokens
-from ..prompting.tokens import estimate_tokens
+from ..prompting.tokens import estimate_tokens, tokens_of_chars
 from ..providers import catalog, get_provider
 from ..providers.base import NO_TEXT, Answer, ProviderError, unwritten
+from ..repositories import calls as calls_repo
 from ..repositories import connections as services_repo
 from ..repositories import models as repo
 from ..repositories import settings as settings_repo
@@ -188,7 +189,9 @@ async def observed_model(model_id: str, payload: ObservedIn,
 
 @router.post("/{model_id}/benchmark")
 async def benchmark_model(model_id: str, db: aiosqlite.Connection = Depends(get_db)):
-    """Small real generation to measure first-token latency and tokens/s, saving nothing."""
+    """A short real reply, paid and counted like any other, saving nothing else: when its first
+    word came and how much of the wait was thinking, how fast it wrote, its thinking counted, and
+    what it cost."""
     resolved = await repo.resolve(db, model_id)
     if resolved is None or resolved[0]["id"] != model_id:
         raise _not_found()
@@ -204,30 +207,44 @@ async def benchmark_model(model_id: str, db: aiosqlite.Connection = Depends(get_
     chunks: list[str] = []
     thought, stop = 0, None
     started = time.monotonic()
-    first_token = None
+    # Its first sign of life, a thought or a word; its first thought; its first word.
+    first_sign = first_thought = first_word = None
     provider = get_provider(call)
     # A speed test is a real generation, paid like any other.
     async with calls.recording(provider, resolved, calls.Who("speed"),
                                prompt_estimate=prompt_tokens(payload)) as recording:
         async for event in provider.stream_chat(payload):
-            if event.type == "delta":
-                if first_token is None:
-                    first_token = time.monotonic()
-                chunks.append(event.text)
-            elif event.type == "thought":
-                thought += event.count
-            else:
+            if event.type == "done":
                 stop = event.stop
+                continue
+            now = time.monotonic()
+            first_sign = now if first_sign is None else first_sign
+            if event.type == "delta":
+                first_word = now if first_word is None else first_word
+                chunks.append(event.text)
+            else:
+                first_thought = now if first_thought is None else first_thought
+                thought += event.count
         recording.mark("whole" if "".join(chunks).strip() else "empty")
-    now = time.monotonic()
-    if first_token is None:
+    ended = time.monotonic()
+    if first_word is None:
         raise unwritten(Answer("", thought, stop)) or AppError(
             "No text generated.", 502, kind=NO_TEXT)
+    told = await calls_repo.call_end(db, recording.row_id)
+    # The server's own count of its thinking, else what of it arrived.
+    thought_tokens = told["reasoning"] or tokens_of_chars(thought)
+    # A thinking the server counted and never showed happened before the first word: the clock
+    # runs from the request. Otherwise from the first sign, so that a reply written at once after
+    # a long thought does not read as hundreds of tokens a second.
+    since = started if thought_tokens and first_thought is None else first_sign
     tokens = estimate_tokens("".join(chunks))
-    gen_time = max(0.05, now - first_token)
     return {
         "ok": True,
-        "first_token_seconds": round(first_token - started, 2),
-        "tokens_per_s": round(tokens / gen_time, 1),
+        "first_token_seconds": round(first_word - started, 2),
+        "thinking_seconds": round(first_word - since, 2) if thought_tokens else 0,
+        "total_seconds": round(ended - started, 2),
+        "tokens_per_s": round((tokens + thought_tokens) / max(0.05, ended - since), 1),
         "tokens": tokens,
+        "thought_tokens": thought_tokens,
+        "cost": told["cost"],
     }

@@ -103,12 +103,16 @@ export interface Ai {
   output_read: number | null;
   /** Whether it reasons before it writes; null while nothing has said. */
   reasons: boolean | null;
-  /** USD per million tokens, read from the server or typed. */
-  price: { read_in: number | null; read_out: number | null; own_in: number | null; own_out: number | null; varies: boolean };
+  /** USD per million tokens, read from the server or typed. `paid`: what its last replies were
+   *  charged against what this price makes of them; null under 5 whose cost the service said. Left
+   *  out of a price the page writes itself, as for a row of a service's list. */
+  price: { read_in: number | null; read_out: number | null; own_in: number | null; own_out: number | null; varies: boolean; paid?: Paid | null };
   /** The server's own word: read, never worked out again here. */
   free: boolean;
   /** What a hundred of its replies cost, measured; null under 20 replies whose price is known. */
   per100: Per100 | null;
+  /** How long a reply takes in play, most often, over its last 20; null under 5. */
+  speed: { seconds: number; n: number } | null;
   limits_read_at: string | null;
   reply_cap: { mode: "auto" | "unsent" | "fixed"; tokens: number | null };
   /** Null leaves a setting to the model: it is not sent. */
@@ -128,7 +132,9 @@ export interface Ai {
   /** What a model that reasons is given on top of the reply for its thinking. */
   thinking_allowance: number;
   thinking_measured: boolean;
-  /** Whether its server says what it counts; null until a reply has said either. */
+  /** What its thinking took a reply, as measured, counted in each of `reply_tokens`; null until one was. */
+  thinking_tokens: number | null;
+  /** Whether its server says how many tokens each reply read and wrote; null until a reply has said either. */
   usage_seen: boolean | null;
   /** Reached by Anthropic's own API, which must be sent a ceiling. */
   anthropic: boolean;
@@ -217,9 +223,23 @@ export interface Conversation {
   character?: Character;
   messages?: Message[];
   message_count?: number;
+  /** The facts of its memory in force, as its panel shows them, on a list; an edition that does
+   *  not count them leaves it out, and the window that deletes it does not say them. */
+  fact_count?: number;
   last_message_at?: string | null;
+  /** The moment the list places it by and shows, on a list; an edition that does not say it is
+   *  placed as the server places it (lib/utils, conversationShownAt). */
+  active_at?: string;
   /** Part of it could not be read back. Only the Anna edition ever sets it. */
   incomplete?: boolean;
+}
+
+/** A conversation one of whose messages holds the words searched: the newest such message's
+ *  position, and the words around them. */
+export interface ConversationFound {
+  id: string;
+  position: number;
+  excerpt: string;
 }
 
 export interface ContextStats {
@@ -382,6 +402,11 @@ export interface TurnFailure {
   resource?: string;
   /** A model server's own word for why it withheld the reply. */
   reason?: string;
+  /** Of a reply that only thought: the ceiling it was written under, set by hand (`fixed`) or by
+   *  Evermind, what was sent (none: null), and the AI it was of. */
+  ceiling?: { mode: "fixed" | "auto" | "unsent"; tokens: number | null; model_id: string };
+  /** Of a model that could not be reached: whether its service is on this network. */
+  local?: boolean;
 }
 
 /** What one AI, one character or one conversation has cost. `free`: it was called, never for money. */
@@ -442,6 +467,10 @@ export interface Spending {
 
 /** What a hundred replies of an AI cost, from its last ones (at most 100, at least 20). */
 export interface Per100 { cost: number; n: number; typed: boolean }
+
+/** What `n` replies of an AI whose cost the service said were charged, `ratio` times what its price
+ *  shown now makes of them: a service can have a dearer host answer than the one it lists. */
+export interface Paid { ratio: number; n: number }
 
 /** [model_id, name, cost, calls, unpriced_calls, free] */
 export type SpendingModelLine = [model_id: string | null, name: string | null, cost: number, calls: number,
@@ -516,7 +545,9 @@ export type SpendingDetail =
  *  Once it has ended, what the page would read next, while the story is the one it was read on:
  *  what the AI reads of it under its way, and what the conversation has cost. */
 export type TurnState = { revision: number | null } & (
-  | { running: true; message_id: string; text: string }
+  /** `thinking`: its model has begun to reason; `seconds`: since the turn began. An edition that
+   *  does not say them says nothing of either. */
+  | { running: true; message_id: string; text: string; thinking?: boolean; seconds?: number }
   | {
       running: false;
       outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue" }) | null;
@@ -524,5 +555,6 @@ export type TurnState = { revision: number | null } & (
       spent?: SpentTotal | null;
     });
 
-/** What following a turn hands over: the message so far, then each piece as it arrives. */
-export type TurnEvent = { text: string } | { delta: string } | { end: true };
+/** What following a turn hands over: the message so far, then each piece as it arrives, and once,
+ *  when its model begins to reason, that it does. */
+export type TurnEvent = { text: string } | { delta: string } | { thinking: true } | { end: true };

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
 from ..db import get_db
-from ..models.schemas import ChatRequest
+from ..models.schemas import ChatRequest, PenIn
 from ..services import chat_service, turns
 
 router = APIRouter(prefix="/api", tags=["chat"])
@@ -28,8 +28,9 @@ async def chat(request: ChatRequest) -> dict:
 
 @router.get("/conversations/{convo_id}/turn")
 async def turn_state(convo_id: str, db: aiosqlite.Connection = Depends(get_db)) -> dict:
-    """The message being written and all of it so far, or how the last turn failed and what its
-    end carries; first, the revision."""
+    """The message being written and all of it so far, whether its model is reasoning and the
+    seconds since the turn began, or how the last turn failed and what its end carries; first, the
+    revision."""
     row = await (await db.execute(
         "SELECT revision FROM conversations WHERE id = ?", (convo_id,))).fetchone()
     revision = row["revision"] if row else None
@@ -41,7 +42,8 @@ async def turn_state(convo_id: str, db: aiosqlite.Connection = Depends(get_db)) 
             end = {"glance": None, "spent": None}
         return {"running": False, "outcome": turns.outcome_of(convo_id), "revision": revision,
                 "glance": end["glance"], "spent": end["spent"]}
-    return {"running": True, "message_id": turn.message_id, "text": turn.text, "revision": revision}
+    return {"running": True, "message_id": turn.message_id, "text": turn.text, "revision": revision,
+            "thinking": turn.thinking, "seconds": turn.seconds()}
 
 
 @router.get("/conversations/{convo_id}/turn/stream")
@@ -66,5 +68,7 @@ async def stop_turn(convo_id: str) -> None:
 
 
 @router.post("/conversations/{convo_id}/impersonate")
-async def impersonate(convo_id: str, db: aiosqlite.Connection = Depends(get_db)):
-    return await chat_service.impersonate(db, convo_id)
+async def impersonate(convo_id: str, body: PenIn | None = None,
+                      db: aiosqlite.Connection = Depends(get_db)):
+    """No body, or nothing typed: the pen writes a whole message, as it always has."""
+    return await chat_service.impersonate(db, convo_id, draft=(body.draft if body else None) or "")

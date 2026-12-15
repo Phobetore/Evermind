@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, conversation, conversationWithReply, makeConversation, PNG, rootAt, stopTurn, t, withPortrait } from "./fixtures";
+import { chat, conversation, conversationWithReply, inLocale, makeConversation, PNG, rootAt, stopTurn, t, withPortrait } from "./fixtures";
 
 /** What this device shows: the size of a conversation's text and how strongly a picture sits behind
  *  it, set from the Aa sheet over the conversation or from Settings, the one display for both. */
@@ -518,9 +518,11 @@ test.describe("a phone set to very large text keeps every button and no sideways
         });
         expect(wider, `a ${kind} wider than its box`).toBe(0);
       }
+      // The display is one of the story menu's choices there: the header is narrow.
+      await expect(aa(page)).toBeHidden();
       const buttons = [
         page.getByRole("link", { name: "Back to conversations" }),
-        aa(page),
+        page.getByRole("button", { name: t("chat.browse"), exact: true }),
         page.getByRole("button", { name: t("chat.header.memorySettingsAriaLabel") }),
         more(page),
         page.getByTitle("Send", { exact: true }),
@@ -546,11 +548,11 @@ test.describe("a phone set to very large text keeps every button and no sideways
 
       // The input folds its two buttons into one.
       await expect(more(page)).toBeVisible();
-      await expect(page.locator('button[title^="Say"]')).toBeHidden();
+      await expect(page.getByTitle(t("chat.input.modes.say.label"), { exact: true })).toBeHidden();
       await expect(page.getByTitle(t("chat.input.ghostwriteTitle"))).toBeHidden();
       await more(page).click();
       await expect(more(page)).toHaveAttribute("aria-expanded", "true");
-      const mode = page.getByRole("button", { name: "Say", exact: true });
+      const mode = page.getByRole("button", { name: t("chat.input.modes.say.short"), exact: true });
       await expect(mode).toBeFocused();
       expect(await mode.getAttribute("title")).toBeNull();
       await page.keyboard.press("Escape");
@@ -720,3 +722,43 @@ test("changing the width keeps the place being read", { tag: "@desktop" }, async
   await expect(close).toHaveCount(0);
   await expect.poll(() => firstSeen(page), "lost as the panel closed").toEqual({ id: "m9", near: true });
 });
+
+for (const locale of ["fr", "de"] as const) {
+  test(`a narrow header offers the display in the story's menu, and leaves the name its room, in ${locale}`, async ({ page, request }) => {
+    const convo = await makeConversation(request, { name: "Frère Anselme" });
+    await inLocale(page, locale);
+    const display = t("chat.header.displayAriaLabel", undefined, locale);
+    const header = page.locator("header");
+    const button = header.getByRole("button", { name: display, exact: true });
+    const menu = header.getByRole("button", { name: t("chat.browse", undefined, locale), exact: true });
+    const sheet = page.getByRole("dialog", { name: t("display.title", undefined, locale) });
+
+    // A phone with the usual text: the button stays where it is, and the menu has no such choice.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openConversation(page, convo.id);
+    await expect(button).toBeVisible();
+    await menu.click();
+    await expect(page.getByRole("button", { name: display, exact: true })).toHaveCount(1);
+    await page.keyboard.press("Escape");
+
+    for (const [size, root] of [[{ width: 320, height: 640 }, 16], [{ width: 390, height: 844 }, 32]] as const) {
+      if (root !== 16) await page.addInitScript(rootAt, `${root}px`);
+      await page.setViewportSize(size);
+      await openConversation(page, convo.id);
+      await page.reload();
+      await expect(page.locator("[data-message-id]").first()).toBeVisible();
+      const said = `at ${size.width}px with a root of ${root}px`;
+      await expect(button, said).toBeHidden();
+      // Back to what the name had before the menu came, and more: 64px at 320px.
+      if (root === 16) expect((await sizeOf(header.locator("h1"))).width, said).toBeGreaterThanOrEqual(64);
+      await menu.click();
+      const choice = page.getByRole("button", { name: display, exact: true });
+      await expect(choice).toBeVisible();
+      await choice.click();
+      await expect(sheet).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await expect(menu, `the focus is lost once the sheet is closed, ${said}`).toBeFocused();
+    }
+  });
+}

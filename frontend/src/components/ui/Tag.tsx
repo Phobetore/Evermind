@@ -6,10 +6,22 @@ import { clsx } from "clsx";
  *  ellipsis. Only what is drawn is cut: the tag's value (a filter, a removal) stays the whole tag.
  *  Truncation hides what overflows but the browser still lays it out, and a card's tag has no
  *  bound of length. For every chip that shows a tag of a card; the chip takes max-w-full. */
-export function TagText({ tag }: { tag: string }) {
+export function TagText({ tag, lang }: { tag: string; lang?: string }) {
   const shown = firstCodePoints(tag, 2_000);
   return (
-    <span className="block min-w-0 truncate" title={shown}>
+    <span lang={lang} className="block min-w-0 truncate" title={shown}>
+      {shown}
+    </span>
+  );
+}
+
+/** The same text where the card is edited, read whole: on as many lines as it takes, a word longer
+ *  than the line broken between its syllables where the browser knows them. Past six lines, more
+ *  than any word or name asks for, it is cut as the other is. The chip takes max-w-full. */
+export function WholeTagText({ tag, lang }: { tag: string; lang?: string }) {
+  const shown = firstCodePoints(tag, 2_000);
+  return (
+    <span lang={lang} className="syllables line-clamp-6 min-w-0" title={shown}>
       {shown}
     </span>
   );

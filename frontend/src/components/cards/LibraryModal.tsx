@@ -4,7 +4,7 @@ import { CardTags } from "@/components/cards/CardTags";
 import { Tag } from "@/components/ui/Tag";
 import { data } from "@/data";
 import { speakingName } from "@/engine";
-import { useT } from "@/i18n/useT";
+import { useI18n } from "@/i18n/I18nProvider";
 import { installCard, readCardJson, type ReadCard } from "@/lib/cards";
 import { describeError } from "@/lib/errors";
 import { firstCodePoints, previewMacros } from "@/lib/utils";
@@ -25,7 +25,7 @@ export function LibraryModal({
   onClose: () => void;
   onInstalled: () => void;
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const [items, setItems] = useState<Shelved[] | null>(null);
   const [installing, setInstalling] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,11 +81,17 @@ export function LibraryModal({
         </p>
       ) : (
         <div className="flex flex-col gap-3">
+          {/* The starter cards are not translated: said above them, before one is installed, in any
+              other language. */}
+          {locale !== "en" && (
+            <p className="text-sm leading-relaxed text-parchment-dim">{t("cards.libraryModal.inEnglish")}</p>
+          )}
           {items.map((item, at) => (
             // On a phone the button drops to its own line and the artwork shrinks, so the words get the space.
+            // Its sides in px: under the largest text, in rem they took a name the room of a word of it.
             <div
               key={item.filename}
-              className="flex flex-wrap items-start gap-3 rounded-xl border border-ink-700 bg-ink-900/60 p-3 sm:flex-nowrap sm:justify-between sm:gap-4 sm:p-4"
+              className="flex flex-wrap items-start gap-3 rounded-xl border border-ink-700 bg-ink-900/60 p-[12px] sm:flex-nowrap sm:justify-between sm:gap-4 sm:p-[16px]"
             >
               {item.has_avatar && (
                 <img
@@ -95,9 +101,15 @@ export function LibraryModal({
                   draggable={false}
                 />
               )}
-              <div className="min-w-0 flex-1">
+              {/* Under the artwork where there is not 6rem beside it: under the largest text the room
+                  beside it is a sliver, and a name would run out of the window. */}
+              <div className="min-w-0 flex-[1_1_6rem]">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-display font-semibold">{item.read.character.name}</h3>
+                  {/* A name longer than the line, under the largest text, is cut between its syllables: those
+                      of English, which the cards are written in, as are their taglines and tags. */}
+                  <h3 lang="en" className="syllables min-w-0 font-display font-semibold [hyphenate-limit-chars:6]">
+                    {item.read.character.name}
+                  </h3>
                   <Tag tone={item.read.character.kind === "scenario" ? "arcane" : "ember"}>
                     {item.read.character.kind === "scenario" ? t("chat.panel.kindScenario") : t("chat.panel.kindCharacter")}
                   </Tag>
@@ -109,25 +121,30 @@ export function LibraryModal({
                     </Tag>
                   )}
                 </div>
-                <p className="mt-1 line-clamp-3 text-sm italic leading-snug text-parchment-dim [overflow-wrap:anywhere]">
+                <p lang="en" className="mt-1 line-clamp-3 text-sm italic leading-snug text-parchment-dim [overflow-wrap:anywhere]">
                   {taglines[at]}
                 </p>
-                <CardTags tags={item.read.character.tags} />
+                <CardTags tags={item.read.character.tags} whole lang="en" />
               </div>
               {item.installed ? (
                 <span className="flex w-full shrink-0 items-center justify-center gap-1.5 text-sm text-moss sm:w-auto sm:justify-start">
-                  <Check className="h-4 w-4" /> {t("cards.libraryModal.installedLabel")}
+                  <Check className="h-4 w-4 shrink-0" /> {t("cards.libraryModal.installedLabel")}
                 </span>
               ) : (
+                // As wide as the row on a phone, its words centred: thinner sides change nothing to
+                // see, and they are in px, which the largest text leaves the words. There a word that
+                // does not fit beside the icon goes under it, whole if a line holds it ("Installieren"),
+                // cut where the language allows if not, rather than run out of the button.
                 <button
-                  className="btn btn-primary w-full shrink-0 text-sm sm:w-auto sm:!py-2"
+                  className="btn btn-primary w-full shrink-0 flex-wrap whitespace-normal text-sm hyphens-auto max-sm:!px-[12px] sm:w-auto sm:!py-2"
                   onClick={() => install(item)}
                   disabled={installing !== null}
                 >
+                  {/* Its icon whole beside words that take the rest. */}
                   {installing === item.filename ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                   ) : (
-                    <Download className="h-4 w-4" />
+                    <Download className="h-4 w-4 shrink-0" />
                   )}
                   {t("cards.libraryModal.installButton")}
                 </button>

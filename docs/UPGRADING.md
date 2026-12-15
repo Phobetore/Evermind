@@ -8,6 +8,309 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.12.x to 3.13.0
+
+This update asks for a restart and a reload of your pages, nothing more: the
+database does not change. Read it to know what changes.
+
+- **Reload Evermind on every device that had it open**, a phone above all.
+- **The window that starts a story asks for your name** when you have no
+  persona yet. It is optional, and the window says that without one the
+  character will call you "User". A name typed there becomes your persona,
+  marked as the default, and later stories start with it, with no question. Once
+  you have a persona the window shows the list of personas, as before.
+- **A conversation can change persona.** In its panel, where it says who you
+  are playing, choose another persona: from the next reply on, the AI calls you
+  by that name and reads its description. All your messages in that conversation
+  are shown under the new name, the earlier ones too. It changes no word already
+  written: a message, a fact or the summary may still say the earlier name. The
+  memory reads the turns it has not yet read under the new name, and does not
+  go back over those it has read. The choice waits while a reply is being
+  written.
+- **The home page tells its three buttons apart on a phone**: Favorites,
+  Library and Import show their word under their icon. When the interface is not
+  in English, the library says that its cards are written in English, and they
+  are not translated.
+- **A file imported again asks first.** When the text of a card file is one
+  Evermind has already read, the window says which card it made of it and when,
+  and offers "Open the one I have" or "Import a copy". The other files of the
+  same drop go in without a question. A card with no kept file, made in the
+  form, is never found this way.
+- **A card is exported from its page**, as JSON or PNG, and the page says when a
+  file leaves something out. A JSON file cut short or a PNG whose card is
+  spoiled is now said to be damaged, rather than to be no card.
+- **Searches ignore accents and letter case.** "frere" finds "Frère Anselme",
+  "coeur" finds "cœur", "strasse" finds "Straße", and a curly apostrophe is a
+  straight one. It holds for the cards of the home page (name, tagline,
+  description, tags), for conversations, and for the facts.
+- **The list of conversations searches the messages too.** Titles and card
+  names are found as you type; once the typing pauses, the messages are read,
+  and a conversation one of whose messages holds the words shows it, with the
+  words around them in bold, and opens at that message, the words marked. Only
+  the version of a message that is shown is read, and at most 30 conversations
+  are found.
+- **A long story is gone through from the menu in its header**: "Go to the
+  start", and a search in that story, which moves from result to result. Only a
+  window of the story is drawn, a hundred messages at a time, with a button for
+  the messages before and the messages after. A conversation's address followed
+  by `?at=` and a message's position opens the story at that message, lit for a
+  moment. Positions are counted from 0: `?at=0` is the first message, `?at=12`
+  the thirteenth. A position the story does not have opens it at its end. A
+  conversation opened with no `?at=` arrives at its end, as before.
+- **The facts' panel has a field once there are more than 20 facts**, which finds
+  one whatever its accents, and says when none holds the words.
+- **The facts' panel speaks of messages.** A fact says the message it comes
+  from, "message 12", counted from the start of the story, where it said
+  "t.12"; a fact you corrected says the message it was corrected at.
+- **Titles.** An automatic title is never cut inside a word: the whole sentences
+  that fit in 60 characters, else the words before the last space and an
+  ellipsis; a first sentence of fewer than 15 characters ("Hi.") is not the
+  title by itself. It holds for conversations to come: the titles already
+  written are not redone. A branch takes its origin's title followed by a number,
+  "(2)", "(3)", the first number that no conversation of the same story holds. It
+  takes the place of the number the origin's title ends on, if it has one: a
+  branch of "The ball (2)" is "The ball (3)", not "The ball (2) (2)".
+- **A branch that ends on your message says so**, under the story: "This branch
+  stops at your message." and a button to ask for the reply, which is not asked
+  for by itself.
+- **Deleting says what goes.** A conversation's window counts its messages and
+  its memory (the facts in force, and its summary); "Delete from here" says how
+  many messages follow, and that the memory goes back to what it knew then; a
+  card's window counts its conversations. The browser edition, which counts no
+  facts, asks about a conversation it deletes alone.
+- **A conversation on a narrow screen**: where the column is narrow for the
+  size of the text, the avatar and the name go above a message and its text
+  takes the whole width. Where the header is narrow (a screen of about 350
+  pixels or less, or very large text), the display button "Aa" is a choice of
+  the menu in the header, so that the character's name has room. In the list of
+  conversations, a narrow row puts the name and the title under the avatar.
+- **The card form under very large text**: on a small phone the page no longer
+  slides sideways, and a long tag, keyword or label takes several lines there
+  rather than be cut. The home page's search field says what it searches in two
+  words, read whole on the same phone.
+- **In a conversation, the list of AIs prices each AI on this story as it
+  stands**, as the list of ways has since 3.12.0, and says so. An AI no reply
+  has measured yet is priced on an assumed length of reply, which it says too.
+- **The card's "Scene anchor" is now called "The card's scenario"**, in the
+  panel. In the card form, "End-of-context instructions" is now "Instructions
+  sent last", and "Custom system prompt" has a name of its own in French,
+  German and Spanish. A lorebook entry's places "Before the definition", "After
+  the definition" and "At a depth" are now "Before the card", "After the card"
+  and "In the conversation". An entry keeps the place it has, and under a place
+  that only SillyTavern has the form says what becomes of it: sent after the
+  card, or, for a named place, not sent.
+- **A request sent to an AI changes in two ways: the name you choose, and the
+  lorebook entry you are writing.** A persona is sent as it always was, its name
+  and, if it has one, its description; what changes is that Evermind now asks
+  for a name where a story begins, and lets a conversation change its persona.
+  With no persona, the AI still reads "User". The card assistant is told of the
+  entry you are typing and have not added, by its keywords as for those of the
+  lorebook, or while it has none by its content, its first 300 characters
+  followed by "…" when it is longer, so that it covers other
+  subjects; an entry it writes all the same under one of those keywords is not
+  added, and with nothing typed its request is the one it was. Nothing else of
+  what is sent moves: no prompt, no rule, no field.
+- **To go back to 3.12.x, start it on the same database**: nothing in it
+  changed. A persona made by the start window is a persona like any other. A
+  3.12.x page does not know the mark of a branch that ends on your message (see
+  below): it shows that message as one whose reply failed, and Retry asks for
+  the reply.
+- **For a program that calls the API:**
+  - `PATCH /api/conversations/{id}` takes `persona_id`: the id of the persona
+    to play as from the next reply on. `null` sent on purpose is no persona of its
+    own: the conversation then plays as the persona marked as the default, else
+    as "User". Left out, the persona is unchanged. An id that no persona has
+    answers `404` (`not_found`, resource `persona`) with nothing of the request
+    written. One deleted while the request is being served answers the same, but
+    a `summary` sent with it may already be saved.
+  - `POST /api/characters/same-card` takes `{"text": "<the card file's text>"}`
+    (at least 2 characters; a missing or shorter text answers `422`) and answers
+    the characters whose kept card file is exactly that text, the oldest first:
+    `[{"id", "name", "created_at"}]`, an empty list when there is none.
+  - `GET /api/conversations/search?q=<words>` answers the conversations one of
+    whose messages holds the words in one piece, in the version shown, whatever
+    the case and the accents, in the order of `GET /api/conversations`: `[{"id",
+    "position", "excerpt"}]`, each conversation once, at its newest such message.
+    `position` is that message's, from 0, as `?at=` takes it; `excerpt` is the
+    words with what surrounds them, on one line: at most 160 characters of the
+    message, without its asterisks, and a "…" at each end where it is cut. Words
+    of fewer than 2 characters (spaces off) find nothing, and no more than 30
+    conversations are answered. A request the client drops stops reading.
+  - `GET /api/characters/search?q=` folds accents and case as the page does.
+  - `POST /api/characters/assist` reads `lore_draft` in `existing`: the lorebook
+    entry being written, `{"keys": ["..."], "content": "..."}`, either of which
+    may be missing. An entry the AI writes that has one of its keys, whatever the
+    case and the accents, is left out of the card's draft. The entry being written
+    is not given back there, nor counted as a lorebook. With no key, the AI is
+    sent the first 300 characters of its content and "…" if there are more.
+    Missing or empty, it changes nothing.
+  - Each conversation of `GET /api/conversations` carries `fact_count`: its facts
+    in force, those neither forgotten nor set aside as out of date.
+  - A branch made on a message of the person's carries, on that message,
+    `meta.unanswered` as `{"kind": "branch_end"}` until a reply exists, where it
+    used to carry nothing.
+  - The title of any branch is its origin's, without the " (n)" it ends on if it
+    has one, followed by " (n)", `n` the first number from 2 that gives a title
+    no conversation of the same story holds. It is empty when the origin has
+    none.
+  - No migration, and no new setting.
+
+## From 3.11.x to 3.12.0
+
+This update asks for a restart and a reload of your pages, nothing more: the
+database does not change. Read it to know what changes.
+
+- **Reload Evermind on every device that had it open**, a phone above all.
+- **No request sent to an AI changes.**
+- **The estimates follow what an AI's replies were charged.** Once its service
+  has reported the cost of at least 5 of an AI's last 100 replies, Evermind
+  compares what those replies were charged, a key of your own included, with
+  what the price the AI shows makes of them, and multiplies every estimate of
+  that AI by the ratio. When the two are 15% or more apart, its page and its
+  line in My AIs say so. On OpenRouter, where the host that answers may charge
+  more than the price it lists, the estimates of an AI you play can go up. A
+  price you type is the price shown, and the ratio is worked out against it.
+- **The reply lengths assumed** until an AI's own replies have measured them
+  are 110, 400 and 850 tokens for short, medium and long replies (170, 450 and
+  1,100 before): what a model writes when asked for at most 100, 250 and 500
+  words, as 3.11.0 asks. A length not yet measured for an AI follows the nearest
+  one that was: what it writes is scaled, and the thinking of a model that
+  reasons is counted once, as measured. It is never priced under a shorter
+  length measured, nor over a longer one.
+- **The prices of the ways to play.** In a conversation, the list of ways to
+  play (under the typing area) prices each way on what it would send of this
+  story now, and says that the price grows with the story. In Settings and on a
+  way's page, a way that rereads the whole story, as Maximum does, says "up to":
+  what it costs once the story fills all the AI reads. The other ways say the
+  story they are priced on, one of the messages they reread.
+- **Spending writes small amounts with two significant figures**: under ten
+  cents, $0.031 rather than $0.03, and "less than $0.0001" only under a
+  hundredth of a cent.
+- **The speed test counts the thinking and says what it cost.** It sends the
+  same request. It says when the first word came, how much of that wait was
+  thinking, and a rate that counts the thinking with what was written, then what
+  the call cost; it was already counted in Spending. Above it, an AI's page says
+  how long a reply most often takes in play: the median of its last 20 replies
+  that ended whole, once there are 5 (a continuation is not one).
+- **"Export (CSV)", on the Spending page, saves a file a spreadsheet opens.** It
+  starts with a byte order mark, so that accents read right; numbers take this
+  device's decimal mark (the browser's, not that of Evermind's language), with
+  commas between the columns beside a decimal point and semicolons beside a
+  decimal comma; and times are this device's, as `2026-11-30 21:04:05`. The
+  columns and their order do not change. A program that reads the file should
+  use the address with no parameter, which answers byte for byte as before.
+- **Adding an AI** shows, under the key field of OpenRouter, OpenAI, Anthropic,
+  Groq and Mistral, a link to the page of the service's site where an account
+  makes its keys. It opens in another tab when you follow it; Evermind itself
+  asks that site nothing. A service whose list gives no price says so. **In
+  Docker**, when a server on this computer does not answer at `localhost`,
+  Evermind says that `localhost` is the container, and a button tries the same
+  address at `host.docker.internal`.
+- **OpenAI's list leaves out models that cannot chat.** When you add an AI on
+  OpenAI, the list no longer offers a model whose name holds `realtime`,
+  `computer-use`, `codex`, `davinci`, `babbage`, `instruct`, `-pro` or
+  `gpt-live`: OpenAI serves them through other doors than the one Evermind
+  talks to, and an AI made from one failed at every reply. An AI you already
+  made from one is not touched. To use such a model all the same, choose "Type
+  the model's name by hand" and write its name.
+- **A conversation open on two devices keeps up.** A page in sight that follows
+  no reply asks every 5 seconds how its turn stands, and follows a reply begun
+  on the other device; a hidden page asks nothing. A device signed out from
+  another one, or by a new password, says why on its login page.
+- **To go back to 3.11.x, start it on the same database**: nothing in it
+  changed.
+- **For a program that calls the API:**
+  - `POST /api/models/{id}/benchmark` also answers `total_seconds`, from the
+    request to the end of the reply; `thinking_seconds`, from the model's first
+    thought to its first word (from the request, when its server counted a
+    thinking it did not send), `0` when it did not think; `thought_tokens`, the
+    thinking as its server counted it, else as estimated from what of it
+    arrived; and `cost`, what the call cost in dollars, a key of your own
+    included, `null` when it is not known, or when the AI is at home with no
+    price typed.
+    `first_token_seconds` and `tokens` keep their meaning: the first word
+    written, and the tokens written. `tokens_per_s` now counts the thinking with
+    what was written, from the model's first thought or word to the end (from
+    the request, when its server counted a thinking it did not send); it counted
+    the written tokens alone, from the first word.
+  - Each AI, in `GET /api/models` and wherever the API answers one, carries
+    `price.paid`, `speed` and `thinking_tokens`. Only replies to the model the
+    AI names now count.
+    `price.paid` is `{"ratio", "n"}` once at least 5 of its last 100 replies
+    that ended whole with a known cost had that cost reported by their service,
+    and its price shows both what it reads and what it writes: `n` of them, and
+    `ratio`, what they were charged (`cost` plus what a key of your own was
+    billed, `cost_upstream`) over what the price the AI shows now makes of their
+    tokens; `null` before.
+    `speed` is `{"seconds", "n"}`: the median time of its last 20 replies that
+    ended whole, first ones or written again, once there are 5; `null` before.
+    `thinking_tokens` is what its thinking takes a reply on average, for a model
+    that reasons, counted inside each of `reply_tokens`; `null` until a reply
+    has measured it.
+  - `GET /api/spending/export.csv` takes `sheet=1`, the file the page saves: a
+    byte order mark first; `decimal=point` (the default, with `,` between the
+    columns) or `decimal=comma` (`;` between, and a comma in numbers); and
+    `started_at`, `ended_at` and `reconciled_at` in the zone of `tz` (else
+    `tzo`, else UTC), to the second. Without `sheet`, the file is the one a
+    program reads, byte for byte as before, `decimal` alone changing nothing:
+    instants in UTC as they are kept, decimal points, commas between. Any other
+    `decimal` answers `422`.
+  - A probe (`POST /api/connections/probe`) that fails as `unreachable` on an
+    address of this computer (`localhost`, `127.0.0.1`, `[::1]`), while Evermind
+    runs in a container, carries `"params": {"in_container": 1}`: a number, as
+    the page reads only the numbers of `params`.
+
+## From 3.10.x to 3.11.0
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.11.0.db` in the data folder.
+
+- **A call that ran into its ceiling says so.** Each call Evermind notes now
+  keeps whether the model stopped because it reached the most it may write
+  (a reply, a continuation, the pen, the memory or the card assistant alike).
+  In the file exported from Spending, such a call's `outcome` is `cut` rather
+  than `whole`; the file has no new column. Amounts do not change: a call cut
+  short was paid like any other.
+- **Calls noted before this update stay `whole`.** Evermind did not keep that
+  mark before, and cannot tell those calls apart afterwards.
+- **The list of conversations shows the moment it is ordered by.** A branch
+  made a moment ago is at the top and says so, rather than the time of the last
+  message it copied. A reply redone or continued moves its conversation to the
+  top too. Each conversation of `GET /api/conversations` carries `active_at`,
+  that moment.
+- **What a reply is asked for changes.** The length a way of playing asks for
+  is now read last, as the most words a reply may have (100, 250 or 500),
+  just before the reminder of who to play, and Balanced has a line of its
+  own. A continuation is told the most words it may add, by the same length
+  (60, 150 or 300). Rule 13 of the default rules no longer speaks of length:
+  it asks the model to keep the person and tense of the opening, and one
+  style of quotation marks. A card that brings its own system prompt keeps it
+  as it is. Replies come out much shorter than before.
+- **For a program that calls the API:**
+  - `POST /api/conversations/{id}/impersonate` takes an optional body,
+    `{"draft": "<what is typed>"}`. The pen then goes on from those words and
+    answers `{"text": ...}` with only what follows them, for the caller to
+    join. No body, or an empty `draft`, writes a whole message, with the same
+    request as before.
+  - `POST /api/conversations` takes `opening`, the rank on the card of the
+    opening shown when the conversation was started: 0 its greeting, n its
+    n-th alternate. The first message starts on it, the others kept beside it.
+    Left out, or one the card does not have, it starts on the first, as before.
+  - While a reply is being written, `GET /api/conversations/{id}/turn` also
+    says `thinking`, whether the model has begun to reason, and `seconds`,
+    since the turn began; `.../turn/stream` sends `{"thinking": true}` once,
+    when it does. Nothing of what the model thinks is sent.
+  - A turn that failed as `model_only_thought` carries `ceiling`: the way the
+    AI's ceiling was set (`mode`), the figure sent (`tokens`) and the AI
+    (`model_id`). One that failed as `unreachable` carries `local`, whether
+    the service is on this computer or its network. Both are in the turn's
+    `outcome` and in the `meta.unanswered` of the message left without a
+    reply. A reply now removes `meta.unanswered` from every message of the
+    person since the last reply, not only from the last one.
+- **To go back to 3.10.0, start it on the same database**: it ignores the new
+  mark, and its own calls are noted without it.
+
 ## From 3.9.1 to 3.10.0
 
 This update asks for a restart and a reload of your pages. The database changes

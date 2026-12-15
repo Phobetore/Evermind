@@ -1,5 +1,5 @@
-// The engine's only door: what the rest of the application may call. Nothing here is
-// called yet; the cases of backend/tests/cases/ reach every function it offers.
+// The engine's only door: what the rest of the application may call. The cases of
+// backend/tests/cases/ reach every function it offers.
 
 export {
   buildChatPayload,
@@ -9,9 +9,12 @@ export {
   isOutOfCharacter,
   speakingName,
   openingGreetings,
+  openingVariant,
   splitExamples,
   stripThought,
   trimReply,
+  joinContinuation,
+  continuationSettled,
 } from "./chat";
 export { keyMatches, stripDecorators } from "./lorebook";
 export {
@@ -35,11 +38,12 @@ export {
   MAX_TURNS_PER_RUN,
 } from "./memoryChanges";
 export { parseLlmJson, partialJson } from "./llmJson";
-export { cleanCardDraft, withRoomForACard } from "./cardDraft";
+export { cleanCardDraft, withRoomForACard, cardFieldsAfter } from "./cardDraft";
 export { cardProgress, cardJobEnd, cardBriefFits, CARD_FIELDS } from "./cardJob";
 export { substitute, substituteOriginal, hasOriginalMacro, expandMacros } from "./macros";
 export { estimateTokens } from "./tokens";
-export { cardExcerpt, cardsFound, EXCERPT_RULE, tagFound } from "./excerpt";
+export { cutRepeat, cutBeforeRepeat, repeatWords } from "./repeats";
+export { cardExcerpt, cardsFound, EXCERPT_RULE, fold, tagFound } from "./excerpt";
 export { noWallpaper, backdropWrites, newPicture, CLEARED_BACKDROP } from "./backdrop";
 export {
   wayOf,
@@ -60,8 +64,6 @@ export { replyReserve, replyCeiling } from "./reserve";
 export {
   turnShape,
   savedVersion,
-  continueJoiner,
-  liveJoiner,
   foldAgain,
   turnOutcome,
   turnPerf,
@@ -72,13 +74,13 @@ export {
 } from "./service";
 export { outlookWithoutAi } from "./outlook";
 export * from "./defaults";
-export { CONTINUE_INSTRUCTION, ROLE_REMINDER, autoTitle } from "./chat";
+export { CONTINUE_INSTRUCTION, ROLE_REMINDER, TITLE_NUMBER, autoTitle, branchTitle } from "./chat";
 export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEntry, GreetingCard } from "./chat";
 export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { CardField, CardProgress, CardEnd, CardFailure, BriefRefusal } from "./cardJob";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";
 export type { ReserveModel, Ceiling } from "./reserve";
-export type { TurnMessage, TurnShape, CeilingCut, TurnOutcome, TurnPerf, TurnContext } from "./service";
+export type { TurnMessage, TurnShape, CeilingCut, RepeatMark, TurnOutcome, TurnPerf, TurnContext } from "./service";
 export type { OutlookStory, OutlookConversation, Reading } from "./outlook";
 export type { Searched } from "./excerpt";
 export type { BackdropRow, BackdropFields, BackdropWrites } from "./backdrop";

@@ -22,27 +22,111 @@ function waySheet(props: Partial<Parameters<typeof WaySheet>[0]> & { ais: Parame
 
 const count = (html: string, said: string) => words(html).split(said).length - 1;
 
+const NOW = "At the point this story has reached; the price grows with it.";
+const GUESSED = "The length of the replies is assumed until this AI's first replies have measured it.";
+const GUESSED_OF_ONE = "For an AI that has not answered yet, the length of the replies is assumed.";
+
 describe("per 100 messages, in a conversation's two sheets", () => {
-  test("is said to be of a long story once, under the list, where a row shows an estimate", () => {
+  test("is said once, under the list, where a row shows an estimate: of this story as it stands, for the ais as for the ways", () => {
     const priced = [aiOf(), aiOf({ id: "m2", name: "Aube" })];
-    const ais = aiSheet({ ais: priced });
-    expect(count(ais, "On a long story.")).toBe(1);
-    // Under the rows: after the last row's estimate.
-    const text = words(ais);
-    expect(text.indexOf("On a long story.")).toBeGreaterThan(text.lastIndexOf("per 100 messages"));
-    const ways = waySheet({ ais: priced });
-    expect(count(ways, "On a long story.")).toBe(1);
-    expect(words(ways).indexOf("On a long story.")).toBeGreaterThan(words(ways).lastIndexOf("per 100 messages"));
+    for (const html of [aiSheet({ ais: priced }), waySheet({ ais: priced })]) {
+      expect(count(html, NOW)).toBe(1);
+      // Under the rows: after the last row's estimate.
+      expect(words(html).indexOf(NOW)).toBeGreaterThan(words(html).lastIndexOf("per 100 messages"));
+    }
   });
 
   test("is not said where no row shows one", () => {
     const free = [aiOf({ free: true, price: { read_in: 0, read_out: 0, own_in: null, own_out: null, varies: false } })];
-    expect(count(aiSheet({ ais: free }), "On a long story.")).toBe(0);
-    expect(count(waySheet({ ais: free }), "On a long story.")).toBe(0);
+    expect(count(aiSheet({ ais: free }), NOW)).toBe(0);
+    expect(count(aiSheet({ ais: free }), GUESSED_OF_ONE)).toBe(0);
+    expect(count(waySheet({ ais: free }), NOW)).toBe(0);
+    expect(count(waySheet({ ais: free }), GUESSED)).toBe(0);
     // Before the figures come, the AIs' rows show none.
-    expect(count(aiSheet({ ais: [aiOf()], outlook: null }), "On a long story.")).toBe(0);
+    expect(count(aiSheet({ ais: [aiOf()], outlook: null }), NOW)).toBe(0);
     // An edition with no AIs of its own prices nothing.
-    expect(count(waySheet({ ais: null }), "On a long story.")).toBe(0);
+    expect(count(waySheet({ ais: null }), NOW)).toBe(0);
+  });
+});
+
+describe("the AIs' sheet of a conversation", () => {
+  const ais = [aiOf(), aiOf({ id: "m2", name: "Aube" })];
+  const estimates = (html: string) => [...html.matchAll(/data-estimate[^>]*>([^<]*)</g)].map((match) => match[1]);
+
+  test("prices each ai on what this story sends it, the one answering as the ways' sheet does", () => {
+    const drawnFrom = outlookOf(ais);
+    // Aube reads less at once: it is sent 1,000 where Brume is sent 3,000.
+    const outlook = { ...drawnFrom, models: drawnFrom.models.map((entry) => (entry.model_id === "m2" ? { ...entry, used_tokens: 1_000 } : entry)) };
+    const [brume, aube] = estimates(aiSheet({ ais, outlook }));
+    // 3,000 at 0.20 and a medium reply's 400 at 0.60 the million: 0.084 for 100 messages; Aube 0.044.
+    expect(brume).toBe("≈ $0.084 per 100 messages");
+    expect(aube).toBe("≈ $0.044 per 100 messages");
+    // Balanced, the way played, is the second of the ways' rows.
+    expect(estimates(waySheet({ ais, outlook }))[1]).toBe(brume);
+  });
+
+  test("says the length of the replies is assumed as long as one of those priced has not answered", () => {
+    expect(count(aiSheet({ ais }), GUESSED_OF_ONE)).toBe(1);
+    const measured = { reply_tokens: { short: null, medium: 420, long: null } };
+    expect(count(aiSheet({ ais: [aiOf(measured), ais[1]] }), GUESSED_OF_ONE)).toBe(1);
+    expect(count(aiSheet({ ais: [aiOf(measured), aiOf({ ...measured, id: "m2", name: "Aube" })] }), GUESSED_OF_ONE)).toBe(0);
+    // An AI that shows no price has no length to assume.
+    const free = aiOf({ id: "m2", name: "Aube", free: true, price: { read_in: 0, read_out: 0, own_in: null, own_out: null, varies: false } });
+    expect(count(aiSheet({ ais: [aiOf(measured), free] }), GUESSED_OF_ONE)).toBe(0);
+  });
+});
+
+describe("the ways' sheet of a conversation", () => {
+  /** The testers' DeepSeek: 0.051 read and 0.567 written the million, 1 M read at once. */
+  const deepseek = aiOf({
+    name: "DeepSeek",
+    context: { own: null, read: 1_048_576, read_kind: "served", used: 1_048_576, source: "read" },
+    margin: 62_914,
+    price: { read_in: 0.051, read_out: 0.567, own_in: null, own_out: null, varies: false },
+  });
+  /** A story of 50 messages: Light and Balanced reread their 16 and 24, Immersive and Maximum all
+   *  50, which they send alike, Maximum's reminders a little apart. */
+  const fifty = (ai: typeof deepseek) => {
+    const outlook = outlookOf([ai]);
+    const sent: Record<string, [number, number]> = {
+      light: [16, 7_000], balanced: [24, 10_000], immersive: [50, 21_000], maximum: [50, 21_400],
+    };
+    return {
+      ...outlook,
+      // Balanced, the way it plays.
+      current: { ...outlook.current, messages_included: 24, messages_total: 50, used_tokens: 10_000 },
+      ways: outlook.ways.map((entry) => {
+        const [read, used] = sent[entry.way.id];
+        return { ...entry, messages_included: read, messages_total: 50, used_tokens: used };
+      }),
+    };
+  };
+  /** The amount a row of the sheet shows, in dollars. */
+  const amountOf = (html: string, name: string) => {
+    const row = new RegExp(`<button[^>]*>(?:(?!</button>).)*?${name}(?:(?!</button>).)*?data-estimate[^>]*>[^<]*?\\$([\\d.]+)`, "s").exec(html);
+    if (!row) throw new Error(`no amount for ${name}`);
+    return Number(row[1]);
+  };
+
+  test("prices each way on what it would send of this story: two that reread all of it cost alike", () => {
+    const html = waySheet({ ais: [deepseek], outlook: fifty(deepseek) });
+    expect(words(html)).toContain("Rereads 50 of the 50 messages");
+    const immersive = amountOf(html, "Immersive");
+    const maximum = amountOf(html, "Maximum");
+    expect(maximum / immersive).toBeLessThan(1.05);
+    // 21,000 at 0.051 and a long reply's 850 at 0.567: 0.155 for 100 messages.
+    expect(immersive).toBe(0.16);
+    expect(amountOf(html, "Light")).toBeLessThan(amountOf(html, "Balanced"));
+    expect(amountOf(html, "Balanced")).toBeLessThan(immersive);
+  });
+
+  test("says the length of the replies is assumed until the ai has measured one", () => {
+    expect(count(waySheet({ ais: [deepseek], outlook: fifty(deepseek) }), GUESSED)).toBe(1);
+    const measured = aiOf({ ...deepseek, reply_tokens: { short: null, medium: 420, long: null } });
+    expect(count(waySheet({ ais: [measured], outlook: fifty(measured) }), GUESSED)).toBe(0);
+    // After the sentence of the price, under the rows.
+    const html = words(waySheet({ ais: [deepseek], outlook: fifty(deepseek) }));
+    expect(html.indexOf(GUESSED)).toBeGreaterThan(html.indexOf(NOW));
   });
 });
 

@@ -1,5 +1,6 @@
 import type { CardCharacter, CardText, LoreEntryInput } from "@/data";
 import { splitExamples } from "@/engine";
+import type { NoteRole } from "@/types";
 import { bookEntries, cardFields, FIELDS, isNewerV3, isObject, isStorable, isText, NAME_LENGTH, text, texts } from "./read";
 
 // What an import says it did with a card: what Evermind uses, and what it only keeps for the export.
@@ -13,7 +14,13 @@ export type ReportKey =
   // Only in what a re-reading adds: the fields it brings up to date, by their name.
   | "fields";
 
-export interface ReportLine { key: ReportKey; count?: number; names?: string[] }
+export interface ReportLine {
+  key: ReportKey;
+  count?: number;
+  names?: string[];
+  /** The roles the card asked for that Evermind does not follow: kept for the export alone. */
+  roles?: NoteRole[];
+}
 
 export interface ImportReport {
   /** Read, kept in Evermind's fields, and used. */
@@ -32,6 +39,14 @@ const ENTRY_SETTINGS = [
   "ignore_budget", "delay_until_recursion", "vectorized", "automation_id", "priority",
 ];
 const BOOK_SETTINGS = ["scan_depth", "token_budget", "recursive_scanning"];
+
+/** The roles of these that Evermind does not follow, once each, as the form lists them. Every
+ *  text at a depth goes in as a note for the story, not in anyone's voice: what a system role
+ *  asks for already, so it is never said. */
+function rolesNotFollowed(roles: NoteRole[]): Pick<ReportLine, "roles"> {
+  const asked = (["user", "assistant"] as const).filter((role) => roles.includes(role));
+  return asked.length > 0 ? { roles: asked } : {};
+}
 
 /** A setting that says something: not absent, nor null, false, 0, "" or []. */
 const isSet = (value: unknown) =>
@@ -146,15 +161,24 @@ export function reportOf(card: Record<string, unknown>, character: CardCharacter
   say(used, "lore", stored.length);
   say(used, "loreConstant", count((entry) => entry.constant));
   say(used, "secondaryKeys", count((entry) => entry.selective && entry.secondary_keys.length > 0));
-  say(used, "depthEntries", count((entry) => entry.position === 4));
+  const atDepth = stored.filter((entry) => entry.position === 4);
+  if (atDepth.length > 0) {
+    used.push({ key: "depthEntries", count: atDepth.length, ...rolesNotFollowed(atDepth.map((entry) => entry.role)) });
+  }
   // Its count is its depth, which may be 0: said whenever there is a note.
-  if (character.character_note.trim()) used.push({ key: "characterNote", count: character.character_note_depth });
+  if (character.character_note.trim()) {
+    used.push({
+      key: "characterNote", count: character.character_note_depth, ...rolesNotFollowed([character.character_note_role]),
+    });
+  }
   say(used, "postHistory", Boolean(character.post_history_instructions.trim()));
   say(used, "systemPrompt", Boolean(character.system_prompt.trim()));
   // Counted as the engine sends them: split on <START>, the text before the first one a block too,
   // the empty ones left out.
   say(used, "examples", splitExamples(character.example_dialogues).length);
   say(used, "nickname", Boolean(character.nickname.trim()));
+  // Shown on the card's page, in the interface's language first, as the main notes are.
+  say(used, "multilingualNotes", Object.keys(character.creator_notes_multilingual));
 
   say(kept, "extensions", Object.keys(extensions).filter((key) => key !== "evermind" && key !== "depth_prompt"));
   // Every item of the book that gives no entry the server keeps, those that are no object included.
@@ -167,7 +191,6 @@ export function reportOf(card: Record<string, unknown>, character: CardCharacter
   say(kept, "bookSettings", BOOK_SETTINGS.filter((name) => book[name] !== undefined && book[name] !== null));
   say(kept, "groupGreetings", texts(fields.group_only_greetings).length);
   say(kept, "assets", Array.isArray(fields.assets) ? fields.assets.filter(isObject).length : 0);
-  say(kept, "multilingualNotes", Object.keys(character.creator_notes_multilingual));
   // The fields are the card itself for a V1 card, as characterOf reads them.
   say(kept, "unreadFields", unreadFields(fields, fields === card));
   say(kept, "otherChunk", original.other_text !== null);

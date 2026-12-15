@@ -12,8 +12,8 @@ describe("the report of an import", () => {
         { key: "greetings", count: 3 },
         { key: "lore", count: 6 },
         { key: "secondaryKeys", count: 1 },
-        { key: "depthEntries", count: 1 },
-        { key: "characterNote", count: 6 },
+        { key: "depthEntries", count: 1, roles: ["assistant"] },
+        { key: "characterNote", count: 6, roles: ["user"] },
         { key: "postHistory" },
         { key: "examples", count: 3 },
       ],
@@ -32,18 +32,45 @@ describe("the report of an import", () => {
     });
   });
 
+  test("a role is named only when the card asked for one Evermind does not follow", () => {
+    const used = (role: string | number, entryRoles: string[]) => readCardJson({
+      spec: "chara_card_v2",
+      data: {
+        name: "N",
+        extensions: { depth_prompt: { prompt: "Note.", depth: 2, role } },
+        character_book: {
+          entries: entryRoles.map((entryRole, i) => ({
+            keys: [`k${i}`], content: "C.", extensions: { position: 4, depth: 1, role: entryRole },
+          })),
+        },
+      },
+    }, "{}", "json")!.report.used.filter((line) => line.key === "depthEntries" || line.key === "characterNote");
+
+    // A note to the system is what Evermind makes of every note: nothing to say of it.
+    expect(used("system", ["system", "system"])).toEqual([
+      { key: "depthEntries", count: 2 }, { key: "characterNote", count: 2 },
+    ]);
+    expect(used(0, [])).toEqual([{ key: "characterNote", count: 2 }]);
+    // Each role asked for once, in the order the form lists them.
+    expect(used("assistant", ["assistant", "system", "user", "assistant"])).toEqual([
+      { key: "depthEntries", count: 4, roles: ["user", "assistant"] },
+      { key: "characterNote", count: 2, roles: ["assistant"] },
+    ]);
+  });
+
   test("a newer version is said, and read all the same", () => {
     const text = fixture("risu-v3.json").replace('"spec_version": "3.0"', '"spec_version": "3.1"');
     const read = readText(text);
     expect(read.report.newer).toBe(true);
     expect(read.character).toMatchObject({ name: "Arisen of the Gate", nickname: "Ari" });
     expect(read.report.used).toContainEqual({ key: "nickname" });
+    // Shown on the card's page, in the interface's language first: used, not only kept.
+    expect(read.report.used).toContainEqual({ key: "multilingualNotes", names: ["en", "ko"] });
     expect(read.report.kept).toEqual([
       { key: "extensions", names: ["risuai"] },
       { key: "decorators", count: 1 },
       { key: "groupGreetings", count: 1 },
       { key: "assets", count: 1 },
-      { key: "multilingualNotes", names: ["en", "ko"] },
       // "fr": 3, which is no text: left out of the reading, so said.
       { key: "unreadFields", names: ["creator_notes_multilingual.fr"] },
     ]);

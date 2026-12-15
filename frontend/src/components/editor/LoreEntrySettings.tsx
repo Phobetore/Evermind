@@ -10,6 +10,9 @@ const WHOLE = Number.MAX_SAFE_INTEGER;
 /** The places Evermind lets a person choose; the others SillyTavern has are shown as they are read. */
 const CHOSEN_PLACES = [0, 1, 4];
 
+/** A closed choice, its sides kept from growing with the text: they would take the room of its words. */
+const CHOICE = "field !px-[10px]";
+
 export const ROLES: NoteRole[] = ["system", "user", "assistant"];
 
 /**
@@ -54,11 +57,14 @@ export function NumberField({
 
 /** A switch: the row is as high as a thumb needs on a touch screen, and the whole row answers. */
 function Switch({
-  label, checked, onChange,
+  label, checked, onChange, marked = false,
 }: {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** Its words are cut only where the label marks them, by a soft hyphen: a compound the dictionary
+   *  would cut between other syllables, which would read as another word. */
+  marked?: boolean;
 }) {
   return (
     <label className="flex cursor-pointer items-center gap-2 text-sm text-parchment-dim pointer-coarse:min-h-11">
@@ -68,7 +74,7 @@ function Switch({
         onChange={(e) => onChange(e.target.checked)}
         className="h-4 w-4 shrink-0 accent-[#8b66b3]"
       />
-      {label}
+      <span className={`syllables min-w-0 [hyphenate-limit-chars:12] ${marked ? "hyphens-manual" : ""}`}>{label}</span>
     </label>
   );
 }
@@ -91,13 +97,15 @@ export function LoreEntrySettings({
   // A place the form has no choice for stays on offer while it is the entry's, so that
   // the select shows what the card says and a save sends it back as it came.
   const unchosen = !CHOSEN_PLACES.includes(place);
+  // A closed choice shows one line and cuts what is longer: what becomes of the entry is said under it.
+  const placeHint = place === 7 ? t("lorebook.place.namedHint") : unchosen ? t("lorebook.place.otherHint") : undefined;
 
   return (
     <div
       id={id}
       role="group"
       aria-label={label}
-      className="mt-3 flex flex-col gap-4 rounded-md border border-ink-700 bg-ink-850/60 p-3 animate-fade"
+      className="mt-3 flex flex-col gap-4 rounded-md border border-ink-700 bg-ink-850/60 px-[min(0.75rem,12px)] py-3 animate-fade"
     >
       <Switch
         label={t("lorebook.constantLabel")}
@@ -106,7 +114,7 @@ export function LoreEntrySettings({
       />
 
       <div className="flex flex-col gap-2">
-        <span className="ui-label">{t("lorebook.secondaryKeysLabel")}</span>
+        <span className="ui-label syllables">{t("lorebook.secondaryKeysLabel")}</span>
         <TagInput
           value={entry.secondary_keys}
           onChange={(secondary_keys) => onChange({ secondary_keys })}
@@ -115,12 +123,13 @@ export function LoreEntrySettings({
         />
         <Switch
           label={t("lorebook.selectiveLabel")}
+          marked
           checked={entry.selective}
           onChange={(selective) => onChange({ selective })}
         />
         <Field label={t("lorebook.logicLabel")}>
           <select
-            className="field"
+            className={CHOICE}
             value={entry.selective_logic}
             onChange={(e) => onChange({ selective_logic: Number(e.target.value) as LoreEntry["selective_logic"] })}
           >
@@ -131,7 +140,7 @@ export function LoreEntrySettings({
         </Field>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label={t("lorebook.orderLabel")}>
           <NumberField
             value={entry.insertion_order}
@@ -139,9 +148,9 @@ export function LoreEntrySettings({
             onChange={(insertion_order) => onChange({ insertion_order })}
           />
         </Field>
-        <Field label={t("lorebook.placeLabel")}>
+        <Field label={t("lorebook.placeLabel")} hint={placeHint}>
           <select
-            className="field"
+            className={CHOICE}
             value={place}
             onChange={(e) => onChange({ position: Number(e.target.value) })}
           >
@@ -150,9 +159,7 @@ export function LoreEntrySettings({
             <option value={4}>{t("lorebook.place.depth")}</option>
             {unchosen && (
               <option value={place}>
-                {place === 7
-                  ? t("lorebook.place.named", { place })
-                  : t("lorebook.place.other", { place })}
+                {place === 7 ? t("lorebook.place.named") : t("lorebook.place.other", { place })}
               </option>
             )}
           </select>
@@ -160,13 +167,14 @@ export function LoreEntrySettings({
       </div>
 
       {place === 4 && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("lorebook.depthLabel")}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* Counted as the character's note is, and said in the same words. */}
+          <Field label={t("lorebook.depthLabel")} hint={t("characters.form.noteDepthHint", { count: entry.depth })}>
             <NumberField value={entry.depth} onChange={(depth) => onChange({ depth })} />
           </Field>
-          <Field label={t("lorebook.roleLabel")}>
+          <Field label={t("lorebook.roleLabel")} hint={t("lorebook.roleHint")}>
             <select
-              className="field"
+              className={CHOICE}
               value={entry.role}
               onChange={(e) => onChange({ role: e.target.value as NoteRole })}
             >

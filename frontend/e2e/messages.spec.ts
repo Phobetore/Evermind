@@ -1,7 +1,25 @@
 import { expect, test } from "@playwright/test";
-import { answer as confirmBox, chat, conversation, conversationWithReply, makeConversation, t } from "./fixtures";
+import { answer as confirmBox, chat, conversation, conversationWithReply, makeConversation, stopTurn, t } from "./fixtures";
 
 /** What a conversation shows of its messages, and what can be done to them. */
+
+test("an action still being written shows closed in the reply as it comes, never as a bare asterisk", async ({
+  page, request,
+}) => {
+  const convo = await conversationWithReply(request, { slowly: true, acts: true, says: "alpha" });
+  await page.goto(`/#/chat/${convo.id}`);
+  await page.locator("textarea").first().fill("Go on.");
+  await page.locator('button[title="Send"]').click();
+
+  // Its closing asterisk comes with the last word: until then the action is open.
+  const coming = page.locator(".rp-prose.stream-caret");
+  await expect(coming).toContainText("alpha one two");
+  const shown = await coming.textContent();
+  expect(shown).not.toContain("endalpha");
+  expect(shown).not.toContain("*");
+  await expect(coming.locator("em")).toHaveCount(1);
+  await stopTurn(request, convo.id);
+});
 
 test("a message written on several lines is shown on as many", async ({ page, request }) => {
   const convo = await makeConversation(request);

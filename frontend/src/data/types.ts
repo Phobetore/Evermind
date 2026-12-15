@@ -21,7 +21,9 @@ export interface PortraitSizes { from: string; grid: Blob; backdrop: Blob }
 
 /** What a person asks for with "write this card for me", together with
  *  whatever is already filled in so the draft builds on it. `existing` holds
- *  card fields, plus `lore_entries` when the book has some. */
+ *  card fields, plus `lore_entries` when the book has some, and `lore_draft`
+ *  when an entry is being typed: its keywords and its content, one of which
+ *  may be missing. */
 export interface AssistInput {
   prompt: string;
   kind: Kind;
@@ -65,6 +67,9 @@ export interface AssistState {
   missing: AssistField[];
   /** The model stopped for lack of room. */
   cut: boolean;
+  /** The answer ended on its own and part of it could not be read. An edition that does not
+   *  tell it leaves it out. */
+  unread?: boolean;
   /** Someone stopped the job. */
   stopped: boolean;
   error: { error: string; kind: string; reason?: string } | null;
@@ -107,6 +112,9 @@ export interface ConversationInput {
   client_id?: string;
   /** Left out: the way offered to new conversations at this moment, which it then keeps. */
   play_style?: string;
+  /** The opening shown when it was started, by its rank on the card (0 the greeting, n the n-th
+   *  alternate): the first message's version it starts on. Left out: the first. */
+  opening?: number;
 }
 
 export interface ConversationPatch {
@@ -116,6 +124,8 @@ export interface ConversationPatch {
   summary_was?: string;
   author_note?: string;
   model_id?: string;
+  /** Another persona, from the next reply on; null: none. Honoured where `data.edition` is "http". */
+  persona_id?: string | null;
   /** The line saying an AI was removed has been seen. */
   model_lost_seen?: true;
   wallpaper_opacity?: number;
@@ -220,12 +230,23 @@ export type AiSaved = Ai & {
  *  today. `model`: the filter of one AI. */
 export interface SpendingQuery { from?: string; to?: string; model?: string }
 
+/** The file of Spending as a spreadsheet on the device opens it: the device's decimal mark, which
+ *  the server pairs with its separator, and the device's times. */
+export interface SheetForm { decimal: "point" | "comma" }
+
 /** What a line of Spending is a line of. */
 export type Cut = "model" | "card" | "conversation" | "use";
 
 export interface BenchmarkResult {
   ok: boolean;
   detail?: string;
+  /** Everything it wrote, its thinking with it, a second, from its first sign of life. */
   tokens_per_s?: number;
   first_token_seconds?: number;
+  /** Of the wait for its first word, what was thinking; 0 when it did not think. */
+  thinking_seconds?: number;
+  total_seconds?: number;
+  thought_tokens?: number;
+  /** What the call cost, as Spending counts it; null when that is not known. */
+  cost?: number | null;
 }

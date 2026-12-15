@@ -38,7 +38,7 @@ test("a fact is corrected in place, and one forgotten comes back by Undo or from
   await expect(page.locator("[data-message-id]").first()).toBeVisible();
   await openPanel(page);
   // This edition has no search of meaning: the facts that are not pinned go the newest first.
-  await expect(page.getByText(/the others once their turn has left the recent messages, the newest first/)).toBeVisible();
+  await expect(page.getByText(/the others once their message is older than the last messages it reads, the newest first/)).toBeVisible();
 
   await fact(page, "She keeps the key.").click();
   await page.getByRole("textbox", { name: "The fact, as it should read", exact: true }).fill("She lost the key.");
@@ -97,17 +97,17 @@ test("a fact the memory corrected says so, and is put back to what it said befor
   await expect(page.getByText("1 fact(s) corrected.", { exact: true })).toBeVisible();
   await expect(fact(page, "She lost the key.")).toBeVisible();
 
-  await rowOf(page, "She lost the key.").getByRole("button", { name: "corrected t.6", exact: true }).click();
+  await rowOf(page, "She lost the key.").getByRole("button", { name: "corrected at message 7", exact: true }).click();
   await expect(page.getByText("Before: She keeps the key.", { exact: true })).toBeVisible();
   await rowOf(page, "She lost the key.").getByRole("button", { name: "Put back", exact: true }).click();
 
   await expect(fact(page, "She keeps the key.")).toBeVisible();
   await expect(page.getByText("This fact is yours now: the memory will no longer change it.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^corrected t\./ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^corrected at message/ })).toHaveCount(0);
   await page.reload();
   await openPanel(page);
   await expect(fact(page, "She keeps the key.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^corrected t\./ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^corrected at message/ })).toHaveCount(0);
 });
 
 test("the facts sent with the last reply are marked, and the list can show only them", async ({ page }) => {

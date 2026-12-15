@@ -23,6 +23,8 @@ describe("an error the server named", () => {
     ["png_without_card", "errors.pngWithoutCard"],
     ["card_too_large", "errors.cardTooLarge"],
     ["unrecognized_card_file", "errors.unrecognizedCardFile"],
+    ["card_file_damaged", "errors.cardFileDamaged"],
+    ["png_card_damaged", "errors.pngCardDamaged"],
     ["variant_out_of_range", "errors.variantOutOfRange"],
     ["fact_exists", "errors.factExists"],
     ["fact_empty", "errors.factEmpty"],
@@ -42,6 +44,7 @@ describe("an error the server named", () => {
     ["empty_message", "errors.emptyMessage"],
     ["nothing_to_regenerate", "errors.nothingToRegenerate"],
     ["nothing_to_continue", "errors.nothingToContinue"],
+    ["reply_repeats", "errors.replyRepeats"],
     ["key_needed", "errors.keyNeeded"],
     ["service_in_use", "errors.serviceInUse"],
     ["bad_period", "errors.badPeriod"],
@@ -337,6 +340,10 @@ describe("a failure that is not an error", () => {
   test("and with no words, the generic sentence", () => {
     expect(describeFailure({ message: "" }, t)).toBe("errors.unexpected");
   });
+
+  test("a branch that ends on the person's message says so, rather than that something failed", () => {
+    expect(describeFailure({ kind: "branch_end" }, t)).toBe('chat.branchEnd.text {"message":""}');
+  });
 });
 
 // Every key the mapping can ask for has to exist, or the person would be shown
@@ -349,16 +356,19 @@ describe("the sentences exist", () => {
   };
   const kinds = [
     "locked", "wrong_password", "too_large", "rate_limited", "cross_origin", "unknown_host",
-    "png_without_card", "card_too_large", "unrecognized_card_file", "variant_out_of_range", "fact_exists",
+    "png_without_card", "card_too_large", "unrecognized_card_file", "card_file_damaged", "png_card_damaged",
+    "variant_out_of_range", "fact_exists",
     "fact_empty", "memory_busy", "facts_changed", "conversation_changed", "too_few_facts",
     "file_too_large", "unsupported_image",
     "conversation_empty", "no_connection", "unreachable", "model_connection_lost",
     "model_auth_refused", "model_not_found", "model_rate_limited", "model_error", "model_no_text",
     "model_empty", "model_unreadable", "model_only_thought", "empty_message", "nothing_to_regenerate",
-    "nothing_to_continue", "turn_running", "internal", "http_error", "network", "offline", "not_sent",
+    "nothing_to_continue", "reply_repeats", "turn_running", "internal", "http_error", "network", "offline", "not_sent",
+    "not_arrived",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
     "context_too_small", "value_too_large", "storage_full", "conflict", "schema", "unavailable",
     "window_closed", "story_incomplete",
+    "branch_end",
   ];
   const tooLarge = [
     "card", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",

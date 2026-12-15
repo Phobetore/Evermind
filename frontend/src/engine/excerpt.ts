@@ -7,7 +7,7 @@
 // and a search for a closing mark never starts again from each opening one. A "character" is a
 // code point, as Python's len counts it, never a UTF-16 unit of `.length`; a space is what
 // Python's isspace() takes (PY_WS), never `\s` or trim().
-import { PY_WS, codePoints, pyLower, pyRstrip, pyStrip, sliceCodePoints } from "./text";
+import { PY_WS, codePoints, pyKnown, pyLower, pyRstrip, pyStrip, sliceCodePoints } from "./text";
 
 /** Python's EXCERPT_RULE, raised with it (the browser edition stores it next to the excerpt, N3). */
 export const EXCERPT_RULE = 1;
@@ -403,22 +403,39 @@ export interface Searched {
   tags?: readonly string[];
 }
 
-/** Whether `words` is, or begins, one of the tags, whatever the case and the spaces around
- *  either: "goth" finds "Gothic Horror", "horror" does not. Spaces alone begin every tag: they
- *  find none. */
+const MARKS = /\p{M}/gu;
+// What a person types for a ligature, a sharp s or an apostrophe, which NFKD leaves whole: an iPhone
+// types the curly apostrophe, most keyboards of Android the straight one, and a model writes either.
+const SPELLED: Readonly<Record<string, string>> = {
+  "œ": "oe", "æ": "ae", "ß": "ss", "’": "'", "‘": "'", "ʼ": "'",
+};
+const TO_SPELL = /[œæß’‘ʼ]/g;
+
+/** Python's `fold`: a text as a search compares it, its compatibility forms read as their letters
+ *  ("ﬁ", "𝔇", a no-break space), lowered, its accents taken off, œ, æ and ß spelled oe, ae and ss,
+ *  and an apostrophe the straight one, so that "Frere" finds "Frère Anselme", "coeur" finds "cœur"
+ *  and "s'approche" finds "s’approche". Both sides of a comparison are folded. Lowered after NFKD:
+ *  a capital drawn in a mathematical style decomposes to a capital. */
+export const fold = (text: string): string => pyKnown(text, (piece) =>
+  piece.normalize("NFKD").toLowerCase().replace(MARKS, "").replace(TO_SPELL, (letter) => SPELLED[letter]));
+
+/** Whether `words` is, or begins, one of the tags, whatever the case, the accents (`fold`) and the
+ *  spaces around either: "goth" finds "Gothic Horror", "horror" does not. Spaces alone begin every
+ *  tag: they find none. */
 export function tagFound(words: string, tags: readonly string[]): boolean {
-  const start = pyStrip(pyLower(words));
-  return !!start && tags.some((tag) => pyStrip(pyLower(tag)).startsWith(start));
+  const start = pyStrip(fold(words));
+  return !!start && tags.some((tag) => pyStrip(fold(tag)).startsWith(start));
 }
 
 /** Python's `cards_found`: the ids of the cards, in their order, whose name, tagline or
- *  description holds `words` in one piece, whatever its case, lowered as Python lowers it, or
- *  that have a tag it begins (`tagFound`). An empty text finds nothing. */
+ *  description holds `words` in one piece, whatever its case and its accents (`fold`), or that
+ *  have a tag it begins (`tagFound`). A text that folds to nothing, empty or combining marks
+ *  alone, finds nothing. */
 export function cardsFound(words: string, cards: readonly Searched[]): string[] {
-  const needle = pyLower(words);
+  const needle = fold(words);
   if (!needle) return [];
   return cards
-    .filter((card) => [card.name, card.tagline, card.description].some((text) => pyLower(text).includes(needle))
+    .filter((card) => [card.name, card.tagline, card.description].some((text) => fold(text).includes(needle))
       || tagFound(words, card.tags ?? []))
     .map((card) => card.id);
 }

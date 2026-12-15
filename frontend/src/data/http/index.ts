@@ -1,5 +1,5 @@
 import type {
-  Ai, Character, CharacterTile, CharacterWithLore, Conversation, Installation, LibraryItem, Memory,
+  Ai, Character, CharacterTile, CharacterWithLore, Conversation, ConversationFound, Installation, LibraryItem, Memory,
   Message, Outlook, Persona, ProbeResult, Service, Settings, Spending, SpendingDetail, SpentTotal, TurnEvent,
   TurnState, WayFields, WayListed, Ways,
 } from "@/types";
@@ -11,8 +11,8 @@ import { zoneOfDevice } from "./zone";
 import type {
   AiSaved, Asking, AssistInput, AssistState, BenchmarkResult, CharacterInput, ConsolidateResult,
   ConversationInput, ConversationPatch, Cut, ExtractResult, LoreEntryInput, ModelsCreate, ModelUpdate,
-  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SpendingQuery, StoredCard,
-  TurnRequest,
+  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SheetForm, SpendingQuery,
+  StoredCard, TurnRequest,
 } from "../types";
 import { DataError } from "../errors";
 
@@ -78,6 +78,8 @@ export const data: DataSource = {
       },
     ) => put<Character>(`api/characters/${seg(id)}`, input),
     card: (id: string) => get<StoredCard | null>(`api/characters/${seg(id)}/card`),
+    sameCard: (text: string) =>
+      post<Pick<Character, "id" | "name" | "created_at">[]>("api/characters/same-card", { text }),
     remove: (id: string, options?: { forgetName?: boolean }) =>
       del(`api/characters/${seg(id)}${forgetting(options)}`),
     uploadAvatar: (id: string, file: File) => upload<Character>(`api/characters/${seg(id)}/avatar`, file),
@@ -119,6 +121,9 @@ export const data: DataSource = {
       get<Conversation[]>(
         "api/conversations" + (query?.character_id ? `?character_id=${seg(query.character_id)}` : ""),
       ),
+    // Past the cache: a message written since may hold the words.
+    search: (text: string, asking?: Asking) =>
+      fresh<ConversationFound[]>(`api/conversations/search?q=${seg(text)}`, asking),
     get: (id: string, asking?: Asking) => fresh<Conversation>(`api/conversations/${seg(id)}`, asking),
     /** All but the messages, which make a long story megabytes, for a read of what goes with them. */
     withoutMessages: (id: string, asking?: Asking) =>
@@ -179,8 +184,9 @@ export const data: DataSource = {
      *  from another device. */
     state: (conversationId: string, asking?: Asking) =>
       fresh<TurnState>(`api/conversations/${seg(conversationId)}/turn`, asking),
-    impersonate: (conversationId: string) =>
-      post<{ text: string }>(`api/conversations/${seg(conversationId)}/impersonate`),
+    // Nothing typed, nothing sent: the request it always was.
+    impersonate: (conversationId: string, draft?: string) =>
+      post<{ text: string }>(`api/conversations/${seg(conversationId)}/impersonate`, draft ? { draft } : undefined),
   },
 
   library: {
@@ -253,8 +259,10 @@ export const data: DataSource = {
       fresh<SpentTotal>(`api/spending/total?${inZone({
         model: q.model, card: q.card, conversation: q.conversation, days: q.days,
       })}`),
-    async exportCsv(q: SpendingQuery) {
-      const resp = await send(`api/spending/export.csv?${inZone({ from: q.from, to: q.to })}`);
+    async exportCsv(q: SpendingQuery, sheet?: SheetForm) {
+      const resp = await send(`api/spending/export.csv?${inZone({
+        from: q.from, to: q.to, sheet: sheet ? 1 : undefined, decimal: sheet?.decimal,
+      })}`);
       return { blob: await resp.blob(), filename: filenameOf(resp, "evermind-spending.csv") };
     },
     clear: (q: { before?: string; dryRun: boolean }) =>

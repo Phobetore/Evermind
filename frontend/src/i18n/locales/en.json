@@ -28,7 +28,8 @@
       "subtitle": "Characters to meet, worlds to explore, brought to life by the AI model of your choice, all running at home.",
       "subtitle@anna": "Characters to meet, worlds to explore, brought to life by the models Anna provides."
     },
-    "searchPlaceholder": "Search by name, mood…",
+    "searchPlaceholder": "Name, mood…",
+    "searchLabel": "Search by name, mood…",
     "favoritesOnlyTitle": "Show favorites only",
     "favorites": "Favorites",
     "libraryTitle": "Starter library",
@@ -50,10 +51,13 @@
       "acceptsJson": "A JSON card exported from another tool.",
       "acceptsLorebook": "An attached lorebook comes along with it.",
       "dropTitle": "Drop a card here",
-      "dropHint": "or click to choose one. Several at once is fine.",
+      "dropHint": "or choose one. Several at once is fine.",
       "sizeNote": "Up to 15 MB per file. Nothing is uploaded anywhere: the file is read by your own copy of Evermind.",
       "sizeNote@anna": "Up to 15 MB per file. The file is read in your browser, then kept in your Anna storage.",
-      "maybeMade": "A copy of this card may be on the home page already: look there before importing it again."
+      "maybeMade": "A copy of this card may be on the home page already: look there before importing it again.",
+      "already": "You already have this card: “{name}”, imported on {date}.",
+      "openMine": "Open the one I have",
+      "copyAnyway": "Import a copy"
     },
     "card": {
       "tags": "Tags: {list}"
@@ -85,7 +89,18 @@
     "messageCount_one": "{count} message",
     "renameLabel": "Rename",
     "confirmDelete": "Delete the conversation \"{title}\"?",
-    "untitled": "Untitled"
+    "confirmDeleteWhat": "Its {count} messages and its memory ({facts}, its summary) will be erased for good.",
+    "confirmDeleteWhat_one": "Its message and its memory ({facts}, its summary) will be erased for good.",
+    "confirmDeleteMemory": "Its memory ({facts}, its summary) will be erased for good.",
+    "factCount": "{count} facts",
+    "factCount_one": "{count} fact",
+    "untitled": "Untitled",
+    "searchPlaceholder": "Titles, characters, messages…",
+    "searchPlaceholder@anna": "Titles, characters…",
+    "searchingMessages": "Searching the messages…",
+    "noMatch": "No conversation holds these words.",
+    "noTitleMatch": "No title or character holds these words.",
+    "searchFailed": "The messages could not be searched: only titles and characters were."
   },
   "personas": {
     "subtitle": "Who are you in your stories?",
@@ -114,7 +129,7 @@
     "autoMemoryHint": {
       "before": "The model automatically extracts",
       "emphasis": "established facts",
-      "after": "and updates the summary every ~6 replies. Facts stay visible and editable in each conversation's panel."
+      "after": "and updates the summary about every 6 replies. Facts stay visible and editable in each conversation's panel."
     },
     "globalInstructionsTitle": "General roleplay instructions",
     "globalInstructionsHint": {
@@ -156,6 +171,17 @@
   "chat": {
     "openingScene": "Opening the scene…",
     "showEarlier": "Show earlier messages",
+    "showLater": "Show the following messages",
+    "toStart": "Go to the start",
+    "toEnd": "Back to the end",
+    "browse": "Browse the story",
+    "search": {
+      "open": "Search this story",
+      "count": "{index} of {count}",
+      "none": "Not found in this story.",
+      "previous": "Previous result",
+      "next": "Next result"
+    },
     "header": {
       "backAriaLabel": "Back to conversations",
       "renameTitle": "Rename conversation",
@@ -167,7 +193,11 @@
       "openButton": "Open the card"
     },
     "stream": {
-      "assistantTyping": "{name} is typing…",
+      "thinking": "{name} is thinking…",
+      "thinkingFor": "{name} is thinking… {seconds} s",
+      "preparing": "{name} is preparing a reply…",
+      "preparingFor": "{name} is preparing a reply… {seconds} s",
+      "notArrived": "Your message has not arrived yet. It may arrive at any moment; Send sends it again without sending it twice.",
       "replied": "{name} replied."
     },
     "errors": {
@@ -180,14 +210,14 @@
     "input": {
       "modes": {
         "say": {
-          "label": "Say / action (click to change mode)",
+          "label": "Speech / action (press to change mode)",
           "placeholder": "Write to {name}… (*asterisks* for your actions)",
-          "short": "Say"
+          "short": "Speech"
         },
         "narrate": {
           "label": "Narration: you describe the world, the scene, the events",
           "placeholder": "Describe the scene, the world, an event…",
-          "short": "Narrate"
+          "short": "Narration"
         },
         "ooc": {
           "label": "Out-of-character instruction: a note for the AI, invisible in the story",
@@ -201,8 +231,9 @@
       "sendTitle": "Send",
       "hintDefault": "Enter to send · Shift+Enter for a new line · quill: the AI drafts your reply",
       "draftRestored": "Draft restored",
-      "more": "Say, narrate, out of character, or write mine for me",
-      "penLabel": "Write mine for me"
+      "more": "Speech, narration, out of character, or write mine for me",
+      "penLabel": "Write mine for me",
+      "penAddedNothing": "The model only repeated what you had typed. Try again."
     },
     "ai": {
       "chip": "AI: {name}. Change.",
@@ -212,6 +243,7 @@
       "sheetHint": "For this conversation only.",
       "capped": "{name} keeps a ceiling of {tokens:grouped} tokens per reply, in all its conversations: long replies would be cut short.",
       "cappedOther": "Replies cut at {tokens:grouped} tokens as long as its ceiling is not lifted.",
+      "lengthGuessed": "For an AI that has not answered yet, the length of the replies is assumed.",
       "otherModel": "Other model…",
       "manage": "Manage my AIs",
       "switched": "{name} answers from now on.",
@@ -231,6 +263,9 @@
       "cutAtCeiling": "Cut short: this reply reached this AI's reply ceiling of {tokens:grouped} tokens, and its thinking counts toward it. Continue the reply to carry on.",
       "cutAtCeilingUnset": "Cut short: this reply reached the most the model's server lets it write, and the model's thinking counts toward it. Continue the reply to carry on.",
       "cutAtCeilingShort": "cut at the limit",
+      "cutRepeat": "This reply was stopped because it was repeating itself.",
+      "cutRepeatShort": "stopped: it was repeating",
+      "repeats": "This reply repeats itself: better to write it again than to continue it.",
       "regenerateTitle": "Regenerate",
       "continueTitle": "Continue the reply",
       "editTitle": "Edit",
@@ -240,7 +275,10 @@
       "deleteFromTitle": "Delete from here",
       "prevVariantAriaLabel": "Previous variant",
       "nextVariantAriaLabel": "Next variant or regenerate",
-      "confirmDeleteFrom": "Delete this message and all that follow?",
+      "confirmDeleteFrom": "Delete this message and the {count} after it?",
+      "confirmDeleteFrom_one": "Delete this message and the one after it?",
+      "confirmDeleteMemory": "The memory goes back to what it knew then.",
+      "confirmDeleteLast": "Delete this message?",
       "confirmBranch": "Branch the story from here?",
       "branchAction": "Branch",
       "cutRoom": {
@@ -252,7 +290,9 @@
       "extend": "Continue",
       "retry": "Try again",
       "longHere": "Long replies here",
-      "longHereDone": "Long replies in this conversation."
+      "longHereDone": "Long replies in this conversation.",
+      "editedAbove": "Your message was changed. The reply below still answers the old text.",
+      "redoReply": "Redo the reply"
     },
     "truncated": {
       "text": "{name} only read the end of the story. It reads less than expected: ≈ {read:grouped} tokens, not {window:grouped}.",
@@ -264,6 +304,10 @@
       "kindScenario": "Scenario",
       "kindCharacter": "Character",
       "youArePlaying": "You are playing as",
+      "persona": {
+        "changed": "From the next reply on, the AI calls you {name}. All your messages now carry this name, the earlier ones too. The words already written do not change: a message, a fact or the summary may still say the earlier name.",
+        "changedToNone": "From the next reply on, the AI calls you “User”. All your messages are now shown without a persona, the earlier ones too. The words already written do not change: a message, a fact or the summary may still say the earlier name."
+      },
       "directive": {
         "title": "Scene directive",
         "description": "A standing instruction reminded to the AI on every reply. It's the strongest lever for correcting a stubborn tic (\"always finish your sentences\", \"vary your phrasing\", \"stay explicit\"…).",
@@ -272,7 +316,7 @@
       },
       "summary": {
         "title": "Story summary",
-        "placeholder": "Updated automatically by memory. Injected into every turn.",
+        "placeholder": "Updated automatically by memory. Sent to the AI with every reply.",
         "help": "Your words stay as they are; memory writes what follows after them.",
         "saveButton": "Save summary",
         "saved": "Summary saved.",
@@ -280,15 +324,15 @@
       },
       "facts": {
         "title": "Established facts",
-        "consolidateTitle": "Merge, pass by pass, the redundant facts of older turns",
+        "consolidateTitle": "Merge the redundant facts of older messages",
         "consolidateButton": "Condense",
-        "extractTitle": "Read the latest turns now: record new facts and update the summary",
+        "extractTitle": "Read the latest messages now: record new facts and update the summary",
         "extractButton": "Remember",
-        "description": "Canon the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their turn has left the recent messages, the most relevant first, as many as fit. Pin a fact to have it always sent. Touch a fact to correct it: a fact you corrected or wrote is yours, and the memory no longer changes it.",
-        "description@anna": "Canon the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their turn has left the recent messages, the newest first, as many as fit. Pin a fact to have it always sent. Touch a fact to correct it: a fact you corrected or wrote is yours, and the memory no longer changes it.",
-        "pinTitle": "Pin (always injected)",
+        "description": "What the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their message is older than the last messages it reads, the most useful first, as many as fit. Pin a fact to have it always sent. Press a fact to correct it: a fact you corrected or wrote stays yours, and the memory no longer changes it.",
+        "description@anna": "What the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their message is older than the last messages it reads, the newest first, as many as fit. Pin a fact to have it always sent. Press a fact to correct it: a fact you corrected or wrote stays yours, and the memory no longer changes it.",
+        "pinTitle": "Pin (always sent)",
         "unpinTitle": "Unpin",
-        "turnBadge": "t.{turn}",
+        "messageBadge": "message {number}",
         "forgetAriaLabel": "Forget this fact",
         "empty": "No facts recorded yet.",
         "addPlaceholder": "Add a fact manually…",
@@ -298,9 +342,9 @@
         "summaryOnly": "No new facts; the summary was updated.",
         "addedAndCorrected": "{added} new fact(s), {corrected} corrected.",
         "correctedCount": "{count} fact(s) corrected.",
-        "extractError": "Memory extraction failed",
+        "extractError": "Could not remember the new facts",
         "consolidated": "Memory condensed: {before} → {after} facts.",
-        "consolidateError": "Consolidation failed",
+        "consolidateError": "Could not condense the facts",
         "addError": "Could not add fact",
         "editTitle": "Correct this fact",
         "editLabel": "The fact, as it should read",
@@ -309,17 +353,19 @@
         "undo": "Undo",
         "forgottenList": "Forgotten ({count})",
         "putBack": "Put back",
-        "correctedBadge": "corrected t.{turn}",
+        "correctedBadge": "corrected at message {number}",
         "correctedTitle": "Corrected by the memory: see what it said before",
         "before": "Before: {text}",
         "sentMark": "Sent with the last reply",
         "showAll": "All ({count})",
         "showSent": "Sent with the last reply ({count})",
         "addedPinned": "Added and pinned: always sent.",
-        "showAdded": "Show it in the list"
+        "showAdded": "Show it in the list",
+        "search": "Search the facts…",
+        "noMatch": "No fact matches “{text}”."
       },
       "sceneAnchor": {
-        "title": "Scene anchor",
+        "title": "The card's scenario",
         "youFallback": "you"
       },
       "cardSummary": "The card in short"
@@ -334,7 +380,7 @@
       "portrait": "The character's picture",
       "portraitHint": "The original choice. Follows this device's setting.",
       "other": "Another picture",
-      "otherHint": "Chosen from your files, as before.",
+      "otherHint": "A picture chosen from your files.",
       "none": "No backdrop",
       "noneHint": "The bare page, even if this device shows pictures.",
       "noPicture": "This card has no picture: the page stays bare.",
@@ -348,7 +394,7 @@
       "quote": "a quoted line",
       "list": "a list",
       "code": "kept as typed",
-      "modes": "The button left of the box switches between speaking, narrating the scene yourself, and a note meant for the AI rather than the story."
+      "modes": "The button left of the box switches between speech, your own narration of the scene, and a note meant for the AI rather than the story."
     },
     "modelSilent": {
       "title": "No answer from the model.",
@@ -356,6 +402,17 @@
       "hint@anna": "It may be unavailable for the moment. Try again shortly.",
       "settingsLink": "My AIs",
       "retry": "Try again"
+    },
+    "unreplied": {
+      "thoughtFixed": "The AI spent all the room of its reply thinking: its ceiling of {tokens:grouped} tokens, set by hand in My AIs, counts its thinking. As long as it stays at that figure, trying again will fail the same way.",
+      "thought": "The model spent its whole answer thinking and wrote nothing. Try again: Evermind now knows it thinks first and leaves it room. If it happens again, use an AI that does not think as long.",
+      "letEvermindRetry": "Let Evermind set it and try again",
+      "mark": "no reply",
+      "hostedHint": "This AI's service is not answering. Check the Internet connection of the computer Evermind runs on, then try again."
+    },
+    "branchEnd": {
+      "text": "This branch stops at your message.",
+      "ask": "Ask for the reply"
     }
   },
   "characters": {
@@ -394,6 +451,7 @@
     "detail": {
       "startConversationButton": "Start a conversation",
       "editButton": "Edit",
+      "export": "Export",
       "openingHeading": "Opening",
       "yourConversationsHeading": "Your conversations",
       "rereadable": "Can be re-read with the new rules",
@@ -406,7 +464,7 @@
       "previousGreeting": "Previous opening",
       "nextGreeting": "Next opening",
       "modelReads": "What the model reads",
-      "modelReadsHint": "Sent to the model on every turn, with the lorebook and the conversation. The layout is for you: the model reads the text as written.",
+      "modelReadsHint": "Sent to the model with every reply, along with the lorebook and the conversation. The layout is for you: the model reads the text as written.",
       "modelReadsLaidOut": "Laid out",
       "modelReadsAsWritten": "As written",
       "characterNoteAtEnd": "Character's note, placed after the last message",
@@ -430,7 +488,7 @@
       "taglineLabel": "Tagline",
       "taglineHint": "A catchy sentence, shown on the card.",
       "descriptionLabel": "Description",
-      "descriptionHint": "Who is this character? Appearance, backstory, way of speaking. Use {{char}} and {{user}}.",
+      "descriptionHint": "Who is this character? Appearance, backstory, way of speaking. Write {{char}} in place of its name, {{user}} in place of yours.",
       "personalityLabel": "Personality",
       "personalityHint": "Short traits separated by commas.",
       "startingSituationLabel": "Starting situation",
@@ -442,7 +500,7 @@
       "toneLabel": "Tone & themes",
       "toneHint": "The story's mood: dark, epic, romantic…",
       "playerRoleLabel": "Player's role",
-      "playerRoleHint": "Who is {{user}} in this story?",
+      "playerRoleHint": "Who are you in this story? Write {{user}} in place of your name.",
       "openingSceneLabel": "Opening scene",
       "openingSceneHint": "The narration that kicks off the adventure.",
       "alternateGreetingsLabel": "Alternate openings",
@@ -451,13 +509,13 @@
       "alternateGreetingsEmptyHint": "Optional: other scene openings, swappable with the first message.",
       "tagsLabel": "Tags",
       "exampleDialoguesLabel": "Example dialogues",
-      "exampleDialoguesHint": "Show the writing style. Separate each example with <START>. Macros {{char}} / {{user}}.",
+      "exampleDialoguesHint": "Show the writing style. Separate each example with <START>. {{char}} is the character, {{user}} is you.",
       "exampleDialoguesPlaceholder": "<START>\n{{user}}: Are you okay?\n{{char}}: *She dusted off her cloak.* Define \"okay.\"",
       "advancedSettingsToggle": "Advanced settings",
       "systemPromptLabel": "Custom system prompt",
-      "systemPromptHint": "Replaces Evermind's default roleplay rules. {{original}} re-injects them.",
-      "postHistoryLabel": "End-of-context instructions",
-      "postHistoryHint": "Injected after the history, as close as possible to generation (the \"post-history instructions\" field of V2 cards).",
+      "systemPromptHint": "Replaces Evermind's default roleplay rules. To keep them too, write {{original}} where they should go.",
+      "postHistoryLabel": "Instructions sent last",
+      "postHistoryHint": "Sent after the conversation, right before the AI writes (the \"post-history instructions\" field of V2 cards).",
       "creatorNotesHint": "Visible on the card, never sent to the model.",
       "creatorLabel": "Creator",
       "versionLabel": "Version",
@@ -470,6 +528,9 @@
       "noteRoleLabel": "Note role",
       "multilingualLabel": "Presentation by language",
       "confirmDelete": "Delete \"{name}\" and all its conversations?",
+      "confirmDeleteWith": "Delete \"{name}\" and its {count} conversations?",
+      "confirmDeleteWith_one": "Delete \"{name}\" and its conversation?",
+      "confirmDeleteAlone": "Delete \"{name}\"?",
       "exportError": "The card could not be exported.",
       "savingButton": "Saving…",
       "createButton": "Create card",
@@ -487,14 +548,14 @@
       "untouched": "Will stay as you left it:",
       "changes": "What will change in its conversations:",
       "change": {
-        "budget": "The lorebook gets a share of the context rather than a fixed size.",
-        "order": "Entries are placed by their order and their place, before or after the description.",
+        "budget": "The lorebook gets a share of what the AI can read at once, rather than a fixed size.",
+        "order": "Entries are placed by their order and their place, before or after the card.",
         "wholeWords": "Keywords only find whole words, unless an entry says otherwise.",
-        "recursion": "An entry's text can call other entries.",
+        "recursion": "An entry's text can trigger other entries.",
         "examples": "Example dialogues are sent as separate blocks.",
-        "instructions": "The card's own end-of-context instructions take the place of the role reminder.",
-        "macros": "Marks such as random picks and dice rolls are replaced.",
-        "depth": "The note and the entries set at a depth go into a turn of the person, marked as not theirs."
+        "instructions": "The card's own instructions sent last take the place of the reminder to the AI to stay in character.",
+        "macros": "Marks such as {{random}} (a random pick) and {{roll}} (a dice roll) are replaced by their result.",
+        "depth": "The note and the entries placed at a depth, a number of messages from the end, are slipped into the conversation as author's notes: the AI knows they are not from you."
       },
       "kind": "Character or scenario",
       "lore": "{count:grouped} lorebook entries",
@@ -531,12 +592,17 @@
       "missing": "Still missing: {fields}. Press Generate again to write only what is missing.",
       "missingCut": "The model ran out of room before the end. Missing: {fields}. Press Generate again to write only what is missing.",
       "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing.",
-      "windowClosed": "The window that was writing this card was closed or reloaded before it was done: the fields that were complete are kept."
+      "windowClosed": "The window that was writing this card was closed or reloaded before it was done: the fields that were complete are kept.",
+      "missingUnread": "Part of what the AI wrote could not be read. Missing: {fields}. Press Generate again to write only what is missing.",
+      "allFilled": "Everything is filled in: the AI will only suggest more lorebook entries.",
+      "addedLore_one": "Added: {count} lorebook entry. No field changed.",
+      "addedLore_other": "Added: {count} lorebook entries. No field changed.",
+      "addedNothing": "Nothing was added. No field changed."
     }
   },
   "lorebook": {
     "title": "Lorebook",
-    "description": "World knowledge injected only when its keywords appear in the scene. Exported with the card (standard format).",
+    "description": "World knowledge sent to the AI only when its keywords appear in the scene. Exported with the card (standard format).",
     "descriptionUnsavedSuffix": " Saved together with the card.",
     "enabledLabel": "enabled",
     "deleteEntryAriaLabel": "Delete entry",
@@ -545,6 +611,8 @@
     "contentPlaceholder": "What the model should know when these words appear…",
     "addEntryButton": "Add entry",
     "entryRequiredError": "An entry needs at least one keyword and some content.",
+    "draftUnfinished": "This entry is not finished: it needs at least one trigger word and some content. Finish it, or clear it to save the card without it.",
+    "clearDraftButton": "Clear this draft",
     "titleLabel": "Title",
     "titlePlaceholder": "Title of the entry (optional)",
     "settingsButton": "Settings",
@@ -558,28 +626,31 @@
     "logic": {
       "0": "and at least one",
       "1": "unless all of them",
-      "2": "unless any one of them",
+      "2": "and none of them",
       "3": "and all of them"
     },
     "orderLabel": "Order",
     "placeLabel": "Place",
     "place": {
-      "before": "Before the definition",
-      "after": "After the definition",
-      "depth": "At a depth",
-      "other": "Another SillyTavern place ({place}), treated as after the definition",
-      "named": "Named spot ({place}), not inserted"
+      "before": "Before the card",
+      "after": "After the card",
+      "depth": "In the conversation",
+      "other": "Other place ({place})",
+      "named": "Named place",
+      "otherHint": "A place only SillyTavern has: Evermind puts the entry after the card.",
+      "namedHint": "Evermind does not send this entry: SillyTavern puts it at a named place."
     },
     "depthLabel": "Depth",
     "roleLabel": "Role",
+    "roleHint": "Kept for the export, not used by Evermind.",
     "role": {
       "system": "System",
       "user": "Person",
       "assistant": "Character"
     },
     "wholeWordsLabel": "Whole words",
-    "excludeRecursionLabel": "Cannot be called by another entry",
-    "preventRecursionLabel": "Does not call other entries"
+    "excludeRecursionLabel": "Another entry's text does not trigger it",
+    "preventRecursionLabel": "Its text does not trigger other entries"
   },
   "cards": {
     "report": {
@@ -599,11 +670,18 @@
       "loreConstant_one": "of which {count:grouped} always on",
       "secondaryKeys": "{count:grouped} entries with secondary keys",
       "secondaryKeys_one": "{count:grouped} entry with secondary keys",
-      "depthEntries": "{count:grouped} entries recalled in the conversation at their depth, in a turn of the person marked as not theirs (their role is kept, not followed)",
-      "depthEntries_one": "{count:grouped} entry recalled in the conversation at its depth, in a turn of the person marked as not theirs (its role is kept, not followed)",
-      "characterNote": "Character note, recalled {count:grouped} messages from the end, in a turn of the person marked as not theirs (its role is kept, not followed)",
-      "characterNote_one": "Character note, recalled {count:grouped} message from the end, in a turn of the person marked as not theirs (its role is kept, not followed)",
-      "postHistory": "Instructions for after the story",
+      "depthEntries": "{count:grouped} entries recalled in the conversation, each as many messages from the end as it asks, as author's notes",
+      "depthEntries_one": "{count:grouped} entry recalled in the conversation, as many messages from the end as it asks, as an author's note",
+      "characterNote": "Character's note, recalled {count:grouped} messages from the end, slipped into the conversation as an author's note",
+      "characterNote_one": "Character's note, recalled {count:grouped} message from the end, slipped into the conversation as an author's note",
+      "roleKept": "(the card asked for the role “{role}”: kept for the export, not used by Evermind)",
+      "rolesKept": "(the card asked for the roles “{first}” and “{second}”: kept for the export, not used by Evermind)",
+      "role": {
+        "system": "system instruction",
+        "user": "player",
+        "assistant": "character"
+      },
+      "postHistory": "Instructions sent last",
       "systemPrompt": "System prompt",
       "examples": "Example dialogues: {count:grouped} blocks",
       "examples_one": "Example dialogues: {count:grouped} block",
@@ -613,12 +691,12 @@
       "loreNotStored_one": "{count:grouped} lorebook item with no text, or with no keyword and not always on: kept, not used",
       "outletEntries": "{count:grouped} entries placed in a named place of SillyTavern",
       "outletEntries_one": "{count:grouped} entry placed in a named place of SillyTavern",
-      "otherPlaces": "{count:grouped} entries SillyTavern places around the notes or the examples; Evermind puts them after the definition",
-      "otherPlaces_one": "{count:grouped} entry SillyTavern places around the notes or the examples; Evermind puts it after the definition",
-      "regexKeys": "{count:grouped} entries with a regular expression as a key",
-      "regexKeys_one": "{count:grouped} entry with a regular expression as a key",
-      "decorators": "{count:grouped} entries whose text holds @@ decorators",
-      "decorators_one": "{count:grouped} entry whose text holds @@ decorators",
+      "otherPlaces": "{count:grouped} entries SillyTavern places around the notes or the examples; Evermind puts them after the card",
+      "otherPlaces_one": "{count:grouped} entry SillyTavern places around the notes or the examples; Evermind puts it after the card",
+      "regexKeys": "{count:grouped} entries with a search pattern instead of a word as a key (“regular expression”)",
+      "regexKeys_one": "{count:grouped} entry with a search pattern instead of a word as a key (“regular expression”)",
+      "decorators": "{count:grouped} entries whose text holds settings, written on lines that start with @@ (“decorators”)",
+      "decorators_one": "{count:grouped} entry whose text holds settings, written on lines that start with @@ (“decorators”)",
       "loreSettings": "Lorebook settings Evermind does not follow: {names}",
       "bookSettings": "Whole-lorebook settings Evermind does not follow: {names}",
       "groupGreetings": "{count:grouped} greetings for group chats",
@@ -641,15 +719,20 @@
       "title": "Join {name}",
       "aiLabel": "AI",
       "personaHint": "Manage your identities in the Personas tab.",
-      "noPersonaOption": "No persona",
+      "noPersonaOption": "No persona (the AI will say “User”)",
+      "nameLabel": "Your name in the story",
+      "nameHint": "Optional. Without a name, {name} will call you “User”.",
+      "nameKept": "Evermind keeps it as your persona; you can change it under Personas.",
       "noConnectionOption": "No AI",
       "noConnectionWarning": "Add an AI first in Settings, My AIs (Ollama, LM Studio, OpenRouter, Anthropic…). You choose.",
       "startError": "Could not start",
-      "enterButton": "Enter the story"
+      "enterButton": "Enter the story",
+      "openingShown": "Starts with opening {index} of {count}"
     },
     "libraryModal": {
       "description": "Ready-to-play cards, bundled with Evermind. Install, edit, delete: they become yours.",
-      "emptyState": "The library is empty (library/ folder missing).",
+      "inEnglish": "These cards are written in English.",
+      "emptyState": "The library is empty: the cards that come with Evermind were not found.",
       "lorebookTag": "lorebook",
       "installedLabel": "Installed",
       "installButton": "Install",
@@ -715,7 +798,7 @@
     "textTooShort_one": "This text cannot be left empty.",
     "briefTooLong": "This text is too long for this model: with the assistant's instructions, what the card already holds and room for its answer, it needs about {needed:grouped} tokens, and this AI reads {context:grouped} at a time. Shorten it, raise its reading capacity in My AIs, under Advanced, if the model can take more, or choose an AI that reads more.",
     "cardTooLong": "What this card already holds is too long for this model: with the assistant's instructions and room for its answer, it needs about {needed:grouped} tokens, and this AI reads {context:grouped} at a time. Shorten the card's longest fields, raise its reading capacity in My AIs, under Advanced, if the model can take more, or choose an AI that reads more.",
-    "contextTooSmall": "This model's context is too small for the card assistant: its instructions and room for a card alone need about {needed:grouped} tokens, and this AI reads {context:grouped} at a time. Raise its reading capacity in My AIs, under Advanced, if the model can take more, or choose an AI that reads more.",
+    "contextTooSmall": "This model's reading capacity is too small for the card assistant: its instructions and room for a card alone need about {needed:grouped} tokens, and this AI reads {context:grouped} at a time. Raise its reading capacity in My AIs, under Advanced, if the model can take more, or choose an AI that reads more.",
     "briefTooLong@anna": "This text is too long for the model: with the assistant's instructions, what the card already holds and room for its answer, it needs about {needed:grouped} tokens, and the model reads {context:grouped} at a time. Shorten it.",
     "cardTooLong@anna": "What this card already holds is too long for the model: with the assistant's instructions and room for its answer, it needs about {needed:grouped} tokens, and the model reads {context:grouped} at a time. Shorten the card's longest fields.",
     "contextTooSmall@anna": "The model reads too little at a time for the card assistant: its instructions and room for a card alone need about {needed:grouped} tokens, and the model reads {context:grouped} at a time. The assistant cannot write a card for now.",
@@ -739,6 +822,8 @@
     "pngWithoutCard": "This PNG image does not contain a character card.",
     "cardTooLarge": "This card is too large to be read here (over 60 MB of text once unpacked).",
     "unrecognizedCardFile": "This file is not a card. Choose a JSON card or a PNG card.",
+    "cardFileDamaged": "This file looks like a card, but it is damaged or incomplete: it cannot be read to its end. Download it again, or export it again from the app it came from.",
+    "pngCardDamaged": "This image does carry a card, but the card is damaged and cannot be read. Use the original image: a site or a messaging app that recompresses pictures may have damaged it.",
     "variantOutOfRange": "That variant of the reply does not exist.",
     "factExists": "This fact already exists.",
     "factEmpty": "A fact needs some text.",
@@ -766,6 +851,7 @@
     "emptyMessage": "Write a message first.",
     "nothingToRegenerate": "There is no reply to regenerate yet. Send a message first.",
     "nothingToContinue": "The last message is not a reply, so there is nothing to continue.",
+    "replyRepeats": "This reply repeats itself: it is better to write it again than to continue it.",
     "internal": "Something went wrong inside Evermind: {message}",
     "keyNeeded": "New address: type the key again, or choose \"No key\". Evermind only sends it to the address you gave it for.",
     "serviceInUse": "This service now holds AIs: it was not removed.",
@@ -777,7 +863,8 @@
     "tagline": "Your characters are waiting on the other side.",
     "passwordLabel": "Password",
     "enterButton": "Enter",
-    "localAccessNote": "Shared access on the local network. Your data never leaves this machine."
+    "localAccessNote": "Shared access on the local network. Your data never leaves this machine.",
+    "ended": "You were signed out: this device's session has ended (the password was changed, or every device was signed out from another one). Sign in again."
   },
   "time": {
     "justNow": "just now",
@@ -893,9 +980,17 @@
       "adding": "Adding…",
       "done": "{count} AIs added",
       "done_one": "1 AI added",
-      "doneHint": "They are already in the list of your conversations, under the typing area.",
-      "doneHint_one": "It is already in the list of your conversations, under the typing area.",
-      "backToSettings": "Back to settings"
+      "doneHint": "You can already choose them in your conversations, under the typing area.",
+      "doneHint_one": "You can already choose it in your conversations, under the typing area.",
+      "backToSettings": "Back to settings",
+      "noKeyYet": "No key yet? Create one on {service}'s keys page.",
+      "creditOpenRouter": "A free account is enough for its free models; the others need credit.",
+      "creditFree": "A free {service} account is enough to start, within limits; more needs a payment method.",
+      "creditOther": "{service} answers only once the account has credit or a payment method.",
+      "noPrices": "{service} does not tell Evermind its prices: Spending cannot count what these AIs cost until their price is typed, on each AI's page.",
+      "typePrice": "Type its price",
+      "inDocker": "Evermind runs in Docker: from there, “localhost” is the container, not your computer.",
+      "tryAddress": "Try {address}"
     },
     "list": {
       "search": "Search models…",
@@ -915,14 +1010,14 @@
       "tickedOnly": " · ticked only",
       "freeOnly": " · free only",
       "already": "Already in your AIs",
-      "sizeUntold": "This server does not say the size it loads: Evermind counts {size:grouped}. Can be changed on the AI's page.",
+      "sizeUntold": "This server does not say how much this model reads at once: Evermind counts {size:grouped} tokens. Can be changed on the AI's page.",
       "sizeAtAdd": "Size read when it is added.",
       "sizeQuestion": "How much can it read at once?",
       "sizeFew": "Little · ≈ {count:grouped} pages",
       "sizeSome": "Medium · ≈ {count:grouped} pages",
       "sizeMany": "A lot · ≈ {count:grouped} pages",
       "sizeUnknown": "I don't know",
-      "sizeUnknownHint": "Evermind then counts {tokens:grouped} tokens (≈ {count:grouped} pages), as today, and tells you if the AI actually reads only part of it.",
+      "sizeUnknownHint": "Evermind then counts {tokens:grouped} tokens (≈ {count:grouped} pages), and tells you if the AI in fact reads only part of it.",
       "sizeNoted": "Noted. Can be changed at any time on the AI's page.",
       "priceTitle": "Its price, if you know it ($ per million tokens)",
       "priceIn": "Read",
@@ -934,7 +1029,14 @@
       "useAsIsHint": "For a model the list does not have yet: the service will say if it does not know it.",
       "reread": "Read again"
     },
-    "benchmarkResult": "{tokensPerSecond} t/s · first token in {firstTokenSeconds}s",
+    "benchmarkResult": "First word after {first} s · {rate} t/s",
+    "benchmarkThought": "First word after {first} s, {thinking} s of them thinking · {rate} t/s, thinking included",
+    "benchmarkCost": "· cost {amount}",
+    "benchmarkHint": "A short real reply, counted in Spending.",
+    "inPlay": "In play, a reply most often arrives in {seconds} s (your last {count}).",
+    "paidMore": "Your last {count} replies cost {ratio} times this price: {service} had a dearer host answer. The estimates take it into account.",
+    "paidLess": "Your last {count} replies cost {percent}% less than this price. The estimates take it into account.",
+    "listedByOpenRouter": "The price OpenRouter lists; the host that answers may charge more.",
     "empty": {
       "title": "No AI yet",
       "body": "Connect a model on this PC (Ollama, LM Studio, llama.cpp, KoboldCpp) or an online service (OpenRouter, OpenAI, Anthropic…). Without an AI, the characters stay silent."
@@ -1001,9 +1103,9 @@
       "ownValue": "My value",
       "toType": "to type",
       "contextHint": "What this AI can read at once. Evermind fits the card, the reminders and the reread messages into it.",
-      "sizeUntold": "This server does not say the size it loads: Evermind counts {tokens:grouped} tokens.",
-      "sizeUntoldOwn": "This server does not say the size it loads: Evermind keeps your value.",
-      "assumed": "Nothing is said: Evermind counts {tokens:grouped} tokens, as before.",
+      "sizeUntold": "This server does not say how much this AI reads at once: Evermind counts {tokens:grouped} tokens.",
+      "sizeUntoldOwn": "This server does not say how much this AI reads at once: Evermind keeps your value.",
+      "assumed": "The service does not say how much this AI reads at once: Evermind counts {tokens:grouped} tokens.",
       "aboveReadWindow": "More than {service} announces ({tokens:grouped}): what goes over may be cut without a word.",
       "cap": "Reply ceiling",
       "capAuto": "Set by Evermind",
@@ -1037,7 +1139,7 @@
       "removeOrphans_one": "1 conversation will have no AI until you add one.",
       "removeKey": "It is the last AI of {service}: its key will be forgotten too.",
       "gone": "This AI no longer exists.",
-      "noUsage": "This server does not say what it counts: Evermind keeps a wider margin."
+      "noUsage": "This server does not say how much each reply read and wrote: to be safe, Evermind leaves more room free in what the AI reads at once."
     },
     "service": {
       "title": "Edit {name}",
@@ -1055,6 +1157,7 @@
   "money": {
     "estimate": "≈ {amount} per 100 messages",
     "atLeast": "at least {amount} per 100 messages (≈ {fuller} with its thinking)",
+    "upTo": "up to {amount} per 100 messages",
     "underACent": "less than {amount} per 100 messages",
     "measured": "{amount} per 100 messages, from your last {count} replies",
     "measured_one": "{amount} per 100 messages, from your last reply",
@@ -1076,7 +1179,7 @@
       "month": "in {month}",
       "all": "since {date}"
     },
-    "outside": "of which {money} outside replies: automatic memory, card assistant…",
+    "outside": "of which {money} outside replies: automatic memory, card assistant, speed tests…",
     "previous": "The {count} days before: {money}",
     "previous_one": "The day before: {money}",
     "since": "Evermind has been counting since {date}: nothing was noted before.",
@@ -1180,7 +1283,7 @@
       "text": "A call: one request from Evermind to an AI (a reply, a summary for the memory, a draft card). These amounts are what each service says it charged for your calls, or what Evermind computes with its price when it says nothing. What you paid can differ: the fee a service takes when you buy credits, rounding, stopped replies it gave no price for, AIs without a price, and whatever the same key did outside Evermind. On OpenRouter, compare with its activity page, not with your credit purchases."
     },
     "export": "Export (CSV)",
-    "exported": "File saved: {name}",
+    "exported": "File saved: {name}. It opens in a spreadsheet; the times are this device's.",
     "clear": {
       "open": "Clear the history…",
       "title": "Clear the history",
@@ -1189,6 +1292,7 @@
       "choose": "Choose what goes",
       "count": "{count:grouped} calls, from {first} to {last}. This cannot be undone. Your conversations and your AIs stay as they are.",
       "count_one": "1 call, on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
+      "countSameDay": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
       "none": "Nothing to clear before this date.",
       "confirm": "Clear"
     },
@@ -1216,13 +1320,31 @@
       "light": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty: for a small AI or a tight budget.",
       "balanced": "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
       "immersive": "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
-      "custom": "Your own values."
+      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI."
     },
     "defaultTag": "Default",
-    "count": "{count} conversations",
+    "modified": "Modified",
+    "made": {
+      "sentence": "{length}, rereads {reading}, {reminders}.",
+      "length": {
+        "short": "Short replies",
+        "medium": "Medium replies",
+        "long": "Long replies"
+      },
+      "reading": "the last {count:grouped} messages",
+      "reading_one": "the last message",
+      "readingAll": "the whole story",
+      "reminders": {
+        "essential": "reminders kept to the essentials",
+        "normal": "normal reminders",
+        "rich": "rich reminders",
+        "all": "reminders with no cap",
+        "custom": "custom reminders"
+      }
+    },
+    "count": "{count:grouped} conversations",
     "count_one": "1 conversation",
-    "usage": "{count} conversations play this way. What you change here changes for all of them.",
+    "usage": "{count:grouped} conversations play this way. What you change here changes for all of them.",
     "usage_one": "1 conversation plays this way. What you change here changes for it.",
     "usageNone": "No conversation plays this way yet.",
     "history": {
@@ -1274,41 +1396,49 @@
     "makeDefault": "Offer {name} to new conversations",
     "isDefault": "Offered to new conversations.",
     "remove": "Delete this way to play",
-    "removeConfirm": "{count} conversations will move to {name}.",
+    "removeConfirm": "{count:grouped} conversations will move to {name}.",
     "removeConfirm_one": "1 conversation will move to {name}.",
     "removeConfirmNone": "No conversation plays it.",
     "saved": "Saved.",
     "card": {
-      "lighter": "In {name}, it would reread {count}.",
+      "lighter": "In {name}, it would reread {count:grouped}.",
       "title": "What the AI reads",
       "with": "With",
-      "sent": "≈ {pages:grouped} pages sent with each message",
-      "reads": "{name} can read ≈ {pages:grouped} pages at once",
-      "full": "Its reading capacity is full: it rereads {read} of the {asked} messages asked. That is the model's limit, not Evermind's.",
-      "full_one": "Its reading capacity is full: it rereads {count} of the {asked} messages asked. That is the model's limit, not Evermind's.",
-      "fullAll": "Its reading capacity is full: it rereads {read} messages, all that fits. That is the model's limit, not Evermind's.",
-      "fullAll_one": "Its reading capacity is full: it rereads {count} message, all that fits. That is the model's limit, not Evermind's.",
-      "reference": "On a long story.",
+      "sent": "≈ {count:grouped} pages sent with each message",
+      "sent_one": "≈ 1 page sent with each message",
+      "reads": "{name} can read ≈ {count:grouped} pages at once",
+      "reads_one": "{name} can read ≈ 1 page at once",
+      "full": "Its reading capacity is full: it rereads {read:grouped} of the {asked:grouped} messages asked. That is the model's limit, not Evermind's.",
+      "full_one": "Its reading capacity is full: it rereads {count:grouped} of the {asked:grouped} messages asked. That is the model's limit, not Evermind's.",
+      "fullAll": "Its reading capacity is full: it rereads {read:grouped} messages, all that fits. That is the model's limit, not Evermind's.",
+      "fullAll_one": "Its reading capacity is full: it rereads {count:grouped} message, all that fits. That is the model's limit, not Evermind's.",
+      "referenceAll": "Once the story fills all the AI reads at once (≈ {count:grouped} pages). A shorter story costs less.",
+      "referenceAll_one": "Once the story fills all the AI reads at once (≈ 1 page). A shorter story costs less.",
+      "referenceAllUntold": "Once the story fills all Evermind sends this AI at once. A shorter story costs less.",
+      "referenceSome": "For a story of {count:grouped} messages or more: what this way rereads.",
+      "referenceSome_one": "For a story of {count:grouped} message or more: what this way rereads.",
+      "priceNow": "At the point this story has reached; the price grows with it.",
+      "guessedLength": "The length of the replies is assumed until this AI's first replies have measured it.",
       "noAi": "Add an AI to see what it would read.",
       "untold": "{name} does not say how much it reads at once: what it would reread cannot be shown.",
-      "askedOnly": "Rereads up to {count} messages.",
-      "askedOnly_one": "Rereads up to {count} message.",
+      "askedOnly": "Rereads up to {count:grouped} messages.",
+      "askedOnly_one": "Rereads up to {count:grouped} message.",
       "askedAll": "Rereads the whole story."
     },
     "chip": {
       "aria": "Way to play: {label}. Change.",
       "adjusted": "{name} · adjusted",
-      "full": "{label} · rereads {read} of {asked}",
-      "fullAria": "Way to play: {label}. Its reading capacity is full: it rereads {read} messages of {asked}. Change.",
-      "untoldAria": "Way to play: {label}. It rereads {read} messages of {asked}. Change.",
-      "untoldAria_one": "Way to play: {label}. It rereads {count} message of {asked}. Change.",
-      "fullAria_one": "Way to play: {label}. Its reading capacity is full: it rereads {count} message of {asked}. Change."
+      "full": "{label} · rereads {read:grouped} of {asked:grouped}",
+      "fullAria": "Way to play: {label}. Its reading capacity is full: it rereads {read:grouped} messages of {asked:grouped}. Change.",
+      "untoldAria": "Way to play: {label}. It rereads {read:grouped} messages of {asked:grouped}. Change.",
+      "untoldAria_one": "Way to play: {label}. It rereads {count:grouped} message of {asked:grouped}. Change.",
+      "fullAria_one": "Way to play: {label}. Its reading capacity is full: it rereads {count:grouped} message of {asked:grouped}. Change."
     },
     "sheet": {
       "title": "Way to play",
       "hint": "For this conversation only.",
       "row": "{messages} · {pages}",
-      "rowNoSize": "Rereads {read} of the {total} messages",
+      "rowNoSize": "Rereads {read:grouped} of the {total:grouped} messages",
       "rowNone": "No message to reread yet",
       "rowOnly": "Rereads the only message",
       "adjust": "Adjust for this conversation",
@@ -1318,12 +1448,13 @@
     "reading": {
       "line": "What {name} reads: {pages} · {messages}",
       "lineVowel": "What {name} reads: {pages} · {messages}",
-      "lineNoSize": "Rereads {read} messages, all it was asked",
+      "lineNoSize": "Rereads {read:grouped} messages, all it was asked",
+      "lineNoSize_one": "Rereads 1 message, all it was asked",
       "lineNoSizeNone": "No message to reread yet",
-      "lineNoSizeOne": "Rereads 1 message, all it was asked",
-      "lineNoSizeFull": "Rereads {read} of the {asked} asked",
+      "lineNoSizeOne": "Rereads the story's only message",
+      "lineNoSizeFull": "Rereads {read:grouped} of the {asked:grouped} asked",
       "full": "Its reading capacity is full ({capacity}): {sent}, the rest is kept for its reply.",
-      "over": "What is sent ({sent}) is more than this AI reads at once ({capacity}): its card and reminders do not fit. Choose a lighter way, or an AI that reads more.",
+      "overRoom": "This AI reads {capacity} at once: the card and the reminders do not fit there with room for its reply. Choose a lighter way, or an AI that reads more.",
       "why": "Why",
       "limit": "That is the model's limit, not Evermind's; the rest reaches it through the summary and the facts.",
       "legend": "In tokens: card {card:grouped} · reminders {reminders:grouped} · messages reread {history:grouped} · room for the reply {room:grouped} · capacity {capacity:grouped}",
@@ -1332,9 +1463,10 @@
       "pagesSent": "≈ {count:grouped} pages sent",
       "pagesSent_one": "≈ {count:grouped} page sent",
       "rereadNone": "no message to reread yet",
-      "rereadOne": "rereads 1 message, all it was asked",
-      "rereadAll": "rereads {read} messages, all it was asked",
-      "rereadSome": "rereads {read} of the {asked} asked"
+      "rereadOne": "rereads the story's only message",
+      "rereadAll": "rereads {read:grouped} messages, all it was asked",
+      "rereadAll_one": "rereads 1 message, all it was asked",
+      "rereadSome": "rereads {read:grouped} of the {asked:grouped} asked"
     },
     "longRoom": {
       "text": "{name} is sent no ceiling, and Evermind keeps it only {tokens:grouped} tokens: a long reply may not fit in what it reads.",

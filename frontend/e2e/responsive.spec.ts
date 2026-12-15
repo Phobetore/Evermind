@@ -225,7 +225,7 @@ test("a card's long tagline and tags widen neither the home page, the library no
 
   const home = async () => {
     await page.goto("/");
-    await page.getByPlaceholder("Search").fill(name);
+    await page.getByPlaceholder("Name, mood…").fill(name);
     const chip = page.locator("button", { has: page.locator(`[title="${title}"]`) });
     await expect(chip).toBeVisible();
     expect(await sideways(page), "the home page slides sideways").toBeLessThanOrEqual(0);

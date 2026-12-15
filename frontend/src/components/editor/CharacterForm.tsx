@@ -1,3 +1,4 @@
+import { AlternateGreetings } from "@/components/editor/AlternateGreetings";
 import { AssistProgress } from "@/components/editor/AssistProgress";
 import { Field } from "@/components/editor/Field";
 import { LorebookSection } from "@/components/editor/LorebookSection";
@@ -12,11 +13,11 @@ import { useConfirm } from "@/components/ui/Confirm";
 import { data, DataError, type AssistField, type AssistState, type CharacterInput, type OriginalCard } from "@/data";
 import { useT } from "@/i18n/useT";
 import {
-  clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId, moveJob, outcome,
-  rememberJob, rememberedJob, scopeOf,
+  addedSince, addedToAFullCard, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId,
+  moveJob, nothingMissing, outcome, rememberJob, rememberedJob, scopeOf, withoutTwins,
 } from "@/lib/assist";
 import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard, type RereadMode } from "@/lib/cards";
-import { newLoreEntry } from "@/lib/loreEntry";
+import { draftHeld, newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
 import { savePortrait } from "@/lib/portraitSizes";
 import { describeError, isUnanswered } from "@/lib/errors";
@@ -24,11 +25,10 @@ import { downloadBlob, isolated, newId } from "@/lib/utils";
 import type { Ai, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
 import { clsx } from "clsx";
 import {
-  BookOpenText, ChevronDown, FileDown, ImagePlus, Loader2, Plus, Sparkles, Trash2,
-  UserRound, X,
+  BookOpenText, ChevronDown, FileDown, ImagePlus, Loader2, Sparkles, Trash2, UserRound,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 type Draft = CharacterInput;
 
@@ -61,6 +61,26 @@ const EMPTY: Draft = {
 const edited = (draft: Draft): Draft =>
   Object.fromEntries(Object.keys(EMPTY).map((key) => [key, draft[key as keyof Draft]])) as Draft;
 
+/** How long the read of a card's conversations may hold back the question that deletes it: past
+ *  that, on a slow link, the question is asked without their number. */
+const COUNT_PATIENCE_MS = 3000;
+
+/** How many conversations go with a card, read as the window that deletes it opens; null when the
+ *  read fails or comes too late. */
+async function conversationCount(id: string): Promise<number | null> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      data.conversations.list({ character_id: id }).then((list) => list.length, () => null),
+      new Promise<null>((giveUp) => {
+        late = setTimeout(() => giveUp(null), COUNT_PATIENCE_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(late);
+  }
+}
+
 /** `onReload` fills the form again from the card as it is saved now; `reloaded`, the form so
  *  filled, which takes the focus at its title. */
 export function CharacterForm({ initial, onReload, reloaded = false }: {
@@ -80,6 +100,18 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const [avatarPreview, setAvatarPreview] = useState<string | null>(initial?.avatar_url ?? null);
   const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The card's conversations being counted, for the question that deletes it, and where the page
+  // is meanwhile: none once the form is gone. A question asked where the page has moved since is a
+  // no, as one already open is (DropQuestionOnLeave).
+  const [counting, setCounting] = useState(false);
+  const location = useLocation();
+  const where = useRef<typeof location | null>(location);
+  useEffect(() => {
+    where.current = location;
+    return () => {
+      where.current = null;
+    };
+  }, [location]);
   const [error, setError] = useState<string | null>(null);
   // The card was saved elsewhere since the form read it: nothing of this save was written.
   const [stale, setStale] = useState(false);
@@ -113,6 +145,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const [ais, setAis] = useState<Ai[]>([]);
   const [assistAiId, setAssistAiId] = useState("");
   const [loreEntries, setLoreEntries] = useState<LoreEntry[]>(initial?.lore_entries ?? []);
+  // The entry typed under the lorebook and not added: the save keeps it, or stops and says why.
+  const [loreDraft, setLoreDraft] = useState<LoreDraft>(NO_LORE_DRAFT);
+  const [loreRefused, setLoreRefused] = useState(0);
   // A card made before cards were kept whole: the card it came from, looked for once (undefined
   // until then), and what a choice made in the banner leaves for the save to keep.
   const [original, setOriginal] = useState<FoundCard | null | undefined>(undefined);
@@ -124,14 +159,17 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   // The form as it opened: a form that still holds it loses nothing when it is left.
   const [asOpened] = useState(() => JSON.stringify([edited(start), initial?.lore_entries ?? []]));
   const typed = useMemo(() => JSON.stringify([edited(draft), loreEntries]), [draft, loreEntries]);
-  const letGo = useAskBeforeLeaving(typed !== asOpened || avatarFile !== null || pendingCard !== null);
+  const letGo = useAskBeforeLeaving(
+    typed !== asOpened || readLoreDraft(loreDraft).kind !== "none" || avatarFile !== null || pendingCard !== null,
+  );
   const fileInput = useRef<HTMLInputElement>(null);
   // A save whose portrait fails has made the new card already.
   const created = useRef("");
   // The card a job belongs to: a card saved meanwhile is no longer "new".
   const scopeNow = useCallback(() => scopeOf(initial?.id || created.current), [initial?.id]);
-  // A start whose answer was lost, which may have begun a job: asked again for the same brief, it is that job.
-  const lostStart = useRef<{ clientId: string; brief: string } | null>(null);
+  // A start whose answer was lost, which may have begun a job: asked again for the same brief, it is that
+  // job, which was told of the book as it was then.
+  const lostStart = useRef<{ clientId: string; brief: string; told: string[][] } | null>(null);
 
   useEffect(() => {
     data.connections?.models.list().then(setAis).catch(() => {});
@@ -156,10 +194,12 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const settled = useRef("");
   const here = useRef(false);
   const job = useRef("");
+  // The entries of the book the job was told of, by their keywords: any other was typed since.
+  const told = useRef(remembered?.told ?? []);
   // What the callbacks below need of the page as it is now, without being made again for it.
-  const latest = useRef({ t, kind: draft.kind });
+  const latest = useRef({ t, kind: draft.kind, draft, loreEntries, loreDraft });
   useEffect(() => {
-    latest.current = { t, kind: draft.kind };
+    latest.current = { t, kind: draft.kind, draft, loreEntries, loreDraft };
   });
   const label = useCallback((field: AssistField) => latest.current.t(labelKey(field, latest.current.kind)), []);
 
@@ -167,7 +207,11 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const settle = useCallback((state: AssistState) => {
     if (settled.current === state.id) return;
     settled.current = state.id;
-    const ended = outcome(state);
+    const { loreEntries: book, loreDraft: typing } = latest.current;
+    const since = addedSince(book, told.current).flatMap((entry) => entry.keys);
+    const ended = withoutTwins(outcome(state), book, [...since, ...(draftHeld(typing)?.keys ?? [])]);
+    // A card that lacked nothing when the job ended gets entries alone: what came is what is said.
+    const full = nothingMissing(latest.current.draft, latest.current.loreEntries);
     // What was typed while the model wrote stays: only a field still empty takes what it wrote.
     setDraft((d) => ({ ...d, ...fieldsToTake(d, ended.fields) }));
     if (ended.lore.length) {
@@ -181,7 +225,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     setSeen(null);
     const said = describeOutcome(ended, latest.current.t, label);
     if (state.error) setAssistError(said);
-    else setAssistNote(said);
+    else setAssistNote(full ? addedToAFullCard(ended.lore.length, latest.current.t) : said);
   }, [scopeNow, label]);
 
   /** The server does not know the job any more, or it never had it. */
@@ -285,6 +329,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     setAssistNote(null);
     setSeen({ state: null, at: Date.now() });
     const clientId = clientIdFor(lostStart.current, brief);
+    const toldNow = lostStart.current?.clientId === clientId
+      ? lostStart.current.told
+      : loreEntries.map((entry) => entry.keys);
     try {
       const existing: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(draft)) {
@@ -293,6 +340,9 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       }
       delete existing.kind;
       existing.lore_entries = loreEntries.length > 0 ? loreEntries : undefined;
+      // The entry being typed, apart from the book's: a subject the assistant leaves to the person.
+      const held = draftHeld(loreDraft);
+      if (held) existing.lore_draft = held;
       // A saved card names itself, and what the job costs counts under it.
       const cardId = initial?.id || created.current || undefined;
       const { id } = await data.characters.assist.start({
@@ -305,13 +355,14 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       });
       // Written down before anything else: from here the job is the server's, and a page that is
       // left or reloaded from now on finds it again.
-      rememberJob(scopeNow(), { id, brief, kind: draft.kind });
+      told.current = toldNow;
+      rememberJob(scopeNow(), { id, brief, kind: draft.kind, told: toldNow });
       // A card not saved yet claims it at its first save.
       if (!cardId) keepJobId(scopeNow(), id);
       lostStart.current = null;
       if (here.current) watch(id);
     } catch (e) {
-      lostStart.current = isUnanswered(e) ? { clientId, brief } : null;
+      lostStart.current = isUnanswered(e) ? { clientId, brief, told: toldNow } : null;
       setAssistError(describeError(e, t, t("characters.assist.generateError")));
       setGenerating(false);
       setSeen(null);
@@ -324,19 +375,30 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
       setError(t("personas.nameRequired"));
       return;
     }
+    const fromDraft = readLoreDraft(loreDraft);
+    // Half an entry cannot be saved, and saving without it would lose it unsaid: the person chooses.
+    if (fromDraft.kind === "unfinished") {
+      setLoreRefused((n) => n + 1);
+      return;
+    }
+    const entries = fromDraft.kind === "entry" ? [...loreEntries, { ...fromDraft.entry, id: newId() }] : loreEntries;
     setSaving(true);
     setError(null);
     setStale(false);
     try {
       const id = initial?.id || created.current;
       // The card a choice in the banner found goes with the save, kept with its reading.
-      const card = { ...edited(draft), lore_entries: loreEntries, ...(pendingCard ? { card: pendingCard } : {}) };
+      const card = { ...edited(draft), lore_entries: entries, ...(pendingCard ? { card: pendingCard } : {}) };
       const since = !mine && readAt.current !== undefined ? { unchanged_since: readAt.current } : {};
       const saved = id
         ? await data.characters.update(id, { ...card, ...since })
         : await data.characters.create({ ...card, assist_jobs: jobIdsOf("new") });
       // Saved again from here, after a portrait that failed, the card is this save's.
       readAt.current = saved.updated_at;
+      // The draft is an entry of the card now: a save made again does not add it twice.
+      setLoreEntries(entries);
+      setLoreDraft(NO_LORE_DRAFT);
+      setLoreRefused(0);
       // Claimed: the next new card starts with none.
       if (!id) forgetJobIds("new");
       created.current = saved.id;
@@ -373,10 +435,23 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   }
 
   async function remove() {
-    if (!initial) return;
+    if (!initial || counting) return;
     const kept = keptOnDelete(t);
     const asked = { action: t("common.delete"), danger: true, details: kept?.details };
-    if (!(await confirm(t("characters.form.confirmDelete", { name: isolated(initial.name) }), asked))) return;
+    const name = isolated(initial.name);
+    const from = where.current;
+    setCounting(true);
+    const count = await conversationCount(initial.id);
+    setCounting(false);
+    // Left while they were counted, as a Back on a slow link does: the question would be about a
+    // page that is gone, and a yes would delete from it.
+    if (where.current !== from) return;
+    const question = count === null
+      ? t("characters.form.confirmDelete", { name })
+      : count
+        ? t("characters.form.confirmDeleteWith", { name, count })
+        : t("characters.form.confirmDeleteAlone", { name });
+    if (!(await confirm(question, asked))) return;
     const forgetName = kept?.forgetName() ?? false;
     try {
       await data.characters.remove(initial.id, { forgetName });
@@ -405,12 +480,19 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     ? t("characters.assist.briefPlaceholderScenario")
     : t("characters.assist.briefPlaceholderCharacter");
   const briefRoom = usePlaceholderRoom(briefPlaceholder);
+  const dialoguesRoom = usePlaceholderRoom(t("characters.form.exampleDialoguesPlaceholder"));
 
   return (
     // Gutters of 24px at most: layout, not text, so that a very large text keeps its room.
     <div className="mx-auto max-w-3xl px-[min(1.5rem,24px)] py-10">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 animate-rise">
-        <h1 ref={heading} tabIndex={-1} className="min-w-0 break-words font-display text-3xl font-semibold outline-none">
+      <header className="@container mb-8 flex flex-wrap items-center justify-between gap-4 animate-rise">
+        {/* A name goes whole onto a line that holds it: a word is cut between syllables only where the
+            column is too narrow for ten letters of this size. */}
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 break-words font-display text-3xl font-semibold outline-none @max-[9rem]:hyphens-auto @max-[9rem]:[hyphenate-limit-chars:10]"
+        >
           {editing ? t("characters.form.editCardTitle", { name: initial!.name }) : t("characters.form.newCardTitle")}
         </h1>
         {editing && (
@@ -485,9 +567,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           ))}
         </div>
 
-        <div className="rounded-xl border border-ember-600/35 bg-ember-glow/40 p-4">
+        {/* Its sides in pixels at most, as the lorebook's: layout, not text. */}
+        <div className="rounded-xl border border-ember-600/35 bg-ember-glow/40 px-[min(1rem,16px)] py-4">
           <div className="mb-2 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-ember-400" />
+            <Sparkles className="h-4 w-4 shrink-0 text-ember-400" />
             <span className="font-display text-sm font-semibold text-ember-300">
               {t("characters.assist.heading")}
             </span>
@@ -526,9 +609,11 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                 {t("characters.assist.fieldsKeptHint")}
               </p>
             </div>
+            {/* Under very large text its icon goes above its words, which take the width, its sides
+                staying as they are. */}
             <button
               type="button"
-              className="btn btn-primary max-w-full whitespace-normal !py-2 text-sm"
+              className="btn btn-primary max-w-full flex-wrap gap-y-1 whitespace-normal px-[min(1.1rem,17.6px)] !py-2 text-sm"
               onClick={generate}
               disabled={!brief.trim() || generating}
             >
@@ -543,6 +628,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               )}
             </button>
           </div>
+          {/* Said before the call is spent: on a card that lacks nothing, the model only adds entries. */}
+          {!generating && nothingMissing(draft, loreEntries) && (
+            <p className="mt-2 text-xs text-mist-dim">{t("characters.assist.allFilled")}</p>
+          )}
           {generating && seen && (
             <AssistProgress
               state={seen.state}
@@ -553,13 +642,14 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
               onStop={stop}
             />
           )}
+          {/* Each sentence is announced once by a screen reader, as it appears. */}
           {assistNote && (
-            <p className="mt-2 break-words rounded-lg border border-ember-600/35 bg-ink-900/50 px-3 py-2 text-sm text-parchment">
+            <p role="status" className="mt-2 break-words rounded-lg border border-ember-600/35 bg-ink-900/50 px-3 py-2 text-sm text-parchment">
               {assistNote}
             </p>
           )}
           {assistError && (
-            <p className="mt-2 break-words rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood">
+            <p role="alert" className="mt-2 break-words rounded-lg border border-blood/40 bg-blood/10 px-3 py-2 text-sm text-blood">
               {assistError}
             </p>
           )}
@@ -650,49 +740,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           />
         </Field>
 
-        <div>
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="ui-label">{t("characters.form.alternateGreetingsLabel")}</span>
-            <button
-              type="button"
-              className="btn btn-ghost max-w-full whitespace-normal !px-2.5 !py-1 text-xs"
-              onClick={() => set("alternate_greetings", [...draft.alternate_greetings, ""])}
-            >
-              <Plus className="h-3.5 w-3.5" /> {t("characters.form.addGreetingButton")}
-            </button>
-          </div>
-          <div className="flex flex-col gap-2">
-            {draft.alternate_greetings.map((greeting, i) => (
-              <div key={i} className="flex gap-2">
-                <textarea
-                  className="field min-h-20 flex-1"
-                  value={greeting}
-                  onChange={(e) =>
-                    set(
-                      "alternate_greetings",
-                      draft.alternate_greetings.map((g, j) => (j === i ? e.target.value : g)),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="self-start rounded-lg p-2 text-mist-dim hover:bg-ink-800 hover:text-blood"
-                  onClick={() =>
-                    set("alternate_greetings", draft.alternate_greetings.filter((_, j) => j !== i))
-                  }
-                  aria-label={t("characters.form.deleteGreetingAriaLabel")}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-            {draft.alternate_greetings.length === 0 && (
-              <p className="text-xs text-mist-dim">
-                {t("characters.form.alternateGreetingsEmptyHint")}
-              </p>
-            )}
-          </div>
-        </div>
+        <AlternateGreetings
+          greetings={draft.alternate_greetings}
+          onChange={(greetings) => set("alternate_greetings", greetings)}
+        />
 
         <Field label={t("characters.form.tagsLabel")}>
           <TagInput value={draft.tags} onChange={(tags) => set("tags", tags)} />
@@ -703,6 +754,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           hint={t("characters.form.exampleDialoguesHint")}
         >
           <textarea
+            ref={dialoguesRoom}
             className="field min-h-28"
             value={draft.example_dialogues}
             onChange={(e) => set("example_dialogues", e.target.value)}
@@ -710,18 +762,29 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
           />
         </Field>
 
-        <LorebookSection entries={loreEntries} onChange={setLoreEntries} rules={draft.card_rules} />
+        <LorebookSection
+          entries={loreEntries}
+          onChange={setLoreEntries}
+          rules={draft.card_rules}
+          draft={loreDraft}
+          onDraftChange={(changed) => {
+            setLoreDraft(changed);
+            // Finished or cleared, the draft no longer stops a save: what was said of it goes.
+            if (readLoreDraft(changed).kind !== "unfinished") setLoreRefused(0);
+          }}
+          refused={loreRefused}
+        />
 
         <button
           type="button"
           onClick={() => setAdvanced(!advanced)}
           className="touch-target flex items-center gap-2 self-start font-display text-sm font-medium text-mist transition-colors hover:text-parchment"
         >
-          <ChevronDown className={clsx("h-4 w-4 transition-transform", advanced && "rotate-180")} />
+          <ChevronDown className={clsx("h-4 w-4 shrink-0 transition-transform", advanced && "rotate-180")} />
           {t("characters.form.advancedSettingsToggle")}
         </button>
         {advanced && (
-          <div className="flex flex-col gap-5 rounded-xl border border-ink-700 bg-ink-900/60 p-5 animate-fade">
+          <div className="flex flex-col gap-5 rounded-xl border border-ink-700 bg-ink-900/60 px-[min(1.25rem,20px)] py-5 animate-fade">
             <Field
               label={t("characters.form.systemPromptLabel")}
               hint={t("characters.form.systemPromptHint")}
@@ -776,7 +839,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
                       onChange={(depth) => set("character_note_depth", depth)}
                     />
                   </Field>
-                  <Field label={t("characters.form.noteRoleLabel")}>
+                  <Field label={t("characters.form.noteRoleLabel")} hint={t("lorebook.roleHint")}>
                     <select
                       className="field"
                       value={draft.character_note_role}
@@ -855,8 +918,10 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
         {/* Wrapping: three buttons in German or French are wider than a phone. */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-700 pt-5">
           {editing ? (
-            <button className="btn btn-danger" onClick={remove}>
-              <Trash2 className="h-4 w-4" /> {t("common.delete")}
+            // Busy while the card's conversations are counted, and deaf to a second press, but not
+            // disabled: the focus stays on it, for the window's No to hand it back.
+            <button className="btn btn-danger" onClick={remove} aria-busy={counting} aria-disabled={counting || undefined}>
+              {counting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} {t("common.delete")}
             </button>
           ) : (
             <span />

@@ -102,6 +102,17 @@ describe("what is sent", () => {
     ]);
   });
 
+  test("the conversations are searched past any cache, the words encoded, under the signal given", async () => {
+    const { signal } = new AbortController();
+    replies.push(json([{ id: "v1", position: 3, excerpt: "a key & a door" }]));
+    await expect(data.conversations.search?.("key & door?", { signal })).resolves.toEqual([
+      { id: "v1", position: 3, excerpt: "a key & a door" },
+    ]);
+    expect(calls[0].url).toBe("api/conversations/search?q=key%20%26%20door%3F");
+    expect(calls[0].init.cache).toBe("no-store");
+    expect(calls[0].init.signal).toBeInstanceOf(AbortSignal);
+  });
+
   test("the card assistant starts a job under the id the page drew, asks how it stands past any cache, and stops it", async () => {
     replies.push(json({ id: "j1" }, 202), json({ id: "j1", running: true }), json({ id: "j1", running: false }));
     const input = { prompt: "A tired lighthouse keeper", kind: "character" as const, existing: {}, model_id: null, client_id: "c1" };
@@ -219,6 +230,18 @@ describe("what is sent", () => {
     }
   });
 
+  test("an export for a sheet asks for it with its decimal mark, in the device's days", async () => {
+    const { tz, tzo } = zoneOfDevice();
+    const zone = `tz=${encodeURIComponent(tz)}&tzo=${tzo}`;
+    replies.push(new Response("id\r\n"), new Response("id\r\n"));
+    await data.spending!.exportCsv({ from: "2026-11-01", to: "2026-11-30" }, { decimal: "comma" });
+    await data.spending!.exportCsv({}, { decimal: "point" });
+    expect(calls.map((c) => c.url)).toEqual([
+      `api/spending/export.csv?from=2026-11-01&to=2026-11-30&sheet=1&decimal=comma&${zone}`,
+      `api/spending/export.csv?sheet=1&decimal=point&${zone}`,
+    ]);
+  });
+
   test("an export the server names no file for is saved under Evermind's own name", async () => {
     replies.push(new Response("id\n"));
     const file = await data.spending!.exportCsv({});
@@ -266,6 +289,14 @@ describe("what is sent", () => {
     expect(calls.map((c) => [c.url, c.init.method ?? "GET"])).toEqual([
       ["api/characters/c1/card", "GET"], ["api/characters/c%2F2/card", "GET"],
     ]);
+  });
+
+  test("asks which cards were read from a file of this text, the text in the body", async () => {
+    const found = [{ id: "c1", name: "Vane", created_at: "2026-12-01T10:00:00+00:00" }];
+    replies.push(json(found));
+    await expect(data.characters.sameCard!('{"name": "Vane"}')).resolves.toEqual(found);
+    expect(calls[0]).toMatchObject({ url: "api/characters/same-card", init: { method: "POST" } });
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ text: '{"name": "Vane"}' });
   });
 
   test("asks for the light list of cards", async () => {

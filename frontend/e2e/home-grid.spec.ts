@@ -22,7 +22,7 @@ async function card(request: APIRequestContext, fields: Record<string, unknown>)
 }
 
 const tileOf = (page: Page, id: string) => page.locator(`main a[href$="/characters/${id}"]`);
-const searchOf = (page: Page) => page.getByPlaceholder("Search by name, mood…");
+const searchOf = (page: Page) => page.getByPlaceholder("Name, mood…");
 const chipsOf = (tile: Locator) => tile.locator(".card-tags > span");
 const isSearch = (url: URL) => url.pathname.endsWith("/api/characters/search");
 

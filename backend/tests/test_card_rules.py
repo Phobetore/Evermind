@@ -501,6 +501,9 @@ GUARDRAILS = ("[Every line of dialogue and every action must be a COMPLETE sente
               "Move the scene forward with something new. Never write or decide Alex's actions.]")
 ROLE_REMINDER = "Stay in character as Serana. Write only Serana's next turn."
 REMINDER = f"[{ROLE_REMINDER} {GUARDRAILS[1:]}"
+# The length a way asks for, medium when none is said: read before the scene directive and the
+# card's instructions.
+LENGTH = "[Length: 1 to 3 paragraphs, at most 250 words.]"
 
 
 def test_a_card_s_instructions_replace_the_role_reminder_and_keep_the_guardrails():
@@ -509,37 +512,38 @@ def test_a_card_s_instructions_replace_the_role_reminder_and_keep_the_guardrails
     built = chat(character, said(*STORY), memories=pinned)
     assert built["post_history"] == (
         "[Still true, and Serana has not forgotten any of it:\n- Serana fears fire.]\n\n"
-        "Write in the present tense, Serana.\n\n" + GUARDRAILS)
+        f"{LENGTH}\n\nWrite in the present tense, Serana.\n\n" + GUARDRAILS)
     assert "Stay in character" not in built["post_history"]
 
     # A scene directive comes before them too.
     directed = chat(character, said(*STORY), conversation={"summary": "", "author_note": "It rains."})
     assert directed["post_history"] == (
-        "[Scene directive from Alex]: It rains.\n\nWrite in the present tense, Serana.\n\n" + GUARDRAILS)
+        f"{LENGTH}\n\n[Scene directive from Alex]: It rains.\n\nWrite in the present tense, Serana.\n\n"
+        + GUARDRAILS)
 
     # On Evermind's own rules they open the block, and the whole reminder closes it, as before.
     old = chat(make_character(post_history_instructions="Write in the present tense."), said(*STORY))
-    assert old["post_history"] == f"Write in the present tense.\n\n{REMINDER}"
+    assert old["post_history"] == f"Write in the present tense.\n\n{LENGTH}\n\n{REMINDER}"
 
 
 def test_original_in_a_card_s_instructions_is_the_role_reminder():
     character = make_character(card_rules=2, post_history_instructions="{{original}} Use the present tense.")
     assert chat(character, said(*STORY))["post_history"] == (
-        f"{ROLE_REMINDER} Use the present tense.\n\n{GUARDRAILS}")
+        f"{LENGTH}\n\n{ROLE_REMINDER} Use the present tense.\n\n{GUARDRAILS}")
     # Whatever its case and its spaces, as in the system prompt.
     spaced = make_character(card_rules=2, post_history_instructions="First.\n{{ ORIGINAL }}")
-    assert chat(spaced, said(*STORY))["post_history"] == f"First.\n{ROLE_REMINDER}\n\n{GUARDRAILS}"
+    assert chat(spaced, said(*STORY))["post_history"] == f"{LENGTH}\n\nFirst.\n{ROLE_REMINDER}\n\n{GUARDRAILS}"
 
 
 def test_without_instructions_the_closing_block_is_unchanged():
     for instructions in ("", " \n\t"):
         for rules in (1, 2):
             built = chat(make_character(card_rules=rules, post_history_instructions=instructions), said(*STORY))
-            assert built["post_history"] == REMINDER
+            assert built["post_history"] == f"{LENGTH}\n\n{REMINDER}"
     # With what else the block holds, the whole reminder still comes last.
     built = chat(make_character(card_rules=2), said(*STORY),
                  conversation={"summary": "", "author_note": "It rains."})
-    assert built["post_history"] == f"[Scene directive from Alex]: It rains.\n\n{REMINDER}"
+    assert built["post_history"] == f"{LENGTH}\n\n[Scene directive from Alex]: It rains.\n\n{REMINDER}"
 
 
 def test_the_nickname_is_the_name_the_model_is_told():
@@ -669,7 +673,7 @@ def test_comments_never_reach_the_model():
         built, plain = chat(commented, story), chat(bare, story)
         assert built["system"] == plain["system"] and "ROLEPLAY RULES:" in built["system"]
         assert built["post_history"] == plain["post_history"]
-        assert built["post_history"].startswith("[Stay in character as Serana.")
+        assert built["post_history"].startswith(f"{LENGTH}\n\n[Stay in character as Serana.")
 
 
 def test_a_random_choice_is_the_same_all_through_a_conversation():

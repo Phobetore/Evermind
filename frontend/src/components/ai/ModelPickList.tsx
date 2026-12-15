@@ -5,7 +5,7 @@ import {
   type SortKey,
 } from "@/lib/ai";
 import { cheapestKey } from "@/lib/estimate";
-import type { Family, ProbeModel, ProbeResult, WayFields } from "@/types";
+import type { Ai, Family, ProbeModel, ProbeResult, WayFields } from "@/types";
 import { clsx } from "clsx";
 import { RefreshCw } from "lucide-react";
 import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import { HOSTED_FAMILIES, LOCAL_FAMILIES, type Answer } from "./addFlow";
 const SLICE = 30;
 /** Under this many rows, a search is more to read than the list itself. */
 const SEARCH_FROM = 12;
-/** What Evermind counts for a local server that does not say the size it loads (ai_call.window). */
+/** What Evermind counts for a local server that does not say how much its model reads at once (ai_call.window). */
 const LOCAL_ASSUMED = 4_096;
 /** What it counts when nothing at all is said: the default of the form before AIs. */
 const UNTOLD = 16_384;
@@ -47,7 +47,9 @@ export function ModelPickList({
   service: { name: string; family: Family };
   /** The way offered to new conversations: « Cheapest » sorts on what 100 messages cost under it. */
   way: WayFields;
-  have: Set<string>;
+  /** The models already among the AIs, each with its AI: « Cheapest » sorts them as their own line
+   *  prices them. */
+  have: ReadonlyMap<string, Ai>;
   picked: string[];
   typed: string[];
   answers: Record<string, Answer>;
@@ -102,9 +104,9 @@ export function ModelPickList({
   const ticked = useMemo(() => new Set(picked), [picked]);
   // Worked out once per list and way: a sort asks for each row many times.
   const cheapest = useMemo(() => {
-    const keys = new Map(rows.map((row) => [row, cheapestKey(row, service.family, way)]));
+    const keys = new Map(rows.map((row) => [row, cheapestKey(row, service.family, way, have.get(row.id) ?? null)]));
     return (row: ProbeModel) => keys.get(row) ?? null;
-  }, [rows, service.family, way]);
+  }, [rows, service.family, way, have]);
 
   // The list follows the field a frame late, so that typing never waits for it.
   const asked = useDeferredValue(query);

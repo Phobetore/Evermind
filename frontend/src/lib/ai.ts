@@ -1,8 +1,10 @@
+import type { BenchmarkResult } from "@/data";
 import type { Translate as T } from "@/i18n/I18nProvider";
 import { translate } from "@/i18n/translate";
 import type { Ai, ProbeModel } from "@/types";
 import { pages } from "./estimate";
-import { timeAgo } from "./utils";
+import { amountText } from "./spending";
+import { isolated, timeAgo } from "./utils";
 
 // Pages are worked out beside the estimate, which the browser suite reads without the language
 // files; offered here still, where every line of an AI finds them.
@@ -277,6 +279,42 @@ export function priceLine(price: Ai["price"], free: boolean, t: T): string {
   if (price.varies) return t("ai.priceVaries");
   if (input === null || output === null) return t("ai.priceNone");
   return t("ai.priceKnown", { input, output });
+}
+
+/** How far from its price its replies must have been charged for it to be said: nearer, the
+ *  estimates follow it without a word. */
+const PAID_SAID_FROM = 15;
+
+/** One decimal: what a ratio or a time is worth said. */
+const tenths = (value: number) => Math.round(value * 10) / 10;
+
+/** What its last replies were charged against its price, when that is 15 % or more away from it:
+ *  said under its line, since every estimate of it follows. Null when there is nothing to say. */
+export function paidLine(ai: Ai, t: T): string | null {
+  const paid = ai.price.paid;
+  if (!paid || ai.free) return null;
+  const percent = Math.round((paid.ratio - 1) * 100);
+  if (Math.abs(percent) < PAID_SAID_FROM) return null;
+  return percent > 0
+    ? t("ai.paidMore", { count: paid.n, ratio: tenths(paid.ratio), service: isolated(ai.service.name) })
+    : t("ai.paidLess", { count: paid.n, percent: -percent });
+}
+
+/** What a speed test found: when its first word came, how much of the wait was thinking, how fast
+ *  it wrote, its thinking counted, and what the call cost when it cost something. */
+export function benchmarkLine(result: BenchmarkResult, locale: string, t: T): string {
+  const first = tenths(result.first_token_seconds ?? 0);
+  const rate = Math.round(result.tokens_per_s ?? 0);
+  const said = result.thought_tokens
+    ? t("ai.benchmarkThought", { first, thinking: tenths(result.thinking_seconds ?? 0), rate })
+    : t("ai.benchmarkResult", { first, rate });
+  const cost = result.cost ?? 0;
+  return cost > 0 ? `${said} ${t("ai.benchmarkCost", { amount: amountText(cost, "USD", locale, t) })}` : said;
+}
+
+/** How long its real replies took in play, most often. */
+export function inPlayLine(speed: NonNullable<Ai["speed"]>, t: T): string {
+  return t("ai.inPlay", { seconds: tenths(speed.seconds), count: speed.n });
 }
 
 /** What the person typed that the server says is too much, by the rule of the server's

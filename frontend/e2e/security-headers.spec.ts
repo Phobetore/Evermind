@@ -154,7 +154,7 @@ test("the backdrop, the display sheet and the home page's pictures keep to the p
     expect((await portrait(tiled.id)).ok()).toBe(true);
   }
   await page.goto("/#/");
-  await page.getByPlaceholder("Search by name, mood…").fill(`Tiled ${stamp}`);
+  await page.getByPlaceholder("Name, mood…").fill(`Tiled ${stamp}`);
   const pictures = page.locator("main a[href*='/characters/'] img");
   await expect(pictures).toHaveCount(3);
   await expect.poll(() => pictures.evaluateAll((all) => all.every((el) => (el as HTMLImageElement).complete

@@ -7,10 +7,13 @@ import sqlite3
 import pytest
 
 from app import db as app_db
+from app.errors import NotFoundError
 from app.providers.base import ProviderEvent
+from app.repositories import conversations as conversations_repo
+from app.repositories import personas as personas_repo
 from app.repositories.base import dumps
 
-from .conftest import FakeProvider, merge_answer, passes_after_the_facts, send
+from .conftest import FakeProvider, extract, merge_answer, passes_after_the_facts, send
 from .helpers import add_model
 
 SETTING = "default_persona_id"
@@ -170,6 +173,133 @@ async def test_a_conversation_whose_persona_is_gone_is_played_as_the_marked_one(
     assert (await client.get(f"/api/conversations/{convo['id']}")).json()["persona_id"] is None
     await send(client, convo["id"])
     assert "\nAlex:" in fake_provider.captured["payload"].stop
+
+
+async def play_as(client, convo_id, persona_id, **fields):
+    return await client.patch(f"/api/conversations/{convo_id}",
+                              json={"persona_id": persona_id, **fields})
+
+
+async def test_a_conversation_played_as_another_persona_names_it_from_the_next_reply(
+        client, fake_provider):
+    await make_persona(client, "Alex")
+    morgan = await make_persona(client, "Morgan")
+    await connect(client)
+    convo = await start(client)
+
+    resp = await play_as(client, convo["id"], morgan["id"])
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["persona_id"] == morgan["id"]
+    await send(client, convo["id"])
+    assert "\nMorgan:" in fake_provider.captured["payload"].stop
+    # What is written keeps the name it was written with.
+    after = (await client.get(f"/api/conversations/{convo['id']}")).json()
+    assert greeting(after) == "Hello Alex."
+
+
+async def test_once_played_as_another_persona_the_memory_reads_every_message_of_the_player_under_it(
+        client, fake_provider):
+    """As the panel says it after the change: the earlier messages too carry the new name."""
+    await make_persona(client, "Alex")
+    morgan = await make_persona(client, "Morgan")
+    await connect(client)
+    convo = await start(client)
+    await send(client, convo["id"])
+
+    await play_as(client, convo["id"], morgan["id"])
+    await extract(client, convo["id"], {"facts": [], "summary": "They met."})
+
+    read = fake_provider.captured["payload"].messages[0]["content"]
+    assert "Morgan (turn 1): Hello there" in read
+    assert "Alex (turn" not in read
+
+
+async def test_no_persona_asked_for_on_purpose_plays_as_user_when_none_is_marked(
+        client, fake_provider):
+    alex = await make_persona(client, "Alex")
+    await connect(client)
+    convo = await start(client)
+    await client.put(f"/api/personas/{alex['id']}", json={"is_default": False})
+
+    resp = await play_as(client, convo["id"], None)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["persona_id"] is None
+    await send(client, convo["id"])
+    assert "\nUser:" in fake_provider.captured["payload"].stop
+
+
+async def test_a_change_that_does_not_name_the_persona_leaves_it(client):
+    alex = await make_persona(client, "Alex")
+    convo = await start(client)
+
+    resp = await client.patch(f"/api/conversations/{convo['id']}", json={"title": "Crypt run"})
+
+    assert resp.status_code == 200, resp.text
+    assert (resp.json()["persona_id"], resp.json()["title"]) == (alex["id"], "Crypt run")
+
+
+async def test_a_persona_that_is_not_there_is_refused_and_nothing_is_written(client):
+    alex = await make_persona(client, "Alex")
+    convo = await start(client)
+
+    resp = await play_as(client, convo["id"], "gone", title="Crypt run", summary="They met.")
+
+    assert resp.status_code == 404, resp.text
+    assert resp.json() == {"error": "Persona not found.", "kind": "not_found",
+                           "resource": "persona"}
+    after = (await client.get(f"/api/conversations/{convo['id']}")).json()
+    assert (after["persona_id"], after["title"], after["summary"]) == (alex["id"], "", "")
+
+
+async def test_a_persona_deleted_while_the_change_is_made_is_not_written(client, monkeypatch):
+    alex = await make_persona(client, "Alex")
+    morgan = await make_persona(client, "Morgan")
+    convo = await start(client)
+    real = personas_repo.get
+
+    async def deleted_once_looked_at(db, persona_id):
+        found = await real(db, persona_id)
+        # Deleted by another request between the first look and the write.
+        monkeypatch.setattr(personas_repo, "get", real)
+        other = await app_db.connect()
+        try:
+            await other.execute("DELETE FROM personas WHERE id = ?", (persona_id,))
+            await other.commit()
+        finally:
+            await other.close()
+        return found
+
+    monkeypatch.setattr(personas_repo, "get", deleted_once_looked_at)
+    resp = await play_as(client, convo["id"], morgan["id"])
+
+    assert (resp.status_code, resp.json().get("resource")) == (404, "persona"), resp.text
+    after = (await client.get(f"/api/conversations/{convo['id']}")).json()
+    assert after["persona_id"] == alex["id"]
+
+
+async def test_the_conversations_store_writes_the_persona_or_none(client):
+    alex = await make_persona(client, "Alex")
+    morgan = await make_persona(client, "Morgan")
+    convo = await start(client)
+    db = await app_db.connect()
+    try:
+        moved = await conversations_repo.update(db, convo["id"], {"persona_id": morgan["id"]})
+        assert moved["persona_id"] == morgan["id"]
+        assert (await conversations_repo.update(db, convo["id"], {"persona_id": None}))[
+            "persona_id"] is None
+        with pytest.raises(NotFoundError):
+            await conversations_repo.update(db, convo["id"], {"persona_id": "gone",
+                                                              "summary": "They met."})
+        kept = await conversations_repo.get(db, convo["id"], with_messages=False)
+        assert (kept["persona_id"], kept["summary"]) == (None, "")
+        # Not named: left as it is.
+        await conversations_repo.update(db, convo["id"], {"persona_id": alex["id"]})
+        kept = await conversations_repo.update(db, convo["id"], {"title": "Crypt run"})
+        assert kept["persona_id"] == alex["id"]
+    finally:
+        await db.close()
 
 
 GONE = pytest.mark.parametrize("setting", [SETTING, "default_connection_id"])

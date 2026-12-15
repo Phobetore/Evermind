@@ -159,7 +159,9 @@ describe("a reply taken back by the next window", () => {
     const whole = words(40).join("").trimEnd();
     expect((await messagesOf(b, id))[2]).toMatchObject({ variants: ["First.", whole], active_index: 1 });
     expect(store.model.runs).toHaveLength(2);
-    store.model.queue("run", { pieces: words(40), every: 500 });
+    // Other words: those of the reply said again would add nothing to it.
+    const more = words(80).slice(40);
+    store.model.queue("run", { pieces: more, every: 500 });
     await b.data.turns.start({ conversation_id: id, mode: "continue" });
     await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
     b.host.halt();
@@ -167,7 +169,7 @@ describe("a reply taken back by the next window", () => {
     const after = watch(c, id);
     await until(() => after.over, 5 * MINUTE);
     const reply = (await messagesOf(c, id))[2];
-    expect(reply.variants).toEqual(["First.", `${whole} ${whole}`]);
+    expect(reply.variants).toEqual(["First.", `${whole} ${more.join("").trimEnd()}`]);
     expect(store.model.runs).toHaveLength(3);
     expect(await messagesOf(c, id)).toHaveLength(3);
   });

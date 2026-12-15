@@ -4,9 +4,10 @@
 // a whole reply measured. Arguments in Python's order. Python's `x or y` falls back on 0, ""
 // and null alike, and is kept so.
 
-import { autoTitle, CONTINUE_INSTRUCTION } from "./chat";
+import { activeContent, autoTitle, CONTINUE_INSTRUCTION } from "./chat";
 import type { PromptStats } from "./chat";
-import { isPySpace, pyRound, pyStrip } from "./text";
+import { cutRepeat } from "./repeats";
+import { pyRound, pyStrip } from "./text";
 import { estimateTokens } from "./tokens";
 
 /** A message of the story as the turn reads it. */
@@ -50,6 +51,14 @@ function sentAs(messages: readonly TurnMessage[], clientId: string | null): Turn
   return messages.find((m) => (m.meta || {}).client_id === clientId) ?? null;
 }
 
+/** Which versions of a reply were stopped for repeating themselves, by their index as a string. */
+const stoppedForRepeating = (meta: unknown) => record(record(meta).repeated);
+
+/** Whether the version of a reply shown repeats itself: its text loops, or it was stopped for
+ *  repeating itself, its text then keeping the first time of the repeat. */
+const repeats = (message: TurnMessage) =>
+  Object.hasOwn(stoppedForRepeating(message.meta), String(message.active_index || 0)) || cutRepeat(activeContent(message)) !== null;
+
 /** Why a turn is refused, or what it reads and writes. */
 export function turnShape(
   messages: readonly TurnMessage[],
@@ -88,6 +97,9 @@ export function turnShape(
   if (!last || last.role !== "assistant") {
     return refused("nothing_to_continue", "Nothing to continue: the last message is not a reply.");
   }
+  // A model is sent it cut before its repeat, so what it adds would be glued to a loop the story
+  // still stores: written again, it helps; continued, it would not.
+  if (repeats(last)) return refused("reply_repeats", "This reply repeats itself: write it again rather than continue it.");
   return {
     ...shape, target: last.id, index: last.active_index,
     continue_line: { role: "user", variants: [CONTINUE_INSTRUCTION], position: last.position + 1 },
@@ -137,17 +149,6 @@ export function joinsTurn(runningMode: string, runningClientId: string | null, m
   return mode === runningMode && clientId === runningClientId && !(mode === "send" && !clientId);
 }
 
-/** What goes between a version and the first piece that continues it, as it is shown. */
-export function liveJoiner(existing: string, first: string): string {
-  return existing && !isPySpace(existing.at(-1) as string) && first && !isPySpace(first[0]) ? " " : "";
-}
-
-/** What goes between a version and the words that continue it, as it is saved: `body` is never
- *  empty. */
-export function continueJoiner(existing: string, body: string): string {
-  return !existing || isPySpace(existing.at(-1) as string) || isPySpace(body[0]) ? "" : " ";
-}
-
 // Under this many characters written, a cut reply that thought first was cut by its thinking.
 const THOUGHT_TOOK_THE_ROOM = 200;
 
@@ -174,10 +175,19 @@ const orEmpty = <T>(value: unknown, empty: T): T =>
 /** Python's `len()` of a string: in code points. */
 const length = (s: string) => [...s].length;
 
-/** The versions, the one shown and the meta that a save writes of a reply: `body` what has
- *  arrived, trimmed and not empty; `target` the reply that gets it, null for a new one; cut short
+/** The mark of a version stopped for repeating itself: the AI that wrote it, and what a model is
+ *  sent of it. */
+export interface RepeatMark {
+  model_id: string | null;
+  sent: string;
+}
+
+/** The versions, the one shown and the meta that a save writes of a reply: `body` what the turn
+ *  adds to it, as it is kept and not empty (a continuation's already joined to `existing`, the
+ *  version it goes on with); `target` the reply that gets it, null for a new one; cut short
  *  unless `ending` says how a whole version ended; `atCeiling`: it ended at the connection's max
- *  tokens, `sent` the max tokens its request carried. */
+ *  tokens, `sent` the max tokens its request carried; `repeated`: it was stopped for repeating
+ *  itself. */
 export function savedVersion(
   target: TurnMessage | null,
   index: number,
@@ -188,6 +198,7 @@ export function savedVersion(
   atCeiling: boolean,
   sent: number | null,
   cut: CeilingCut | null,
+  repeated: RepeatMark | null = null,
 ): { variants: string[]; active_index: number; meta: Record<string, unknown> } {
   const old = target ? record(target.meta) : {};
   const others = new Set<number>(target ? orEmpty<number[]>(old.interrupted, []) : []);
@@ -198,7 +209,7 @@ export function savedVersion(
   // version: it goes once another is written whole, and holds until then.
   const meta: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(old)) {
-    if (["interrupted", "ceiling", "cut", "usage"].includes(key)) continue;
+    if (["interrupted", "ceiling", "cut", "usage", "repeated"].includes(key)) continue;
     if (key === "truncated" && ending !== null) continue;
     meta[key] = value;
   }
@@ -221,9 +232,14 @@ export function savedVersion(
     cuts[at] = { ...how, thought: how.thought > 0 && length(stored) < THOUGHT_TOOK_THE_ROOM };
   }
   if (Object.keys(cuts).length) meta.cut = cuts;
+  // Stopped for repeating itself, by the same version's index.
+  const stops = { ...(target ? stoppedForRepeating(old) : {}) };
+  delete stops[at];
+  if (repeated !== null) stops[at] = repeated;
+  if (Object.keys(stops).length) meta.repeated = stops;
   if (!target) return { variants: [body], active_index: index, meta };
   const variants = [...target.variants];
-  if (continueMode) variants[index] = existing + continueJoiner(existing, body) + body;
+  if (continueMode) variants[index] = existing + body;
   else variants.push(body);
   return { variants, active_index: index, meta };
 }
@@ -270,8 +286,10 @@ export interface TurnOutcome {
   unanswered: "cleared" | "failure" | null;
 }
 
-/** From the reply as it is saved (`text`), the characters of reasoning, the model's stop and the
- *  kind of a failure the host told. */
+/** From what the turn adds as it is saved (`text`), the characters of reasoning, the model's stop,
+ *  the kind of a failure the host told, whether anything but thinking arrived (`wrote`) and
+ *  whether words are left of it once trimmed (`said`), which a continuation that only says its
+ *  reply again does not keep. */
 export function turnOutcome(
   text: string,
   thought: number,
@@ -279,6 +297,8 @@ export function turnOutcome(
   errorKind: string | null,
   stopped: boolean,
   continueMode: boolean,
+  wrote: boolean,
+  said: boolean,
 ): TurnOutcome {
   if (stopped || errorKind !== null) {
     // What arrived is the reply as far as it goes, every word of it.
@@ -286,8 +306,11 @@ export function turnOutcome(
     return { saved: "cut", failure: stopped ? null : { kind: errorKind as string }, unanswered };
   }
   if (text) return { saved: "whole", failure: null, unanswered: null };
+  // It wrote, but only what the reply already said: nothing to add, however long it thought.
+  if (continueMode && said) return { saved: null, failure: { kind: "nothing_added" }, unanswered: null };
   const why = whyUnwritten(text, thought, stop);
-  if (why) return { saved: null, failure: why, unanswered: "failure" };
+  // Blanks, or a line trimming takes away: it did not only think.
+  if (why && !(why.kind === "model_only_thought" && wrote)) return { saved: null, failure: why, unanswered: "failure" };
   if (continueMode) return { saved: null, failure: { kind: "nothing_added" }, unanswered: null };
   return { saved: null, failure: { kind: "model_empty" }, unanswered: "failure" };
 }

@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { API } from "../playwright.config";
 import { MOCK, MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, rootAt, t } from "./fixtures";
 import { answerSpending, dayBefore, inWords, month, nothing, year } from "./spending.fixture";
@@ -71,8 +72,8 @@ test("real replies are counted and priced", async ({ page, request }) => {
     const cheap = await conversationOn(request, ai.id, 2100);
     for (const content of ["Tell me.", "And then?"]) await chat(request, { conversation_id: cheap.id, mode: "send", content });
     await page.goto("/#/spending");
-    // Two decimals, never "$0.0042".
-    await expect(total(page)).toHaveText("less than $0.01");
+    // Two significant figures under ten cents: what the two replies cost, not "less than $0.01".
+    await expect(total(page)).toHaveText("$0.0042");
 
     const dear = await conversationOn(request, ai.id, 2100000);
     for (const content of ["Tell me.", "And then?"]) await chat(request, { conversation_id: dear.id, mode: "send", content });
@@ -116,7 +117,9 @@ test("an ai without a price says its tokens and takes one", async ({ page, reque
     await detail(page).getByLabel("Written").press("Tab");
     await expect(detail(page)).toContainText("Also applied to your earlier call, which had no price.");
     await page.getByRole("button", { name: "Close" }).click();
-    await expect(line(page, name)).toContainText("less than $0.01");
+    // A few hundred tokens at 3 and 15 the million: a fraction of a cent, said with its figures.
+    await expect(line(page, name)).toContainText(/\$0\.00\d+/);
+    await expect(line(page, name)).not.toContainText("less than");
   } finally {
     await request.delete(`${API}/api/models/${ai.id}`);
     const services = await (await request.get(`${API}/api/connections`)).json();
@@ -192,7 +195,7 @@ test("a row says what it holds", async ({ page }) => {
   await answerSpending(page);
   await page.goto("/#/spending");
   await expect(line(page, "Gateway")).toContainText("price not given");
-  await expect(line(page, "Aurore")).toContainText("less than $0.01");
+  await expect(line(page, "Aurore")).toContainText("$0.0042");
   await page.getByRole("button", { name: "By use" }).click();
   await expect(line(page, "Replies")).toContainText("$0.10 + 184 calls without a price");
   await expect(line(page, "Replies")).toContainText("of which 4 retried attempts");
@@ -215,13 +218,13 @@ test("what was spent outside replies and in the days before follows the rule of 
   // Memory passes on an AI with no price, and days before that held only such calls.
   said = (s) => ({ ...s, outside_replies: { cost: 0, calls: 40, unpriced_calls: 40, free_calls: 0 }, previous: { cost: 0, unpriced_calls: 12 } });
   await page.goto("/#/spending");
-  await expect(outside).toHaveText("of which price not given outside replies: automatic memory, card assistant…");
+  await expect(outside).toHaveText("of which price not given outside replies: automatic memory, card assistant, speed tests…");
   await expect(before).toHaveText("The 30 days before: price not given");
 
   // Both, and a true nothing.
   said = (s) => ({ ...s, outside_replies: { cost: 1.58, calls: 62, unpriced_calls: 21, free_calls: 0 }, previous: { cost: 0, unpriced_calls: 0 } });
   await page.reload();
-  await expect(outside).toHaveText("of which $1.58 + 21 calls without a price outside replies: automatic memory, card assistant…");
+  await expect(outside).toHaveText("of which $1.58 + 21 calls without a price outside replies: automatic memory, card assistant, speed tests…");
   await expect(before).toHaveText("The 30 days before: nothing");
 
   // Every call outside replies to a free AI: no such line. Days never counted: none either.
@@ -461,6 +464,82 @@ test("clearing needs a choice and says what goes", async ({ page }) => {
   expect(await page.evaluate(() => [window.scrollY, document.querySelector("main")?.scrollTop ?? 0])).toEqual([0, 0]);
 });
 
+test.describe("on a device in Paris", () => {
+  test.use({ timezoneId: "Europe/Paris" });
+
+  const year = new Date().getFullYear();
+  /** Three calls of 30 November, the last at a quarter past ten at night in Paris. */
+  const oneDay = { calls: 3, first: `${year}-11-30T08:00:00.000+00:00`, last: `${year}-11-30T21:15:00.000+00:00` };
+  /** The clearing's count is what `counted` says when it is asked. */
+  async function countedAs(page: Page, counted: () => typeof oneDay) {
+    await page.route("**/api/spending**", async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() !== "DELETE" || url.searchParams.get("dry_run") !== "1") return route.fallback();
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(counted()) });
+    });
+  }
+  const day = (locale: string, month: number, date: number) =>
+    new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" }).format(new Date(year, month - 1, date, 12));
+
+  for (const locale of ["en", "fr"] as const) {
+    test(`clearing calls all of one day says that day once, two days as two, and one call as one, in ${locale}`, async ({ page }) => {
+      await inLocale(page, locale);
+      await answerSpending(page);
+      let counted = oneDay;
+      await countedAs(page, () => counted);
+      await page.goto("/#/spending");
+      await expect(total(page)).toBeVisible();
+      await page.getByRole("button", { name: t("spending.clear.open", undefined, locale) }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("radio", { name: t("spending.clear.all", undefined, locale) }).check();
+      await expect(sheet).toContainText(t("spending.clear.countSameDay", { count: "3", first: day(locale, 11, 30) }, locale));
+
+      // A quarter past midnight in Paris is the next day there, though still the 30th in UTC.
+      counted = { ...oneDay, last: `${year}-11-30T23:15:00.000+00:00` };
+      await sheet.locator("input[type=date]").fill(`${year}-12-02`);
+      await expect(sheet).toContainText(
+        t("spending.clear.count", { count: "3", first: day(locale, 11, 30), last: day(locale, 12, 1) }, locale));
+
+      // One call is one call on its day, not calls all of that day.
+      counted = { calls: 1, first: oneDay.first, last: oneDay.first };
+      await sheet.locator("input[type=date]").fill(`${year}-12-03`);
+      await expect(sheet).toContainText(t("spending.clear.count", { count: "1", first: day(locale, 11, 30) }, locale));
+    });
+  }
+
+  /** What the export's sentence names in each language: where the file opens, and whose times it holds. */
+  const sheetWords = {
+    en: ["spreadsheet", "this device's"],
+    fr: ["tableur", "cet appareil"],
+    de: ["Tabellenkalkulation", "dieses Geräts"],
+    es: ["hoja de cálculo", "este dispositivo"],
+  } as const;
+
+  for (const locale of ["en", "fr", "de", "es"] as const) {
+    test(`the export's sentence and one day's clearing fit a phone with a 32 px root, in ${locale}`, async ({ page }) => {
+      await inLocale(page, locale);
+      await rootIs32(page);
+      await page.setViewportSize({ width: 320, height: 640 });
+      await answerSpending(page);
+      await countedAs(page, () => oneDay);
+      await page.goto("/#/spending");
+      await expect(total(page)).toBeVisible();
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: t("spending.export", undefined, locale) }).click();
+      const name = (await download).suggestedFilename();
+      const said = page.getByRole("status").filter({ hasText: t("spending.exported", { name }, locale) });
+      await expect(said).toBeVisible();
+      for (const words of sheetWords[locale]) await expect(said).toContainText(words);
+      await fits(page);
+      await page.getByRole("button", { name: t("spending.clear.open", undefined, locale) }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("radio", { name: t("spending.clear.all", undefined, locale) }).check();
+      await expect(sheet).toContainText(t("spending.clear.countSameDay", { count: "3", first: day(locale, 11, 30) }, locale));
+      await fits(page);
+    });
+  }
+});
+
 test("the export saves a file and says so", async ({ page }) => {
   await answerSpending(page);
   await page.goto("/#/spending");
@@ -468,8 +547,86 @@ test("the export saves a file and says so", async ({ page }) => {
   await page.getByRole("button", { name: "Export (CSV)" }).click();
   const name = (await download).suggestedFilename();
   expect(name).toMatch(/^evermind-spending-.+\.csv$/);
-  await expect(page.getByRole("status").filter({ hasText: `File saved: ${name}` })).toBeVisible();
+  await expect(page.getByRole("status").filter({
+    hasText: `File saved: ${name}. It opens in a spreadsheet; the times are this device's.`,
+  })).toBeVisible();
 });
+
+// The decimal mark is the device's (Playwright's locale), whatever language the interface speaks:
+// the spreadsheet that opens the file is the one on the device.
+for (const [device, shown, decimal] of [
+  ["en-US", "fr", "point"], ["fr-FR", "en", "comma"], ["de-DE", "en", "comma"], ["es-ES", "en", "comma"],
+] as const) {
+  test.describe(`on a device in ${device}`, () => {
+    test.use({ locale: device });
+
+    test(`the export asks for a sheet with the device's decimal mark, the interface in ${shown}`, async ({ page }) => {
+      await inLocale(page, shown);
+      const asked = await answerSpending(page);
+      await page.goto("/#/spending");
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: t("spending.export", undefined, shown) }).click();
+      await download;
+      const url = asked.exported.at(-1)!;
+      expect([url.searchParams.get("sheet"), url.searchParams.get("decimal")]).toEqual(["1", decimal]);
+      expect(url.searchParams.get("tzo")).toMatch(/^-?\d+$/);
+      // The period shown is the period exported.
+      expect(url.searchParams.get("to")).toBe(dayBefore(0));
+    });
+  });
+}
+
+/** "2026-11-30 21:04:05": an instant as a spreadsheet in `zone` is given it, to the second. */
+function sheetTime(instant: string, zone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    second: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(instant)).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+for (const [device, zone, separator, cost] of [
+  ["en-US", "America/New_York", ",", "0.0312"],
+  ["fr-FR", "Europe/Paris", ";", "0,0312"],
+] as const) {
+  test.describe(`on a device in ${device}, in ${zone}`, () => {
+    test.use({ locale: device, timezoneId: zone });
+
+    test("the file of a real reply opens in its spreadsheet, at its own times", async ({ page, request }) => {
+      await request.delete(`${API}/api/spending`);
+      await forgetServices(request, "/many/");
+      const made = await request.post(`${API}/api/models`, {
+        data: {
+          service: { provider: "openai-compatible", base_url: MANY, api_key: "sk-e2e-sheet", family: "openrouter" },
+          models: [{ model: "nacre/nacre-chat-8b", name: "Nacre Sheet" }],
+        },
+      });
+      expect(made.ok()).toBe(true);
+      const ai = (await made.json()).models[0];
+      try {
+        const convo = await conversationOn(request, ai.id, 31200);
+        await chat(request, { conversation_id: convo.id, mode: "send", content: "Tell me." });
+        // The reply as a program reads it: its id and its start, in UTC.
+        const bare = (await (await request.get(`${API}/api/spending/export.csv`)).text()).split("\r\n");
+        const [id, started] = bare.find((l) => l.split(",")[3] === "reply")!.split(",");
+        expect(started).toMatch(/\+00:00$/);
+
+        await page.goto("/#/spending");
+        const download = page.waitForEvent("download");
+        await page.getByRole("button", { name: t("spending.export", undefined, device.slice(0, 2)) }).click();
+        const bytes = await readFile(await (await download).path());
+        expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+        const [header, ...lines] = bytes.subarray(3).toString("utf8").split("\r\n");
+        expect(header.startsWith(["id", "started_at", "ended_at", "purpose"].join(separator))).toBe(true);
+        const reply = lines.find((l) => l.startsWith(`${id}${separator}`))!;
+        expect(reply.startsWith(`${id}${separator}${sheetTime(started, zone)}${separator}`)).toBe(true);
+        expect(reply).toContain(`${separator}${cost}${separator}`);
+      } finally {
+        await forgetServices(request, "/many/");
+      }
+    });
+  });
+}
 
 test("side by side on a wide screen @desktop", async ({ page }) => {
   await answerSpending(page);
@@ -847,7 +1004,7 @@ test("how it is counted says where the amount comes from", async ({ page }) => {
   await expect(how.getByRole("heading", { name: t("spending.detail.sources") })).toBeVisible();
   // Each share that is not zero, as the detail of an AI says them.
   await expect(how.locator("li")).toHaveText([
-    "billed by the service: $1.44", "computed with the service's price: less than $0.01", "estimated: $0.02",
+    "billed by the service: $1.44", "computed with the service's price: $0.0042", "estimated: $0.02",
   ]);
 });
 

@@ -3,12 +3,12 @@ from collections.abc import Awaitable, Callable
 from typing import Literal
 
 import aiosqlite
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, UploadFile
 
 from ..db import get_db
 from ..errors import AppError, NotFoundError
 from ..models.schemas import BranchIn, ConversationIn, ConversationPatch, MessagePatch
-from ..prompting.engine import opening_greetings
+from ..prompting.engine import opening_greetings, opening_variant
 from ..repositories import calls as calls_repo
 from ..repositories import characters as characters_repo
 from ..repositories import conversations as repo
@@ -50,6 +50,15 @@ async def list_conversations(character_id: str | None = None,
     return await repo.list_all(db, character_id=character_id)
 
 
+# Before the route of one conversation, which would take "search" for an id.
+@router.get("/conversations/search")
+async def search_conversations(request: Request, q: str = Query("")):
+    """The conversations one of whose messages holds `q`, in the list's order, 30 at most: each with
+    the newest such message's position and the words around them. The page drops its question
+    when a letter follows a pause: a search nobody waits for any more stops."""
+    return await repo.search(q, gone=request.is_disconnected)
+
+
 @router.post("/conversations", status_code=201)
 async def create_conversation(payload: ConversationIn,
                               db: aiosqlite.Connection = Depends(get_db)):
@@ -76,9 +85,13 @@ async def _create_conversation(db: aiosqlite.Connection, payload: ConversationIn
 
     convo = await repo.create(db, fields)
 
-    variants = opening_greetings(character, (persona or {}).get("name"), convo["id"])
+    persona_name = (persona or {}).get("name")
+    variants = opening_greetings(character, persona_name, convo["id"])
     if variants:
-        await repo.add_message(db, convo["id"], "assistant", variants, meta={"greeting": True})
+        # The opening shown when it was started is the one it starts on; the others stay beside it.
+        shown = opening_variant(character, persona_name, convo["id"], payload.opening or 0)
+        await repo.add_message(db, convo["id"], "assistant", variants, active_index=shown,
+                               meta={"greeting": True})
     return await repo.get(db, convo["id"])
 
 
@@ -109,6 +122,7 @@ async def conversation_outlook(convo_id: str, only: Literal["current"] | None = 
 @router.patch("/conversations/{convo_id}")
 async def patch_conversation(convo_id: str, payload: ConversationPatch,
                              db: aiosqlite.Connection = Depends(get_db)):
+    # Only what was sent (model_fields_set): a null persona sent is none, one left out is kept.
     fields = payload.model_dump(exclude_unset=True)
     if fields.get("model_id") is not None:
         # A page from before AIs names a service: its first AI. Nothing is never chosen.
@@ -173,8 +187,10 @@ async def patch_message(message_id: str, payload: MessagePatch,
         variants[index] = payload.content
         # Words of the person's are not where the max tokens cut the model's. Cut short by a stop
         # or a failure, it stays so: the rewrite may only have put a typo right.
-        # Nor why they cut it (``cut``), which goes with the mark.
-        marks = {key: dict((message["meta"] or {}).get(key) or {}) for key in ("ceiling", "cut")}
+        # Nor why they cut it (``cut``), which goes with the mark. Nor where a repeat stopped it
+        # (``repeated``): what a model is sent of it would be the words before the rewrite.
+        marks = {key: dict((message["meta"] or {}).get(key) or {})
+                 for key in ("ceiling", "cut", "repeated")}
         if any(str(index) in mark for mark in marks.values()):
             meta = {k: v for k, v in message["meta"].items() if k not in marks}
             for key, mark in marks.items():

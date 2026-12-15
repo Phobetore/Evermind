@@ -78,17 +78,24 @@ export function CharacterCard({
           }}
           title={character.is_favorite ? t("characters.removeFavoriteTitle") : t("characters.addFavoriteTitle")}
           className={clsx(
-            // Blurred from sm up only: on a phone, 300 cards would make 600 blurred layers, over
-            // backgrounds nearly opaque all the same.
-            "absolute right-3 top-3 z-10 rounded-full border p-2 transition-all sm:backdrop-blur md:p-1.5",
-            // 34px of button, 46px of reachable area, same drawing.
-            "before:absolute before:-inset-1.5 before:content-[''] md:before:content-none",
-            character.is_favorite
-              ? "border-ember-500/60 bg-ink-950/60 text-ember-400"
-              : "hover-actions border-ink-600/60 bg-ink-950/70 text-parchment-dim hover:text-ember-300",
+            // Below md, 46px of reachable area around 34px of drawing: the button is the area, and
+            // its circle is drawn inside it, so that nothing of it reaches past its own box. From md
+            // up, the circle alone.
+            "absolute right-1.5 top-1.5 z-10 rounded-full p-1.5 transition-all md:right-3 md:top-3 md:p-0 md:backdrop-blur",
+            character.is_favorite ? "text-ember-400" : "hover-actions text-parchment-dim hover:text-ember-300",
           )}
         >
-          <Star className={clsx("h-4 w-4", character.is_favorite && "fill-current")} />
+          <span
+            className={clsx(
+              // Blurred from sm up only, the circle's own blur, which the button takes from md up:
+              // on a phone, 300 cards would make 600 blurred layers, over backgrounds nearly opaque
+              // all the same.
+              "block rounded-full border p-2 transition-all sm:max-md:backdrop-blur md:p-1.5",
+              character.is_favorite ? "border-ember-500/60 bg-ink-950/60" : "border-ink-600/60 bg-ink-950/70",
+            )}
+          >
+            <Star className={clsx("h-4 w-4", character.is_favorite && "fill-current")} />
+          </span>
         </button>
       )}
       {/* Over the caption: at 320px a long name comes up behind it. */}
@@ -101,19 +108,18 @@ export function CharacterCard({
         </p>
       )}
 
-      {/* Opaque: the tone glows are translucent, and on light artwork the label would not read. */}
-      <div className="absolute left-3 top-3">
+      {/* Opaque: the tone glows are translucent, and on light artwork the label would not read. It
+          stops short of the star (2rem and its border, 0.75rem from the edge), cut by an ellipsis
+          rather than run under it on the narrowest phone. */}
+      <div className={clsx("absolute left-3 top-3", onToggleFavorite ? "right-[calc(3rem+2px)]" : "right-3")}>
         <Tag
           tone={isScenario ? "arcane" : "ember"}
-          className="!bg-ink-950/85 sm:backdrop-blur-sm"
+          className="max-w-full !bg-ink-950/85 sm:backdrop-blur-sm"
         >
-          {isScenario ? (
-            <span className="inline-flex items-center gap-1">
-              <BookOpenText className="h-3 w-3" /> {t("chat.panel.kindScenario")}
-            </span>
-          ) : (
-            t("chat.panel.kindCharacter")
-          )}
+          {isScenario && <BookOpenText className="mr-1 h-3 w-3 shrink-0" />}
+          <span className="min-w-0 truncate">
+            {isScenario ? t("chat.panel.kindScenario") : t("chat.panel.kindCharacter")}
+          </span>
         </Tag>
       </div>
 

@@ -128,7 +128,8 @@ async def test_starting_answers_at_once_with_an_id_and_the_card_arrives_in_the_s
     assert state == {
         "id": resp.json()["id"], "running": False, "seconds": state["seconds"], "thought": 0,
         "written": len(CARD_JSON), "fields": list(CARD), "lore": 0, "writing": None,
-        "missing": ["lore_entries"], "cut": False, "stopped": False, "error": None,
+        "missing": ["lore_entries"], "cut": False, "unread": False, "stopped": False,
+        "error": None,
     }
     payload = fake_provider.captured["payload"]
     assert "card-writer" in payload.system
@@ -149,7 +150,8 @@ async def test_the_state_while_the_model_writes_names_what_is_done_and_what_is_b
     assert state == {
         "id": job_id, "running": True, "seconds": 12.3, "thought": 300, "written": cut,
         "fields": ["name", "tagline"], "lore": 3, "writing": "lore_entries",
-        "draft": None, "missing": [], "cut": False, "stopped": False, "error": None,
+        "draft": None, "missing": [], "cut": False, "unread": False, "stopped": False,
+        "error": None,
     }
 
     await paced(ProviderEvent(type="delta", text=answer[cut:-1]), None)
@@ -486,6 +488,96 @@ async def test_assist_avoids_duplicating_existing_lore(client, fake_provider):
     assert "Kabukicho" in content
 
 
+def asked(fake_provider) -> str:
+    """What the model was asked, the instructions aside."""
+    return fake_provider.captured["payload"].messages[0]["content"]
+
+
+DRAFT = {"keys": ["Élise"], "content": "Élise keeps the toll bridge."}
+
+
+async def test_the_entry_being_written_is_read_as_those_of_the_book_and_is_none_of_them(
+        client, fake_provider):
+    await add_connection(client)
+    await answers(fake_provider, {"name": "Kenji"})
+    book = [{"keys": ["Kabukicho"], "content": "already written"}]
+    state = await assist(client, prompt="yakuza", existing={"lore_entries": book, "lore_draft": DRAFT})
+    assert "EXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, Élise\n" in asked(fake_provider)
+    assert "toll bridge" not in asked(fake_provider), "an entry of the book is read by its keywords alone"
+    assert "lore_draft" not in state["draft"] and "lore_entries" not in state["draft"]
+
+    # Alone, it is no lorebook: the card is told it lacks one.
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": DRAFT})
+    assert state["draft"] == {"name": "Kenji"}
+    assert "lore_entries" in state["missing"]
+
+
+async def test_an_entry_half_written_is_read_by_the_half_it_has(client, fake_provider):
+    await add_connection(client)
+    await assist(client, prompt="yakuza", existing={"lore_draft": {"keys": ["Élise"], "content": " "}})
+    assert "EXISTING LOREBOOK KEYWORDS (cover other subjects):\nÉlise\n" in asked(fake_provider)
+    assert "BEING WRITTEN" not in asked(fake_provider)
+    await assist(client, prompt="yakuza", existing={"lore_draft": {"keys": [], "content": " She keeps the bridge. "}})
+    assert ("LOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\n"
+            "She keeps the bridge.\n") in asked(fake_provider)
+    assert "LOREBOOK KEYWORDS" not in asked(fake_provider)
+
+
+@pytest.mark.parametrize("draft", [
+    {"keys": [], "content": ""}, {"keys": [" "], "content": " \n"}, {}, None, "Élise", ["Élise"],
+    {"keys": 5, "content": 7},
+])
+async def test_an_entry_with_nothing_in_it_changes_nothing_of_the_request(client, fake_provider, draft):
+    await add_connection(client)
+    existing = {"name": "Kenji", "lore_entries": [{"keys": ["Kabukicho"], "content": "already written"}]}
+    await assist(client, prompt="yakuza", existing=existing)
+    before = fake_provider.captured["payload"]
+    await assist(client, prompt="yakuza", existing={**existing, "lore_draft": draft})
+    assert fake_provider.captured["payload"] == before
+
+
+async def test_an_entry_the_model_writes_on_the_drafts_subject_is_left_out(client, fake_provider):
+    """One keyword of the draft's is enough, whatever its case and its accents: the model gives each
+    entry two to four, and the draft, often unfinished, may have one yet."""
+    await add_connection(client)
+    await answers(fake_provider, {"name": "Kenji", "lore_entries": [
+        {"keys": ["elise"], "content": "The keeper of the bridge, again."},
+        {"keys": ["the toll bridge", "ÉLISE"], "content": "The same, by another name first."},
+        {"keys": ["Docks"], "content": "Where the clan sells salt."},
+    ]})
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": DRAFT})
+    assert [e["keys"] for e in state["draft"]["lore_entries"]] == [["Docks"]]
+    assert state["lore"] == 1
+
+    # With nothing else written, the card got no entry, and is told so.
+    await answers(fake_provider, {"name": "Kenji", "lore_entries": [{"keys": ["elise"], "content": "Again."}]})
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": DRAFT})
+    assert (state["draft"], state["lore"]) == ({"name": "Kenji"}, 0)
+    assert "lore_entries" in state["missing"]
+
+    # A keyword that folds to nothing is no subject: it leaves nothing out.
+    await answers(fake_provider, {"name": "Kenji", "lore_entries": [{"keys": ["\u0301", "Docks"], "content": "c"}]})
+    state = await assist(client, prompt="yakuza", existing={"lore_draft": {"keys": ["\u0300"], "content": "c"}})
+    assert state["lore"] == 1
+
+
+async def test_a_draft_too_long_for_the_ai_is_not_blamed_on_the_brief(client, fake_provider):
+    """Its keywords are sent whole: they can outgrow the context."""
+    await add_connection(client, context_size=16_384)
+    resp = await client.post("/api/characters/assist", json={
+        "prompt": "A seller of maps", "existing": {"lore_draft": {"keys": ["y" * 60_000], "content": "c"}}})
+    assert resp.status_code == 422 and resp.json()["kind"] == "card_too_long", resp.text
+
+
+async def test_a_long_draft_with_no_keyword_is_sent_by_its_start(client, fake_provider):
+    """Its first 300 characters tell its subject: the rest would weigh on every call."""
+    await add_connection(client, context_size=16_384)
+    await answers(fake_provider, {"name": "Kenji"})
+    await assist(client, prompt="A seller of maps", existing={"lore_draft": {"keys": [], "content": "y" * 60_000}})
+    content = fake_provider.captured["payload"].messages[0]["content"]
+    assert "y" * 300 + "…\n" in content and "y" * 301 not in content
+
+
 async def test_assist_reads_lore_entries_from_a_list_only_and_their_keys_as_a_drafts(
         client, fake_provider):
     """A lorebook that is no list holds no entry, and fails no request. The keys of an entry
@@ -659,3 +751,118 @@ async def test_an_empty_card_is_logged_with_the_names_of_the_fields_it_had(
         f'{len(answer)} characters, ends with "{answer}"')
     assert "model_empty" in failed.getMessage()
     assert all(r.exc_info is None for r in caplog.records)
+
+
+# An alternate opening whose line of dialogue a model opened and closed on straight quotes left
+# unescaped, the second before a comma: no reading takes it as text.
+STRAY_OPENING = '"*She leans in.* "Closer", she whispers."'
+
+
+def with_stray_quote(card: dict) -> str:
+    answer = json.dumps(card)
+    opening = json.dumps(card["alternate_greetings"][0])
+    assert opening in answer
+    return answer.replace(opening, STRAY_OPENING)
+
+
+async def test_the_fields_past_an_opening_that_cannot_be_read_are_kept_and_it_is_said_unread(
+        client, fake_provider, caplog):
+    await add_connection(client)
+    answer = with_stray_quote({**CARD, "lore_entries": LORE[:1]})
+    fake_provider.script = [ProviderEvent(type="delta", text=answer), ProviderEvent(type="done")]
+    state = await assist(client)
+    assert state["draft"]["example_dialogues"] == CARD["example_dialogues"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert state["draft"]["lore_entries"] == LORE[:1]
+    assert "alternate_greetings" not in state["draft"]
+    assert state["missing"] == ["alternate_greetings"]
+    assert (state["unread"], state["cut"], state["stopped"], state["error"]) == (
+        True, False, False, None)
+
+    # Where the reading stopped, and what is around it: never the whole answer.
+    [line] = warnings_of(caplog)
+    at = answer.index(STRAY_OPENING) - 1
+    assert line.getMessage() == (
+        f"card assistant: an answer could not be read past character {at} of {len(answer)}, in "
+        f"alternate_greetings, missing ['alternate_greetings']: \"{answer[at - 60:at + 60]}\"")
+    assert "She draws prophetic cards" not in caplog.text
+
+
+async def test_a_line_of_dialogue_in_straight_quotes_followed_by_words_is_read_whole(
+        client, fake_provider, caplog):
+    await add_connection(client)
+    card = {**CARD, "alternate_greetings": ['*She leans in.* "Closer now" she whispers.']}
+    answer = json.dumps(card).replace('\\"', '"')
+    fake_provider.script = [ProviderEvent(type="delta", text=answer), ProviderEvent(type="done")]
+    state = await assist(client)
+    assert state["draft"]["alternate_greetings"] == card["alternate_greetings"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert (state["missing"], state["unread"]) == (["lore_entries"], False)
+    assert warnings_of(caplog) == []
+
+
+async def test_an_answer_cut_short_is_not_said_unread(client, fake_provider):
+    await add_connection(client)
+    answer = with_stray_quote(CARD)
+    answer = answer[:answer.index('"example_dialogues"') + 30]
+    fake_provider.script = [ProviderEvent(type="delta", text=answer),
+                            ProviderEvent(type="done", stop="length")]
+    state = await assist(client)
+    assert (state["cut"], state["unread"]) == (True, False)
+    assert "example_dialogues" not in state["draft"]
+    assert "alternate_greetings" not in state["draft"], "an opening cut at a quote is no opening"
+
+
+async def test_an_answer_cut_short_keeps_the_fields_past_an_opening_that_cannot_be_read(
+        client, fake_provider, caplog):
+    await add_connection(client)
+    answer = with_stray_quote({**CARD, "lore_entries": LORE[:1]})
+    answer = answer[:answer.index('"lore_entries"') + 30]
+    fake_provider.script = [ProviderEvent(type="delta", text=answer),
+                            ProviderEvent(type="done", stop="length")]
+    state = await assist(client)
+    assert state["draft"]["example_dialogues"] == CARD["example_dialogues"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert "alternate_greetings" not in state["draft"]
+    assert state["missing"] == ["alternate_greetings", "lore_entries"]
+    assert (state["cut"], state["unread"]) == (True, False)
+    assert warnings_of(caplog) == []
+
+
+async def test_a_stop_past_an_opening_that_cannot_be_read_keeps_what_follows_and_is_no_failure(
+        client, paced, caplog):
+    await add_connection(client)
+    answer = with_stray_quote({**CARD, "lore_entries": LORE[:1]})
+    job_id = await begin(client)
+    await paced(ProviderEvent(type="delta", text=answer[:answer.index('"lore_entries"')]))
+
+    state = (await client.delete(f"/api/characters/assist/{job_id}")).json()
+
+    assert state["draft"]["example_dialogues"] == CARD["example_dialogues"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert "alternate_greetings" not in state["draft"]
+    assert state["missing"] == ["alternate_greetings", "lore_entries"]
+    assert (state["stopped"], state["unread"], state["error"]) == (True, False, None)
+    assert warnings_of(caplog) == []
+
+
+def test_the_keys_asked_for_name_their_subject_and_never_an_everyday_word():
+    assert ("`keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper "
+            "nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use "
+            "anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; "
+            "include spelling variants with and without accents)") in CARD_ASSISTANT_PROMPT
+    assert "proper nouns and common nouns" not in CARD_ASSISTANT_PROMPT
+
+
+async def test_a_line_a_stray_quote_closed_too_early_is_left_out_and_asked_for_again(
+        client, fake_provider):
+    await add_connection(client)
+    answer = json.dumps(CARD).replace(json.dumps(CARD["greeting"]),
+                                      '"*She looks up.* "Well", she says, "you came."')
+    fake_provider.script = [ProviderEvent(type="delta", text=answer), ProviderEvent(type="done")]
+    state = await assist(client)
+    assert "greeting" not in state["draft"], "a greeting cut at a quote is no greeting"
+    assert state["draft"]["alternate_greetings"] == CARD["alternate_greetings"]
+    assert state["draft"]["tags"] == ["fantasy", "mystery"]
+    assert state["missing"] == ["greeting", "lore_entries"]
+    assert state["unread"] is True

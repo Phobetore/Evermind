@@ -1,13 +1,13 @@
 import type {
-  Ai, Character, CharacterTile, CharacterWithLore, Conversation, Installation, LibraryItem, Memory,
+  Ai, Character, CharacterTile, CharacterWithLore, Conversation, ConversationFound, Installation, LibraryItem, Memory,
   Message, Outlook, Persona, ProbeResult, Service, Settings, Spending, SpendingDetail, SpentTotal, TurnEvent,
   TurnState, WayFields, WayListed, Ways,
 } from "@/types";
 import type {
   AiSaved, Asking, AssistInput, AssistState, BenchmarkResult, CharacterInput, ConsolidateResult,
   ConversationInput, ConversationPatch, Cut, ExtractResult, LoreEntryInput, ModelsCreate, ModelUpdate,
-  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SpendingQuery, StoredCard,
-  TurnRequest,
+  OriginalCard, PersonaInput, PortraitSizes, SavedRef, ServiceDraft, ServiceUpdate, SheetForm, SpendingQuery,
+  StoredCard, TurnRequest,
 } from "./types";
 
 /** A few words kept on this device and nowhere else. It never throws: a store that cannot keep
@@ -67,6 +67,9 @@ export interface DataSource {
     ): Promise<Character>;
     /** The card the character was read from, or null for one made here. */
     card(id: string): Promise<StoredCard | null>;
+    /** The characters whose card was read from a file of exactly this text (`OriginalCard.text`),
+     *  the oldest first. Absent, an import asks nothing and makes a card of every file. */
+    sameCard?(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]>;
     /** Her calls stay in Spending under her name; `forgetName`: under no name, her
      *  conversations' titles forgotten with it. */
     remove(id: string, options?: { forgetName?: boolean }): Promise<void>;
@@ -93,6 +96,10 @@ export interface DataSource {
 
   conversations: {
     list(query?: { character_id?: string }): Promise<Conversation[]>;
+    /** The conversations one of whose messages, in the version shown, holds this text as one piece,
+     *  whatever its case and its accents (`fold`), in the list's order, 30 at most; fewer than two
+     *  characters find nothing. Absent, the list searches its titles and names alone. */
+    search?(text: string, asking?: Asking): Promise<ConversationFound[]>;
     get(id: string, asking?: Asking): Promise<Conversation>;
     /** All but the messages, which make a long story megabytes, for a read of what goes with them. */
     withoutMessages(id: string, asking?: Asking): Promise<Conversation>;
@@ -140,7 +147,9 @@ export interface DataSource {
     /** The reply being written for this conversation right now, asked for from this page or
      *  from another device. */
     state(conversationId: string, asking?: Asking): Promise<TurnState>;
-    impersonate(conversationId: string): Promise<{ text: string }>;
+    /** What the model writes as the player's next message, or, given `draft`, what it writes after
+     *  what is typed, which the page joins to it. */
+    impersonate(conversationId: string, draft?: string): Promise<{ text: string }>;
   };
 
   library: {
@@ -217,8 +226,9 @@ export interface DataSource {
     /** One AI, one character or one conversation, over the last 30 days or since the start; every
      *  call when none is named. */
     total(q: { model?: string; card?: string; conversation?: string; days: 30 | "all" }): Promise<SpentTotal>;
-    /** Every call of the period, one a line: the one view call by call, and it leaves the page. */
-    exportCsv(q: SpendingQuery): Promise<{ blob: Blob; filename: string }>;
+    /** Every call of the period, one a line: the one view call by call, and it leaves the page.
+     *  `sheet`: the form a spreadsheet on the device opens; without it, the form a program reads. */
+    exportCsv(q: SpendingQuery, sheet?: SheetForm): Promise<{ blob: Blob; filename: string }>;
     /** Without `before`, everything. `dryRun`: what would go, and nothing goes. */
     clear(q: { before?: string; dryRun: boolean }): Promise<
       { calls: number; first: string | null; last: string | null } | { deleted: number; since: string }>;
