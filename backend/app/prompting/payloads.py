@@ -39,6 +39,7 @@ MIN_GROUP_FACTS = 3  # a pass's facts are worth merging among themselves from th
 
 MAX_FORGOTTEN_SHOWN = 12  # what the person took out that a pass is told not to write again
 FORGOTTEN_WORDS = 25  # of each, enough to know it by
+DRAFT_TOLD = 300  # characters of an entry being written with no keyword: enough to know its subject
 
 
 def prompt_tokens(payload: PromptPayload) -> int:
@@ -259,9 +260,19 @@ def drafted_entry(existing: dict | None) -> tuple[list[str], str]:
     return words(draft.get("keys")), text_of(draft.get("content"))
 
 
+def draft_told(content: str) -> str:
+    """What the card prompt says of an entry being written with no keyword: its first characters,
+    enough to know its subject, and a mark where they are cut. A long draft sent whole would weigh
+    on every call of the assistant."""
+    if len(content) <= DRAFT_TOLD:
+        return content
+    return content[:DRAFT_TOLD].rstrip() + "\u2026"
+
+
 def build_card_payload(prompt: str, kind: str, existing: dict | None) -> PromptPayload:
     """The prompt that turns a creator's brief into a card draft. An entry of the lorebook is told
-    by its keywords, and so is the one being written; while that one has none, by its content."""
+    by its keywords, and so is the one being written; while that one has none, by the start of its
+    content."""
     kind_line = (
         "The card is a SCENARIO (the AI narrates the world and plays every character except the player)."
         if kind == "scenario"
@@ -283,7 +294,7 @@ def build_card_payload(prompt: str, kind: str, existing: dict | None) -> PromptP
                      + ", ".join(dict.fromkeys(known_keys)))
     if drafted_content and not drafted_keys:
         parts.append("LOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\n"
-                     + drafted_content)
+                     + draft_told(drafted_content))
 
     parts.append("Reply with the JSON now.")
 

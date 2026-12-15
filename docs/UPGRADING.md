@@ -99,7 +99,8 @@ database does not change. Read it to know what changes.
   for a name where a story begins, and lets a conversation change its persona.
   With no persona, the AI still reads "User". The card assistant is told of the
   entry you are typing and have not added, by its keywords as for those of the
-  lorebook, or by its content while it has none, so that it covers other
+  lorebook, or while it has none by its content, its first 300 characters
+  followed by "…" when it is longer, so that it covers other
   subjects; an entry it writes all the same under one of those keywords is not
   added, and with nothing typed its request is the one it was. Nothing else of
   what is sent moves: no prompt, no rule, no field.
@@ -134,8 +135,9 @@ database does not change. Read it to know what changes.
     entry being written, `{"keys": ["..."], "content": "..."}`, either of which
     may be missing. An entry the AI writes that has one of its keys, whatever the
     case and the accents, is left out of the card's draft. The entry being written
-    is not given back there, nor counted as a lorebook. Missing or empty, it
-    changes nothing.
+    is not given back there, nor counted as a lorebook. With no key, the AI is
+    sent the first 300 characters of its content and "…" if there are more.
+    Missing or empty, it changes nothing.
   - Each conversation of `GET /api/conversations` carries `fact_count`: its facts
     in force, those neither forgotten nor set aside as out of date.
   - A branch made on a message of the person's carries, on that message,

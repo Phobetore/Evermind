@@ -562,10 +562,20 @@ async def test_an_entry_the_model_writes_on_the_drafts_subject_is_left_out(clien
 
 
 async def test_a_draft_too_long_for_the_ai_is_not_blamed_on_the_brief(client, fake_provider):
+    """Its keywords are sent whole: they can outgrow the context."""
     await add_connection(client, context_size=16_384)
     resp = await client.post("/api/characters/assist", json={
-        "prompt": "A seller of maps", "existing": {"lore_draft": {"keys": [], "content": "y" * 60_000}}})
+        "prompt": "A seller of maps", "existing": {"lore_draft": {"keys": ["y" * 60_000], "content": "c"}}})
     assert resp.status_code == 422 and resp.json()["kind"] == "card_too_long", resp.text
+
+
+async def test_a_long_draft_with_no_keyword_is_sent_by_its_start(client, fake_provider):
+    """Its first 300 characters tell its subject: the rest would weigh on every call."""
+    await add_connection(client, context_size=16_384)
+    await answers(fake_provider, {"name": "Kenji"})
+    await assist(client, prompt="A seller of maps", existing={"lore_draft": {"keys": [], "content": "y" * 60_000}})
+    content = fake_provider.captured["payload"].messages[0]["content"]
+    assert "y" * 300 + "…\n" in content and "y" * 301 not in content
 
 
 async def test_assist_reads_lore_entries_from_a_list_only_and_their_keys_as_a_drafts(
