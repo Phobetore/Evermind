@@ -2239,6 +2239,9 @@
     "stopped": false,
     "error": null,
     "existing": {
+     "description": "Small, quick, salt in her hair.",
+     "personality": "Wary, then loyal.",
+     "scenario": "The docks, at dusk.",
      "alternate_greetings": [
       "Mine."
      ]
@@ -2262,15 +2265,14 @@
        "content": "Where the ships come in."
       }
      ],
+     "description": "Small, quick, salt in her hair.",
+     "personality": "Wary, then loyal.",
+     "scenario": "The docks, at dusk.",
      "alternate_greetings": [
       "Mine."
      ]
     },
-    "missing": [
-     "description",
-     "personality",
-     "scenario"
-    ],
+    "missing": [],
     "unread": true,
     "error": null
    }
