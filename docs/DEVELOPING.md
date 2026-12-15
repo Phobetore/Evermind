@@ -231,7 +231,13 @@ stop, edit and send again, the pen and the card assistant all work, and so does
 the memory: a pass every eight replies, Remember and Condense by hand, each under
 a lease in the store, so that two passes are never paid at once. A memory pass is
 a plain call to the platform's models, and a card and the pen plain streams: a
-card whose window goes keeps the fields that were complete. The pen goes on from
+card whose window goes keeps the fields that were complete. A card's answer is read
+and ends as on a server, what follows a part that cannot be read kept and the entry
+being typed left to the person, by the rules recorded in
+`backend/tests/cases/card_draft.json` and answered by `frontend/src/engine/cardJob.ts`.
+What the device keeps of a card under way shares one value of the store with the
+drafts (`dev/all`, 200 kB for them all), so the lorebook it was told of is kept as a
+short hash of each entry's keywords. The pen goes on from
 what is typed, has the server's room and its stop, and its stream is closed at the
 first repeat, or where it begins the character's line, which this host cannot be
 asked to stop at.
