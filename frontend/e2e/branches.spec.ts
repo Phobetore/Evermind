@@ -67,7 +67,7 @@ test("two branches of a story are told apart from it in the list by their number
   await expect(row(branches[1].id)).toContainText(`${title} (3)`);
 });
 
-test("a branch's number stays drawn where its title is cut, in the list and over the story, on a phone and a small one with very large text", async ({ page, request }) => {
+test("a branch's number stays drawn where its title is cut, in the list, over the story and on the card's page, on a phone and a small one with very large text", async ({ page, request }) => {
   const convo = await makeConversation(request);
   await chat(request, {
     conversation_id: convo.id, mode: "send",
@@ -99,6 +99,16 @@ test("a branch's number stays drawn where its title is cut, in the list and over
       const title = page.getByTitle(t("chat.header.renameTitle", undefined, "fr"), { exact: true });
       await expect(title).toHaveText(`${story.title} ${number}`);
       expect(await drawn(title, number), `${number} over the story at ${said}`).toEqual({ glyphs: 1, inside: true });
+    }
+    // And on the card's page, among its conversations.
+    await page.goto(`/#/characters/${story.character_id}`);
+    const theirs = page.locator("section", {
+      has: page.getByRole("heading", { name: t("characters.detail.yourConversationsHeading", undefined, "fr") }),
+    }).getByRole("button");
+    await expect(theirs).toHaveCount(3);
+    for (const [, number] of numbered) {
+      const row = theirs.filter({ hasText: `${story.title} ${number}` });
+      expect(await drawn(row, number), `${number} on the card's page at ${said}`).toEqual({ glyphs: 1, inside: true });
     }
   }
 });

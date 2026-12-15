@@ -5,6 +5,7 @@ import { StartChatModal } from "@/components/cards/StartChatModal";
 import { CardExport } from "@/components/cards/CardExport";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
+import { ConversationTitle } from "@/components/chat/ConversationTitle";
 import { Avatar } from "@/components/ui/Avatar";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PageWait } from "@/components/ui/PageWait";
@@ -202,8 +203,9 @@ function CharacterDetail({ id }: { id: string }) {
                       // At a very large text, the age goes under the title rather than squeezing it to nothing.
                       className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:border-ember-600/40"
                     >
-                      <span className="min-w-[min(6rem,100%)] flex-1 basis-0 truncate font-display text-sm font-medium">
-                        {c.title || t("chatList.untitled")}
+                      {/* Cut as in the list, its number kept: two branches of a long title read the same otherwise. */}
+                      <span className="min-w-[min(6rem,100%)] flex-1 basis-0 font-display text-sm font-medium">
+                        <ConversationTitle title={c.title || t("chatList.untitled")} />
                       </span>
                       <span className="max-w-full shrink-0 text-xs text-mist-dim">
                         {t("chatList.messageCount", { count: c.message_count ?? 0 })} · {timeAgo(conversationShownAt(c), t)}
