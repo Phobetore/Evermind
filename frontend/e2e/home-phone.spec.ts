@@ -127,7 +127,10 @@ for (const locale of LOCALES) {
     await at32(page);
     await opener.click();
     await expect(dialog.locator("h3").first()).toBeVisible();
-    expect(await misfits(page, "dialog[open]")).toEqual([]);
+    // Every word of it, a card's name and its tags too, inside its box, and each icon whole. What the
+    // window scrolls to, and a tagline's lines past its third, are hidden on purpose.
+    const words = await misfits(page, "dialog[open]", { words: true });
+    expect(words.filter((line) => !line.endsWith("are hidden by their box"))).toEqual([]);
     // A card's name goes under its artwork rather than run out of the window beside it.
     const outside = await dialog.locator("h3").evaluateAll((names) => names.filter((name) => {
       const panel = name.closest(".panel")!;

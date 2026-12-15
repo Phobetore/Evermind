@@ -1,4 +1,4 @@
-import { Tag, TagText } from "@/components/ui/Tag";
+import { Tag, TagText, WholeTagText } from "@/components/ui/Tag";
 import { useT } from "@/i18n/useT";
 import { useState } from "react";
 
@@ -13,8 +13,9 @@ export function otherTags(tags: readonly string[]): number {
 
 /** A card's tags as the header shows them, on the page and in the summary: the first eight, each
  *  on one line at most, then a « +N » button that shows the others for this mount. Nothing when
- *  there is none. */
-export function CardTags({ tags }: { tags: string[] }) {
+ *  there is none. `whole`, each is read whole, on as many lines as it takes: where a card is chosen
+ *  by what it is, as in the library. `lang`, the language they are written in, when it is known. */
+export function CardTags({ tags, whole = false, lang }: { tags: string[]; whole?: boolean; lang?: string }) {
   const t = useT();
   const [all, setAll] = useState(false);
   if (tags.length === 0) return null;
@@ -25,7 +26,7 @@ export function CardTags({ tags }: { tags: string[] }) {
       {shown.map((tag, i) => (
         // A card may carry the same tag twice.
         <Tag key={i} className="max-w-full">
-          <TagText tag={tag} />
+          {whole ? <WholeTagText tag={tag} lang={lang} /> : <TagText tag={tag} lang={lang} />}
         </Tag>
       ))}
       {others > 0 && (
