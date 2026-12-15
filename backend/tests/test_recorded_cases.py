@@ -331,6 +331,27 @@ def conversation_shown_at(conversation):
     return asyncio.run(run_it())
 
 
+def story_titles(conversations, source):
+    """The titles a branch of ``source`` is numbered among, sorted."""
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await db.execute("INSERT INTO characters (id, name, created_at, updated_at)"
+                             " VALUES ('c', 'C', '', '')")
+            for c in conversations:
+                await db.execute("INSERT INTO conversations (id, character_id, title, forked_from,"
+                                 " created_at, updated_at) VALUES (?, 'c', ?, ?, '', '')",
+                                 (c["id"], c["title"], c["forked_from"]))
+            rows = await (await db.execute(conversations_repo._STORY_TITLES, (source,))).fetchall()
+            return sorted(row["title"] for row in rows)
+    return asyncio.run(run_it())
+
+
+def branch_meta(meta, copies, ends_on_theirs):
+    """A message's meta in a branch, ``copies`` the facts' ids to their copies'."""
+    return json.loads(conversations_repo._meta_for_branch(json.dumps(meta), copies, ends_on_theirs))
+
+
 def facts_order(facts):
     async def fill(db):
         await db.execute("INSERT INTO characters (id, name, created_at, updated_at) VALUES ('c', 'C', '', '')")
@@ -411,7 +432,7 @@ FUNCTIONS = {f.__name__: f for f in (
     reply_ceiling,
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, conversation_shown_at, facts_order,
-    personas_order, library_order,
+    personas_order, library_order, story_titles, branch_meta,
     card_save, whole_characters, unwritten,
     memory_constants, memory_service.pass_due, memory_service.pass_window,
     memory_service.left_after_reply, memory_service.pass_ceiling, memory_service.second_ask,

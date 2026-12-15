@@ -1020,7 +1020,7 @@ async function story(w: Win, id: string, texts: string[], over: Partial<StoredMe
 }
 
 describe("a branch", () => {
-  test("a branch copies the fields and the messages up to its own, with new ids, the same positions and dates, and a meta without unanswered or client_id", async () => {
+  test("a branch copies the fields and the messages up to its own, with new ids, the same positions and dates, and a meta without the failure or the client_id of a message", async () => {
     fakeClock();
     const { w, id } = await aCard({ greeting: "Hello." });
     const ada = await w.data.personas.create({ name: "Ada", description: "", is_default: true });
@@ -1035,7 +1035,7 @@ describe("a branch", () => {
     const at2 = before.messages![2];
     const branch = await w.data.messages.branch(at2.id);
     expect(branch).toMatchObject({
-      character_id: id, persona_id: ada.id, title: "Night", author_note: "Rain.", wallpaper_opacity: 0.4,
+      character_id: id, persona_id: ada.id, title: "Night (2)", author_note: "Rain.", wallpaper_opacity: 0.4,
       summary: "So far.", forked_from: source.id, model_id: null, model_lost: null,
     });
     expect(branch.id).not.toBe(source.id);
@@ -1047,10 +1047,94 @@ describe("a branch", () => {
       expect(m.id).not.toBe(before.messages![i].id);
       expect(m.conversation_id).toBe(branch.id);
     }
-    expect(branch.messages![2].meta).toEqual({ mode: "ooc" });
+    expect(branch.messages!.slice(1).map((m) => m.meta)).toEqual([{ mode: "ooc" }, { mode: "ooc", unanswered: { kind: "branch_end" } }]);
     expect(await w.data.conversations.get(source.id)).toMatchObject({
       messages: before.messages, title: "Night", summary: "So far.",
     });
+  });
+
+  test("a branch takes its story's title and the first number no conversation of it holds", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const branchAt = async (convo: string) => w.data.messages.branch((await w.data.conversations.get(convo)).messages![0].id);
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+
+    const first = await branchAt(told.id);
+    const second = await branchAt(told.id);
+    const ofTheFirst = await branchAt(first.id);
+    expect([first.title, second.title, ofTheFirst.title]).toEqual(["Crypt run (2)", "Crypt run (3)", "Crypt run (4)"]);
+
+    const other = await start(w, id);
+    await w.data.conversations.update(other.id, { title: "Crypt run" });
+    expect((await branchAt(other.id)).title).toBe("Crypt run (2)");
+    // The conversation the story began as deleted, its branches are still one story.
+    await w.data.conversations.remove(told.id);
+    expect((await branchAt(first.id)).title).toBe("Crypt run (5)");
+  });
+
+  test("a branch is numbered among the titles as they are then, those another window gave too", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    await w.data.conversations.list();
+    const v = await windowOn(store);
+    const theirs = (await v.data.conversations.get(told.id)).messages![0].id;
+    expect((await v.data.messages.branch(theirs)).title).toBe("Crypt run (2)");
+    expect((await w.data.messages.branch(theirs)).title).toBe("Crypt run (3)");
+  });
+
+  test("two branches asked for together in one page are not given the same number, and one that fails holds up none", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await story(w, id, ["one", "two"]);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    const made = await Promise.all(told.messages!.map((m) => w.data.messages.branch(m.id)));
+    expect(made.map((branch) => branch.title).sort()).toEqual(["Crypt run (2)", "Crypt run (3)", "Crypt run (4)"]);
+
+    let refused = 0;
+    w.before = (call, key) => {
+      if (call === "set" && key.startsWith("c/") && refused++ === 0) w.host.failNext("set", "quota_exceeded");
+    };
+    const settled = await Promise.allSettled(told.messages!.map((m) => w.data.messages.branch(m.id)));
+    expect(settled.map((s) => s.status).sort()).toEqual(["fulfilled", "fulfilled", "rejected"]);
+    const titles = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.title] : []));
+    expect(titles.sort()).toEqual(["Crypt run (5)", "Crypt run (6)"]);
+  });
+
+  test("a branch of a story without a title has none, and lists nothing to number it", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await story(w, id, []);
+    w.calls.length = 0;
+    expect((await w.data.messages.branch(told.messages![0].id)).title).toBe("");
+    expect(w.calls.filter((c) => c.call === "list" && c.key === "c/")).toEqual([]);
+  });
+
+  test("a branch that ends on the person's message says so until its reply", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await say(w, told.id, "First turn.", { meta: { client_id: "k" } });
+    await say(w, told.id, "Reply.", { role: "assistant" });
+    await say(w, told.id, "Second turn.", { meta: { unanswered: { kind: "model_empty", message: "Nothing." } } });
+    const { messages } = await w.data.conversations.get(told.id);
+
+    const onAFailure = await w.data.messages.branch(messages![3].id);
+    const onTheirs = await w.data.messages.branch(messages![1].id);
+    const onAReply = await w.data.messages.branch(messages![2].id);
+    for (const branch of [onAFailure, onTheirs]) {
+      expect(branch.messages!.at(-1)!.meta).toEqual({ unanswered: { kind: "branch_end" } });
+      expect(branch.messages!.slice(0, -1).some((m) => "unanswered" in m.meta!)).toBe(false);
+    }
+    expect(onAReply.messages!.some((m) => "unanswered" in m.meta!)).toBe(false);
+    // The story's own marks stay where they were.
+    expect((await w.data.conversations.get(told.id)).messages!.map((m) => m.meta)).toEqual(messages!.map((m) => m.meta));
+
+    // Asked for as Retry asks: the reply comes, and the mark goes with it.
+    await w.story.writeTurn(onTheirs.id, {
+      key: newId(), answering: { id: onTheirs.messages![1].id, at: 1, unanswered: null }, now: at(9),
+      reply: { body: "Reply.", ending: {}, atCeiling: false, sent: null, cut: null },
+    });
+    const after = (await w.data.conversations.get(onTheirs.id)).messages!;
+    expect(after.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
+    expect(after[1].meta).toEqual({});
   });
 
   test("asked twice with one client_id, a branch is made once", async () => {

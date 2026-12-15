@@ -4,7 +4,7 @@ import { conversationShownAt } from "@/lib/utils";
 import { DataError } from "../errors";
 import { checkedAssist } from "./assist";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
-import { checkedPatch, checkedStart, conversationOrder } from "./conversations";
+import { branchMeta, checkedPatch, checkedStart, conversationOrder, storyTitles } from "./conversations";
 import { checkWritable } from "./input";
 import { byFileName } from "./library";
 import * as learning from "./learning";
@@ -21,7 +21,9 @@ import { WholeCharacters } from "./whole";
 
 /** The files of backend/tests/cases/ played here rather than by the engine's cases, which leave
  *  out the same ones (src/engine/cases.test.ts). */
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json", "memory_rules.json", "learning_rules.json"];
+const PLAYED_BY_THE_PAGE = [
+  "input_refusals.json", "list_orders.json", "branches.json", "card_saves.json", "memory_rules.json", "learning_rules.json",
+];
 
 /** The functions of other files played here too: how a model's text is made whole and why an
  *  answer came with nothing written, which this edition does as it reads the host's models (the
@@ -93,6 +95,10 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   conversations_order: (i) => sortedIds(i.conversations as Rows, conversationOrder),
   // The list's own rule, for an edition whose list does not say active_at.
   conversation_shown_at: (i) => conversationShownAt(i.conversation as Rows[number]),
+  story_titles: (i) => storyTitles(i.conversations as Rows, i.source as string).sort(),
+  branch_meta: (i) => branchMeta(
+    i.meta as Record<string, unknown>, new Map(Object.entries(i.copies as Record<string, string>)), i.ends_on_theirs as boolean,
+  ),
   facts_order: (i) => sortedIds(i.facts as Rows, factOrder),
   personas_order: (i) => sortedIds(i.personas as Rows, personaOrder),
   library_order: (i) => [...(i.filenames as string[])].sort(byFileName),

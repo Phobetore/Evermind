@@ -3,7 +3,8 @@
  *  conversation never lacks one, and read with its card, which it does not outlive. */
 import type { Conversation, Message, PlayOverrides } from "@/types";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
-import { openingGreetings, openingVariant, type GreetingCard } from "@/engine/chat";
+import { branchTitle, openingGreetings, openingVariant, type GreetingCard } from "@/engine/chat";
+import { unansweredMeta } from "@/engine/service";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
@@ -397,6 +398,60 @@ async function create(input: ConversationInput): Promise<Conversation> {
   });
 }
 
+/** The titles a branch of `source` is numbered among: up `forked_from` to the conversation its story
+ *  began as, or to its id where it was deleted since, then those of every branch made from it, and
+ *  from those. */
+export function storyTitles(rows: readonly Pick<{ id: string } & story.Line, "id" | "title" | "forked_from">[], source: string): string[] {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const seen = new Set<string>();
+  let root = source;
+  for (let up = byId.get(root)?.forked_from; up && !seen.has(up); up = byId.get(root)?.forked_from) {
+    seen.add(root);
+    root = up;
+  }
+  const told = new Set([root]);
+  // A row may come before the one it was made from: looked through again until none is added.
+  for (let before = -1; before !== told.size;) {
+    before = told.size;
+    for (const row of rows) if (row.forked_from && told.has(row.forked_from)) told.add(row.id);
+  }
+  return rows.filter((row) => told.has(row.id)).map((row) => textOf(row.title));
+}
+
+/** A message's meta in a branch, as the server's `_meta_for_branch` leaves it: nothing was sent
+ *  there, so nothing waits for a reply, but the person's message a branch ends on (`endsOnTheirs`),
+ *  whose reply waits for them to ask for it: no failure. The facts a reply was sent with are named
+ *  by their copies, and one with no copy, merged away since, no more. */
+export function branchMeta(
+  meta: Record<string, unknown>, copies: ReadonlyMap<string, string>, endsOnTheirs: boolean,
+): Record<string, unknown> {
+  const out = unansweredMeta(meta, endsOnTheirs ? { kind: "branch_end" } : null);
+  delete out.client_id;
+  const context = out.context;
+  if (isObject(context) && Array.isArray(context.fact_ids)) {
+    const named = context.fact_ids.flatMap((id: unknown) => (typeof id === "string" && copies.has(id) ? [copies.get(id)!] : []));
+    out.context = { ...context, fact_ids: named };
+  }
+  return out;
+}
+
+/** The last branch of this page being written, or written. */
+let lastBranch: Promise<unknown> = Promise.resolve();
+
+/** Writes the branches of this page one after the other, each once the titles were listed with the
+ *  one before among them: two asked for together are not given the same number. */
+function afterTheLastBranch<T>(write: () => Promise<T>): Promise<T> {
+  const mine = lastBranch.then(write);
+  lastBranch = mine.catch(() => {});
+  return mine;
+}
+
+/** The title of a branch of `source`, numbered among the titles of its story as they are now. A
+ *  conversation without a title gives its branch none, and nothing is listed for it. */
+async function titleOfBranch(title: string, source: string): Promise<string> {
+  return branchTitle(title, []) === "" ? "" : branchTitle(title, storyTitles(await lines(), source));
+}
+
 /** Asked for again under the same client_id, it is the branch made the first time. */
 export async function branch(messageId: string, clientId?: string): Promise<Conversation> {
   checkWritable(clientId ?? "");
@@ -420,21 +475,9 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
     // A version missing under it, as a page: copied, it would be lost for good, and the branch
     // would not say so.
     if (got.versionsLost) throw notFound("message");
-    // Nothing was sent there, so nothing waits for a reply. The facts a reply was sent with are
-    // named by their copies in the branch, and one with no copy, merged away since, no more.
-    const messagesWith = (copies: Map<string, string>) => upTo.map((m): story.StoredMessage => {
-      const meta = { ...m.meta };
-      delete meta.unanswered;
-      delete meta.client_id;
-      const context = meta.context;
-      if (isObject(context) && Array.isArray(context.fact_ids)) {
-        meta.context = {
-          ...context,
-          fact_ids: context.fact_ids.flatMap((f: unknown) => (typeof f === "string" && copies.has(f) ? [copies.get(f)!] : [])),
-        };
-      }
-      return { ...m, id: kv.id32(), meta };
-    });
+    const messagesWith = (copies: Map<string, string>) => upTo.map((m): story.StoredMessage => ({
+      ...m, id: kv.id32(), meta: branchMeta(m.meta ?? {}, copies, m.position === position && m.role === "user"),
+    }));
     const root = got.story;
     // Its own copy of the backdrop: the source's goes with the source. Gone already, there is none.
     const backdrop = root.wallpaper ? await media.copyOf(root.wallpaper) : null;
@@ -443,7 +486,7 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
     const shown = story.backdropOf(root);
     const now = stamp();
     const fields: story.Fields = {
-      character_id: root.character_id, persona_id: root.persona_id, title: root.title, author_note: textOf(root.author_note),
+      character_id: root.character_id, persona_id: root.persona_id, title: "", author_note: textOf(root.author_note),
       model: root.model, client_id: clientId ?? null, forked_from: source, wallpaper: null,
       wallpaper_opacity: root.wallpaper_opacity,
       ...(shown.backdrop === "image" && !backdrop ? CLEARED_BACKDROP : shown),
@@ -459,7 +502,8 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
         copies = made.copies;
         return made;
       },
-      (id, guard) => story.create(id, fields, messagesWith(copies), guard, backdrop),
+      (id, guard) => afterTheLastBranch(async () =>
+        story.create(id, { ...fields, title: await titleOfBranch(textOf(root.title), source) }, messagesWith(copies), guard, backdrop)),
       "start",
     );
     // Deleted while it was made: it does not outlive its card.
