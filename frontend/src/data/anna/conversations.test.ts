@@ -305,6 +305,10 @@ describe("conversations, as the server treats them", () => {
     // A branch is of the moment it was made: no reply was written again in it.
     const branch = await w.data.messages.branch(ofSecond.id);
     expect((await w.data.conversations.list()).find((c) => c.id === branch.id)!.active_at).toBe(branch.created_at);
+    // That reply deleted since, its conversation is still of the moment it was carried on.
+    await w.data.messages.removeFrom(ofSecond.id);
+    const left = (await w.data.conversations.list()).find((c) => c.id === second.id)!;
+    expect([left.message_count, left.last_message_at, left.active_at]).toEqual([1, second.messages![0].created_at, at(30)]);
   });
 
   test("each conversation says the moment it is placed by", async () => {

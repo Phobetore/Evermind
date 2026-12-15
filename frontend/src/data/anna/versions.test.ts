@@ -285,24 +285,27 @@ describe("versions without a limit", () => {
     expect(root.tail.find((m) => m.id === reply.id)!.variants).toHaveLength(2);
   });
 
-  test("only a whole version dates the conversation", async () => {
+  test("only a whole version dates the conversation, and moves it up its list", async () => {
     const { store, a, id, reply } = await scene(1_000);
-    const dated = async () => (await server(store).value<{ updated_at: string }>(`c/${id}`)).updated_at;
-    const before = await dated();
+    const dated = async () => {
+      const root = await server(store).value<{ updated_at: string; rewritten_at?: string }>(`c/${id}`);
+      return [root.updated_at, root.rewritten_at];
+    };
+    const [before] = await dated();
     const at = (n: number, now: string, ending: Record<string, unknown> | null) => a.story.writeVersion(id, {
       key: a.kv.id32(), target: { id: reply.id, at: 2, index: n }, continues: false,
       reply: { body: text(n, 1_000), ending, atCeiling: false, sent: null, cut: null }, now,
     });
     await at(1, "2026-11-29T11:00:00+00:00", null);
-    expect(await dated()).toBe(before);
+    expect(await dated()).toEqual([before, undefined]);
     await at(2, "2026-11-29T12:00:00+00:00", WHOLE);
-    expect(await dated()).toBe("2026-11-29T12:00:00+00:00");
+    expect(await dated()).toEqual(["2026-11-29T12:00:00+00:00", "2026-11-29T12:00:00+00:00"]);
     // Whole as it came, but more than the message holds: cut short, and no date either.
     await a.story.writeVersion(id, {
       key: a.kv.id32(), target: { id: reply.id, at: 2, index: 3 }, continues: false,
       reply: { body: "é".repeat(150_000), ending: WHOLE, atCeiling: false, sent: null, cut: null }, now: "2026-11-29T13:00:00+00:00",
     });
-    expect(await dated()).toBe("2026-11-29T12:00:00+00:00");
+    expect(await dated()).toEqual(["2026-11-29T12:00:00+00:00", "2026-11-29T12:00:00+00:00"]);
   });
 
   test("the versions sent apart are the largest first", async () => {
