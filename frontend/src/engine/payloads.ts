@@ -359,7 +359,7 @@ export interface CardInput {
 
 /** The lorebook entry the creator is writing and has not added: its keywords and its content,
  *  either of which may not be there yet. */
-function draftedEntry(existing: Record<string, unknown> | null): { keys: string[]; content: string } {
+export function draftedEntry(existing: Record<string, unknown> | null): { keys: string[]; content: string } {
   const draft = existing?.lore_draft;
   return isRecord(draft) ? { keys: words(draft.keys), content: textOf(draft.content) } : { keys: [], content: "" };
 }

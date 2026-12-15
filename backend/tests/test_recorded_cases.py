@@ -139,13 +139,14 @@ def card_progress(text, existing):
 
 
 def card_job_end(text, thought, stop_reason, stopped, error, existing):
-    """How a card job ends: its draft, what is missing, and its failure by kind, whose English
-    words are the server's own, and each edition says them in its own."""
+    """How a card job ends: its draft, what is missing, whether part of the answer could not be
+    read, and its failure by kind, whose English words are the server's own, and each edition says
+    them in its own."""
     job = card_assistant.Job("job", None, existing, 0.0, parts=[text], written=len(text),
                              thought=thought, stop_reason=stop_reason, stopped=stopped)
     card_assistant._end(job, None if error is None else AppError(error["error"], kind=error["kind"]))
     failure = job.error and {k: v for k, v in job.error.items() if k != "error"}
-    return {"draft": job.draft, "missing": job.missing, "error": failure}
+    return {"draft": job.draft, "missing": job.missing, "unread": job.unread, "error": failure}
 
 
 def card_brief_fits(connection, brief, times, existing, kind):

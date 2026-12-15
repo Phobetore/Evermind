@@ -113,7 +113,7 @@ const ADAPTERS: Record<string, Adapter> = {
   // The failure by its kind alone, as the server's is recorded: its words are each edition's.
   card_job_end: via(["cardJobEnd"], (i) => {
     const end = engine.cardJobEnd({ ...i, error: i.error && { kind: i.error.kind } });
-    return { draft: end.draft, missing: end.missing, error: end.failure };
+    return { draft: end.draft, missing: end.missing, unread: end.unread, error: end.failure };
   }),
   card_brief_fits: via(["cardBriefFits", "buildCardPayload"], (i) => {
     const brief = i.brief.repeat(i.times);

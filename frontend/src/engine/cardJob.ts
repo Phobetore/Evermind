@@ -1,11 +1,12 @@
 // How a card being written by the assistant is read and how it ends, step for step `_progress`,
-// `_new_entries`, `_end` and `_check_fits` in backend/app/services/card_assistant.py. Failures are
-// given by kind: their words are each edition's.
+// `_new_entries`, `_cleaned`, `_end` and `_check_fits` in backend/app/services/card_assistant.py.
+// Failures are given by kind: their words are each edition's.
 
-import { cleanCardDraft, words, type CardDraft, type DraftLoreEntry } from "./cardDraft";
-import { isRecord, partialJson } from "./llmJson";
-import { buildCardPayload, existingFields } from "./payloads";
-import { whyUnwritten } from "./service";
+import { cardFieldsAfter, cleanCardDraft, words, type CardDraft, type DraftLoreEntry } from "./cardDraft";
+import { fold } from "./excerpt";
+import { isRecord, parseLlmJson, partialJson } from "./llmJson";
+import { buildCardPayload, draftedEntry, existingFields } from "./payloads";
+import { STOPPED_FOR_LENGTH, whyUnwritten } from "./service";
 import { pyLower, pyStrip } from "./text";
 import { estimateTokens } from "./tokens";
 
@@ -31,14 +32,19 @@ const promptTokens = (payload: { system: string; messages: { content?: string | 
   estimateTokens(payload.system) + payload.messages.reduce((n, m) => n + estimateTokens(m.content || ""), 0);
 
 /** The entries that cover something the lorebook does not: one whose every key the book, or an
- *  entry before it, already has is the same subject written again. */
+ *  entry before it, already has is the same subject written again.
+ *
+ *  So is one that has any key of the entry the creator is writing, whatever its case and its
+ *  accents: that one is seldom finished, and may have a single key where the model gives several. */
 function newEntries(entries: DraftLoreEntry[], existing: Record<string, unknown>): DraftLoreEntry[] {
   const book = existing.lore_entries;
   const known = new Set(
     (Array.isArray(book) ? book : []).flatMap((raw) => (isRecord(raw) ? words(raw.keys) : [])).map(same),
   );
+  const drafted = new Set(draftedEntry(existing).keys.map(fold).filter(Boolean));
   const fresh: DraftLoreEntry[] = [];
   for (const entry of entries) {
+    if (entry.keys.some((key) => drafted.has(fold(key)))) continue;
     const keys = entry.keys.map(same);
     if (!keys.every((key) => known.has(key))) {
       fresh.push(entry);
@@ -60,13 +66,19 @@ export interface CardProgress {
   writing: CardField | null;
 }
 
-function progressOf(text: string, existing: Record<string, unknown>): CardProgress & { parsed: Record<string, unknown> } {
-  const [parsed, writing] = partialJson(text);
+/** What is kept of the fields read, without the lorebook's entries the card already has. */
+function cleanedOf(parsed: Record<string, unknown>, existing: Record<string, unknown>): CardDraft {
   const cleaned = cleanCardDraft(parsed);
   if (cleaned.lore_entries) {
     cleaned.lore_entries = newEntries(cleaned.lore_entries, existing);
     if (!cleaned.lore_entries.length) delete cleaned.lore_entries;
   }
+  return cleaned;
+}
+
+function progressOf(text: string, existing: Record<string, unknown>): CardProgress & { parsed: Record<string, unknown> } {
+  const [parsed, writing] = partialJson(text);
+  const cleaned = cleanedOf(parsed, existing);
   return {
     parsed,
     cleaned,
@@ -92,25 +104,37 @@ export interface CardEnd {
   draft: Record<string, unknown> | null;
   /** The fields asked for that are not in `draft`, in the order of a card. */
   missing: CardField[];
+  /** The answer ended on its own and could not be read whole. */
+  unread: boolean;
   failure: CardFailure | null;
 }
 
 /** How a card job ends: from the answer as it came, the model's reasoning and how it stopped,
- *  whether someone stopped it, the failure that ended it, and what the creator had written. */
+ *  whether someone stopped it, the failure that ended it, and what the creator had written.
+ *
+ *  Of an answer that does not read whole, however it ended, what lies past where its reading
+ *  stopped is read again from each field's name on, and the field the stop cut is left out, to be
+ *  asked for again. Only one that ended on its own is said not to have been read. */
 export function cardJobEnd(input: {
   text: string; thought: number; stop_reason: string | null; stopped: boolean;
   error: CardFailure | null; existing: Record<string, unknown>;
 }): CardEnd {
   const { text, thought, stop_reason: stop, stopped, error, existing } = input;
-  const progress = progressOf(text, existing);
-  const draft = progress.cleaned;
+  const whole = parseLlmJson(text) !== null;
+  let { parsed, cleaned: draft } = progressOf(text, existing);
+  if (!whole) {
+    const [after, cutOff] = cardFieldsAfter(text);
+    const before = Object.entries(parsed).filter(([name]) => name !== cutOff);
+    parsed = { ...Object.fromEntries(before), ...after };
+    draft = cleanedOf(parsed, existing);
+  }
   const wrote = Object.keys(draft).length > 0;
   let failure: CardFailure | null = null;
   if (error !== null) failure = error;
   else if (stopped) failure = null; // what was complete is kept, and nothing went wrong
   else if (!text && thought) failure = { kind: "model_only_thought" };
   else if (!text && whyUnwritten(text, thought, stop)) failure = whyUnwritten(text, thought, stop);
-  else if (!wrote && !Object.keys(progress.parsed).length) failure = { kind: "model_unreadable" };
+  else if (!wrote && !Object.keys(parsed).length) failure = { kind: "model_unreadable" };
   else if (!wrote) failure = { kind: "model_empty" };
   // What the creator already wrote is never written over.
   const kept = existingFields(existing);
@@ -122,7 +146,8 @@ export function cardJobEnd(input: {
   const missing = CARD_FIELDS.filter(
     (f) => !Object.hasOwn(out ?? {}, f) && !Object.hasOwn(kept, f) && !(f === "lore_entries" && hasLore),
   );
-  return { draft: out, missing, failure };
+  const unread = failure === null && !stopped && !whole && stop !== STOPPED_FOR_LENGTH;
+  return { draft: out, missing, unread, failure };
 }
 
 export type BriefRefusal = {
@@ -133,9 +158,9 @@ export type BriefRefusal = {
 /** Whether a brief, with the instructions and the least room a card is written in, fits a context
  *  of `context` tokens; null when it does, or when the context is not known. Refused, it says why:
  *  the instructions and that room alone outgrow it on an empty card and an empty brief
- *  (`context_too_small`, only a larger context helps), or the card's own fields do whatever the
- *  brief (`card_too_long`), or else the brief does (`brief_too_long`). `needed` is an estimate, to
- *  the hundred above, so that it never reads as fitting. */
+ *  (`context_too_small`, only a larger context helps), or the card's own fields and the entry being
+ *  typed do whatever the brief (`card_too_long`), or else the brief does (`brief_too_long`).
+ *  `needed` is an estimate, to the hundred above, so that it never reads as fitting. */
 export function cardBriefFits(
   connection: { context_size: number | null },
   payload: { system: string; messages: { content?: string | null }[] },
@@ -146,12 +171,14 @@ export function cardBriefFits(
   const context = connection.context_size || 0;
   let needed = promptTokens(payload) + SMALLEST_CARD + CONTEXT_MARGIN;
   if (!context || needed <= context) return null;
+  const drafted = draftedEntry(existing);
+  const holds = Object.keys(existingFields(existing)).length > 0 || drafted.keys.length > 0 || drafted.content !== "";
   const floor = promptTokens(buildCardPayload({ prompt: "", kind, existing: null })) + SMALLEST_CARD + CONTEXT_MARGIN;
   let refused: BriefRefusal["kind"];
   if (floor > context) {
     refused = "context_too_small";
     needed = floor;
-  } else if (Object.keys(existingFields(existing)).length && needed - estimateTokens(pyStrip(brief)) > context) {
+  } else if (holds && needed - estimateTokens(pyStrip(brief)) > context) {
     refused = "card_too_long";
   } else {
     refused = "brief_too_long";
