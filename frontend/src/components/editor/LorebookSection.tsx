@@ -1,5 +1,6 @@
 import { LoreEntrySettings } from "@/components/editor/LoreEntrySettings";
 import { TagInput } from "@/components/editor/TagInput";
+import { WholeTagText } from "@/components/ui/Tag";
 import { useT } from "@/i18n/useT";
 import { NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
@@ -100,7 +101,9 @@ export function LorebookSection({
     onChange(entries.map((e) => (e.id === entry.id ? { ...e, ...changes } : e)));
 
   return (
-    <div className="rounded-xl border border-arcane-500/30 bg-arcane-glow/30 p-4">
+    // Its sides and those of the boxes in it in pixels at most: layout, not text, or under very large
+    // text a phone would leave the words a third of the screen.
+    <div className="rounded-xl border border-arcane-500/30 bg-arcane-glow/30 px-[min(1rem,16px)] py-4">
       <div className="mb-1.5 flex items-center gap-2">
         <BookMarked className="h-4 w-4 text-arcane-300" />
         <span className="font-display text-sm font-semibold text-arcane-300">{t("lorebook.title")}</span>
@@ -112,10 +115,10 @@ export function LorebookSection({
 
       <div className="flex flex-col gap-2">
         {entries.map((entry, i) => (
-          <div key={entry.id} className="rounded-lg border border-ink-700 bg-ink-900/60 p-3">
+          <div key={entry.id} className="rounded-lg border border-ink-700 bg-ink-900/60 px-[min(0.75rem,12px)] py-3">
             {rules === 2 && (
               <input
-                className="field mb-2 text-sm pointer-coarse:mb-3"
+                className="field mb-2 px-[min(0.85rem,13.6px)] text-sm placeholder:text-[min(0.875rem,14px)] pointer-coarse:mb-3"
                 value={entry.comment}
                 onChange={(e) => change(entry, { comment: e.target.value })}
                 placeholder={t("lorebook.titlePlaceholder")}
@@ -123,19 +126,20 @@ export function LorebookSection({
               />
             )}
             {/* Further from the text boxes above and below on a touch screen: the reachable
-                area of the delete button is 44px, and must not be over them. */}
-            <div className="mb-1.5 flex items-center justify-between gap-2 pointer-coarse:mb-3">
-              <div className="flex flex-wrap gap-1.5">
+                area of the delete button is 44px, and must not be over them. Under very large text
+                the keywords take the width, and what is done with the entry goes under them. */}
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 pointer-coarse:mb-3">
+              <div className="flex min-w-0 flex-[1_1_8rem] flex-wrap gap-1.5">
                 {entry.keys.map((k) => (
                   <span
                     key={k}
-                    className="rounded-full border border-arcane-500/40 px-2 py-0.5 font-mono text-[0.68rem] text-arcane-300"
+                    className="max-w-full rounded-xl border border-arcane-500/40 px-[min(0.5rem,8px)] py-0.5 font-mono text-[0.68rem] text-arcane-300"
                   >
-                    {k}
+                    <WholeTagText tag={k} />
                   </span>
                 ))}
               </div>
-              <div className="flex shrink-0 items-center gap-2 pointer-coarse:gap-3">
+              <div className="ml-auto flex max-w-full items-center gap-2 pointer-coarse:gap-3">
                 <label className="touch-target flex cursor-pointer items-center gap-1.5 text-xs text-mist">
                   <input
                     type="checkbox"
@@ -190,7 +194,7 @@ export function LorebookSection({
         )}
       </div>
 
-      <div ref={box} className="mt-3 flex flex-col gap-2 rounded-lg border border-dashed border-ink-600 p-3">
+      <div ref={box} data-lore-draft className="mt-3 flex flex-col gap-2 rounded-lg border border-dashed border-ink-600 px-[min(0.75rem,12px)] py-3">
         <TagInput
           value={draft.keys}
           onChange={(keys) => changeDraft({ keys })}
@@ -206,16 +210,17 @@ export function LorebookSection({
           onChange={(e) => changeDraft({ content: e.target.value })}
           placeholder={t("lorebook.contentPlaceholder")}
         />
-        <button type="button" className="btn btn-ghost max-w-full self-end whitespace-normal !py-1.5 text-xs" onClick={addEntry}>
+        {/* Under very large text the icon of a button goes above its words, which take the width. */}
+        <button type="button" className="btn btn-ghost max-w-full flex-wrap gap-y-1 self-end whitespace-normal !py-1.5 text-xs" onClick={addEntry}>
           <Plus className="h-3.5 w-3.5" /> {t("lorebook.addEntryButton")}
         </button>
         {/* A stopped save says what the entry lacks in its own words: not twice. */}
         {error && !(refused > 0 && read.kind === "unfinished") && <p className="text-xs text-blood">{error}</p>}
         {refused > 0 && read.kind === "unfinished" && (
-          <div data-lore-unfinished className="flex flex-col gap-2 rounded-lg border border-blood/40 bg-blood/10 px-3 py-2">
+          <div data-lore-unfinished className="flex flex-col gap-2 rounded-lg border border-blood/40 bg-blood/10 px-[min(0.75rem,12px)] py-2">
             {/* Keyed by the save it answers: each stopped save is said again, once. */}
             <p key={refused} role="alert" className="break-words text-sm text-blood">{t("lorebook.draftUnfinished")}</p>
-            <button type="button" className="btn btn-ghost max-w-full self-start whitespace-normal !py-1.5 text-xs" onClick={clearDraft}>
+            <button type="button" className="btn btn-ghost max-w-full flex-wrap gap-y-1 self-start whitespace-normal !py-1.5 text-xs" onClick={clearDraft}>
               <Trash2 className="h-3.5 w-3.5" /> {t("lorebook.clearDraftButton")}
             </button>
           </div>

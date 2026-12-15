@@ -24,7 +24,7 @@ function drawn(content: string, meta: Record<string, unknown>, isLast = true) {
   return renderToString(createElement(MemoryRouter, null, createElement(I18nProvider, {
     initialLocale: "en",
     children: createElement(ConfirmProvider, null, createElement(ChatMessage, {
-      message, character, persona: null, isLast, busy: false,
+      message, character, persona: null, isLast, after: isLast ? 0 : 1, busy: false,
       onSwipe: () => {}, onRegenerate: () => {}, onContinue: () => {}, onEdit: nothing, onDeleteFrom: nothing,
       onBranch: nothing,
     })),

@@ -133,6 +133,37 @@ test("the tag box shows when the keyboard is in it", { tag: "@desktop" }, async 
   await expect.poll(ring, "nothing shows where the keyboard is").not.toBe("none");
 });
 
+test("the ring of a tag's button is drawn around its cross, off the tag's words", { tag: "@desktop" }, async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/characters/new");
+  await page.getByPlaceholder("Add a tag, then Enter").fill("Dunkelelfenkönigin");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+Tab");
+  const button = page.getByRole("button", { name: "Remove Dunkelelfenkönigin" });
+  await expect(button).toBeFocused();
+  const { ring, cross, text, reach } = await button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const out = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    const box = el.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(el.previousElementSibling!);
+    return {
+      ring: { style: style.outlineStyle, left: box.left - out, right: box.right + out, top: box.top - out },
+      cross: el.querySelector("svg")!.getBoundingClientRect().toJSON() as DOMRect,
+      text: words.getBoundingClientRect().right,
+      reach: box.width,
+    };
+  });
+  expect(ring.style).toBe("solid");
+  expect(ring.left, "the ring crosses the tag's words").toBeGreaterThanOrEqual(text - 0.5);
+  for (const space of [cross.left - ring.left, ring.right - cross.right, cross.top - ring.top]) {
+    expect(space, "the ring is not around the cross").toBeGreaterThan(1.5);
+    expect(space, "the ring is not around the cross").toBeLessThan(5);
+  }
+  // Drawn there, it takes nothing from what a thumb can hit.
+  if (isMobile) expect(reach).toBeGreaterThanOrEqual(44);
+});
+
 test("Regenerate from the keyboard leaves the focus on Stop while the reply is written, then back on Regenerate", { tag: "@desktop" }, async ({ page, request }) => {
   const convo = await conversationWithReply(request, { says: "again", slowly: true });
   const reply = page.locator(`[data-message-id="${convo.messages.at(-1).id}"]`);

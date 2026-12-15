@@ -213,6 +213,21 @@ describe("the fields of a card", () => {
     expect(read.original.text).toBe(text);
   });
 
+  test("a JSON cut short is a damaged card, a JSON that is no card or a text that is no JSON is no card", async () => {
+    const kindOf = (text: string) => readCardFile(new File([text], "card.json")).catch((error) => error.kind);
+    const whole = fixture("chub-v2.json");
+    const half = whole.slice(0, Math.floor(whole.length / 2));
+    expect(await kindOf(half)).toBe("card_file_damaged");
+    // Its byte order mark and the blanks before it are skipped, and a list opens a JSON too.
+    expect(await kindOf("﻿ \r\n\t" + half)).toBe("card_file_damaged");
+    expect(await kindOf('[{"name": "Vane"')).toBe("card_file_damaged");
+    expect(await kindOf('{"name": "Vane"}')).not.toBe("card_file_damaged");
+    expect(await kindOf("[1, 2]")).toBe("unrecognized_card_file");
+    expect(await kindOf('"Vane"')).toBe("unrecognized_card_file");
+    expect(await kindOf("Name: Vane\nA ferryman.")).toBe("unrecognized_card_file");
+    expect(await kindOf("")).toBe("unrecognized_card_file");
+  });
+
   test("the original text is the file's, less its byte order mark", async () => {
     const text = '{ "name": "Vane",\r\n  "first_mes": "Late." }\n';
     const { read } = await readCardFile(new File(["\uFEFF" + text], "vane.json"));

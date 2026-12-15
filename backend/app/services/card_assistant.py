@@ -38,6 +38,7 @@ from ..prompting.payloads import (
     LIST_FIELDS,
     TEXT_FIELDS,
     build_card_payload,
+    drafted_entry,
     existing_fields,
     prompt_tokens,
     words,
@@ -50,6 +51,7 @@ from ..repositories import models as models_repo
 from ..repositories import settings as settings_repo
 from . import calls
 from .ai_call import call_for, reply_room
+from .card_text import fold
 from .llm_json import describe_answer, parse_llm_json, partial_json, partial_reading
 
 logger = logging.getLogger(__name__)
@@ -107,12 +109,18 @@ def _once(items: list[str]) -> list[str]:
 
 def _new_entries(entries: list[dict], existing: dict) -> list[dict]:
     """The entries that cover something the lorebook does not: one whose every key the book, or
-    an entry before it, already has is the same subject written again, and would sit in it twice."""
+    an entry before it, already has is the same subject written again, and would sit in it twice.
+
+    So is one that has any key of the entry the creator is writing, whatever its case and its
+    accents: that one is seldom finished, and may have a single key where the model gives several."""
     book = existing.get("lore_entries")
     known = {_same(key) for raw in (book if isinstance(book, list) else [])
              if isinstance(raw, dict) for key in words(raw.get("keys"))}
+    drafted = {fold(key) for key in drafted_entry(existing)[0]} - {""}
     fresh = []
     for entry in entries:
+        if any(fold(key) in drafted for key in entry["keys"]):
+            continue
         keys = {_same(key) for key in entry["keys"]}
         if not keys <= known:
             fresh.append(entry)
@@ -199,7 +207,7 @@ def _check_fits(connection: dict, payload: PromptPayload, request: CardAssistReq
     if floor > context:
         kind, what = CONTEXT_TOO_SMALL, "context is too small for the assistant"
         needed = floor
-    elif existing_fields(request.existing) and (
+    elif (existing_fields(request.existing) or any(drafted_entry(request.existing))) and (
             needed - estimate_tokens(request.prompt.strip()) > context):
         kind, what = CARD_TOO_LONG, "card is too long for this AI"
     else:

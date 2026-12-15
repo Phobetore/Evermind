@@ -1,11 +1,16 @@
+import asyncio
+import re
+from collections.abc import Awaitable, Callable
+
 import aiosqlite
 
-from ..db import write_transaction
-from ..errors import AppError
+from ..db import connect, write_transaction
+from ..errors import AppError, NotFoundError
 from ..prompting import ways
 from ..prompting.memory_changes import MAX_TURNS_PER_RUN
-from ..services import backdrop
+from ..services import backdrop, message_search
 from . import characters as characters_repo
+from . import personas as personas_repo
 from . import ways as ways_repo
 from .base import dumps, loads, new_id, now_iso
 
@@ -87,9 +92,12 @@ async def get(db: aiosqlite.Connection, convo_id: str, with_messages: bool = Tru
 # A reply written again or carried on is no new message, but the end of its call says when.
 _REWRITTEN_AT = ("(SELECT MAX(k.ended_at) FROM calls k WHERE k.conversation_id = c.id"
                  " AND k.purpose IN ('regenerate', 'continue') AND k.outcome = 'whole')")
+# What its memory holds, as its panel shows it, for the window that deletes it to say.
+_FACT_COUNT = ("(SELECT COUNT(*) FROM memories f WHERE f.conversation_id = c.id"
+               " AND f.outdated_at IS NULL AND f.forgotten_at IS NULL)")
 
 
-async def list_all(db: aiosqlite.Connection, character_id: str | None = None) -> list[dict]:
+async def _listed(db: aiosqlite.Connection, character_id: str | None = None) -> list:
     """Newest first by ``active_at``, the moment the list shows: the last message, or the last
     change when there is none, and a reply written again since; never before the conversation
     was made, as a branch's copied messages are. A change of its fields does not move up a
@@ -97,7 +105,7 @@ async def list_all(db: aiosqlite.Connection, character_id: str | None = None) ->
     sql = (
         "SELECT c.*, COUNT(m.id) AS message_count, MAX(m.created_at) AS last_message_at,"
         f" MAX(COALESCE(MAX(m.created_at), c.updated_at), c.created_at,"
-        f" COALESCE({_REWRITTEN_AT}, '')) AS active_at"
+        f" COALESCE({_REWRITTEN_AT}, '')) AS active_at, {_FACT_COUNT} AS fact_count"
         " FROM conversations c LEFT JOIN messages m ON m.conversation_id = c.id"
     )
     params: list = []
@@ -105,7 +113,12 @@ async def list_all(db: aiosqlite.Connection, character_id: str | None = None) ->
         sql += " WHERE c.character_id = ?"
         params.append(character_id)
     sql += " GROUP BY c.id ORDER BY active_at DESC"
-    rows = await (await db.execute(sql, params)).fetchall()
+    return await (await db.execute(sql, params)).fetchall()
+
+
+async def list_all(db: aiosqlite.Connection, character_id: str | None = None) -> list[dict]:
+    """In the list's order (``_listed``)."""
+    rows = await _listed(db, character_id)
     out = []
     for row in rows:
         convo = convo_to_out(row)
@@ -114,8 +127,67 @@ async def list_all(db: aiosqlite.Connection, character_id: str | None = None) ->
     return out
 
 
+SEARCH_FOUND = 30  # conversations found at most: past them, a person types more words
+_SEARCH_BATCH = 500
+
+
+def _newest_holding(holds, words: str, rows) -> dict | None:
+    """The first of the messages (the newest first) whose version shown holds the words."""
+    for row in rows:
+        content = message_to_out(row)["content"]
+        if isinstance(content, str) and holds(content):
+            return {"position": row["position"], "excerpt": message_search.excerpt(content, words)}
+    return None
+
+
+async def _staying() -> bool:
+    return False
+
+
+async def search(words: str, gone: Callable[[], Awaitable[bool]] = _staying) -> list[dict]:
+    """The conversations one of whose messages holds ``words`` in one piece, in the version it
+    shows, whatever their case and their accents (``fold``), in the list's order: each once, with
+    its newest such message's position and the words around them. Words of fewer than two
+    characters find nothing. With no index, the messages of one conversation after another, the
+    newest first, by batches, read on a connection of its own and folded off the event loop. Once
+    ``gone`` says nobody waits for the answer, no other batch is read."""
+    words = words.strip()
+    if len(words) < 2:
+        return []
+    holds = await asyncio.to_thread(message_search.holder, words)
+    found: list[dict] = []
+    conn = await connect()
+    try:
+        for convo in await _listed(conn):
+            cursor = await conn.execute(
+                "SELECT position, variants, active_index FROM messages WHERE conversation_id = ?"
+                " ORDER BY position DESC", (convo["id"],))
+            try:
+                while batch := await cursor.fetchmany(_SEARCH_BATCH):
+                    if await gone():
+                        return found
+                    hit = await asyncio.to_thread(_newest_holding, holds, words, batch)
+                    if hit:
+                        found.append({"id": convo["id"], **hit})
+                        break
+            finally:
+                await cursor.close()
+            if len(found) == SEARCH_FOUND:
+                break
+    finally:
+        await conn.close()
+    return found
+
+
 _BACKDROP = ("SELECT backdrop, backdrop_strength, wallpaper_path, wallpaper_opacity, play_style"
              " FROM conversations WHERE id = ?")
+
+
+async def _persona_there(db: aiosqlite.Connection, fields: dict) -> None:
+    """A persona asked for is one that exists; null, asked for, is none."""
+    asked = fields.get("persona_id")
+    if asked is not None and not await personas_repo.get(db, asked):
+        raise NotFoundError("Persona not found.", "persona")
 
 
 async def update(db: aiosqlite.Connection, convo_id: str, fields: dict) -> dict | None:
@@ -124,6 +196,7 @@ async def update(db: aiosqlite.Connection, convo_id: str, fields: dict) -> dict 
         return None
     if backdrop.no_wallpaper(row, fields):  # before anything else in the request is written
         raise AppError("No wallpaper to show.", 409, kind="no_wallpaper")
+    await _persona_there(db, fields)
     if fields.get("summary") is not None:
         await _type_summary(db, convo_id, fields["summary"], fields.get("summary_was"))
     sets, params = [], []
@@ -145,6 +218,11 @@ async def update(db: aiosqlite.Connection, convo_id: str, fields: dict) -> dict 
         for key, value in backdrop.backdrop_writes(row, fields).items():
             sets.append(f"{key} = ?")
             params.append(value)
+        if "persona_id" in fields:
+            # Again where it is written, so that a persona deleted meanwhile is not chosen.
+            await _persona_there(db, fields)
+            sets.append("persona_id = ?")
+            params.append(fields["persona_id"])
         # Read where it is written, so that a way removed meanwhile is not chosen.
         play_style = row["play_style"]
         if fields.get("play_style") is not None:
@@ -266,13 +344,54 @@ async def update_message(db: aiosqlite.Connection, message_id: str,
     return await get_message(db, message_id)
 
 
-def _meta_for_branch(raw: str | None, copies: dict[str, str]) -> str:
-    """A message's meta in a branch: nothing was sent there, so nothing waits for a reply. The
-    facts a reply was sent with are named by their copies in the branch (``copies``: the source's
-    id to the copy's), and one with no copy, merged away since, is named no more."""
+# A title's own number, as a branch is given one: in ASCII digits, after a space, at its end.
+_NUMBERED = re.compile(r"(.*) \(([0-9]+)\)", re.DOTALL)
+
+
+def branch_title(title: str, taken: list[str]) -> str:
+    """A branch's title: its origin's, without the number it ends on if it has one, then the
+    first number from 2 that no title of the same story (``taken``) holds. No title, none."""
+    if not title.strip():
+        return ""
+    numbered = _NUMBERED.fullmatch(title)
+    base = numbered.group(1) if numbered else title
+    held = set(taken)
+    n = 2
+    while f"{base} ({n})" in held:
+        n += 1
+    return f"{base} ({n})"
+
+
+# The titles of a story's conversations: up ``forked_from`` to the one it began as, or to its id
+# where it was deleted since, then every branch made from it, and from those.
+_STORY_TITLES = """
+WITH RECURSIVE up(id, forked_from) AS (
+  SELECT id, forked_from FROM conversations WHERE id = ?
+  UNION
+  SELECT c.id, c.forked_from FROM conversations c JOIN up ON c.id = up.forked_from
+), root(id) AS (
+  SELECT COALESCE(forked_from, id) FROM up
+   WHERE forked_from IS NULL OR forked_from NOT IN (SELECT id FROM conversations)
+), story(id, title) AS (
+  SELECT id, title FROM conversations
+   WHERE id IN (SELECT id FROM root) OR forked_from IN (SELECT id FROM root)
+  UNION
+  SELECT c.id, c.title FROM conversations c JOIN story ON c.forked_from = story.id
+)
+SELECT title FROM story"""
+
+
+def _meta_for_branch(raw: str | None, copies: dict[str, str], ends_on_theirs: bool) -> str:
+    """A message's meta in a branch: nothing was sent there, so nothing waits for a reply, but the
+    person's message a branch ends on (``ends_on_theirs``), whose reply waits for them to ask for
+    it: no failure. The facts a reply was sent with are named by their copies in the branch
+    (``copies``: the source's id to the copy's), and one with no copy, merged away since, is named
+    no more."""
     meta = loads(raw, {})
     meta.pop("unanswered", None)
     meta.pop("client_id", None)
+    if ends_on_theirs:
+        meta["unanswered"] = {"kind": "branch_end"}
     context = meta.get("context")
     if isinstance(context, dict) and isinstance(context.get("fact_ids"), list):
         context["fact_ids"] = [copies[i] for i in context["fact_ids"] if i in copies]
@@ -291,6 +410,9 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
         if not source:
             return None
         position = fork_point["position"]
+        # Read where the branch is written: two made at once are not given the same number.
+        taken = [row["title"] for row in await (await db.execute(
+            _STORY_TITLES, (source["id"],))).fetchall()]
 
         branch_id = new_id()
         now = now_iso()
@@ -303,7 +425,8 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
             " created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (branch_id, source["character_id"], source["persona_id"],
-             source["model_id"], source["title"], source["summary"], source["summary_own"],
+             source["model_id"], branch_title(source["title"] or "", taken),
+             source["summary"], source["summary_own"],
              source["author_note"] or "", source["memory_position"],
              source["id"], source["wallpaper_path"],
              source["wallpaper_opacity"], source["backdrop"], source["backdrop_strength"],
@@ -332,8 +455,9 @@ async def branch_from_message(db: aiosqlite.Connection, message_id: str) -> dict
             "INSERT INTO messages (id, conversation_id, role, variants, active_index,"
             " position, meta, created_at, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(new_id(), branch_id, row["role"], row["variants"], row["active_index"],
-              row["position"], _meta_for_branch(row["meta"], copies), row["created_at"],
-              row["embedding"])
+              row["position"],
+              _meta_for_branch(row["meta"], copies, row["id"] == message_id and row["role"] == "user"),
+              row["created_at"], row["embedding"])
              for row in messages],
         )
         await db.execute(

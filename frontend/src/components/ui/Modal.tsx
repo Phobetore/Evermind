@@ -10,6 +10,7 @@ export function Modal({
   wide = false,
   tall = false,
   role = "dialog",
+  describedBy,
 }: {
   title: string;
   onClose: () => void;
@@ -20,6 +21,8 @@ export function Modal({
   tall?: boolean;
   /** A question that must be answered before anything else is an alert dialog. */
   role?: "dialog" | "alertdialog";
+  /** The id of what it says under its title, heard as it opens after its name. */
+  describedBy?: string;
 }) {
   const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -40,26 +43,31 @@ export function Modal({
       // Its own role, written out as before: what finds a dialog by the attribute still does.
       role={role}
       aria-label={title}
+      aria-describedby={describedBy}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      className="fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-ink-950/75 p-3 text-parchment backdrop-blur-sm animate-fade backdrop:bg-transparent sm:p-4"
+      // Its margin to the screen's edges in px, as the close button's sides and cross: under very large
+      // text, in rem they took the title half the window's width, and cut its words where they ran out
+      // of it. The window's own sides stay in rem, as the head and foot of a list stuck over them are.
+      className="fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-ink-950/75 p-[12px] text-parchment backdrop-blur-sm animate-fade backdrop:bg-transparent sm:p-[16px]"
     >
       <div
         className={`panel max-h-[92dvh] w-full sm:max-h-[88dvh] ${tall ? "h-[92dvh] [overflow-anchor:none] sm:h-[88dvh]" : ""} ${wide ? "max-w-2xl" : "max-w-md"} overflow-y-auto p-4 animate-rise sm:p-6`}
       >
-        <div className="mb-4 flex items-center justify-between gap-4">
+        {/* The title has all the room the close button leaves, whose sides, gap and cross are in px. */}
+        <div className="mb-4 flex items-center justify-between gap-[16px]">
           {/* A title can be a name, whatever its owner typed: a handle is one long word. A long word
               is cut as its language cuts it (the page's lang), and anywhere only past that. */}
-          <h2 className="min-w-0 break-words hyphens-auto text-xl font-semibold">{title}</h2>
+          <h2 className="min-w-0 flex-1 break-words hyphens-auto text-xl font-semibold">{title}</h2>
           <button
             onClick={onClose}
-            className="-mr-1 shrink-0 rounded-lg p-3 text-mist transition-colors hover:bg-ink-700 hover:text-parchment sm:mr-0 sm:p-1.5 sm:pointer-coarse:p-3"
+            className="-mr-[4px] shrink-0 rounded-lg p-[12px] text-mist transition-colors hover:bg-ink-700 hover:text-parchment sm:mr-0 sm:p-[6px] sm:pointer-coarse:p-[12px]"
             aria-label={t("common.close")}
           >
-            <X className="h-5 w-5" />
+            <X className="size-[20px]" />
           </button>
         </div>
         {children}

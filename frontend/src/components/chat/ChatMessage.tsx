@@ -15,11 +15,20 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+/** A column narrow for the size of the text: in rem, which grows with the system's text, so that at
+ *  390px only a very large text (about 150 % and up) gets there. The avatar's gutter would leave
+ *  three words to a line: the avatar leaves the flow for the message's top corner, the text takes
+ *  the whole width, and the name's line keeps the room beside the avatar and at least its height.
+ *  For the message being written too (ChatPage), which the reply then takes the place of. */
+export const AVATAR_ABOVE_WHEN_NARROW = "@max-[16rem]/column:absolute";
+export const NAME_BESIDE_WHEN_NARROW = "@max-[16rem]/column:min-h-[42px] @max-[16rem]/column:pl-[calc(40px+0.875rem)]";
+
 export function ChatMessage({
   message,
   character,
   persona,
   isLast,
+  after,
   busy,
   replyRef,
   onSwipe,
@@ -33,11 +42,14 @@ export function ChatMessage({
   onLongHere,
   unanswered = false,
   fadeIn = true,
+  found = false,
 }: {
   message: Message;
   character: Character;
   persona: Persona | null;
   isLast: boolean;
+  /** How many messages of the story follow it: what Delete from here takes with it. */
+  after: number;
   busy: boolean;
   /** Its Regenerate button, for the focus to come back to once a reply is written. */
   replyRef?: React.Ref<HTMLButtonElement>;
@@ -61,6 +73,8 @@ export function ChatMessage({
   /** False for the reply that takes the place of the one just being written, already on screen:
    *  fading in, it would blink. */
   fadeIn?: boolean;
+  /** The message the page was asked to show (an address with ?at=, a search), lit a moment. */
+  found?: boolean;
 }) {
   const t = useT();
   // The version being rewritten: a swipe that lands meanwhile changes the one shown, not this.
@@ -77,8 +91,11 @@ export function ChatMessage({
   /** Asked before the work is marked as under way: while the box is open the button stays enabled,
    *  so that a No hands the focus back to it, and no spinner shows for what nobody has agreed to. */
   async function act(what: "branch" | "delete", action: () => Promise<unknown>) {
+    const deleting = after ? t("chat.message.confirmDeleteFrom", { count: after }) : t("chat.message.confirmDeleteLast");
+    // Under the question, which names the box alone and is kept short for its title.
+    const memory = after ? <p>{t("chat.message.confirmDeleteMemory")}</p> : undefined;
     const asked = what === "delete"
-      ? await confirm(t("chat.message.confirmDeleteFrom"), { action: t("common.delete"), danger: true })
+      ? await confirm(deleting, { action: t("common.delete"), danger: true, details: memory })
       : await confirm(t("chat.message.confirmBranch"), { action: t("chat.message.branchAction") });
     if (!asked) return;
     setWorking(what);
@@ -173,12 +190,12 @@ export function ChatMessage({
   return (
     // Named so a test can point at one message rather than at a run of its
     // text, which asterisks turn into several elements.
-    <div data-message-id={message.id} className={clsx("group flex gap-3.5 px-1 py-3", fadeIn && "animate-fade")}>
-      <Avatar name={name} src={avatarSrc} className="mt-0.5 size-[40px] shrink-0 text-lg" />
+    <div data-message-id={message.id} data-found={found || undefined} className={clsx("group flex gap-3.5 px-1 py-3", fadeIn && "animate-fade")}>
+      <Avatar name={name} src={avatarSrc} className={clsx("mt-0.5 size-[40px] shrink-0 text-lg", AVATAR_ABOVE_WHEN_NARROW)} />
       <div className="msg-body min-w-0 flex-1">
         {/* Wraps, for the sake of a touch screen: six buttons of 44px are wider
             than the name and the column beside it on some phones. */}
-        <div className="flex flex-wrap items-baseline gap-x-2.5 pointer-coarse:items-center">
+        <div className={clsx("flex flex-wrap items-baseline gap-x-2.5 pointer-coarse:items-center", NAME_BESIDE_WHEN_NARROW)}>
           <span
             className={clsx(
               "chat-name font-display font-semibold",
@@ -276,7 +293,8 @@ export function ChatMessage({
           </div>
         </div>
 
-        <div className="mt-1">
+        {/* What the message says, where the page looks for the words a search found in it. */}
+        <div data-message-text className="mt-1">
           {editing !== null ? (
             <div className="flex flex-col gap-2">
               <textarea
@@ -320,10 +338,10 @@ export function ChatMessage({
         {/* Not live: the page says it once, as the reply comes in, and a screen reader finds it here.
             The buttons go under one another when they do not fit side by side. */}
         {/* In a column narrower than any phone's (beside the side panel, at the largest text), the
-            line and its buttons take the room under the avatar too, and the buttons a thinner side:
-            their words then stand whole where they can. */}
+            buttons take a thinner side: their words then stand whole where they can. The line and
+            its buttons have the message's whole width there, as its text has. */}
         {cut && editing === null && (
-          <div className="mt-1.5 flex flex-col items-start gap-1.5 @max-[240px]/column:-ml-[calc(40px+0.875rem)]">
+          <div className="mt-1.5 flex flex-col items-start gap-1.5">
             <p data-ceiling className="text-xs leading-snug text-mist-dim">{cut.text}</p>
             {offered.length > 0 && (
               <div data-cut-actions className="flex max-w-full flex-wrap gap-1.5">

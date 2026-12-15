@@ -24,7 +24,7 @@ import {
 import { isRecord } from "./llmJson";
 import { substitute } from "./macros";
 import { EARLIER_WORDS, MAX_TURNS_PER_RUN, factLabels, isMovable, summaryBlocks } from "./memoryChanges";
-import { pyStrip, pyWords } from "./text";
+import { pyRstrip, pyStrip, pyWords, textOf } from "./text";
 
 // Python's card prompt reads `words` here: so does the engine's door.
 export { words };
@@ -125,6 +125,7 @@ export interface ExtractionFact {
 
 export const MAX_FORGOTTEN_SHOWN = 12; // what the person took out that a pass is told not to write again
 const FORGOTTEN_WORDS = 25; // of each, enough to know it by
+const DRAFT_TOLD = 300; // characters of an entry being written with no keyword: enough to know its subject
 
 /** A fact as a pass reads it, `F12 t24: ...`: its label, the turn it tells of, and
  *  whether it is the person's, which the pass may not touch. Short, as it is paid for
@@ -356,7 +357,26 @@ export interface CardInput {
   existing: Record<string, unknown> | null;
 }
 
-/** The prompt that turns a creator's brief into a card draft. */
+/** The lorebook entry the creator is writing and has not added: its keywords and its content,
+ *  either of which may not be there yet. */
+function draftedEntry(existing: Record<string, unknown> | null): { keys: string[]; content: string } {
+  const draft = existing?.lore_draft;
+  return isRecord(draft) ? { keys: words(draft.keys), content: textOf(draft.content) } : { keys: [], content: "" };
+}
+
+/** What the card prompt says of an entry being written with no keyword: its first characters,
+ *  enough to know its subject, and a mark where they are cut. A long draft sent whole would weigh
+ *  on every call of the assistant. Counted as Python counts them: an emoji is one, and is never
+ *  cut in half. */
+function draftTold(content: string): string {
+  const characters = Array.from(content);
+  if (characters.length <= DRAFT_TOLD) return content;
+  return pyRstrip(characters.slice(0, DRAFT_TOLD).join("")) + "\u2026";
+}
+
+/** The prompt that turns a creator's brief into a card draft. An entry of the lorebook is told
+ *  by its keywords, and so is the one being written; while that one has none, by the start of its
+ *  content. */
 export function buildCardPayload(input: CardInput): PlainPayload {
   const { prompt, kind, existing } = input;
   const kindLine =
@@ -374,9 +394,14 @@ export function buildCardPayload(input: CardInput): PlainPayload {
   const knownKeys = (Array.isArray(entries) ? entries : []).flatMap((raw) =>
     isRecord(raw) ? words(raw.keys) : [],
   );
+  const drafted = draftedEntry(existing);
+  knownKeys.push(...drafted.keys);
   if (knownKeys.length) {
     // A Set keeps each keyword where it was first seen, as `dict.fromkeys` does.
     parts.push("EXISTING LOREBOOK KEYWORDS (cover other subjects):\n" + [...new Set(knownKeys)].join(", "));
+  }
+  if (drafted.content && !drafted.keys.length) {
+    parts.push("LOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\n" + draftTold(drafted.content));
   }
 
   parts.push("Reply with the JSON now.");

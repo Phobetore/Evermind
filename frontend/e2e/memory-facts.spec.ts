@@ -1,6 +1,6 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, inLocale, makeConversation, misfits, openPanel, t } from "./fixtures";
+import { chat, inLocale, makeConversation, misfits, openPanel, rootAt, settled, t } from "./fixtures";
 
 /**
  * The facts in the panel: a fact is corrected where it stands, a fact forgotten can be had back,
@@ -13,7 +13,7 @@ const said = (key: string, vars?: Record<string, string | number>, locale = "en"
 
 type Fact = {
   id: string; content: string; source: string; is_pinned: boolean; previous_content: string | null;
-  corrected_at: number | null; created_at: string;
+  corrected_at: number | null; created_at: string; source_position: number;
 };
 
 const factsOf = async (request: APIRequestContext, id: string): Promise<Fact[]> =>
@@ -47,7 +47,7 @@ async function opened(page: Page, id: string, locale = "en") {
  *  touch screen gives a reach wider than they are, on purpose. */
 async function factsMisfit(page: Page): Promise<string[]> {
   const found: string[] = [];
-  for (const part of ["[data-fact-chips]", "[data-fact-editor]", "[data-fact-before]",
+  for (const part of ["[data-fact-chips]", "[data-fact-search]", "[data-fact-editor]", "[data-fact-before]",
     "[data-fact-words]:has(button[aria-expanded])", "[data-fact-forgotten]", "[data-facts-told]", "aside details"]) {
     if (await page.locator(part).count()) found.push(...(await misfits(page, part)).map((m) => `${part}: ${m}`));
   }
@@ -94,6 +94,21 @@ test("a fact is corrected where it stands, and is the person's from then on", as
   await panel.getByRole("button", { name: t("common.cancel"), exact: true }).click();
   await expect(box).toBeHidden();
   await expect(fact).toBeFocused();
+});
+
+test("a fact says the message it comes from, counted from the first as a person counts", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { convo } = await withFacts(request);
+  // The opening, the question and the reply: the pass reads up to the third.
+  const facts = await factsOf(request, convo.id);
+  expect(facts.map((fact) => fact.source_position)).toContain(2);
+  const panel = await opened(page, convo.id, "fr");
+  for (const fact of facts.filter((each) => each.source_position > 0)) {
+    const told = said("messageBadge", { number: fact.source_position + 1 }, "fr");
+    const button = panel.getByRole("button", { name: fact.content, exact: true });
+    await expect(button.getByText(told, { exact: true })).toBeVisible();
+    await expect(button).toHaveAccessibleDescription(told);
+  }
 });
 
 test("a fact forgotten can be had back for nine seconds, and from the forgotten after", async ({ page, request }) => {
@@ -156,7 +171,7 @@ test("the way back from a fact forgotten is where the fact was, on a small phone
 
   await expect(panel.getByRole("button", { name: "Fact number 1 of a long list.", exact: true })).toBeHidden();
   await expect(panel.getByRole("button", { name: said("undo", undefined, "de"), exact: true })).toBeInViewport();
-  await expect(panel.getByRole("status")).toHaveText(said("forgotten", undefined, "de"));
+  await expect(panel.getByRole("status").and(panel.locator("[data-facts-told]"))).toHaveText(said("forgotten", undefined, "de"));
   expect(await factsMisfit(page), "forgotten in place, at 320px in de").toEqual([]);
 });
 
@@ -216,7 +231,7 @@ test("a fact the memory corrected says so, shows what it said, and puts that bac
   expect(fact, "the mock's second pass corrects a fact").toBeTruthy();
   const panel = await opened(page, convo.id);
 
-  const badge = panel.getByRole("button", { name: said("correctedBadge", { turn: fact.corrected_at! }), exact: true });
+  const badge = panel.getByRole("button", { name: said("correctedBadge", { number: fact.corrected_at! + 1 }), exact: true });
   await expect(badge).toHaveAttribute("aria-expanded", "false");
   await badge.click();
   await expect(badge).toHaveAttribute("aria-expanded", "true");
@@ -242,7 +257,7 @@ test("a fact put back to the words a later pass wrote again is listed once", asy
     "the third pass writes the old words again").toHaveLength(1);
   const panel = await opened(page, convo.id);
 
-  await panel.getByRole("button", { name: said("correctedBadge", { turn: fact.corrected_at! }), exact: true }).click();
+  await panel.getByRole("button", { name: said("correctedBadge", { number: fact.corrected_at! + 1 }), exact: true }).click();
   await panel.getByRole("button", { name: said("putBack"), exact: true }).click();
 
   await expect(panel.getByRole("button", { name: said("putBack"), exact: true })).toBeHidden();
@@ -341,6 +356,200 @@ test("a fact added while only the sent are shown is shown with all the others @d
   await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeInViewport();
 });
 
+test("the box a fact is added in is one line high beside its button, with a mouse as on a touch screen @desktop", async ({ page, request }) => {
+  const convo = await makeConversation(request);
+  const panel = await opened(page, convo.id);
+  const box = panel.getByPlaceholder(said("addPlaceholder"), { exact: true });
+  await expect(box).toBeVisible();
+  // Once the panel has stopped rising into place (a phone's covers the story), and both at once: two
+  // reads apart, the panel would have moved between them.
+  await settled(page);
+  const [field, button] = await panel.evaluate((aside, [placeholder, name]) => [
+    [...aside.querySelectorAll("textarea")].find((el) => el.placeholder === placeholder)!,
+    [...aside.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === name)!,
+  ].map((el) => {
+    const { y, height } = el.getBoundingClientRect();
+    return { y, height };
+  }), [said("addPlaceholder"), said("addAriaLabel")]);
+  expect(Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)), "not on one row").toBeLessThan(1);
+  expect(field.height, "the box is taller than its button").toBeLessThanOrEqual(button.height + 1);
+  // Under the height of two lines, which a box of text would have, and its button with it.
+  const twoLines = await box.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const sides = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"] as const;
+    return 2 * parseFloat(style.lineHeight) + sides.reduce((sum, side) => sum + parseFloat(style[side]), 0);
+  });
+  expect(field.height, "the box is as high as two lines").toBeLessThan(twoLines);
+});
+
+/** The field that finds a fact among many, by the name a person hears for it. */
+const searchOf = (panel: Locator, locale = "en") =>
+  panel.getByRole("searchbox", { name: said("search", undefined, locale), exact: true });
+
+/** A conversation with `filler` facts written by hand, then these, none pinned. */
+async function withFactsAmong(request: APIRequestContext, filler: number, contents: string[]) {
+  const convo = await withManyFacts(request, filler);
+  for (const content of contents) {
+    await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content } });
+  }
+  return convo;
+}
+
+const ACCENTED = ["Éloïse garde la clé du phare.", "Frère Anselme ment au sujet de la cloche.", "Le cœur de la forêt est interdit."];
+
+test("among 150 facts, the field finds one whatever its accents, and emptied gives the list back", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const convo = await withFactsAmong(request, 147, ACCENTED);
+  const panel = await opened(page, convo.id, "fr");
+  const search = searchOf(panel, "fr");
+  const words = panel.locator("[data-fact-words] button");
+  await expect(panel.locator("[data-fact]")).toHaveCount(150);
+
+  await search.fill("eloise");
+  await expect(words).toHaveText([ACCENTED[0]]);
+  await search.fill("FRERE ANSELME");
+  await expect(words).toHaveText([ACCENTED[1]]);
+  await search.fill("coeur");
+  await expect(words).toHaveText([ACCENTED[2]]);
+  expect(await factsMisfit(page), "found, at 390px in fr").toEqual([]);
+
+  // Nothing found is said, with what was sought.
+  await search.fill("licorne");
+  await expect(panel.locator("[data-fact]")).toHaveCount(0);
+  await expect(panel.getByRole("status").filter({ hasText: said("noMatch", { text: "licorne" }, "fr") })).toBeVisible();
+
+  await search.fill("");
+  await expect(panel.locator("[data-fact]")).toHaveCount(150);
+  await expect(panel.getByText(said("noMatch", { text: "licorne" }, "fr"))).toHaveCount(0);
+});
+
+test("the field comes past 20 facts, and a fact added, corrected or put back that it would hide empties it", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const convo = await withManyFacts(request, 20);
+  const panel = await opened(page, convo.id);
+  const search = searchOf(panel);
+  await expect(panel.locator("[data-fact]")).toHaveCount(20);
+  await expect(search).toHaveCount(0);
+
+  const input = panel.getByPlaceholder(said("addPlaceholder"));
+  await input.fill("The bridge fell in the spring.");
+  await input.press("Enter");
+  await expect(search).toBeVisible();
+
+  // Found by the field, forgotten, undone: it is still found, the field kept.
+  await search.fill("number 7 of");
+  await expect(panel.locator("[data-fact-words] button")).toHaveText(["Fact number 7 of a long list."]);
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await panel.getByRole("button", { name: said("undo"), exact: true }).click();
+  await expect(panel.locator("[data-fact-words] button")).toHaveText(["Fact number 7 of a long list."]);
+  await expect(search).toHaveValue("number 7 of");
+
+  // A fact added that the field would hide empties it, to be seen with the others.
+  await input.fill("The ferry runs at dawn.");
+  await input.press("Enter");
+  await expect(search).toHaveValue("");
+  await expect(panel.locator("[data-fact]")).toHaveCount(22);
+
+  // A fact corrected out of what the field holds stays in sight, the field emptied.
+  await search.fill("ferry");
+  await panel.getByRole("button", { name: "The ferry runs at dawn.", exact: true }).click();
+  await panel.getByRole("textbox", { name: said("editLabel"), exact: true }).fill("The boat runs at dawn.");
+  await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(panel.getByRole("button", { name: "The boat runs at dawn.", exact: true })).toBeFocused();
+
+  // A fact put back from the forgotten that the field would hide empties it too.
+  await search.fill("bridge");
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await search.fill("number 3 of");
+  await panel.getByText(said("forgottenList", { count: 1 }), { exact: true }).click();
+  await panel.getByRole("listitem").filter({ hasText: "The bridge fell in the spring." })
+    .getByRole("button", { name: said("putBack"), exact: true }).click();
+  await expect(search).toHaveValue("");
+  await expect(panel.getByRole("button", { name: "The bridge fell in the spring.", exact: true })).toBeFocused();
+
+  // Down to 20 facts, the field stays while the panel is open, emptied too, with the focus of the
+  // one typing in it.
+  await search.fill("bridge");
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await search.fill("boat");
+  await panel.getByRole("button", { name: said("forgetAriaLabel") }).click();
+  await expect(panel.locator("[data-fact]")).toHaveCount(0);
+  await expect(search).toBeVisible();
+  await search.press("ControlOrMeta+a");
+  await search.press("Backspace");
+  await expect(panel.locator("[data-fact]")).toHaveCount(20);
+  await expect(search).toBeFocused();
+  // Left for the list, it stays: going, it would pull the list up under a finger.
+  await search.press("Tab");
+  await expect(search).not.toBeFocused();
+  await expect(search).toBeVisible();
+
+  // Opened again on 20 facts, the panel has no field.
+  await page.reload();
+  await expect(page.locator("textarea").first()).toBeVisible();
+  const again = await openPanel(page);
+  await expect(again.locator("[data-fact]")).toHaveCount(20);
+  await expect(searchOf(again)).toHaveCount(0);
+});
+
+test("the field finds among what the chosen chip shows, and says none holds the words only when none does", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The pass's two facts tell of turns the model still reads, so the next reply goes without them;
+  // the 20 written by hand go with it.
+  const { convo, facts } = await withFacts(request);
+  for (let n = 1; n <= 20; n++) {
+    await request.post(`${API}/api/conversations/${convo.id}/memories`, { data: { content: `Fact number ${n} of a long list.` } });
+  }
+  expect((await chat(request, { conversation_id: convo.id, mode: "send", content: "Second question." })).ok()).toBe(true);
+  const crypt = facts.find((f) => f.content.includes("crypt"))!;
+  const panel = await opened(page, convo.id);
+  const search = searchOf(panel);
+  const words = panel.locator("[data-fact-words] button");
+  const all = panel.getByRole("button", { name: said("showAll", { count: 22 }), exact: true });
+  const sent = panel.getByRole("button", { name: said("showSent", { count: 20 }), exact: true });
+
+  await sent.click();
+  await search.fill("number 7 of");
+  await expect(words).toHaveText(["Fact number 7 of a long list."]);
+
+  // Only a fact the reply went without holds these: the pressed chip is what hides it, and says so.
+  await search.fill("crypt");
+  await expect(panel.locator("[data-fact]")).toHaveCount(0);
+  await expect(sent).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.locator("[data-fact-search]").getByRole("status")).toBeEmpty();
+
+  await all.click();
+  await expect(panel.locator("[data-fact]")).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: crypt.content, exact: true })).toBeVisible();
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the field that finds a fact, and what it says when it finds none, fit a phone in ${locale}`, async ({ page, request }) => {
+    const convo = await withFactsAmong(request, 20, ACCENTED);
+    // A reply, so that the choice of what to show is drawn beside the field.
+    expect((await chat(request, { conversation_id: convo.id, mode: "send", content: "First question." })).ok()).toBe(true);
+    await inLocale(page, locale);
+    for (const [width, height, root] of [[390, 844, ""], [320, 640, "32px"]] as const) {
+      await page.setViewportSize({ width, height });
+      if (root) await page.addInitScript(rootAt, root);
+      await page.goto(`/#/chat/${convo.id}`);
+      // The second time the address is the same: only a reload runs the larger root.
+      await page.reload();
+      await expect(page.locator("textarea").first()).toBeVisible();
+      const panel = await openPanel(page, locale);
+      if (root) expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
+      const search = searchOf(panel, locale);
+      await expect(panel.locator("[data-fact-chips]")).toBeVisible();
+      await search.fill("Unwahrscheinlichkeitsdrive");
+      await expect(panel.getByRole("status").filter({ hasText: said("noMatch", { text: "Unwahrscheinlichkeitsdrive" }, locale) })).toBeVisible();
+      expect(await factsMisfit(page), `at ${width}px in ${locale}`).toEqual([]);
+      const box = (await search.boundingBox())!;
+      expect(box.x + box.width, `the field at ${width}px in ${locale}`).toBeLessThanOrEqual(width);
+    }
+  });
+}
+
 for (const locale of ["en", "fr", "de", "es"]) {
   test(`the facts, corrected, forgotten, marked and being edited, fit a small phone in ${locale}`, async ({ page, request }) => {
     await page.setViewportSize({ width: 320, height: 640 });
@@ -353,7 +562,7 @@ for (const locale of ["en", "fr", "de", "es"]) {
     await expect(panel.getByRole("button", { name: said("showAll", { count: facts.length }, locale), exact: true })).toBeVisible();
     expect(await factsMisfit(page), `listed, at 320px in ${locale}`).toEqual([]);
 
-    await panel.getByRole("button", { name: said("correctedBadge", { turn: corrected.corrected_at! }, locale), exact: true }).click();
+    await panel.getByRole("button", { name: said("correctedBadge", { number: corrected.corrected_at! + 1 }, locale), exact: true }).click();
     await expect(panel.getByRole("button", { name: said("putBack", undefined, locale), exact: true })).toBeVisible();
     expect(await factsMisfit(page), `corrected, at 320px in ${locale}`).toEqual([]);
 
@@ -366,5 +575,49 @@ for (const locale of ["en", "fr", "de", "es"]) {
     await expect(panel.getByRole("button", { name: said("undo", undefined, locale), exact: true })).toBeVisible();
     await panel.getByText(said("forgottenList", { count: 1 }, locale), { exact: true }).click();
     expect(await factsMisfit(page), `forgotten, at 320px in ${locale}`).toEqual([]);
+  });
+}
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  // A placeholder cannot be scrolled: what its box has no room for is never read.
+  test(`the box a fact is added in says what it is for whole, its button under it on a small phone with very large text, in ${locale}`, async ({ page, request }) => {
+    const convo = await makeConversation(request);
+    await inLocale(page, locale);
+    const placeholder = said("addPlaceholder", undefined, locale);
+    for (const [width, height, root] of [[390, 844, ""], [320, 640, "32px"]] as const) {
+      await page.setViewportSize({ width, height });
+      if (root) await page.addInitScript(rootAt, root);
+      await page.goto(`/#/chat/${convo.id}`);
+      // The second time the address is the same: only a reload runs the larger root.
+      await page.reload();
+      await expect(page.locator("textarea").first()).toBeVisible();
+      const panel = await openPanel(page, locale);
+      if (root) expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
+      const box = panel.getByPlaceholder(placeholder, { exact: true });
+      const add = panel.getByRole("button", { name: said("addAriaLabel", undefined, locale), exact: true });
+      await box.scrollIntoViewIfNeeded();
+      const cut = async () => (await misfits(page, "aside:has(textarea)", { words: true }))
+        .filter((line) => line.startsWith(`the placeholder "${placeholder.slice(0, 40)}"`));
+      await expect.poll(cut, `at ${width}px`).toEqual([]);
+      const [field, button] = [(await box.boundingBox())!, (await add.boundingBox())!];
+      expect(Math.min(button.width, button.height), `the button's target at ${width}px`).toBeGreaterThanOrEqual(44);
+      if (root) {
+        expect(button.y, "the button is not under the box").toBeGreaterThanOrEqual(field.y + field.height);
+        const row = await box.evaluate((el) => el.parentElement!.getBoundingClientRect().width);
+        expect(field.width, "the box does not take the whole row").toBeGreaterThanOrEqual(row - 1);
+      } else {
+        // Beside it, as they always were, the box as high as one line.
+        expect(Math.abs(button.y + button.height / 2 - (field.y + field.height / 2)), "not on one row").toBeLessThan(1);
+        expect(button.x, "the button is not beside the box").toBeGreaterThanOrEqual(field.x + field.width);
+        expect(field.height, "the box is taller than a line").toBeLessThanOrEqual(button.height + 1);
+        // Its line in its middle, as a box of one line draws it.
+        const off = await box.evaluate((el) => {
+          const style = getComputedStyle(el);
+          const room = el.getBoundingClientRect().height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+          return Math.abs(parseFloat(style.paddingTop) - (room - parseFloat(style.lineHeight)) / 2);
+        });
+        expect(off, "its line is not in its middle").toBeLessThan(1);
+      }
+    }
   });
 }

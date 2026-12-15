@@ -40,6 +40,9 @@ const KIND_KEYS: Record<string, string> = {
   png_without_card: "errors.pngWithoutCard",
   card_too_large: "errors.cardTooLarge",
   unrecognized_card_file: "errors.unrecognizedCardFile",
+  // What the bytes show of a card that cannot be read: a JSON cut short, a PNG's card chunk spoiled.
+  card_file_damaged: "errors.cardFileDamaged",
+  png_card_damaged: "errors.pngCardDamaged",
   variant_out_of_range: "errors.variantOutOfRange",
   fact_exists: "errors.factExists",
   fact_empty: "errors.factEmpty",
@@ -100,6 +103,8 @@ const KIND_KEYS: Record<string, string> = {
   // have; and one whose request is still on its way, which may yet arrive.
   not_sent: "errors.notSent",
   not_arrived: "chat.stream.notArrived",
+  // The person's message a branch ends on, whose reply waits for them to ask for it: nothing failed.
+  branch_end: "chat.branchEnd.text",
   // The Anna edition's storage: a value over what it keeps (its resource unknown), a full storage,
   // a change made elsewhere at the same time, a store this version cannot read, and what this
   // edition does not do yet.

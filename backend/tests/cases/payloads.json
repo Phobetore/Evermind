@@ -4648,6 +4648,365 @@
    }
   },
   {
+   "fn": "build_card_payload",
+   "name": "card: a lorebook, and no entry being written",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ]
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written goes with the book's, by its keywords",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": {
+      "keys": [
+       "Élise",
+       " the bridge ",
+       "clan Sato"
+      ],
+      "content": "Élise keeps the toll bridge."
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato, Élise, the bridge\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written with its keywords only",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       "Élise"
+      ],
+      "content": ""
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nÉlise\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written with no keyword is told by its content",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": {
+      "keys": [],
+      "content": " Élise keeps\nthe toll bridge. "
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nLOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\nÉlise keeps\nthe toll bridge.\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written with no keyword, longer than 300 characters, is told by its first 300, the space at the cut left out",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": {
+      "keys": [],
+      "content": "  Kenji says: The toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In spring the river rises to the second stone of the pier. Fishermen tie their boats to the rings below the arch. The toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In spring the river rises to the second stone of the pier. Fishermen tie their boats to the rings below the arch. The toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In spring the river rises to the second stone of the pier. Fishermen tie their boats to the rings below the arch.  "
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nLOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\nKenji says: The toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In…\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written with no keyword, of exactly 300 characters, is told whole",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": {
+      "keys": [],
+      "content": "\nThe toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In spring the . \n"
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nLOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\nThe toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In spring the .\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written with no keyword is cut after a character beyond the basic plane, counted once and kept whole",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": {
+      "keys": [],
+      "content": "The toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In spring the 🌉 and the river below it, black and slow."
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nLOREBOOK ENTRY BEING WRITTEN, WITH NO KEYWORD YET (cover other subjects):\nThe toll bridge is paid in copper. Carts wait on the east bank until the keeper lifts the chain. At dusk the lanterns are lit one by one, from the middle out. Nobody crosses after the bell, not even the miller's sons. The keeper writes every crossing in a ledger kept under the bench. In spring the 🌉…\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written with nothing in it, as if there were none",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": {
+      "keys": [
+       " ",
+       ""
+      ],
+      "content": " \n\t"
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written that is not one",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": [
+      "Élise"
+     ]
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
+   "fn": "build_card_payload",
+   "name": "card: an entry being written whose keys and content are not words",
+   "input": {
+    "prompt": "A keeper of a toll bridge.",
+    "kind": "character",
+    "existing": {
+     "name": "Kenji",
+     "lore_entries": [
+      {
+       "keys": [
+        "Kabukicho",
+        "clan Sato"
+       ],
+       "content": "The red-light district."
+      }
+     ],
+     "lore_draft": {
+      "keys": [
+       true,
+       {
+        "a": 1
+       }
+      ],
+      "content": 5
+     }
+    }
+   },
+   "expected": {
+    "system": "You are Evermind's expert card-writer: you turn a creator's brief into a complete, high-quality roleplay card.\n\nRules:\n- Write every field in the same language as the brief.\n- Make it vivid and SPECIFIC: a distinct voice, concrete flaws, desires, quirks, secrets. No generic filler.\n- `description`: 120-250 words, who they are, how they speak, what drives them (for a scenario: the world, the situation, the stakes, the key NPCs).\n- `personality`: comma-separated traits (for a scenario: tone and themes).\n- `scenario`: the starting situation (for a scenario card: who {{user}} plays in this story).\n- `greeting`: opens the scene in medias res — *actions and narration in asterisks*, spoken dialogue in plain text, addresses {{user}} directly, ends on something {{user}} must react to. 80-180 words.\n- `alternate_greetings`: exactly one alternative opening, meaningfully different.\n- `example_dialogues`: 2 short exchanges showing the writing style, format:\n<START>\n{{user}}: ...\n{{char}}: ...\n- `tags`: 3-6 lowercase keywords.\n- `tagline`: one hook sentence for the card cover.\n- `lore_entries`: 3 to 6 lorebook entries — world knowledge injected ONLY when its keywords appear in the scene. Use them for what matters in SOME scenes only: places, factions or organisations, secondary characters, secrets, rules of this world. NEVER duplicate what is already in `description` or `scenario` (those are always in context anyway). Each entry needs `keys` (2 to 4 trigger words that name THIS subject and almost nothing else: its proper nouns, its nicknames, a rare word tied to it; never an everyday word the scene will use anyway, such as tavern, café, police, debt or the harbour, unless joined to a name; include spelling variants with and without accents) and `content` (40 to 120 words of concrete, usable facts, not vague atmosphere).\n- Use {{char}} and {{user}} macros in description/scenario/greeting/examples where natural.\n- If EXISTING FIELDS are provided, keep their content and spirit (do not overwrite what the creator wrote) and fill only what is missing or empty, coherently.\n- If EXISTING LOREBOOK KEYWORDS are listed, do not write entries covering those subjects again: propose different ones.\n\nReply with ONLY this JSON object. No markdown fences, no commentary before or after. Escape every newline inside string values as \\n:\n{\"name\": \"...\", \"tagline\": \"...\", \"description\": \"...\", \"personality\": \"...\", \"scenario\": \"...\", \"greeting\": \"...\", \"alternate_greetings\": [\"...\"], \"example_dialogues\": \"...\", \"tags\": [\"...\"], \"lore_entries\": [{\"keys\": [\"...\", \"...\"], \"content\": \"...\"}]}",
+    "messages": [
+     {
+      "role": "user",
+      "content": "The card is a CHARACTER (the AI embodies one person the player talks to).\n\nCREATOR'S BRIEF:\nA keeper of a toll bridge.\n\nEXISTING FIELDS (keep their content, fill the rest):\n{\n  \"name\": \"Kenji\"\n}\n\nEXISTING LOREBOOK KEYWORDS (cover other subjects):\nKabukicho, clan Sato\n\nReply with the JSON now."
+     }
+    ],
+    "stop": [],
+    "post_history": "",
+    "stats": {}
+   }
+  },
+  {
    "fn": "build_extraction_payload",
    "name": "extraction: a card on the rules of community cards is read under its nickname",
    "input": {

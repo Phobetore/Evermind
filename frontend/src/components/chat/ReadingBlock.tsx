@@ -43,7 +43,7 @@ export function ReadingBlock({ entry, name, outlook, compact, part }: {
           {(over || full) && (
             <p className="text-sm leading-relaxed text-parchment-dim">
               {over
-                ? t("ways.reading.over", { sent: pagesPart(entry.used_tokens, t), capacity: pagesPart(entry.context_size, t) })
+                ? t("ways.reading.overRoom", { capacity: pagesPart(entry.context_size, t) })
                 : t("ways.reading.full", { capacity: pagesPart(entry.context_size, t), sent: pagesPart(entry.used_tokens, t, true) })}
             </p>
           )}

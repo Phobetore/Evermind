@@ -17,7 +17,22 @@ from pathlib import Path
 CASES = Path(__file__).resolve().parent / "cases"
 
 # (file, fn, name) of a case whose input or expected output changes on purpose: why.
-CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {}
+# A title longer than 60 characters is never cut inside a word: the whole sentences that fit, or
+# the words before the last space and an ellipsis; a single word too long, 59 characters and one.
+_TITLE_WHOLE = "a conversation's title is never cut inside a word"
+# A search compares the texts folded: case, accents, a dotted capital's dot, œ, æ and ß no longer
+# keep "Frere" from "Frère Anselme". Each case is renamed for what it now holds, its input kept.
+_FOLDED = "a search compares the texts folded, accents and ligatures aside"
+CHANGED_ON_PURPOSE: dict[tuple[str, str, str], str] = {
+    ("service_rules.json", "auto_title", "a title is cut at 60 characters"): _TITLE_WHOLE,
+    ("service_rules.json", "auto_title", "only the first thousand characters are read"): _TITLE_WHOLE,
+    # Still cut after an emoji, now that of a word too long, three emoji in: 58 letters and one.
+    ("service_rules.json", "auto_title", "a title is cut after an emoji, not inside it"): _TITLE_WHOLE,
+    # "İSTANBUL" finds "istanbul" too, now "a capital with a dot above is read as its letter...".
+    ("card_search.json", "cards_found", "a capital with a dot above is lowered as Python lowers it"): _FOLDED,
+    # "STRASSE" finds "Straße" too, now "a sharp s is read as two s".
+    ("card_search.json", "cards_found", "a sharp s is not folded into two"): _FOLDED,
+}
 
 
 def git(*args: str) -> str:

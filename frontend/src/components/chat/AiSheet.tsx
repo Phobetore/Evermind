@@ -6,7 +6,7 @@ import { data, DataError, type AiSaved } from "@/data";
 import { useT } from "@/i18n/useT";
 import { answering, cappedUnder, sizeTold, splitName } from "@/lib/ai";
 import { describeError } from "@/lib/errors";
-import { estimateOf, readerOfAi } from "@/lib/estimate";
+import { estimateOf, estimateOfSent, lengthGuessed, readerOfAi } from "@/lib/estimate";
 import { sheetRow } from "@/lib/ways";
 import type { Ai, Conversation, Outlook } from "@/types";
 import { clsx } from "clsx";
@@ -129,8 +129,14 @@ export function AiSheet({ conversation, ais, outlook, waiting = false, onPick, o
   // The room the conversation's way keeps for a reply, adjustments in.
   const room = outlook?.current.reply_room ?? 0;
   const capped = current && cappedUnder(current, room);
-  // The rows' estimates are of a long story, as everywhere an AI or a way is chosen: said once.
-  const priced = outlook !== null && ais.some((ai) => estimateOf(readerOfAi(ai), outlook.current.way).kind === "amount");
+  const readingBy = (ai: Ai) => outlook?.models.find((entry) => entry.model_id === ai.id);
+  // The rows' estimates are of this story as it stands, as the sheet of the ways counts it, said
+  // once; and, for an AI no reply has measured yet, of a length of reply assumed.
+  const priced = outlook === null ? [] : ais.map(readerOfAi).filter((reader, at) => {
+    const sent = readingBy(ais[at])?.used_tokens;
+    const way = outlook.current.way;
+    return (sent === undefined ? estimateOf(reader, way) : estimateOfSent(reader, way, sent)).kind === "amount";
+  });
   return (
     <Sheet title={t("chat.ai.sheetTitle")} hint={t("chat.ai.sheetHint")} alert={failed} onClose={onClose}>
       {current && capped !== null && (
@@ -152,7 +158,7 @@ export function AiSheet({ conversation, ais, outlook, waiting = false, onPick, o
             const chosen = ai.id === current?.id;
             const busy = ai.id === pending;
             const cut = chosen ? null : cappedUnder(ai, room);
-            const reading = outlook?.models.find((entry) => entry.model_id === ai.id);
+            const reading = readingBy(ai);
             return (
               <li key={ai.id}>
                 <button
@@ -177,7 +183,7 @@ export function AiSheet({ conversation, ais, outlook, waiting = false, onPick, o
                             </span>
                           )}
                           {/* Under the conversation's way as it plays it, as its row in the sheet of the ways. */}
-                          {outlook && <EstimateLine reader={readerOfAi(ai)} way={outlook.current.way} />}
+                          {outlook && <EstimateLine reader={readerOfAi(ai)} way={outlook.current.way} sent={reading?.used_tokens} />}
                           {cut !== null && (
                             <span className="mt-1 block text-xs text-ember-300">{t("chat.ai.cappedOther", { tokens: cut })}</span>
                           )}
@@ -198,7 +204,8 @@ export function AiSheet({ conversation, ais, outlook, waiting = false, onPick, o
           })}
         </ul>
       )}
-      {priced && !waiting && <p className="mt-2 text-xs text-mist">{t("ways.card.reference")}</p>}
+      {priced.length > 0 && !waiting && <p className="mt-2 text-xs text-mist">{t("ways.card.priceNow")}</p>}
+      {priced.some(lengthGuessed) && !waiting && <p className="mt-2 text-xs text-mist">{t("chat.ai.lengthGuessed")}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" className="btn btn-ghost flex-1 whitespace-normal" onClick={onAddOther}>
           {t("chat.ai.otherModel")}

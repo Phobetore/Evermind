@@ -150,14 +150,28 @@ async def list_tiles(db: aiosqlite.Connection) -> list[dict]:
 
 async def search(db: aiosqlite.Connection, words: str) -> list[str]:
     """The ids of the cards whose name, tagline or description holds `words` in one piece, or
-    that have a tag it begins, as the home page searched the list it had. The descriptions no
-    longer travel to it."""
+    that have a tag it begins, whatever the case and the accents, as the home page searched the
+    list it had. The descriptions no longer travel to it."""
     if not words:
         return []
     rows = await (await db.execute(
         "SELECT id, name, tagline, description, tags FROM characters"
         " ORDER BY is_favorite DESC, updated_at DESC")).fetchall()
-    return card_text.cards_found(words, [{**dict(r), "tags": loads(r["tags"], [])} for r in rows])
+    cards = [{**dict(r), "tags": loads(r["tags"], [])} for r in rows]
+    # Folding descriptions of any length: off the loop, so the server answers meanwhile.
+    return await asyncio.to_thread(card_text.cards_found, words, cards)
+
+
+async def same_card(db: aiosqlite.Connection, text: str) -> list[dict]:
+    """The characters whose kept card file is this text, the oldest first (two made in one second,
+    by the rowid). Every kept file is read to be compared: SQLite counts the characters of a text
+    by reading it, so comparing lengths first would spare nothing."""
+    rows = await (await db.execute(
+        "SELECT characters.id, characters.name, characters.created_at FROM character_cards AS card"
+        " JOIN characters ON characters.id = card.character_id"
+        " WHERE card.text = ?"
+        " ORDER BY characters.created_at, characters.rowid", (text,))).fetchall()
+    return [dict(row) for row in rows]
 
 
 async def get_card(db: aiosqlite.Connection, char_id: str) -> dict | None:

@@ -76,9 +76,9 @@ test("a failure of a model that reasons is told in its own words, with a way to 
 
 test("a failed Condense is named as one, a failed pass is not, and a Condense under way spins its retry", () => {
   const condense = opened({ memory_error: { error: "", kind: "model_connection_lost", operation: "consolidate" } });
-  expect(condense).toMatch(/Consolidation failed: The model took too long/);
+  expect(condense).toMatch(/Could not condense the facts: The model took too long/);
   const pass = opened({ memory_error: { error: "", kind: "model_connection_lost", operation: "pass" } });
-  expect(pass).not.toContain("Consolidation failed");
+  expect(pass).not.toContain("Could not condense");
   expect(pass).toMatch(/>The model took too long/);
   const running = opened({
     memory_error: { error: "", kind: "model_connection_lost", operation: "consolidate" },
@@ -87,7 +87,7 @@ test("a failed Condense is named as one, a failed pass is not, and a Condense un
   expect(button(running, "Try again")).toEqual({ disabled: true, spinning: true });
 });
 
-test("Condense says it merges the older turns' facts pass by pass", () => {
+test("Condense says it merges the facts of older messages", () => {
   const html = opened({});
-  expect(html).toContain('title="Merge, pass by pass, the redundant facts of older turns"');
+  expect(html).toContain('title="Merge the redundant facts of older messages"');
 });

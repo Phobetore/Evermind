@@ -12,6 +12,11 @@ import { unreadLabels } from "./unreadLabels";
  *  cut. They get a sentence each, apart from the fields that held something that is no text. */
 const CUT_SENTENCES: Record<string, string> = { "name.cut": "nameCut", "nickname.cut": "nicknameCut" };
 
+/** A list of them. Under very large text a phone's line is shorter than a long word: the list's side
+ *  does not grow with the text, and the word is broken, as are the names a card gives its settings,
+ *  rather than run past the window. */
+const LINES = "syllables [hyphenate-limit-chars:12] mt-1 list-disc pl-[min(1rem,16px)] marker:text-ember-600/70";
+
 interface Sentence { key: string; line: ReportLine }
 
 /** The lines as sentences: an `unreadFields` line holding cut names is said as one line for the
@@ -51,7 +56,14 @@ export function ImportReport({
   const say = ({ key, line }: Sentence) => {
     // The places of a card are said as the form names them, not by their paths in the file.
     const names = key === "unreadFields" ? unreadLabels(line.names ?? [], read.character, t) : line.names ?? [];
-    return <li key={key}>{t(`cards.report.${key}`, { count: line.count ?? 0, names: names.join(", ") })}</li>;
+    // A role is named only when the card asked for one Evermind does not follow; there are two such
+    // roles at most, each named in its own quotes. In words of its own, which a player reads in this
+    // sentence: the form's "Person" would read as nobody in French, and as a persona in Spanish.
+    const [first, second] = (line.roles ?? []).map((role) => t(`cards.report.role.${role}`));
+    const roles = second
+      ? ` ${t("cards.report.rolesKept", { first, second })}`
+      : first ? ` ${t("cards.report.roleKept", { role: first })}` : "";
+    return <li key={key}>{t(`cards.report.${key}`, { count: line.count ?? 0, names: names.join(", ") })}{roles}</li>;
   };
   const used = sentences(read.report.used);
   const kept = sentences(read.report.kept);
@@ -74,7 +86,7 @@ export function ImportReport({
       {used.length > 0 && (
         <div>
           <p className="font-semibold text-parchment-dim">{t("cards.report.used")}</p>
-          <ul className="mt-1 list-disc pl-4 marker:text-ember-600/70">{used.map(say)}</ul>
+          <ul className={LINES}>{used.map(say)}</ul>
         </div>
       )}
 
@@ -85,14 +97,15 @@ export function ImportReport({
           </summary>
           {read.report.newer && <p className="mt-1">{t("cards.report.newer")}</p>}
           {kept.length > 0 && (
-            <ul className="mt-1 list-disc pl-4 marker:text-ember-600/70">{kept.map(say)}</ul>
+            <ul className={LINES}>{kept.map(say)}</ul>
           )}
         </details>
       )}
 
       <div className="flex flex-col gap-2">
         <p className="font-semibold text-parchment-dim">{t("cards.report.kindQuestion")}</p>
-        <div className="flex gap-2">
+        {/* One under the other, and each its icon over its word, where very large text leaves no more room. */}
+        <div className="flex flex-wrap gap-2">
           {(
             [
               { value: "character", labelKey: "chat.panel.kindCharacter", icon: UserRound },
@@ -110,7 +123,7 @@ export function ImportReport({
                 setSaved(false);
               }}
               className={clsx(
-                "flex flex-1 items-center justify-center gap-2 rounded-xl border py-2 text-sm font-medium transition-colors",
+                "flex max-w-full flex-1 flex-wrap items-center justify-center gap-x-2 rounded-xl border py-2 text-sm font-medium transition-colors",
                 kind === value
                   ? value === "scenario"
                     ? "border-arcane-500/60 bg-arcane-glow text-arcane-300"

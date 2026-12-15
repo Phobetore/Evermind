@@ -2,8 +2,10 @@ import { CardTags } from "@/components/cards/CardTags";
 import { CharacterGreetings, type OpeningShown } from "@/components/cards/CharacterGreetings";
 import { CharacterNotes } from "@/components/cards/CharacterNotes";
 import { StartChatModal } from "@/components/cards/StartChatModal";
+import { CardExport } from "@/components/cards/CardExport";
 import { SpentLine } from "@/components/spending/SpentLine";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
+import { ConversationTitle } from "@/components/chat/ConversationTitle";
 import { Avatar } from "@/components/ui/Avatar";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { PageWait } from "@/components/ui/PageWait";
@@ -12,6 +14,7 @@ import { data } from "@/data";
 import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
+import { NO_PERSONA_NAME } from "@/lib/persona";
 import { conversationShownAt, firstCodePoints, mediumPortrait, previewMacros, timeAgo } from "@/lib/utils";
 import type { Character, CharacterWithLore, Conversation } from "@/types";
 import { MessageCircle, Pencil, Star } from "lucide-react";
@@ -37,15 +40,17 @@ function CharacterDetail({ id }: { id: string }) {
   const [failure, setFailure] = useState<{ error: unknown } | null>(null);
   const [conversationsFailure, setConversationsFailure] = useState<{ error: unknown } | null>(null);
   const [favoriteFailure, setFavoriteFailure] = useState<{ error: unknown } | null>(null);
-  // The name the server gives the player in a new conversation, and in every prompt of it: the
-  // persona marked as the default, else "User" (backend/app/prompting, the same fallback), never
-  // a word of the interface. Until the list arrives, or if it cannot, the server's fallback.
-  const [player, setPlayer] = useState("User");
+  // The persona marked as the default, the one a new conversation is played as; none until the list
+  // arrives, or if it cannot.
+  const [marked, setMarked] = useState<string | null>(null);
+  // The name the server gives the player in a new conversation, and in every prompt of it: never a
+  // word of the interface.
+  const player = marked || NO_PERSONA_NAME;
 
   useEffect(() => {
     let live = true;
     data.personas.list().then(
-      (personas) => live && setPlayer(personas.find((persona) => persona.is_default)?.name || "User"),
+      (personas) => live && setMarked(personas.find((persona) => persona.is_default)?.name ?? null),
       () => {},
     );
     return () => {
@@ -76,8 +81,9 @@ function CharacterDetail({ id }: { id: string }) {
     readConversations();
   }, [id, search, readConversations, received]);
 
-  // For what the author shows the person (the tagline, the presentation): the person reading.
-  const you = t("chat.panel.sceneAnchor.youFallback");
+  // For what the author shows the person (the tagline, the presentation): the persona they will
+  // play, else the person reading.
+  const you = marked || t("chat.panel.sceneAnchor.youFallback");
   const name = character ? speakingName(character) : "";
   const rawTagline = character?.tagline ?? "";
   // From the card, without a bound of length: read once, and only what three lines can show is
@@ -140,25 +146,27 @@ function CharacterDetail({ id }: { id: string }) {
           )}
           <CardTags tags={character.tags} />
 
+          {/* Under very large text a button's icon goes above its words, whole, rather than squeeze them or vanish. */}
           <div className="mt-5 flex flex-wrap gap-2">
-            <button className="btn btn-primary max-w-full whitespace-normal" onClick={() => setShowStart(true)}>
-              <MessageCircle className="h-4 w-4" /> {t("characters.detail.startConversationButton")}
+            <button className="btn btn-primary max-w-full flex-wrap whitespace-normal" onClick={() => setShowStart(true)}>
+              <MessageCircle className="h-4 w-4 shrink-0" /> {t("characters.detail.startConversationButton")}
             </button>
-            <Link to={`/characters/${character.id}/edit`} className="btn btn-ghost max-w-full whitespace-normal">
-              <Pencil className="h-4 w-4" /> {t("characters.detail.editButton")}
+            <Link to={`/characters/${character.id}/edit`} className="btn btn-ghost max-w-full flex-wrap whitespace-normal">
+              <Pencil className="h-4 w-4 shrink-0" /> {t("characters.detail.editButton")}
             </Link>
             <button
               className={clsx(
-                "btn max-w-full whitespace-normal",
+                "btn max-w-full flex-wrap whitespace-normal",
                 character.is_favorite
                   ? "border border-ember-500/60 bg-ember-glow text-ember-300"
                   : "btn-ghost",
               )}
               onClick={toggleFavorite}
             >
-              <Star className={clsx("h-4 w-4", character.is_favorite && "fill-current")} />
+              <Star className={clsx("h-4 w-4 shrink-0", character.is_favorite && "fill-current")} />
               {character.is_favorite ? t("characters.favoritedLabel") : t("characters.addFavoriteTitle")}
             </button>
+            <CardExport character={character} />
           </div>
           {character.card_rules === 1 && (
             <Link to={`/characters/${character.id}/edit`} className="mt-3 inline-block text-xs text-mist-dim underline-offset-2 hover:text-parchment hover:underline">
@@ -195,8 +203,9 @@ function CharacterDetail({ id }: { id: string }) {
                       // At a very large text, the age goes under the title rather than squeezing it to nothing.
                       className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-left transition-colors hover:border-ember-600/40"
                     >
-                      <span className="min-w-[min(6rem,100%)] flex-1 basis-0 truncate font-display text-sm font-medium">
-                        {c.title || t("chatList.untitled")}
+                      {/* Cut as in the list, its number kept: two branches of a long title read the same otherwise. */}
+                      <span className="min-w-[min(6rem,100%)] flex-1 basis-0 font-display text-sm font-medium">
+                        <ConversationTitle title={c.title || t("chatList.untitled")} />
                       </span>
                       <span className="max-w-full shrink-0 text-xs text-mist-dim">
                         {t("chatList.messageCount", { count: c.message_count ?? 0 })} · {timeAgo(conversationShownAt(c), t)}

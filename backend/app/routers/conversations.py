@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable
 from typing import Literal
 
 import aiosqlite
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, UploadFile
 
 from ..db import get_db
 from ..errors import AppError, NotFoundError
@@ -48,6 +48,15 @@ async def _once(db: aiosqlite.Connection, client_id: str | None,
 async def list_conversations(character_id: str | None = None,
                              db: aiosqlite.Connection = Depends(get_db)):
     return await repo.list_all(db, character_id=character_id)
+
+
+# Before the route of one conversation, which would take "search" for an id.
+@router.get("/conversations/search")
+async def search_conversations(request: Request, q: str = Query("")):
+    """The conversations one of whose messages holds `q`, in the list's order, 30 at most: each with
+    the newest such message's position and the words around them. The page drops its question
+    when a letter follows a pause: a search nobody waits for any more stops."""
+    return await repo.search(q, gone=request.is_disconnected)
 
 
 @router.post("/conversations", status_code=201)
@@ -113,6 +122,7 @@ async def conversation_outlook(convo_id: str, only: Literal["current"] | None = 
 @router.patch("/conversations/{convo_id}")
 async def patch_conversation(convo_id: str, payload: ConversationPatch,
                              db: aiosqlite.Connection = Depends(get_db)):
+    # Only what was sent (model_fields_set): a null persona sent is none, one left out is kept.
     fields = payload.model_dump(exclude_unset=True)
     if fields.get("model_id") is not None:
         # A page from before AIs names a service: its first AI. Nothing is never chosen.

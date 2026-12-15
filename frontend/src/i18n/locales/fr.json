@@ -28,7 +28,8 @@
       "subtitle": "Des personnages à rencontrer, des mondes à explorer, animés par le modèle d'IA de votre choix, chez vous.",
       "subtitle@anna": "Des personnages à rencontrer, des mondes à explorer, animés par les modèles qu'Anna met à votre disposition."
     },
-    "searchPlaceholder": "Rechercher un nom, une ambiance…",
+    "searchPlaceholder": "Nom, ambiance…",
+    "searchLabel": "Rechercher un nom, une ambiance…",
     "favoritesOnlyTitle": "Ne montrer que les favoris",
     "favorites": "Favoris",
     "libraryTitle": "Bibliothèque de démarrage",
@@ -50,10 +51,13 @@
       "acceptsJson": "Une fiche en JSON exportée depuis un autre outil.",
       "acceptsLorebook": "Un lorebook attaché à la fiche vient avec.",
       "dropTitle": "Déposez une fiche ici",
-      "dropHint": "ou cliquez pour en choisir une. Plusieurs à la fois, c'est possible.",
+      "dropHint": "ou choisissez-en une. Plusieurs à la fois, c'est possible.",
       "sizeNote": "15 Mo maximum par fichier. Rien n'est envoyé nulle part\u00a0: le fichier est lu par votre propre Evermind.",
       "sizeNote@anna": "15 Mo maximum par fichier. Le fichier est lu dans votre navigateur, puis rangé dans votre stockage Anna.",
-      "maybeMade": "Une copie de cette carte est peut-être déjà sur l'accueil\u00a0: regardez-y avant de l'importer à nouveau."
+      "maybeMade": "Une copie de cette carte est peut-être déjà sur l'accueil\u00a0: regardez-y avant de l'importer à nouveau.",
+      "already": "Cette fiche est déjà chez vous : « {name} », importée le {date}.",
+      "openMine": "Ouvrir celle que j'ai",
+      "copyAnyway": "Importer une copie"
     },
     "card": {
       "tags": "Tags : {list}"
@@ -85,7 +89,18 @@
     "messageCount_one": "{count} message",
     "renameLabel": "Renommer",
     "confirmDelete": "Supprimer la conversation «\u00a0{title}\u00a0»\u202f?",
-    "untitled": "Sans titre"
+    "confirmDeleteWhat": "Ses {count} messages et sa mémoire ({facts}, son résumé) seront effacés pour de bon.",
+    "confirmDeleteWhat_one": "Son message et sa mémoire ({facts}, son résumé) seront effacés pour de bon.",
+    "confirmDeleteMemory": "Sa mémoire ({facts}, son résumé) sera effacée pour de bon.",
+    "factCount": "{count} faits",
+    "factCount_one": "{count} fait",
+    "untitled": "Sans titre",
+    "searchPlaceholder": "Titre, personnage, message…",
+    "searchPlaceholder@anna": "Titre, personnage…",
+    "searchingMessages": "Recherche dans les messages…",
+    "noMatch": "Aucune conversation ne contient ces mots.",
+    "noTitleMatch": "Aucun titre ni personnage ne contient ces mots.",
+    "searchFailed": "Les messages n'ont pas pu être fouillés\u00a0: seuls les titres et les personnages l'ont été."
   },
   "personas": {
     "subtitle": "Qui êtes-vous dans vos histoires\u202f?",
@@ -114,7 +129,7 @@
     "autoMemoryHint": {
       "before": "Le modèle extrait automatiquement les",
       "emphasis": "faits établis",
-      "after": "et met à jour le résumé toutes les ~6 réponses. Les faits restent visibles et modifiables dans le panneau de chaque conversation."
+      "after": "et met à jour le résumé environ toutes les 6 réponses. Les faits restent visibles et modifiables dans le panneau de chaque conversation."
     },
     "globalInstructionsTitle": "Consignes générales de roleplay",
     "globalInstructionsHint": {
@@ -156,6 +171,17 @@
   "chat": {
     "openingScene": "Ouverture de la scène…",
     "showEarlier": "Afficher les messages précédents",
+    "showLater": "Afficher les messages suivants",
+    "toStart": "Aller au début",
+    "toEnd": "Revenir à la fin",
+    "browse": "Parcourir l'histoire",
+    "search": {
+      "open": "Chercher dans l'histoire",
+      "count": "{index} sur {count}",
+      "none": "Introuvable dans cette histoire.",
+      "previous": "Résultat précédent",
+      "next": "Résultat suivant"
+    },
     "header": {
       "backAriaLabel": "Retour aux conversations",
       "renameTitle": "Renommer la conversation",
@@ -184,7 +210,7 @@
     "input": {
       "modes": {
         "say": {
-          "label": "Parole / action (cliquez pour changer de mode)",
+          "label": "Parole / action (appuyez pour changer de mode)",
           "placeholder": "Écrire à {name}… (*astérisques* pour vos actions)",
           "short": "Parole"
         },
@@ -217,6 +243,7 @@
       "sheetHint": "Pour cette conversation seulement.",
       "capped": "{name} garde un plafond de {tokens:grouped} tokens par réponse, dans toutes ses conversations\u00a0: les réponses longues seraient coupées.",
       "cappedOther": "Réponses coupées à {tokens:grouped} tokens tant que son plafond n'est pas levé.",
+      "lengthGuessed": "Pour une IA qui n'a pas encore répondu, la longueur des réponses est supposée.",
       "otherModel": "Autre modèle…",
       "manage": "Gérer mes IA",
       "switched": "{name} répond à partir de maintenant.",
@@ -248,7 +275,10 @@
       "deleteFromTitle": "Supprimer à partir d'ici",
       "prevVariantAriaLabel": "Variante précédente",
       "nextVariantAriaLabel": "Variante suivante ou régénérer",
-      "confirmDeleteFrom": "Supprimer ce message et tous les suivants\u202f?",
+      "confirmDeleteFrom": "Supprimer ce message et les {count} suivants\u202f?",
+      "confirmDeleteFrom_one": "Supprimer ce message et le suivant\u202f?",
+      "confirmDeleteMemory": "La mémoire revient à ce qu'elle savait à ce moment-là.",
+      "confirmDeleteLast": "Supprimer ce message\u202f?",
       "confirmBranch": "Créer une branche de l'histoire à partir d'ici\u202f?",
       "branchAction": "Créer la branche",
       "cutRoom": {
@@ -274,6 +304,10 @@
       "kindScenario": "Scénario",
       "kindCharacter": "Personnage",
       "youArePlaying": "Vous incarnez",
+      "persona": {
+        "changed": "Dès la prochaine réponse, l'IA vous appelle {name}. Tous vos messages portent maintenant ce nom, les anciens aussi. Les mots déjà écrits ne changent pas : un message, un fait ou le résumé peut encore dire l'ancien nom.",
+        "changedToNone": "Dès la prochaine réponse, l'IA vous appelle « User ». Tous vos messages s'affichent maintenant sans persona, les anciens aussi. Les mots déjà écrits ne changent pas : un message, un fait ou le résumé peut encore dire l'ancien nom."
+      },
       "directive": {
         "title": "Directive de scène",
         "description": "Consigne permanente rappelée à l'IA à chaque réponse. C'est le levier le plus fort pour corriger un tic tenace («\u00a0finis toujours tes phrases\u00a0», «\u00a0varie tes formulations\u00a0», «\u00a0reste cru\u00a0»…).",
@@ -282,7 +316,7 @@
       },
       "summary": {
         "title": "Résumé de l'histoire",
-        "placeholder": "Mis à jour automatiquement par la mémoire. Injecté dans chaque tour.",
+        "placeholder": "Mis à jour automatiquement par la mémoire. Envoyé à l'IA à chaque réponse.",
         "help": "Vos mots restent tels quels\u202f; la mémoire écrit la suite après eux.",
         "saveButton": "Enregistrer le résumé",
         "saved": "Résumé enregistré.",
@@ -290,14 +324,14 @@
       },
       "facts": {
         "title": "Faits établis",
-        "consolidateTitle": "Fusionner, passe par passe, les faits redondants des tours anciens",
+        "consolidateTitle": "Fusionner les faits redondants des messages anciens",
         "consolidateButton": "Condenser",
-        "extractTitle": "Lire maintenant les derniers tours\u00a0: retenir les faits nouveaux et mettre le résumé à jour",
+        "extractTitle": "Lire maintenant les derniers messages\u00a0: retenir les faits nouveaux et mettre le résumé à jour",
         "extractButton": "Mémoriser",
-        "description": "Le canon que le personnage ne doit pas contredire. À chaque réponse, le modèle reçoit vos faits épinglés, toujours, et les autres une fois leur tour sorti des derniers messages, les plus utiles d'abord, autant qu'il en tient. Épinglez un fait pour qu'il parte toujours. Touchez un fait pour le corriger : un fait que vous avez corrigé ou écrit est le vôtre, et la mémoire ne le change plus.",
-        "pinTitle": "Épingler (toujours injecté)",
+        "description": "Ce que le personnage ne doit pas contredire. À chaque réponse, le modèle reçoit vos faits épinglés, toujours, et les autres dès que leur message est plus ancien que les derniers qu'il lit, les plus utiles d'abord, autant qu'il en tient. Épinglez un fait pour qu'il parte toujours. Appuyez sur un fait pour le corriger : un fait que vous avez corrigé ou écrit reste le vôtre, et la mémoire ne le change plus.",
+        "pinTitle": "Épingler (toujours envoyé)",
         "unpinTitle": "Désépingler",
-        "turnBadge": "t.{turn}",
+        "messageBadge": "message {number}",
         "forgetAriaLabel": "Oublier ce fait",
         "empty": "Aucun fait retenu pour l'instant.",
         "addPlaceholder": "Ajouter un fait à la main…",
@@ -309,7 +343,7 @@
         "correctedCount": "{count} fait(s) corrigé(s).",
         "extractError": "Échec de la mémorisation",
         "consolidated": "Mémoire condensée\u00a0: {before} → {after} faits.",
-        "consolidateError": "Échec de la consolidation",
+        "consolidateError": "Impossible de condenser les faits",
         "addError": "Ajout impossible",
         "editTitle": "Corriger ce fait",
         "editLabel": "Le fait, tel qu'il doit se lire",
@@ -318,17 +352,19 @@
         "undo": "Annuler",
         "forgottenList": "Oubliés ({count})",
         "putBack": "Remettre",
-        "correctedBadge": "corrigé t.{turn}",
+        "correctedBadge": "corrigé au message {number}",
         "correctedTitle": "Corrigé par la mémoire : voir ce qu'il disait avant",
         "before": "Avant : {text}",
         "sentMark": "Envoyé avec la dernière réponse",
         "showAll": "Tous ({count})",
         "showSent": "Envoyés avec la dernière réponse ({count})",
         "addedPinned": "Ajouté et épinglé : toujours envoyé.",
-        "showAdded": "Le voir dans la liste"
+        "showAdded": "Le voir dans la liste",
+        "search": "Chercher dans les faits…",
+        "noMatch": "Aucun fait ne correspond à « {text} »."
       },
       "sceneAnchor": {
-        "title": "Ancrage de scène",
+        "title": "Scénario de la fiche",
         "youFallback": "vous"
       },
       "cardSummary": "La fiche en bref"
@@ -357,7 +393,7 @@
       "quote": "une ligne citée",
       "list": "une liste",
       "code": "conservé tel quel",
-      "modes": "Le bouton à gauche de la zone de saisie bascule entre parler, narrer la scène vous-même, et une note destinée à l'IA plutôt qu'à l'histoire."
+      "modes": "Le bouton à gauche de la zone de saisie bascule entre la parole, la narration de la scène par vous-même, et une note destinée à l'IA plutôt qu'à l'histoire."
     },
     "modelSilent": {
       "title": "Le modèle n'a pas répondu.",
@@ -372,6 +408,10 @@
       "letEvermindRetry": "Laisser Evermind régler et réessayer",
       "mark": "sans réponse",
       "hostedHint": "Le service de cette IA ne répond pas. Vérifiez la connexion à Internet de l'ordinateur où tourne Evermind, puis réessayez."
+    },
+    "branchEnd": {
+      "text": "Cette branche s'arrête sur votre message.",
+      "ask": "Demander la réponse"
     }
   },
   "characters": {
@@ -410,6 +450,7 @@
     "detail": {
       "startConversationButton": "Commencer une conversation",
       "editButton": "Modifier",
+      "export": "Exporter",
       "openingHeading": "Ouverture",
       "yourConversationsHeading": "Vos conversations",
       "rereadable": "Peut être relue avec les nouvelles règles",
@@ -422,7 +463,7 @@
       "previousGreeting": "Ouverture précédente",
       "nextGreeting": "Ouverture suivante",
       "modelReads": "Ce que lit le modèle",
-      "modelReadsHint": "Envoyé au modèle à chaque tour, avec le lorebook et la conversation. La mise en page est pour vous : le modèle lit le texte tel qu'écrit.",
+      "modelReadsHint": "Envoyé au modèle à chaque réponse, avec le lorebook et la conversation. La mise en page est pour vous\u00a0: le modèle lit le texte tel qu'écrit.",
       "modelReadsLaidOut": "Mis en page",
       "modelReadsAsWritten": "Tel qu'écrit",
       "characterNoteAtEnd": "Note du personnage, placée après le dernier message",
@@ -446,7 +487,7 @@
       "taglineLabel": "Accroche",
       "taglineHint": "Une phrase qui donne envie, affichée sur la carte.",
       "descriptionLabel": "Description",
-      "descriptionHint": "Qui est ce personnage\u202f? Apparence, histoire, manière de parler. Utilisez {{char}} et {{user}}.",
+      "descriptionHint": "Qui est ce personnage\u202f? Apparence, histoire, manière de parler. Écrivez {{char}} à la place de son nom, {{user}} à la place du vôtre.",
       "personalityLabel": "Personnalité",
       "personalityHint": "Traits courts séparés par des virgules.",
       "startingSituationLabel": "Situation de départ",
@@ -458,27 +499,27 @@
       "toneLabel": "Ton & thèmes",
       "toneHint": "Ambiance du récit\u00a0: sombre, épique, romantique…",
       "playerRoleLabel": "Rôle du joueur",
-      "playerRoleHint": "Qui est {{user}} dans cette histoire\u202f?",
+      "playerRoleHint": "Qui êtes-vous dans cette histoire\u202f? Écrivez {{user}} à la place de votre nom.",
       "openingSceneLabel": "Scène d'ouverture",
       "openingSceneHint": "La narration qui lance l'aventure.",
       "alternateGreetingsLabel": "Ouvertures alternatives",
       "addGreetingButton": "Ajouter",
       "deleteGreetingAriaLabel": "Supprimer cette ouverture",
-      "alternateGreetingsEmptyHint": "Optionnel\u00a0: d'autres débuts de scène, interchangeables d'un glissement au premier message.",
+      "alternateGreetingsEmptyHint": "Optionnel\u00a0: d'autres débuts de scène, interchangeables avec le premier message.",
       "tagsLabel": "Tags",
       "exampleDialoguesLabel": "Exemples de dialogues",
-      "exampleDialoguesHint": "Montrez le style d'écriture. Séparez chaque exemple par <START>. Macros {{char}} / {{user}}.",
+      "exampleDialoguesHint": "Montrez le style d'écriture. Séparez chaque exemple par <START>. {{char}}, c'est le personnage\u202f; {{user}}, c'est vous.",
       "exampleDialoguesPlaceholder": "<START>\n{{user}}: Tu vas bien\u202f?\n{{char}}: *Elle épousseta sa cape.* Définis «\u00a0bien\u00a0».",
       "advancedSettingsToggle": "Réglages avancés",
-      "systemPromptLabel": "System prompt personnalisé",
-      "systemPromptHint": "Remplace les règles de roleplay par défaut d'Evermind. {{original}} les réinjecte.",
-      "postHistoryLabel": "Instructions de fin de contexte",
-      "postHistoryHint": "Injectées après l'historique, au plus près de la génération (champ «\u00a0post-history instructions\u00a0» des cartes V2).",
+      "systemPromptLabel": "Consigne système de la fiche",
+      "systemPromptHint": "Remplace les règles de roleplay par défaut d'Evermind. Pour les garder aussi, écrivez {{original}} à l'endroit où elles doivent aller.",
+      "postHistoryLabel": "Instructions envoyées en dernier",
+      "postHistoryHint": "Envoyées après la conversation, juste avant que l'IA écrive (champ «\u00a0post-history instructions\u00a0» des cartes V2).",
       "creatorNotesHint": "Visibles sur la fiche, jamais envoyées au modèle.",
       "creatorLabel": "Créateur",
       "versionLabel": "Version",
       "nicknameLabel": "Surnom",
-      "nicknameHint": "Remplace le nom dans {{char}} quand il est rempli.",
+      "nicknameHint": "Remplace le nom partout où {{char}} est écrit, quand il est rempli.",
       "noteLabel": "Note du personnage",
       "noteDepthLabel": "Profondeur de la note",
       "noteDepthHint_one": "Rappelée au modèle à {count} message de la fin.",
@@ -486,6 +527,9 @@
       "noteRoleLabel": "Rôle de la note",
       "multilingualLabel": "Présentation par langue",
       "confirmDelete": "Supprimer «\u00a0{name}\u00a0» et toutes ses conversations\u202f?",
+      "confirmDeleteWith": "Supprimer «\u00a0{name}\u00a0» et ses {count} conversations\u202f?",
+      "confirmDeleteWith_one": "Supprimer «\u00a0{name}\u00a0» et sa conversation\u202f?",
+      "confirmDeleteAlone": "Supprimer «\u00a0{name}\u00a0»\u202f?",
       "exportError": "La fiche n'a pas pu être exportée.",
       "savingButton": "Enregistrement…",
       "createButton": "Créer la fiche",
@@ -503,14 +547,14 @@
       "untouched": "Restera comme vous l'avez laissé\u00a0:",
       "changes": "Ce qui changera dans ses conversations\u00a0:",
       "change": {
-        "budget": "Le lorebook reçoit une part du contexte, plutôt qu'une taille fixe.",
-        "order": "Les entrées sont placées selon leur ordre et leur place, avant ou après la description.",
+        "budget": "Le lorebook reçoit une part de ce que l'IA peut lire en une fois, plutôt qu'une taille fixe.",
+        "order": "Les entrées sont placées selon leur ordre et leur place, avant ou après la fiche.",
         "wholeWords": "Les mots-clés ne trouvent que des mots entiers, sauf quand une entrée dit le contraire.",
-        "recursion": "Le texte d'une entrée peut en appeler d'autres.",
+        "recursion": "Le texte d'une entrée peut en déclencher d'autres.",
         "examples": "Les exemples de dialogues sont envoyés en blocs séparés.",
-        "instructions": "Les instructions de fin de contexte de la fiche prennent la place du rappel de rôle.",
-        "macros": "Les marques comme les tirages au hasard et les lancers de dés sont remplacées.",
-        "depth": "La note et les entrées placées à une profondeur vont dans un tour de la personne, marqué comme n'étant pas d'elle."
+        "instructions": "Les instructions de la fiche envoyées en dernier prennent la place du rappel fait à l'IA de rester dans son personnage.",
+        "macros": "Les marques comme {{random}} (un tirage au hasard) et {{roll}} (un lancer de dés) sont remplacées par leur résultat.",
+        "depth": "La note et les entrées placées à une profondeur, un nombre de messages avant la fin, sont glissées dans la conversation comme des notes d'auteur\u00a0: l'IA sait qu'elles ne viennent pas de vous."
       },
       "kind": "Personnage ou scénario",
       "lore": "{count:grouped} entrées du lorebook",
@@ -556,7 +600,7 @@
   },
   "lorebook": {
     "title": "Lorebook",
-    "description": "Connaissances du monde injectées seulement quand leurs mots-clés apparaissent dans la scène. Exportées avec la carte (format standard).",
+    "description": "Connaissances du monde envoyées à l'IA seulement quand leurs mots-clés apparaissent dans la scène. Exportées avec la carte (format standard).",
     "descriptionUnsavedSuffix": " Enregistrées en même temps que la fiche.",
     "enabledLabel": "active",
     "deleteEntryAriaLabel": "Supprimer l'entrée",
@@ -580,28 +624,31 @@
     "logic": {
       "0": "et au moins une",
       "1": "sauf si toutes",
-      "2": "sauf si une seule",
+      "2": "et aucune",
       "3": "et toutes"
     },
     "orderLabel": "Ordre",
     "placeLabel": "Place",
     "place": {
-      "before": "Avant la définition",
-      "after": "Après la définition",
-      "depth": "À une profondeur",
-      "other": "Autre place de SillyTavern ({place}), traitée comme après la définition",
-      "named": "Endroit nommé ({place}), pas inséré"
+      "before": "Avant la fiche",
+      "after": "Après la fiche",
+      "depth": "Dans la conversation",
+      "other": "Autre place ({place})",
+      "named": "Endroit nommé",
+      "otherHint": "Une place que seul SillyTavern a\u00a0: Evermind met l'entrée après la fiche.",
+      "namedHint": "Evermind n'envoie pas cette entrée\u00a0: SillyTavern la place à un endroit nommé."
     },
     "depthLabel": "Profondeur",
     "roleLabel": "Rôle",
+    "roleHint": "Gardé pour l'export, Evermind ne s'en sert pas.",
     "role": {
       "system": "Système",
       "user": "Personne",
       "assistant": "Personnage"
     },
     "wholeWordsLabel": "Mots entiers",
-    "excludeRecursionLabel": "Ne peut pas être appelée par une autre entrée",
-    "preventRecursionLabel": "N'en appelle pas d'autres"
+    "excludeRecursionLabel": "Le texte d'une autre entrée ne la déclenche pas",
+    "preventRecursionLabel": "Son texte n'en déclenche pas d'autres"
   },
   "cards": {
     "report": {
@@ -621,11 +668,18 @@
       "loreConstant_one": "dont {count:grouped} toujours active",
       "secondaryKeys": "{count:grouped} entrées avec des clés secondaires",
       "secondaryKeys_one": "{count:grouped} entrée avec des clés secondaires",
-      "depthEntries": "{count:grouped} entrées rappelées dans la conversation à leur profondeur, dans un tour de la personne marqué comme n'étant pas d'elle (leur rôle est gardé, pas suivi)",
-      "depthEntries_one": "{count:grouped} entrée rappelée dans la conversation à sa profondeur, dans un tour de la personne marqué comme n'étant pas d'elle (son rôle est gardé, pas suivi)",
-      "characterNote": "Note du personnage, rappelée à {count:grouped} messages de la fin, dans un tour de la personne marqué comme n'étant pas d'elle (son rôle est gardé, pas suivi)",
-      "characterNote_one": "Note du personnage, rappelée à {count:grouped} message de la fin, dans un tour de la personne marqué comme n'étant pas d'elle (son rôle est gardé, pas suivi)",
-      "postHistory": "Instructions d'après l'histoire",
+      "depthEntries": "{count:grouped} entrées rappelées dans la conversation, chacune au nombre de messages avant la fin qu'elle demande, comme des notes d'auteur",
+      "depthEntries_one": "{count:grouped} entrée rappelée dans la conversation, au nombre de messages avant la fin qu'elle demande, comme une note d'auteur",
+      "characterNote": "Note du personnage, rappelée à {count:grouped} messages de la fin, glissée dans la conversation comme une note d'auteur",
+      "characterNote_one": "Note du personnage, rappelée à {count:grouped} message de la fin, glissée dans la conversation comme une note d'auteur",
+      "roleKept": "(la fiche demandait le rôle « {role} » : gardé pour l'export, Evermind ne s'en sert pas)",
+      "rolesKept": "(la fiche demandait les rôles « {first} » et « {second} » : gardés pour l'export, Evermind ne s'en sert pas)",
+      "role": {
+        "system": "consigne système",
+        "user": "joueur",
+        "assistant": "personnage"
+      },
+      "postHistory": "Instructions envoyées en dernier",
       "systemPrompt": "Consigne système",
       "examples": "Dialogues d'exemple\u00a0: {count:grouped} blocs",
       "examples_one": "Dialogues d'exemple\u00a0: {count:grouped} bloc",
@@ -635,12 +689,12 @@
       "loreNotStored_one": "{count:grouped} élément du lorebook sans texte, ou sans clé et pas toujours actif, gardé sans être utilisé",
       "outletEntries": "{count:grouped} entrées placées à un endroit nommé de SillyTavern",
       "outletEntries_one": "{count:grouped} entrée placée à un endroit nommé de SillyTavern",
-      "otherPlaces": "{count:grouped} entrées que SillyTavern place autour des notes ou des exemples\u00a0; Evermind les place après la définition",
-      "otherPlaces_one": "{count:grouped} entrée que SillyTavern place autour des notes ou des exemples\u00a0; Evermind la place après la définition",
-      "regexKeys": "{count:grouped} entrées avec une expression régulière pour clé",
-      "regexKeys_one": "{count:grouped} entrée avec une expression régulière pour clé",
-      "decorators": "{count:grouped} entrées dont le texte contient des décorateurs @@",
-      "decorators_one": "{count:grouped} entrée dont le texte contient des décorateurs @@",
+      "otherPlaces": "{count:grouped} entrées que SillyTavern place autour des notes ou des exemples\u202f; Evermind les place après la fiche",
+      "otherPlaces_one": "{count:grouped} entrée que SillyTavern place autour des notes ou des exemples\u202f; Evermind la place après la fiche",
+      "regexKeys": "{count:grouped} entrées avec, pour clé, un motif de recherche au lieu d'un mot («\u00a0expression régulière\u00a0»)",
+      "regexKeys_one": "{count:grouped} entrée avec, pour clé, un motif de recherche au lieu d'un mot («\u00a0expression régulière\u00a0»)",
+      "decorators": "{count:grouped} entrées dont le texte contient des réglages, écrits sur des lignes commençant par @@ («\u00a0décorateurs\u00a0»)",
+      "decorators_one": "{count:grouped} entrée dont le texte contient des réglages, écrits sur des lignes commençant par @@ («\u00a0décorateurs\u00a0»)",
       "loreSettings": "Réglages du lorebook qu'Evermind ne suit pas\u00a0: {names}",
       "bookSettings": "Réglages d'ensemble du lorebook qu'Evermind ne suit pas\u00a0: {names}",
       "groupGreetings": "{count:grouped} messages d'accueil pour les groupes",
@@ -663,7 +717,10 @@
       "title": "Rejoindre {name}",
       "aiLabel": "IA",
       "personaHint": "Gérez vos identités dans l'onglet Personas.",
-      "noPersonaOption": "Sans persona",
+      "noPersonaOption": "Sans persona (l'IA dira « User »)",
+      "nameLabel": "Votre nom dans l'histoire",
+      "nameHint": "Facultatif. Sans nom, {name} vous appellera « User ».",
+      "nameKept": "Evermind le garde comme votre persona ; il se change dans l'onglet Personas.",
       "noConnectionOption": "Aucune IA",
       "noConnectionWarning": "Ajoutez d'abord une IA dans Paramètres, Mes IA (Ollama, LM Studio, OpenRouter, Anthropic…). C'est vous qui choisissez.",
       "startError": "Impossible de démarrer",
@@ -672,7 +729,8 @@
     },
     "libraryModal": {
       "description": "Des fiches prêtes à jouer, fournies avec Evermind. Installez, modifiez, supprimez\u00a0: elles deviennent les vôtres.",
-      "emptyState": "La bibliothèque est vide (dossier library/ absent).",
+      "inEnglish": "Ces fiches sont écrites en anglais. Écrivez dans votre langue : le personnage vous répond le plus souvent dans la même.",
+      "emptyState": "La bibliothèque est vide\u00a0: les fiches fournies avec Evermind n'ont pas été trouvées.",
       "lorebookTag": "lorebook",
       "installedLabel": "Installée",
       "installButton": "Installer",
@@ -728,7 +786,7 @@
     "textTooShort_one": "Ce texte ne peut pas rester vide.",
     "briefTooLong": "Ce texte est trop long pour ce modèle\u00a0: avec les consignes de l'assistant, ce que la fiche contient déjà et la place pour sa réponse, il faut environ {needed:grouped} tokens, et cette IA en lit {context:grouped} à la fois. Raccourcissez-le, augmentez sa capacité de lecture dans Mes IA, sous Avancé, si le modèle en accepte davantage, ou choisissez une IA qui lit davantage.",
     "cardTooLong": "Ce que la fiche contient déjà est trop long pour ce modèle\u00a0: avec les consignes de l'assistant et la place pour sa réponse, il faut environ {needed:grouped} tokens, et cette IA en lit {context:grouped} à la fois. Raccourcissez les champs les plus longs de la fiche, augmentez sa capacité de lecture dans Mes IA, sous Avancé, si le modèle en accepte davantage, ou choisissez une IA qui lit davantage.",
-    "contextTooSmall": "Le contexte de ce modèle est trop petit pour l'assistant de fiche\u00a0: ses consignes et la place pour une fiche demandent à elles seules environ {needed:grouped} tokens, et cette IA en lit {context:grouped} à la fois. Augmentez sa capacité de lecture dans Mes IA, sous Avancé, si le modèle en accepte davantage, ou choisissez une IA qui lit davantage.",
+    "contextTooSmall": "La capacité de lecture de ce modèle est trop petite pour l'assistant de fiche\u00a0: ses consignes et la place pour une fiche demandent à elles seules environ {needed:grouped} tokens, et cette IA en lit {context:grouped} à la fois. Augmentez sa capacité de lecture dans Mes IA, sous Avancé, si le modèle en accepte davantage, ou choisissez une IA qui lit davantage.",
     "locked": "Votre session est terminée. Reconnectez-vous.",
     "wrongPassword": "Accès refusé.",
     "tooLarge": "Trop long pour être le mot de passe, ou un proxy inverse l'a transmis sans en indiquer la longueur.",
@@ -749,6 +807,8 @@
     "pngWithoutCard": "Cette image PNG ne contient pas de fiche de personnage.",
     "cardTooLarge": "Cette fiche est trop grande pour être lue ici (plus de 60\u00a0Mo de texte une fois décompressée).",
     "unrecognizedCardFile": "Ce fichier n'est pas une fiche. Choisissez une fiche JSON ou une fiche PNG.",
+    "cardFileDamaged": "Ce fichier ressemble à une fiche, mais il est abîmé ou incomplet : il ne se lit pas jusqu'au bout. Téléchargez-le de nouveau, ou exportez-le de nouveau depuis l'application d'origine.",
+    "pngCardDamaged": "Cette image porte bien une fiche, mais elle est abîmée et ne se lit pas. Reprenez l'image d'origine : un site ou une messagerie qui recompresse les images a pu l'abîmer.",
     "variantOutOfRange": "Cette variante de la réponse n'existe pas.",
     "factExists": "Ce fait existe déjà.",
     "factEmpty": "Un fait doit contenir du texte.",
@@ -1337,7 +1397,6 @@
       "full_one": "Sa capacité de lecture est pleine\u00a0: elle relit {count:grouped} message sur les {asked:grouped} demandés. C'est la limite du modèle, pas celle d'Evermind.",
       "fullAll": "Sa capacité de lecture est pleine\u00a0: elle relit {read:grouped} messages, tout ce qui tient. C'est la limite du modèle, pas celle d'Evermind.",
       "fullAll_one": "Sa capacité de lecture est pleine\u00a0: elle relit {count:grouped} message, tout ce qui tient. C'est la limite du modèle, pas celle d'Evermind.",
-      "reference": "Sur une longue histoire.",
       "referenceAll": "Quand l'histoire remplit tout ce que l'IA lit à la fois (≈ {count:grouped} pages). Une histoire plus courte coûte moins.",
       "referenceAll_one": "Quand l'histoire remplit tout ce que l'IA lit à la fois (≈ 1 page). Une histoire plus courte coûte moins.",
       "referenceAllUntold": "Quand l'histoire remplit tout ce qu'Evermind envoie à la fois à cette IA. Une histoire plus courte coûte moins.",
@@ -1380,7 +1439,6 @@
       "lineNoSizeOne": "Relit le seul message de l'histoire",
       "lineNoSizeFull": "Relit {read:grouped} des {asked:grouped} demandés",
       "full": "Sa capacité de lecture est pleine ({capacity})\u00a0: {sent}, le reste est gardé pour sa réponse.",
-      "over": "Ce qui est envoyé ({sent}) dépasse ce que cette IA lit à la fois ({capacity})\u00a0: sa fiche et ses rappels n'y tiennent pas. Choisissez une façon plus légère, ou une IA qui lit davantage.",
       "overRoom": "Cette IA lit {capacity} à la fois\u00a0: la fiche et les rappels n'y tiennent pas avec la place de sa réponse. Choisissez une façon plus légère, ou une IA qui lit davantage.",
       "why": "Pourquoi",
       "limit": "C'est la limite du modèle, pas celle d'Evermind\u00a0; le reste lui arrive par le résumé et les faits.",

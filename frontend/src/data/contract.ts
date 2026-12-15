@@ -1,5 +1,5 @@
 import type {
-  Ai, Character, CharacterTile, CharacterWithLore, Conversation, Installation, LibraryItem, Memory,
+  Ai, Character, CharacterTile, CharacterWithLore, Conversation, ConversationFound, Installation, LibraryItem, Memory,
   Message, Outlook, Persona, ProbeResult, Service, Settings, Spending, SpendingDetail, SpentTotal, TurnEvent,
   TurnState, WayFields, WayListed, Ways,
 } from "@/types";
@@ -64,6 +64,9 @@ export interface DataSource {
     ): Promise<Character>;
     /** The card the character was read from, or null for one made here. */
     card(id: string): Promise<StoredCard | null>;
+    /** The characters whose card was read from a file of exactly this text (`OriginalCard.text`),
+     *  the oldest first. Absent, an import asks nothing and makes a card of every file. */
+    sameCard?(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]>;
     /** Her calls stay in Spending under her name; `forgetName`: under no name, her
      *  conversations' titles forgotten with it. */
     remove(id: string, options?: { forgetName?: boolean }): Promise<void>;
@@ -90,6 +93,10 @@ export interface DataSource {
 
   conversations: {
     list(query?: { character_id?: string }): Promise<Conversation[]>;
+    /** The conversations one of whose messages, in the version shown, holds this text as one piece,
+     *  whatever its case and its accents (`fold`), in the list's order, 30 at most; fewer than two
+     *  characters find nothing. Absent, the list searches its titles and names alone. */
+    search?(text: string, asking?: Asking): Promise<ConversationFound[]>;
     get(id: string, asking?: Asking): Promise<Conversation>;
     /** All but the messages, which make a long story megabytes, for a read of what goes with them. */
     withoutMessages(id: string, asking?: Asking): Promise<Conversation>;

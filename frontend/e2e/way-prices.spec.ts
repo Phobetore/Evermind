@@ -64,7 +64,6 @@ test("in a conversation's sheet a way costs what it would send of the story now,
     const immersive = rowOf(page, "Immersive").locator("[data-estimate]");
     await expect(rowOf(page, "Maximum").locator("[data-estimate]")).toHaveText((await immersive.textContent())!);
     await expect(sheetOf(page)).toContainText(t("ways.card.priceNow"));
-    await expect(sheetOf(page)).not.toContainText(t("ways.card.reference"));
     // Nothing played yet: the length of a reply is assumed, and said to be.
     await expect(sheetOf(page)).toContainText(t("ways.card.guessedLength"));
     await sheetOf(page).getByRole("button", { name: "Close" }).click();
@@ -109,7 +108,6 @@ test("settings says what maximum costs at most, and a way's page the story its p
     await expect(page.getByLabel("With", { exact: true })).toHaveValue(ai.id);
     await expect(page.locator("main")).toContainText(t("ways.card.referenceAll", { count: pages(1_048_576).toLocaleString("en") }));
     await expect(page.locator("main")).toContainText(t("ways.card.guessedLength"));
-    await expect(page.locator("main")).not.toContainText(t("ways.card.reference"));
 
     // Balanced: of a story of the 24 messages it rereads.
     await page.goto("/#/settings/way/balanced");

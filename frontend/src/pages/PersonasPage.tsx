@@ -40,7 +40,8 @@ export function PersonasPage() {
           <h1 className="font-display text-3xl font-semibold">{t("nav.personas")}</h1>
           <p className="mt-1 text-mist">{t("personas.subtitle")}</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setEditing("new")}>
+        {/* Under very large text its label takes two lines rather than run past the screen. */}
+        <button className="btn btn-primary max-w-full whitespace-normal" onClick={() => setEditing("new")}>
           <Plus className="h-4 w-4" /> {t("personas.newPersona")}
         </button>
       </header>

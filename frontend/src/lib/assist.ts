@@ -2,6 +2,7 @@
  *  server how it stands, and what its end means for the form. Nothing here touches the page. */
 
 import { data, DataError, type Asking, type AssistField, type AssistState, type CharacterInput } from "@/data";
+import { fold } from "@/engine";
 import type { Translate } from "@/i18n/I18nProvider";
 import { describeFailure, isUnanswered } from "@/lib/errors";
 import { newId } from "@/lib/utils";
@@ -20,6 +21,9 @@ export interface RememberedJob {
   id: string;
   brief: string;
   kind: Kind;
+  /** The keywords of each entry the lorebook had when the job was asked for: kept with the job, which
+   *  may end after a save, a reload, or on a page opened since. */
+  told: string[][];
 }
 
 /** What a card is called while it is not saved: there is one such card in the form at a time. */
@@ -36,7 +40,13 @@ export function rememberedJob(scope: string): RememberedJob | null {
   try {
     const kept = JSON.parse(data.device.get(PREFIX + scope) ?? "null");
     if (typeof kept?.id !== "string" || typeof kept?.brief !== "string") return null;
-    return { id: kept.id, brief: kept.brief, kind: kept.kind === "scenario" ? "scenario" : "character" };
+    return {
+      id: kept.id,
+      brief: kept.brief,
+      kind: kept.kind === "scenario" ? "scenario" : "character",
+      told: (Array.isArray(kept.told) ? kept.told : []).filter(Array.isArray)
+        .map((keys: unknown[]) => keys.filter((key) => typeof key === "string")),
+    };
   } catch {
     return null; // nothing readable was kept
   }
@@ -201,6 +211,37 @@ export function outcome(state: AssistState): AssistOutcome {
   };
 }
 
+/** The entries of the book a job was not told of: typed, or finished, since it was asked for. By
+ *  their keywords, as a save gives every entry another id. */
+export function addedSince<T extends { keys: string[] }>(book: T[], told: string[][]): T[] {
+  const named = (keys: string[]) => JSON.stringify(keys.map((key) => key.trim()).filter(Boolean));
+  const left = new Map<string, number>();
+  for (const keys of told) left.set(named(keys), (left.get(named(keys)) ?? 0) + 1);
+  return book.filter(({ keys }) => {
+    const n = left.get(named(keys)) ?? 0;
+    left.set(named(keys), n - 1);
+    return n <= 0;
+  });
+}
+
+const keyed = (lore: { keys: string[] }[]) => lore.some((entry) => entry.keys.some((key) => key.trim()));
+
+/** The end of a job without the entries that would sit twice in the card as it is now. The server has
+ *  left out those the card had when the job began, the one being typed included; the person may have
+ *  typed or added one since. By the same rules: one keyword of an entry typed since or still being
+ *  typed (`typing`, the keywords of them all) is enough, whatever its case and accents; of the
+ *  book's, all of them. A lorebook left with nothing is then missing. */
+export function withoutTwins(ended: AssistOutcome, book: { keys: string[] }[], typing: string[]): AssistOutcome {
+  const same = (key: string) => key.trim().toLowerCase();
+  const known = new Set(book.flatMap((entry) => entry.keys).map(same));
+  const typed = new Set(typing.map(fold).filter(Boolean));
+  const lore = ended.lore.filter(({ keys }) =>
+    !keys.some((key) => typed.has(fold(key))) && !keys.every((key) => known.has(same(key))));
+  if (lore.length === ended.lore.length) return ended;
+  const lacks = lore.length === 0 && !keyed(book);
+  return { ...ended, lore, missing: lacks ? [...ended.missing, "lore_entries"] : ended.missing };
+}
+
 const isEmpty = (value: unknown) =>
   typeof value === "string" ? !value.trim() : Array.isArray(value) ? value.length === 0 : value == null;
 
@@ -218,7 +259,7 @@ export function nothingMissing(form: Partial<CharacterInput>, lore: { keys: stri
   const filled = ASSIST_FIELDS.every(
     (field) => field === "lore_entries" || !isEmpty(form[field as keyof CharacterInput]),
   );
-  return filled && lore.some((entry) => entry.keys.some((key) => key.trim()));
+  return filled && keyed(lore);
 }
 
 /** What a job asked of a card that lacked nothing added: lorebook entries, as no field changes. */

@@ -28,7 +28,8 @@
       "subtitle": "Charaktere zum Kennenlernen, Welten zum Entdecken – zum Leben erweckt vom KI-Modell Ihrer Wahl, direkt bei Ihnen zu Hause.",
       "subtitle@anna": "Charaktere zum Kennenlernen, Welten zum Entdecken – zum Leben erweckt von den Modellen, die Anna bereitstellt."
     },
-    "searchPlaceholder": "Nach Name, Stimmung suchen…",
+    "searchPlaceholder": "Name, Stimmung…",
+    "searchLabel": "Nach Name, Stimmung suchen…",
     "favoritesOnlyTitle": "Nur Favoriten anzeigen",
     "favorites": "Favoriten",
     "libraryTitle": "Einsteiger-Bibliothek",
@@ -50,10 +51,13 @@
       "acceptsJson": "Eine JSON-Karte, aus einem anderen Werkzeug exportiert.",
       "acceptsLorebook": "Ein angehängtes Lorebook kommt mit.",
       "dropTitle": "Karte hier ablegen",
-      "dropHint": "oder klicken, um eine auszuwählen. Mehrere auf einmal geht auch.",
+      "dropHint": "oder wählen Sie eine aus. Mehrere auf einmal geht auch.",
       "sizeNote": "Höchstens 15 MB pro Datei. Nichts wird irgendwohin hochgeladen: Die Datei liest Ihr eigenes Evermind.",
       "sizeNote@anna": "Höchstens 15 MB pro Datei. Die Datei wird in Ihrem Browser gelesen und dann in Ihrem Anna-Speicher abgelegt.",
-      "maybeMade": "Eine Kopie dieser Karte ist vielleicht schon auf der Startseite: Sehen Sie dort nach, bevor Sie sie erneut importieren."
+      "maybeMade": "Eine Kopie dieser Karte ist vielleicht schon auf der Startseite: Sehen Sie dort nach, bevor Sie sie erneut importieren.",
+      "already": "Diese Karte haben Sie schon: „{name}“, importiert am {date}.",
+      "openMine": "Meine öffnen",
+      "copyAnyway": "Kopie importieren"
     },
     "card": {
       "tags": "Tags: {list}"
@@ -85,7 +89,18 @@
     "messageCount_one": "{count} Nachricht",
     "renameLabel": "Umbenennen",
     "confirmDelete": "Unterhaltung „{title}“ löschen?",
-    "untitled": "Ohne Titel"
+    "confirmDeleteWhat": "Die {count} Nachrichten und das Gedächtnis dieser Unterhaltung ({facts}, die Zusammenfassung) werden endgültig gelöscht.",
+    "confirmDeleteWhat_one": "Die Nachricht und das Gedächtnis dieser Unterhaltung ({facts}, die Zusammenfassung) werden endgültig gelöscht.",
+    "confirmDeleteMemory": "Das Gedächtnis dieser Unterhaltung ({facts}, die Zusammenfassung) wird endgültig gelöscht.",
+    "factCount": "{count} Fakten",
+    "factCount_one": "{count} Fakt",
+    "untitled": "Ohne Titel",
+    "searchPlaceholder": "Titel, Figuren, Nachrichten…",
+    "searchPlaceholder@anna": "Titel, Figuren…",
+    "searchingMessages": "Nachrichten werden durchsucht…",
+    "noMatch": "Keine Unterhaltung enthält diese Wörter.",
+    "noTitleMatch": "Kein Titel und keine Figur enthält diese Wörter.",
+    "searchFailed": "Die Nachrichten konnten nicht durchsucht werden: nur die Titel und die Figuren."
   },
   "personas": {
     "subtitle": "Wer sind Sie in Ihren Geschichten?",
@@ -114,7 +129,7 @@
     "autoMemoryHint": {
       "before": "Das Modell extrahiert automatisch",
       "emphasis": "etablierte Fakten",
-      "after": "und aktualisiert die Zusammenfassung alle ~6 Antworten. Die Fakten bleiben im Panel jeder Unterhaltung sichtbar und bearbeitbar."
+      "after": "und aktualisiert die Zusammenfassung etwa alle 6 Antworten. Die Fakten bleiben im Panel jeder Unterhaltung sichtbar und bearbeitbar."
     },
     "globalInstructionsTitle": "Allgemeine Rollenspiel-Anweisungen",
     "globalInstructionsHint": {
@@ -156,6 +171,17 @@
   "chat": {
     "openingScene": "Die Szene wird eröffnet…",
     "showEarlier": "Frühere Nachrichten anzeigen",
+    "showLater": "Folgende Nachrichten anzeigen",
+    "toStart": "Zum Anfang",
+    "toEnd": "Zurück zum Ende",
+    "browse": "In der Geschichte blättern",
+    "search": {
+      "open": "In dieser Geschichte suchen",
+      "count": "{index} von {count}",
+      "none": "In dieser Geschichte nicht gefunden.",
+      "previous": "Vorheriger Treffer",
+      "next": "Nächster Treffer"
+    },
     "header": {
       "backAriaLabel": "Zurück zu den Unterhaltungen",
       "renameTitle": "Unterhaltung umbenennen",
@@ -184,14 +210,14 @@
     "input": {
       "modes": {
         "say": {
-          "label": "Sprechen / Handlung (klicken, um den Modus zu wechseln)",
+          "label": "Rede / Handlung (zum Wechseln des Modus drücken)",
           "placeholder": "An {name} schreiben… (*Sternchen* für Ihre Handlungen)",
-          "short": "Sprechen"
+          "short": "Rede"
         },
         "narrate": {
           "label": "Erzählung: Sie beschreiben die Welt, die Szene, die Ereignisse",
           "placeholder": "Die Szene, die Welt, ein Ereignis beschreiben…",
-          "short": "Erzählen"
+          "short": "Erzählung"
         },
         "ooc": {
           "label": "Anweisung außerhalb der Rolle: eine Notiz für die KI, in der Geschichte unsichtbar",
@@ -205,7 +231,7 @@
       "sendTitle": "Senden",
       "hintDefault": "Enter zum Senden · Umschalt+Enter für eine neue Zeile · Feder: Die KI entwirft Ihre Antwort",
       "draftRestored": "Entwurf wiederhergestellt",
-      "more": "Sprechen, erzählen, außerhalb der Rolle oder für mich schreiben",
+      "more": "Rede, Erzählung, außerhalb der Rolle oder für mich schreiben",
       "penLabel": "Für mich schreiben",
       "penAddedNothing": "Das Modell hat nur wiederholt, was Sie getippt hatten. Versuchen Sie es noch einmal."
     },
@@ -217,6 +243,7 @@
       "sheetHint": "Nur für diese Unterhaltung.",
       "capped": "{name} behält eine Obergrenze von {tokens:grouped} Tokens pro Antwort, in all ihren Unterhaltungen: Lange Antworten würden abgeschnitten.",
       "cappedOther": "Antworten werden bei {tokens:grouped} Tokens abgeschnitten, solange ihre Obergrenze nicht aufgehoben ist.",
+      "lengthGuessed": "Für eine KI, die noch nicht geantwortet hat, ist die Länge der Antworten angenommen.",
       "otherModel": "Anderes Modell…",
       "manage": "KI-Modelle verwalten",
       "switched": "{name} antwortet ab jetzt.",
@@ -248,7 +275,10 @@
       "deleteFromTitle": "Ab hier löschen",
       "prevVariantAriaLabel": "Vorherige Variante",
       "nextVariantAriaLabel": "Nächste Variante oder neu generieren",
-      "confirmDeleteFrom": "Diese Nachricht und alle folgenden löschen?",
+      "confirmDeleteFrom": "Diese Nachricht und die {count} folgenden löschen?",
+      "confirmDeleteFrom_one": "Diese Nachricht und die folgende löschen?",
+      "confirmDeleteMemory": "Das Gedächtnis kehrt zu dem zurück, was es damals wusste.",
+      "confirmDeleteLast": "Diese Nachricht löschen?",
       "confirmBranch": "Die Geschichte ab hier verzweigen?",
       "branchAction": "Abzweigen",
       "cutRoom": {
@@ -274,6 +304,10 @@
       "kindScenario": "Szenario",
       "kindCharacter": "Charakter",
       "youArePlaying": "Sie spielen als",
+      "persona": {
+        "changed": "Ab der nächsten Antwort nennt die KI Sie {name}. Alle Ihre Nachrichten tragen jetzt diesen Namen, auch die früheren. Die schon geschriebenen Worte ändern sich nicht: In einer Nachricht, einem Fakt oder der Zusammenfassung kann noch der frühere Name stehen.",
+        "changedToNone": "Ab der nächsten Antwort nennt die KI Sie „User“. Alle Ihre Nachrichten erscheinen jetzt ohne Persona, auch die früheren. Die schon geschriebenen Worte ändern sich nicht: In einer Nachricht, einem Fakt oder der Zusammenfassung kann noch der frühere Name stehen."
+      },
       "directive": {
         "title": "Szenen-Anweisung",
         "description": "Eine dauerhafte Anweisung, an die die KI bei jeder Antwort erinnert wird. Der stärkste Hebel, um einen hartnäckigen Tick zu korrigieren („beende immer deine Sätze“, „variiere deine Formulierungen“, „bleib explizit“…).",
@@ -282,7 +316,7 @@
       },
       "summary": {
         "title": "Zusammenfassung der Geschichte",
-        "placeholder": "Wird vom Gedächtnis automatisch aktualisiert. Wird in jeden Zug eingefügt.",
+        "placeholder": "Wird vom Gedächtnis automatisch aktualisiert. Wird bei jeder Antwort an die KI gesendet.",
         "help": "Ihre Worte bleiben, wie sie sind; das Gedächtnis schreibt die Fortsetzung danach.",
         "saveButton": "Zusammenfassung speichern",
         "saved": "Zusammenfassung gespeichert.",
@@ -290,14 +324,14 @@
       },
       "facts": {
         "title": "Etablierte Fakten",
-        "consolidateTitle": "Redundante Fakten älterer Runden zusammenführen, Durchgang für Durchgang",
+        "consolidateTitle": "Redundante Fakten älterer Nachrichten zusammenführen",
         "consolidateButton": "Verdichten",
-        "extractTitle": "Jetzt die letzten Züge lesen: neue Fakten festhalten und die Zusammenfassung aktualisieren",
+        "extractTitle": "Jetzt die letzten Nachrichten lesen: neue Fakten festhalten und die Zusammenfassung aktualisieren",
         "extractButton": "Merken",
-        "description": "Der Kanon, dem die Figur nicht widersprechen darf. Mit jeder Antwort erhält das Modell Ihre angehefteten Fakten immer, die übrigen erst, wenn ihr Zug die letzten Nachrichten verlassen hat, die wichtigsten zuerst, so viele hineinpassen. Heften Sie einen Fakt an, damit er immer mitgeht. Tippen Sie auf einen Fakt, um ihn zu korrigieren: Ein Fakt, den Sie korrigiert oder geschrieben haben, gehört Ihnen, und das Gedächtnis ändert ihn nicht mehr.",
-        "pinTitle": "Anheften (immer eingefügt)",
+        "description": "Fakten, denen die Figur nicht widersprechen darf. Mit jeder Antwort erhält das Modell Ihre angehefteten Fakten immer, die übrigen erst, wenn ihre Nachricht älter ist als die letzten Nachrichten, die es liest, die wichtigsten zuerst, so viele hineinpassen. Heften Sie einen Fakt an, damit er immer mitgeht. Tippen Sie auf einen Fakt, um ihn zu korrigieren: Ein Fakt, den Sie korrigiert oder geschrieben haben, bleibt Ihr eigener, und das Gedächtnis ändert ihn nicht mehr.",
+        "pinTitle": "Anheften (immer gesendet)",
         "unpinTitle": "Lösen",
-        "turnBadge": "Z.{turn}",
+        "messageBadge": "Nachricht {number}",
         "forgetAriaLabel": "Diesen Fakt vergessen",
         "empty": "Noch keine Fakten erfasst.",
         "addPlaceholder": "Fakt manuell hinzufügen…",
@@ -307,7 +341,7 @@
         "summaryOnly": "Keine neuen Fakten; die Zusammenfassung wurde aktualisiert.",
         "addedAndCorrected": "{added} neue(r) Fakt(en), {corrected} korrigiert.",
         "correctedCount": "{count} Fakt(en) korrigiert.",
-        "extractError": "Gedächtnis-Extraktion fehlgeschlagen",
+        "extractError": "Die neuen Fakten konnten nicht gemerkt werden",
         "consolidated": "Gedächtnis verdichtet: {before} → {after} Fakten.",
         "consolidateError": "Verdichtung fehlgeschlagen",
         "addError": "Fakt konnte nicht hinzugefügt werden",
@@ -318,17 +352,19 @@
         "undo": "Rückgängig",
         "forgottenList": "Vergessen ({count})",
         "putBack": "Zurückholen",
-        "correctedBadge": "korrigiert Z.{turn}",
+        "correctedBadge": "korrigiert bei Nachricht {number}",
         "correctedTitle": "Vom Gedächtnis korrigiert: sehen, was vorher dastand",
         "before": "Vorher: {text}",
         "sentMark": "Mit der letzten Antwort gesendet",
         "showAll": "Alle ({count})",
         "showSent": "Mit der letzten Antwort gesendet ({count})",
         "addedPinned": "Hinzugefügt und angeheftet: wird immer gesendet.",
-        "showAdded": "In der Liste zeigen"
+        "showAdded": "In der Liste zeigen",
+        "search": "Fakten durchsuchen…",
+        "noMatch": "Kein Fakt passt zu „{text}“."
       },
       "sceneAnchor": {
-        "title": "Szenen-Anker",
+        "title": "Szenario der Karte",
         "youFallback": "Sie"
       },
       "cardSummary": "Die Karte in Kürze"
@@ -357,7 +393,7 @@
       "quote": "eine zitierte Zeile",
       "list": "eine Liste",
       "code": "bleibt, wie getippt",
-      "modes": "Der Knopf links vom Feld wechselt zwischen Sprechen, die Szene selbst erzählen, und einer Notiz an die KI statt an die Geschichte."
+      "modes": "Der Knopf links vom Feld wechselt zwischen Rede, eigener Erzählung der Szene und einer Notiz an die KI statt an die Geschichte."
     },
     "modelSilent": {
       "title": "Keine Antwort vom Modell.",
@@ -372,6 +408,10 @@
       "letEvermindRetry": "Evermind einstellen lassen und erneut versuchen",
       "mark": "ohne Antwort",
       "hostedHint": "Der Dienst dieser KI antwortet nicht. Prüfen Sie die Internetverbindung des Computers, auf dem Evermind läuft, und versuchen Sie es dann erneut."
+    },
+    "branchEnd": {
+      "text": "Diese Verzweigung endet mit Ihrer Nachricht.",
+      "ask": "Antwort anfordern"
     }
   },
   "characters": {
@@ -410,6 +450,7 @@
     "detail": {
       "startConversationButton": "Unterhaltung beginnen",
       "editButton": "Bearbeiten",
+      "export": "Exportieren",
       "openingHeading": "Eröffnung",
       "yourConversationsHeading": "Ihre Unterhaltungen",
       "rereadable": "Kann mit den neuen Regeln neu gelesen werden",
@@ -422,7 +463,7 @@
       "previousGreeting": "Vorherige Eröffnung",
       "nextGreeting": "Nächste Eröffnung",
       "modelReads": "Was das Modell liest",
-      "modelReadsHint": "Wird dem Modell in jeder Runde geschickt, mit dem Lorebook und der Unterhaltung. Das Layout ist für Sie: Das Modell liest den Text so, wie er geschrieben ist.",
+      "modelReadsHint": "Wird dem Modell bei jeder Antwort gesendet, mit dem Lorebook und der Unterhaltung. Das Layout ist für Sie: Das Modell liest den Text so, wie er geschrieben ist.",
       "modelReadsLaidOut": "Gesetzt",
       "modelReadsAsWritten": "Wie geschrieben",
       "characterNoteAtEnd": "Notiz zur Figur, nach der letzten Nachricht eingefügt",
@@ -446,7 +487,7 @@
       "taglineLabel": "Slogan",
       "taglineHint": "Ein prägnanter Satz, der auf der Karte erscheint.",
       "descriptionLabel": "Beschreibung",
-      "descriptionHint": "Wer ist dieser Charakter? Aussehen, Vorgeschichte, Sprechweise. Verwenden Sie {{char}} und {{user}}.",
+      "descriptionHint": "Wer ist dieser Charakter? Aussehen, Vorgeschichte, Sprechweise. Schreiben Sie {{char}} statt seines Namens und {{user}} statt Ihres eigenen.",
       "personalityLabel": "Persönlichkeit",
       "personalityHint": "Kurze Eigenschaften, durch Kommas getrennt.",
       "startingSituationLabel": "Ausgangssituation",
@@ -458,7 +499,7 @@
       "toneLabel": "Ton & Themen",
       "toneHint": "Die Stimmung der Geschichte: düster, episch, romantisch…",
       "playerRoleLabel": "Rolle der Spielerin / des Spielers",
-      "playerRoleHint": "Wer ist {{user}} in dieser Geschichte?",
+      "playerRoleHint": "Wer sind Sie in dieser Geschichte? Schreiben Sie {{user}} statt Ihres Namens.",
       "openingSceneLabel": "Eröffnungsszene",
       "openingSceneHint": "Die Erzählung, die das Abenteuer in Gang setzt.",
       "alternateGreetingsLabel": "Alternative Eröffnungen",
@@ -467,13 +508,13 @@
       "alternateGreetingsEmptyHint": "Optional: andere Szenen-Eröffnungen, austauschbar mit der ersten Nachricht.",
       "tagsLabel": "Tags",
       "exampleDialoguesLabel": "Beispieldialoge",
-      "exampleDialoguesHint": "Zeigen Sie den Schreibstil. Trennen Sie jedes Beispiel mit <START>. Makros {{char}} / {{user}}.",
+      "exampleDialoguesHint": "Zeigen Sie den Schreibstil. Trennen Sie jedes Beispiel mit <START>. {{char}} ist der Charakter, {{user}} sind Sie.",
       "exampleDialoguesPlaceholder": "<START>\n{{user}}: Geht es dir gut?\n{{char}}: *Sie klopfte den Staub von ihrem Umhang.* Definiere „gut“.",
       "advancedSettingsToggle": "Erweiterte Einstellungen",
-      "systemPromptLabel": "Eigener System-Prompt",
-      "systemPromptHint": "Ersetzt die Standard-Rollenspielregeln von Evermind. {{original}} fügt sie wieder ein.",
-      "postHistoryLabel": "Anweisungen am Kontextende",
-      "postHistoryHint": "Wird nach dem Verlauf eingefügt, so nah wie möglich an der Generierung (das Feld „post-history instructions“ der V2-Karten).",
+      "systemPromptLabel": "Systemanweisung der Karte",
+      "systemPromptHint": "Ersetzt die Standard-Rollenspielregeln von Evermind. Um auch diese zu behalten, schreiben Sie {{original}} dorthin, wo sie stehen sollen.",
+      "postHistoryLabel": "Zuletzt gesendete Anweisungen",
+      "postHistoryHint": "Werden nach der Unterhaltung gesendet, direkt bevor die KI schreibt (das Feld „post-history instructions“ der V2-Karten).",
       "creatorNotesHint": "Auf der Karte sichtbar, wird nie an das Modell gesendet.",
       "creatorLabel": "Ersteller",
       "versionLabel": "Version",
@@ -486,6 +527,9 @@
       "noteRoleLabel": "Rolle der Notiz",
       "multilingualLabel": "Vorstellung je Sprache",
       "confirmDelete": "„{name}“ und alle zugehörigen Unterhaltungen löschen?",
+      "confirmDeleteWith": "„{name}“ und die {count} zugehörigen Unterhaltungen löschen?",
+      "confirmDeleteWith_one": "„{name}“ und die zugehörige Unterhaltung löschen?",
+      "confirmDeleteAlone": "„{name}“ löschen?",
       "exportError": "Die Karte konnte nicht exportiert werden.",
       "savingButton": "Wird gespeichert…",
       "createButton": "Karte erstellen",
@@ -503,14 +547,14 @@
       "untouched": "Bleibt, wie Sie es gelassen haben:",
       "changes": "Was sich in ihren Unterhaltungen ändert:",
       "change": {
-        "budget": "Das Lorebook bekommt einen Anteil am Kontext statt einer festen Größe.",
-        "order": "Einträge werden nach ihrer Reihenfolge und ihrem Platz eingefügt, vor oder nach der Beschreibung.",
+        "budget": "Das Lorebook bekommt einen Anteil an dem, was die KI auf einmal lesen kann, statt einer festen Größe.",
+        "order": "Einträge werden nach ihrer Reihenfolge und ihrem Platz eingefügt, vor oder nach der Karte.",
         "wholeWords": "Stichwörter finden nur ganze Wörter, außer ein Eintrag sagt etwas anderes.",
-        "recursion": "Der Text eines Eintrags kann andere Einträge aufrufen.",
+        "recursion": "Der Text eines Eintrags kann andere Einträge auslösen.",
         "examples": "Beispieldialoge werden als getrennte Blöcke gesendet.",
-        "instructions": "Die Anweisungen der Karte für das Kontextende ersetzen die Rollenerinnerung.",
-        "macros": "Platzhalter wie Zufallsauswahl und Würfelwürfe werden ersetzt.",
-        "depth": "Die Notiz und die Einträge in einer Tiefe kommen in einen Zug der Person, als nicht von ihr markiert."
+        "instructions": "Die zuletzt gesendeten Anweisungen der Karte ersetzen die Erinnerung an die KI, in ihrer Rolle zu bleiben.",
+        "macros": "Platzhalter wie {{random}} (eine Zufallsauswahl) und {{roll}} (ein Würfelwurf) werden durch ihr Ergebnis ersetzt.",
+        "depth": "Die Notiz und die Einträge mit einer Tiefe, einer Zahl von Nachrichten vor dem Ende, werden als Anmerkungen des Autors in die Unterhaltung eingefügt: Die KI weiß, dass sie nicht von Ihnen stammen."
       },
       "kind": "Charakter oder Szenario",
       "lore": "{count:grouped} Lorebook-Einträge",
@@ -556,7 +600,7 @@
   },
   "lorebook": {
     "title": "Lorebook",
-    "description": "Weltwissen, das nur eingefügt wird, wenn seine Stichwörter in der Szene auftauchen. Wird mit der Karte exportiert (Standardformat).",
+    "description": "Weltwissen, das der KI nur gesendet wird, wenn seine Stichwörter in der Szene auftauchen. Wird mit der Karte exportiert (Standardformat).",
     "descriptionUnsavedSuffix": " Wird zusammen mit der Karte gespeichert.",
     "enabledLabel": "aktiv",
     "deleteEntryAriaLabel": "Eintrag löschen",
@@ -573,35 +617,38 @@
     "settingsFor": "Einstellungen: {name}",
     "entryNumber": "Eintrag {number}",
     "constantLabel": "Immer aktiv",
-    "secondaryKeysLabel": "Zweitstichwörter",
+    "secondaryKeysLabel": "Zweite Stichwörter",
     "secondaryKeysPlaceholder": "Stichwörter, dann Enter",
-    "selectiveLabel": "Ein Zweitstichwort verlangen",
-    "logicLabel": "Wirkung der Zweitstichwörter",
+    "selectiveLabel": "Ein Zweit\u00adstichwort verlangen",
+    "logicLabel": "Wirkung der zweiten Stichwörter",
     "logic": {
-      "0": "und mindestens eines",
+      "0": "und mindestens eins",
       "1": "außer bei allen",
-      "2": "außer bei irgendeinem davon",
+      "2": "und keines",
       "3": "und alle"
     },
     "orderLabel": "Reihenfolge",
     "placeLabel": "Platz",
     "place": {
-      "before": "Vor der Beschreibung",
-      "after": "Nach der Beschreibung",
-      "depth": "In einer Tiefe",
-      "other": "Anderer SillyTavern-Platz ({place}), wie nach der Beschreibung behandelt",
-      "named": "Benannte Stelle ({place}), nicht eingefügt"
+      "before": "Vor der Karte",
+      "after": "Nach der Karte",
+      "depth": "In der Unterhaltung",
+      "other": "Anderer Platz ({place})",
+      "named": "Benannter Ort",
+      "otherHint": "Ein Platz, den nur SillyTavern hat: Evermind fügt den Eintrag nach der Karte ein.",
+      "namedHint": "Evermind sendet diesen Eintrag nicht: SillyTavern setzt ihn an einen benannten Ort."
     },
     "depthLabel": "Tiefe",
     "roleLabel": "Rolle",
+    "roleHint": "Für den Export behalten, von Evermind nicht verwendet.",
     "role": {
       "system": "System",
       "user": "Person",
       "assistant": "Figur"
     },
     "wholeWordsLabel": "Ganze Wörter",
-    "excludeRecursionLabel": "Kann von keinem anderen Eintrag aufgerufen werden",
-    "preventRecursionLabel": "Ruft keine anderen Einträge auf"
+    "excludeRecursionLabel": "Der Text eines anderen Eintrags löst ihn nicht aus",
+    "preventRecursionLabel": "Sein Text löst keine anderen Einträge aus"
   },
   "cards": {
     "report": {
@@ -619,14 +666,21 @@
       "lore_one": "Lorebook: {count:grouped} Eintrag",
       "loreConstant": "davon {count:grouped} immer aktiv",
       "loreConstant_one": "davon {count:grouped} immer aktiv",
-      "secondaryKeys": "{count:grouped} Einträge mit Zweitstichwörtern",
-      "secondaryKeys_one": "{count:grouped} Eintrag mit Zweitstichwörtern",
-      "depthEntries": "{count:grouped} Einträge, im Gespräch in ihrer Tiefe eingeblendet, in einem Zug der Person, als nicht von ihr markiert (ihre Rolle wird behalten, nicht befolgt)",
-      "depthEntries_one": "{count:grouped} Eintrag, im Gespräch in seiner Tiefe eingeblendet, in einem Zug der Person, als nicht von ihr markiert (seine Rolle wird behalten, nicht befolgt)",
-      "characterNote": "Notiz zur Figur, {count:grouped} Nachrichten vor dem Ende eingeblendet, in einem Zug der Person, als nicht von ihr markiert (ihre Rolle wird behalten, nicht befolgt)",
-      "characterNote_one": "Notiz zur Figur, {count:grouped} Nachricht vor dem Ende eingeblendet, in einem Zug der Person, als nicht von ihr markiert (ihre Rolle wird behalten, nicht befolgt)",
-      "postHistory": "Anweisungen für nach der Geschichte",
-      "systemPrompt": "System-Prompt",
+      "secondaryKeys": "{count:grouped} Einträge mit zweiten Stichwörtern",
+      "secondaryKeys_one": "{count:grouped} Eintrag mit zweiten Stichwörtern",
+      "depthEntries": "{count:grouped} Einträge, jeder so viele Nachrichten vor dem Ende, wie er verlangt, in die Unterhaltung eingefügt, als Anmerkungen des Autors",
+      "depthEntries_one": "{count:grouped} Eintrag, so viele Nachrichten vor dem Ende, wie er verlangt, in die Unterhaltung eingefügt, als Anmerkung des Autors",
+      "characterNote": "Notiz zur Figur, {count:grouped} Nachrichten vor dem Ende in die Unterhaltung eingefügt, als Anmerkung des Autors",
+      "characterNote_one": "Notiz zur Figur, {count:grouped} Nachricht vor dem Ende in die Unterhaltung eingefügt, als Anmerkung des Autors",
+      "roleKept": "(die Karte verlangte die Rolle „{role}“: für den Export behalten, von Evermind nicht verwendet)",
+      "rolesKept": "(die Karte verlangte die Rollen „{first}“ und „{second}“: für den Export behalten, von Evermind nicht verwendet)",
+      "role": {
+        "system": "Systemanweisung",
+        "user": "Spieler",
+        "assistant": "Figur"
+      },
+      "postHistory": "Zuletzt gesendete Anweisungen",
+      "systemPrompt": "Systemanweisung",
       "examples": "Beispieldialoge: {count:grouped} Blöcke",
       "examples_one": "Beispieldialoge: {count:grouped} Block",
       "nickname": "Spitzname",
@@ -635,12 +689,12 @@
       "loreNotStored_one": "{count:grouped} Lorebook-Element ohne Text oder ohne Stichwort und nicht immer aktiv: behalten, nicht genutzt",
       "outletEntries": "{count:grouped} Einträge an einem benannten Ort von SillyTavern",
       "outletEntries_one": "{count:grouped} Eintrag an einem benannten Ort von SillyTavern",
-      "otherPlaces": "{count:grouped} Einträge, die SillyTavern um die Notizen oder die Beispiele setzt; Evermind setzt sie hinter die Definition",
-      "otherPlaces_one": "{count:grouped} Eintrag, den SillyTavern um die Notizen oder die Beispiele setzt; Evermind setzt ihn hinter die Definition",
-      "regexKeys": "{count:grouped} Einträge mit einem regulären Ausdruck als Stichwort",
-      "regexKeys_one": "{count:grouped} Eintrag mit einem regulären Ausdruck als Stichwort",
-      "decorators": "{count:grouped} Einträge, deren Text @@-Dekoratoren enthält",
-      "decorators_one": "{count:grouped} Eintrag, dessen Text @@-Dekoratoren enthält",
+      "otherPlaces": "{count:grouped} Einträge, die SillyTavern um die Notizen oder die Beispiele setzt; Evermind fügt sie nach der Karte ein",
+      "otherPlaces_one": "{count:grouped} Eintrag, den SillyTavern um die Notizen oder die Beispiele setzt; Evermind fügt ihn nach der Karte ein",
+      "regexKeys": "{count:grouped} Einträge mit einem Suchmuster statt eines Wortes als Stichwort („regulärer Ausdruck“)",
+      "regexKeys_one": "{count:grouped} Eintrag mit einem Suchmuster statt eines Wortes als Stichwort („regulärer Ausdruck“)",
+      "decorators": "{count:grouped} Einträge, deren Text Einstellungen enthält, in Zeilen, die mit @@ beginnen („Dekoratoren“)",
+      "decorators_one": "{count:grouped} Eintrag, dessen Text Einstellungen enthält, in Zeilen, die mit @@ beginnen („Dekoratoren“)",
       "loreSettings": "Lorebook-Einstellungen, die Evermind nicht befolgt: {names}",
       "bookSettings": "Einstellungen für das ganze Lorebook, die Evermind nicht befolgt: {names}",
       "groupGreetings": "{count:grouped} Begrüßungen für Gruppen",
@@ -663,7 +717,10 @@
       "title": "Mit {name} spielen",
       "aiLabel": "KI",
       "personaHint": "Verwalten Sie Ihre Identitäten im Tab „Personas“.",
-      "noPersonaOption": "Keine Persona",
+      "noPersonaOption": "Ohne Persona (die KI sagt „User“)",
+      "nameLabel": "Ihr Name in der Geschichte",
+      "nameHint": "Freiwillig. Ohne Namen nennt {name} Sie „User“.",
+      "nameKept": "Evermind behält ihn als Ihre Persona; ändern können Sie ihn unter Personas.",
       "noConnectionOption": "Keine KI",
       "noConnectionWarning": "Fügen Sie zuerst in den Einstellungen unter KI-Modelle eine KI hinzu (Ollama, LM Studio, OpenRouter, Anthropic…). Sie entscheiden.",
       "startError": "Konnte nicht gestartet werden",
@@ -672,7 +729,8 @@
     },
     "libraryModal": {
       "description": "Spielfertige Karten, die Evermind beiliegen. Installieren, bearbeiten, löschen: Dann gehören sie Ihnen.",
-      "emptyState": "Die Bibliothek ist leer (Ordner library/ fehlt).",
+      "inEnglish": "Diese Karten sind auf Englisch geschrieben. Schreiben Sie in Ihrer Sprache: Die Figur antwortet Ihnen meist in derselben.",
+      "emptyState": "Die Bibliothek ist leer: Die Karten, die Evermind beiliegen, wurden nicht gefunden.",
       "lorebookTag": "Lorebook",
       "installedLabel": "Installiert",
       "installButton": "Installieren",
@@ -728,7 +786,7 @@
     "textTooShort_one": "Dieser Text darf nicht leer bleiben.",
     "briefTooLong": "Dieser Text ist zu lang für dieses Modell: Mit den Anweisungen des Assistenten, dem, was die Karte schon enthält, und Platz für die Antwort braucht er etwa {needed:grouped} Tokens, und diese KI liest {context:grouped} auf einmal. Kürzen Sie ihn, erhöhen Sie ihren Leseumfang unter KI-Modelle, Erweitert, wenn das Modell mehr verkraftet, oder wählen Sie eine KI, die mehr liest.",
     "cardTooLong": "Was die Karte schon enthält, ist zu lang für dieses Modell: Mit den Anweisungen des Assistenten und Platz für die Antwort braucht es etwa {needed:grouped} Tokens, und diese KI liest {context:grouped} auf einmal. Kürzen Sie die längsten Felder der Karte, erhöhen Sie ihren Leseumfang unter KI-Modelle, Erweitert, wenn das Modell mehr verkraftet, oder wählen Sie eine KI, die mehr liest.",
-    "contextTooSmall": "Der Kontext dieses Modells ist zu klein für den Kartenassistenten: Seine Anweisungen und Platz für eine Karte brauchen allein etwa {needed:grouped} Tokens, und diese KI liest {context:grouped} auf einmal. Erhöhen Sie ihren Leseumfang unter KI-Modelle, Erweitert, wenn das Modell mehr verkraftet, oder wählen Sie eine KI, die mehr liest.",
+    "contextTooSmall": "Der Leseumfang dieses Modells ist zu klein für den Kartenassistenten: Seine Anweisungen und Platz für eine Karte brauchen allein etwa {needed:grouped} Tokens, und diese KI liest {context:grouped} auf einmal. Erhöhen Sie ihren Leseumfang unter KI-Modelle, Erweitert, wenn das Modell mehr verkraftet, oder wählen Sie eine KI, die mehr liest.",
     "locked": "Ihre Sitzung ist beendet. Melden Sie sich erneut an.",
     "wrongPassword": "Zugriff verweigert.",
     "tooLarge": "Zu lang für das Passwort, oder ein Reverse-Proxy hat die Anmeldung ohne Längenangabe weitergereicht.",
@@ -749,6 +807,8 @@
     "pngWithoutCard": "Dieses PNG-Bild enthält keine Charakterkarte.",
     "cardTooLarge": "Diese Charakterkarte ist zu groß, um hier gelesen zu werden (entpackt mehr als 60 MB Text).",
     "unrecognizedCardFile": "Diese Datei ist keine Karte. Wählen Sie eine JSON-Karte oder eine PNG-Karte.",
+    "cardFileDamaged": "Diese Datei sieht wie eine Karte aus, ist aber beschädigt oder unvollständig: Sie lässt sich nicht bis zum Ende lesen. Laden Sie sie erneut herunter oder exportieren Sie sie erneut aus der ursprünglichen Anwendung.",
+    "pngCardDamaged": "Dieses Bild enthält zwar eine Karte, sie ist aber beschädigt und lässt sich nicht lesen. Nehmen Sie das Originalbild: Eine Website oder ein Messenger, der Bilder neu komprimiert, kann sie beschädigt haben.",
     "variantOutOfRange": "Diese Variante der Antwort gibt es nicht.",
     "factExists": "Diesen Fakt gibt es schon.",
     "factEmpty": "Ein Fakt braucht etwas Text.",
@@ -1337,7 +1397,6 @@
       "full_one": "Ihr Leseumfang ist voll: Die KI liest {count:grouped} der {asked:grouped} verlangten Nachrichten erneut. Das ist die Grenze des Modells, nicht die von Evermind.",
       "fullAll": "Ihr Leseumfang ist voll: Die KI liest {read:grouped} Nachrichten erneut, alles, was hineinpasst. Das ist die Grenze des Modells, nicht die von Evermind.",
       "fullAll_one": "Ihr Leseumfang ist voll: Die KI liest {count:grouped} Nachricht erneut, alles, was hineinpasst. Das ist die Grenze des Modells, nicht die von Evermind.",
-      "reference": "Bei einer langen Geschichte.",
       "referenceAll": "Sobald die Geschichte alles füllt, was die KI auf einmal liest (≈ {count:grouped} Seiten). Eine kürzere Geschichte kostet weniger.",
       "referenceAll_one": "Sobald die Geschichte alles füllt, was die KI auf einmal liest (≈ 1 Seite). Eine kürzere Geschichte kostet weniger.",
       "referenceAllUntold": "Sobald die Geschichte alles füllt, was Evermind dieser KI auf einmal sendet. Eine kürzere Geschichte kostet weniger.",
@@ -1380,7 +1439,6 @@
       "lineNoSizeOne": "Liest die einzige Nachricht der Geschichte erneut",
       "lineNoSizeFull": "Liest {read:grouped} der {asked:grouped} verlangten erneut",
       "full": "Ihr Leseumfang ist voll ({capacity}): {sent}, der Rest bleibt für ihre Antwort frei.",
-      "over": "Was gesendet wird ({sent}), ist mehr, als diese KI auf einmal liest ({capacity}): Karte und Erinnerungen passen nicht hinein. Wählen Sie eine leichtere Spielweise oder eine KI, die mehr liest.",
       "overRoom": "Diese KI liest {capacity} auf einmal: Karte und Erinnerungen passen mit dem Platz für ihre Antwort nicht hinein. Wählen Sie eine leichtere Spielweise oder eine KI, die mehr liest.",
       "why": "Warum",
       "limit": "Das ist die Grenze des Modells, nicht die von Evermind; der Rest erreicht die KI über die Zusammenfassung und die Fakten.",

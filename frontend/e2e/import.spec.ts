@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { crc32, deflateRawSync, constants } from "node:zlib";
 import { API } from "../playwright.config";
-import { cardPortrait, makeCharacter, PNG, t } from "./fixtures";
+import { badGateway, cardPortrait, inLocale, makeCharacter, misfits, PNG, rootAt, stamp, t } from "./fixtures";
 
 test("Import explains itself before asking for a file", async ({ page, request }) => {
   await makeCharacter(request);
@@ -278,3 +279,309 @@ test("the import dialog and the lost-answer search ask only for the light list",
     for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
   }
 });
+
+/** The import window, opened from the home page in the language the page is in. */
+async function importWindow(page: import("@playwright/test").Page, locale = "en") {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByTitle(t("home.importTitle", undefined, locale), { exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  return { dialog, input: dialog.locator('input[type="file"]') };
+}
+
+/** The tiny PNG with a tEXt chunk of this keyword and text, before its end. */
+function withText(keyword: string, text: string) {
+  const typed = Buffer.from(`tEXt${keyword}\0${text}`, "latin1");
+  const chunk = Buffer.alloc(typed.length + 8);
+  chunk.writeUInt32BE(typed.length - 4, 0);
+  typed.copy(chunk, 4);
+  chunk.writeUInt32BE(crc32(typed), typed.length + 4);
+  return Buffer.concat([PNG.subarray(0, -12), chunk, PNG.subarray(-12)]);
+}
+
+test("a JSON cut short, a PNG whose card is spoiled and a file that is no card each say what they are", async ({ page }) => {
+  const json = harborCard("Cut short").toString("utf8");
+  const chunk = Buffer.from(harborCard("Spoiled").toString("utf8")).toString("base64");
+  const whole = withText("chara", Buffer.from(harborCard("Stopped").toString("utf8")).toString("base64"));
+  const files = [
+    { name: "cut.json", mimeType: "application/json", buffer: Buffer.from(json.slice(0, json.length / 2)) },
+    // Its base64 cut on a group of four, as a site that trims a file leaves it: half a card.
+    { name: "spoiled.png", mimeType: "image/png", buffer: withText("chara", chunk.slice(0, 4 * Math.floor(chunk.length / 8))) },
+    // A download stopped part way: the file ends 200 bytes into its card chunk, which comes last.
+    { name: "stopped.png", mimeType: "image/png", buffer: whole.subarray(0, PNG.length - 12 + 200) },
+    { name: "notes.json", mimeType: "application/json", buffer: Buffer.from("Name: Vane\nA ferryman.") },
+  ];
+  const { dialog, input } = await importWindow(page);
+  await input.setInputFiles(files);
+
+  const said = [t("errors.cardFileDamaged"), t("errors.pngCardDamaged"), t("errors.pngCardDamaged"), t("errors.unrecognizedCardFile")];
+  expect(new Set(said).size).toBe(3);
+  for (const [i, file] of files.entries()) {
+    // Said aloud as it appears, not only shown.
+    await expect(dialog.locator("li", { hasText: file.name }).getByRole("alert")).toHaveText(said[i]);
+  }
+});
+
+/** A name as a sentence of the page holds it: between the marks that keep its direction its own. */
+const isolated = (name: string) => String.fromCodePoint(0x2068) + name + String.fromCodePoint(0x2069);
+
+/** A card's tile on the home page, behind the import window. */
+const tileOf = (page: import("@playwright/test").Page, id: string) => page.locator(`main a.card-tile[href$="/characters/${id}"]`);
+
+test("a file imported again asks first, and each answer does what it says", async ({ page, request }) => {
+  const name = `Twice ${stamp()}`;
+  const twice = { name: "twice.json", mimeType: "application/json", buffer: harborCard(name) };
+  const other = { name: "other.json", mimeType: "application/json", buffer: harborCard(`${name}, other`) };
+  const before = new Set((await listed(request)).map((c) => c.id));
+  const named = async () => (await madeSince(request, before)).filter((c) => c.name === name);
+  try {
+    const { dialog, input } = await importWindow(page);
+    // A card not here yet goes in at once, as ever.
+    await input.setInputFiles(twice);
+    await expect(dialog.getByRole("group", { name })).toBeVisible();
+    const [first] = await named();
+    const made: { created_at: string } = await (await request.get(`${API}/api/characters/${first.id}`)).json();
+
+    // The same file again, with another: the other goes in without a question, this one waits.
+    await input.setInputFiles([twice, other]);
+    await expect(dialog.getByRole("group", { name: `${name}, other` })).toBeVisible();
+    const row = dialog.locator("li", { hasText: "twice.json" });
+    const date = new Intl.DateTimeFormat("en", { day: "numeric", month: "long" }).format(new Date(made.created_at));
+    await expect(row.getByRole("status")).toHaveText(t("home.importModal.already", { name: isolated(name), date }));
+    expect(await named(), "the same file made a second card without a word").toHaveLength(1);
+
+    // Imported as a copy: a second card, and its report.
+    await row.getByRole("button", { name: t("home.importModal.copyAnyway") }).click();
+    await expect(row.getByRole("group", { name })).toBeVisible();
+    expect(await named()).toHaveLength(2);
+    // The home page behind the window has it too: closing the window loads nothing again.
+    await dialog.getByRole("button", { name: t("common.close") }).click();
+    await expect(dialog).toHaveCount(0);
+    for (const { id } of await named()) await expect(tileOf(page, id)).toHaveCount(1);
+
+    // Once more, and the one there is opens: the first, on its page.
+    await page.getByTitle(t("home.importTitle"), { exact: true }).click();
+    await input.setInputFiles(twice);
+    await dialog.locator("li", { hasText: "twice.json" }).getByRole("link", { name: t("home.importModal.openMine") }).click();
+    await expect(page).toHaveURL(new RegExp(`/characters/${first.id}$`));
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    expect(await named()).toHaveLength(2);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
+test("a file whose twin cannot be asked about now is imported as any other, with no question and no error", async ({ page, request }) => {
+  const name = `Unasked ${stamp()}`;
+  const text = harborCard(name).toString("utf8");
+  const kept = await makeCharacter(request, { name, card: { text, format: "json", read: { name } } });
+  const before = new Set((await listed(request)).map((c) => c.id));
+  try {
+    let asked = 0;
+    await page.route("**/api/characters/same-card", (route) => {
+      asked++;
+      return route.fulfill(badGateway);
+    });
+    const { dialog, input } = await importWindow(page);
+    await input.setInputFiles([
+      { name: "kept.json", mimeType: "application/json", buffer: Buffer.from(text) },
+      { name: "new.json", mimeType: "application/json", buffer: harborCard(`${name}, new`) },
+    ]);
+    await expect(dialog.getByRole("group", { name: `${name}, new` })).toBeVisible();
+    await expect(dialog.locator("li", { hasText: "kept.json" }).getByRole("group", { name })).toBeVisible();
+    expect(asked, "the source was never asked, so this proves nothing").toBe(2);
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.getByRole("link", { name: t("home.importModal.openMine") })).toHaveCount(0);
+    expect((await madeSince(request, before)).map((c) => c.name).sort()).toEqual([name, `${name}, new`]);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+    await request.delete(`${API}/api/characters/${kept.id}`);
+  }
+});
+
+test("a copy whose answer comes after a new drop lands on its own row, never on a row of the new drop", async ({ page, request }) => {
+  const name = `Late ${stamp()}`;
+  const before = new Set((await listed(request)).map((c) => c.id));
+  const named = async () => (await madeSince(request, before)).filter((c) => c.name === name);
+  try {
+    const { dialog, input } = await importWindow(page);
+    const late = { name: "late.json", mimeType: "application/json", buffer: harborCard(name) };
+    await input.setInputFiles(late);
+    await expect(dialog.getByRole("group", { name })).toBeVisible();
+    const [first] = await named();
+    await input.setInputFiles(late);
+    const row = dialog.locator("li", { hasText: "late.json" });
+    await expect(row.getByRole("link", { name: t("home.importModal.openMine") })).toBeVisible();
+
+    // The copy's creation waits, here, until a new drop is in.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let caught = false;
+    await page.route("**/api/characters", async (route) => {
+      if (caught || route.request().method() !== "POST") return route.continue();
+      caught = true;
+      await held;
+      await route.continue();
+    });
+    await row.getByRole("button", { name: t("home.importModal.copyAnyway") }).click();
+    await expect.poll(() => caught).toBe(true);
+    // A file of the same name, holding another card.
+    const other = `${name}, other`;
+    await input.setInputFiles({ ...late, buffer: harborCard(other) });
+    await expect(row.getByRole("group", { name: other, exact: true })).toBeVisible();
+
+    release();
+    await expect.poll(async () => (await named()).length).toBe(2);
+    // Once the home page behind shows the copy, its answer has been dealt with.
+    const copy = (await named()).find((c) => c.id !== first.id)!;
+    await expect(tileOf(page, copy.id)).toHaveCount(1);
+    await expect(row.getByRole("group", { name: other, exact: true })).toBeVisible();
+    await expect(dialog.getByRole("group", { name, exact: true })).toHaveCount(0);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
+/** A V2 card whose character's note is placed under this role. */
+function notedCard(name: string, role: string) {
+  return Buffer.from(JSON.stringify({
+    spec: "chara_card_v2",
+    spec_version: "2.0",
+    data: { name, description: "A ferryman.", extensions: { depth_prompt: { prompt: "Keep the fare.", depth: 2, role } } },
+  }));
+}
+
+/** A V2 card whose lorebook entries are placed at a depth, one under each of these roles, by
+ *  SillyTavern's numbers for them. */
+function deepCard(name: string, roles: number[]) {
+  const entries = roles.map((role, i) => ({
+    keys: [`key${i}`], content: `Entry ${i}.`, enabled: true, insertion_order: 0, extensions: { position: 4, depth: 2, role },
+  }));
+  return Buffer.from(JSON.stringify({
+    spec: "chara_card_v2", spec_version: "2.0", data: { name, description: "A ferryman.", character_book: { entries } },
+  }));
+}
+
+test("the report says a note is slipped in as an author's note, and names a role only when Evermind does not follow it", async ({ page, request }) => {
+  const before = new Set((await listed(request)).map((c) => c.id));
+  try {
+    const { dialog, input } = await importWindow(page);
+    await input.setInputFiles([
+      { name: "system.json", mimeType: "application/json", buffer: notedCard("Noted system", "system") },
+      { name: "user.json", mimeType: "application/json", buffer: notedCard("Noted user", "user") },
+      // System, person and character: the two Evermind does not follow, each named.
+      { name: "deep.json", mimeType: "application/json", buffer: deepCard("Deep roles", [0, 1, 2]) },
+    ]);
+    const note = t("cards.report.characterNote", { count: "2" });
+    const line = (file: string, said = note) => dialog.locator("li", { hasText: file }).locator("li", { hasText: said });
+    await expect(line("system.json")).toHaveText(note);
+    // The roles in a player's words, not in the app's: "Person" would read as nobody in French.
+    await expect(line("user.json")).toHaveText(`${note} ${t("cards.report.roleKept", { role: t("cards.report.role.user") })}`);
+    const deep = t("cards.report.depthEntries", { count: "3" });
+    const both = t("cards.report.rolesKept", { first: t("cards.report.role.user"), second: t("cards.report.role.assistant") });
+    await expect(line("deep.json", deep)).toHaveText(`${deep} ${both}`);
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
+test("a card's notes in the interface's language are said to be used, and shown first on its page", async ({ page, request }) => {
+  const name = `Ilse ${stamp()}`;
+  const card = {
+    spec: "chara_card_v3",
+    spec_version: "3.0",
+    data: {
+      name, description: "A keeper.", creator_notes: "The keeper of the north light.",
+      creator_notes_multilingual: { fr: "La gardienne de la lumière du nord." },
+    },
+  };
+  const before = new Set((await listed(request)).map((c) => c.id));
+  try {
+    await inLocale(page, "fr");
+    const { dialog, input } = await importWindow(page, "fr");
+    await input.setInputFiles({ name: "ilse.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(card)) });
+    const row = dialog.locator("li", { hasText: "ilse.json" });
+    const notes = t("cards.report.multilingualNotes", { names: "fr" }, "fr");
+    // Under what is used, not under what is only kept: the page shows them.
+    const used = row.locator("div", { has: page.getByText(t("cards.report.used", undefined, "fr"), { exact: true }) }).last();
+    await expect(used).toContainText(notes);
+    await expect(row.getByText(notes)).toHaveCount(1);
+
+    const [made] = await madeSince(request, before);
+    await page.goto(`/#/characters/${made.id}`);
+    const region = page.getByRole("region", { name: t("characters.detail.fromTheAuthor", undefined, "fr") });
+    await expect(region.locator(".card-presentation")).toContainText("La gardienne de la lumière du nord.");
+    const select = page.getByLabel(t("characters.detail.notesLanguage", undefined, "fr"));
+    await expect(select.locator("option:checked")).toHaveText("français");
+    await select.selectOption({ label: t("characters.detail.notesMain", undefined, "fr") });
+    await expect(region.locator(".card-presentation")).toContainText("The keeper of the north light.");
+  } finally {
+    for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+  }
+});
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the question of a card imported again fits a phone, and a small one with very large text, in ${locale}`, async ({ page, request }) => {
+    const text = JSON.stringify({ spec: "chara_card_v2", spec_version: "2.0", data: { name: `Again ${stamp()}`, description: "D." } });
+    // Made with the same file kept beside it, as an import keeps it.
+    const kept = await makeCharacter(request, { name: "Kept already", card: { text, format: "json", read: { name: "Kept already" } } });
+    try {
+      await inLocale(page, locale);
+      for (const [size, root] of [[{ width: 390, height: 844 }, 16], [{ width: 320, height: 640 }, 32]] as const) {
+        if (root !== 16) await page.addInitScript(rootAt, `${root}px`);
+        await page.setViewportSize(size);
+        const { dialog, input } = await importWindow(page, locale);
+        await input.setInputFiles({ name: "again.json", mimeType: "application/json", buffer: Buffer.from(text) });
+        await expect(dialog.getByRole("link", { name: t("home.importModal.openMine", undefined, locale) })).toBeVisible();
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${root}px`);
+        expect(await misfits(page, "dialog"), `${size.width}px`).toEqual([]);
+      }
+      expect((await listed(request)).filter((c) => c.name.startsWith("Again ")), "a card was made").toEqual([]);
+    } finally {
+      await request.delete(`${API}/api/characters/${kept.id}`);
+    }
+  });
+}
+
+/** A card of another platform, its report as long as one gets: what that one lacks is added to it. */
+function longReport(name: string) {
+  const file = new URL("../src/lib/cards/fixtures/chub-v2.json", import.meta.url);
+  const card = JSON.parse(readFileSync(file, "utf8")) as { data: Record<string, unknown> & { character_book: { entries: object[] } } };
+  Object.assign(card.data, {
+    name, system_prompt: "Stay in the harbor.", nickname: "Oye",
+    group_only_greetings: ["All of you, papers."], assets: [{ type: "icon", uri: "ccdefault:", name: "main", ext: "png" }],
+    creator_notes_multilingual: { fr: "Le port." },
+  });
+  card.data.character_book.entries.push({ keys: [], content: "The sea is always loud.", constant: true, enabled: true });
+  return Buffer.from(JSON.stringify({ ...card, spec: "chara_card_v3", spec_version: "3.9" }));
+}
+
+for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the report of an import, all of it opened, is read whole on a phone, and on a small one with very large text, in ${locale}`, async ({ page, request }) => {
+    const before = new Set((await listed(request)).map((c) => c.id));
+    const say = (key: string) => t(key, undefined, locale);
+    try {
+      await inLocale(page, locale);
+      for (const [size, root] of [[{ width: 390, height: 844 }, 16], [{ width: 320, height: 640 }, 32]] as const) {
+        if (root !== 16) await page.addInitScript(rootAt, `${root}px`);
+        await page.setViewportSize(size);
+        const { dialog, input } = await importWindow(page, locale);
+        const name = `Long ${stamp()}`;
+        await input.setInputFiles({ name: "long.json", mimeType: "application/json", buffer: longReport(name) });
+        const report = dialog.getByRole("group", { name });
+        await report.getByText(say("cards.report.kept"), { exact: true }).click();
+        for (const line of ["cards.report.systemPrompt", "cards.report.postHistory", "cards.report.newer"]) {
+          await expect(report.getByText(say(line), { exact: true })).toBeVisible();
+        }
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${root}px`);
+        // The window scrolls: what is under its edge is reached, what is past its side is not. And a
+        // word of a sentence may be cut at the end of its line.
+        const past = (await misfits(page, "dialog", { words: true }))
+          .filter((line) => !/are hidden by their box$|broken in the middle/.test(line));
+        expect.soft(past, `${size.width}px`).toEqual([]);
+      }
+    } finally {
+      for (const made of await madeSince(request, before)) await request.delete(`${API}/api/characters/${made.id}`);
+    }
+  });
+}

@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { estimateOf, estimateOfSent, estimateText, readerOfAi } from "../src/lib/estimate";
+import { estimateOfSent, estimateText, readerOfAi } from "../src/lib/estimate";
 import type { Ai, Outlook } from "../src/types";
 import { addModel, chat, conversation, conversationWithReply, inLocale, makeCharacter, makeConversation, misfits, MOCK, noSidewaysScroll, replyEnds, rootAt, stamp, stopTurn, t, waysAsStarted, wordPieces } from "./fixtures";
 
@@ -188,7 +188,7 @@ test("a small ai under immersive says it rereads n of 60 on the chip and in the 
   }
 });
 
-test("both sheets price the current ai under the way as adjusted: the ways' of this story, the ais' of a long one", async ({ page, request }) => {
+test("the current ai costs the same in both sheets, under the way as adjusted", async ({ page, request }) => {
   // A short name, which the sheet does not cut in the middle; a capacity said, so that pages are.
   const priced = await anAi(request, `Dear ${Math.random().toString(36).slice(2, 6)}`, {
     price_own_in: 3, price_own_out: 15, context_own: 32768,
@@ -224,10 +224,11 @@ test("both sheets price the current ai under the way as adjusted: the ways' of t
     await aiChipOf(page).click();
     const aiRow = aiSheetOf(page).getByRole("list").getByRole("button", { name: new RegExp(`^${priced.name}`) });
     // Under the conversation's way: the row also says what this AI rereads of it, and what 100
-    // messages of a long story would cost under the way as adjusted, as the sheet says under it.
+    // messages cost of this story, under the way as adjusted.
     await expect(aiRow).toContainText(/Rereads the only message · ≈ [\d.]+ pages? sent/);
-    await expect(aiRow.locator("[data-estimate]")).toHaveText(estimateText(estimateOf(readerOfAi(ai), current.way), "en", (key, vars) => t(key, vars)));
-    await expect(aiSheetOf(page)).toContainText(t("ways.card.reference"));
+    await expect(aiRow.locator("[data-estimate]")).toHaveText(adjusted!);
+    await expect(aiSheetOf(page)).toContainText(t("ways.card.priceNow"));
+    await expect(aiSheetOf(page)).toContainText(t("chat.ai.lengthGuessed"));
     await aiSheetOf(page).getByRole("button", { name: "Close" }).click();
 
     // Opened again, the way's sheet still says the adjusted figure for the way played.

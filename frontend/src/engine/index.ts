@@ -41,7 +41,7 @@ export { cleanCardDraft, withRoomForACard, cardFieldsAfter } from "./cardDraft";
 export { substitute, substituteOriginal, hasOriginalMacro, expandMacros } from "./macros";
 export { estimateTokens } from "./tokens";
 export { cutRepeat, cutBeforeRepeat, repeatWords } from "./repeats";
-export { cardExcerpt, cardsFound, EXCERPT_RULE, tagFound } from "./excerpt";
+export { cardExcerpt, cardsFound, EXCERPT_RULE, fold, tagFound } from "./excerpt";
 export { noWallpaper, backdropWrites, newPicture, CLEARED_BACKDROP } from "./backdrop";
 export {
   wayOf,
@@ -61,7 +61,7 @@ export {
 export { replyReserve } from "./reserve";
 export { outlookWithoutAi } from "./outlook";
 export * from "./defaults";
-export { CONTINUE_INSTRUCTION, ROLE_REMINDER, autoTitle } from "./chat";
+export { CONTINUE_INSTRUCTION, ROLE_REMINDER, TITLE_NUMBER, autoTitle, branchTitle } from "./chat";
 export type { PromptPayload, PromptStats, ChatInput, PromptMemory, PromptLoreEntry, GreetingCard } from "./chat";
 export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";

@@ -627,7 +627,7 @@
    "input": {
     "content": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
    },
-   "expected": "word word word word word word word word word word word word "
+   "expected": "word word word word word word word word word word word word…"
   },
   {
    "fn": "auto_title",
@@ -635,15 +635,15 @@
    "input": {
     "content": "*aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa* end"
    },
-   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
   },
   {
    "fn": "auto_title",
    "name": "a title is cut after an emoji, not inside it",
    "input": {
-    "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀"
+    "content": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀"
    },
-   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+   "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀…"
   },
   {
    "fn": "auto_title",
@@ -652,6 +652,332 @@
     "content": "*😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀* tail"
    },
    "expected": "tail"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title of 60 characters is kept as it is",
+   "input": {
+    "content": "Je pousse la porte de la taverne et je cherche le vieux mage"
+   },
+   "expected": "Je pousse la porte de la taverne et je cherche le vieux mage"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a longer title ends at its last whole word, with an ellipsis",
+   "input": {
+    "content": "Je pousse la porte de la taverne et cherche des yeux le vieux marchand gris"
+   },
+   "expected": "Je pousse la porte de la taverne et cherche des yeux le…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "whole sentences are kept while they fit",
+   "input": {
+    "content": "Une femme en gris ? Non. Elle se retourne lentement vers la fenêtre ouverte sur la cour."
+   },
+   "expected": "Une femme en gris ? Non."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence that ends at the limit is kept whole",
+   "input": {
+    "content": "La garde de nuit vient de passer devant la porte de la tour. Je me glisse dehors sans un bruit."
+   },
+   "expected": "La garde de nuit vient de passer devant la porte de la tour."
+  },
+  {
+   "fn": "auto_title",
+   "name": "an ellipsis ends a sentence",
+   "input": {
+    "content": "Je ne suis pas sûr de vouloir entrer… Cette maison est abandonnée depuis des années."
+   },
+   "expected": "Je ne suis pas sûr de vouloir entrer…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence closed by a quote is kept, the quote taken off",
+   "input": {
+    "content": "\"Hello there, stranger.\" She looks up from the fire and smiles at the newcomer."
+   },
+   "expected": "Hello there, stranger."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a comma before the cut is taken off",
+   "input": {
+    "content": "Elle attend sous la pluie depuis des heures, sans un mot, les yeux fixés sur la porte close."
+   },
+   "expected": "Elle attend sous la pluie depuis des heures, sans un mot…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a dash before the cut is taken off",
+   "input": {
+    "content": "Le vent hurle dans les ruines du vieux monastère abandonné — personne ne vient plus ici."
+   },
+   "expected": "Le vent hurle dans les ruines du vieux monastère abandonné…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "an opening guillemet before the cut is taken off",
+   "input": {
+    "content": "Il se tourne vers moi et murmure d'une voix à peine haute « Partez avant l'aube. »"
+   },
+   "expected": "Il se tourne vers moi et murmure d'une voix à peine haute…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "dots alone are no sentence to keep",
+   "input": {
+    "content": "... Elle attend sous la pluie depuis des heures sans bouger d'un pouce, immobile."
+   },
+   "expected": "... Elle attend sous la pluie depuis des heures sans bouger…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a word longer than a title is cut at 59 characters, with an ellipsis",
+   "input": {
+    "content": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaah ! Qui est là ?"
+   },
+   "expected": "Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title of 60 characters with an emoji in it is kept as it is",
+   "input": {
+    "content": "😀 Je pousse la porte de la taverne et je cherche le vieux ma"
+   },
+   "expected": "😀 Je pousse la porte de la taverne et je cherche le vieux ma"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a title is cut at the last space of its first 60 characters, an emoji counted as one",
+   "input": {
+    "content": "😀 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbb cc"
+   },
+   "expected": "😀 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a sentence that ends at the limit is kept whole, an emoji counted as one",
+   "input": {
+    "content": "😀 Il fait nuit. La garde passe devant les portes de la tour. Je sors."
+   },
+   "expected": "😀 Il fait nuit. La garde passe devant les portes de la tour."
+  },
+  {
+   "fn": "auto_title",
+   "name": "a first sentence of one short word is no title: the words before the cut are",
+   "input": {
+    "content": "Hi. I wanted to ask you about the dragon that lives in the mountains to the north."
+   },
+   "expected": "Hi. I wanted to ask you about the dragon that lives in the…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "an abbreviation that opens a message is no sentence to keep",
+   "input": {
+    "content": "M. Dupont entre dans la taverne et demande une chambre pour la nuit au patron."
+   },
+   "expected": "M. Dupont entre dans la taverne et demande une chambre pour…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a word and its ellipsis are no sentence to keep",
+   "input": {
+    "content": "Attends… Je ne suis pas sûr de vouloir entrer dans cette maison abandonnée ce soir."
+   },
+   "expected": "Attends… Je ne suis pas sûr de vouloir entrer dans cette…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences of 15 characters are kept",
+   "input": {
+    "content": "Il fait froid ! Je resserre mon manteau et presse le pas vers la ville."
+   },
+   "expected": "Il fait froid !"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences of 14 characters are not",
+   "input": {
+    "content": "Il fait froid. Je resserre mon manteau et presse le pas vers la ville."
+   },
+   "expected": "Il fait froid. Je resserre mon manteau et presse le pas…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "sentences shorter than 15 characters are not, an emoji counted as one",
+   "input": {
+    "content": "😀😀😀😀😀😀😀 Hi. Then the whole of it runs well past sixty characters for sure."
+   },
+   "expected": "😀😀😀😀😀😀😀 Hi. Then the whole of it runs well past sixty…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a long run of dots is no sentence to keep either",
+   "input": {
+    "content": "................ Elle attend sous la pluie depuis des heures sans bouger d'un pouce."
+   },
+   "expected": "................ Elle attend sous la pluie depuis des…"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a quote closed inside the sentences kept stays with them",
+   "input": {
+    "content": "She whispers, \"Run.\" Then the lights go out and the whole room falls silent at once."
+   },
+   "expected": "She whispers, \"Run.\""
+  },
+  {
+   "fn": "auto_title",
+   "name": "a short message keeps the quote it closes",
+   "input": {
+    "content": "She whispers, \"Run.\""
+   },
+   "expected": "She whispers, \"Run.\""
+  },
+  {
+   "fn": "auto_title",
+   "name": "a short message keeps the single quote it closes",
+   "input": {
+    "content": "He only said 'later.'"
+   },
+   "expected": "He only said 'later.'"
+  },
+  {
+   "fn": "auto_title",
+   "name": "a closing guillemet after its space ends a sentence with its stop",
+   "input": {
+    "content": "Il dit « Partez. » Puis il sort sans un regard pour la salle, qui retient son souffle."
+   },
+   "expected": "Il dit « Partez. »"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch takes its story's title and the number 2",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "the next branch takes the first number no conversation of the story holds",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le bal (2)"
+    ]
+   },
+   "expected": "Le bal (3)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch of a branch is numbered from the story's title",
+   "input": {
+    "title": "Le bal (2)",
+    "taken": [
+     "Le bal",
+     "Le bal (2)"
+    ]
+   },
+   "expected": "Le bal (3)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number no conversation holds any more is taken again",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le bal (3)"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a branch renamed holds no number",
+   "input": {
+    "title": "Le bal",
+    "taken": [
+     "Le bal",
+     "Le duel"
+    ]
+   },
+   "expected": "Le bal (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "an origin without a title gives a branch without one",
+   "input": {
+    "title": "",
+    "taken": [
+     "",
+     ""
+    ]
+   },
+   "expected": ""
+  },
+  {
+   "fn": "branch_title",
+   "name": "a title of spaces is no title",
+   "input": {
+    "title": "  ",
+    "taken": [
+     "  "
+    ]
+   },
+   "expected": ""
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number inside the title is part of it",
+   "input": {
+    "title": "Chapitre (2) le retour",
+    "taken": [
+     "Chapitre (2) le retour"
+    ]
+   },
+   "expected": "Chapitre (2) le retour (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "only the number at the end is taken off",
+   "input": {
+    "title": "Le bal (2) (5)",
+    "taken": [
+     "Le bal (2) (5)"
+    ]
+   },
+   "expected": "Le bal (2) (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a number in other digits is part of the title",
+   "input": {
+    "title": "Le bal (٢)",
+    "taken": [
+     "Le bal (٢)"
+    ]
+   },
+   "expected": "Le bal (٢) (2)"
+  },
+  {
+   "fn": "branch_title",
+   "name": "a title that is only a number keeps it",
+   "input": {
+    "title": "(2)",
+    "taken": [
+     "(2)"
+    ]
+   },
+   "expected": "(2) (2)"
   }
  ]
 }

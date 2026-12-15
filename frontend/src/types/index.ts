@@ -223,12 +223,23 @@ export interface Conversation {
   character?: Character;
   messages?: Message[];
   message_count?: number;
+  /** The facts of its memory in force, as its panel shows them, on a list; an edition that does
+   *  not count them leaves it out, and the window that deletes it does not say them. */
+  fact_count?: number;
   last_message_at?: string | null;
   /** The moment the list places it by and shows, on a list; an edition that does not say it is
    *  placed as the server places it (lib/utils, conversationShownAt). */
   active_at?: string;
   /** Part of it could not be read back. Only the Anna edition ever sets it. */
   incomplete?: boolean;
+}
+
+/** A conversation one of whose messages holds the words searched: the newest such message's
+ *  position, and the words around them. */
+export interface ConversationFound {
+  id: string;
+  position: number;
+  excerpt: string;
 }
 
 export interface ContextStats {

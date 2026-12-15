@@ -24,7 +24,7 @@ async function homeOf(page: Page, ids: string[]) {
   await page.goto("/#/");
 }
 
-const searchOf = (page: Page) => page.getByPlaceholder("Search by name, mood…");
+const searchOf = (page: Page) => page.getByPlaceholder("Name, mood…");
 const tileOf = (page: Page, id: string) => page.locator(`main a[href$="/characters/${id}"]`);
 const settledSearch = (page: Page) => expect(page.getByText(t("home.searchingDescriptions"))).toHaveCount(0);
 
@@ -50,6 +50,40 @@ test("the home page finds a card by its words whatever their case, and a % is a 
   await page.getByRole("button", { name: "Scenarios" }).click();
   await expect(shown(roomed)).toBeHidden();
   await expect(shown(sung)).toBeVisible();
+});
+
+test("the home page finds a card whatever the accents typed or left out: frere, eloise, coeur", async ({ page, request }) => {
+  const stamp = Date.now();
+  const brother = await card(request, { name: `Frère Anselme ${stamp}`, tagline: "", description: "" });
+  const eloise = await card(request, { name: `Éloïse ${stamp}`, tagline: "", description: "" });
+  const heart = await card(request, { name: `Orme ${stamp}`, tagline: "Un cœur de pierre", description: "" });
+  const sword = await card(request, { name: `Saule ${stamp}`, tagline: "", description: "Elle garde l'épée de son frère." });
+  const all = [brother, eloise, heart, sword];
+  await homeOf(page, all.map((c) => c.id));
+  const search = searchOf(page);
+  const onlyShown = async (...shown: { id: string }[]) => {
+    for (const c of all) await (shown.includes(c) ? expect(tileOf(page, c.id)).toBeVisible() : expect(tileOf(page, c.id)).toBeHidden());
+  };
+
+  // A description is read by the server, which folds it too.
+  await search.fill("EPEE");
+  await settledSearch(page);
+  await onlyShown(sword);
+
+  // The names and taglines are read here, at once: the descriptions' search left unanswered.
+  await page.route((url) => url.pathname.endsWith("/api/characters/search"), () => new Promise<void>(() => {}));
+  await search.fill(`frere anselme ${stamp}`);
+  await onlyShown(brother);
+  await search.fill(`ELOISE ${stamp}`);
+  await onlyShown(eloise);
+  await search.fill("coeur de");
+  await onlyShown(heart);
+  // And the other way round: an accent typed finds the word written without it.
+  await search.fill(`Orme ${stamp}`.replace("O", "Ó"));
+  await onlyShown(heart);
+  // An accent alone is no text, here as on the server: it finds nothing.
+  await search.fill("\u0301");
+  await onlyShown();
 });
 
 test("a word that begins a tag finds its card at once, whatever its case and the spaces around it", async ({ page, request }) => {

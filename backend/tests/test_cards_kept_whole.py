@@ -205,6 +205,35 @@ async def test_deleting_a_character_deletes_its_card_file(client):
     assert rows("SELECT COUNT(*) FROM character_cards") == [(0,)]
 
 
+async def same_card(client, text: str):
+    return await client.post("/api/characters/same-card", json={"text": text})
+
+
+async def test_the_cards_read_from_the_same_file_are_found_by_its_text(client):
+    # An emoji outside the first plane: the file is found by its whole text, however a length counts it.
+    text = '{"spec": "chara_card_v2", "data": {"name": "Serana 🌊"}}'
+    first = await make(client, card=card(text=text))
+    second = await make(client, name="Serana, again", card=card(text=text, format="png"))
+    # Of the same length, one character apart; made here, with no card file at all.
+    await make(client, name="Lydia", card=card(text=text.replace("Serana", "Seranb")))
+    await make(client, name="Valerica")
+
+    resp = await same_card(client, text)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == [
+        {"id": made["id"], "name": made["name"], "created_at": made["created_at"]}
+        for made in (first, second)]
+    assert (await same_card(client, text + " ")).json() == []
+    assert (await same_card(client, '{"spec": "chara_card_v2"}')).json() == []
+
+
+async def test_the_text_asked_about_is_bounded_as_a_card_file_is(client):
+    for body in ({}, {"text": ""}, {"text": "{"}):
+        resp = await client.post("/api/characters/same-card", json=body)
+        assert resp.status_code == 422, body
+    assert (await same_card(client, "{}")).json() == []
+
+
 async def test_a_save_that_sends_back_what_it_read_changes_nothing(client):
     made = await make(
         client, card_rules=2, nickname="Sera", character_note="Stay in the crypt.",

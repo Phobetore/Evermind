@@ -3,12 +3,13 @@ import { Field } from "@/components/editor/Field";
 import { LoadFailure } from "@/components/ui/LoadFailure";
 import { Modal } from "@/components/ui/Modal";
 import { data } from "@/data";
+import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { newId } from "@/lib/utils";
 import { wayName } from "@/lib/ways";
 import type { Ai, Character, Persona, Ways } from "@/types";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 /** Said once the lists have come with no AI in them. Only where AIs are added here: where the
@@ -48,6 +49,13 @@ export function StartChatModal({
   const [attempt, setAttempt] = useState(0);
   // Entered again after its answer was lost, it is the conversation made; another choice, another.
   const [clientId, setClientId] = useState(newId);
+  // With no persona yet, the name the story is to call the person, which becomes one.
+  const [name, setName] = useState("");
+  // The last name sent to be made a persona without its making being confirmed: it may be there all the same.
+  const unconfirmed = useRef<string | null>(null);
+  const nameHint = useId();
+  const nameKept = useId();
+  const enterButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     Promise.all([
@@ -73,13 +81,35 @@ export function StartChatModal({
     setAttempt((n) => n + 1);
   }
 
+  /** The persona of the name typed, made the default; entered again after its answer was lost, the
+   *  one made then rather than a second of the same name. */
+  async function personaNamed(typed: string): Promise<Persona> {
+    if (unconfirmed.current === typed) {
+      const there = (await data.personas.list()).find((persona) => persona.name === typed);
+      if (there) return there;
+    }
+    unconfirmed.current = typed;
+    const made = await data.personas.create({ name: typed, description: "", is_default: true });
+    unconfirmed.current = null;
+    return made;
+  }
+
   async function start() {
     setStarting(true);
     setError(null);
     try {
+      let chosen = personaId;
+      const typed = name.trim();
+      if (personas?.length === 0 && typed) {
+        const made = await personaNamed(typed);
+        // Held as any persona from here: entering again starts with it, and makes no other.
+        setPersonas([made]);
+        setPersonaId(made.id);
+        chosen = made.id;
+      }
       const convo = await data.conversations.create({
         character_id: character.id,
-        persona_id: personaId || null,
+        persona_id: chosen || null,
         model_id: aiId || null,
         // Not given: the server's own way offered, as it was before the list came.
         play_style: wayId || undefined,
@@ -100,28 +130,63 @@ export function StartChatModal({
           <LoadFailure error={loadFailure.error} onRetry={tryAgain} />
         ) : (
           <>
-            <Field label={t("chat.panel.youArePlaying")} hint={t("cards.startChatModal.personaHint")}>
-              <select
-                className="field"
-                disabled={personas === null}
-                value={personaId}
-                onChange={(e) => {
-                  setPersonaId(e.target.value);
-                  setClientId(newId());
-                }}
-              >
-                {personas === null && <option value="">{t("common.loading")}</option>}
-                {/* With a persona marked, asking for none gets that persona all the same. */}
-                {personas && !personas.some((p) => p.is_default) && (
-                  <option value="">{t("cards.startChatModal.noPersonaOption")}</option>
-                )}
-                {(personas ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            {personas?.length === 0 ? (
+              // No persona yet: the name the story will use, asked once, never required.
+              <div>
+                <label className="block">
+                  <span className="ui-label mb-1.5 block break-words">{t("cards.startChatModal.nameLabel")}</span>
+                  <input
+                    className="field"
+                    value={name}
+                    maxLength={200}
+                    autoCapitalize="words"
+                    autoComplete="off"
+                    aria-describedby={`${nameHint} ${nameKept}`}
+                    enterKeyHint="done"
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setClientId(newId());
+                    }}
+                    // To the button, which closes a phone's keyboard and brings the button out from
+                    // under it: the choices between them are seen before the story starts.
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault(); // or the same key presses the button it goes to
+                      enterButton.current?.focus();
+                    }}
+                  />
+                </label>
+                <p id={nameHint} className="mt-1 text-xs leading-relaxed text-mist-dim">
+                  {t("cards.startChatModal.nameHint", { name: speakingName(character) })}
+                </p>
+                <p id={nameKept} className="mt-1 text-xs leading-relaxed text-mist-dim">
+                  {t("cards.startChatModal.nameKept")}
+                </p>
+              </div>
+            ) : (
+              <Field label={t("chat.panel.youArePlaying")} hint={t("cards.startChatModal.personaHint")}>
+                <select
+                  className="field"
+                  disabled={personas === null}
+                  value={personaId}
+                  onChange={(e) => {
+                    setPersonaId(e.target.value);
+                    setClientId(newId());
+                  }}
+                >
+                  {personas === null && <option value="">{t("common.loading")}</option>}
+                  {/* With a persona marked, asking for none gets that persona all the same. */}
+                  {personas && !personas.some((p) => p.is_default) && (
+                    <option value="">{t("cards.startChatModal.noPersonaOption")}</option>
+                  )}
+                  {(personas ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
 
             {data.connections && (
               <Field label={t("cards.startChatModal.aiLabel")}>
@@ -184,6 +249,7 @@ export function StartChatModal({
 
         {/* Its words wrap on a small phone with large text, rather than run past its edges. */}
         <button
+          ref={enterButton}
           className="btn btn-primary w-full whitespace-normal"
           onClick={start}
           disabled={starting || personas === null}
