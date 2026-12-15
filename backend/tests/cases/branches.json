@@ -124,6 +124,51 @@
   },
   {
    "fn": "story_titles",
+   "name": "a branch listed before the conversation it was made from is one of them all the same",
+   "input": {
+    "conversations": [
+     {
+      "id": "b1bb",
+      "title": "Le bal (4)",
+      "forked_from": "b1b"
+     },
+     {
+      "id": "ob",
+      "title": "Le bal (2)",
+      "forked_from": "o"
+     },
+     {
+      "id": "b1b",
+      "title": "Le bal (3)",
+      "forked_from": "b1"
+     },
+     {
+      "id": "b1",
+      "title": "Le bal (2)",
+      "forked_from": "s"
+     },
+     {
+      "id": "o",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "s",
+      "title": "Le bal",
+      "forked_from": null
+     }
+    ],
+    "source": "s"
+   },
+   "expected": [
+    "Le bal",
+    "Le bal (2)",
+    "Le bal (3)",
+    "Le bal (4)"
+   ]
+  },
+  {
+   "fn": "story_titles",
    "name": "another story of the same title counts on its own",
    "input": {
     "conversations": [
