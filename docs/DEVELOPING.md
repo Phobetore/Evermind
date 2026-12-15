@@ -149,16 +149,20 @@ windows stopped dead, and what must hold checked at the end. It plays the replie
 too: windows send (now and then a message sent again under its id), ask for new
 versions and more of a reply, stop, open a conversation and follow its reply,
 choose a version, ask the memory to remember or condense, and have a card
-written; windows close or reload in the middle of a reply, phones sleep, two tabs
-share a window, each device keeps its own clock, set again now and then, and odd
-seeds give some windows slow links. Once everything settled, a fresh window opens
-each conversation, as a person coming back would, and the storm checks that each
-reply is kept once and stays, that no turn is paid twice or two at once, that a
-refused message keeps nothing, that no memory tells of words the story no longer
-says, that no turn or lease is left taken, that no two passes are paid at once,
-that every call to a model has its mark, that a live turn is never taken over,
-that what another window is shown never goes back, that a reply follows the line
-it answers, and that a stop is never refused for a race.
+written; some replies start to repeat themselves, and some that are asked to go on
+first say their end again; windows close or reload in the middle of a reply, phones
+sleep, two tabs share a window, each device keeps its own clock, set again now and
+then, and odd seeds give some windows slow links. Once everything settled, a fresh
+window opens each conversation, as a person coming back would, and the storm checks
+that each reply is kept once and stays, that no turn is paid twice or two at once,
+that a refused message keeps nothing, that no memory tells of words the story no
+longer says, that no turn or lease is left taken, that no two passes are paid at
+once, that every call to a model has its mark, that a live turn is never taken over,
+that what another window is shown never goes back, that a reply that repeats itself
+is kept with the first time of its repeat and says it was stopped, that more of a
+reply never says that reply's end twice, that a reply follows the line it answers
+and leaves no message before it waiting, and that a stop is never refused for a
+race.
 
 `npm test` plays 100 seeds, in under a minute. Before a change to the store or to
 the replies is merged, play 5,000, with slow links on odd seeds and then with fast
@@ -178,8 +182,9 @@ played", and says how many it played. A seed that fails is played again alone
 with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
 storm. A run of 100 seeds or more ends by saying how many conversations had a
 memory pass land between the two writes of a cut, how many replies were sent,
-taken over by another page, and how many passes of the memory were paid, and
-fails if no seed did each of these.
+taken over by another page, stopped for repeating themselves or continued after
+saying their end again, and how many passes of the memory were paid, and fails if
+no seed did each of these.
 
 ## The browser edition
 
@@ -214,7 +219,13 @@ words so far into the root as it beats. A window closed or reloaded in the middl
 leaves the host writing on: the next window, or the same one reloaded, reads the
 rest back from the host (the run's status, its frames, then the session's
 history) and never asks the model twice. What can no longer be read back is kept
-as far as it had come, marked cut short. Regenerate keeps every version; continue,
+as far as it had come, marked cut short. The root carries the words as they came,
+how long the turn has run and whether its model reasons: every window works out the
+same text from them, so that more of a reply is held back until what it says again of
+that reply is known, and a reply that repeats itself, stopped at the host where it is
+seen to, is never shown looping by the window that takes it over. The rules are the
+server's, recorded in `backend/tests/cases/service_rules.json` and answered by
+`frontend/src/engine/service.ts`. Regenerate keeps every version; continue,
 stop, edit and send again, the pen and the card assistant all work, and so does
 the memory: a pass every eight replies, Remember and Condense by hand, each under
 a lease in the store, so that two passes are never paid at once. A memory pass
