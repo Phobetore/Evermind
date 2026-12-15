@@ -604,17 +604,53 @@ export async function create(
 }
 
 /** By a listing: no value is read, unless a root was written without its line, or with a line from
- *  before backdrops, which does not carry the opacity its backdrop is read from. */
-export async function lines(): Promise<({ id: string } & Line)[]> {
-  const items = await kv.listKeys("c/");
+ *  before backdrops, which does not carry the opacity its backdrop is read from. `etag`: the root's.
+ *  `gone`: nobody waits for them any longer. */
+export async function lines(gone?: () => boolean): Promise<({ id: string; etag: string } & Line)[]> {
+  const items = await kv.listKeys("c/", gone);
   const got = await kv.inBatches(items.map((item) => async () => {
     const id = item.key.slice(2);
-    if ("backdrop" in item.metadata) return { id, ...(item.metadata as Line) };
-    const read = await kv.read<Story>(item.key);
-    return read ? { id, ...line(sound(read.value)) } : null;
+    if ("backdrop" in item.metadata) return { id, etag: item.etag, ...(item.metadata as Line) };
+    const read = await kv.readAt<Story>(item, { gone });
+    return read ? { id, etag: read.etag, ...line(sound(read.value)) } : null;
   }));
   return got.filter((entry) => entry !== null);
 }
+
+/** A part of a story as a search reads it: what each of its messages shows, the newest first, and
+ *  the pages before it. */
+export type Part = { said: { position: number; text: string }[]; before: PageRef[]; etag: string };
+
+/** A part as `read` gives it, or null when it is not there or cannot be read: a search goes on
+ *  without it. Nothing read here is kept by this page: a search reads every story, and keeps what it
+ *  needs of them itself (search.ts). */
+async function part(read: () => Promise<{ messages: readonly StoredMessage[]; first: number; before: PageRef[]; etag: string } | null>): Promise<Part | null> {
+  try {
+    const got = await read();
+    if (!got) return null;
+    const said = placed(got.messages, got.first).map((m) => ({ position: m.position, text: shown(m, "").content }));
+    return { said: said.reverse(), before: got.before, etag: got.etag };
+  } catch (error) {
+    if ((error as { kind?: unknown }).kind === "schema") return null;
+    throw error;
+  }
+}
+
+/** The newest part of a story, its tail, whose root a listing named with this etag. */
+export const tailPart = (id: string, etag: string, gone: () => boolean): Promise<Part | null> => part(async () => {
+  const got = await kv.readAt<Story>({ key: story(id), etag }, { gone, passing: true });
+  if (!got) return null;
+  const root = sound(got.value);
+  return { messages: root.tail, first: tailStart(root), before: root.pages, etag: got.etag };
+});
+
+/** A closed page of a story, which never changes. */
+export const pagePart = (id: string, at: PageRef, gone: () => boolean): Promise<Part | null> => part(async () => {
+  const key = keys.page(id, at.n);
+  const messages: unknown = pageCache.get(key) ?? (await kv.readAt<{ messages: unknown }>({ key, etag: "" }, { gone }))?.value.messages;
+  if (!Array.isArray(messages) || !messages.every(isObject)) return null;
+  return { messages: messages as unknown[] as StoredMessage[], first: at.f, before: [], etag: "" };
+});
 
 /** The root alone. */
 export async function head(id: string, asking?: Asking): Promise<{ story: Story; revision: number } | null> {

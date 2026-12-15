@@ -280,8 +280,9 @@ function takeLine(): Promise<() => void> {
   return before.then(() => release);
 }
 
-/** `held`: the caller holds a place for this read already. */
-async function rawRead(key: string, gone?: () => boolean, held = false): Promise<Kept | null> {
+/** `held`: the caller holds a place for this read already. `passing`: the root is not kept here, but
+ *  for a newer value of one that is. */
+async function rawRead(key: string, gone?: () => boolean, held = false, passing = false): Promise<Kept | null> {
   const got = await replayed((s) => s.get({ key }), gone, "other", held);
   if (!got.exists) {
     cache.delete(key);
@@ -297,7 +298,7 @@ async function rawRead(key: string, gone?: () => boolean, held = false): Promise
     throw failed("schema", `${key} came without an etag: nothing could be changed safely.`);
   }
   const kept = { value: frozen(got.value), etag: got.etag };
-  if (!isLeaf(key)) cache.set(key, kept);
+  if (!isLeaf(key) && (!passing || cache.has(key))) cache.set(key, kept);
   return kept;
 }
 
@@ -396,14 +397,14 @@ export async function exists(key: string): Promise<boolean> {
 /** Every key under the prefix, all pages of the listing. A cursor the platform no longer knows (it
  *  does not outlive a deploy) is answered by an empty page: the listing would end there, short,
  *  and say nothing. It is then listed again from the start, once; ending the same way a second
- *  time, it is at its end. */
-export async function listKeys(prefix: string): Promise<Listed[]> {
+ *  time, it is at its end. `gone`: nobody waits for it any longer. */
+export async function listKeys(prefix: string, gone?: () => boolean): Promise<Listed[]> {
   await opened();
   for (let again = false; ; again = true) {
     const out: Listed[] = [];
     let cursor: string | undefined;
     for (;;) {
-      const page = await replayed((s) => s.list({ prefix, cursor, limit: 500 }));
+      const page = await replayed((s) => s.list({ prefix, cursor, limit: 500 }), gone);
       if (cursor !== undefined && page.items.length === 0 && !again) break;
       for (const item of page.items) out.push({ ...item, metadata: item.metadata ?? {} });
       if (!page.next_cursor) return out;
@@ -412,18 +413,28 @@ export async function listKeys(prefix: string): Promise<Listed[]> {
   }
 }
 
+/** The value of a key a listing just named: what this page last read or wrote of it while the
+ *  listing says the same etag, and a read otherwise. `passing`: for a reader of every story, which
+ *  keeps what it needs of each itself: kept here, they would stay in memory for as long as the page
+ *  lives. */
+export async function readAt<T>(
+  item: { key: string; etag: string }, options: { gone?: () => boolean; passing?: boolean } = {},
+): Promise<{ value: T; etag: string } | null> {
+  const known = cache.get(item.key);
+  const got = known && known.etag === item.etag ? known : await rawRead(item.key, options.gone, false, options.passing);
+  return got ? { value: strip(got.value) as T, etag: got.etag } : null;
+}
+
 /** Every value under the prefix: only those whose etag changed since this page last saw them are
  *  read again. What is no longer listed is no longer kept. `asking` bounds the whole of it. */
 export async function readAll<T>(prefix: string, asking?: Asking): Promise<{ key: string; value: T; etag: string }[]> {
   return asked(async (gone) => {
-    const items = await listKeys(prefix);
+    const items = await listKeys(prefix, gone);
     const there = new Set(items.map((item) => item.key));
     for (const key of cache.keys()) if (key.startsWith(prefix) && !there.has(key)) cache.delete(key);
     const got = await inBatches(items.map((item) => async () => {
-      const known = cache.get(item.key);
-      if (known && known.etag === item.etag) return { key: item.key, value: strip(known.value) as T, etag: known.etag };
-      const fresh = await rawRead(item.key, gone);
-      return fresh ? { key: item.key, value: strip(fresh.value) as T, etag: fresh.etag } : null;
+      const read = await readAt<T>(item, { gone });
+      return read ? { key: item.key, ...read } : null;
     }));
     return got.filter((entry) => entry !== null);
   }, asking);

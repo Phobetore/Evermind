@@ -1031,7 +1031,7 @@ describe("reading", () => {
     const check = async () => {
       const { story } = (await w.story.head(ID))!;
       const line = (await w.story.lines()).find((l) => l.id === ID);
-      expect(line).toEqual({ id: ID, ...w.story.line(story) });
+      expect(line).toEqual({ id: ID, etag: (await w.kv.listed(`c/${ID}`))!.etag, ...w.story.line(story) });
       return story;
     };
     const [a] = await storyOf(w, [message(3, "a")]);

@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
 import { EXCERPT_RULE, cardExcerpt } from "@/engine/excerpt";
+import { holder } from "@/engine/messageSearch";
 import { cutRepeat } from "@/engine/repeats";
 import { BUILT_IN, stylesOf } from "@/engine/ways";
 import type { TurnEvent } from "@/types";
@@ -1633,6 +1634,7 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
   const listed = await data.conversations.list();
   const lines = new Map(raw.items("c/").map((item) => [item.key.slice(2), item.metadata]));
   const opened = new Map<string, string[]>();
+  const told = new Map<string, { position: number; content: string }[]>();
   for (const l of listed) {
     let got;
     try {
@@ -1652,6 +1654,7 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
     }
     if (l.message_count !== messages.length) say(`inv1 ${l.id.slice(0, 6)} is listed with ${l.message_count} messages, opens with ${messages.length}`);
     opened.set(l.id, ids);
+    told.set(l.id, messages);
     // Its own picture is shown only where it has one, and the one it names is there. The check made
     // where the backdrop is written, against a picture another window took away since the request
     // looked, fails few seeds even with the pairs drawn to cross (2 under 1,000): its unit test in
@@ -1660,6 +1663,21 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
     const picture = fields?.wallpaper?.media;
     if (fields?.backdrop === "image" && typeof picture !== "string") say(`backdrop ${l.id.slice(0, 6)} shows its own picture, and has none`);
     if (typeof picture === "string" && !raw.has(`media/${picture}`)) say(`backdrop ${l.id.slice(0, 6)}: its picture is gone`);
+  }
+
+  // A search finds what the stories opened say, each at the newest message that says it, in the order
+  // of the list: asked for words one story ends on, and for words another begins with.
+  const stories = [...told.values()].filter((messages) => messages.length);
+  for (const from of [stories[0]?.at(-1), stories.at(-1)?.[0]]) {
+    const words = Array.from(from?.content ?? "").slice(0, 12).join("").trim();
+    if (words.length < 2) continue;
+    const holds = holder(words);
+    const expected = listed.flatMap((l) => {
+      const newest = told.get(l.id)?.findLast((m) => holds(m.content));
+      return newest ? [`${l.id.slice(0, 6)} at ${newest.position}`] : [];
+    }).slice(0, 30);
+    const found = (await data.conversations.search(words)).map((f) => `${f.id.slice(0, 6)} at ${f.position}`);
+    if (print(found) !== print(expected)) say(`search of ${print(words)} finds ${print(found)}, and the stories say ${print(expected)}`);
   }
 
   // 5 again, once the openings above settled what each memory owed.

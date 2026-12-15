@@ -84,18 +84,16 @@ export function ChatListPage() {
 
   // The titles and the characters' names are searched here, at once; the messages by the server, which
   // searches two characters or more, once the typing pauses. The previous question is dropped, and one
-  // left unanswered ends as a failure rather than a wait that never ends. A source with no search of
-  // its own leaves the titles and names alone, and its field says so.
+  // left unanswered ends as a failure rather than a wait that never ends.
   const [query, setQuery] = useState("");
   const [searched, setSearched] = useState<Searched | null>(null);
   const typed = query.trim();
-  const asksServer = !!data.conversations.search && Array.from(typed).length >= 2;
+  const asksServer = Array.from(typed).length >= 2;
   useEffect(() => {
-    const search = data.conversations.search;
-    if (!search || !asksServer) return;
+    if (!asksServer) return;
     const asking = new AbortController();
     const timer = setTimeout(() => {
-      search(typed, { signal: asking.signal, within: data.patience }).then(
+      data.conversations.search(typed, { signal: asking.signal, within: data.patience }).then(
         (found) => setSearched({ text: typed, found: new Map(found.map((one) => [one.id, one])) }),
         () => {
           if (!asking.signal.aborted) setSearched({ text: typed, failed: true });

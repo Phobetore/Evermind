@@ -1,10 +1,11 @@
 /** Conversations as the interface asks for them. A conversation is its story (`c/{id}`, story.ts)
  *  and its memory (`f/{id}`, memories.ts), always made together, the memory first so that a
  *  conversation never lacks one, and read with its card, which it does not outlive. */
-import type { Conversation, Message, PlayOverrides } from "@/types";
+import type { Conversation, ConversationFound, Message, PlayOverrides } from "@/types";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
 import { branchTitle, openingGreetings, openingVariant, type GreetingCard } from "@/engine/chat";
 import { unansweredMeta } from "@/engine/service";
+import { codePoints, pyStrip } from "@/engine/text";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
@@ -18,6 +19,7 @@ import { memoryState } from "./pass";
 import { outlook } from "./prompt";
 import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
+import { search as searched } from "./search";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import { chosen, offered, overridesField, overridesKept } from "./ways";
@@ -42,8 +44,8 @@ class TooSlow extends Error {}
 const cardOf = new Map<string, string>();
 
 /** The lines of the list, from a fresh listing, never from what this page last saw. */
-async function lines() {
-  const got = await story.lines();
+async function lines(gone?: () => boolean) {
+  const got = await story.lines(gone);
   for (const line of got) cardOf.set(line.id, line.character_id);
   return got;
 }
@@ -209,18 +211,36 @@ export function conversationOrder(a: Pick<Conversation, "active_at">, b: Pick<Co
   return x < y ? 1 : x > y ? -1 : 0;
 }
 
+/** The line of every conversation whose card is there, in the order of the list, and those cards: two
+ *  listings, and the cards changed since this page last read them. */
+async function inOrder(asking?: Asking, gone?: () => boolean) {
+  const [rows, cards] = await Promise.all([lines(gone), kv.readAll<CardRoot>("char/", asking)]);
+  const live = new Map(cards.filter((item) => alive(item.value)).map((item) => [item.key.slice("char/".length), item.value]));
+  return {
+    live,
+    rows: rows.filter((row) => live.has(row.character_id)).map((row) => ({ ...row, active_at: activeAt(row) })).sort(conversationOrder),
+  };
+}
+
+/** The conversations one of whose messages holds the words, as the server's `search` finds them. */
+async function search(text: string, asking?: Asking): Promise<ConversationFound[]> {
+  const words = pyStrip(text);
+  if (codePoints(words) < 2) return [];
+  return kv.asked(async (gone) => {
+    const { rows } = await inOrder(asking, gone);
+    return searched(rows, words, gone);
+  }, asking);
+}
+
 /** Four listings, and the cards changed since this page last read them: what a row says of its
  *  conversation and of its memory is in the line of each, so that neither is read. */
 async function list(query?: { character_id?: string }): Promise<Conversation[]> {
-  const [rows, cards, personas, memories] = await Promise.all([
-    lines(), kv.readAll<CardRoot>("char/"), kv.listKeys("per/"), kv.listKeys("f/"),
-  ]);
-  const live = new Map(cards.filter((item) => alive(item.value)).map((item) => [item.key.slice("char/".length), item.value]));
+  const [{ rows, live }, personas, memories] = await Promise.all([inOrder(), kv.listKeys("per/"), kv.listKeys("f/")]);
   const there = new Set(personas.map((item) => item.key.slice("per/".length)));
   const counted = new Map(memories.map((item) => [item.key.slice("f/".length), item.metadata.fact_count]));
   const shown = new Map<string, Promise<Conversation["character"]>>();
-  const out = await Promise.all(rows
-    .filter((row) => live.has(row.character_id) && (!query?.character_id || row.character_id === query.character_id))
+  return Promise.all(rows
+    .filter((row) => !query?.character_id || row.character_id === query.character_id)
     .map(async (row): Promise<Conversation> => {
       if (!shown.has(row.character_id)) shown.set(row.character_id, shownCard(live.get(row.character_id)!, { whole: false }));
       const facts = counted.get(row.id);
@@ -242,11 +262,10 @@ async function list(query?: { character_id?: string }): Promise<Conversation[]> 
         // Left out for a memory not written since its line says it, rather than read for it.
         ...(typeof facts === "number" ? { fact_count: facts } : {}),
         last_message_at: row.last_message_at ?? null,
-        active_at: activeAt(row),
+        active_at: row.active_at,
         character: await shown.get(row.character_id),
       };
     }));
-  return out.sort(conversationOrder);
 }
 
 /** The persona of that id as a prompt reads it, if it is there. */
@@ -644,6 +663,7 @@ async function backdrop(id: string, image: media.Prepared | null): Promise<Conve
 
 export const conversations: DataSource["conversations"] = {
   list,
+  search,
   get: (id, asking) => opened(id, true, asking),
   withoutMessages: (id, asking) => opened(id, false, asking),
   create,

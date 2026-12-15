@@ -98,8 +98,8 @@ export interface DataSource {
     list(query?: { character_id?: string }): Promise<Conversation[]>;
     /** The conversations one of whose messages, in the version shown, holds this text as one piece,
      *  whatever its case and its accents (`fold`), in the list's order, 30 at most; fewer than two
-     *  characters find nothing. Absent, the list searches its titles and names alone. */
-    search?(text: string, asking?: Asking): Promise<ConversationFound[]>;
+     *  characters find nothing. */
+    search(text: string, asking?: Asking): Promise<ConversationFound[]>;
     get(id: string, asking?: Asking): Promise<Conversation>;
     /** All but the messages, which make a long story megabytes, for a read of what goes with them. */
     withoutMessages(id: string, asking?: Asking): Promise<Conversation>;

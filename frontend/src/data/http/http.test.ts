@@ -105,7 +105,7 @@ describe("what is sent", () => {
   test("the conversations are searched past any cache, the words encoded, under the signal given", async () => {
     const { signal } = new AbortController();
     replies.push(json([{ id: "v1", position: 3, excerpt: "a key & a door" }]));
-    await expect(data.conversations.search?.("key & door?", { signal })).resolves.toEqual([
+    await expect(data.conversations.search("key & door?", { signal })).resolves.toEqual([
       { id: "v1", position: 3, excerpt: "a key & a door" },
     ]);
     expect(calls[0].url).toBe("api/conversations/search?q=key%20%26%20door%3F");
