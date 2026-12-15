@@ -161,8 +161,8 @@ passes are paid at once, that every call to a model has its mark, that a live tu
 never taken over, that what another window is shown never goes back, that a reply
 that repeats itself is kept with the first time of its repeat and says it was
 stopped, that more of a reply never says that reply's end twice, that a reply follows
-the line it answers and leaves no message before it waiting, and that a stop is never
-refused for a race.
+the line it answers and leaves no message before it waiting, that the list counts the
+facts each conversation's panel shows, and that a stop is never refused for a race.
 
 `npm test` plays 100 seeds, in under a minute. Before a change to the store or to
 the replies is merged, play 5,000, with slow links on odd seeds and then with fast
@@ -234,6 +234,16 @@ card whose window goes keeps the fields that were complete. The pen goes on from
 what is typed, has the server's room and its stop, and its stream is closed at the
 first repeat, or where it begins the character's line, which this host cannot be
 asked to stop at.
+
+What a row of a list says is in the metadata of its key, written with every write of
+that key, as the platform wipes what a write leaves out: a conversation's line
+(`c/{id}`, with the moment a reply was last written again, which no message says) and
+how many facts its memory holds (`f/{id}`). The list of conversations is then a
+listing of each, however many there are, and reads no story and no memory; a memory
+last written before it said so is listed without its count. A branch is numbered
+among the titles of its story, listed as it is written, one branch at a time in a
+page; what the server answers for these is recorded in
+`backend/tests/cases/branches.json` and `list_orders.json`.
 
 It does not choose a model yet: it asks for one default, named in one place
 (`DEFAULT_MODEL` in `src/data/anna/model.ts`). It counts no spending, and
