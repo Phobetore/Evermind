@@ -30,8 +30,13 @@ export type TurnRecord = {
   model: string;
   names: { char: string; user: string };
   cut_at: string[];
-  /** This turn's words as they came, PARTIAL_MAX bytes at most. */
+  /** This turn's words as they came, PARTIAL_MAX bytes at most: a window works out for itself what
+   *  it shows of them. */
   partial: string;
+  /** Seconds since the turn began, as of its last beat, and whether its model has begun to reason.
+   *  A root written before turns said them has neither, and nothing is told of them. */
+  seconds?: number;
+  thinking?: boolean;
   beat: number;
   page: string;
   window: string;
@@ -115,7 +120,9 @@ const yielded = new Set<string>();
 export async function beat(
   id: string,
   runId: string,
-  change: Partial<Pick<TurnRecord, "partial" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id">>,
+  change: Partial<Pick<
+    TurnRecord, "partial" | "seconds" | "thinking" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id"
+  >>,
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full"> {
   let out = "kept" as "kept" | "lost" | "ended" | "gone";
   try {

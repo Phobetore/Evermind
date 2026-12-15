@@ -175,6 +175,14 @@ export async function fresh(updatedAt: string | null, ms: number): Promise<boole
   return now() + o.offset - at < ms;
 }
 
+/** How long ago something dated `updatedAt` by the server was written, in ms; null when no measure
+ *  kept can tell, and none is asked for. */
+export function age(updatedAt: string | null): number | null {
+  const at = serverMs(updatedAt);
+  const o = offset();
+  return at === null || !o ? null : Math.max(now() + o.offset - at, 0);
+}
+
 /** The page is shown again: what the device did while it was hidden is not known, so the next use
  *  measures again. */
 export function pageShown(): void {

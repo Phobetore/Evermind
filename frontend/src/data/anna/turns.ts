@@ -3,20 +3,27 @@
  *  person's message where the story was read, opens a session of the host for this prompt and
  *  keeps it in the root before the turn is sent, reads the reply as it comes, then writes it once
  *  and lets the turn go. A turn the host may have had is read back, never sent again: another
- *  window follows it by its root while its page lives, and takes it over once that page is gone. */
+ *  window follows it by its root while its page lives, and takes it over once that page is gone.
+ *
+ *  The root carries the words as they came, and every window works out alike what it shows of them:
+ *  more of a reply after the version it goes on with, its start held back until what it says again
+ *  of that version is known. A reply that repeats itself is stopped where it is seen to, at the host
+ *  as here, and keeps what came before with the first time of the repeat; a page that takes over one
+ *  stopped so finds the repeat again in what it reads back, before it judges how the run ended. */
 import {
-  foldAgain, joinsTurn, turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type TurnMessage,
-  type TurnShape,
+  continuationShown, foldAgain, joinsTurn, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded, turnContext, turnOutcome,
+  turnPerf, turnShape, whyUnwritten, type RepeatStop, type TurnMessage, type TurnShape,
 } from "@/engine/service";
-import { joinContinuation, stripThought, trimReply, type PromptStats } from "@/engine/chat";
+import { stripThought, trimReply, type PromptStats } from "@/engine/chat";
 import { buildImpersonatePayload } from "@/engine/payloads";
+import { codePoints, pyRound, pyStrip } from "@/engine/text";
 import { wayFor } from "@/engine/ways";
 import type { Message, Outlook, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
 import { isId, stamp } from "./characters";
-import { fresh } from "./clock";
+import { age, fresh } from "./clock";
 import { mono } from "./host";
 import { countedBefore, learn, readLearned, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
@@ -106,6 +113,16 @@ type Leading = {
   sent: boolean;
   /** Any word came from the model, even one the reply loses. */
   wrote: boolean;
+  /** Characters of the reply that came, and how many had when it was last looked at for a repeat. */
+  arrived: number;
+  looked: number;
+  /** What is kept of a reply seen to repeat itself, fixed where it was seen: from then on it has
+   *  ended, whatever is asked of it. */
+  repeat: RepeatStop | null;
+  /** Whether its model has begun to reason: only that, nothing of what it thinks. */
+  thinking: boolean;
+  /** When it began, by the page's monotonic clock; null for one taken over whose root does not say. */
+  began: number | null;
   /** The run it is moving to, from the moment it asks the root for it. */
   nextRun: string | null;
   session: string | null;
@@ -123,8 +140,8 @@ type Leading = {
   story: Message[];
   learned: ModelRow | null;
   ratio: number | null;
-  /** Characters of the reply already handed to the readers. */
-  given: number;
+  /** What the readers were shown last: all of it. */
+  shown: string;
   /** For more of a reply: the version it continues, which the readers are shown it after. */
   prefix: string;
   /** Taken over from a page that is gone: its run is read back, and its person's message is known
@@ -140,6 +157,18 @@ type Leading = {
   wake: () => void;
   unhold: () => void;
 };
+
+/** A turn as this page begins to lead it, with what it knows of it already. */
+const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading => ({
+  id, rec,
+  raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
+  wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, nextRun: null,
+  session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
+  story: [], learned: null, ratio: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
+  accepted: deferred(), ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {},
+  unhold: root.hold(id, "turn"),
+  ...known,
+});
 
 /** The turns this page leads, by conversation. */
 const leading = new Map<string, Leading>();
@@ -166,15 +195,58 @@ function heldTail(text: string, marks: readonly string[]): number {
   return held;
 }
 
-/** What the page shows of the reply: all of it once it ended, else all but what may start a cut. */
-const shownOf = (T: Leading) => (T.final ? T.raw : T.raw.slice(0, T.raw.length - heldTail(T.raw, T.rec.cut_at)));
+/** The words of the reply a window may go by: those kept once it was stopped, all of them once it
+ *  ended, else all but what may start a cut. */
+const wordsOf = (T: Leading) => T.keep ?? (T.final ? T.raw : T.raw.slice(0, T.raw.length - heldTail(T.raw, T.rec.cut_at)));
 
-/** What the readers are shown: for more of a reply, after the version it continues, joined as the
- *  server joins them while they come. */
-function displayed(T: Leading): string {
-  const words = shownOf(T);
-  return T.prefix ? joinContinuation(T.prefix, words) : words;
+/** What a window shows of the words of a turn, wherever it has them from: a reply's as they are, and
+ *  more of a reply after `existing`, the version it goes on with, as far as it is sure. `ended`:
+ *  nothing more comes, and what was held back is shown. */
+function shownOf(continues: boolean, existing: string, words: string, ended: boolean): string {
+  return continues ? existing + (continuationShown(existing, words, ended).added ?? "") : words;
 }
+
+/** What the readers are shown. */
+function displayed(T: Leading): string {
+  if (T.repeat !== null) return T.prefix + T.repeat.kept;
+  return shownOf(T.rec.mode === "continue", T.prefix, wordsOf(T), T.final || T.stopped);
+}
+
+/** What these words add to the message, as they would be kept. */
+const addedBy = (turn: Pick<TurnRecord, "mode" | "names">, existing: string, words: string) =>
+  textAdded(words, existing, turn.mode === "continue", turn.names.char, turn.names.user);
+
+/** The version more of a reply goes on with, as the story holds it; "" for another turn. */
+function continued(messages: readonly Message[] | undefined, turn: Pick<TurnRecord, "mode" | "base">): string {
+  if (turn.mode !== "continue") return "";
+  return messages?.find((m) => m.id === turn.base.target)?.variants[turn.base.index] ?? "";
+}
+
+/** Seconds since this page's turn began, to a tenth, as the server says them; none when its root
+ *  never said. */
+const secondsOf = (T: Leading): { seconds?: number } =>
+  (T.began === null ? {} : { seconds: pyRound((mono() - T.began) / 1000, 1) });
+
+/** When the beat last read of each turn led elsewhere was written, by this page's monotonic clock:
+ *  its seconds count on from there. */
+const beats = new Map<string, { run: string; beat: number; at: number }>();
+
+/** Seconds since a turn led elsewhere began: as of its last beat, and those since, counted from when
+ *  it was written where the server's time is known, else from when this page first read it. None
+ *  when its root does not say. */
+function secondsSince(id: string, turn: TurnRecord, updatedAt: string | null): { seconds?: number } {
+  if (typeof turn.seconds !== "number") return {};
+  let seen = beats.get(id);
+  if (!seen || seen.run !== turn.run_id || seen.beat !== turn.beat) {
+    seen = { run: turn.run_id, beat: turn.beat, at: mono() - (age(updatedAt) ?? 0) };
+    beats.set(id, seen);
+  }
+  return { seconds: pyRound(turn.seconds + (mono() - seen.at) / 1000, 1) };
+}
+
+/** Whether the model of a turn led elsewhere has begun to reason, as its root says or as its words
+ *  show. */
+const thinks = (turn: TurnRecord) => turn.thinking === true || thoughtFirst(turn.partial);
 
 /** The message a turn writes into: the reply it gives a version, or the new one. */
 const messageOf = (turn: TurnRecord) => turn.base.target ?? turn.reply_id;
@@ -201,13 +273,34 @@ function capped(text: string): string {
   return text.slice(0, code >= 0xd800 && code <= 0xdbff ? low - 1 : low);
 }
 
+/** What a window shown `before` is told so that it shows `text`: what follows it, or all of it again
+ *  when it does not begin with it; nothing for the same. */
+const step = (before: string, text: string): TurnEvent | null =>
+  (text === before ? null : text.startsWith(before) ? { delta: text.slice(before.length) } : { text });
+
 /** Hands what is newly shown to whoever follows the turn. */
 function tell(T: Leading): void {
   const text = displayed(T);
-  if (text.length <= T.given) return;
-  const delta = text.slice(T.given);
-  T.given = text.length;
-  for (const reader of T.readers) reader({ delta });
+  const event = step(T.shown, text);
+  T.shown = text;
+  if (event) for (const reader of T.readers) reader(event);
+}
+
+/** Says once to each reader that the model reasons: a person may wait long for a first word. */
+function think(T: Leading): void {
+  if (T.thinking) return;
+  T.thinking = true;
+  for (const reader of T.readers) reader({ thinking: true });
+}
+
+/** Whether what has come repeats itself, read as it would be kept. If so, what is kept of it is fixed
+ *  there, as more of the same could place the repeat elsewhere, and shown in place of what came:
+ *  what came before the repeat, with its first time. */
+function look(T: Leading): boolean {
+  T.looked = T.arrived;
+  T.repeat = stoppedAtRepeat(T.prefix, addedBy(T.rec, T.prefix, T.raw));
+  if (T.repeat !== null) tell(T);
+  return T.repeat !== null;
 }
 
 /** The words that came: kept up to the first cut mark, where the reply ends. True once cut. */
@@ -216,6 +309,9 @@ function take(T: Leading, event: Extract<ModelEvent, { type: "delta" } | { type:
   const longest = Math.max(0, ...T.rec.cut_at.map((mark) => mark.length));
   const from = event.type === "delta" ? Math.max(0, T.raw.length - (longest - 1)) : 0;
   T.raw = event.type === "delta" ? T.raw + event.text : event.text;
+  T.arrived = (event.type === "delta" ? T.arrived : 0) + codePoints(event.text);
+  // Other words than those looked at: looked at anew.
+  if (event.type === "whole") T.looked = 0;
   let at = -1;
   for (const mark of T.rec.cut_at) {
     const found = T.raw.indexOf(mark, from);
@@ -225,18 +321,21 @@ function take(T: Leading, event: Extract<ModelEvent, { type: "delta" } | { type:
   if (event.type === "whole") {
     // Read back otherwise than it was shown: shown again whole.
     const text = displayed(T);
-    T.given = text.length;
+    T.shown = text;
     for (const reader of T.readers) reader({ text });
   } else tell(T);
+  // Written into the reply, as some models do.
+  if (!T.thinking && thoughtFirst(T.raw)) think(T);
   return at >= 0;
 }
 
 /** Stops the turn, keeping the words shown: the reading ends, and the host is asked to stop the
- *  run at best, or as soon as it is sent. */
+ *  run at best, or as soon as it is sent. A reply seen to repeat itself had ended there: a stop
+ *  asked since stops nothing. */
 function requestStop(T: Leading): void {
-  if (T.stopped) return;
+  if (T.stopped || T.repeat !== null) return;
+  T.keep = wordsOf(T);
   T.stopped = true;
-  T.keep = shownOf(T);
   T.reader.abort();
   if (T.sent && T.session) void cancelRun(T.session, T.rec.run_id);
 }
@@ -256,12 +355,13 @@ function leave(T: Leading): void {
   T.readers.clear();
 }
 
-/** The beats of the turn, from its claim to its end: the words shown so far, and the stream once
- *  the host names it; a stop asked from elsewhere is listed beside each. */
+/** The beats of the turn, from its claim to its end: the words so far, how long it has run, whether
+ *  its model reasons, and the stream once the host names it; a stop asked from elsewhere is listed
+ *  beside each. */
 async function beating(T: Leading): Promise<void> {
   while (!T.finished && !T.dropped) {
-    const partial = capped(T.stopped && T.keep !== null ? T.keep : shownOf(T));
-    const change: Parameters<typeof root.beat>[2] = { partial };
+    const partial = capped(wordsOf(T));
+    const change: Parameters<typeof root.beat>[2] = { partial, ...secondsOf(T), thinking: T.thinking };
     if (T.streamId && T.rec.stream_id !== T.streamId) change.stream_id = T.streamId;
     const asked = T.stopped
       ? null
@@ -353,10 +453,11 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   if (T.dropped || T.finished) return;
   T.finished = true;
   if (result.kind !== "stopped") T.final = true;
-  const words = T.stopped && T.keep !== null ? T.keep : T.raw;
-  const written = trimReply(words, T.rec.names.char, T.rec.names.user);
-  // More of a reply is what it adds to the version it goes on with, joined to it.
-  const body = T.rec.mode === "continue" ? joinContinuation(T.prefix, written).slice(T.prefix.length) : written;
+  // Nothing more comes: what was held back is shown.
+  tell(T);
+  const words = T.keep ?? T.raw;
+  const body = T.repeat !== null ? T.repeat.kept : addedBy(T.rec, T.prefix, words);
+  const said = T.repeat !== null || pyStrip(trimReply(words, T.rec.names.char, T.rec.names.user)) !== "";
   const error = result.kind === "error" ? result.error : null;
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
@@ -364,7 +465,10 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // the stream is told. With none, the engine says it itself. Words that end for any other reason
   // are the reply, whole, as the server keeps them.
   const withheld = result.kind === "done" && body !== "" && stop === FILTERED;
-  const end = turnOutcome(body, 0, stop, error ? (error.kind ?? "model_error") : withheld ? "model_withheld" : null, T.stopped, continues, stripThought(T.raw) !== "", written.trim() !== "");
+  const end = turnOutcome(
+    body, 0, stop, error ? (error.kind ?? "model_error") : withheld ? "model_withheld" : null, T.stopped, continues,
+    stripThought(T.raw) !== "", said,
+  );
   let failure: TurnFailure | null = null;
   if (end.failure) {
     const kind = end.failure.kind;
@@ -389,12 +493,15 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
       perf: turnPerf(started ?? now, firstAt, now, usage.output === null ? null : { completion_tokens: usage.output }, T.raw),
       // What the prompt was built of, unknown to a page that took the turn over and could not read it.
       ...(T.stats ? { context: turnContext(T.stats as Required<PromptStats>, T.reserve, T.historyLimit) } : {}),
-      // What the host counted, the model asked for and the model served: the next replies' counts
-      // are judged against those of the same pair.
-      usage: { prompt: counts?.[0] ?? null, completion: counts?.[1] ?? null, model_id: T.rec.model, model: served },
     };
     const atCeiling = stop === STOPPED_FOR_LENGTH;
-    if (T.stats) {
+    // What the host counted, the model asked for and the model served: the next replies' counts are
+    // judged against those of the same pair. One stopped for repeating itself keeps no count, as it
+    // would hold the repeat that is not kept, and teaches nothing: it has no length of its own.
+    if (T.repeat === null) {
+      ending.usage = { prompt: counts?.[0] ?? null, completion: counts?.[1] ?? null, model_id: T.rec.model, model: served };
+    }
+    if (T.stats && T.repeat === null) {
       const call = { token_ratio: T.ratio, context_size: HOST_WINDOW };
       const told = {
         estimate: T.stats.used_tokens,
@@ -411,6 +518,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     reply = {
       body, ending, atCeiling, sent: atCeiling ? T.ceiling : null,
       cut: atCeiling ? { mode: "auto", length: T.replyLength, thought: 0, model_id: T.rec.model } : null,
+      repeated: T.repeat && { model_id: T.rec.model, sent: T.repeat.sent },
     };
   }
   // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
@@ -529,7 +637,21 @@ async function reading(T: Leading, system: string, content: string, again: Refol
   return consume(T, events, again);
 }
 
-/** The reply as its events come, then its end. */
+/** The reading of a run ends here, before the host has: it is asked to stop it, at best. */
+function cutOff(T: Leading): void {
+  T.reader.abort();
+  if (T.session) void cancelRun(T.session, T.rec.run_id);
+}
+
+/** How the reading of a reply stopped for repeating itself ended: neither cut short by anyone nor at
+ *  its ceiling, whatever the host says of it. */
+const atItsRepeat = (T: Leading, result: Result | null): Result => ({
+  kind: "done", stop: null, model: T.model,
+  usage: (result !== null && result.kind !== "stopped" ? result.usage : undefined) ?? { input: null, output: null, reasoning: null },
+});
+
+/** The reply as its events come, then its end. It is looked at for a repeat each time enough of it
+ *  has come, and once more when it all came. */
 async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Refold | null): Promise<void> {
   const started = mono() / 1000;
   let firstAt: number | null = null;
@@ -544,14 +666,19 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Re
           // Kept in the root at once: a window opened again reads the turn back from it.
           T.wake();
         }
+        if (event.thinking) think(T);
       } else if (event.type === "delta" || event.type === "whole") {
         if (event.text) T.wrote = true;
         if (firstAt === null && event.text) firstAt = mono() / 1000;
         if (take(T, event)) {
           // The model wrote the person's next line: the reply ends there, and the run is stopped.
           result = { kind: "done", stop: "stop_sequence", usage: { input: null, output: null, reasoning: null }, model: T.model };
-          T.reader.abort();
-          if (T.session) void cancelRun(T.session, T.rec.run_id);
+          cutOff(T);
+          break;
+        }
+        if (!T.stopped && T.arrived - T.looked >= REPEAT_CHECK_CHARS && look(T)) {
+          // More of the same would be paid for up to the ceiling.
+          cutOff(T);
           break;
         }
       } else if (event.type === "done") result = { kind: "done", stop: event.stop, usage: event.usage, model: event.model ?? T.model };
@@ -567,6 +694,11 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Re
     result = { kind: "error", error: error instanceof DataError ? error : new DataError("The model's answer stopped coming.", { kind: "model_connection_lost", cause: error }) };
   }
   if (T.dropped) return;
+  // What came since the last look, once it all came. A failure cut it short before it was seen; but a
+  // run taken over may end cancelled because the page that is gone had seen its repeat: looked for
+  // whatever the host says, before that end is judged.
+  if (T.repeat === null && !T.stopped && T.arrived > T.looked && (result?.kind === "done" || T.resumed)) look(T);
+  if (T.repeat !== null) result = atItsRepeat(T, result);
   if (again && !T.stopped && result !== null && askAgain(T, result, again.firstRole)) return refold(T, again);
   await finish(T, T.stopped ? { kind: "stopped" } : result ?? { kind: "error", error: new DataError("The model's answer stopped coming.", { kind: "model_connection_lost" }) }, started, firstAt);
 }
@@ -659,15 +791,19 @@ async function takeTurn(id: string, record: TurnRecord): ReturnType<typeof root.
 const resuming = new Map<string, Promise<void>>();
 
 /** Takes over the turn `seen`, whose page is gone, unless this page already leads or takes it.
- *  `stopped`: taken over to be stopped, with the words its root carried. */
-function resume(id: string, seen: TurnRecord, stopped = false): Promise<void> {
+ *  `updatedAt`: when its root was last written. `stopped`: taken over to be stopped, with the words
+ *  its root carried. */
+function resume(id: string, seen: TurnRecord, updatedAt: string | null, stopped = false): Promise<void> {
   const local = leading.get(id);
   if (local && !local.done) return Promise.resolve();
   const already = resuming.get(id);
   if (already) return already;
   // Held from now: this page's own turn is not taken for gone while it is taken over.
   const unhold = root.hold(id, "resume");
-  const taking = takeBack(id, seen, stopped).catch(() => {}).finally(() => {
+  // Counted from its last beat, before this page's own follow it.
+  const { seconds } = secondsSince(id, seen, updatedAt);
+  const began = seconds === undefined ? null : mono() - seconds * 1000;
+  const taking = takeBack(id, seen, stopped, began).catch(() => {}).finally(() => {
     resuming.delete(id);
     unhold();
   });
@@ -676,7 +812,7 @@ function resume(id: string, seen: TurnRecord, stopped = false): Promise<void> {
 }
 
 /** The turn taken over in the root, then read back from what its root carried: never sent again. */
-async function takeBack(id: string, seen: TurnRecord, stopped: boolean): Promise<void> {
+async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: number | null): Promise<void> {
   const rec = await root.takeOver(id, seen);
   if (!rec) return;
   const done = (last: TurnRoot["last"] = null) => {
@@ -699,17 +835,14 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean): Promise
     const told = await root.read(id).catch(() => null);
     return done(told?.root.turn?.run_id === rec.run_id ? told.root.last : null);
   }
-  const T: Leading = {
-    id, rec: { ...rec },
-    raw: rec.partial, final: false, keep: null, stopped: false, dropped: false, finished: false, done: false,
-    sent: true, wrote: rec.partial !== "", nextRun: null,
-    session: rec.session, streamId: rec.stream_id, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0,
-    replyLength: "medium", story: [], learned: null, ratio: null, given: 0, prefix: "", resumed: true, reader: new AbortController(), accepted: deferred(),
-    ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
-  };
+  const T = led(id, { ...rec }, {
+    raw: rec.partial, sent: true, wrote: rec.partial !== "", arrived: codePoints(rec.partial), thinking: thinks(rec), began,
+    session: rec.session, streamId: rec.stream_id, resumed: true,
+  });
+  // More of a reply is shown after the version it continues, and joined to it, as it is in the story:
+  // read alone when something else the turn read could not be.
+  if (rec.mode === "continue") T.prefix = continued(inputs?.messages ?? (await story.read(id).catch(() => null))?.messages, rec);
   if (inputs) {
-    // More of a reply is shown after the version it continues, as it is in the story.
-    if (rec.mode === "continue") T.prefix = inputs.messages.find((m) => m.id === rec.base.target)?.content ?? "";
     try {
       // The prompt again, from the story as it is now: how the reply ends is told as the page that
       // sent it would have. A reply is written only while the message it answers, or the reply it
@@ -730,10 +863,16 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean): Promise
       // The end is told without it.
     }
   }
-  // What the root carried is what every window was shown: the reply goes on from there.
-  T.given = displayed(T).length;
+  // What the root carried is what every window was shown: the reply goes on from there, or had ended
+  // there when it repeats itself, which no window showed.
+  if (!look(T)) T.shown = displayed(T);
   leading.set(id, T);
   T.accepted.settle();
+  if (T.repeat !== null) {
+    // Its page may have gone before it stopped the run.
+    cutOff(T);
+    return void finish(T, atItsRepeat(T, null), null, null);
+  }
   // Stopped, here or by a stop asked while its page was gone: it ends with the words every window
   // was shown, and its run is cancelled.
   if (stopped || (await root.stopAsked(id, rec))) {
@@ -783,20 +922,12 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     }
     return { user_message: local.userMessage };
   }
-  const T: Leading = {
-    id,
-    rec: {
-      client_id: clientId, mode, reply_id: kv.id32(),
-      base: { target: null, at: null, index: 0, answering: null, answering_at: null },
-      session: null, run_id: kv.id32(), stream_id: null, model: DEFAULT_MODEL, names: { char: "", user: "" }, cut_at: [],
-      partial: "", beat: 0, page: PAGE, window: WINDOW(),
-    },
-    raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
-    wrote: false, nextRun: null,
-    session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-    story: [], learned: null, ratio: null, given: 0, prefix: "", resumed: false, reader: new AbortController(), accepted: deferred(), ended: deferred(), failure: null, userMessage: null,
-    readers: new Set(), wake: () => {}, unhold: root.hold(id, "turn"),
-  };
+  const T = led(id, {
+    client_id: clientId, mode, reply_id: kv.id32(),
+    base: { target: null, at: null, index: 0, answering: null, answering_at: null },
+    session: null, run_id: kv.id32(), stream_id: null, model: DEFAULT_MODEL, names: { char: "", user: "" }, cut_at: [],
+    partial: "", seconds: 0, thinking: false, beat: 0, page: PAGE, window: WINDOW(),
+  }, { began: mono() });
   // In the page before anything is awaited: the same message asked again meanwhile joins it.
   leading.set(id, T);
   /** Over before it was taken: nothing of it was written. */
@@ -862,7 +993,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     // The turn of a page that is gone is taken over, and this ask refused all the same: the person
     // sees the reply come back, and asks again once it is written. Only once this ask has left the
     // page, or the takeover would find it leading.
-    if (dead) void resume(id, running);
+    if (dead) void resume(id, running, line.updated_at);
     throw T.failure;
   }
   // It beats from its claim on: a page slow to prepare its turn does not look dead.
@@ -913,7 +1044,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     // More of a reply: shown after the version it continues, as the server shows it.
     if (mode === "continue" && target) {
       T.prefix = target.content;
-      T.given = T.prefix.length;
+      T.shown = T.prefix;
     }
     T.rec.names = who;
     T.rec.cut_at = prompt.payload.stop;
@@ -976,13 +1107,16 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   return { user_message: T.userMessage };
 }
 
-/** What a turn led elsewhere shows of its words: its partial, after the version it continues for
- *  more of a reply, joined as the server joins them while they come. */
-async function shownBy(id: string, turn: TurnRecord, asking?: Asking): Promise<(partial: string) => string> {
-  if (turn.mode !== "continue" || turn.base.target === null) return (partial) => partial;
-  const got = await story.read(id, asking, { listed: true });
-  const existing = got?.messages.find((m) => m.id === turn.base.target)?.content ?? "";
-  return (partial) => joinContinuation(existing, partial);
+/** What a turn led elsewhere shows of the words its root carries, as the window that writes it shows
+ *  them: after the version it continues for more of a reply. A root that holds a repeat already
+ *  shows what will be kept of it, as its page may be gone before it wrote that. */
+async function shownBy(id: string, turn: TurnRecord, asking?: Asking): Promise<(now: TurnRecord) => string> {
+  const continues = turn.mode === "continue";
+  const existing = continues ? continued((await story.read(id, asking, { listed: true }))?.messages, turn) : "";
+  return (now) => {
+    const repeat = stoppedAtRepeat(existing, addedBy(now, existing, now.partial));
+    return repeat ? existing + repeat.kept : shownOf(continues, existing, now.partial, false);
+  };
 }
 
 /** The root as fresh as a read, for a listing when it has not changed, then its date listed after
@@ -1005,9 +1139,11 @@ async function followRoot(id: string, onEvent: (event: TurnEvent) => void, signa
     return;
   }
   const textOf = await shownBy(id, seen);
-  let shown = textOf(seen.partial);
+  let shown = textOf(seen);
   let etag = got.etag;
   onEvent({ text: shown });
+  let thinking = thinks(seen);
+  if (thinking) onEvent({ thinking: true });
   while (!signal?.aborted) {
     await pause(FOLLOW_EVERY_MS);
     if (signal?.aborted) return;
@@ -1023,11 +1159,14 @@ async function followRoot(id: string, onEvent: (event: TurnEvent) => void, signa
     if (!now || !turn || turn.run_id !== seen.run_id) break;
     etag = now.etag;
     seen = turn;
-    const text = textOf(turn.partial);
-    if (text.startsWith(shown)) {
-      if (text.length > shown.length) onEvent({ delta: text.slice(shown.length) });
-    } else onEvent({ text });
+    const text = textOf(turn);
+    const event = step(shown, text);
+    if (event) onEvent(event);
     shown = text;
+    if (!thinking && thinks(turn)) {
+      thinking = true;
+      onEvent({ thinking: true });
+    }
   }
   if (!signal?.aborted) {
     glances.set(id, "due");
@@ -1054,6 +1193,7 @@ async function follow(id: string, onEvent: (event: TurnEvent) => void, signal?: 
     signal?.addEventListener("abort", over, { once: true });
     T.readers.add(reader);
     onEvent({ text: displayed(T) });
+    if (T.thinking) onEvent({ thinking: true });
   });
 }
 
@@ -1086,7 +1226,9 @@ async function standing(id: string, asking?: Asking): Promise<TurnState> {
   const revision = await story.revision(id, asking);
   const here = (): TurnState | null => {
     const T = leading.get(id);
-    if (T && !T.done) return { running: true, message_id: messageOf(T.rec), text: displayed(T), revision };
+    if (T && !T.done) {
+      return { running: true, message_id: messageOf(T.rec), text: displayed(T), thinking: T.thinking, ...secondsOf(T), revision };
+    }
     const owed = ending.get(id);
     return owed ? { running: false, outcome: owed.last, revision } : null;
   };
@@ -1098,11 +1240,16 @@ async function standing(id: string, asking?: Asking): Promise<TurnState> {
   const turn = got?.root.turn;
   if (got && turn) {
     if (await root.gone(id, turn, got.updatedAt)) {
-      await resume(id, turn);
+      await resume(id, turn, got.updatedAt);
       const taken = here();
       if (taken) return taken;
     }
-    return { running: true, message_id: messageOf(turn), text: (await shownBy(id, turn, asking))(turn.partial), revision };
+    // A root from before turns said whether their model thinks says nothing, unless its words do.
+    const thinking = thinks(turn);
+    return {
+      running: true, message_id: messageOf(turn), text: (await shownBy(id, turn, asking))(turn),
+      ...(thinking || turn.thinking !== undefined ? { thinking } : {}), ...secondsSince(id, turn, got.updatedAt), revision,
+    };
   }
   return { running: false, outcome: got?.root.last ?? null, revision };
 }
@@ -1157,7 +1304,7 @@ async function stopWait(id: string, runId: string): Promise<void> {
     }
     if (!got?.root.turn || got.root.turn.run_id !== runId || got.etag !== first.etag) return;
     // Never on the record read when the stop was asked: a beat between would refuse the takeover.
-    await resume(id, got.root.turn, true);
+    await resume(id, got.root.turn, got.updatedAt, true);
     return;
   }
 }
@@ -1172,7 +1319,8 @@ async function stop(id: string, asking?: Asking): Promise<void> {
   const T = leading.get(id);
   if (T && !T.done) {
     requestStop(T);
-    void root.askStop(id, T.rec).catch(() => {});
+    // One seen to repeat itself had ended already: nothing is asked of a page that would take it over.
+    if (T.stopped) void root.askStop(id, T.rec).catch(() => {});
     return upTo(T.ended.promise, asking);
   }
   // Its end is written; only the root waits.
@@ -1189,7 +1337,7 @@ async function stop(id: string, asking?: Asking): Promise<void> {
     const got = await root.read(id, asking);
     const turn = got?.root.turn;
     if (!got || !turn) return;
-    if (await root.gone(id, turn, got.updatedAt)) return upTo(resume(id, turn, true), asking);
+    if (await root.gone(id, turn, got.updatedAt)) return upTo(resume(id, turn, got.updatedAt, true), asking);
     runId = turn.run_id;
     reply = turn.reply_id;
   }

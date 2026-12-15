@@ -162,6 +162,13 @@ describe("a turn read live", () => {
     expect(store.model.runs[0]).toMatchObject({ model: DEFAULT_MODEL, thinking: THINKING_OFF, maxTokens: 700, run_id: "r" });
   });
 
+  test("a model the host says reasons is told with its first frame, before its first word", async () => {
+    store.model.queue("run", { pieces: ["Once."], reasons: true });
+    const got = await readAll((await sent()).events);
+    expect(got[0]).toEqual({ type: "meta", model: DEFAULT_MODEL, streamId: store.model.runs[0].stream_id, thinking: true });
+    expect(got.map((e) => e.type)).toEqual(["meta", "delta", "done"]);
+  });
+
   test("an emoji cut between two pieces comes out whole", async () => {
     store.model.queue("run", { pieces: ["Hi \ud83d", "\ude00 there, \ud83c", "\uddeb🇷."] });
     const { events } = await sent();
@@ -454,6 +461,13 @@ describe("a turn read back", () => {
   }
   const back = (session: string | null, streamId: string | null, after = "", resumed = false) =>
     replay({ session, runId: "r", streamId, after, signal: new AbortController().signal, resumed });
+
+  test("a model the host says reasons is told again to the page that reads its turn back", async () => {
+    const { session, streamId } = await ended(["One ", "two."], { reasons: true });
+    const got = await readAll(back(session, streamId));
+    expect(got.filter((e) => e.type === "meta" && e.thinking)).toHaveLength(1);
+    expect(textOf(got)).toBe("One two.");
+  });
 
   test("from what was already shown, only what follows comes", async () => {
     const { session, streamId } = await ended(["One ", "two ", "three ", "four."]);

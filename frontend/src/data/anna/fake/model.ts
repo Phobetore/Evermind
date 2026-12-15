@@ -30,6 +30,9 @@ export type Script = {
   /** Its status names no stream while it waits in line, as a host may: what it does was never
    *  measured. */
   namedLate?: boolean;
+  /** It reasons before its first word, whatever the page asked for: the first frame of its turn
+   *  says so, as documented, and nothing of what it thinks ever comes. */
+  reasons?: boolean;
 };
 
 /** What a call asked, for `answer` to pick its script from. */
@@ -226,7 +229,7 @@ export class FakeModel {
       seq: seq++, t: run.at, done: false,
       payload: {
         event: "run_meta", ...ids, model: served, max_output_tokens: run.maxTokens ?? undefined,
-        thinking: { requested: run.thinking ?? null },
+        thinking: { requested: run.thinking ?? null, effective: { enabled: s.reasons === true } },
       },
     });
     const n = s.pieces.length;

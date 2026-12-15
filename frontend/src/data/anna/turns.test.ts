@@ -260,6 +260,24 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect(await a.data.turns.state(id)).toMatchObject({ running: false, outcome: { kind: "model_empty", mode: "send" } });
   });
 
+  test("a message left unanswered keeps its mark while the next fails too, and a reply answers every message since the last one", async () => {
+    const { store, a, id } = await scene();
+    for (const content of ["First", "Second"]) {
+      store.model.queue("run", { pieces: [], stop: "contentFilter" });
+      await send(a, id, content);
+      await until(() => ended(store, id));
+    }
+    expect((await messagesOf(a, id)).slice(1).map((m) => m.meta.unanswered)).toEqual([
+      expect.objectContaining({ kind: "model_withheld" }), expect.objectContaining({ kind: "model_withheld" }),
+    ]);
+    store.model.queue("run", { pieces: ["She answers both."] });
+    await send(a, id, "Third");
+    await until(() => ended(store, id));
+    const messages = await messagesOf(await windowOn(store), id);
+    expect(messages.map((m) => m.content)).toEqual(["Welcome.", "First", "Second", "Third", "She answers both."]);
+    expect(messages.filter((m) => "unanswered" in m.meta)).toEqual([]);
+  });
+
   test("a run the host refuses with a code is told, and never sent again", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [], fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } });
@@ -715,7 +733,8 @@ describe("other words, more words", () => {
       text = "text" in e ? e.text : "delta" in e ? text + e.delta : text;
     });
     await vi.advanceTimersByTimeAsync(450);
-    expect(text).toBe("Fresh bread. And ");
+    // No space at its end yet, as the server shows none.
+    expect(text).toBe("Fresh bread. And");
     await until(() => ended(store, id));
     await following;
     expect(text).toBe("Fresh bread. And butter.");
@@ -777,7 +796,7 @@ describe("other words, more words", () => {
     await (await import("./clock")).serverTime();
     const seen = await b.data.turns.state(id);
     expect(seen).toMatchObject({ running: true });
-    expect((seen as { text: string }).text.startsWith(`Fresh bread. ${partial}`)).toBe(true);
+    expect((seen as { text: string }).text.startsWith(`Fresh bread. ${partial.trimEnd()}`)).toBe(true);
     await until(() => ended(store, id), 3 * MINUTE);
   });
 

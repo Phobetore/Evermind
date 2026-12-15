@@ -79,8 +79,9 @@ export type ModelEvent =
   /** The reply's text so far, in place of all that was given before: what was read back did not
    *  begin with what had been shown. */
   | { type: "whole"; text: string }
-  /** The model the host serves, and the turn's stream once the host has named it. */
-  | { type: "meta"; model: string | null; streamId: string | null }
+  /** The model the host serves, and the turn's stream once the host has named it. `thinking`: the
+   *  host says that this model reasons before it writes. */
+  | { type: "meta"; model: string | null; streamId: string | null; thinking?: true }
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
   /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status.
    *  `usage` and `model`: what the host said at an end that has no words, whose reasoning still
@@ -208,6 +209,14 @@ export async function openSession(system: string, mark: string | null): Promise<
   }
 }
 
+/** Whether what the host says of a turn's reasoning is that there is some, as it documents it: in
+ *  force (`effective`) whatever the page asked for, as for a model that cannot do without. Nothing
+ *  of the reasoning itself ever comes: the page never asks for it. */
+function reasons(thinking: unknown): boolean {
+  const effective = (thinking as { effective?: { enabled?: unknown } | null } | null | undefined)?.effective;
+  return effective?.enabled === true;
+}
+
 /** A turn's text and how it ended, as its frames say them. `shown`: the text of it already given,
  *  which its end counts as written when the frames rebuild less of it. */
 class Reading {
@@ -220,6 +229,7 @@ class Reading {
   model: string | null = null;
   streamId: string | null = null;
   gotText = false;
+  thinking = false;
 
   constructor(shown = "") {
     this.shown = shown;
@@ -237,6 +247,7 @@ class Reading {
   private said(frame: Frame): { delta?: string; meta?: true; end?: ModelEvent } {
     if (frame.event === "run_meta") {
       if (typeof frame.model === "string" && frame.model) this.model = frame.model;
+      if (reasons(frame.thinking)) this.thinking = true;
       return { meta: true };
     }
     if (frame.event === "error") return { end: { type: "failed", error: failureOf(frame) ?? failed("model_error", frame) } };
@@ -334,7 +345,9 @@ export async function* runTurn(a: {
       heard = true;
       lastFrame = host.mono();
       const said = reading.take(next.value);
-      if (said.meta) yield { type: "meta", model: reading.model, streamId: reading.streamId ?? turn.streamId };
+      if (said.meta) {
+        yield { type: "meta", model: reading.model, streamId: reading.streamId ?? turn.streamId, ...(reading.thinking ? { thinking: true } : {}) };
+      }
       if (said.delta) yield { type: "delta", text: said.delta };
       if (said.end) {
         yield said.end;
@@ -445,6 +458,7 @@ export async function* replay(a: {
     for (const frame of page.frames) {
       seq = Math.max(seq, frame.seq);
       const said = reading.take(frame.payload);
+      if (said.meta && reading.thinking) yield { type: "meta", model: reading.model, streamId, thinking: true };
       const event = fresh();
       if (event) yield event;
       if (said.end || frame.done) {

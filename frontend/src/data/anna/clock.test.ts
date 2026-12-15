@@ -51,6 +51,21 @@ describe("the server's dates", () => {
   });
 });
 
+describe("how long ago something was written", () => {
+  test("is told by the server's time once a measure is kept, never under zero, and is unknown before", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const { clock, writes } = await windowOn(store, { skew: -2 * HOUR });
+    expect(clock.age(writtenAgo(store, 40 * SECOND))).toBeNull();
+    // Asked, it measures nothing by itself.
+    expect(writes.n).toBe(0);
+    await clock.serverTime();
+    expect(Math.abs(clock.age(writtenAgo(store, 40 * SECOND))! - 40 * SECOND)).toBeLessThan(SECOND);
+    expect(clock.age(writtenAgo(store, -5 * SECOND))).toBe(0);
+    expect(clock.age(null)).toBeNull();
+  });
+});
+
 describe("the offset to the server's time", () => {
   test("a device two hours behind tells the server's time, and still sees a root written five seconds ago as fresh", async () => {
     fakeClock();
