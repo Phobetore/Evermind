@@ -76,8 +76,7 @@ database does not change. Read it to know what changes.
 - **Deleting says what goes.** A conversation's window counts its messages and
   its memory (the facts in force, and its summary); "Delete from here" says how
   many messages follow, and that the memory goes back to what it knew then; a
-  card's window counts its conversations. The browser edition, which counts no
-  facts, asks about a conversation it deletes alone.
+  card's window counts its conversations.
 - **A conversation on a narrow screen**: where the column is narrow for the
   size of the text, the avatar and the name go above a message and its text
   takes the whole width. Where the header is narrow (a screen of about 350
