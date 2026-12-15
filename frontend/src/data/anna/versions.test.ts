@@ -67,6 +67,13 @@ const regenerate = (w: Win, id: string, target: string, n: number, size: number,
     reply: { body: text(n, size), ending, atCeiling: false, sent: null, cut: null }, now: NOW,
   });
 
+/** How many versions of the reply are apart, one to a leaf. */
+async function singlesOf(store: FakeStore, id: string, replyId: string): Promise<number> {
+  const root = await server(store).value<{ tail: { id: string; away?: Record<string, number[]> }[] }>(`c/${id}`);
+  const away = root.tail.find((m) => m.id === replyId)!.away ?? {};
+  return Object.values(away).filter((list) => list.length === 1).length;
+}
+
 describe("versions without a limit", () => {
   test("three hundred regenerations of a reply of 8 KB, then a reload: no version falls, and the arrows go from one to the other", async () => {
     const { store, a, id, reply } = await scene(8_000);
@@ -206,11 +213,7 @@ describe("versions without a limit", () => {
 
   test("a branch made while another window puts the versions it reads in a pack keeps every one of them", async () => {
     const { store, a, id, reply } = await scene(8_000);
-    const singles = async () => {
-      const root = await server(store).value<{ tail: { id: string; away?: Record<string, number[]> }[] }>(`c/${id}`);
-      const away = root.tail.find((m) => m.id === reply.id)!.away ?? {};
-      return Object.values(away).filter((list) => list.length === 1).length;
-    };
+    const singles = () => singlesOf(store, id, reply.id);
     let n = 0;
     // As many versions apart, one to a leaf, as a message keeps before the next goes into a pack.
     while ((await singles()) < a.story.PACK_AFTER) await regenerate(a, id, reply.id, ++n, 8_000);
@@ -231,6 +234,28 @@ describe("versions without a limit", () => {
     const whole = await c.story.readWhole(branch.id);
     expect(whole!.incomplete).toBe(false);
     expect(whole!.messages[2].variants).toEqual(Array.from({ length: n + 1 }, (_, i) => text(i, 8_000)));
+  });
+
+  test("a version read at its place is found in its message or in its leaf, even one another window packs meanwhile, and is told gone once its leaf is", async () => {
+    const { store, a, id, reply } = await scene(8_000);
+    let n = 0;
+    while ((await singlesOf(store, id, reply.id)) < a.story.PACK_AFTER) await regenerate(a, id, reply.id, ++n, 8_000);
+    const b = await windowOn(store);
+    const at = (w: Win, index: number) => w.story.versionAt(id, { id: reply.id, at: 2, index }, "k".repeat(32));
+    expect(await at(b, n)).toEqual({ text: text(n, 8_000), written: false });
+    expect(b.calls.filter((c) => c.key.startsWith("v/"))).toEqual([]);
+    let packed = false;
+    b.host.beforeCall = async (call, key) => {
+      if (packed || call !== "get" || !key.startsWith(`v/${id}/`)) return;
+      packed = true;
+      await regenerate(a, id, reply.id, ++n, 8_000);
+      await a.kv.idle();
+    };
+    expect(await at(b, 0)).toEqual({ text: text(0, 8_000), written: false });
+    expect(packed).toBe(true);
+    expect(await at(b, n + 1)).toBeNull();
+    for (const leaf of await server(store).keys(`v/${id}/`)) await server(store).remove(leaf.key);
+    expect(await at(await windowOn(store), 0)).toBeNull();
   });
 
   test("a version for a reply the story no longer ends on is not written", async () => {

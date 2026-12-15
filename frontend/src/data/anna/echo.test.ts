@@ -19,8 +19,10 @@ afterEach(() => vi.useRealTimers());
 async function windowOn(store: FakeStore, options: { window?: string } = {}) {
   const { host, data } = await openWindow(store, options);
   const story = await import("./story");
-  const w = { host, data, story, before: null as ((call: Call, key: string) => void | Promise<void>) | null };
+  const calls: Call[] = [];
+  const w = { host, data, story, calls, before: null as ((call: Call, key: string) => void | Promise<void>) | null };
   host.beforeCall = async (call, key) => {
+    calls.push(call);
     await w.before?.(call, key);
   };
   return w;
@@ -223,5 +225,163 @@ describe("more of a reply that first says it again", () => {
     await until(() => ended(store, id), 5 * MINUTE);
     b.before = null;
     expect((await lastOf(b, id)).content).toBe(`${REPLY} ses sous.`);
+  });
+
+  /** More of a reply under way whose page is gone, and the next window, which `refuses` the story what
+   *  it asks of it from the moment its takeover took place. */
+  async function takenOver(refuses: (since: number, call: Call) => unknown) {
+    const { store, a, id } = await answered();
+    const before = await lastOf(a, id);
+    store.model.queue("run", { pieces: ['"comme un ', "homme qui ", "compte ses sous."], every: 5 * SECOND });
+    await more(a, id);
+    await until(async () => (await rootOf(store, id)).turn?.partial === '"comme un ');
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    let taken: number | null = null;
+    b.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}`) taken ??= Date.now();
+    };
+    b.before = (call, key) => {
+      const refusal = taken !== null && key === `c/${id}` ? refuses(Date.now() - taken, call) : null;
+      if (refusal) throw refusal;
+    };
+    return { store, b, id, before };
+  }
+
+  test.each([5, 20, 90])("a window that takes the turn over and loses its link to the story for %i seconds says nothing it does not know, then shows and keeps the reply joined", async (lost) => {
+    const { store, b, id } = await takenOver((since) => (since < lost * SECOND ? new Error("No link.") : null));
+    const asked = b.data.turns.state(id);
+    // Asked with the patience of a page, it is told that nothing answered, never half a reply.
+    const impatient = b.data.turns.state(id, { within: 4 * SECOND }).then(() => "told", (error: { kind?: string }) => error.kind);
+    const told: string[] = [];
+    void asked.then((now) => {
+      if (now.running) told.push(now.text);
+      void b.data.turns.follow(id, (e: TurnEvent) => {
+        if ("text" in e) told.push(e.text);
+        else if ("delta" in e) told.push(told.at(-1)! + e.delta);
+      });
+    });
+    await vi.advanceTimersByTimeAsync((lost - 0.5) * SECOND);
+    expect(await impatient).toBe("network");
+    expect(told).toEqual([]);
+    await until(() => ended(store, id), 5 * MINUTE);
+    const kept = (await lastOf(b, id)).content;
+    expect(kept).toBe(`${REPLY} ses sous.`);
+    expect(told.length).toBeGreaterThan(1);
+    grows(told, kept);
+    expect(told.at(-1)).toBe(kept);
+    expect(store.model.runs).toHaveLength(2);
+    // What its prompt was made of is read after it: the reply ends as the page that sent it ends one.
+    expect((await lastOf(b, id)).meta.context).toBeTruthy();
+  });
+
+  test("a stop asked while the window that takes the turn over waits for the story gives the hand back in time, and keeps the words that had come, joined", async () => {
+    // The story is listed, and no read of it answers.
+    const { store, b, id } = await takenOver((since, call) => (since < 40 * SECOND && call === "get" ? new Error("No link.") : null));
+    void b.data.turns.state(id);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    const asked = Date.now();
+    const handed: (number | string | undefined)[] = [];
+    void b.data.turns.stop(id, { within: 10 * SECOND }).then(() => handed.push(Date.now() - asked));
+    // Asked how it stands meanwhile, the page is told that nothing answers, in time too.
+    void b.data.turns.state(id, { within: 12 * SECOND }).catch((error: { kind?: string }) => handed.push(error.kind, Date.now() - asked));
+    await vi.advanceTimersByTimeAsync(15 * SECOND);
+    expect(handed).toEqual([10 * SECOND, "network", 12 * SECOND]);
+    expect(await ended(store, id)).toBe(false);
+    await until(() => ended(store, id), 5 * MINUTE);
+    const reply = await lastOf(b, id);
+    expect(reply.content).toBe(joinContinuation(REPLY, '"comme un'));
+    expect(reply.meta.interrupted).toEqual([0]);
+  });
+
+  test("a window that takes the turn over and is refused the story for good leaves the reply as it was, stops the run and says why", async () => {
+    const { store, b, id, before } = await takenOver(() => Object.assign(new Error("Refused."), { code: "invalid_path" }));
+    expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: { message: "Refused.", mode: "continue" } });
+    await until(() => ended(store, id));
+    b.before = null;
+    expect(await lastOf(b, id)).toEqual(before);
+    expect(store.model.runs.at(-1)!.cancelledAt).not.toBeNull();
+  });
+
+  test.each([
+    ["still in its message", 0],
+    ["kept apart from its message since", 110_000],
+  ])("another version shown meanwhile in a second window changes nothing of what is shown and kept, the version that goes on %s", async (_, size) => {
+    const { store, a, id } = await answered();
+    // Long enough, the two versions do not fit in one message: the one not shown goes apart.
+    const long = Array.from({ length: Math.ceil(size / 8) }, (_, i) => `mot${i}`).join(" ");
+    const [first, second] = [`${long} Un.`, `${long} ${REPLY}`].map((text) => text.trim());
+    const b = await windowOn(store);
+    const reply = await lastOf(b, id);
+    await b.data.messages.update(reply.id, { content: first });
+    store.model.queue("run", { pieces: [second] });
+    await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    await until(() => ended(store, id));
+    store.model.queue("run", { pieces: ['"comme un ', "homme qui ", "compte ses ", "sous. Puis il ", "les range."], every: 6 * SECOND });
+    await more(a, id);
+    const seen = shownTo(a, id);
+    await until(async () => (await rootOf(store, id)).turn?.partial === '"comme un ');
+    expect(await b.data.messages.update(reply.id, { active_index: 0 })).toMatchObject({ content: first });
+    expect((await lastOf(b, id)).variants[1]).toBe(size ? "" : second);
+    expect(await textOf(b, id)).toBe(second);
+    const seenB = shownTo(b, id);
+    await until(async () => (await rootOf(store, id)).turn?.partial.endsWith("compte ses ") === true);
+    expect(await textOf(b, id)).toBe(`${second} ses`);
+    // And in the window that takes the turn over.
+    a.host.halt();
+    const c = await windowOn(store, { window: a.host.id });
+    expect(await textOf(c, id)).toBe(`${second} ses`);
+    const seenC = shownTo(c, id);
+    await until(() => seenC.over, 5 * MINUTE);
+    const kept = await lastOf(c, id);
+    expect(kept).toMatchObject({ active_index: 1, content: `${second} ses sous. Puis il les range.` });
+    expect((await c.data.messages.update(reply.id, { active_index: 0 })).content).toBe(first);
+    for (const { texts } of [seen, seenB, seenC]) grows(texts, kept.content);
+  });
+
+  /** More of a reply, longer than what is looked at of an echo, whose end is in the story while its
+   *  turn is not let go yet. */
+  async function writtenNotLetGo() {
+    const { store, a, id } = await answered();
+    const added = Array.from({ length: 90 }, (_, i) => `mot${i}`).join(" ");
+    store.model.queue("run", { pieces: ["Puis : ", added], every: 5 * SECOND });
+    await more(a, id);
+    let written = false;
+    a.host.afterCall = (call, key) => {
+      if (call === "set" && key === `c/${id}`) written = true;
+    };
+    a.before = (call, key) => (written && call === "set" && key === `t/${id}` ? new Promise<void>(() => {}) : undefined);
+    await until(async () => (await rootOf(store, id)).turn?.partial === "Puis : ");
+    // The last words are in the root too, as on a page whose beat landed right before its end.
+    await until(() => written);
+    const root = await rootOf(store, id);
+    const server = new FakeHost(store).storage;
+    const line = (await server.list({ prefix: `t/${id}`, limit: 1 })).items[0];
+    await server.set({ key: `t/${id}`, value: { ...root, turn: { ...root.turn!, partial: `Puis : ${added}` } }, metadata: line.metadata ?? {} });
+    return { store, a, id, kept: `${REPLY} Puis : ${added}` };
+  }
+
+  test("more of a reply written and not let go yet is shown once by another window", async () => {
+    const { store, id, kept } = await writtenNotLetGo();
+    const b = await windowOn(store);
+    expect((await lastOf(b, id)).content).toBe(kept);
+    expect(await textOf(b, id)).toBe(kept);
+    const seen = shownTo(b, id);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(seen.texts).toEqual([kept]);
+  });
+
+  test("more of a reply written and not let go is only let go by a window that takes it over, even one that cannot read what its prompt was made of", async () => {
+    const { store, a, id, kept } = await writtenNotLetGo();
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    b.before = (call, key) => {
+      if (["get", "list"].includes(call) && /^(char|f)\//.test(key)) throw Object.assign(new Error("Refused."), { code: "invalid_path" });
+    };
+    expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: null });
+    expect(b.calls.filter((call) => ["runStatus", "frames", "history"].includes(call))).toEqual([]);
+    b.before = null;
+    await until(() => ended(store, id));
+    expect((await lastOf(b, id)).content).toBe(kept);
   });
 });

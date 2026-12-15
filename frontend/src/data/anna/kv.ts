@@ -303,7 +303,7 @@ async function rawRead(key: string, gone?: () => boolean, held = false): Promise
 
 /** Rejects as the HTTP source does: `network` when no answer came within `within` ms, and the
  *  signal's reason when it is aborted. The work is told, by `gone`, once nobody waits for it. */
-function asked<T>(work: (gone: () => boolean) => Promise<T>, asking?: Asking): Promise<T> {
+export function asked<T>(work: (gone: () => boolean) => Promise<T>, asking?: Asking): Promise<T> {
   const signal = asking?.signal;
   const within = asking?.within;
   if (!signal && within === undefined) return work(() => false);

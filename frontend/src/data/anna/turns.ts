@@ -85,6 +85,16 @@ type Refold = {
   build: () => { system: string; content: string; ceiling: number | null; stats: PromptStats };
 };
 
+/** The end told of a turn whose reply the storage refuses: what was paid for is never lost without a
+ *  word. */
+function refusedBy(error: unknown): TurnFailure {
+  const kind = kindOf(error);
+  return {
+    kind: typeof kind === "string" ? kind : "network",
+    message: error instanceof Error ? error.message : "The storage did not keep this reply.",
+  };
+}
+
 /** How the reading of a turn ended. */
 type Result =
   | { kind: "done"; stop: string | null; usage: Usage; model: string | null }
@@ -216,10 +226,27 @@ function displayed(T: Leading): string {
 const addedBy = (turn: Pick<TurnRecord, "mode" | "names">, existing: string, words: string) =>
   textAdded(words, existing, turn.mode === "continue", turn.names.char, turn.names.user);
 
-/** The version more of a reply goes on with, as the story holds it; "" for another turn. */
-function continued(messages: readonly Message[] | undefined, turn: Pick<TurnRecord, "mode" | "base">): string {
-  if (turn.mode !== "continue") return "";
-  return messages?.find((m) => m.id === turn.base.target)?.variants[turn.base.index] ?? "";
+/** The version more of a reply goes on with, as the story holds it now (`story.versionAt`): the one the
+ *  turn names, whichever is shown since. Null when it is no longer there, for another turn, and for
+ *  one whose root does not say yet what it is written on. */
+async function continued(id: string, turn: TurnRecord, asking?: Asking): ReturnType<typeof story.versionAt> {
+  const { target, at, index } = turn.base;
+  if (turn.mode !== "continue" || target === null || at === null) return null;
+  return story.versionAt(id, { id: target, at, index }, turn.reply_id, asking);
+}
+
+/** The same for a page that takes the turn over, read again every END_RETRY_MS while the storage does
+ *  not answer, as the end is written again: with no version to go by, what the model says again of it
+ *  would be taken for more of the reply, shown, and kept for good. */
+async function continuedFor(id: string, turn: TurnRecord): ReturnType<typeof story.versionAt> {
+  for (;;) {
+    try {
+      return await continued(id, turn);
+    } catch (error) {
+      if (!passing(error)) throw error;
+      await pause(END_RETRY_MS);
+    }
+  }
 }
 
 /** Seconds since this page's turn began, to a tenth, as the server says them; none when its root
@@ -551,15 +578,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
           continue;
         }
         if (kindOf(e) === "not_found") gone = true;
-        else {
-          // The storage kept none of it: that is the end told, so that what was paid for is never
-          // lost without a word.
-          const kind = kindOf(e);
-          failure = {
-            kind: typeof kind === "string" ? kind : "network",
-            message: e instanceof Error ? e.message : "The storage did not keep this reply.",
-          };
-        }
+        else failure = refusedBy(e);
         break;
       }
     }
@@ -590,13 +609,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
       }
     }
     if (refused !== null) {
-      // The storage kept none of it: that is the end told, whatever the model did, so that what
-      // was paid for is never lost without a word.
-      const kind = kindOf(refused);
-      failure = {
-        kind: typeof kind === "string" ? kind : "network",
-        message: refused instanceof Error ? refused.message : "The storage did not keep this reply.",
-      };
+      // Whatever the model did.
+      failure = refusedBy(refused);
       if (reply !== null) {
         // The mark alone is far smaller than the reply, and may still fit.
         await story.writeTurn(T.id, { ...w, answering: { ...w.answering!, unanswered: failure }, reply: null }).catch(() => {});
@@ -822,6 +836,18 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   // Nothing says what the reply is written on until the session is kept: the page went before it
   // sent anything, and the person's message, if it got in, still waits for its reply.
   if (rec.base.answering === null && rec.base.target === null) return done();
+  // First the version that more of a reply goes on with, for as long as it takes to have it: alone, as
+  // the rest of what the turn read may not be had. The root is not beaten meanwhile: a window that can
+  // read the story may take the turn over in its turn.
+  let before: Awaited<ReturnType<typeof continued>>;
+  try {
+    before = await continuedFor(id, rec);
+  } catch (error) {
+    // Refused for good, as the end of the turn would be: nothing is added to the reply, and no more
+    // is paid for it.
+    if (rec.session) void cancelRun(rec.session, rec.run_id);
+    return done({ ...refusedBy(error), mode: rec.mode });
+  }
   let inputs: Awaited<ReturnType<typeof readInputs>> | null = null;
   try {
     inputs = await readInputs(id);
@@ -831,17 +857,16 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   }
   // Written already by the page that led it, which went before it let the turn go: let go with the
   // end that page said beside the turn, and nothing read back from the host.
-  if (inputs && (inputs.story.recent.some((r) => r.k === rec.reply_id) || inputs.messages.some((m) => m.id === rec.reply_id))) {
+  if (before?.written
+    || (inputs && (inputs.story.recent.some((r) => r.k === rec.reply_id) || inputs.messages.some((m) => m.id === rec.reply_id)))) {
     const told = await root.read(id).catch(() => null);
     return done(told?.root.turn?.run_id === rec.run_id ? told.root.last : null);
   }
   const T = led(id, { ...rec }, {
     raw: rec.partial, sent: true, wrote: rec.partial !== "", arrived: codePoints(rec.partial), thinking: thinks(rec), began,
-    session: rec.session, streamId: rec.stream_id, resumed: true,
+    // That version gone from the story, the end finds nothing to write in.
+    session: rec.session, streamId: rec.stream_id, resumed: true, prefix: before?.text ?? "",
   });
-  // More of a reply is shown after the version it continues, and joined to it, as it is in the story:
-  // read alone when something else the turn read could not be.
-  if (rec.mode === "continue") T.prefix = continued(inputs?.messages ?? (await story.read(id).catch(() => null))?.messages, rec);
   if (inputs) {
     try {
       // The prompt again, from the story as it is now: how the reply ends is told as the page that
@@ -1111,11 +1136,13 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
  *  them: after the version it continues for more of a reply. A root that holds a repeat already
  *  shows what will be kept of it, as its page may be gone before it wrote that. */
 async function shownBy(id: string, turn: TurnRecord, asking?: Asking): Promise<(now: TurnRecord) => string> {
-  const continues = turn.mode === "continue";
-  const existing = continues ? continued((await story.read(id, asking, { listed: true }))?.messages, turn) : "";
+  const before = await continued(id, turn, asking);
+  const existing = before?.text ?? "";
   return (now) => {
+    // Its end is written, and its page has yet to let it go: what it added is in that text.
+    if (before?.written) return existing;
     const repeat = stoppedAtRepeat(existing, addedBy(now, existing, now.partial));
-    return repeat ? existing + repeat.kept : shownOf(continues, existing, now.partial, false);
+    return repeat ? existing + repeat.kept : shownOf(turn.mode === "continue", existing, now.partial, false);
   };
 }
 
@@ -1232,7 +1259,10 @@ async function standing(id: string, asking?: Asking): Promise<TurnState> {
     const owed = ending.get(id);
     return owed ? { running: false, outcome: owed.last, revision } : null;
   };
-  await resuming.get(id);
+  // A takeover lasts for as long as the storage does not answer it: whoever asks is told so once
+  // their patience is out, as they are of a read.
+  const taking = resuming.get(id);
+  if (taking) await kv.asked(() => taking, asking);
   const local = here();
   if (local) return local;
   if (revision === null) return { running: false, outcome: null, revision };
@@ -1240,7 +1270,7 @@ async function standing(id: string, asking?: Asking): Promise<TurnState> {
   const turn = got?.root.turn;
   if (got && turn) {
     if (await root.gone(id, turn, got.updatedAt)) {
-      await resume(id, turn, got.updatedAt);
+      await kv.asked(() => resume(id, turn, got.updatedAt), asking);
       const taken = here();
       if (taken) return taken;
     }
@@ -1315,7 +1345,8 @@ async function stopWait(id: string, runId: string): Promise<void> {
  *  the same time; then waited for. A turn whose page is gone is taken over, stopped. */
 async function stop(id: string, asking?: Asking): Promise<void> {
   if (typeof id !== "string" || !isId(id)) throw notFound();
-  await resuming.get(id);
+  const taking = resuming.get(id);
+  if (taking) return upTo(taking.then(() => stop(id)), asking);
   const T = leading.get(id);
   if (T && !T.done) {
     requestStop(T);

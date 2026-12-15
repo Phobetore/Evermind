@@ -1059,6 +1059,33 @@ export type VersionWrite = {
   now: string;
 };
 
+/** The version that more of a reply goes on with, where the turn `key` read it, as the story holds it
+ *  now: its text, and whether the end of that turn is written already, its words then in that text.
+ *  Null when it is no longer there. Only what holds it is read: a page of the story that is damaged
+ *  takes nothing from it. A page or a leaf that is not there has the root read again, once: another
+ *  window may have replaced it meanwhile. */
+export function versionAt(
+  id: string, target: VersionWrite["target"], key: string, asking?: Asking,
+): Promise<{ text: string; written: boolean } | null> {
+  return kv.asked(async () => {
+    let got = await kv.readListed<Story>(story(id));
+    for (let pass = 0; got; pass++) {
+      const root = sound(got.value);
+      try {
+        const spot = await find(id, root, target.id, target.at);
+        const message = spot.where === "tail" ? root.tail[spot.index] : spot.all[spot.index];
+        const text: unknown = (await bringIn(id, message, target.index)).variants[target.index];
+        return typeof text === "string" ? { text, written: root.recent.some((r) => r.k === key) } : null;
+      } catch (error) {
+        if ((error as { kind?: unknown }).kind === "not_found" || (error instanceof kv.Missing && pass === 1)) return null;
+        if (!(error instanceof kv.Missing)) throw error;
+      }
+      got = await kv.read<Story>(story(id));
+    }
+    return null;
+  }, asking);
+}
+
 /** The message with every version but `at` as it would be once apart, each in a leaf of its own:
  *  the most it could weigh with that version in it. */
 function bare(message: StoredMessage, at: number): StoredMessage {

@@ -969,6 +969,22 @@ describe("reading", () => {
     expect(broken.messages.map((m) => m.position)).toEqual([4, 5]);
   });
 
+  test("a version read at its place reads only what holds it: a page lost elsewhere in the story takes nothing from it", async () => {
+    const store = new FakeStore();
+    const messages = await storyOf(await windowOn(store), sixLong());
+    const { story } = (await (await windowOn(store)).story.head(ID))!;
+    await server(store).storage.set({ key: `m/${ID}/${story.pages[0].n}`, value: { messages: [null] } });
+    const w = await windowOn(store);
+    const at = (position: number, id = messages[position].id) => w.story.versionAt(ID, { id, at: position, index: 0 }, "k");
+    expect(await at(5)).toEqual({ text: messages[5].variants[0], written: false });
+    expect(count(w, "get", /^m\//)).toBe(0);
+    expect(await at(3)).toEqual({ text: messages[3].variants[0], written: false });
+    expect(count(w, "get", /^m\//)).toBe(1);
+    // Not there: in the page that is lost, another message at that place, past the end, no story.
+    expect([await at(0), await at(5, messages[4].id), await at(6, newId())]).toEqual([null, null, null]);
+    expect(await w.story.versionAt("b".repeat(32), { id: messages[0].id, at: 0, index: 0 }, "k")).toBeNull();
+  });
+
   test("reading a story twice reads each closed page once", async () => {
     const store = new FakeStore();
     await storyOf(await windowOn(store), sixLong());
