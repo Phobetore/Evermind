@@ -57,11 +57,14 @@ export function NumberField({
 
 /** A switch: the row is as high as a thumb needs on a touch screen, and the whole row answers. */
 function Switch({
-  label, checked, onChange,
+  label, checked, onChange, marked = false,
 }: {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** Its words are cut only where the label marks them, by a soft hyphen: a compound the dictionary
+   *  would cut between other syllables, which would read as another word. */
+  marked?: boolean;
 }) {
   return (
     <label className="flex cursor-pointer items-center gap-2 text-sm text-parchment-dim pointer-coarse:min-h-11">
@@ -71,7 +74,7 @@ function Switch({
         onChange={(e) => onChange(e.target.checked)}
         className="h-4 w-4 shrink-0 accent-[#8b66b3]"
       />
-      <span className="syllables min-w-0 [hyphenate-limit-chars:12]">{label}</span>
+      <span className={`syllables min-w-0 [hyphenate-limit-chars:12] ${marked ? "hyphens-manual" : ""}`}>{label}</span>
     </label>
   );
 }
@@ -120,6 +123,7 @@ export function LoreEntrySettings({
         />
         <Switch
           label={t("lorebook.selectiveLabel")}
+          marked
           checked={entry.selective}
           onChange={(selective) => onChange({ selective })}
         />

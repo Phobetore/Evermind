@@ -287,3 +287,44 @@ test("a german word of the card form longer than its line is cut between its syl
     for (const at of cuts) expect(syllables, `"${word}" drawn as ${pieces.join(" / ")}`).toContain(at);
   }
 });
+
+test("the german word for a second keyword is cut after its first part only, where it is cut at all", async ({ page, request }) => {
+  // The entry's settings are the card rules' second level.
+  const card = await makeCharacter(request, { card_rules: 2, lore_entries: [{ keys: ["Flut"], content: "The flood." }] });
+  await inLocale(page, "de");
+  await page.addInitScript(rootAt, "32px");
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+    await page.setViewportSize(size);
+    // A new page each time: the settings opened stay open on the same one.
+    await page.goto("about:blank");
+    await page.goto(`/#/characters/${card.id}/edit`);
+    await at32(page);
+    await page.getByRole("button", { name: t("lorebook.settingsFor", { name: "Flut" }, "de"), exact: true }).click();
+    const label = page.locator("main label").filter({ hasText: /Zweit\u00ad?stichwort verlangen/ });
+    await expect(label).toBeVisible();
+    // The letters by line, a soft hyphen left out: the word as it is drawn.
+    const pieces = await label.evaluate((el) => {
+      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const found = /Zweit\u00ad?stichwort/.exec(node.textContent ?? "");
+        if (!found) continue;
+        const drawn: string[] = [];
+        let top: number | null = null;
+        for (let i = found.index; i < found.index + found[0].length; i++) {
+          if (node.textContent![i] === "\u00ad") continue;
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const boxes = range.getClientRects();
+          const line = Math.round(boxes[boxes.length - 1].top);
+          if (line !== top) drawn.push("");
+          top = line;
+          drawn[drawn.length - 1] += node.textContent![i];
+        }
+        return drawn;
+      }
+      return [];
+    });
+    expect([["Zweitstichwort"], ["Zweit", "stichwort"]], `drawn as ${pieces.join(" / ")} at ${size.width}px`).toContainEqual(pieces);
+  }
+});

@@ -619,7 +619,7 @@
     "constantLabel": "Immer aktiv",
     "secondaryKeysLabel": "Zweitstichwörter",
     "secondaryKeysPlaceholder": "Stichwörter, dann Enter",
-    "selectiveLabel": "Ein Zweitstichwort verlangen",
+    "selectiveLabel": "Ein Zweit\u00adstichwort verlangen",
     "logicLabel": "Wirkung der Zweitstichwörter",
     "logic": {
       "0": "und mindestens eins",
