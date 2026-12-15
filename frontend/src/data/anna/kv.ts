@@ -163,12 +163,17 @@ async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>
 }
 
 /** One call to the storage, once it has its place; at once when `held`, the caller holding one
- *  already for it (the second read of a creation, made on its root's place). */
-async function sent<T>(call: (s: AnnaStorage) => Promise<T>, lane: Lane = "other", held = false): Promise<T> {
+ *  already for it (the second read of a creation, made on its root's place). Not sent when `gone`
+ *  says by then that nobody waits for its answer any longer: what an abandoned work had still to
+ *  ask for, a batch, a page of a listing or a call waiting for its place, stops here. */
+async function sent<T>(
+  call: (s: AnnaStorage) => Promise<T>, lane: Lane = "other", held = false, gone?: () => boolean,
+): Promise<T> {
   const s = await storage();
   if (held) return onTheLine(s, call);
   const giveBack = await place(lane);
   try {
+    if (gone?.()) throw failed("network", "Nobody waits for the answer any longer.");
     return await onTheLine(s, call);
   } finally {
     giveBack();
@@ -177,7 +182,8 @@ async function sent<T>(call: (s: AnnaStorage) => Promise<T>, lane: Lane = "other
 
 /** A read, a listing, a leaf or a delete, played again as it is after an unknown outcome or a
  *  request to slow down: doing it twice changes nothing. Six times at most, and not once more when
- *  `gone` says that nobody waits for the answer any longer. */
+ *  `gone` says that nobody waits for the answer any longer. It is asked again after the pause:
+ *  somebody may have come to wait for it meanwhile. */
 async function replayed<T>(
   call: (s: AnnaStorage) => Promise<T>,
   gone?: () => boolean,
@@ -187,7 +193,7 @@ async function replayed<T>(
   let slowedDown = false;
   for (let attempt = 1; attempt <= 6; attempt++) {
     try {
-      return await sent(call, lane, held);
+      return await sent(call, lane, held, gone);
     } catch (error) {
       const code = codeOf(error);
       if (code !== null && code !== "rate_limited") throw error;

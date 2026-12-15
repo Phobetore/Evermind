@@ -23,8 +23,9 @@ const ROOM = 16_000_000;
 const A_FRAME = 16;
 
 type Gone = () => boolean;
-/** Where a part stands: the place of its story in the list, and its own from the story's end. */
-type Place = { id: string; rank: number; depth: number };
+/** Where a part stands: the place of its story in the list, and the position of its first message,
+ *  which is past them all for a root, whose messages are the newest. */
+type Place = { id: string; rank: number; first: number };
 /** A part read, or on its way. `etag`: a root's, "" for a closed page, which never changes.
  *  `waiting`: who waits for it, until it is there. */
 type Kept = Place & { etag: string; part: Promise<story.Part | null>; waiting: Gone[] | null; size: number };
@@ -45,7 +46,7 @@ function makeRoom(room: number): void {
     let last: [key: string, at: Kept] | null = null;
     for (const entry of kept) {
       const [, at] = entry;
-      if (at.size && (!last || (at.rank - last[1].rank || at.depth - last[1].depth) > 0)) last = entry;
+      if (at.size && (!last || (at.rank - last[1].rank || last[1].first - at.first) > 0)) last = entry;
     }
     if (!last) return;
     forget(last[0]);
@@ -60,7 +61,7 @@ function partOf(
   const known = kept.get(key);
   if (known?.etag === etag) {
     known.waiting?.push(gone);
-    return Object.assign(known, place).part;
+    return known.part;
   }
   if (known) forget(key);
   const waiting = [gone];
@@ -107,24 +108,24 @@ async function newestHolding(
 ): Promise<story.Part["said"][number] | null> {
   const { id } = row;
   for (let etag = row.etag; ;) {
-    const root = await partOf(keys.story(id), etag, { id, rank, depth: 0 }, over, room, (left) => story.tailPart(id, etag, left));
+    const root = await partOf(keys.story(id), etag, { id, rank, first: Infinity }, over, room, (left) => story.tailPart(id, etag, left));
     if (!root) return null;
-    const named = new Set(root.before.map((at) => keys.page(id, at.n)));
-    for (const [key, at] of kept) if (at.id === id && at.depth && !named.has(key)) forget(key);
+    const named = new Set([keys.story(id), ...root.before.map((at) => keys.page(id, at.n))]);
+    for (const [key, at] of kept) if (at.id === id && !named.has(key)) forget(key);
     let hit = await firstHolding(root.said, holds);
     let lost = false;
     for (let i = root.before.length - 1; i >= 0 && !hit && !over(); i--) {
       const at = root.before[i];
       const key = keys.page(id, at.n);
       const told = kept.get(key)?.waiting === null;
-      const page = await partOf(key, "", { id, rank, depth: root.before.length - i }, over, room, (left) => story.pagePart(id, at, left));
+      const page = await partOf(key, "", { id, rank, first: at.f }, over, room, (left) => story.pagePart(id, at, left));
       if (page) hit = await firstHolding(page.said, holds);
       else if (!told) lost = true;
     }
-    if (hit || !lost || over()) return hit;
+    if (hit || !lost) return hit;
     // A page that is not there may have been replaced by another window since the root was read: the
     // story is looked through as it is now. Not replaced, it is lost, and the rest was searched.
-    const now = await kv.listed(keys.story(id));
+    const [now] = await kv.listKeys(keys.story(id), over);
     if (!now || now.etag === root.etag) return null;
     etag = now.etag;
   }

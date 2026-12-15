@@ -2514,6 +2514,32 @@ describe("the cache, and lists", () => {
     expect(count(a, "list", "docs/")).toBe(2);
   });
 
+  test("a call nobody waits for any longer is not sent: the next page of a listing, or a read that waits for its place", async () => {
+    const store = new FakeStore();
+    const elsewhere = server(store);
+    for (let i = 0; i < 1_001; i++) await elsewhere.storage.set({ key: `docs/${String(i).padStart(4, "0")}`, value: { n: i } });
+    const a = await windowOn(store);
+    await a.kv.read("doc/other");
+    const refused = { name: "DataError", kind: "network" };
+    let gone = false;
+    a.hook = (call) => void (gone = call === "list");
+    await expect(a.kv.listKeys("docs/", () => gone)).rejects.toMatchObject(refused);
+    expect(count(a, "list", "docs/")).toBe(1);
+    // Forty reads hold every place when the next one comes, and still when it is given up.
+    gone = false;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    a.hook = () => held;
+    const others = Promise.all(Array.from({ length: 40 }, (_, i) => a.kv.read(`slow/${i}`)));
+    while (count(a, "get", /^slow\//) < 40) await wait(1);
+    const waits = expect(a.kv.readAt({ key: "doc/k", etag: "" }, { gone: () => gone })).rejects.toMatchObject(refused);
+    await wait(1);
+    gone = true;
+    release();
+    await Promise.all([others, waits]);
+    expect(count(a, "get", "doc/k")).toBe(0);
+  });
+
   test("inBatches runs forty at once, never more", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

@@ -80,6 +80,39 @@ async function aCard() {
 
 const found = async (w: Win, words: string) => (await w.data.conversations.search(words)).map((f) => [f.id, f.position]);
 
+/** A search given up once `count` of the calls that `which` picks are on their way. What it gives back
+ *  lets them fail, or be answered, and is over well after any of them would have been made again. */
+async function givenUp(v: Win, which: (call: Call, key: string) => boolean, count: number, fails = false): Promise<() => Promise<void>> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const gone = new AbortController();
+  let waiting = 0;
+  v.calls.length = 0;
+  v.before = async (call, key) => {
+    if (gone.signal.aborted || !which(call, key)) return;
+    waiting++;
+    await held;
+    if (fails) throw new Error("No answer.");
+  };
+  const refused = expect(v.data.conversations.search("nowhere", { signal: gone.signal })).rejects.toMatchObject({ name: "AbortError" });
+  while (waiting < count) await new Promise((done) => setTimeout(done, 1));
+  gone.abort(new DOMException("Aborted", "AbortError"));
+  await refused;
+  return async () => {
+    release();
+    await new Promise((done) => setTimeout(done, 300));
+  };
+}
+
+/** What a search reads of these stories, in this order, for a word none of them holds, when `room`
+ *  characters at most are kept. */
+async function readWithin(v: Win, room: number, ids: string[]): Promise<string[]> {
+  const lines = new Map((await v.story.lines()).map((line) => [line.id, line]));
+  v.calls.length = 0;
+  expect(await v.search.search(ids.map((id) => lines.get(id)!), "nowhere", () => false, room)).toEqual([]);
+  return reads(v);
+}
+
 /** A text of this many characters that says `word` first. */
 const long = (word: string, size = 5_000) => `${word} `.padEnd(size, "mist and rain ");
 
@@ -259,6 +292,36 @@ describe("what a search reads", () => {
     expect(reads(v).sort()).toEqual([`c/${convo}`, `c/${other}`, `m/${convo}/${fresh[0].n}`].sort());
   });
 
+  test("a story written between the listing and its read is not read again at the next letter", async () => {
+    const { store, w, character } = await aCard();
+    const convo = await told(w, character, ["Nothing here."]);
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    v.calls.length = 0;
+    let written = false;
+    v.before = async (call) => {
+      if (written || call !== "get") return;
+      written = true;
+      const id = newId();
+      await w.story.append(convo, { id, role: "user", variants: ["A moonstone."], active_index: 0, meta: {}, created_at: at(1) }, id);
+    };
+    expect(await found(v, "moon")).toEqual([[convo, 1]]);
+    expect(await found(v, "moonst")).toEqual([[convo, 1]]);
+    expect(reads(v)).toEqual([`c/${convo}`]);
+  });
+
+  test("a conversation already open in this page is searched without a read", async () => {
+    const { store, w, character } = await aCard();
+    const convo = await told(w, character, manyPages({ 3: "moonstone" }));
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    await v.data.conversations.get(convo);
+    await v.kv.idle();
+    v.calls.length = 0;
+    expect(await found(v, "moonstone")).toEqual([[convo, 3]]);
+    expect(reads(v)).toEqual([]);
+  });
+
   test("a read on its way when the typing goes on is waited for, never sent twice", async () => {
     const { store, w, character } = await aCard();
     const convo = await told(w, character, ["A moonstone."]);
@@ -324,6 +387,73 @@ describe("what a search reads", () => {
     expect(reads(v).some((key) => key.startsWith("m/"))).toBe(false);
   });
 
+  test("a search given up before it comes to the stories reads no more of the cards, nor of the lines it needs first", async () => {
+    const { store, w, character } = await aCard();
+    const s = server(store);
+    // More of each than go at once. Written again without its line, a story is read for it.
+    for (let i = 0; i < 50; i++) {
+      await w.data.characters.create(card());
+      const key = `c/${await told(w, character, ["Nothing here."], i)}`;
+      await s.put(key, await s.value(key));
+    }
+    const v = await windowOn(store);
+    await v.kv.listKeys("per/");
+    const release = await givenUp(v, (call) => call === "get", 40);
+    await release();
+    // Those on their way when it was given up, and none after.
+    expect(reads(v)).toHaveLength(40);
+  });
+
+  test("a call that fails for a search given up since is not made again", async () => {
+    const { store, w, character } = await aCard();
+    const convo = await told(w, character, manyPages());
+    const lost = await told(w, character, manyPages(), 1);
+    const { pages } = await server(store).value<Story>(`c/${lost}`);
+    await server(store).drop(`m/${lost}/${pages[0].n}`);
+    const calls: [what: string, count: number, which: (call: Call, key: string) => boolean][] = [
+      ["the two listings", 2, (call) => call === "list"],
+      ["a closed page", 1, (call, key) => call === "get" && key.startsWith(`m/${convo}/`)],
+      ["the listing of a story whose page is not there", 1, (call, key) => call === "list" && key === `c/${lost}`],
+    ];
+    for (const [what, count, which] of calls) {
+      const v = await windowOn(store);
+      await v.data.conversations.list();
+      const release = await givenUp(v, which, count, true);
+      await release();
+      expect(v.calls.filter(({ call, key }) => which(call, key)), what).toHaveLength(count);
+    }
+  });
+
+  test("a read that ends once its story has left the list takes no room", async () => {
+    const { store, w, character } = await aCard();
+    const stay: string[] = [];
+    for (let i = 0; i < 2; i++) stay.push(await told(w, character, [long("nothing", 10_000)]));
+    await told(w, character, [long("nothing", 10_000)]);
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    const release = await givenUp(v, (call) => call === "get", 3);
+    await v.search.search([], "nowhere", () => false);
+    await release();
+    // Room for both that stay.
+    await readWithin(v, 20_000, stay);
+    expect(await readWithin(v, 20_000, stay)).toEqual([]);
+  });
+
+  test("a read that fails once its story has changed leaves the one made since", async () => {
+    const { store, w, character } = await aCard();
+    const convo = await told(w, character, ["Nothing here."]);
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    const release = await givenUp(v, (call) => call === "get", 1, true);
+    const id = newId();
+    await w.story.append(convo, { id, role: "user", variants: ["A moonstone."], active_index: 0, meta: {}, created_at: at(1) }, id);
+    expect(await found(v, "moon")).toEqual([[convo, 1]]);
+    await release();
+    v.calls.length = 0;
+    expect(await found(v, "moonst")).toEqual([[convo, 1]]);
+    expect(reads(v)).toEqual([]);
+  });
+
   test("a page that cannot be read does not stop the search, and is not asked for again at the next letter", async () => {
     const { store, w, character } = await aCard();
     const convo = await told(w, character, manyPages({ 3: "moonstone" }), 9);
@@ -363,6 +493,71 @@ describe("what a search reads", () => {
     expect(changed).toBe(true);
   });
 
+  test("a page replaced while it was on its way for a search given up since is looked for where it went", async () => {
+    const { store, w, character } = await aCard();
+    const convo = await told(w, character, manyPages({ 80: "moonstone" }));
+    const u = await windowOn(store);
+    const read = await u.data.conversations.get(convo);
+    // The page that holds the words, and the first to be read.
+    const newest = (await server(store).value<Story>(`c/${convo}`)).pages.at(-1)!;
+    expect(newest.f < 80 && newest.l >= 80).toBe(true);
+    const v = await windowOn(store);
+    const release = await givenUp(v, (call, key) => call === "get" && key === `m/${convo}/${newest.n}`, 1);
+    const second = found(v, "moonstone");
+    await new Promise((done) => setTimeout(done, 20));
+    await u.data.messages.update(read.messages![newest.f].id, { content: long("another") });
+    await release();
+    expect(await second).toEqual([[convo, 80]]);
+  });
+
+  test("eight stories are read at once", async () => {
+    const { store, w, character } = await aCard();
+    for (let i = 0; i < 20; i++) await told(w, character, ["Nothing here."], i);
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    v.calls.length = 0;
+    let onTheWire = 0;
+    let most = 0;
+    v.before = async (call) => {
+      if (call !== "get") return;
+      most = Math.max(most, ++onTheWire);
+      await new Promise((done) => setTimeout(done, 5));
+      onTheWire--;
+    };
+    await found(v, "nowhere");
+    expect(reads(v)).toHaveLength(20);
+    expect(most).toBe(8);
+  });
+
+  test("what is kept is looked through no further than what is found, nor once nobody waits", async () => {
+    const { store, w, character } = await aCard();
+    const convo = await told(w, character, manyPages(), 60);
+    for (let i = 0; i < 59; i++) await told(w, character, ["The tide comes in."], i);
+    const { tail } = await server(store).value<Story>(`c/${convo}`);
+    const v = await windowOn(store);
+    await found(v, "nowhere");
+    // The clock is looked at once as a search starts, and before each message it looks through.
+    let looks = 0;
+    let onLook = () => {};
+    v.host.mono = () => {
+      looks++;
+      onLook();
+      return 0;
+    };
+    expect(await found(v, "tide")).toHaveLength(30);
+    // The long story whole, the thirty, and those begun beside the last of them.
+    expect(looks).toBeLessThanOrEqual(1 + 100 + 30 + 7);
+    looks = 0;
+    const gone = new AbortController();
+    onLook = () => {
+      if (looks === 2) gone.abort(new DOMException("Aborted", "AbortError"));
+    };
+    await expect(v.data.conversations.search("nowhere", { signal: gone.signal })).rejects.toMatchObject({ name: "AbortError" });
+    await new Promise((done) => setTimeout(done, 50));
+    // The newest part of the long story, and those begun beside it.
+    expect(looks).toBeLessThanOrEqual(1 + tail.length + 7);
+  });
+
   test("a storage that does not answer fails the search, rather than say that no conversation holds the words", async () => {
     const { store, w, character } = await aCard();
     await told(w, character, ["A moonstone."]);
@@ -381,12 +576,33 @@ describe("what a search reads", () => {
     const v = await windowOn(store);
     await v.data.conversations.list();
     v.calls.length = 0;
+    // That read and no other: a fault asked of the host would go to whichever read comes to it next.
     v.before = (call, key) => {
-      if (call === "get" && key === `c/${oldest}`) v.host.failNext("get", "transport");
+      if (call === "get" && key === `c/${oldest}`) throw new Error("No answer.");
     };
     expect(await found(v, "tide")).toHaveLength(30);
     // Asked for along with the last of the thirty, and not again once they were found.
     expect(reads(v).filter((key) => key === `c/${oldest}`)).toHaveLength(1);
+  });
+
+  test("a long story past the thirty is read no further once they are found", async () => {
+    const { store, w, character } = await aCard();
+    await told(w, character, manyPages(), 0);
+    const last = await told(w, character, ["The tide comes in."], 1);
+    for (let i = 0; i < 29; i++) await told(w, character, ["The tide comes in."], 2 + i);
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    // The last of the thirty answers once a page of the long story is asked for, and before it.
+    let asked!: () => void;
+    const paged = new Promise<void>((resolve) => (asked = resolve));
+    v.before = async (call, key) => {
+      if (call === "get" && key === `c/${last}`) await paged;
+      if (!key.startsWith("m/")) return;
+      asked();
+      await new Promise((done) => setTimeout(done, 20));
+    };
+    expect(await found(v, "tide")).toHaveLength(30);
+    expect(reads(v).filter((key) => key.startsWith("m/"))).toHaveLength(1);
   });
 
   test("a search waits no longer than it is given", async () => {
@@ -419,6 +635,59 @@ describe("what a search reads", () => {
     await w.data.conversations.remove(ids[0]);
     await search();
     expect(await search()).toEqual([`c/${ids[5]}`]);
+  });
+
+  test("a story still on its way is not dropped to make room", async () => {
+    const { store, w, character } = await aCard();
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push(await told(w, character, [long("nothing", 10_000)]));
+    const last = await told(w, character, ["Nothing here."]);
+    const v = await windowOn(store);
+    // The last of the list is answered last, once the fifth has gone for want of room.
+    v.before = (call, key) => (call === "get" && key === `c/${last}` ? new Promise((done) => setTimeout(done, 20)) : undefined);
+    await readWithin(v, 40_100, [...ids, last]);
+    expect(await readWithin(v, 40_100, [...ids, last])).toEqual([`c/${ids[4]}`]);
+  });
+
+  test("of a story larger than what is kept, the oldest pages go first", async () => {
+    const { store, w, character } = await aCard();
+    // Half a million characters, and room for all but one of them.
+    const convo = await told(w, character, manyPages());
+    const oldest = (await server(store).value<Story>(`c/${convo}`)).pages[0].n;
+    const v = await windowOn(store);
+    await readWithin(v, 499_999, [convo]);
+    expect(await readWithin(v, 499_999, [convo])).toEqual([`m/${convo}/${oldest}`]);
+  });
+
+  test("a story that moved up in the list is kept as one of that place", async () => {
+    const { store, w, character } = await aCard();
+    // As many stories before the last two as are read at once, the first of them alone a long one.
+    const front: string[] = [];
+    for (let i = 0; i < 8; i++) front.push(await told(w, character, [i ? "Nothing here." : long("nothing", 10_000)]));
+    const [down, up] = [await told(w, character, [long("nothing", 10_000)]), await told(w, character, [long("nothing", 10_000)])];
+    const v = await windowOn(store);
+    await readWithin(v, 40_000, [...front, down, up]);
+    for (const convo of front) {
+      const id = newId();
+      const text = convo === front[0] ? long("nothing", 15_000) : "Nothing.";
+      await w.story.append(convo, { id, role: "user", variants: [text], active_index: 0, meta: {}, created_at: at(1) }, id);
+    }
+    // The long one comes first, and leaves no room for both of the last two, not looked at yet.
+    v.before = (call, key) => (call === "get" && front.indexOf(key.slice(2)) > 0 ? new Promise((done) => setTimeout(done, 20)) : undefined);
+    const again = await readWithin(v, 40_000, [...front, up, down]);
+    expect(again.filter((key) => !front.includes(key.slice(2)))).toEqual([`c/${down}`]);
+  });
+
+  test("sixteen million characters are kept", async () => {
+    const { store, w, character } = await aCard();
+    // Too long to share a page: a hundred of them are kept, and the five oldest are not.
+    const convo = await told(w, character, Array.from({ length: 105 }, () => long("nothing", 160_000)));
+    const { pages } = await server(store).value<Story>(`c/${convo}`);
+    const v = await windowOn(store);
+    expect(await found(v, "nowhere")).toEqual([]);
+    v.calls.length = 0;
+    expect(await found(v, "nowhere")).toEqual([]);
+    expect(reads(v)).toEqual(pages.slice(0, 5).map((p) => `m/${convo}/${p.n}`).reverse());
   });
 
   test("a page that took the place of another takes its room", async () => {

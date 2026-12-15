@@ -253,11 +253,12 @@ at once, from its newest page back, and no further than the message found. The f
 search reads every root and the closed pages it comes to. What it read stays in memory
 (`src/data/anna/search.ts`), 16 million characters of it at most, the first stories of
 the list kept rather than the last, for as long as a root's etag in the listing is the
-one it was read under: the next letter typed costs two listings. A word found nowhere
-but at the start of the oldest of fifty conversations, 3.3 MB of them, takes 60 reads
-the first time, none the second. A file imported again is known from the metadata of its card's key
-(`char/{id}`), which says the length and the SHA-256 of the text the card was read from:
-only a card that can be the same is read and compared.
+one it was read under: the next letter typed costs two listings. A search given up, by
+that letter or by leaving the page, sends nothing it had still to ask for. A word found
+nowhere but at the start of the oldest of fifty conversations, 3.3 MB of them, takes 60
+reads the first time, none the second. A file imported again is known from the metadata
+of its card's key (`char/{id}`), which says the length and the SHA-256 of the text the
+card was read from: only a card that can be the same is read and compared.
 
 It does not choose a model yet: it asks for one default, named in one place
 (`DEFAULT_MODEL` in `src/data/anna/model.ts`). It counts no spending, and
