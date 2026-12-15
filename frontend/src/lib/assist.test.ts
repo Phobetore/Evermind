@@ -12,7 +12,7 @@ import { blockStorage, MemoryStorage, useStorage } from "./storage.fake";
 function aState(changes: Partial<AssistState> = {}): AssistState {
   return {
     id: "j1", running: true, seconds: 0, thought: 0, written: 0, fields: [], lore: 0, writing: null,
-    draft: null, missing: [], cut: false, stopped: false, error: null, ...changes,
+    draft: null, missing: [], cut: false, unread: false, stopped: false, error: null, ...changes,
   };
 }
 
@@ -495,10 +495,6 @@ describe("what is said when a job has ended", () => {
   test("a card whose answer could not be read whole says that part of it was not read", () => {
     expect(said({ unread: true, draft: { name: "Mira" }, missing: ["alternate_greetings"] })).toBe(
       'characters.assist.missingUnread {"fields":"<alternate_greetings>"}',
-    );
-    // An edition that does not tell it says what it said before.
-    expect(said({ unread: undefined, draft: { name: "Mira" }, missing: ["tags"] })).toBe(
-      'characters.assist.missing {"fields":"<tags>"}',
     );
   });
 

@@ -544,6 +544,117 @@ describe("a card written by the assistant", () => {
   });
 });
 
+/** The card as a model breaks it: the dialogue of its other opening in straight quotes left as they
+ *  are, the second before a comma, which no reading takes as text. */
+const BROKEN = JSON.stringify(CARD).replace('"You again."', '"*She leans in.* \"Closer\", she whispers."');
+/** The fields of CARD past that opening, whatever becomes of it. */
+const AFTER = { example_dialogues: CARD.example_dialogues, tags: ["thief"], lore_entries: CARD.lore_entries };
+
+describe("a card whose answer cannot be read whole", () => {
+  test("keeps the fields past the break, says which is missing and that part was not read, in every window", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", { pieces: piecesOf(BROKEN), every: 100 });
+    const id = await begin(a);
+    const states = await followed(a, id);
+    for (const running of states.slice(0, -1)) expect(running.unread).toBe(false);
+    const end = states.at(-1)!;
+    expect(end).toMatchObject({ running: false, unread: true, cut: false, stopped: false, error: null, missing: ["alternate_greetings"] });
+    expect(end.draft).toMatchObject({ name: "Mira", greeting: "Looking for something?", ...AFTER });
+    expect(end.draft).not.toHaveProperty("alternate_greetings");
+    await until(async () => (await rootOf(store, id))?.done === true);
+    expect(await rootOf(store, id)).toMatchObject({ unread: true });
+    const b = await windowOn(store);
+    expect(await stateOf(b, id)).toEqual(end);
+  });
+
+  test("is not said unread when it was cut for lack of room or stopped, and keeps what came all the same", async () => {
+    const cutShort = BROKEN.slice(0, BROKEN.indexOf("Where the ships"));
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", { pieces: [cutShort], stop: "maxTokens" });
+    const cut = (await followed(a, await begin(a))).at(-1)!;
+    expect(cut).toMatchObject({ cut: true, unread: false, error: null, missing: ["alternate_greetings", "lore_entries"], draft: { tags: ["thief"] } });
+
+    store.model.queue("stream", { pieces: [cutShort, "!"], every: MINUTE });
+    const id = await begin(a);
+    await until(async () => (await a.data.characters.assist.state(id)).written === cutShort.length);
+    const stopped = await settled(a.data.characters.assist.stop(id));
+    expect(stopped).toMatchObject({ stopped: true, unread: false, error: null, missing: ["alternate_greetings", "lore_entries"], draft: { tags: ["thief"] } });
+  });
+
+  test("ended before a card said whether it was read whole, is not said unread", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", { pieces: [BROKEN] });
+    const id = await begin(a);
+    await until(async () => (await rootOf(store, id))?.done === true);
+    const { unread, ...before } = (await rootOf(store, id))!;
+    expect(unread).toBe(true);
+    await new FakeHost(store).storage.set({ key: `t/assist/${id}`, value: before });
+    const b = await windowOn(store);
+    expect(await stateOf(b, id)).toMatchObject({ running: false, unread: false, missing: ["alternate_greetings"] });
+  });
+
+  test("ended by another window once its page is gone, keeps the fields past the break, and says the window closed", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", { pieces: piecesOf(BROKEN), every: 2 * SECOND });
+    const id = await begin(a);
+    await until(async () => String((await rootOf(store, id))?.text ?? "").includes('"lore_entries"'));
+    a.host.halt();
+    const b = await windowOn(store);
+    const end = (await followed(b, id)).at(-1)!;
+    expect(end).toMatchObject({ unread: false, error: { kind: "window_closed" }, missing: ["alternate_greetings", "lore_entries"] });
+    expect(end.draft).toMatchObject({ name: "Mira", tags: ["thief"], example_dialogues: CARD.example_dialogues });
+  });
+});
+
+describe("the lorebook entry being typed as a card is asked for", () => {
+  const TYPED = { keys: ["Élise"], content: "Élise keeps the toll bridge." };
+  const WRITTEN = JSON.stringify({ name: "Mira", lore_entries: [
+    { keys: ["the toll bridge", "elise"], content: "Its keeper, again." }, { keys: ["Docks"], content: "Where the ships come in." },
+  ] });
+
+  test("is told to the model, and what the model writes on its subject is left out, whichever window reads it", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", { pieces: piecesOf(WRITTEN), every: 500 });
+    const id = await begin(a, { existing: { lore_draft: TYPED } });
+    expect(store.model.streams[0].request.messages.at(-1)!.content).toContain("(cover other subjects):\nÉlise\n");
+    const b = await windowOn(store);
+    const [, theirs] = [await stateOf(a, id), await followed(b, id)];
+    const ours = await stateOf(a, id);
+    for (const end of [ours, theirs.at(-1)!]) {
+      expect(end).toMatchObject({ running: false, lore: 1, error: null });
+      expect(end.draft).toEqual({ name: "Mira", lore_entries: [{ keys: ["Docks"], content: "Where the ships come in." }] });
+    }
+    // Counted as it comes, one entry at most is ever shown done.
+    expect(Math.max(...theirs.map((s) => s.lore))).toBe(1);
+  });
+
+  test("is still known to the window that ends the card of a page gone", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue("stream", { pieces: [...piecesOf(WRITTEN, 40), " "], every: 10 * SECOND });
+    const id = await begin(a, { existing: { lore_draft: TYPED } });
+    await until(async () => String((await rootOf(store, id))?.text ?? "").includes("come in."));
+    a.host.halt();
+    const b = await windowOn(store);
+    const end = (await followed(b, id)).at(-1)!;
+    expect(end).toMatchObject({ error: { kind: "window_closed" }, lore: 1 });
+    expect(end.draft).toEqual({ name: "Mira", lore_entries: [{ keys: ["Docks"], content: "Where the ships come in." }] });
+  });
+
+  test("with keywords that outgrow the model's window, is the card's doing, not the brief's", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const refused = await refusal(a.data.characters.assist.start(ask({ existing: { lore_draft: { keys: ["y".repeat(60_000)], content: "c" } } })));
+    expect(refused).toMatchObject({ kind: "card_too_long", status: 422 });
+    expect(store.model.streams).toHaveLength(0);
+  });
+});
+
 const STOP_WAIT = MINUTE;
 
 /** A date as the storage writes it. */

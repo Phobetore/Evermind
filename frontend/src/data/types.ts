@@ -67,9 +67,8 @@ export interface AssistState {
   missing: AssistField[];
   /** The model stopped for lack of room. */
   cut: boolean;
-  /** The answer ended on its own and part of it could not be read. An edition that does not
-   *  tell it leaves it out. */
-  unread?: boolean;
+  /** The answer ended on its own and part of it could not be read. */
+  unread: boolean;
   /** Someone stopped the job. */
   stopped: boolean;
   error: { error: string; kind: string; reason?: string } | null;

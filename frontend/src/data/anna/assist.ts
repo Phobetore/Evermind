@@ -66,6 +66,9 @@ export type AssistRoot = {
    *  them as it is read: what the person wrote is not carried at every write of the root. */
   draft: AssistResult | null;
   missing: AssistField[];
+  /** The answer ended on its own and could not be read whole; absent in a root ended before this
+   *  was told, and until its end. */
+  unread?: boolean;
   error: AssistState["error"];
 };
 
@@ -170,7 +173,7 @@ function ended(
   return {
     ...now, done: true, text: "", seconds: a.seconds, thought: a.thought, stop_reason: a.stop, stopped: a.stopped,
     progress: { written: codePoints(a.text), fields: progress.fields, lore: progress.lore, writing: progress.writing },
-    draft: modelsOwn(end.draft, a.existing), missing: end.missing,
+    draft: modelsOwn(end.draft, a.existing), missing: end.missing, unread: end.unread,
     // A failure given keeps its words; one the end found is said in this edition's.
     error: bodyOf(end.failure),
   };
@@ -182,7 +185,7 @@ function stateOfEnded(id: string, root: AssistRoot, existing: Record<string, unk
   return {
     id, running: false, seconds: root.seconds, thought: 0, written: progress.written, fields: [...progress.fields],
     lore: progress.lore, writing: progress.writing, draft: given(root.draft, existing), missing: [...root.missing],
-    cut: root.stop_reason === STOPPED_FOR_LENGTH, stopped: root.stopped, error: root.error,
+    cut: root.stop_reason === STOPPED_FOR_LENGTH, unread: root.unread ?? false, stopped: root.stopped, error: root.error,
   };
 }
 
@@ -193,7 +196,7 @@ function stateRunning(
 ): AssistState {
   return {
     id, running: true, seconds: pyRound(a.seconds, 1), thought: 0, written: codePoints(a.text), fields: [...progress.fields],
-    lore: progress.lore, writing: progress.writing, draft: null, missing: [], cut: false, stopped: a.stopped, error: null,
+    lore: progress.lore, writing: progress.writing, draft: null, missing: [], cut: false, unread: false, stopped: a.stopped, error: null,
   };
 }
 

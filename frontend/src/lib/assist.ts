@@ -204,7 +204,7 @@ export function outcome(state: AssistState): AssistOutcome {
     lore,
     missing: state.missing,
     cut: state.cut,
-    unread: state.unread === true,
+    unread: state.unread,
     stopped: state.stopped,
     error: state.error,
   };
