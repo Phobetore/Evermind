@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STORE } from "./keys";
-import { answer, changeStore, conversationWith, makeCard, makeConversation, open, seed } from "./fixtures";
+import { answer, changeStore, conversationWith, makeCard, makeConversation, open, scriptModel, seed, storedUnder } from "./fixtures";
 
 /** A conversation kept by the edition: what is done to it is there after a reload. */
 
@@ -19,22 +19,57 @@ test("a conversation opens on the greeting, with the persona's name in it", asyn
   await expect(page.locator("[data-message-id]").first()).toContainText("Welcome, Owen.");
 });
 
-test("the panel says the persona a conversation is played as, and offers no choice of another, which this edition would not take", async ({ page }) => {
-  await seed(page, async ({ data }) => {
+test("a conversation started on the second of three openings starts on it, the others beside it, and shows it after a reload", async ({ page }) => {
+  // A blank one between: the ranks are the card's, not those of the openings shown.
+  const card = await makeCard(page, { alternate_greetings: ["  ", "The lamp was still warm.", "Rain ran down the glass."] });
+  await open(page, `/characters/${card.id}`);
+  await page.getByRole("button", { name: "Next opening" }).click();
+  await expect(page.getByText("The lamp was still warm.")).toBeVisible();
+  await page.getByRole("button", { name: "Start a conversation" }).click();
+  const starting = page.getByRole("dialog");
+  await expect(starting).toContainText("Starts with opening 2 of 3");
+  await starting.getByRole("button", { name: "Enter the story" }).click();
+
+  await expect(page).toHaveURL(/#\/chat\/[^/]+$/);
+  const opening = page.locator("[data-message-id]").first();
+  await expect(opening).toContainText("The lamp was still warm.");
+  await expect(opening).toContainText("2/3");
+  await page.reload();
+  await expect(opening).toContainText("The lamp was still warm.");
+  await opening.getByRole("button", { name: "Previous variant" }).click();
+  await expect(opening).toContainText("The door was already open.");
+  await expect(opening).toContainText("1/3");
+});
+
+test("the persona a conversation is played as is changed in the panel, and is the one still there after a reload", async ({ page }) => {
+  const mara = await seed(page, async ({ data }) => {
     await data.personas.create({ name: "Owen", description: "", is_default: true });
-    await data.personas.create({ name: "Mara", description: "", is_default: false });
+    return data.personas.create({ name: "Mara", description: "", is_default: false });
   });
   const convo = await makeConversation(page, { scenario: "{{user}} waits for the ferry." });
   await open(page, `/chat/${convo.id}`);
-  const opener = page.getByRole("button", { name: "Conversation memory and settings" });
-  const close = page.getByRole("button", { name: "Close panel" });
-  await expect(opener.or(close).first()).toBeVisible();
-  if (await opener.isVisible()) await opener.click();
-
   const panel = page.locator("aside:has(textarea)");
-  await expect(panel.getByText("You are playing as Owen", { exact: true })).toBeVisible();
+  const openPanel = async () => {
+    const opener = page.getByRole("button", { name: "Conversation memory and settings" });
+    const close = page.getByRole("button", { name: "Close panel" });
+    await expect(opener.or(close).first()).toBeVisible();
+    if (await opener.isVisible()) await opener.click();
+  };
+  await openPanel();
+
+  const playing = panel.getByRole("combobox", { name: "You are playing as" });
+  await expect(playing.locator("option:checked")).toHaveText("Owen");
   await expect(panel.getByText("Owen waits for the ferry.", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("combobox")).toHaveCount(0);
+  // With a persona marked, none would be played as that one all the same: it is not offered.
+  await expect(playing.locator("option")).toHaveText(["Owen", "Mara"]);
+  await playing.selectOption({ label: "Mara" });
+  await expect(panel.getByRole("status").filter({ hasText: "From the next reply on, the AI calls you" })).toContainText("Mara");
+  await expect(panel.getByText("Mara waits for the ferry.", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await openPanel();
+  await expect(playing).toHaveValue(mara.id);
+  await expect(panel.getByText("Mara waits for the ferry.", { exact: true })).toBeVisible();
 });
 
 test("a message edited, a branch taken, a message deleted with what follows: each is there after a reload", async ({ page }) => {
@@ -71,18 +106,61 @@ test("a message edited, a branch taken, a message deleted with what follows: eac
   await expect(page.locator(`main a[href$="/chat/${convo.id}"]`)).toBeVisible();
 });
 
-test("deleting a conversation asks about it alone: this edition counts none of its facts, and says nothing of them", async ({ page }) => {
+test("a branch is told apart from its story by its number, and one that stops at the person's message says so and asks for the reply when they do", async ({ page }) => {
   const convo = await conversationWith(page, ["Tell me.", "Nothing to tell."]);
+  await seed(page, ({ data }, id) => data.conversations.update(id, { title: "Harbour night" }), convo.id);
+  await scriptModel(page, "run", [{ pieces: ["Then listen."] }]);
+  await open(page, `/chat/${convo.id}`);
+  await message(page, convo.messages[1].id).getByTitle("Branch the story from here").click();
+  await answer(page, true);
+  await expect(page).not.toHaveURL(new RegExp(convo.id));
+  const branch = page.url().slice(page.url().lastIndexOf("/") + 1);
+
+  // Where Retry would be after a failure, and no failure is told.
+  const stops = page.locator("[data-branch-end]");
+  await expect(stops).toContainText("This branch stops at your message.");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await stops.getByRole("button", { name: "Ask for the reply" }).click();
+  await expect(page.locator("[data-message-id]").last()).toContainText("Then listen.");
+  await expect(stops).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("[data-message-id]")).toHaveCount(3);
+  await expect(stops).toHaveCount(0);
+
+  await open(page, "/chat");
+  const row = (id: string) => page.locator(`main a[href$="/chat/${id}"]`);
+  await expect(row(branch)).toContainText("Harbour night (2)");
+  await expect(row(convo.id)).toContainText("Harbour night");
+  await expect(row(convo.id)).not.toContainText("(2)");
+});
+
+test("deleting a conversation says what goes with it, its messages and the facts of its memory", async ({ page }) => {
+  const convo = await conversationWith(page, ["Tell me.", "Nothing to tell."]);
+  await seed(page, async ({ data }, id) => {
+    for (const content of ["She keeps the key.", "The ferry runs on Tuesdays."]) await data.memories.create(id, { content });
+  }, convo.id);
   await open(page, "/chat");
   const row = page.locator(`main a[href$="/chat/${convo.id}"]`);
-  await row.getByRole("button", { name: "Delete", exact: true }).click();
+  const remove = () => row.getByRole("button", { name: "Delete", exact: true }).click();
+  await remove();
 
   const box = page.getByRole("alertdialog");
   await expect(box).toHaveAccessibleName(/^Delete the conversation /);
-  await expect(box).toHaveAccessibleDescription("");
-  await expect(box).not.toContainText(/memory|facts/);
+  await expect(box).toHaveAccessibleDescription("Its 3 messages and its memory (2 facts, its summary) will be erased for good.");
   await answer(page, false);
   await expect(row).toBeVisible();
+
+  // A memory kept as it was before it said how many: the window asks about the conversation alone.
+  await changeStore(page, (entries) => {
+    entries.get(`f/${convo.id}`)!.metadata = {};
+  });
+  await page.reload();
+  await remove();
+  await expect(box).toHaveAccessibleName(/^Delete the conversation /);
+  await expect(box).toHaveAccessibleDescription("");
+  await answer(page, true);
+  await expect(row).toHaveCount(0);
+  await expect.poll(() => storedUnder(page, `c/${convo.id}`)).toEqual([]);
 });
 
 test("a draft typed is back after a reload", async ({ page }) => {
