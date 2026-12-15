@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  answer, closeWindow, conversationWith, hostRuns, keep, makeConversation, open, openTab, scriptModel, speaks, turnRoot,
+  answer, closeWindow, conversationWith, hostRuns, keep, makeConversation, open, openTab, scriptModel, speaks, stored, turnRoot,
 } from "./fixtures";
 
 /** A reply written by the stand-in of the host's models, as a person sees it: word after word, on
@@ -305,6 +305,134 @@ test("two tabs of one window show the reply once, and it comes whole", async ({ 
   await other.reload();
   await expect(messages(other)).toHaveCount(3);
   expect(await hostRuns(other)).toBe(1);
+});
+
+test.describe("a turn that ends, or waits, as on a server", () => {
+  // The phone's project at 390 px wide, the desktop as it is.
+  test.beforeEach(async ({ page }, info) => {
+    if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+  });
+
+  /** Nothing of the page, nor of the story, scrolls sideways. */
+  const sideways = (page: Page) => page.evaluate(() =>
+    [document.scrollingElement!, ...document.querySelectorAll<HTMLElement>(".overflow-y-auto")]
+      .filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.tagName.toLowerCase() + "." + b.className));
+  /** How many times `said` is on screen in the newest words. */
+  const timesIn = async (page: Page, said: string) => (await newest(page).innerText()).split(said).length - 1;
+
+  test("more of a reply whose model says its end again does not show it twice, while it comes or once it is kept", async ({ page }) => {
+    const convo = await makeConversation(page);
+    const said = "like a man who counts his coins";
+    await scriptModel(page, "run", [
+      { pieces: [`He rattles the change in his palm, ${said}`] },
+      { pieces: ['"like a man ', "who counts ", "his coins", ", slowly. ", "Then he ", "puts them away."], every: 700 },
+    ]);
+    await open(page, `/chat/${convo.id}`);
+    await send(page, "And then?");
+    const reply = messages(page).nth(2);
+    await expect(reply).toContainText(said);
+
+    await reply.getByTitle("Continue the reply").click();
+    await expect(stopButton(page)).toBeVisible();
+    // Looked at all along: what the model says again never shows, not even its first words.
+    const seen = new Set<string>();
+    while (await stopButton(page).count()) {
+      seen.add(await newest(page).innerText().catch(() => ""));
+      await page.waitForTimeout(100);
+    }
+    for (const text of seen) expect(text.split("like a man").length - 1, text).toBeLessThanOrEqual(1);
+    expect([...seen].some((text) => text.includes("slowly.") && !text.includes("puts them away"))).toBe(true);
+    await expect(reply).toContainText(`${said}, slowly. Then he puts them away.`);
+    await page.reload();
+    await expect(messages(page).nth(2)).toContainText(`${said}, slowly. Then he puts them away.`);
+    expect(await timesIn(page, "like a man")).toBe(1);
+    expect(await hostRuns(page)).toBe(2);
+  });
+
+  test("a reply that repeats itself is stopped, says so, offers to write it again and never to continue it, and stays so after a reload", async ({ page }) => {
+    const convo = await makeConversation(page);
+    const [first, second] = ["She called us all.", "She helped us all."];
+    const loop = Array.from({ length: 60 }, (_, i) => `${i % 2 ? second : first} `);
+    await scriptModel(page, "run", [{ pieces: ["*She puts the letter down.* ", "Sit down first. ", ...loop], every: 30, stop: "maxTokens" }]);
+    await open(page, `/chat/${convo.id}`);
+    await send(page, "What happened that night?");
+
+    const check = async () => {
+      const reply = messages(page).nth(2);
+      await expect(reply.getByText("This reply was stopped because it was repeating itself.")).toBeVisible();
+      // What came before the repeat, with its first time.
+      await expect(reply).toContainText(`Sit down first. ${first} ${second}`);
+      expect([await timesIn(page, first), await timesIn(page, second)]).toEqual([1, 1]);
+      await expect(reply.getByRole("button", { name: "Try again", exact: true })).toBeVisible();
+      await expect(reply.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0);
+      await expect(reply.getByTitle("Continue the reply")).toHaveCount(0);
+      await expect(reply.getByText("interrupted", { exact: true })).toHaveCount(0);
+      expect(await sideways(page)).toEqual([]);
+    };
+    await check();
+    await page.reload();
+    await expect(messages(page)).toHaveCount(3);
+    await check();
+    // The host was asked to stop it: the loop is not written to its end.
+    const run = await page.evaluate(() => {
+      const { store } = window.evermindFake!;
+      store.pull();
+      return store.model.runs[0];
+    });
+    expect(run.cancelledAt).not.toBeNull();
+
+    // Written again beside it, by one more ask of the model.
+    await scriptModel(page, "run", [{ pieces: ["She left before dawn."] }]);
+    await messages(page).nth(2).getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(messages(page).nth(2)).toContainText("She left before dawn.");
+    await expect(messages(page).nth(2)).toContainText("2/2");
+    await expect(messages(page).nth(2).getByText("This reply was stopped because it was repeating itself.")).toHaveCount(0);
+    expect(await hostRuns(page)).toBe(2);
+  });
+
+  test("before the first word the page says that the model is thinking, and for how long, after a reload too", async ({ page }) => {
+    const convo = await makeConversation(page, { name: "Juno" });
+    await scriptModel(page, "run", [{ pieces: ["At ", "last."], reasons: true, firstAfter: 14_000 }]);
+    await open(page, `/chat/${convo.id}`);
+    await send(page, "Think about it.");
+
+    const waits = page.getByText(/^Juno is thinking… \d+ s$/);
+    await expect(waits).toBeVisible();
+    const seconds = async () => Number(/(\d+) s$/.exec(await waits.innerText())![1]);
+    const before = await seconds();
+    await page.reload();
+    await expect(waits).toBeVisible();
+    // Counted from when the turn began, not from when this page opened.
+    expect(await seconds()).toBeGreaterThanOrEqual(before);
+    await expect(messages(page)).toHaveCount(3, { timeout: 20_000 });
+    await expect(messages(page).nth(2)).toContainText("At last.");
+    await expect(page.getByText("is thinking")).toHaveCount(0);
+    expect(await hostRuns(page)).toBe(1);
+  });
+
+  test("two messages left without a reply lose their mark together once one comes", async ({ page }) => {
+    const convo = await makeConversation(page);
+    await scriptModel(page, "run", [{ pieces: [], stop: "contentFilter" }, { pieces: [], stop: "contentFilter" }, { pieces: ["I heard you both times."] }]);
+    await open(page, `/chat/${convo.id}`);
+    const marks = page.locator("[data-unanswered-mark]");
+    await send(page, "Are you there?");
+    await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+    await send(page, "Hello?");
+    await expect(messages(page)).toHaveCount(3);
+    await expect(marks).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+
+    await send(page, "Answer me.");
+    await expect(messages(page)).toHaveCount(5);
+    await expect(messages(page).nth(4)).toContainText("I heard you both times.");
+    await expect(marks).toHaveCount(0);
+    await page.reload();
+    await expect(messages(page)).toHaveCount(5);
+    await expect(marks).toHaveCount(0);
+    // Kept so, and not only drawn so: with the reply cut away, no older message says it waits.
+    const root = await stored<{ tail: { role: string; meta: Record<string, unknown> }[] }>(page, `c/${convo.id}`);
+    expect(root!.tail.map((m) => "unanswered" in m.meta)).toEqual([false, false, false, false, false]);
+  });
 });
 
 test.describe("at 320 px", () => {
