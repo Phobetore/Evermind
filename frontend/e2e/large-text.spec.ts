@@ -94,6 +94,30 @@ for (const locale of [...LOCALES, "es"] as const) {
       await button.click();
     }
   });
+
+  test(`the folded row names the mode and the pen whole, a line each at most two, where the page is tall enough, in ${locale}`, async ({ page, request }) => {
+    const convo = await makeConversation(request);
+    await large(page, locale);
+    await page.goto(`/#/chat/${convo.id}`);
+    await at32(page);
+    await page.getByRole("button", { name: t("chat.input.more", undefined, locale), exact: true }).click();
+    const names = [t("chat.input.modes.say.short", undefined, locale), t("chat.input.penLabel", undefined, locale)];
+    /** How wide each name is, the room its button gives it, and on how many lines it is drawn. */
+    const measured = () => Promise.all(names.map((name) =>
+      page.getByRole("button", { name, exact: true }).locator("span").evaluate((words) => {
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+        return { name: words.textContent, needed: words.scrollWidth, room: words.clientWidth, lines };
+      })));
+    for (const each of await measured()) {
+      expect.soft(each.needed, `"${each.name}" is cut`).toBeLessThanOrEqual(each.room);
+      expect.soft(each.lines, `"${each.name}" on too many lines`).toBeLessThanOrEqual(2);
+    }
+    // Lower than 500px, a second line would take the story's: the names are cut there, on purpose.
+    await page.setViewportSize({ width: 320, height: 480 });
+    await expect.poll(async () => (await measured()).map((each) => each.lines)).toEqual([1, 1]);
+  });
 }
 
 /** Puts in the card form all it can draw: two tags and several openings, an entry saved with its

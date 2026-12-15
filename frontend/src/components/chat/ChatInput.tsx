@@ -264,9 +264,11 @@ export function ChatInput({
   // In px, as the header's: under a root of 32px, sizes in rem would make each button twice as wide.
   const square = "btn btn-ghost size-[44px] min-h-0 shrink-0 !rounded-2xl !p-0 sm:size-[48px]";
   // The two of the folded row, which say their name: a line each where both names do not fit on one, and
-  // under that same root no taller than a name needs. Not on a page too low for two lines, which would
-  // hide the story: there the names are cut.
+  // under that same root no taller than a name needs. A name longer than its line goes on to a second
+  // rather than be cut. Not on a page too low for two lines, which would hide the story: there the
+  // buttons share a line and the names are cut.
   const named = "btn btn-ghost min-h-[44px] min-w-0 max-w-full flex-1 !rounded-2xl !px-[min(1.1rem,18px)] !py-[6px] [@media(min-height:500px)]:flex-auto";
+  const wording = "truncate text-center [@media(min-height:500px)]:whitespace-normal [@media(min-height:500px)]:break-words";
   return (
     // A container: under 18rem of its own width the mode and the pen fold into "+", under 240px the
     // box takes a line of its own. Asked of the box, not of the screen: the side panel narrows it too.
@@ -301,7 +303,7 @@ export function ChatInput({
             disabled={busy || sending}
           >
             <ModeIcon className="size-[18px] shrink-0" />
-            <span className="truncate">{t(MODES[mode].shortKey)}</span>
+            <span className={wording}>{t(MODES[mode].shortKey)}</span>
           </button>
           <button
             className={named}
@@ -314,7 +316,7 @@ export function ChatInput({
             disabled={busy || sending || ghostwriting}
           >
             <PenLine className="size-[18px] shrink-0" />
-            <span className="truncate">{t("chat.input.penLabel")}</span>
+            <span className={wording}>{t("chat.input.penLabel")}</span>
           </button>
         </div>
       )}
