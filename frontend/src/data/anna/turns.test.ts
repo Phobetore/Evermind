@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { BUILT_IN } from "@/engine/ways";
 import type { Message, TurnEvent } from "@/types";
 import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
 import { openWindow } from "./fake/window";
 import type { Script } from "./fake/model";
-import { hostReply } from "./model";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -1387,9 +1385,9 @@ async function settled<T>(work: Promise<T>, most = 10 * MINUTE): Promise<T> {
 describe("write for me", () => {
   test("write for me gives the person's next message, the names swapped", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("complete", { pieces: ["Alex: I take ", "the bread.\nAna: Thanks."] });
+    store.model.queue("stream", { pieces: ["Alex: I take ", "the bread.\nAna: Thanks."] });
     expect(await settled(a.data.turns.impersonate(id))).toEqual({ text: "I take the bread." });
-    const [call] = store.model.completions;
+    const [call] = store.model.streams;
     // The character's turns go as the person's, and the person's as the model's.
     expect(call.request.messages).toEqual([{ role: "user", content: "Welcome." }]);
     expect(call.request.systemPrompt).toContain("Alex");
@@ -1398,13 +1396,13 @@ describe("write for me", () => {
 
   test("write for me saves nothing and marks nothing", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("complete", { pieces: ["I wave."] });
+    store.model.queue("stream", { pieces: ["I wave."] });
     const before = await server(store).storage.list({ prefix: "" });
     a.calls.length = 0;
     await settled(a.data.turns.impersonate(id));
     expect(count(a, "set")).toBe(0);
     expect(count(a, "delete")).toBe(0);
-    expect(store.model.completions[0].mark).toBeNull();
+    expect(store.model.streams[0].mark).toBeNull();
     expect(await server(store).storage.list({ prefix: "" })).toEqual(before);
     expect(await messagesOf(a, id)).toHaveLength(1);
   });
@@ -1418,7 +1416,7 @@ describe("write for me", () => {
 
   test("write for me that gets an empty answer says so, and one that only ran out of room says that", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("complete", { pieces: ["  "] }, { pieces: ["Alex:"] }, { pieces: [], stop: "maxTokens" });
+    store.model.queue("stream", { pieces: ["  "] }, { pieces: ["Alex:"] }, { pieces: [], stop: "maxTokens" });
     await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_empty", status: 502 });
     // Nothing left once the person's name is taken off: as empty.
     await expect(settled(a.data.turns.impersonate(id))).rejects.toMatchObject({ kind: "model_empty" });
@@ -1427,18 +1425,19 @@ describe("write for me", () => {
 
   test("write for me follows the conversation's own way: its ceiling, and the turns it reads", async () => {
     const { store, a, id } = await scene();
-    // A way of its own, not the one offered to new conversations: another room, fewer turns read.
+    // A way of its own, not the one offered to new conversations: another room, under the pen's, and
+    // fewer turns read.
+    await settled(a.data.ways.update("light", { reply_room: 300 } as never));
     await settled(a.data.conversations.update(id, { play_style: "light", play_overrides: { history_limit: 2 } } as never));
     for (const [n, text] of ["One.", "Two.", "Three.", "Four."].entries()) {
       await a.story.append(id, {
         id: a.kv.id32(), role: n % 2 ? "user" : "assistant", variants: [text], active_index: 0, meta: {}, created_at: "x",
       }, `m${n}`);
     }
-    store.model.queue("complete", { pieces: ["I wave."] });
+    store.model.queue("stream", { pieces: ["I wave."] });
     await settled(a.data.turns.impersonate(id));
-    const { request } = store.model.completions[0];
-    expect(hostReply(BUILT_IN.light.reply_room).sent).not.toBe(hostReply(BUILT_IN.balanced.reply_room).sent);
-    expect(request.maxTokens).toBe(hostReply(BUILT_IN.light.reply_room).sent);
+    const { request } = store.model.streams[0];
+    expect(request.maxTokens).toBe(300);
     expect(request.messages.map((m: { content: string }) => m.content)).toEqual(["Three.", "Four."]);
   });
 

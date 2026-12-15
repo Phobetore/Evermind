@@ -10,9 +10,10 @@
  *  of that version is known. A reply that repeats itself is stopped where it is seen to, at the host
  *  as here, and keeps what came before with the first time of the repeat; a page that takes over one
  *  stopped so finds the repeat again in what it reads back, before it judges how the run ended. */
+import { penCeiling } from "@/engine/reserve";
 import {
-  continuationShown, foldAgain, joinsTurn, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded, turnContext, turnOutcome,
-  turnPerf, turnShape, whyUnwritten, type RepeatStop, type TurnMessage, type TurnShape,
+  continuationShown, foldAgain, joinsTurn, penOutcome, penStoppedAtRepeat, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded,
+  turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type RepeatStop, type TurnMessage, type TurnShape,
 } from "@/engine/service";
 import { stripThought, trimReply, type PromptStats } from "@/engine/chat";
 import { buildImpersonatePayload } from "@/engine/payloads";
@@ -29,8 +30,8 @@ import { countedBefore, learn, readLearned, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
-  cancelRun, closeSession, complete, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH,
-  unwritten, type ModelEvent, type Usage,
+  cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
+  type ModelEvent, type PlainCall, type Usage,
 } from "./model";
 import { scheduleIfDue } from "./pass";
 import { learnedFor, names, outlook, readInputs, sessionPrompt, turnPrompt } from "./prompt";
@@ -60,6 +61,7 @@ const turnRunning = () => new DataError("A reply is still being written.", { kin
 /** The edition's words for an end the engine names, the kind being what the interface reads. */
 const SAID: Record<string, string> = {
   model_empty: "The model gave no reply.",
+  model_only_thought: "The model spent its whole answer thinking and wrote nothing.",
   nothing_added: "The model added nothing.",
   model_withheld: "The model's answer was withheld.",
 };
@@ -1398,11 +1400,55 @@ export async function stopBeforeRemoving(conversationId: string): Promise<void> 
   }
 }
 
-/** The person's next message, written by the model for them to read and change, as the server's
- *  `impersonate`: from the conversation's recent turns, the roles swapped, by a plain call under
- *  the way's ceiling. Nothing is kept and no mark is set, as the server keeps nothing of it: the
- *  line only goes in the box. */
-async function impersonate(id: string): Promise<{ text: string }> {
+/** What the pen wrote, read from a plain stream as a reply is, and stopped as one is: each time
+ *  REPEAT_CHECK_CHARS more have come, and once it all came, it is looked at for a repeat. `kept`: what
+ *  is kept of one that repeats itself, fixed where it was seen to; null when it did not. It ends too
+ *  where the character's line begins (`marks`), as a reply ends at the person's: the server asks its
+ *  model to stop there, which this host cannot be asked. Leaving the stream closes it at the host. A
+ *  failure on the way gives none of its words. */
+async function readPen(call: PlainCall, typed: string, speaker: string, other: string, marks: readonly string[]) {
+  let raw = "";
+  let thought = 0;
+  let stop: string | null = null;
+  let model: string | null = null;
+  let kept: string | null = null;
+  let arrived = 0;
+  let looked = 0;
+  const look = () => {
+    looked = arrived;
+    return penStoppedAtRepeat(typed, raw, speaker, other);
+  };
+  for await (const event of stream(call, new AbortController().signal)) {
+    if (event.type === "delta") {
+      raw += event.text;
+      arrived += codePoints(event.text);
+      const said = stripThought(raw);
+      if (marks.some((mark) => said.includes(mark))) {
+        stop = "stop_sequence";
+        break;
+      }
+      if (arrived - looked >= REPEAT_CHECK_CHARS) {
+        kept = look();
+        if (kept !== null) break;
+      }
+    } else if (event.type === "done" || event.type === "failed") {
+      // An end with no words is told as a failure too, with how it ended: the pen's rule says why.
+      if (event.type === "failed" && event.usage === undefined) throw event.error;
+      stop = event.stop ?? null;
+      thought = event.usage?.reasoning ?? 0;
+      model = event.model ?? null;
+    }
+  }
+  if (kept === null && arrived > looked) kept = look();
+  return { raw, thought, stop, model, kept };
+}
+
+/** The person's next message, or what follows `draft`, what they have typed of it, written by the
+ *  model for them to read and change, as the server's `impersonate`: from the conversation's recent
+ *  turns, the roles swapped, by a plain stream. Gives what the model wrote, which the box joins to
+ *  what is typed. Nothing is kept and no mark is set, as the server keeps nothing of it: the line
+ *  only goes in the box. */
+async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   const inputs = await readInputs(id);
   if (!inputs.messages.length) {
     throw new DataError("Nothing to write: the conversation is empty.", { kind: "conversation_empty", status: 400 });
@@ -1412,24 +1458,26 @@ async function impersonate(id: string): Promise<{ text: string }> {
   const { sent, connection } = hostReply(way.reply_room, learned);
   const payload = buildImpersonatePayload({
     character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
-    messages: inputs.messages, connection, history_limit: way.history_limit,
+    messages: inputs.messages, connection, history_limit: way.history_limit, draft,
   });
-  const answer = await complete({
+  // The budget and the story are those of a reply; what the pen may write is its own room.
+  const room = penCeiling({ max_tokens: sent, reasons: learned?.reasons });
+  const call: PlainCall = {
     system: payload.system,
     messages: payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })),
-    model: DEFAULT_MODEL, maxTokens: sent, mark: null,
-  });
-  // A model that showed reasoning, words or none, is learned to, as a reply teaches it: the next
-  // ceiling leaves room for it.
-  if ((answer.usage.reasoning ?? 0) > 0) await learn(answer.model ?? served, () => ({ reasons: 1 }));
+    model: DEFAULT_MODEL, maxTokens: room, mark: null,
+  };
   const who = names(inputs);
   // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
-  const text = trimReply(answer.text, who.user, who.char);
-  if (!text) {
-    throw unwritten({ text, thought: answer.usage.reasoning ?? 0, stop: answer.stop })
-      ?? new DataError("The model did not suggest anything. Try again.", { kind: "model_empty", status: 502 });
+  const pen = await readPen(call, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
+  const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
+  // As a reply teaches it: the next ceiling leaves room for its thinking.
+  if (end.reasons) await learn(pen.model ?? served, () => ({ reasons: 1 }));
+  if (end.failure) {
+    const { kind, reason } = end.failure;
+    throw new DataError(SAID[kind] ?? kind, { kind, status: 502, ...(reason ? { reason } : {}) });
   }
-  return { text };
+  return { text: end.text };
 }
 
 export const turns: DataSource["turns"] = {

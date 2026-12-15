@@ -84,10 +84,10 @@ export type ModelEvent =
   | { type: "meta"; model: string | null; streamId: string | null; thinking?: true }
   | { type: "done"; stop: string | null; usage: Usage; model: string | null }
   /** `atStart`: refused before the host said a thing of it, as a server's refusal carries a status.
-   *  `usage` and `model`: what the host said at an end that has no words, whose reasoning still
-   *  teaches what the model does. `unread`: told by the run's status alone, what it wrote never
-   *  read back: it may have written, and is never asked again. */
-  | { type: "failed"; error: DataError; atStart?: true; unread?: true; usage?: Usage; model?: string | null };
+   *  `stop`, `usage` and `model`: what the host said at an end that has no words, whose reasoning
+   *  still teaches what the model does. `unread`: told by the run's status alone, what it wrote
+   *  never read back: it may have written, and is never asked again. */
+  | { type: "failed"; error: DataError; atStart?: true; unread?: true; stop?: string | null; usage?: Usage; model?: string | null };
 
 export type PlainCall = { system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null };
 
@@ -616,7 +616,7 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
         // As a turn ends: one of blanks wrote.
         const why = text === "" ? unwritten({ text, thought: usage.reasoning ?? 0, stop }) : null;
         const model = typeof frame.model === "string" && frame.model ? frame.model : null;
-        yield why ? { type: "failed", error: why, usage, model } : { type: "done", stop, usage, model };
+        yield why ? { type: "failed", error: why, stop, usage, model } : { type: "done", stop, usage, model };
         return;
       }
     }

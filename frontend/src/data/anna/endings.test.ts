@@ -423,7 +423,7 @@ describe("what the host counts teaches the page its model", () => {
 
   test("a pen whose model counted reasoning teaches it reasons, words or none: the next turn sends no ceiling", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("complete", { pieces: [], usage: { prompt: 500, completion: 40, reasoning: 40 } });
+    store.model.queue("stream", { pieces: [], usage: { prompt: 500, completion: 40, reasoning: 40 } });
     const refused = await new Promise<unknown>((resolve) => {
       a.data.turns.impersonate(id).then(() => resolve(null), resolve);
       void vi.advanceTimersByTimeAsync(MINUTE);
@@ -438,7 +438,7 @@ describe("what the host counts teaches the page its model", () => {
 
   test("a pen teaches the model the host served it, not the one the story was served", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("complete", { pieces: ["I nod."], model: "pen-model", usage: { prompt: 500, completion: 40, reasoning: 40 } });
+    store.model.queue("stream", { pieces: ["I nod."], model: "pen-model", usage: { prompt: 500, completion: 40, reasoning: 40 } });
     let written = false;
     void a.data.turns.impersonate(id).then(() => (written = true));
     await until(() => written);
@@ -460,11 +460,11 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.runs[1].maxTokens).toBeNull();
     expect(((await lastOf(a, id)).meta.context as { reply_room: number }).reply_room).toBe(1024 + thinkingAllowance(row));
     // The pen is given the same room, as the server gives it.
-    store.model.queue("complete", { pieces: ["I nod."] });
+    store.model.queue("stream", { pieces: ["I nod."] });
     let written = false;
     void a.data.turns.impersonate(id).then(() => (written = true));
     await until(() => written);
-    expect(store.model.completions.at(-1)!.request).not.toHaveProperty("maxTokens");
+    expect(store.model.streams.at(-1)!.request).not.toHaveProperty("maxTokens");
   });
 
   test("a reply taken over by the next window teaches as the one that sent it would have", async () => {
