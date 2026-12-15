@@ -71,6 +71,12 @@ export {
   titleGiven,
   turnContext,
   joinsTurn,
+  alsoAnswered,
+  rewrittenMeta,
+  continuationShown,
+  textAdded,
+  stoppedAtRepeat,
+  REPEAT_CHECK_CHARS,
 } from "./service";
 export { outlookWithoutAi } from "./outlook";
 export * from "./defaults";
@@ -80,7 +86,9 @@ export type { MemoryPlan, KnownFact } from "./memoryChanges";
 export type { CardField, CardProgress, CardEnd, CardFailure, BriefRefusal } from "./cardJob";
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";
 export type { ReserveModel, Ceiling } from "./reserve";
-export type { TurnMessage, TurnShape, CeilingCut, RepeatMark, TurnOutcome, TurnPerf, TurnContext } from "./service";
+export type {
+  TurnMessage, TurnShape, CeilingCut, RepeatMark, RepeatStop, TurnOutcome, TurnPerf, TurnContext,
+} from "./service";
 export type { OutlookStory, OutlookConversation, Reading } from "./outlook";
 export type { Searched } from "./excerpt";
 export type { BackdropRow, BackdropFields, BackdropWrites } from "./backdrop";

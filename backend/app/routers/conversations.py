@@ -16,6 +16,7 @@ from ..repositories import models as models_repo
 from ..repositories import personas as personas_repo
 from ..repositories import ways as ways_repo
 from ..services import backdrop, media, memory_service, outlook, turns
+from ..services.chat_service import rewritten_meta
 
 router = APIRouter(prefix="/api", tags=["conversations"])
 
@@ -185,22 +186,9 @@ async def patch_message(message_id: str, payload: MessagePatch,
     if payload.content is not None:
         variants = list(message["variants"])
         variants[index] = payload.content
-        # Words of the person's are not where the max tokens cut the model's. Cut short by a stop
-        # or a failure, it stays so: the rewrite may only have put a typo right.
-        # Nor why they cut it (``cut``), which goes with the mark. Nor where a repeat stopped it
-        # (``repeated``): what a model is sent of it would be the words before the rewrite.
-        marks = {key: dict((message["meta"] or {}).get(key) or {})
-                 for key in ("ceiling", "cut", "repeated")}
-        if any(str(index) in mark for mark in marks.values()):
-            meta = {k: v for k, v in message["meta"].items() if k not in marks}
-            for key, mark in marks.items():
-                mark.pop(str(index), None)
-                if mark:
-                    meta[key] = mark
-        # Nor what the server read of the words it was sent, for the version it names.
-        truncated = (message["meta"] or {}).get("truncated")
-        if isinstance(truncated, dict) and truncated.get("version") == index:
-            meta = {k: v for k, v in (meta or message["meta"]).items() if k != "truncated"}
+        rewritten = rewritten_meta(message["meta"], index)
+        if rewritten != (message["meta"] or {}):
+            meta = rewritten
     # A swipe shows other words; not an edit, where a typo put right would undo every pass since.
     return await repo.update_message(db, message_id, variants=variants,
                                      active_index=payload.active_index, meta=meta,

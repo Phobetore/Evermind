@@ -149,6 +149,12 @@ const ADAPTERS: Record<string, Adapter> = {
   title_given: via(["titleGiven"], (i) => engine.titleGiven(i.current, i.title)),
   turn_context: via(["turnContext"], (i) => engine.turnContext(i.stats, i.reserve, i.history_limit)),
   joins_turn: via(["joinsTurn"], (i) => engine.joinsTurn(i.running_mode, i.running_client_id, i.mode, i.client_id)),
+  also_answered: via(["alsoAnswered"], (i) => engine.alsoAnswered(i.history, i.answering)),
+  rewritten_meta: via(["rewrittenMeta"], (i) => engine.rewrittenMeta(i.meta, i.index)),
+  continuation_shown: via(["continuationShown"], (i) => engine.continuationShown(i.existing, i.raw, i.sure)),
+  text_added: via(["textAdded"], (i) => engine.textAdded(i.raw, i.existing, i.continue_mode, i.char_name, i.user_name)),
+  stopped_at_repeat: via(["stoppedAtRepeat"], (i) => engine.stoppedAtRepeat(i.existing, i.added)),
+  repeat_check_chars: via([], () => engine.REPEAT_CHECK_CHARS),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),

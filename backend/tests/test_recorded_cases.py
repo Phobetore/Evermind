@@ -186,6 +186,10 @@ def turn_outcome(text, thought, stop, error_kind, stopped, continue_mode, wrote,
     return {**end, "failure": failure}
 
 
+def repeat_check_chars():
+    return chat_service.REPEAT_CHECK_CHARS
+
+
 def backdrop_request(row, fields):
     # The request is refused whole when it asks for a picture there is none of.
     if backdrop.no_wallpaper(row, fields):
@@ -389,6 +393,8 @@ FUNCTIONS = {f.__name__: f for f in (
     chat_service.turn_shape, chat_service.saved_version,
     chat_service.fold_again, turn_outcome, chat_service.turn_perf,
     chat_service.unanswered_meta, chat_service.title_given, chat_service.turn_context,
+    chat_service.also_answered, chat_service.rewritten_meta, chat_service.continuation_shown,
+    chat_service.text_added, chat_service.stopped_at_repeat, repeat_check_chars,
     turns.joins_turn,
     card_text.card_excerpt, card_text.cards_found, card_text.fold,
     backdrop_request, backdrop.new_picture, cleared_backdrop,

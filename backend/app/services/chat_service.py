@@ -170,6 +170,76 @@ def unanswered_meta(meta: dict, why) -> dict:
     return meta
 
 
+def also_answered(history: list[dict], answering: str) -> list[str]:
+    """The ids of the person's other messages a reply to ``answering`` answers too, the newest
+    first: those said since the last reply that still say they wait for one. ``history``: the
+    story the reply is written on."""
+    found = []
+    for message in reversed(history):
+        if message["role"] != "user":
+            break
+        if message["id"] != answering and "unanswered" in (message.get("meta") or {}):
+            found.append(message["id"])
+    return found
+
+
+def rewritten_meta(meta: dict | None, index: int) -> dict:
+    """A reply's meta once the person has rewritten its version ``index`` by hand. Words of the
+    person's are not where the max tokens cut the model's (``ceiling``), nor why (``cut``), nor
+    where a repeat stopped it (``repeated``): what a model is sent of it would be the words before
+    the rewrite. Nor what the server read of the words it was sent (``truncated``), for the version
+    it names. Cut short by a stop or a failure, it stays so: the rewrite may only have put a typo
+    right."""
+    meta = meta or {}
+    marks = {key: dict(meta.get(key) or {}) for key in ("ceiling", "cut", "repeated")}
+    if any(str(index) in mark for mark in marks.values()):
+        meta = {k: v for k, v in meta.items() if k not in marks}
+        for key, mark in marks.items():
+            mark.pop(str(index), None)
+            if mark:
+                meta[key] = mark
+    truncated = meta.get("truncated")
+    if isinstance(truncated, dict) and truncated.get("version") == index:
+        meta = {k: v for k, v in meta.items() if k != "truncated"}
+    return meta
+
+
+def continuation_shown(existing: str, raw: str, sure: bool) -> dict:
+    """What a page is shown of a continuation once ``raw`` has arrived: ``added``, what it adds to
+    the reply ``existing``, joined to it, as far as that is sure, or None while its start is held
+    back: until what it says again of the reply is known, unless it is ``sure``, known before or
+    nothing more to come. No space at its end yet, for a closing mark that follows takes it away
+    with it. ``thinking``: nothing but thinking has come, which a model may write into it first: it
+    is never shown, as a reply's is not."""
+    body = strip_thought(raw)
+    if not body:
+        return {"added": None, "thinking": raw.lstrip().startswith("<think>")}
+    if not sure and not continuation_settled(existing, body):
+        return {"added": None, "thinking": False}
+    return {"added": join_continuation(existing, body)[len(existing):].rstrip(), "thinking": False}
+
+
+def text_added(raw: str, existing: str, continue_mode: bool, char_name: str, user_name: str) -> str:
+    """What a turn whose model wrote ``raw`` adds to the message, as it is saved: the reply trimmed,
+    and a continuation joined to ``existing``, the version it goes on with."""
+    body = trim_reply(raw, char_name=char_name, user_name=user_name)
+    return join_continuation(existing, body)[len(existing):] if continue_mode else body
+
+
+def stopped_at_repeat(existing: str, added: str) -> dict | None:
+    """Whether a reply repeats itself, read as it would be saved: ``added`` after ``existing``, the
+    version a continuation goes on with. None when it does not; otherwise ``kept``, what is kept of
+    what was added: what came before the repeat, with its first time, and ``sent``, what a model is
+    sent of the version so stopped. Only what was added is cut, never the reply before it: a repeat
+    placed inside that reply keeps nothing of it."""
+    full = existing + added
+    whole = cut_repeat(full)
+    if whole is None:
+        return None
+    # ``sent`` is read on what arrived: what is kept no longer holds the repeat to find it by.
+    return {"kept": whole[len(existing):], "sent": cut_before_repeat(full) or whole}
+
+
 def saved_version(target: dict | None, index: int, body: str, existing: str, continue_mode: bool,
                   ending: dict | None, at_ceiling: bool, sent: int | None,
                   cut: dict | None, repeated: dict | None = None) -> dict:
@@ -519,12 +589,10 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         """The reply answers every message of the person's since the last one, not only the newest:
         one left without its reply keeps its mark until then."""
         await say_unanswered(None)
+        also = also_answered(history, answering["id"])
         for m in reversed(history):
-            if m["role"] != "user":
-                break
-            if m["id"] != answering["id"] and "unanswered" in (m.get("meta") or {}):
-                meta = {k: v for k, v in m["meta"].items() if k != "unanswered"}
-                await convo_repo.update_message(db, m["id"], meta=meta)
+            if m["id"] in also:
+                await convo_repo.update_message(db, m["id"], meta=unanswered_meta(m["meta"], None))
 
     def failed(why: dict) -> dict:
         """What the person is told of a reply that did not come, with what helps: the ceiling an
@@ -662,15 +730,10 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         first time. Only what the turn adds is cut, never the reply a continuation goes on with.
         ``figures``: the call's, which then say it was cut."""
         nonlocal kept, sent
-        full = existing + added_text()
-        whole = cut_repeat(full)
-        if whole is None:
+        stopped_at = stopped_at_repeat(existing, added_text())
+        if stopped_at is None:
             return False
-        # A repeat placed inside the reply a continuation goes on with keeps nothing of what it
-        # adds: what is kept ends before that place.
-        kept = whole[len(existing):]
-        # Read on what arrived: what is kept no longer holds the repeat to find it by.
-        sent = cut_before_repeat(full) or whole
+        kept, sent = stopped_at["kept"], stopped_at["sent"]
         turn.replace(existing + kept)
         if figures is not None:
             # On the call's row, as for a reply its ceiling cut: it did not end on its own. Said
@@ -680,24 +743,19 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         return True
 
     def show(ended: bool = False) -> None:
-        """Shows what a continuation adds to the reply, joined to it, as far as that is sure:
-        nothing while its start is held, unless it has ``ended``; and no space at its end yet, for
-        a closing mark that follows takes it away with it. Thinking a model writes into it first
-        is never shown, as a reply's is not: the reply it goes on with is shown meanwhile. Nothing
-        more once what is kept of a repeat is fixed."""
+        """Shows what a continuation adds to the reply, as ``continuation_shown`` says it: the
+        reply it goes on with is shown while its start is held or its model thinks, unless it has
+        ``ended``. Nothing more once what is kept of a repeat is fixed."""
         nonlocal holding, shown
         if kept is not None:
             return
-        raw = "".join(chunks)
-        body = strip_thought(raw)
-        if not body:
-            if raw.lstrip().startswith("<think>"):
-                turn.think()
-            return
-        if holding and not ended and not continuation_settled(existing, body):
+        sight = continuation_shown(existing, "".join(chunks), ended or not holding)
+        if sight["thinking"]:
+            turn.think()
+        added = sight["added"]
+        if added is None:
             return
         holding = False
-        added = join_continuation(existing, body)[len(existing):].rstrip()
         if len(added) > len(shown):
             turn.add(added[len(shown):])
             shown = added
@@ -707,8 +765,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         and only what is kept once it was seen to repeat itself."""
         if kept is not None:
             return kept
-        body = trim_reply("".join(chunks), char_name=char_name, user_name=user_name)
-        return join_continuation(existing, body)[len(existing):] if continue_mode else body
+        return text_added("".join(chunks), existing, continue_mode, char_name, user_name)
 
     async def save(ending: dict | None = None, at_ceiling: bool = False,
                    repeated: dict | None = None) -> None:

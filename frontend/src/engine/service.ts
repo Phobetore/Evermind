@@ -4,10 +4,10 @@
 // a whole reply measured. Arguments in Python's order. Python's `x or y` falls back on 0, ""
 // and null alike, and is kept so.
 
-import { activeContent, autoTitle, CONTINUE_INSTRUCTION } from "./chat";
+import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, trimReply } from "./chat";
 import type { PromptStats } from "./chat";
-import { cutRepeat } from "./repeats";
-import { pyRound, pyStrip } from "./text";
+import { cutBeforeRepeat, cutRepeat } from "./repeats";
+import { pyLstrip, pyRound, pyRstrip, pyStrip, stripThought } from "./text";
 import { estimateTokens } from "./tokens";
 
 /** A message of the story as the turn reads it. */
@@ -180,6 +180,85 @@ const length = (s: string) => [...s].length;
 export interface RepeatMark {
   model_id: string | null;
   sent: string;
+}
+
+/** The ids of the person's other messages a reply to `answering` answers too, the newest first:
+ *  those said since the last reply that still say they wait for one. `history`: the story the
+ *  reply is written on. */
+export function alsoAnswered(
+  history: readonly { id: string; role: string; meta?: Record<string, unknown> | null }[],
+  answering: string,
+): string[] {
+  const found: string[] = [];
+  for (let i = history.length - 1; i >= 0 && history[i].role === "user"; i--) {
+    const { id, meta } = history[i];
+    if (id !== answering && Object.hasOwn(record(meta), "unanswered")) found.push(id);
+  }
+  return found;
+}
+
+/** A reply's meta once the person has rewritten its version `index` by hand. Words of the person's
+ *  are not where the max tokens cut the model's (`ceiling`), nor why (`cut`), nor where a repeat
+ *  stopped it (`repeated`): what a model is sent of it would be the words before the rewrite. Nor
+ *  what was read of the words sent (`truncated`), for the version it names. Cut short by a stop or
+ *  a failure, it stays so: the rewrite may only have put a typo right. */
+export function rewrittenMeta(meta: Record<string, unknown> | null, index: number): Record<string, unknown> {
+  let out: Record<string, unknown> = { ...record(meta) };
+  const at = String(index);
+  const marks = ["ceiling", "cut", "repeated"].map((key): [string, Record<string, unknown>] => [key, { ...record(out[key]) }]);
+  if (marks.some(([, mark]) => Object.hasOwn(mark, at))) {
+    out = Object.fromEntries(Object.entries(out).filter(([key]) => !marks.some(([name]) => name === key)));
+    for (const [key, mark] of marks) {
+      delete mark[at];
+      if (Object.keys(mark).length) out[key] = mark;
+    }
+  }
+  if (record(out.truncated).version === index) delete out.truncated;
+  return out;
+}
+
+/** What a page is shown of a continuation once `raw` has arrived: `added`, what it adds to the
+ *  reply `existing`, joined to it, as far as that is sure, or null while its start is held back:
+ *  until what it says again of the reply is known, unless it is `sure`, known before or nothing
+ *  more to come. No space at its end yet, for a closing mark that follows takes it away with it.
+ *  `thinking`: nothing but thinking has come, which a model may write into it first: it is never
+ *  shown, as a reply's is not. */
+export function continuationShown(existing: string, raw: string, sure: boolean): { added: string | null; thinking: boolean } {
+  const body = stripThought(raw);
+  if (!body) return { added: null, thinking: pyLstrip(raw).startsWith("<think>") };
+  if (!sure && !continuationSettled(existing, body)) return { added: null, thinking: false };
+  return { added: pyRstrip(joinContinuation(existing, body).slice(existing.length)), thinking: false };
+}
+
+/** What a turn whose model wrote `raw` adds to the message, as it is saved: the reply trimmed, and
+ *  a continuation joined to `existing`, the version it goes on with. */
+export function textAdded(raw: string, existing: string, continueMode: boolean, charName: string, userName: string): string {
+  const body = trimReply(raw, charName, userName);
+  return continueMode ? joinContinuation(existing, body).slice(existing.length) : body;
+}
+
+/** A reply in progress is looked at for a repeat each time this many characters more have arrived,
+ *  and once more at its end: a loop is stopped some forty words after it is plain, not paid for to
+ *  the ceiling. */
+export const REPEAT_CHECK_CHARS = 200;
+
+/** What is kept of what a turn added to a reply that repeats itself, and what a model is sent of
+ *  the version so stopped. */
+export interface RepeatStop {
+  kept: string;
+  sent: string;
+}
+
+/** Whether a reply repeats itself, read as it would be saved: `added` after `existing`, the version
+ *  a continuation goes on with. Null when it does not; otherwise what is kept of what was added:
+ *  what came before the repeat, with its first time. Only what was added is cut, never the reply
+ *  before it: a repeat placed inside that reply keeps nothing of it. */
+export function stoppedAtRepeat(existing: string, added: string): RepeatStop | null {
+  const full = existing + added;
+  const whole = cutRepeat(full);
+  if (whole === null) return null;
+  // `sent` is read on what arrived: what is kept no longer holds the repeat to find it by.
+  return { kept: whole.slice(existing.length), sent: cutBeforeRepeat(full) || whole };
 }
 
 /** The versions, the one shown and the meta that a save writes of a reply: `body` what the turn

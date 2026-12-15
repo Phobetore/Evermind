@@ -4878,6 +4878,836 @@
     "sent": null,
     "reserve": 4096
    }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "nothing has come yet",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "words that may be the reply's end said again are held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the same words are shown joined once nothing more comes",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui",
+    "sure": true
+   },
+   "expected": {
+    "added": " \"comme un homme qui",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the reply's end said again is left out once more words come",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui compte ses sous.",
+    "sure": false
+   },
+   "expected": {
+    "added": " ses sous.",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a start that says nothing again is shown at once",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "Puis il les",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il les",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a space at the end is not shown yet",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "Puis il les ",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il les",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "nothing but a quote yet is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "« ",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the quote that closes a repeat is left out, with the space before it",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "« comme un homme qui compte ses sous. » Puis",
+    "sure": false
+   },
+   "expected": {
+    "added": " ses sous. Puis",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the reply's end said again and nothing more adds nothing",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "...comme un homme qui compte",
+    "sure": true
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking tag still arriving is neither shown nor said",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<thi",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking being written is said and never shown",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": " <think>Il faut qu'il compte",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": true
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking being written is never shown, even once nothing more comes",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<think>Il faut qu'il compte",
+    "sure": true
+   },
+   "expected": {
+    "added": null,
+    "thinking": true
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "what follows a thinking is shown joined, and the thinking is no longer said",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<think>Il faut qu'il compte encore.</think>\nPuis il les range",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il les range",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking closed with nothing after it yet is still said",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<think>Il compte.</think>",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": true
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "more of a version with nothing in it is shown as it comes",
+   "input": {
+    "existing": "",
+    "raw": "Il entre",
+    "sure": false
+   },
+   "expected": {
+    "added": "Il entre",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a reply that ends on a space takes no second one",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ",
+    "raw": " Puis il part",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il part",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an emoji at the join is never cut",
+   "input": {
+    "existing": "Il sourit 🙂",
+    "raw": "🙂 Puis il part",
+    "sure": false
+   },
+   "expected": {
+    "added": " 🙂 Puis il part",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "text_added",
+   "name": "a reply without its name, its blanks at the end and the person's line",
+   "input": {
+    "raw": "Ana: Du pain frais.  \nAlex: Merci.\n",
+    "existing": "",
+    "continue_mode": false,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": "Du pain frais."
+  },
+  {
+   "fn": "text_added",
+   "name": "a reply without the thinking written before it",
+   "input": {
+    "raw": "<think>Du pain ?</think> Oui, du pain.",
+    "existing": "",
+    "continue_mode": false,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": "Oui, du pain."
+  },
+  {
+   "fn": "text_added",
+   "name": "a reply that only thought adds nothing",
+   "input": {
+    "raw": "<think>Du pain ?",
+    "existing": "",
+    "continue_mode": false,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply, joined by a space",
+   "input": {
+    "raw": "Puis il les range. ",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " Puis il les range."
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply without what it says again",
+   "input": {
+    "raw": "\"comme un homme qui compte ses sous. Puis il les range.",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " ses sous. Puis il les range."
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply that only says it again adds nothing",
+   "input": {
+    "raw": "comme un homme qui compte",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply whose name opens it",
+   "input": {
+    "raw": "Ana: ses sous.",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " ses sous."
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a healthy reply is not stopped",
+   "input": {
+    "existing": "",
+    "added": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord."
+   },
+   "expected": null
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a reply that repeats itself keeps what came before and its first time",
+   "input": {
+    "existing": "",
+    "added": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés."
+   },
+   "expected": {
+    "kept": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "sent": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord."
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a reply that repeats itself from its start keeps its first time, and that is sent",
+   "input": {
+    "existing": "",
+    "added": "Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,"
+   },
+   "expected": {
+    "kept": "Elle frappe",
+    "sent": "Elle frappe"
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "more of a reply that repeats itself is cut, never the reply",
+   "input": {
+    "existing": "She opens the door",
+    "added": " *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés."
+   },
+   "expected": {
+    "kept": " *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "sent": "She opens the door *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord."
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a repeat placed inside the reply keeps nothing of what is added",
+   "input": {
+    "existing": "Elle frappe, elle frappe",
+    "added": " elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe,"
+   },
+   "expected": {
+    "kept": "",
+    "sent": "Elle frappe"
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a repeat that begins with what is added keeps nothing of it",
+   "input": {
+    "existing": "*Elle frappe à la porte.*",
+    "added": " Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,"
+   },
+   "expected": {
+    "kept": "",
+    "sent": "*Elle frappe à la porte.*"
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a repeat after an emoji is cut at a whole character",
+   "input": {
+    "existing": "",
+    "added": "Elle sourit 🙂. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés."
+   },
+   "expected": {
+    "kept": "Elle sourit 🙂. Elle nous a appelés.",
+    "sent": "Elle sourit 🙂."
+   }
+  },
+  {
+   "fn": "also_answered",
+   "name": "the only message since the last reply answers no other",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m1"
+   },
+   "expected": []
+  },
+  {
+   "fn": "also_answered",
+   "name": "every message left without its reply since the last one, the newest first",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": {
+        "kind": "model_empty"
+       }
+      }
+     },
+     {
+      "id": "m2",
+      "role": "user",
+      "variants": [
+       "Message 2."
+      ],
+      "active_index": 0,
+      "position": 2,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "variants": [
+       "Message 3."
+      ],
+      "active_index": 0,
+      "position": 3,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m3"
+   },
+   "expected": [
+    "m2",
+    "m1"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "one that no longer waits is passed over, and those before it are not",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m2",
+      "role": "user",
+      "variants": [
+       "Message 2."
+      ],
+      "active_index": 0,
+      "position": 2,
+      "meta": {
+       "client_id": "c"
+      }
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "variants": [
+       "Message 3."
+      ],
+      "active_index": 0,
+      "position": 3,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m3"
+   },
+   "expected": [
+    "m1"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "a mark from before the last reply stays",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "user",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m1",
+      "role": "assistant",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     },
+     {
+      "id": "m2",
+      "role": "user",
+      "variants": [
+       "Message 2."
+      ],
+      "active_index": 0,
+      "position": 2,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "variants": [
+       "Message 3."
+      ],
+      "active_index": 0,
+      "position": 3,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m3"
+   },
+   "expected": [
+    "m2"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "a story with no reply yet, to its first message",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "user",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m1"
+   },
+   "expected": [
+    "m0"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "a message with no meta waits for nothing",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "user",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": null
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m1"
+   },
+   "expected": []
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version with no mark keeps the meta as it is",
+   "input": {
+    "meta": {
+     "perf": {
+      "gen_seconds": 1
+     }
+    },
+    "index": 0
+   },
+   "expected": {
+    "perf": {
+     "gen_seconds": 1
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version cut at its ceiling loses that mark and why",
+   "input": {
+    "meta": {
+     "ceiling": {
+      "0": 1024,
+      "1": null
+     },
+     "cut": {
+      "0": {
+       "mode": "auto"
+      },
+      "1": {
+       "mode": "fixed"
+      }
+     },
+     "perf": {
+      "gen_seconds": 1
+     }
+    },
+    "index": 0
+   },
+   "expected": {
+    "perf": {
+     "gen_seconds": 1
+    },
+    "ceiling": {
+     "1": null
+    },
+    "cut": {
+     "1": {
+      "mode": "fixed"
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version stopped for repeating itself loses that mark",
+   "input": {
+    "meta": {
+     "repeated": {
+      "1": {
+       "model_id": "m",
+       "sent": "Elle frappe"
+      }
+     }
+    },
+    "index": 1
+   },
+   "expected": {}
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "the marks of the other versions stay",
+   "input": {
+    "meta": {
+     "repeated": {
+      "0": {
+       "model_id": "m",
+       "sent": "Elle frappe"
+      },
+      "2": {
+       "model_id": "m",
+       "sent": "Elle frappe"
+      }
+     }
+    },
+    "index": 2
+   },
+   "expected": {
+    "repeated": {
+     "0": {
+      "model_id": "m",
+      "sent": "Elle frappe"
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version cut short by a stop or a failure stays so",
+   "input": {
+    "meta": {
+     "interrupted": [
+      0,
+      1
+     ]
+    },
+    "index": 1
+   },
+   "expected": {
+    "interrupted": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "what was read of the words sent goes with the version it names",
+   "input": {
+    "meta": {
+     "truncated": {
+      "read": 900,
+      "window": 4096,
+      "version": 1
+     }
+    },
+    "index": 1
+   },
+   "expected": {}
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "what was read of another version stays",
+   "input": {
+    "meta": {
+     "truncated": {
+      "read": 900,
+      "window": 4096,
+      "version": 0
+     }
+    },
+    "index": 1
+   },
+   "expected": {
+    "truncated": {
+     "read": 900,
+     "window": 4096,
+     "version": 0
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "no meta at all",
+   "input": {
+    "meta": null,
+    "index": 0
+   },
+   "expected": {}
+  },
+  {
+   "fn": "repeat_check_chars",
+   "name": "how often a reply in progress is looked at",
+   "input": {},
+   "expected": 200
   }
  ]
 }
