@@ -21,11 +21,13 @@ import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import { chosen, offered, overridesField, overridesKept } from "./ways";
 
-const notFound = (resource: "conversation" | "character" | "message") =>
-  new DataError(
-    resource === "character" ? "Character not found." : resource === "message" ? "Message not found." : "Conversation not found.",
-    { kind: "not_found", resource, status: 404 },
-  );
+const NOT_FOUND = {
+  conversation: "Conversation not found.", character: "Character not found.", message: "Message not found.",
+  persona: "Persona not found.",
+} as const;
+
+const notFound = (resource: keyof typeof NOT_FOUND) =>
+  new DataError(NOT_FOUND[resource], { kind: "not_found", resource, status: 404 });
 
 /** How late a record may follow the memory it goes with: the sweep takes nothing younger than a
  *  day, so a record written within this never names leaves it has taken. */
@@ -72,6 +74,10 @@ async function liveCard(id: string, asking?: Asking): Promise<CardRoot | null> {
   const got = await kv.read<CardRoot>(keys.character(id), asking);
   return got && alive(got.value) ? got.value : null;
 }
+
+/** Whether that persona is there, by a listing. */
+const personaThere = async (id: string, asking?: Asking): Promise<boolean> =>
+  isId(id) && (await kv.listed(keys.persona(id), asking)) !== null;
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
 
@@ -150,12 +156,10 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
   if (!card) throw notFound("conversation");
   const persona = root.persona_id;
   // Under the same Asking as the first reads: a slow image keeps the call no longer than `within`.
-  const [character, wallpaperUrl, personaThere] = await Promise.all([
+  const [character, wallpaperUrl, played] = await Promise.all([
     shownCard(card, { whole: true, asking }),
     root.wallpaper ? media.whole(root.wallpaper.media, asking) : Promise.resolve(null),
-    persona !== null && isId(persona)
-      ? kv.listed(keys.persona(persona), asking).then((line) => line !== null)
-      : Promise.resolve(false),
+    persona !== null ? personaThere(persona, asking) : Promise.resolve(false),
   ]);
   const remembered = memory ? memoryRoot(memory.value) : null;
   // A memory that read past what a cut left, or one missing, or one that owes its story what
@@ -167,7 +171,7 @@ async function opened(id: string, withMessages: boolean, asking?: Asking): Promi
     id,
     character_id: root.character_id,
     // A persona deleted since leaves the conversation with none.
-    persona_id: personaThere ? persona : null,
+    persona_id: played ? persona : null,
     ...notKeptYet,
     ...story.wayOf(root),
     ...story.backdropOf(root),
@@ -469,14 +473,15 @@ export async function branch(messageId: string, clientId?: string): Promise<Conv
 }
 
 /** `ConversationPatch`, checked as pydantic checks it: only what is given. A null says nothing of
- *  a text or of the way; of the backdrop, and of the adjustments, it is kept as sent, since their
- *  rules tell a null sent from a key left out, as the server's do. */
+ *  a text or of the way; of the persona it says none; of the backdrop, and of the adjustments, it is
+ *  kept as sent, since their rules tell a null sent from a key left out, as the server's do. */
 function checked(changes: ConversationPatch): { patch: ConversationPatch; backdrop: BackdropFields; way: Way } {
   const given = (value: unknown) => value !== undefined && value !== null;
   const patch: ConversationPatch = {};
   for (const name of ["title", "summary", "summary_was", "author_note"] as const) {
     if (given(changes[name])) patch[name] = textField(changes[name]);
   }
+  if (changes.persona_id !== undefined) patch.persona_id = changes.persona_id === null ? null : textField(changes.persona_id);
   const backdrop: BackdropFields = {};
   if (given(changes.backdrop)) backdrop.backdrop = oneOf(changes.backdrop, ["auto", "none", "image"] as const);
   for (const name of ["backdrop_strength", "wallpaper_opacity"] as const) {
@@ -519,6 +524,10 @@ async function update(id: string, changes: ConversationPatch): Promise<Conversat
     if (!head) throw notFound("conversation");
     if (noWallpaper(rowOf(head.story), asked)) throw noPicture();
   }
+  const persona = patch.persona_id;
+  if (typeof persona === "string" && !(await personaThere(persona))) {
+    throw notFound((await kv.exists(keys.story(id))) ? "persona" : "conversation");
+  }
   let unsaved: unknown = null;
   if (patch.summary !== undefined) {
     try {
@@ -531,12 +540,18 @@ async function update(id: string, changes: ConversationPatch): Promise<Conversat
   }
   const now = stamp();
   // The AI is the platform's to choose: it is not kept here. The date moves in every case.
-  await story.patch(id, async (fields) => ({
-    ...(await withWay(withBackdrop(fields, asked), way)),
-    ...(patch.title !== undefined ? { title: patch.title } : {}),
-    ...(patch.author_note !== undefined ? { author_note: patch.author_note } : {}),
-    updated_at: now,
-  }));
+  await story.patch(id, async (fields) => {
+    const shown = withBackdrop(fields, asked);
+    // Again where it is written, so that a persona deleted meanwhile is not chosen.
+    if (typeof persona === "string" && !(await personaThere(persona))) throw notFound("persona");
+    return {
+      ...(await withWay(shown, way)),
+      ...(persona !== undefined ? { persona_id: persona } : {}),
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.author_note !== undefined ? { author_note: patch.author_note } : {}),
+      updated_at: now,
+    };
+  });
   if (unsaved !== null) throw unsaved;
   return opened(id, false);
 }

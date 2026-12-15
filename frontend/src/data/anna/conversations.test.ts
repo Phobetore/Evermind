@@ -545,6 +545,69 @@ describe("conversations, as the server treats them", () => {
   });
 });
 
+describe("the persona a conversation is played as", () => {
+  /** Two personas, the first marked, and a conversation started as it. */
+  async function played() {
+    const { store, w, id } = await aCard({ greeting: "Hello {{user}}." });
+    const alex = await w.data.personas.create({ name: "Alex", description: "", is_default: true });
+    const morgan = await w.data.personas.create({ name: "Morgan", description: "", is_default: false });
+    const made = await start(w, id);
+    expect(made.persona_id).toBe(alex.id);
+    const prompt = await import("./prompt");
+    /** The name the next prompt gives the person. */
+    const named = async () => prompt.names(await prompt.readInputs(made.id)).user;
+    return { store, w, alex, morgan, convo: made.id, named };
+  }
+
+  test("a conversation played as another persona names it from the next reply", async () => {
+    const { w, morgan, convo, named } = await played();
+    expect((await w.data.conversations.update(convo, { persona_id: morgan.id })).persona_id).toBe(morgan.id);
+    expect(await named()).toBe("Morgan");
+    expect((await w.data.conversations.list())[0].persona_id).toBe(morgan.id);
+    // What is written keeps the name it was written with.
+    expect((await w.data.conversations.get(convo)).messages![0].content).toBe("Hello Alex.");
+  });
+
+  test("no persona asked for on purpose plays as user when none is marked", async () => {
+    const { w, alex, convo, named } = await played();
+    await w.data.personas.update(alex.id, { is_default: false });
+    expect((await w.data.conversations.update(convo, { persona_id: null })).persona_id).toBeNull();
+    expect(await named()).toBe("User");
+  });
+
+  test("a change that does not name the persona leaves it", async () => {
+    const { w, alex, convo } = await played();
+    expect(await w.data.conversations.update(convo, { title: "Crypt run" })).toMatchObject({ persona_id: alex.id, title: "Crypt run" });
+    expect((await w.data.conversations.update(convo, { title: "Again", persona_id: undefined })).persona_id).toBe(alex.id);
+  });
+
+  test("a persona that is not there is refused and nothing is written", async () => {
+    const { w, alex, convo } = await played();
+    w.calls.length = 0;
+    for (const gone of ["b".repeat(32), "gone"]) {
+      await expect(w.data.conversations.update(convo, { persona_id: gone, title: "Crypt run", summary: "They met." }), gone)
+        .rejects.toMatchObject({ ...missing("persona"), status: 404, message: "Persona not found." });
+      // A conversation that is not there either is what is told, as the server looks for it first.
+      await expect(w.data.conversations.update("c".repeat(32), { persona_id: gone })).rejects.toMatchObject(missing("conversation"));
+    }
+    expect(writes(w)).toEqual([]);
+    expect(await w.data.conversations.get(convo)).toMatchObject({ persona_id: alex.id, title: "", summary: "" });
+  });
+
+  test("a persona deleted while the change is made is not written", async () => {
+    const { store, w, alex, morgan, convo } = await played();
+    let looked = 0;
+    w.after = async (call, key) => {
+      // Deleted by another window between the first look and the write.
+      if (call === "list" && key === `per/${morgan.id}` && ++looked === 1) await server(store).drop(key);
+    };
+    await expect(w.data.conversations.update(convo, { persona_id: morgan.id, title: "Crypt run" })).rejects.toMatchObject(missing("persona"));
+    expect(looked).toBeGreaterThan(1);
+    w.after = null;
+    expect(await w.data.conversations.get(convo)).toMatchObject({ persona_id: alex.id, title: "" });
+  });
+});
+
 // Until this edition keeps one, what a conversation says of its AI is read from what is kept
 // (provisional.test.ts), and asking to change it is refused by name. Its way: ways.test.ts.
 describe("what a conversation does not keep yet", () => {

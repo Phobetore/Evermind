@@ -720,6 +720,45 @@
   },
   {
    "fn": "input_refusal",
+   "name": "ConversationPatch: another persona",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "persona_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a null persona, none",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "persona_id": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationPatch: a persona that is not a text",
+   "input": {
+    "model": "ConversationPatch",
+    "body": {
+     "persona_id": 3
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
    "name": "CharacterIn: a name is all it needs",
    "input": {
     "model": "CharacterIn",

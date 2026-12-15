@@ -668,14 +668,7 @@ export function ChatSidePanel({
         </button>
       </div>
 
-      {/* Chosen here where the source takes the choice; elsewhere, said as it is. */}
-      {data.edition !== "http" ? (
-        persona && (
-          <div className="break-words text-sm text-mist">
-            {t("chat.panel.youArePlaying")} <span className="font-display font-semibold text-parchment-dim">{persona.name}</span>
-          </div>
-        )
-      ) : !personas && personasFailure ? (
+      {!personas && personasFailure ? (
         <div>
           <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
           <LoadFailure error={personasFailure.error} onRetry={onReadPersonas} />
@@ -684,7 +677,7 @@ export function ChatSidePanel({
         <div>
           <label className="block">
             <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
-            {/* What the conversation holds, never what was just touched: it changes once the server has
+            {/* What the conversation holds, never what was just touched: it changes once the source has
                 agreed. The personas are read again as it takes the focus: on a wide screen the panel
                 stays open, and its opening reads them once. */}
             <select
