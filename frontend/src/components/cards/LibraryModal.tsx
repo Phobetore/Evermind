@@ -88,9 +88,10 @@ export function LibraryModal({
           )}
           {items.map((item, at) => (
             // On a phone the button drops to its own line and the artwork shrinks, so the words get the space.
+            // Its sides in px: under the largest text, in rem they took a name the room of a word of it.
             <div
               key={item.filename}
-              className="flex flex-wrap items-start gap-3 rounded-xl border border-ink-700 bg-ink-900/60 p-3 sm:flex-nowrap sm:justify-between sm:gap-4 sm:p-4"
+              className="flex flex-wrap items-start gap-3 rounded-xl border border-ink-700 bg-ink-900/60 p-[12px] sm:flex-nowrap sm:justify-between sm:gap-4 sm:p-[16px]"
             >
               {item.has_avatar && (
                 <img
