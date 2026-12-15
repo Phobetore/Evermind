@@ -53,7 +53,7 @@ class OriginalCardIn(Input):
 
 
 class SameCardIn(Input):
-    text: str = Field(min_length=2)   # a card's JSON, bounded as OriginalCardIn's
+    text: str = Field(min_length=2)   # a card's JSON; no length limit of its own, as OriginalCardIn's
 
 
 class LoreEntryIn(Input):
