@@ -1566,6 +1566,9 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
   const confirmed = (o: Op) => o.status === "confirmed";
   // A window stopped dead may have a write still on its way, which lands after it ended.
   const ended = (o: Op) => (o.end === null || o.halted ? Infinity : o.end);
+  // Asked again under its key, it is judged from when it was first asked: what it aims at may have
+  // been deleted between the two.
+  const asked = (o: Op): number => (o.retryOf === null ? o.start : asked(result.ops[o.retryOf]));
   const say = (s: string) => fail(`[${label}] ${s}`);
 
   for (const id of raw.conversations()) if (!raw.has(`f/${id}`)) say(`inv7 ${id.slice(0, 6)} is listed without its memory`);
@@ -1624,7 +1627,7 @@ async function checkOnce(result: Result, label: string, fail: (s: string) => voi
   // 2.
   for (const o of ops) {
     if (!o.msgs || !o.conv) continue;
-    const removers = ops.filter((x) => ended(x) > o.start && (
+    const removers = ops.filter((x) => ended(x) > asked(o) && (
       ((x.kind === "cut" || x.kind === "deleteConv") && x.conv === o.conv) || (x.kind === "deleteChar" && x.char === o.char)));
     const there = opened.get(o.conv);
     for (const id of o.msgs) {
