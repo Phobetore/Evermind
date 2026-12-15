@@ -12,7 +12,7 @@ import { ConversationTitle } from "@/components/chat/ConversationTitle";
 import { WayChip } from "@/components/chat/WayChip";
 import { WaySheet } from "@/components/chat/WaySheet";
 import { RpText } from "@/components/chat/RpText";
-import { StoryMenu } from "@/components/chat/StoryMenu";
+import { DISPLAY_IN_HEADER, StoryMenu } from "@/components/chat/StoryMenu";
 import { StorySearch } from "@/components/chat/StorySearch";
 import { DRAWN, around, fromStart, lastDrawn, rangeOf, withEarlier, withLater, type Span } from "@/components/chat/storyWindow";
 import { useConversationBackdrop } from "@/components/chat/useConversationBackdrop";
@@ -1172,8 +1172,9 @@ function ChatView({ id }: { id: string }) {
       >
         {/* Its widths in px, which the system's text size leaves alone: under a root of 32px, buttons in
             rem would leave the name nothing. Only the name and the title follow that size. On a phone the
-            gaps narrow, for the name to keep its room beside five buttons; under 320px the portrait goes
-            (the panel opens the card in short then) and the sides narrow too. Narrower than the buttons
+            gaps narrow, for the name to keep its room beside five buttons; under 22rem the display goes
+            into the story's menu, and under 320px the portrait goes too (the panel opens the card in
+            short then) and the sides narrow. Narrower than the buttons
             alone (a page zoomed to 200 %), those on the right go to a line of their own. Over the story,
             for its menu to open over it. */}
         <header className="relative z-20 flex flex-wrap items-center gap-[12px] border-b border-ink-700 bg-ink-900 px-[16px] py-3 pointer-coarse:py-[13px] md:bg-ink-900/80 md:backdrop-blur @max-[480px]/column:gap-[4px] @max-[480px]/column:px-[12px] @max-[320px]/column:px-[8px]">
@@ -1232,7 +1233,7 @@ function ChatView({ id }: { id: string }) {
             <button
               ref={displayButton}
               onClick={() => openDisplay(false, () => displayButton.current)}
-              className={headerSquare}
+              className={clsx(headerSquare, DISPLAY_IN_HEADER)}
               aria-label={t("chat.header.displayAriaLabel")}
               title={t("chat.header.displayAriaLabel")}
               aria-haspopup="dialog"
@@ -1263,7 +1264,13 @@ function ChatView({ id }: { id: string }) {
                 )}
               </button>
             )}
-            <StoryMenu className={headerSquare} buttonRef={menuButton} onStart={toStart} onSearch={() => setSearching(true)} />
+            <StoryMenu
+              className={headerSquare}
+              buttonRef={menuButton}
+              onStart={toStart}
+              onSearch={() => setSearching(true)}
+              onDisplay={() => openDisplay(false, () => menuButton.current)}
+            />
           </div>
         </header>
         {searching && (

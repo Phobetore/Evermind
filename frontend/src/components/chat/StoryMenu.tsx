@@ -1,16 +1,24 @@
 import { useT } from "@/i18n/useT";
+import { clsx } from "clsx";
 import { ArrowUpToLine, EllipsisVertical, TextSearch } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-/** The header's menu over the story: its start, and a search in it. A button that opens the two
- *  under it, over the story rather than pushing it down; Escape, Tab past them or a touch anywhere
- *  else closes them, and a choice made gives the focus back to the button. `className` is the
- *  header's square. */
-export function StoryMenu({ className, buttonRef, onStart, onSearch }: {
+/** Where the header is narrow, as a phone of 320px or one of 390px under very large text: its button
+ *  of the display is one of the menu's choices instead, for the character's name to keep its room.
+ *  Asked of the header's column (the page's container), in rem: a larger root narrows it as much. */
+export const DISPLAY_IN_HEADER = "@max-[22rem]/column:hidden";
+const DISPLAY_IN_MENU = "hidden @max-[22rem]/column:flex";
+
+/** The header's menu over the story: its start, a search in it, and where the header is narrow its
+ *  display. A button that opens them under it, over the story rather than pushing it down; Escape,
+ *  Tab past them or a touch anywhere else closes them, and a choice made gives the focus back to the
+ *  button. `className` is the header's square. */
+export function StoryMenu({ className, buttonRef, onStart, onSearch, onDisplay }: {
   className: string;
   buttonRef: React.RefObject<HTMLButtonElement | null>;
   onStart: () => void;
   onSearch: () => void;
+  onDisplay: () => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -86,6 +94,11 @@ export function StoryMenu({ className, buttonRef, onStart, onSearch }: {
           <button className={item} onClick={() => choose(onSearch)}>
             <TextSearch className="size-[18px] shrink-0" aria-hidden />
             <span className="min-w-0">{t("chat.search.open")}</span>
+          </button>
+          {/* Named as the header's button is, and drawn as its icon. */}
+          <button className={clsx(item, DISPLAY_IN_MENU)} onClick={() => choose(onDisplay)}>
+            <span aria-hidden className="block h-[18px] min-w-[18px] shrink-0 text-center font-display text-[15px] leading-[18px]">Aa</span>
+            <span className="min-w-0">{t("chat.header.displayAriaLabel")}</span>
           </button>
         </div>
       )}
