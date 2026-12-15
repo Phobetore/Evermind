@@ -3,12 +3,12 @@
  *  conversation never lacks one, and read with its card, which it does not outlive. */
 import type { Conversation, Message, PlayOverrides } from "@/types";
 import { CLEARED_BACKDROP, backdropWrites, newPicture, noWallpaper, type BackdropFields, type BackdropRow } from "@/engine/backdrop";
-import { openingGreetings } from "@/engine/chat";
+import { openingGreetings, openingVariant, type GreetingCard } from "@/engine/chat";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, ConversationInput, ConversationPatch } from "../types";
 import { alive, isId, oneOf, shownCard, stamp, textField, withGreetings, type CardRoot } from "./characters";
-import { checkWritable, lengthWithin, refused, shareField } from "./input";
+import { checkWritable, lengthWithin, refused, shareField, wholeNumber } from "./input";
 import { now } from "./host";
 import * as kv from "./kv";
 import * as media from "./media";
@@ -252,24 +252,27 @@ async function personaFor(given: string | null): Promise<{ id: string; name: str
 
 /** The first message of conversation `convoId`, as the server makes it (`openingGreetings`): one
  *  message at position 0, or none. Every greeting is one of its versions: those it cannot hold go
- *  apart as it is kept, and none is left out. One that a message could not hold alone refuses the
- *  conversation, before anything is written. */
-function greetingOf(card: CardRoot, personaName: string | null, now: string, convoId: string): story.StoredMessage[] {
+ *  apart as it is kept, and none is left out. It shows the one of the card's opening `opening`,
+ *  shown when the conversation was started (`openingVariant`). One that a message could not hold
+ *  alone refuses the conversation, before anything is written. */
+function greetingOf(
+  card: CardRoot, personaName: string | null, now: string, convoId: string, opening: number,
+): story.StoredMessage[] {
   const texts = (value: unknown) => (Array.isArray(value) ? value.filter((text) => typeof text === "string") : []);
-  const greeting = typeof card.greeting === "string" ? card.greeting : null;
-  const variants = openingGreetings({
+  const opens: GreetingCard = {
     name: textOf(card.name), nickname: textOf(card.nickname), card_rules: card.card_rules === 2 ? 2 : 1,
-    greeting, alternate_greetings: texts(card.alternate_greetings),
-  }, personaName, convoId);
+    greeting: typeof card.greeting === "string" ? card.greeting : null, alternate_greetings: texts(card.alternate_greetings),
+  };
+  const variants = openingGreetings(opens, personaName, convoId);
   if (!variants.length) return [];
   const id = kv.id32();
-  const made = (variants: string[]): story.StoredMessage => ({
-    id, role: "assistant", variants, active_index: 0, position: 0, meta: { greeting: true }, created_at: now,
+  const made = (variants: string[], shown: number): story.StoredMessage => ({
+    id, role: "assistant", variants, active_index: shown, position: 0, meta: { greeting: true }, created_at: now,
   });
-  if (!variants.every((text) => story.storable(made([text])))) {
+  if (!variants.every((text) => story.storable(made([text], 0)))) {
     throw new DataError("Too large to be kept.", { kind: "value_too_large", resource: "message" });
   }
-  return [made(variants)];
+  return [made(variants, openingVariant(opens, personaName, convoId, opening))];
 }
 
 /** A memory and a turn root written for a record that did not follow them: nothing names them.
@@ -330,7 +333,7 @@ function checkClientId(clientId: string | undefined): void {
 }
 
 /** A new conversation's request, checked as `ConversationIn` checks it: a card, and a persona, a
- *  way and a client_id that are texts when they are given. */
+ *  way and a client_id that are texts, and an opening that is a whole number, when they are given. */
 export function checkedStart(input: unknown): ConversationInput {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw refused("Input should be a valid dictionary");
   checkWritable(input);
@@ -340,6 +343,10 @@ export function checkedStart(input: unknown): ConversationInput {
   textField(asked.character_id);
   for (const name of ["persona_id", "play_style"]) if (asked[name] !== undefined && asked[name] !== null) textField(asked[name]);
   checkClientId((asked.client_id ?? undefined) as string | undefined);
+  if (asked.opening !== undefined && asked.opening !== null) {
+    if (typeof asked.opening !== "number") throw refused("Input should be a valid integer");
+    wholeNumber(asked.opening);
+  }
   return input as ConversationInput;
 }
 
@@ -373,7 +380,7 @@ async function create(input: ConversationInput): Promise<Conversation> {
     const id = await born(
       async () => ({ memory: empty(), texts: new Map() }),
       // Made once its id is drawn: the server draws the greeting's choices from it.
-      (id, guard) => story.create(id, fields, greetingOf(card, persona?.name ?? null, now, id), guard),
+      (id, guard) => story.create(id, fields, greetingOf(card, persona?.name ?? null, now, id, input.opening ?? 0), guard),
       "memory",
     );
     // Deleted while it was made: it does not outlive its card.

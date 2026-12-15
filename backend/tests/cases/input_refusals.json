@@ -492,6 +492,76 @@
   },
   {
    "fn": "input_refusal",
+   "name": "ConversationIn: an opening by its rank",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "opening": 2
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: a null opening, the first",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "opening": null
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: an opening under zero",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "opening": -1
+    }
+   },
+   "expected": {
+    "refused": false
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: an opening that is not whole",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "opening": 1.5
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
+   "name": "ConversationIn: an opening that is not a number",
+   "input": {
+    "model": "ConversationIn",
+    "body": {
+     "character_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "opening": "the second"
+    }
+   },
+   "expected": {
+    "refused": true
+   }
+  },
+  {
+   "fn": "input_refusal",
    "name": "ConversationPatch: nothing changed is let through",
    "input": {
     "model": "ConversationPatch",

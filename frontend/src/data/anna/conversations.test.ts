@@ -92,7 +92,7 @@ const newId = () => (++next).toString(16).padStart(32, "0");
 /** A time as the server writes it, `s` seconds after ten. */
 const at = (s: number) => new Date(Date.UTC(2026, 10, 12, 10, 0, s)).toISOString().slice(0, 19) + "+00:00";
 
-const start = (w: Win, characterId: string, over: { persona_id?: string | null; client_id?: string } = {}) =>
+const start = (w: Win, characterId: string, over: { persona_id?: string | null; client_id?: string; opening?: number } = {}) =>
   w.data.conversations.create({ character_id: characterId, persona_id: null, model_id: null, ...over });
 
 /** A message added to the story, as a turn adds one. */
@@ -197,6 +197,37 @@ describe("conversations, as the server treats them", () => {
       if (!/\{\{\s*(random|pick|roll)/.test(JSON.stringify(character))) expect(shown).toEqual(c.expected);
     });
   }
+
+  test("a conversation starts on the opening it was started from", async () => {
+    const { w, id } = await aCard({ greeting: "*She stirs.* Hello {{user}}.", alternate_greetings: ["", "The lamp is lit.", "Rain."] });
+    const started = async (asked: { opening?: number } = {}) => {
+      const [first] = (await start(w, id, asked)).messages!;
+      expect(first.variants).toEqual(["*She stirs.* Hello User.", "The lamp is lit.", "Rain."]);
+      return [first.active_index, first.content];
+    };
+    // Its rank on the card, the blank one counted: the blank one is no version of the message.
+    expect(await started({ opening: 2 })).toEqual([1, "The lamp is lit."]);
+    expect(await started({ opening: 3 })).toEqual([2, "Rain."]);
+    expect(await started({ opening: 0 })).toEqual([0, "*She stirs.* Hello User."]);
+    // Nothing asked, a blank opening, or one the card does not have: the first.
+    for (const asked of [{}, { opening: 1 }, { opening: 9 }, { opening: -1 }]) {
+      expect(await started(asked), JSON.stringify(asked)).toEqual([0, "*She stirs.* Hello User."]);
+    }
+  });
+
+  test("the opening it starts on is the one kept in the message when the card and the story keep their greetings apart", async () => {
+    const greeting = (letter: string) => `${letter} `.padEnd(80_000, letter);
+    const { store, w, id } = await aCard({ greeting: greeting("A"), alternate_greetings: ["B", "C", "D"].map(greeting) });
+    expect(await server(store).keys(`greet/${id}/`)).not.toEqual([]);
+    const made = await start(w, id, { opening: 2 });
+    const [first] = made.messages!;
+    expect([first.active_index, first.content]).toEqual([2, greeting("C")]);
+    // The others beside it, whole, and one of them apart: the four do not fit in one message.
+    expect((await server(store).keys(`v/${made.id}/`)).length).toBeGreaterThan(0);
+    const whole = await w.story.readWhole(made.id);
+    expect(whole!.messages[0].variants).toEqual(["A", "B", "C", "D"].map(greeting));
+    expect((await w.data.messages.update(first.id, { active_index: 0 })).content).toBe(greeting("A"));
+  });
 
   test("a conversation starts with an empty title, summary and author note", async () => {
     const { w, id } = await aCard();
