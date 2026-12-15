@@ -304,6 +304,21 @@ describe("a reply that starts repeating itself", () => {
     expect((await rootOf(store, id)).last).toMatchObject({ kind: "model_error" });
   });
 
+  test("more of a reply rewritten by hand meanwhile, stopped for its repeat, keeps the rewrite, and its mark says nothing of the words before it", async () => {
+    const { store, a, id } = await answered("She opens the door");
+    store.model.queue("run", writes(LOOPING));
+    await more(a, id);
+    const b = await windowOn(store);
+    const reply = await lastOf(b, id);
+    await b.data.messages.update(reply.id, { content: "He closes the door" });
+    await until(() => ended(store, id));
+    const kept = await lastOf(a, id);
+    expect(kept.content.startsWith("He closes the door *Elle pose")).toBe(true);
+    expect(loops(kept.content)).toBe(false);
+    // A model would be sent the words before the rewrite: it is sent the text itself.
+    expect(kept.meta.repeated).toEqual({ "0": { model_id: DEFAULT_MODEL, sent: "" } });
+  });
+
   test("the reply after it is sent it cut, and more of it is refused", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", writes(LOOPING));

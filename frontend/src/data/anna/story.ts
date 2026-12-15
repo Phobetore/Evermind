@@ -950,9 +950,10 @@ export type TurnWrite = {
   now: string;
 };
 
-/** The reply with less in its mark, or null when there is nothing to take out. What a model is sent
- *  of a reply stopped for its repeat (`sent`) says most of its text again: past half of what a message
- *  holds, both do not fit. The text and the mark stay, and a model is then sent the text itself. */
+/** The reply with less in its mark, or null when there is nothing to take out: not what a model is
+ *  sent of a reply stopped for its repeat (`sent`), which says most of its text again, so that past
+ *  half of what a message holds both do not fit. The text and the mark stay, and a model is then sent
+ *  the text itself. */
 const lighter = (reply: NonNullable<TurnWrite["reply"]>): NonNullable<TurnWrite["reply"]> | null =>
   (reply.repeated?.sent ? { ...reply, repeated: { ...reply.repeated, sent: "" } } : null);
 
@@ -1103,6 +1104,9 @@ export async function writeVersion(id: string, w: VersionWrite): Promise<{ reply
     const index = w.continues ? w.target.index : base.variants.length;
     const existing = w.continues ? (base.variants[index] ?? "") : "";
     let r = w.reply;
+    // Rewritten by hand in another window while more of it came: what its mark says a model is sent
+    // would be the words before the rewrite.
+    if (r.repeated && !(existing + r.body).startsWith(r.repeated.sent)) r = lighter(r) ?? r;
     const madeOf = (body: string, whole: boolean): StoredMessage => {
       const saved = whole
         ? savedVersion(base, index, body, existing, w.continues, r.ending, r.atCeiling, r.sent, r.cut, r.repeated ?? null)
