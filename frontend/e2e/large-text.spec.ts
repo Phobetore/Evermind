@@ -329,7 +329,7 @@ test("the german word for a second keyword is cut after its first part only, whe
   }
 });
 
-for (const locale of ["de", "fr"] as const) {
+for (const locale of [...LOCALES, "es"] as const) {
   test(`a window's title takes all the room beside its close button and breaks only where its language allows, in ${locale}`, async ({ page, request }) => {
     const convo = await makeConversation(request, { name: "Éloïse" });
     await large(page, locale);
@@ -357,17 +357,21 @@ for (const locale of ["de", "fr"] as const) {
       const room = await heading.evaluate((h2) => {
         const row = h2.parentElement!;
         const close = row.querySelector("button")!;
+        const around = getComputedStyle(h2.closest("dialog")!);
         return {
           title: h2.getBoundingClientRect().width,
           left: row.getBoundingClientRect().width - close.getBoundingClientRect().width - parseFloat(getComputedStyle(row).columnGap),
-          // The sides of the close button, which the text's size has no reason to grow.
-          sides: parseFloat(getComputedStyle(close).paddingLeft) + parseFloat(getComputedStyle(close).paddingRight),
+          // The close button and the window's margin to the screen's edges, which the text's size has no
+          // reason to grow: what they would take more is the title's.
+          close: close.getBoundingClientRect().width,
+          margin: parseFloat(around.paddingLeft) + parseFloat(around.paddingRight),
         };
       });
       expect(room.title, `"${title}" leaves room unused`).toBeGreaterThanOrEqual(room.left - 1);
-      expect(room.sides, `the close button beside "${title}" grew with the text`).toBeLessThanOrEqual(24);
+      expect.soft(room.close, `the close button beside "${title}" grew with the text past a finger's reach`).toBeLessThanOrEqual(44.5);
+      expect.soft(room.margin, `the window's margin beside "${title}" grew with the text`).toBeLessThanOrEqual(24);
       // What the window scrolls to is hidden by it, on purpose.
-      const words = await misfits(page, "dialog[open] h2", { words: true });
+      const words = await misfits(page, "dialog[open] h2", { words: true, syllables: true });
       expect(words.filter((line) => !line.endsWith("are hidden by their box")), `"${title}"`).toEqual([]);
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog[open]")).toHaveCount(0);

@@ -334,11 +334,16 @@ export async function inLocale(page: Page, locale: string): Promise<void> {
  *  the screen's edges, run out of the box it is written in (over the sides of a button, its own too),
  *  or hidden by one (an ellipsis, a clip); a word broken that a line of its own would hold; an icon
  *  squeezed by the words beside it; and a field's placeholder wider than the field, or taller than a
- *  text box. What a select has chosen is not: it is read whole once it is opened. */
-export async function misfits(page: Page, within = "body", { words = false } = {}): Promise<string[]> {
+ *  text box. What a select has chosen is not: it is read whole once it is opened.
+ *
+ *  With `syllables` too, a word wider than its line is not let through either unless each of its
+ *  lines but the last ends in the hyphen the browser draws where its language allows a cut: a word
+ *  cut where the line ran out ("Starte / r") reads as two words. Text set to break anywhere, as a
+ *  name or an address is on purpose, is let be. */
+export async function misfits(page: Page, within = "body", { words = false, syllables = false } = {}): Promise<string[]> {
   // Measured in the page's own fonts: a fallback font has other widths.
   await page.evaluate(() => document.fonts.ready);
-  return page.evaluate(([selector, words]) => {
+  return page.evaluate(([selector, words, syllables]) => {
     const found: string[] = [];
     const root = document.documentElement;
     const width = root.clientWidth;
@@ -436,6 +441,34 @@ export async function misfits(page: Page, within = "body", { words = false } = {
         const long = whole(word[0], getComputedStyle(box));
         // A pixel short of the room, which is told rounded.
         if (long <= room - 1) found.push(`"${word[0]}" broken in the middle, ${Math.round(long)}px in ${Math.round(room)}`);
+        else if (syllables && style.overflowWrap !== "anywhere" && getComputedStyle(box).overflowWrap !== "anywhere") {
+          // The letters of each line, by the last of each letter's boxes: the letter after a hyphen the
+          // browser put in is also given the hyphen's box, on the line before. A soft hyphen not cut
+          // at has no box.
+          const lines = new Map<number, { letters: string; drawn: number }>();
+          for (let i = word.index; i < word.index + word[0].length; i++) {
+            const letter = document.createRange();
+            letter.setStart(node, i);
+            letter.setEnd(node, i + 1);
+            const boxes = [...letter.getClientRects()].filter((piece) => piece.width > 0);
+            if (!boxes.length) continue;
+            const top = Math.round(boxes[boxes.length - 1].top);
+            lines.set(top, { letters: (lines.get(top)?.letters ?? "") + node.textContent![i], drawn: 0 });
+          }
+          // How wide the word is drawn on each line: a hyphen drawn is a box of its own after the letters.
+          for (const piece of pieces) {
+            const line = lines.get(Math.round(piece.top));
+            if (line) line.drawn += piece.width;
+          }
+          const hyphen = whole("-", getComputedStyle(box));
+          const tops = [...lines.keys()].sort((a, b) => a - b);
+          const bare = tops.slice(0, -1).filter((top) => {
+            const { letters, drawn } = lines.get(top)!;
+            return drawn - whole(letters, getComputedStyle(box)) < hyphen / 2;
+          });
+          const drawnAs = tops.map((top) => lines.get(top)!.letters.replace(/\u00ad/g, "")).join(" / ");
+          if (bare.length) found.push(`"${word[0]}" broken where no hyphen is drawn, as ${drawnAs}`);
+        }
       }
     }
     for (const field of scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")) {
@@ -460,7 +493,7 @@ export async function misfits(page: Page, within = "body", { words = false } = {
       }
     }
     return found;
-  }, [within, words] as const);
+  }, [within, words, syllables] as const);
 }
 
 /** The pieces a word is drawn in, one for each line it spans, within the element `within` selects:

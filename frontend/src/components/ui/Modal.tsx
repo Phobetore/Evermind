@@ -49,13 +49,15 @@ export function Modal({
         onClose();
       }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      className="fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-ink-950/75 p-3 text-parchment backdrop-blur-sm animate-fade backdrop:bg-transparent sm:p-4"
+      // Its margin to the screen's edges in px, as the close button's sides and cross: under very large
+      // text, in rem they took the title half the window's width, and cut its words where they ran out
+      // of it. The window's own sides stay in rem, as the head and foot of a list stuck over them are.
+      className="fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center border-0 bg-ink-950/75 p-[12px] text-parchment backdrop-blur-sm animate-fade backdrop:bg-transparent sm:p-[16px]"
     >
       <div
         className={`panel max-h-[92dvh] w-full sm:max-h-[88dvh] ${tall ? "h-[92dvh] [overflow-anchor:none] sm:h-[88dvh]" : ""} ${wide ? "max-w-2xl" : "max-w-md"} overflow-y-auto p-4 animate-rise sm:p-6`}
       >
-        {/* The title has all the room the close button leaves, whose sides and gap are in px: under very
-            large text, sides in rem would leave a title half the window, and break its words. */}
+        {/* The title has all the room the close button leaves, whose sides, gap and cross are in px. */}
         <div className="mb-4 flex items-center justify-between gap-[16px]">
           {/* A title can be a name, whatever its owner typed: a handle is one long word. A long word
               is cut as its language cuts it (the page's lang), and anywhere only past that. */}
@@ -65,7 +67,7 @@ export function Modal({
             className="-mr-[4px] shrink-0 rounded-lg p-[12px] text-mist transition-colors hover:bg-ink-700 hover:text-parchment sm:mr-0 sm:p-[6px] sm:pointer-coarse:p-[12px]"
             aria-label={t("common.close")}
           >
-            <X className="h-5 w-5" />
+            <X className="size-[20px]" />
           </button>
         </div>
         {children}
