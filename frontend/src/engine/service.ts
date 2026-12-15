@@ -1,12 +1,12 @@
 // What a turn decides around its prompt, step for step the rules of
 // backend/app/services/chat_service.py and services/turns.py: what a turn asked for reads and
 // writes, how a version is saved, when a silent model is asked again, how a turn ends and what
-// a whole reply measured. Arguments in Python's order. Python's `x or y` falls back on 0, ""
-// and null alike, and is kept so.
+// a whole reply measured; and where the pen is stopped and how it ends. Arguments in Python's
+// order. Python's `x or y` falls back on 0, "" and null alike, and is kept so.
 
 import { activeContent, autoTitle, continuationSettled, CONTINUE_INSTRUCTION, joinContinuation, trimReply } from "./chat";
 import type { PromptStats } from "./chat";
-import { cutBeforeRepeat, cutRepeat } from "./repeats";
+import { cutBeforeRepeat, cutRepeat, repeatWords } from "./repeats";
 import { pyLstrip, pyRound, pyRstrip, pyStrip, stripThought } from "./text";
 import { estimateTokens } from "./tokens";
 
@@ -392,6 +392,57 @@ export function turnOutcome(
   if (why && !(why.kind === "model_only_thought" && wrote)) return { saved: null, failure: why, unanswered: "failure" };
   if (continueMode) return { saved: null, failure: { kind: "nothing_added" }, unanswered: null };
   return { saved: null, failure: { kind: "model_empty" }, unanswered: "failure" };
+}
+
+/** Whether what a pen wrote (`raw`) repeats itself, read as the box would hold it: what is `typed`
+ *  and the words joined to it. Null when it does not; otherwise what the pen adds that comes before
+ *  the repeat, with its first time: only what it adds is cut, never what is typed. The names as
+ *  `trimReply` takes them, the person's being the one who speaks. */
+export function penStoppedAtRepeat(typed: string, raw: string, charName: string, userName: string): string | null {
+  return stoppedAtRepeat(typed, textAdded(raw, typed, typed !== "", charName, userName))?.kept ?? null;
+}
+
+// A pen stopped for repeating itself that keeps fewer words than this wrote nothing worth putting
+// in the box: it is answered as a pen that wrote nothing.
+const PEN_MIN_WORDS = 3;
+
+/** How a pen ends once its model is done. */
+export interface PenOutcome {
+  /** What the box is given, or "". */
+  text: string;
+  /** Whether it teaches that its model reasons. */
+  reasons: boolean;
+  /** Why there is no text, by kind: the words are each edition's. */
+  failure: { kind: string; reason?: string } | null;
+}
+
+/** From what it wrote (`raw`), the reasoning counted, the model's stop, what is `kept` of a pen
+ *  stopped for repeating itself (null when it was not) and whether it was sent a room of its own,
+ *  narrower than a reply's (`ownRoom`). */
+export function penOutcome(
+  raw: string,
+  thought: number,
+  stop: string | null,
+  kept: string | null,
+  ownRoom: boolean,
+  charName: string,
+  userName: string,
+): PenOutcome {
+  // Stopped for repeating itself: what came before the repeat, if that is a few words.
+  const text = kept === null ? trimReply(raw, charName, userName) : repeatWords(kept).length >= PEN_MIN_WORDS ? kept : "";
+  // Read on what the model sent rather than on what the box is given: blanks, a line trimming
+  // takes away or a loop the stop cut are words it wrote; thinking between <think> tags is not.
+  const wrote = stripThought(raw) !== "";
+  // A room of its own that ran out without a word was spent thinking, shown or not. Sent the same
+  // room again the pen would fail at every press; its model known to reason, it is sent a reply's.
+  const ranOut = !wrote && stop === STOPPED_FOR_LENGTH && ownRoom;
+  const reasons = thought > 0 || ranOut;
+  if (text) return { text, reasons, failure: null };
+  // Stopped for repeating itself, how it ended says nothing of why there is no text.
+  const why = kept === null ? whyUnwritten(text, thought, stop) : null;
+  // It wrote, if nothing the box is given: it did not only think.
+  if (why === null || (why.kind === "model_only_thought" && wrote)) return { text, reasons, failure: { kind: "model_empty" } };
+  return { text, reasons, failure: why };
 }
 
 /** What a whole reply measured of its writing, in seconds and tokens a second. */

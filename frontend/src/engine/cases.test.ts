@@ -155,6 +155,11 @@ const ADAPTERS: Record<string, Adapter> = {
   text_added: via(["textAdded"], (i) => engine.textAdded(i.raw, i.existing, i.continue_mode, i.char_name, i.user_name)),
   stopped_at_repeat: via(["stoppedAtRepeat"], (i) => engine.stoppedAtRepeat(i.existing, i.added)),
   repeat_check_chars: via([], () => engine.REPEAT_CHECK_CHARS),
+  pen_ceiling: via(["penCeiling"], (i) => engine.penCeiling(i.call)),
+  pen_stopped_at_repeat: via(["penStoppedAtRepeat"], (i) => engine.penStoppedAtRepeat(i.typed, i.raw, i.char_name, i.user_name)),
+  pen_outcome: via(["penOutcome"], (i) =>
+    engine.penOutcome(i.raw, i.thought, i.stop, i.kept, i.own_room, i.char_name, i.user_name),
+  ),
 
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),

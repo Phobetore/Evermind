@@ -60,7 +60,7 @@ export {
   FIELDS,
   REMINDER_FIELDS,
 } from "./ways";
-export { replyReserve, replyCeiling } from "./reserve";
+export { replyReserve, replyCeiling, penCeiling } from "./reserve";
 export {
   turnShape,
   savedVersion,
@@ -76,6 +76,8 @@ export {
   continuationShown,
   textAdded,
   stoppedAtRepeat,
+  penStoppedAtRepeat,
+  penOutcome,
   REPEAT_CHECK_CHARS,
 } from "./service";
 export { outlookWithoutAi } from "./outlook";
@@ -87,7 +89,7 @@ export type { CardField, CardProgress, CardEnd, CardFailure, BriefRefusal } from
 export type { Length, Level, ReminderFields, WayFields, PlayStyles, PlayOverrides, Parts } from "./ways";
 export type { ReserveModel, Ceiling } from "./reserve";
 export type {
-  TurnMessage, TurnShape, CeilingCut, RepeatMark, RepeatStop, TurnOutcome, TurnPerf, TurnContext,
+  TurnMessage, TurnShape, CeilingCut, RepeatMark, RepeatStop, TurnOutcome, TurnPerf, TurnContext, PenOutcome,
 } from "./service";
 export type { OutlookStory, OutlookConversation, Reading } from "./outlook";
 export type { Searched } from "./excerpt";

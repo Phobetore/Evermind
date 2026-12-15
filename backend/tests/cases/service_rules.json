@@ -5708,6 +5708,737 @@
    "name": "how often a reply in progress is looked at",
    "input": {},
    "expected": 200
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a reply's ceiling is the pen's room at most",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 1024,
+     "reasons": null
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a room just over the pen's is cut to it",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 512,
+     "reasons": 0
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "anthropic's floor is only there because it refuses a request with none",
+   "input": {
+    "call": {
+     "provider": "anthropic",
+     "max_tokens": 4096,
+     "reasons": 0
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "the pen's own room, sent as it is",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 500,
+     "reasons": null
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a lower ceiling stays its own",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 200,
+     "reasons": null
+    }
+   },
+   "expected": 200
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a model that reasons keeps a reply's",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 5120,
+     "reasons": 1
+    }
+   },
+   "expected": 5120
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a model that reasons and is sent none is sent none",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": null,
+     "reasons": 1
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "none sent: none for the pen either",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": null,
+     "reasons": null
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a service not named, as one that is not anthropic's",
+   "input": {
+    "call": {
+     "max_tokens": null,
+     "reasons": 0
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "anthropic is always sent one",
+   "input": {
+    "call": {
+     "provider": "anthropic",
+     "max_tokens": null,
+     "reasons": null
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "anthropic's model that reasons keeps none",
+   "input": {
+    "call": {
+     "provider": "anthropic",
+     "max_tokens": null,
+     "reasons": 1
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a healthy pen is not stopped",
+   "input": {
+    "typed": "",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "nothing written yet",
+   "input": {
+    "typed": "",
+    "raw": "",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a pen that repeats itself keeps what came before and its first time",
+   "input": {
+    "typed": "",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a pen that repeats itself is read without its name and the thinking before it",
+   "input": {
+    "typed": "",
+    "raw": "<think>Voyons.</think>Alex: *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "thinking that loops is no word of the pen's",
+   "input": {
+    "typed": "",
+    "raw": "<think>*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "the other's line that loops is no word of the pen's",
+   "input": {
+    "typed": "",
+    "raw": "*Je souris.*\nSerana: *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "after what is typed, only what the pen adds is cut",
+   "input": {
+    "typed": "*Je ramasse la lettre.* ",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "after what is typed with no space at its end, the one that goes between is the pen's",
+   "input": {
+    "typed": "*Je ramasse la lettre.*",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": " *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "what the pen says again of what is typed is no part of what it adds",
+   "input": {
+    "typed": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "raw": "Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": " Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a repeat placed in what is typed keeps nothing of what the pen adds",
+   "input": {
+    "typed": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "raw": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a refrain typed is no repeat while the pen goes elsewhere",
+   "input": {
+    "typed": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "raw": "*Je me tais.*",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "an emoji typed counts for one character, whatever holds it",
+   "input": {
+    "typed": "Viens 😁 ",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "words are given without the name before them nor the other's line",
+   "input": {
+    "raw": "Alex: Je prends le pain. \nSerana: Merci.",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "Je prends le pain.",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "a pen cut at its room is given as it came",
+   "input": {
+    "raw": "*Je souris et",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Je souris et",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "words after thinking counted are given, and teach that the model reasons",
+   "input": {
+    "raw": "*Je souris.*",
+    "thought": 40,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Je souris.*",
+    "reasons": true,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "words after thinking written teach nothing",
+   "input": {
+    "raw": "<think>Voyons.</think>*Je souris.*",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Je souris.*",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written after thinking counted: it only thought, and reasons",
+   "input": {
+    "raw": "",
+    "thought": 40,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "a room of the pen's own that ran out without a word was spent thinking, and teaches it",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "a ceiling that is a reply's own, run out without a word, teaches nothing",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": false,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written by a model that ended on its own is an empty pen",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written and no end at all is an empty pen",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": null,
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "thinking written up to the room, never closed: it only thought, and reasons",
+   "input": {
+    "raw": "<think>Voyons, je pèse",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "thinking written and closed as the room ran out: it only thought, and reasons",
+   "input": {
+    "raw": "<think>Voyons.</think>\n",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "thinking written by a model that ended on its own is an empty pen",
+   "input": {
+    "raw": "<think>Voyons.</think>",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "blanks up to the room are words of no use, not thinking",
+   "input": {
+    "raw": "  \n\n  ",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "blanks after thinking counted: it wrote, and reasons all the same",
+   "input": {
+    "raw": "  \n",
+    "thought": 40,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "the other's line up to the room is never given, and is no thinking",
+   "input": {
+    "raw": "\nSerana: Elle parle encore…",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "its name alone is an empty pen",
+   "input": {
+    "raw": "Alex:",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written, the server's word withheld it",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "blanks its server withheld still name its word",
+   "input": {
+    "raw": "  \n",
+    "thought": 0,
+    "stop": "content_filter",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "stopped for repeating itself, it gives what is kept",
+   "input": {
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "thought": 0,
+    "stop": null,
+    "kept": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "three words kept are given",
+   "input": {
+    "raw": "Un. Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,",
+    "thought": 0,
+    "stop": "length",
+    "kept": "Un. Elle frappe",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "Un. Elle frappe",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "two words kept are an empty pen, however its server ended it",
+   "input": {
+    "raw": "Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,",
+    "thought": 0,
+    "stop": "length",
+    "kept": "Elle frappe",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing kept is an empty pen",
+   "input": {
+    "raw": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "thought": 0,
+    "stop": "content_filter",
+    "kept": "",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "marks and spaces are no words of what is kept",
+   "input": {
+    "raw": "Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,",
+    "thought": 0,
+    "stop": null,
+    "kept": "*… — Elle frappe !*",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "stopped for repeating itself after thinking counted, it teaches that the model reasons",
+   "input": {
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "thought": 40,
+    "stop": null,
+    "kept": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "reasons": true,
+    "failure": null
+   }
   }
  ]
 }

@@ -190,6 +190,13 @@ def repeat_check_chars():
     return chat_service.REPEAT_CHECK_CHARS
 
 
+def pen_outcome(raw, thought, stop, kept, own_room, char_name, user_name):
+    """How a pen ends, its failure by kind, as a turn's: its English words are the server's own."""
+    end = chat_service.pen_outcome(raw, thought, stop, kept, own_room, char_name, user_name)
+    failure = end["failure"] and {k: v for k, v in end["failure"].items() if k != "message"}
+    return {**end, "failure": failure}
+
+
 def backdrop_request(row, fields):
     # The request is refused whole when it asks for a picture there is none of.
     if backdrop.no_wallpaper(row, fields):
@@ -395,6 +402,7 @@ FUNCTIONS = {f.__name__: f for f in (
     chat_service.unanswered_meta, chat_service.title_given, chat_service.turn_context,
     chat_service.also_answered, chat_service.rewritten_meta, chat_service.continuation_shown,
     chat_service.text_added, chat_service.stopped_at_repeat, repeat_check_chars,
+    ai_call.pen_ceiling, chat_service.pen_stopped_at_repeat, pen_outcome,
     turns.joins_turn,
     card_text.card_excerpt, card_text.cards_found, card_text.fold,
     backdrop_request, backdrop.new_picture, cleared_backdrop,

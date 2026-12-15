@@ -957,13 +957,58 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
     return None
 
 
+def pen_stopped_at_repeat(typed: str, raw: str, char_name: str, user_name: str) -> str | None:
+    """Whether what a pen wrote (``raw``) repeats itself, read as the box would hold it: what is
+    ``typed`` and the words joined to it. None when it does not; otherwise what the pen adds that
+    comes before the repeat, with its first time: only what it adds is cut, never what is typed.
+    The names as ``trim_reply`` takes them, the person's being the one who speaks."""
+    body = trim_reply(raw, char_name=char_name, user_name=user_name)
+    whole = cut_repeat(join_continuation(typed, body) if typed else body)
+    return None if whole is None else whole[len(typed):]
+
+
+def pen_outcome(raw: str, thought: int, stop: str | None, kept: str | None, own_room: bool,
+                char_name: str, user_name: str) -> dict:
+    """How a pen ends once its model is done, from what it wrote (``raw``), the characters of
+    reasoning, the model's stop, what is ``kept`` of a pen stopped for repeating itself (None when
+    it was not) and whether it was sent a room of its own, narrower than its AI's (``own_room``):
+    ``text``, what the box is given, or ""; ``reasons``, whether it teaches that its model reasons;
+    ``failure``, why there is no text."""
+    if kept is None:
+        text = trim_reply(raw, char_name=char_name, user_name=user_name)
+    else:
+        # Stopped for repeating itself: what came before the repeat, if that is a few words.
+        text = kept if len(repeat_words(kept)) >= PEN_MIN_WORDS else ""
+    # Whether the model wrote, read on what it sent rather than on what the box is given: blanks,
+    # a line trimming takes away or a loop the stop cut are words it wrote; thinking between
+    # <think> tags is not.
+    wrote = strip_thought(raw) != ""
+    # A pen that ran out of a room of its own without writing spent it on thinking, shown or not:
+    # some models reason without a word of it in the stream. Sent the same room again it would
+    # fail at every press; known to reason, it is sent its AI's.
+    ran_out = not wrote and stop == STOPPED_FOR_LENGTH and own_room
+    failure = None
+    if not text:
+        # Stopped for repeating itself, how its server ended it says nothing of why there is none.
+        why = unwritten(Answer(text, thought, stop)) if kept is None else None
+        if why is not None and why.kind == MODEL_ONLY_THOUGHT and wrote:
+            why = None  # it wrote, if nothing the box is given: it did not only think
+        if why is None:
+            failure = {"kind": MODEL_EMPTY,
+                       "message": "The model did not suggest anything. Try again."}
+        else:
+            failure = {"kind": why.kind, "message": why.message}
+            if why.reason:
+                failure["reason"] = why.reason
+    return {"text": text, "reasons": thought > 0 or ran_out, "failure": failure}
+
+
 async def read_pen(provider, payload, *, typed: str, char_name: str,
                    user_name: str) -> tuple[Answer, str | None]:
     """What the pen wrote, read as a reply is, and stopped as one is: each time
-    ``REPEAT_CHECK_CHARS`` more have arrived, and once the stream ended, the text as the box would
-    hold it (what is ``typed`` and the words joined to it) is looked at for a repeat, and the call
-    is closed at the first. Then the second is what the pen adds that comes before the repeat,
-    fixed there: only what it adds is cut, never what is typed. None when it did not repeat."""
+    ``REPEAT_CHECK_CHARS`` more have arrived, and once the stream ended, it is looked at for a
+    repeat (``pen_stopped_at_repeat``), and the call is closed at the first. Then the second is
+    what is kept, fixed there. None when it did not repeat."""
     parts: list[str] = []
     thought = 0
     stop = None
@@ -972,16 +1017,13 @@ async def read_pen(provider, payload, *, typed: str, char_name: str,
     figures = getattr(provider, "figures", None)
 
     def repeats() -> str | None:
-        body = trim_reply("".join(parts), char_name=char_name, user_name=user_name)
-        whole = cut_repeat(join_continuation(typed, body) if typed else body)
-        if whole is None:
-            return None
-        if figures is not None:
+        found = pen_stopped_at_repeat(typed, "".join(parts), char_name, user_name)
+        if found is not None and figures is not None:
             # On the call's row, as for a reply its ceiling cut: it did not end on its own. Said
             # before the stream is closed: a cancel that lands while it closes would skip
             # anything said after.
             figures.cut = True
-        return whole[len(typed):]
+        return found
 
     async with aclosing(provider.stream_chat(payload)) as stream:
         async for event in stream:
@@ -1025,31 +1067,13 @@ async def impersonate(db: aiosqlite.Connection, convo_id: str, draft: str = "") 
                                prompt_estimate=prompt_tokens(payload)) as recording:
         answer, kept = await read_pen(provider, payload, typed=typed, char_name=user_name,
                                       user_name=char_name)
-        if kept is None:
-            text = trim_reply(answer.text, char_name=user_name, user_name=char_name)
-        else:
-            # Stopped for repeating itself: what came before the repeat, if that is a few words.
-            text = kept if len(repeat_words(kept)) >= PEN_MIN_WORDS else ""
-        recording.mark("whole" if text else "empty")
-    # Whether the model wrote, read on what it sent rather than on what the box is given: blanks,
-    # a line trimming takes away or a loop the stop cut are words it wrote; thinking between
-    # <think> tags is not.
-    wrote = strip_thought(answer.text) != ""
-    # A pen that ran out of a room of its own, narrower than its AI's, without writing spent it on
-    # thinking, shown or not: some models reason without a word of it in the stream. Sent the
-    # same room again it would fail at every press; known to reason, it is sent its AI's.
-    ran_out = not wrote and answer.stop == STOPPED_FOR_LENGTH and room != call["max_tokens"]
-    if answer.thought > 0 or ran_out:
+        end = pen_outcome(answer.text, answer.thought, answer.stop, kept,
+                          room != call["max_tokens"], char_name=user_name, user_name=char_name)
+        recording.mark("whole" if end["text"] else "empty")
+    if end["reasons"]:
         await learned_it_reasons(db, call)
-    if not text:
+    if failure := end["failure"]:
         logger.warning("impersonation: empty answer, %s, %d characters of reasoning, stopped with %r",
                        describe_answer(answer.text), answer.thought, answer.stop)
-        if kept is not None:
-            # It was stopped, so how its server ended it says nothing of why there is no text.
-            raise AppError("The model did not suggest anything. Try again.", 502, kind=MODEL_EMPTY)
-        why = unwritten(Answer(text, answer.thought, answer.stop))
-        if why is not None and why.kind == MODEL_ONLY_THOUGHT and wrote:
-            why = None  # it wrote, if nothing the box is given: it did not only think
-        raise why or AppError("The model did not suggest anything. Try again.", 502,
-                              kind=MODEL_EMPTY)
-    return {"text": text}
+        raise AppError(failure["message"], 502, kind=failure["kind"], reason=failure.get("reason"))
+    return {"text": end["text"]}
