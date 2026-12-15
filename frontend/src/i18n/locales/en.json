@@ -129,7 +129,7 @@
     "autoMemoryHint": {
       "before": "The model automatically extracts",
       "emphasis": "established facts",
-      "after": "and updates the summary every ~6 replies. Facts stay visible and editable in each conversation's panel."
+      "after": "and updates the summary about every 6 replies. Facts stay visible and editable in each conversation's panel."
     },
     "globalInstructionsTitle": "General roleplay instructions",
     "globalInstructionsHint": {

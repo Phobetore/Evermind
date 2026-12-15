@@ -129,7 +129,7 @@
     "autoMemoryHint": {
       "before": "Das Modell extrahiert automatisch",
       "emphasis": "etablierte Fakten",
-      "after": "und aktualisiert die Zusammenfassung alle ~6 Antworten. Die Fakten bleiben im Panel jeder Unterhaltung sichtbar und bearbeitbar."
+      "after": "und aktualisiert die Zusammenfassung etwa alle 6 Antworten. Die Fakten bleiben im Panel jeder Unterhaltung sichtbar und bearbeitbar."
     },
     "globalInstructionsTitle": "Allgemeine Rollenspiel-Anweisungen",
     "globalInstructionsHint": {

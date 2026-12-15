@@ -17,8 +17,12 @@ const constant = (name: string) => {
 };
 const every = constant("MAINTENANCE_EVERY") - constant("HOLD_BACK") / 2;
 
-describe.each([["en", en], ["fr", fr], ["de", de], ["es", es]])("in %s", (_name, locale) => {
+// Said in words: a tilde is a sign a person may not read as "about".
+const about = { en: "about every", fr: "environ toutes les", de: "etwa alle", es: "aproximadamente cada" };
+
+describe.each([["en", en], ["fr", fr], ["de", de], ["es", es]] as const)("in %s", (name, locale) => {
   it("the automatic memory's sentence gives the server's count of replies between two summaries", () => {
-    expect(locale.settings.autoMemoryHint.after).toMatch(new RegExp(`~${every}\\D`));
+    expect(locale.settings.autoMemoryHint.after).toMatch(new RegExp(`(^|\\s)${about[name]} ${every}\\s`));
+    expect(locale.settings.autoMemoryHint.after).not.toContain("~");
   });
 });

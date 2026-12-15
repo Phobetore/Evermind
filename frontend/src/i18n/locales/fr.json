@@ -129,7 +129,7 @@
     "autoMemoryHint": {
       "before": "Le modèle extrait automatiquement les",
       "emphasis": "faits établis",
-      "after": "et met à jour le résumé toutes les ~6 réponses. Les faits restent visibles et modifiables dans le panneau de chaque conversation."
+      "after": "et met à jour le résumé environ toutes les 6 réponses. Les faits restent visibles et modifiables dans le panneau de chaque conversation."
     },
     "globalInstructionsTitle": "Consignes générales de roleplay",
     "globalInstructionsHint": {

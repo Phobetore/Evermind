@@ -129,7 +129,7 @@
     "autoMemoryHint": {
       "before": "El modelo extrae automáticamente los",
       "emphasis": "hechos establecidos",
-      "after": "y actualiza el resumen cada ~6 respuestas. Los hechos siguen visibles y editables en el panel de cada conversación."
+      "after": "y actualiza el resumen aproximadamente cada 6 respuestas. Los hechos siguen visibles y editables en el panel de cada conversación."
     },
     "globalInstructionsTitle": "Instrucciones generales de rol",
     "globalInstructionsHint": {
