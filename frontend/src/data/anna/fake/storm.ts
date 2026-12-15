@@ -178,8 +178,8 @@ type Win = Modules & {
   frozen: boolean;
   /** The server's time when it last fell asleep. */
   sleptAt: number | null;
-  /** When each call to a model under a mark left, oldest first. */
-  left: Map<string, number[]>;
+  /** The calls to a model on their way, by their mark: when each left, oldest first. */
+  left: Map<string, { at: number }[]>;
   /** Hooks an operation sets for a while, around each call. */
   before: ((call: Call, key: string) => void | Promise<void>) | null;
   after: ((call: Call, key: string) => void) | null;
@@ -373,7 +373,7 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
   // while the call was on its way has no story left to judge it by.
   if (call === "complete" && /^f\/[^/]+$/.test(key) && store.peek(`c/${key.slice(2)}`) !== undefined) {
     const pass = store.model.completions.findLast((c) => c.mark === key);
-    const left = w.left.get(key)?.[0] ?? now;
+    const left = w.left.get(key)?.[0]?.at ?? now;
     const lease = (watch.leases.get(key) ?? []).filter((l) => l.at <= left).at(-1);
     const prompt = pass ? [pass.request.systemPrompt ?? "", ...pass.request.messages.map((m) => m.content)].join("\n") : "";
     promptChecks(store, watch, `a pass (${w.name})`, key.slice(2), prompt, lease?.marks);
@@ -415,7 +415,7 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     return;
   }
   if (call === "complete" && key.startsWith("f/")) {
-    const left = w.left.get(key)?.shift() ?? now;
+    const left = w.left.get(key)?.shift()?.at ?? now;
     const asleepOnTheWay = w.sleptAt !== null && w.sleptAt >= left;
     if (asleepOnTheWay) {
       watch.held.add(`${w.device}|${key}|${now}`);
@@ -461,11 +461,15 @@ async function windowOn(
   };
   host.afterCall = (call, key) => w.after?.(call, key);
   // When a call to a model leaves the page, before its link carries it: a phone that sleeps while it
-  // goes up holds it on its way.
+  // goes up holds it on its way. One that failed before it got there is on its way no more.
   const complete = host.llm.complete;
   host.llm.complete = (request, mark) => {
-    if (mark) w.left.set(mark, [...(w.left.get(mark) ?? []), store.now()]);
-    return complete(request, mark);
+    if (!mark) return complete(request, mark);
+    const call = { at: store.now() };
+    w.left.set(mark, [...(w.left.get(mark) ?? []), call]);
+    const answer = complete(request, mark);
+    answer.catch(() => w.left.set(mark, w.left.get(mark)!.filter((other) => other !== call)));
+    return answer;
   };
   if (options.watch) watchOn(w, store, options.watch);
   return w;
@@ -1297,8 +1301,9 @@ export async function storm(
     slot.op = rec;
     slot.w.haltAt = rng() < HALT ? slot.w.calls + 1 + Math.floor(rng() * 10) : 0;
     // A day goes by before a sweep, now and then: what was left behind is old enough to go. Never
-    // while a reply is written or a call is on its way: a day would pass inside them.
-    if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing()) vi.setSystemTime(Date.now() + 25 * HOUR);
+    // while a reply is written, a call waits to be let through or a link still carries one to a
+    // model: a day would pass inside them.
+    if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing() && !asking()) vi.setSystemTime(Date.now() + 25 * HOUR);
     return inWindow.run(slot.w, () => runOp(slot, rec)).then(
       () => {
         if (!rec.halted) rec.status = "confirmed";
@@ -1326,6 +1331,10 @@ export async function storm(
   /** Whether a reply is being written by a live window, or a model call runs. */
   const writing = () => store.model.runs.some((run) => store.now() < run.until)
     || [...watch.roots.values()].some((r) => r.turn !== null);
+
+  /** Whether a live window has a call on its way to a model: the lease it left under, which its page
+   *  read as fresh, would be a day old once it got there. */
+  const asking = () => slots.some((slot) => [...slot.w.left.values()].some((calls) => calls.length > 0));
 
   /** The window dies: nothing it sent is answered any more, and a new page takes its place, in the
    *  same window when it was reloaded, else in a new one. */
