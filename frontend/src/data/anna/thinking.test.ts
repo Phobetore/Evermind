@@ -137,6 +137,28 @@ describe("while a reply is waited for", () => {
     expect((await running(b, id)).seconds! - first.seconds!).toBeCloseTo(20, 0);
   });
 
+  test("another window counts as the one that writes does, beat after beat and from one turn to the next", async () => {
+    const { store, a, id } = await scene();
+    const b = await windowOn(store);
+    const beatOf = async () => (await rootOf(store, id)).turn?.beat as number | undefined;
+    let last = -1;
+    for (const turn of [1, 2]) {
+      store.model.queue("run", { pieces: ["At last."], firstAfter: 90 * SECOND });
+      await send(a, id);
+      // The second is first read at the count of beats the first was last read at.
+      if (turn === 2) await until(async () => (await beatOf()) === last);
+      for (let i = 0; i < 7; i++) {
+        const [own, other] = [await running(a, id), await running(b, id)];
+        last = (await beatOf())!;
+        // As of the last beat, two seconds ago at most.
+        expect(Math.abs(other.seconds! - own.seconds!), `turn ${turn}, after ${own.seconds} s`).toBeLessThanOrEqual(2.5);
+        if (turn === 1 && i === 3) break;
+        await vi.advanceTimersByTimeAsync(9_700);
+      }
+      await until(() => ended(store, id));
+    }
+  });
+
   test("a window that opens long after the root was last written counts from then, by the server's time", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["At last."], firstAfter: 5 * MINUTE });
@@ -174,9 +196,16 @@ describe("while a reply is waited for", () => {
     await vi.advanceTimersByTimeAsync(10 * SECOND);
     a.host.halt();
     const b = await windowOn(store, { window: a.host.id });
-    await running(b, id);
+    // Known from the root: the host, slow to say it again, has said nothing yet.
+    let answers = () => {};
+    const gate = new Promise<void>((resolve) => (answers = resolve));
+    b.host.beforeCall = (call) => (call === "runStatus" || call === "frames" ? gate : undefined);
+    expect(await running(b, id)).toMatchObject({ thinking: true });
     const events = eventsOf(b, id);
-    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(await running(b, id)).toMatchObject({ thinking: true });
+    answers();
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
     const now = await running(b, id);
     expect(now.thinking).toBe(true);
     // Said once, though what it reads back from the host says it again.
@@ -197,10 +226,21 @@ describe("while a reply is waited for", () => {
     const { seconds, thinking, ...before } = turn!;
     expect([seconds, thinking]).toEqual([expect.any(Number), false]);
     const line = (await server(store).list({ prefix: `t/${id}`, limit: 1 })).items[0];
-    await server(store).set({ key: `t/${id}`, value: { ...rest, turn: before }, metadata: line.metadata ?? {} });
-    const other = await running(await windowOn(store), id);
+    const writes = (partial: string) =>
+      server(store).set({ key: `t/${id}`, value: { ...rest, turn: { ...before, partial } }, metadata: line.metadata ?? {} });
+    await writes("");
+    const c = await windowOn(store);
+    const other = await running(c, id);
     expect(other).not.toHaveProperty("seconds");
     expect(other).not.toHaveProperty("thinking");
+    // Its words say it, when its model writes its thinking first.
+    const events = eventsOf(c, id);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    await writes("<think>Bread");
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    expect(await running(c, id)).toMatchObject({ thinking: true });
+    expect(events.filter((e) => "thinking" in e)).toHaveLength(1);
+    await writes("");
     const b = await windowOn(store, { window: a.host.id });
     expect(await running(b, id)).not.toHaveProperty("seconds");
     await vi.advanceTimersByTimeAsync(5 * SECOND);

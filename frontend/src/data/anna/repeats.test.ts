@@ -226,6 +226,26 @@ describe("a reply that starts repeating itself", () => {
     expect(reply.meta).not.toHaveProperty("repeated");
   });
 
+  test("a reply the person stops as its loop becomes plain, before it is looked at, keeps every word shown, cut short by them", async () => {
+    const { store, a, id } = await scene();
+    const at = plainAt();
+    // The last piece is enough for a look, and makes the loop plain: the stop comes as it is shown.
+    const pieces = [LOOPING.slice(0, at - 60), LOOPING.slice(at - 60, at + REPEAT_CHECK_CHARS)];
+    store.model.queue("run", { pieces: [...pieces, "Later."], every: 500 });
+    await send(a, id);
+    const arrived = pieces.join("");
+    let shown = "";
+    void a.data.turns.follow(id, (e: TurnEvent) => {
+      shown = "text" in e ? e.text : "delta" in e ? shown + e.delta : shown;
+      if (shown === arrived) void a.data.turns.stop(id);
+    });
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    expect(reply.content).toBe(arrived.trim());
+    expect(reply.meta.interrupted).toEqual([0]);
+    expect(reply.meta).not.toHaveProperty("repeated");
+  });
+
   test("a stop that lands once the repeat was seen changes nothing, and is asked of nobody", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", writes(LOOPING));
@@ -382,6 +402,52 @@ describe("a reply that repeats itself, its page gone", () => {
     expect(reply.content).toBe(KEPT);
     expect(reply.meta.repeated).toEqual({ "0": MARK });
     expect((await rootOf(store, id)).last).toBeNull();
+  });
+
+  test("a reply stopped in the next page as its loop becomes plain, before it is looked at, keeps every word shown, cut short by them", async () => {
+    const { store, a, id } = await scene();
+    const pieces = plainAtItsEnd();
+    store.model.queue("run", { pieces: [...pieces, "Later."], every: 5 * SECOND });
+    await send(a, id);
+    await until(async () => (await rootOf(store, id)).turn?.partial === pieces[0]);
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    await b.data.turns.state(id);
+    const arrived = pieces.join("");
+    let shown = "";
+    void b.data.turns.follow(id, (e: TurnEvent) => {
+      shown = "text" in e ? e.text : "delta" in e ? shown + e.delta : shown;
+      if (shown === arrived) void b.data.turns.stop(id);
+    });
+    await until(() => ended(store, id), 3 * MINUTE);
+    const reply = await lastOf(b, id);
+    expect(reply.content).toBe(arrived.trim());
+    expect(reply.meta.interrupted).toEqual([0]);
+    expect(reply.meta).not.toHaveProperty("repeated");
+  });
+
+  test("a reply read back otherwise than it was shown is looked at anew, however little longer it is", async () => {
+    const { store, a, id } = await scene();
+    // The host's own text of the reply loops; the one its root carried, as long, did not.
+    const looping = LOOPING.slice(0, plainAt() + 60);
+    store.model.queue("run", { pieces: [looping], firstAfter: 5 * SECOND, every: MINUTE });
+    await send(a, id);
+    await until(async () => (await rootOf(store, id)).turn !== null && store.model.runs.length === 1);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    a.host.halt();
+    const key = `t/${id}`;
+    const root = await rootOf(store, id);
+    const line = (await server(store).list({ prefix: key, limit: 1 })).items[0];
+    const other = Array.from({ length: looping.length }, (_, i) => `mot${i}`).join(" ").slice(0, looping.length);
+    await server(store).set({ key, value: { ...root, turn: { ...root.turn!, partial: other } }, metadata: line.metadata ?? {} });
+    const b = await windowOn(store, { window: a.host.id });
+    expect(await b.data.turns.state(id)).toMatchObject({ running: true, text: other });
+    const seen = shownTo(b, id);
+    await until(() => ended(store, id), 3 * MINUTE);
+    const reply = await lastOf(b, id);
+    expect(reply.content).toBe(KEPT);
+    expect(reply.meta.repeated).toEqual({ "0": MARK });
+    expect(seen.texts.at(-1)).toBe(KEPT);
   });
 
   test("a continuation that kept nothing, its page gone before it said so, ends the same from the next one", async () => {

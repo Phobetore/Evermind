@@ -568,6 +568,20 @@ describe("the end of a turn", () => {
     expect(read.messages.map((m) => [m.position, m.meta.unanswered])).toEqual([[0, undefined], [1, true], [4, undefined], [5, undefined], [6, undefined]]);
   });
 
+  test("a reply whose story holds a page that cannot be read as one is written all the same", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const long = await acrossPages(a);
+    const root = await server(store).value<Story>(`c/${ID}`);
+    const broken = root.pages.find((p) => p.f <= 3 && 3 <= p.l)!;
+    await server(store).storage.set({ key: `m/${ID}/${broken.n}`, value: "not a page" });
+    const b = await windowOn(store);
+    const done = await b.story.writeTurn(ID, { key: "r".repeat(32), answering: { id: long[5].id, at: 5, unanswered: null }, reply: reply("Hello."), now: "x" });
+    expect(done).toMatchObject({ answered: true, reply: { content: "Hello.", position: 6 } });
+    const tail = (await server(store).value<Story>(`c/${ID}`)).tail;
+    expect(tail.slice(-2).map((m) => [m.position, m.meta.unanswered])).toEqual([[5, undefined], [6, undefined]]);
+  });
+
   test("the late end of a page that lost its turn never says that a message waits which a reply has answered since", async () => {
     const late = { kind: "window_closed", message: "Gone." };
     // Answered by the page that took the turn over, or with the next message by the next turn.

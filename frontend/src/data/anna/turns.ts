@@ -123,7 +123,8 @@ type Leading = {
   sent: boolean;
   /** Any word came from the model, even one the reply loses. */
   wrote: boolean;
-  /** Characters of the reply that came, and how many had when it was last looked at for a repeat. */
+  /** Characters of the reply that came, those of a text read back whole counted again as the other
+   *  words they are, and how many had when it was last looked at for a repeat. */
   arrived: number;
   looked: number;
   /** What is kept of a reply seen to repeat itself, fixed where it was seen: from then on it has
@@ -336,9 +337,7 @@ function take(T: Leading, event: Extract<ModelEvent, { type: "delta" } | { type:
   const longest = Math.max(0, ...T.rec.cut_at.map((mark) => mark.length));
   const from = event.type === "delta" ? Math.max(0, T.raw.length - (longest - 1)) : 0;
   T.raw = event.type === "delta" ? T.raw + event.text : event.text;
-  T.arrived = (event.type === "delta" ? T.arrived : 0) + codePoints(event.text);
-  // Other words than those looked at: looked at anew.
-  if (event.type === "whole") T.looked = 0;
+  T.arrived += codePoints(event.text);
   let at = -1;
   for (const mark of T.rec.cut_at) {
     const found = T.raw.indexOf(mark, from);
