@@ -1833,6 +1833,71 @@
   },
   {
    "fn": "card_job_end",
+   "name": "a card already begun and cut short lacks only what neither the person nor the model wrote",
+   "input": {
+    "text": "{\"tagline\": \"A thief of the docks\", \"description\": \"She lives by the har",
+    "thought": 0,
+    "stop_reason": "length",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "name": "Mira",
+     "personality": "Wary, then loyal."
+    }
+   },
+   "expected": {
+    "draft": {
+     "tagline": "A thief of the docks",
+     "name": "Mira",
+     "personality": "Wary, then loyal."
+    },
+    "missing": [
+     "description",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer that is no card leaves out of what is missing the fields the person wrote",
+   "input": {
+    "text": "I would rather not.",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "name": "Mira",
+     "description": "Small, quick, salt in her hair."
+    }
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "tagline",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
    "name": "what is missing comes in the order of the fields",
    "input": {
     "text": "{\"tags\": [\"a\"], \"name\": \"Mira\"}",
