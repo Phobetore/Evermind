@@ -8,6 +8,54 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.13.0 to 3.13.1
+
+This update asks for a restart and a reload of your pages, nothing more: the
+database does not change. Read it to know what changes.
+
+- **Reload Evermind on every device that had it open**, a phone above all.
+- **No request sent to an AI changes.**
+- **The estimates count what a service rereads from its cache.** From one reply
+  to the next, most of a story has not changed, and many services charge that
+  part much less. The estimates priced all of it as new text, and could say
+  twice what your replies were then charged. They now count the part that came
+  from the cache, where the service says it and lists a price for it, so they
+  come down. It starts with the first replies that follow the update, one length
+  of reply at a time: what your medium replies show says nothing of the long
+  ones, as each way to play sends a story of its own. A length your AI has not
+  yet answered at counts no cache, and for the same story is never priced over a
+  longer one that has. An estimate that says "up to" counts none either: it is
+  the most it can cost.
+- **What your replies were charged is followed apart for what they read and for
+  what they wrote.** One ratio stood for both, and on a long story, nearly all
+  of it reading, it could push the estimate the wrong way. When your replies do
+  not tell the two apart, the one ratio still serves.
+- **An AI's page and its line in My AIs say so**, under the estimate: "In your
+  last replies, 72% of what this AI rereads had not changed and was charged
+  less." It is said from 5%, for the way offered to new conversations.
+- **What does not change**: the amounts in Spending and what a hundred replies
+  cost once measured, which are what you were charged; and every estimate of an
+  AI whose service reports neither what a reply cost nor its cache. A price you
+  type has no price for the cache, so nothing is taken off for it.
+- **My AIs opens fast again** with an AI whose service reports what each reply
+  cost. 3.13.0 read every such call again for each AI on every visit: nearly
+  three seconds with 8 AIs and 10,000 calls, a few milliseconds now.
+- **To go back to 3.13.0, start it on the same database**: it does not read what
+  was learned of the cache, and leaves it there.
+- **For a program that calls the API:** what each AI carries, in `GET
+  /api/models` and wherever the API answers one.
+  - `price.paid` has `read` and `written` beside `ratio` and `n`, which do not
+    change: what the same replies were charged over what the price the AI shows
+    makes of what they read, cache included, and of what they wrote. Both are
+    `ratio` when the replies do not tell the two apart.
+  - `price.read_cache` is the price of what is read from the cache, in dollars
+    per million tokens; `null` when the service lists none, or when a price is
+    typed.
+  - `reply_cached` is `{"short", "medium", "long"}`: the share, from 0 to 1, of
+    what the replies of that length read that came from the cache, as a moving
+    average of the last eight; `null` until one has said it.
+  - No migration, and no new setting.
+
 ## From 3.12.x to 3.13.0
 
 This update asks for a restart and a reload of your pages, nothing more: the
