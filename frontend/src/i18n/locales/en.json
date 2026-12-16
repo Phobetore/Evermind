@@ -1022,9 +1022,9 @@
     "paidMore": "Your last {count} replies cost {ratio} times this price: {service} had a dearer host answer. The estimates take it into account.",
     "paidLess": "Your last {count} replies cost {percent}% less than this price. The estimates take it into account.",
     "cachedLess": {
-      "short": "In your last short replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a long story gains less from it.",
-      "medium": "In your last medium replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a long story gains less from it.",
-      "long": "In your last long replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a long story gains less from it."
+      "short": "In your last short replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it.",
+      "medium": "In your last medium replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it.",
+      "long": "In your last long replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it."
     },
     "listedByOpenRouter": "The price OpenRouter lists; the host that answers may charge more.",
     "empty": {
@@ -1409,7 +1409,7 @@
       "referenceSome_one": "For a story of {count:grouped} message or more: what this way rereads.",
       "priceNow": "At the point this story has reached; the price grows with it.",
       "guessedLength": "The length of the replies is assumed until this AI's first replies have measured it.",
-      "notPlayed": "A way not yet played with this AI may be priced too high, until its first replies.",
+      "notPlayed": "A way you have not played lately with this AI may be priced too high, until its next replies.",
       "noAi": "Add an AI to see what it would read.",
       "untold": "{name} does not say how much it reads at once: what it would reread cannot be shown.",
       "askedOnly": "Rereads up to {count:grouped} messages.",

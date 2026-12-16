@@ -447,10 +447,10 @@ describe("what its replies were charged, and how fast it answers", () => {
     const said = (share: number, locale: "en" | "fr" | "de" | "es") => cachedLine(caching(share), balanced, (k, v) => translate(locale, k, v));
 
     test("is said as a share of what it rereads, and that the estimates count it", () => {
-      expect(said(0.7203, "en")).toBe("In your last medium replies, 72% of what this AI rereads had not changed and was charged less. The estimates take it into account; a long story gains less from it.");
-      expect(said(0.7203, "fr")).toBe("Dans vos dernières réponses moyennes, 72\u00a0% de ce que cette IA relit n'avait pas changé et a été facturé moins cher. Les estimations en tiennent compte\u00a0; une longue histoire en profite moins.");
-      expect(said(0.7203, "de")).toBe("In Ihren letzten mittellangen Antworten war 72\u00a0% dessen, was diese KI erneut liest, unverändert und wurde günstiger berechnet. Die Schätzungen berücksichtigen das; eine lange Geschichte profitiert weniger davon.");
-      expect(said(0.7203, "es")).toBe("En sus últimas respuestas medias, el 72\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia larga se beneficia menos.");
+      expect(said(0.7203, "en")).toBe("In your last medium replies, 72% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it.");
+      expect(said(0.7203, "fr")).toBe("Dans vos dernières réponses moyennes, 72\u00a0% de ce que cette IA relit n'avait pas changé et a été facturé moins cher. Les estimations en tiennent compte\u00a0; une histoire plus longue que ce qu'elle relit en profite moins.");
+      expect(said(0.7203, "de")).toBe("In Ihren letzten mittellangen Antworten war 72\u00a0% dessen, was diese KI erneut liest, unverändert und wurde günstiger berechnet. Die Schätzungen berücksichtigen das; eine Geschichte, die länger ist als das, was sie erneut liest, profitiert weniger davon.");
+      expect(said(0.7203, "es")).toBe("En sus últimas respuestas medias, el 72\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia más larga que lo que relee se beneficia menos.");
     });
 
     test("names the length of the replies that showed it, and rounds to the nearest", () => {

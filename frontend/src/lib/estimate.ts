@@ -305,8 +305,9 @@ export function someUnseen(reader: Reader, lengths: Length[]): boolean {
 
 /** What 100 messages of the reference story would cost. It goes on past what any way rereads: its
  *  oldest message is left out at each reply, all that follows the card moves, and a cache, which
- *  holds a beginning that has not changed, holds no more than the card. A way that rereads all has no story of
- *  its own to be weighed on: its figure is the story filling all the AI reads, the most it costs. */
+ *  holds a beginning that has not changed, holds no more than the card. A way that rereads all has
+ *  no story of its own to be weighed on: its figure is the story filling all the AI reads, the most
+ *  it costs. */
 export function estimateOf(reader: Reader, way: WayFields): Estimate {
   const used = readingOf(reader, way).used;
   return costOf(reader, () => Math.round(used * reader.ratio), way.reply_length, way.history_limit === 0, () => Math.min(1, REFERENCE.card / used));

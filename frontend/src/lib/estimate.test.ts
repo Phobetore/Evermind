@@ -435,9 +435,12 @@ describe("what a service reads again from its cache", () => {
         { short: null, medium: null, long: null }, { short: null, medium: 516, long: null }, { short: 110, medium: 400, long: 850 },
         { short: 900, medium: 300, long: null }, { short: null, medium: 900, long: 200 }, { short: 900, medium: null, long: 200 },
       ]) for (const paid of [null, { ratio: 1, n: 8, read: 0.4, written: 1.8 }, { ratio: 1.3, n: 8, read: 1.9, written: 0.6 }]) {
-        for (const read_cache of [null, 0.0042, 0.07, 0.2]) for (const sent of [800, 21_000]) {
+        // Read whole, then with its beginning left out: the same bound for the length and its neighbours.
+        for (const read_cache of [null, 0.0042, 0.07, 0.2]) for (const [sent, still] of [[800, 1], [21_000, 1], [21_000, 0.1]]) {
+          const costAt = (reader: ReturnType<typeof readerOfAi>, length: Length, sent: number) =>
+            amountOf(estimateOfSent(reader, inAWay(length), sent, still));
           const reader = readerOfAi(deepseek({ reply_tokens, reply_cached, price: { ...LISTED, read_cache, paid } }));
-          const said = JSON.stringify({ reply_cached, reply_tokens, paid, read_cache, sent });
+          const said = JSON.stringify({ reply_cached, reply_tokens, paid, read_cache, sent, still });
           LENGTHS.forEach((length, i) => {
             if (reply_cached[length] !== null) return;
             read++;
@@ -534,6 +537,8 @@ describe("what a service reads again from its cache", () => {
     // One message left out, and another at each reply: a quarter of it, the card, stays where it was.
     const past = { ...entry, messages_total: 25 };
     expect(amountOf(estimateOfEntry(reader, balanced, past))).toBeCloseTo((8_000 * (0.75 * 0.14 + 0.25 * 0.0042) + 168) / 10_000, 10);
+    // A shorter way never played is kept under it by the same card, not by all that was seen.
+    expect(amountOf(estimateOfEntry(reader, inAWay("short"), past))).toBeCloseTo(amountOf(estimateOfEntry(reader, balanced, past)), 10);
     // Less than the card seen in the cache: what was seen.
     expect(amountOf(estimateOfEntry(sharing({ medium: 0.1 }), balanced, past))).toBeCloseTo((8_000 * (0.9 * 0.14 + 0.1 * 0.0042) + 168) / 10_000, 10);
     // Nothing sent, nothing to share out.

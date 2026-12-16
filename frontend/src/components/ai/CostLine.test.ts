@@ -68,7 +68,7 @@ describe("the cost under an ai's line", () => {
     // 12,720 read, the 1,700 of the card at 0.02 and the rest at 0.20, and 400 written at 0.60.
     const ai = brume({ reply_cached: { short: null, medium: 0.5, long: null } });
     const cached = { ...ai, price: { ...ai.price, read_cache: 0.02 } };
-    const sentence = "In your last medium replies, 50% of what this AI rereads had not changed and was charged less. The estimates take it into account; a long story gains less from it.";
+    const sentence = "In your last medium replies, 50% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it.";
     expect(words(createElement(CostLine, { ai: cached, way: balanced }))).toBe(`≈ $0.25 per 100 messages\n${sentence}`);
     const paid = { ...cached, price: { ...cached.price, paid: { ratio: 3, n: 6, read: 3, written: 3 } } };
     expect(words(createElement(CostLine, { ai: paid, way: balanced })).split("\n").slice(1)).toEqual([

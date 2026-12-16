@@ -1022,9 +1022,9 @@
     "paidMore": "Sus últimas {count} respuestas han costado {ratio} veces este precio: {service} hizo responder a un proveedor más caro. Las estimaciones lo tienen en cuenta.",
     "paidLess": "Sus últimas {count} respuestas han costado un {percent}\u00a0% menos que este precio. Las estimaciones lo tienen en cuenta.",
     "cachedLess": {
-      "short": "En sus últimas respuestas cortas, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia larga se beneficia menos.",
-      "medium": "En sus últimas respuestas medias, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia larga se beneficia menos.",
-      "long": "En sus últimas respuestas largas, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia larga se beneficia menos."
+      "short": "En sus últimas respuestas cortas, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia más larga que lo que relee se beneficia menos.",
+      "medium": "En sus últimas respuestas medias, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia más larga que lo que relee se beneficia menos.",
+      "long": "En sus últimas respuestas largas, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia más larga que lo que relee se beneficia menos."
     },
     "listedByOpenRouter": "Precio indicado por OpenRouter; el proveedor que responde puede cobrar más.",
     "empty": {
@@ -1409,7 +1409,7 @@
       "referenceSome_one": "Para una historia de {count:grouped} mensaje o más: lo que esta forma relee.",
       "priceNow": "En el punto en que está esta historia; el precio sube con ella.",
       "guessedLength": "La longitud de las respuestas se supone, hasta que las primeras respuestas de esta IA la midan.",
-      "notPlayed": "Una forma de jugar aún no usada con esta IA puede estar estimada demasiado alto, hasta sus primeras respuestas.",
+      "notPlayed": "Una forma de jugar que no ha usado recientemente con esta IA puede tener un precio estimado demasiado alto, hasta sus próximas respuestas.",
       "noAi": "Añada una IA para ver lo que leería.",
       "untold": "{name} no dice cuánto lee de una vez: no se puede mostrar lo que releería.",
       "askedOnly": "Relee hasta {count:grouped} mensajes.",

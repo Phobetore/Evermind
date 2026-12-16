@@ -22,13 +22,16 @@ database does not change. Read it to know what changes.
   from the cache, where the service says it and lists a price for it, so they
   come down. It starts with the first replies that follow the update, one length
   of reply at a time: what your medium replies show says nothing of the long
-  ones, as each way to play sends a story of its own. A length your AI has not
-  yet answered at counts no cache, and for the same story is never priced over a
-  longer one that has. Once a story is longer than what a way rereads, its
-  beginning changes at every reply and no cache holds more than the card: the
-  estimate counts no more than that, and the price said for a long story comes
-  down much less than the price of a story that has just begun. An estimate that says "up to" counts none either: it is
-  the most it can cost.
+  ones, as each way to play sends a story of its own.
+- **A long story comes down less.** Once a story is longer than what a way
+  rereads, its beginning changes at every reply, and no cache holds more than
+  the card: the estimate counts no more than that. The figures in Settings are
+  always of such a story. An estimate that says "up to" counts no cache at all:
+  it is the most it can cost.
+- **A way you have not played since the update may be priced too high** beside
+  one you have, and the window of the ways to play says so under its list. It
+  counts no cache until its next replies show one; for the same story it is
+  never priced over a way with longer replies that has shown its own.
 - **What your replies were charged is followed apart for what they read and for
   what they wrote.** One ratio stood for both, and on a long story, nearly all
   of it reading, it could push the estimate the wrong way. When your replies do
