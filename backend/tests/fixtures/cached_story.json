@@ -1,0 +1,26 @@
+{
+ "about": "Ten replies of one story whose server reads most of it again from its cache: the price listed (USD per million), what each read, how much of it came from the cache, what it wrote and what it was charged (USD), in the order they came; then what the server says of the AI after the first eight and after all ten. Read by the server's tests and by the page's.",
+ "price": {"input": 0.14, "output": 0.42, "cache_read": 0.0042},
+ "calls": [
+  {"length": "medium", "read": 962, "cached": 0, "written": 451, "cost": 0.00037},
+  {"length": "medium", "read": 1324, "cached": 768, "written": 370, "cost": 0.000285},
+  {"length": "medium", "read": 1585, "cached": 1152, "written": 456, "cost": 0.000327},
+  {"length": "medium", "read": 1897, "cached": 1408, "written": 707, "cost": 0.000486},
+  {"length": "medium", "read": 2291, "cached": 1664, "written": 552, "cost": 0.000409},
+  {"length": "medium", "read": 2706, "cached": 2048, "written": 574, "cost": 0.000429},
+  {"length": "medium", "read": 3036, "cached": 2560, "written": 553, "cost": 0.000401},
+  {"length": "medium", "read": 3437, "cached": 2816, "written": 469, "cost": 0.000368},
+  {"length": "long", "read": 3954, "cached": 0, "written": 703, "cost": 0.001208},
+  {"length": "short", "read": 3978, "cached": 0, "written": 268, "cost": 0.000758}
+ ],
+ "after_eight": {
+  "reply_tokens": {"short": null, "medium": 516, "long": null},
+  "reply_cached": {"short": null, "medium": 0.7203, "long": null},
+  "paid": {"ratio": 1.2486, "n": 8, "read": 0.6952, "written": 1.4804}
+ },
+ "after_ten": {
+  "reply_tokens": {"short": 268, "medium": 516, "long": 703},
+  "reply_cached": {"short": 0.0, "medium": 0.7203, "long": 0.0},
+  "paid": {"ratio": 1.2663, "n": 10, "read": 1.1666, "written": 1.2928}
+ }
+}

@@ -16,8 +16,9 @@ import re
 
 import aiosqlite
 
-# counts_of lives with the token counts, which services/calls.py reads without this module.
-from ..prompting.tokens import counts_of, estimate_tokens
+# counts_of and cached_of live with the token counts, which services/calls.py reads without this
+# module.
+from ..prompting.tokens import cached_of, counts_of, estimate_tokens
 from ..prompting.ways import REPLY_ROOM
 from ..providers.base import CallFigures, ProviderError
 from ..repositories import models as models_repo
@@ -247,9 +248,10 @@ async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *
                             figures: CallFigures, estimate: int, length: str | None,
                             visible: str, earlier: list[tuple[int, int]]) -> dict | None:
     """Writes what the reply teaches, in this order: truncation check; else the ratio; the reply
-    length; the thinking; usage_seen. Returns meta.truncated {"read": prompt, "window":
-    context_size} when truncated, else None. ``length`` is the way's reply length, None for a
-    reply that has no length of its own (cut at its ceiling, or a continuation)."""
+    length; the thinking; what came from the server's cache; usage_seen. Returns meta.truncated
+    {"read": prompt, "window": context_size} when truncated, else None. ``length`` is the way's
+    reply length, None for a reply that has no length of its own (cut at its ceiling, or a
+    continuation)."""
     counts = counts_of(figures.usage)
     cut = None
 
@@ -274,14 +276,24 @@ async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *
             ratio, n = next_ratio(current, prompt / estimate)
             # What was measured replaces what a refusal had to guess.
             sets.update(token_ratio=ratio, token_ratio_n=n, fit_margin=None)
+        averages = reply_averages(current)
         if completion is not None:
-            averages = reply_averages(current)
             if length in REPLY_ROOM:
                 averages[length] = _entry(averages.get(length), completion)
             if current.get("reasons") == 1:
                 # Its count holds its thinking: what the visible reply does not take.
                 averages["thinking"] = _entry(averages.get("thinking"),
                                               max(0, completion - estimate_tokens(visible)))
+            sets["reply_tokens_avg"] = json.dumps(averages)
+        cached = cached_of(figures.usage)
+        if length in REPLY_ROOM and cached is not None:
+            # By length: another way of playing sends another prompt, which no cache holds yet. A
+            # server that does not speak of its cache is not one that has none: nothing is kept.
+            reads = _dict(averages.get("read"))
+            read = _dict(reads.get(length))
+            reads[length] = {"prompt": _entry(read.get("prompt"), prompt),
+                             "cached": _entry(read.get("cached"), min(cached, prompt))}
+            averages["read"] = reads
             sets["reply_tokens_avg"] = json.dumps(averages)
         sets["usage_seen"] = 1
         return sets
@@ -295,6 +307,11 @@ async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *
         logger.info("%s counted %d tokens where %d were estimated", call["model_name"],
                     counts[0], estimate)
     return cut
+
+
+def _dict(value: object) -> dict:
+    """What is stored there, when it can be read."""
+    return value if isinstance(value, dict) else {}
 
 
 def _entry(entry: object, sample: float) -> dict:
