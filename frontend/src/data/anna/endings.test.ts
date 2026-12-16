@@ -526,10 +526,12 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, null]);
   });
 
-  test.each<[string, string | null, boolean]>([
-    ["none kept yet", null, false], ["the last one kept says another", "first-model", false],
-    ["its end written by the next window", "first-model", true],
-  ])("a reply that only thinks is tried again with no ceiling though the host serves another model than the one the story names, %s", async (_, before, takenOver) => {
+  test.each<[string, string | null, boolean, "send" | "regenerate"]>([
+    ["none kept yet", null, false, "send"], ["the last one kept says another", "first-model", false, "send"],
+    ["its end written by the next window", "first-model", true, "send"],
+    // Nothing is written over the one kept, which goes on saying another.
+    ["asked over the one that says another", "first-model", false, "regenerate"],
+  ])("a reply that only thinks is tried again with no ceiling though the host serves another model than the one the story names, %s", async (_, before, takenOver, mode) => {
     const { store, a, id } = await scene();
     if (before) {
       store.model.queue("run", { pieces: ["First."], model: before });
@@ -541,7 +543,7 @@ describe("what the host counts teaches the page its model", () => {
       "run", { pieces: [], stop: "maxTokens", reasons: true, model: "other-model", firstAfter: 5 * SECOND },
       { pieces: ["At last."], reasons: true, model: "other-model" },
     );
-    await send(a, id, "More.");
+    await (mode === "send" ? send(a, id, "More.") : regenerate(a, id));
     let w = a;
     if (takenOver) {
       await vi.advanceTimersByTimeAsync(3 * SECOND);
@@ -556,6 +558,47 @@ describe("what the host counts teaches the page its model", () => {
     await until(() => ended(store, id));
     expect((await lastOf(w, id)).content).toBe("At last.");
     expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([1024, null]);
+  });
+
+  test.each<[string, "send" | "regenerate" | "continue", "stopped" | "failed" | "repeated", string[]]>([
+    ["stopped by the person", "send", "stopped", []],
+    ["failed midway", "send", "failed", []],
+    ["stopped for repeating itself", "send", "repeated", []],
+    ["stopped, the last one kept saying another", "send", "stopped", ["first-model"]],
+    // The version written over takes its count with it: an earlier reply says, or none does.
+    ["stopped, written over the only one that said", "regenerate", "stopped", ["first-model"]],
+    ["stopped, written over one after another that says", "regenerate", "stopped", ["early-model", "first-model"]],
+    ["stopped, written over one of the same model", "regenerate", "stopped", ["other-model"]],
+    ["failed midway, going on with one after another that says", "continue", "failed", ["early-model", "first-model"]],
+    ["stopped for repeating itself, written over the only one that said", "regenerate", "repeated", ["first-model"]],
+  ])("a reply kept without the model it was served still teaches that it reasons, and the next turn sends no ceiling: %s", async (_, mode, how, before) => {
+    const { store, a, id } = await scene();
+    for (const model of before) {
+      store.model.queue("run", { pieces: ["Once."], model, reasons: model === "other-model" });
+      await send(a, id, "Hello.");
+      await until(() => ended(store, id));
+    }
+    const sent = store.model.runs.length;
+    const words = how === "repeated" ? `She sets the bread down. ${"He called us. He helped us. ".repeat(50)}` : "She sets the bread down.";
+    store.model.queue("run", {
+      pieces: words.split(" ").map((word) => `${word} `), every: SECOND, reasons: true, model: "other-model",
+      ...(how === "failed" ? { fail: { code: "SOMETHING_ELSE", after: 3 } } : {}),
+    });
+    await a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "More." } : {}) });
+    if (how === "stopped") {
+      await vi.advanceTimersByTimeAsync(3 * SECOND);
+      await a.data.turns.stop(id);
+    }
+    await until(() => ended(store, id));
+    const reply = await lastOf(a, id);
+    expect(reply).toMatchObject({ role: "assistant", content: expect.stringContaining("She sets") });
+    expect(reply.meta).toHaveProperty(how === "repeated" ? "repeated" : "interrupted");
+    expect(reply.meta).not.toHaveProperty("usage");
+    expect(await learned(store, "other-model")).toMatchObject({ reasons: 1 });
+    store.model.queue("run", { pieces: ["Warm."], reasons: true, model: "other-model" });
+    await send(a, id, "And then?");
+    await until(() => ended(store, id));
+    expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([before.includes("other-model") ? null : 1024, null]);
   });
 
   test("a pen that only thinks is tried again with no ceiling though the host serves another model than the one the story names", async () => {

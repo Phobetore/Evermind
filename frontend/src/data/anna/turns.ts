@@ -26,7 +26,7 @@ import type { Asking, TurnRequest } from "../types";
 import { isId, stamp } from "./characters";
 import { age, fresh } from "./clock";
 import { mono } from "./host";
-import { countedBefore, learn, readLearned, thoughtFirst } from "./hostModel";
+import { countedBefore, learn, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
@@ -148,12 +148,10 @@ type Leading = {
   stats: PromptStats | null;
   historyLimit: number;
   replyLength: string;
-  /** The story the prompt was read from, what the model's replies had taught then, of which model
-   *  (the one the story was last served), and the ratio the prompt was counted at: what the reply's
-   *  count is judged against. */
+  /** The story the prompt was read from, what the model's replies had taught then, and the ratio
+   *  the prompt was counted at: what the reply's count is judged against. */
   story: Message[];
   learned: ModelRow | null;
-  learnedOf: string;
   ratio: number | null;
   /** What the readers were shown last: all of it. */
   shown: string;
@@ -179,7 +177,7 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
   raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
   wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, nextRun: null,
   session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-  story: [], learned: null, learnedOf: rec.model, ratio: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
+  story: [], learned: null, ratio: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
   accepted: deferred(), ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {},
   unhold: root.hold(id, "turn"),
   ...known,
@@ -560,6 +558,11 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   // and waited for before the turn is let go, so that the next turn reads it.
   const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0);
   const lesson = lessonOf;
+  // The model the next turn is built for: the one served, when this reply is kept with its count,
+  // which names it. With none kept, or one cut short or stopped for repeating itself, it is the one
+  // an earlier reply names, and never the version this one is written over, whose count goes with it.
+  const left = reply === null ? T.story : T.story.filter((m) => m.id !== T.rec.base.target);
+  const next = reply?.ending?.usage ? served : servedBefore(left, T.rec.model);
   const taught = Promise.all([
     lesson || thought
       ? learn(served, (current) => {
@@ -567,9 +570,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
         return { ...(thought ? { reasons: 1 } : {}), ...(lesson ? lesson(base) : {}) };
       })
       : null,
-    // With no reply kept to say which model was served, the next turn is built for the one this turn
-    // was built for: untaught, it would be sent the room the thinking filled, at every try.
-    thought && reply === null && T.learnedOf !== served ? learn(T.learnedOf, () => ({ reasons: 1 })) : null,
+    // Untaught, the next turn would be sent the room the thinking filled.
+    thought && next !== served ? learn(next, () => ({ reasons: 1 })) : null,
   ]);
   const answering = T.rec.base.answering;
   let answered = true;
@@ -886,7 +888,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
       // writes into, is the last, so the story that gets it is the one its prompt was built of.
       const shape = turnShape(inputs.messages as TurnMessage[], rec.mode, "", rec.client_id, "say");
       // Read as the page that sent it read it: what was learned is written before a turn is let go.
-      const { served, learned } = await learnedFor(inputs.messages);
+      const { learned } = await learnedFor(inputs.messages);
       const prompt = turnPrompt(
         inputs, "refused" in shape || rec.mode === "send" ? inputs.messages : historyOf(inputs.messages, shape) as Message[], false, learned,
         rec.mode === "continue",
@@ -894,7 +896,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
       Object.assign(T, {
         ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
-        story: inputs.messages, learned, learnedOf: served, ratio: prompt.ratio,
+        story: inputs.messages, learned, ratio: prompt.ratio,
       });
     } catch {
       // The end is told without it.
@@ -1064,13 +1066,13 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     const target = shape.target === null ? null : messages.find((m) => m.id === shape.target)!;
     const history = added ? [...messages, added] : (historyOf(messages, shape) as Message[]);
     const who = names(inputs);
-    const { served, learned } = await learnedFor(messages, guess);
+    const { learned } = await learnedFor(messages, guess);
     const prompt = turnPrompt(inputs, history, false, learned, mode === "continue");
     ({ system, content: turnContent } = sessionPrompt(prompt.payload, who));
     Object.assign(T, {
       ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
       historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
-      story: messages, learned, learnedOf: served, ratio: prompt.ratio,
+      story: messages, learned, ratio: prompt.ratio,
     });
     T.rec.base = target
       ? { target: target.id, at: target.position, index: shape.index, answering: null, answering_at: null }
