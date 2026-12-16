@@ -224,7 +224,9 @@ rather than drawn with nothing behind it: its source has no `data.connections`,
 `src/i18n/browserEdition.test.ts` names the sentences that edition never shows, by
 what keeps each away, and fails on any other that speaks of My AIs, a server, one AI
 among several or a price; `e2e-anna/languages.spec.ts` opens the screens in the four
-languages, at 390 and 320 px, and holds them to the same words.
+languages, at 390 and 320 px, and holds them to the same words. A wording of its own whose
+common sentence says none of those words is named in the first, with what that sentence
+says wrong: whichever is taken away, a test fails.
 
 It writes its replies through the platform's agent sessions. A turn takes its
 conversation's root in the store (`t/{id}`), opens a session for its prompt and

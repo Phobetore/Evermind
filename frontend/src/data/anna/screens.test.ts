@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CharacterGreetings } from "@/components/cards/CharacterGreetings";
 import { CharacterNotes } from "@/components/cards/CharacterNotes";
+import { ImportModal } from "@/components/cards/ImportModal";
 import { whenLayout } from "@/components/cards/Presentation";
 import { NoAiWarning, StartChatModal } from "@/components/cards/StartChatModal";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
@@ -133,6 +134,14 @@ describe("nothing of my ais where the host provides the model", () => {
     expect(html).toContain(t("ways.names.maximum"));
     expect(html).toContain("the one that takes the most Energy");
     expect(html.replace(/<[^>]+>/g, "\n")).not.toMatch(NOT_HERE.en);
+  });
+});
+
+describe("a card imported from a file", () => {
+  test("is said to be kept in anna's storage, never by a copy of evermind of the person's own", () => {
+    const html = drawn(createElement(ImportModal, { onClose: () => {}, onImported: () => {} }));
+    expect(html).toContain("The file is read in your browser, then kept in your Anna storage.");
+    expect(html).not.toContain("your own copy");
   });
 });
 

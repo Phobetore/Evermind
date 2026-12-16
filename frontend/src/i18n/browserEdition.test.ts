@@ -40,6 +40,21 @@ const NEVER: Record<string, RegExp> = {
   "no ceiling told of a reply": /^chat\.(unreplied\.thought|message\.cutAtCeiling(Unset)?)$/,
 };
 
+/** The sentences it says otherwise for what the common one says wrong there, where no word of
+ *  `NOT_HERE` tells. */
+const WRONG_THERE: Record<string, string> = {
+  "home.importModal.sizeNote": "the file is kept in Anna's storage",
+  "chat.panel.facts.description": "the facts sent first are the newest: nothing sorts them by meaning",
+  "characters.assist.connectionWait": "the page writes the card itself, and waits with it",
+  "errors.unreachable": "nothing the person could have left running",
+  "errors.modelError": "what the host says is never shown",
+  "display.settingsTitle": "kept by kind of screen, not by device",
+  "display.perDevice": "kept by kind of screen, not by device",
+  "ways.reminders.hint": "no old passage is looked for",
+  "ways.made.readingAll": "read up to what the AI reads at once, which nothing else on the page says",
+  "ways.card.askedAll": "read up to what the AI reads at once, which nothing else on the page says",
+};
+
 const reasons = Object.entries(NEVER);
 const neverShown = (key: string) => reasons.some(([, keys]) => keys.test(key));
 
@@ -63,6 +78,18 @@ describe("what the browser edition says", () => {
       return entries.get(key) === entries.get(key.slice(0, -MARK.length));
     }));
     expect(same, "says the same").toEqual([]);
+  });
+
+  // With one wording of its own gone, the common sentence is shown: either the words above tell, in
+  // each language, or the sentence is named with what it says wrong.
+  it("would not lose a wording of its own unseen", () => {
+    const untold = Object.entries(languages).flatMap(([name, locale]) => {
+      const entries = flatten(locale);
+      const common = new Map(entries);
+      return entries.map(([key]) => key).filter((key) => key.endsWith(MARK)).map((key) => key.slice(0, -MARK.length))
+        .filter((key) => !NOT_HERE[name as keyof typeof NOT_HERE].test(common.get(key)!));
+    });
+    expect([...new Set(untold)].sort()).toEqual(Object.keys(WRONG_THERE).sort());
   });
 
   it("keeps away only sentences there are", () => {
