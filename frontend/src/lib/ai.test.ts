@@ -82,6 +82,7 @@ function ai(over: Partial<Ai> = {}): Ai {
     margin: 983,
     token_ratio: null,
     reply_tokens: { short: null, medium: null, long: null },
+    reply_cached: { short: null, medium: null, long: null },
     thinking_allowance: 3072,
     thinking_measured: false,
     thinking_tokens: null,
@@ -409,7 +410,7 @@ describe("the lines of an ai", () => {
 describe("what its replies were charged, and how fast it answers", () => {
   const priced = (ratio: number, over: Partial<Ai> = {}) => {
     const made = ai({ price: { read_in: 0.051, read_out: 0.567, own_in: null, own_out: null, varies: false }, ...over });
-    return { ...made, price: { ...made.price, paid: { ratio, n: 6 } } };
+    return { ...made, price: { ...made.price, paid: { ratio, n: 6, read: ratio, written: ratio } } };
   };
   const OPENROUTER = "\u2068OpenRouter\u2069";
 

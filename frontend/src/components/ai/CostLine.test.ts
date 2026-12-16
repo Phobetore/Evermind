@@ -31,6 +31,7 @@ function brume(over: Partial<Ai> = {}): Ai {
     margin: 1966,
     token_ratio: null,
     reply_tokens: { short: null, medium: null, long: null },
+    reply_cached: { short: null, medium: null, long: null },
     thinking_allowance: 3072,
     thinking_measured: false,
     thinking_tokens: null,
@@ -41,7 +42,7 @@ function brume(over: Partial<Ai> = {}): Ai {
 
 const paying = (ratio: number, over: Partial<Ai> = {}) => {
   const ai = brume(over);
-  return { ...ai, price: { ...ai.price, paid: { ratio, n: 6 } } };
+  return { ...ai, price: { ...ai.price, paid: { ratio, n: 6, read: ratio, written: ratio } } };
 };
 
 const row: ProbeModel = {

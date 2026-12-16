@@ -71,7 +71,7 @@ test("replies charged three times the price say so, and every estimate follows",
 
   for (let n = 0; n < 6; n++) await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${n}.` });
   const paid = await aiOf(request, ai.id);
-  expect(paid.price.paid).toEqual({ ratio: 3, n: 6 });
+  expect(paid.price.paid).toEqual({ ratio: 3, n: 6, read: 3, written: 3 });
   const sentence = t("ai.paidMore", { count: 6, ratio: 3, service: `⁨${paid.service.name}⁩` });
 
   await openPage(page, ai.id);
@@ -89,7 +89,7 @@ test("replies charged three times the price say so, and every estimate follows",
   // Balanced, the way it plays, would send of it now.
   const { current } = (await (await request.get(`${API}/api/conversations/${convo.id}/outlook?only=current`)).json()) as Outlook;
   const charged = estimateOfSent(readerOfAi(paid), current.way, current.used_tokens);
-  const listed = estimateOfSent({ ...readerOfAi(paid), paidRatio: null }, current.way, current.used_tokens);
+  const listed = estimateOfSent({ ...readerOfAi(paid), paid: null }, current.way, current.used_tokens);
   if (charged.kind !== "amount" || listed.kind !== "amount") throw new Error("no amount");
   expect(charged.per100 / listed.per100).toBeCloseTo(3, 10);
   await page.goto(`/#/chat/${convo.id}`);
@@ -101,7 +101,7 @@ test("replies charged three times the price say so, and every estimate follows",
   // The price they were really charged, typed on its page: they cost that price, and nothing more
   // is said, nor multiplied.
   expect((await request.put(`${API}/api/models/${ai.id}`, { data: { price_own_in: 0.153, price_own_out: 1.701 } })).ok()).toBe(true);
-  expect((await aiOf(request, ai.id)).price.paid).toEqual({ ratio: 1, n: 6 });
+  expect((await aiOf(request, ai.id)).price.paid).toEqual({ ratio: 1, n: 6, read: 1, written: 1 });
   await openPage(page, ai.id);
   await expect(page.locator("header [data-estimate]")).toBeVisible();
   await expect(page.locator("[data-paid]")).toHaveCount(0);
@@ -132,7 +132,7 @@ test("a row of a service's list already among the ais is that ai: what it was ch
   const convo = await conversationOn(request, ai, "MOCK_READS_10000 MOCK_SAYS_rain MOCK_COSTS_3009");
   for (let n = 0; n < 6; n++) await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${n}.` });
   const paid = await aiOf(request, ai.id);
-  expect(paid.price.paid).toEqual({ ratio: 3, n: 6 });
+  expect(paid.price.paid).toEqual({ ratio: 3, n: 6, read: 3, written: 3 });
 
   // The page's own order under Cheapest (lib/ai.ts, sortRows): what 100 messages cost, the row read
   // as that AI, then what it reads, then the service's order. Then at its price alone, the AI's

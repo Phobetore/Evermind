@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { BUILT_IN } from "@/engine";
 import { translate } from "@/i18n/translate";
-import type { Ai, ProbeModel } from "@/types";
+import type { Ai, Length, ProbeModel, WayFields } from "@/types";
 import {
-  REPLY_GUESS, cheapestKey, estimateOf, estimateOfSent, estimateText, lengthGuessed, pages, readerOfAi, readerOfRow, readingOf,
-  replyTokensOf,
+  REPLY_GUESS, cachedShareOf, cheapestKey, estimateOf, estimateOfSent, estimateText, lengthGuessed, pages, readerOfAi, readerOfRow,
+  readingOf, replyTokensOf, type Estimate,
 } from "./estimate";
 
 const en = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
@@ -42,6 +43,7 @@ function brume(over: Partial<Ai> = {}): Ai {
     margin: 1966,
     token_ratio: null,
     reply_tokens: { short: null, medium: null, long: null },
+    reply_cached: { short: null, medium: null, long: null },
     thinking_allowance: 3072,
     thinking_measured: false,
     thinking_tokens: null,
@@ -68,7 +70,7 @@ const deepseek = (over: Partial<Ai> = {}) => brume({
 /** Its last replies cost `ratio` times what its price makes of them. */
 const paying = (ratio: number, over: Partial<Ai> = {}) => {
   const ai = brume(over);
-  return { ...ai, price: { ...ai.price, paid: { ratio, n: 10 } } };
+  return { ...ai, price: { ...ai.price, paid: { ratio, n: 10, read: ratio, written: ratio } } };
 };
 
 function row(over: Partial<ProbeModel> = {}): ProbeModel {
@@ -343,6 +345,201 @@ describe("what a way would send now, in a conversation", () => {
     expect(estimateOfSent(readerOfAi(brume({ free: true })), balanced, 3_000)).toEqual({ kind: "free" });
     const none = brume({ price: { read_in: null, read_out: 0.6, own_in: null, own_out: null, varies: false } });
     expect(estimateOfSent(readerOfAi(none), balanced, 3_000)).toEqual({ kind: "none" });
+  });
+});
+
+/** Ten replies of one story whose service reads most of it again from its cache, and what the server
+ *  says of the AI after eight of them and after all ten: the server's tests hold the same file. */
+interface Measured { reply_tokens: Ai["reply_tokens"]; reply_cached: Ai["reply_cached"]; paid: Ai["price"]["paid"] }
+const STORY = JSON.parse(readFileSync(new URL("../../../backend/tests/fixtures/cached_story.json", import.meta.url), "utf8")) as {
+  price: { input: number; output: number; cache_read: number };
+  calls: { length: Length; read: number; cached: number; written: number; cost: number }[];
+  after_eight: Measured;
+  after_ten: Measured;
+};
+
+const amountOf = (estimate: Estimate): number => {
+  if (estimate.kind !== "amount") throw new Error(estimate.kind);
+  return estimate.per100;
+};
+
+describe("what a service reads again from its cache", () => {
+  const LISTED = { read_in: 0.14, read_out: 0.42, own_in: null, own_out: null, varies: false, read_cache: 0.0042 };
+  const at = ({ paid, ...told }: Measured) => readerOfAi(deepseek({ ...told, price: { ...LISTED, paid } }));
+  const inAWay = (length: Length): WayFields => ({ ...balanced, reply_length: length });
+  const costAt = (reader: ReturnType<typeof readerOfAi>, length: Length, sent: number) =>
+    amountOf(estimateOfSent(reader, inAWay(length), sent));
+  /** An AI of the story's prices, nothing paid said, with these shares. */
+  const sharing = (cached: Partial<Ai["reply_cached"]>, over: Partial<Ai["price"]> = {}, ai: Partial<Ai> = {}) =>
+    readerOfAi(deepseek({
+      reply_tokens: { short: 110, medium: 400, long: 850 }, reply_cached: { short: null, medium: null, long: null, ...cached },
+      price: { ...LISTED, ...over }, ...ai,
+    }));
+  const charged = (length: Length) => {
+    const calls = STORY.calls.filter((call) => call.length === length);
+    return (calls.reduce((sum, call) => sum + call.cost, 0) / calls.length) * 100;
+  };
+
+  test("the prices of the story are those counted with here", () => {
+    expect(STORY.price).toEqual({ input: LISTED.read_in, output: LISTED.read_out, cache_read: LISTED.read_cache });
+  });
+
+  test("each way is estimated within 30 % of what its replies were charged", () => {
+    const reader = at(STORY.after_ten);
+    const estimates: [length: Length, sent: number, expected: number][] = [
+      // 3,437 read, 72.03 % of them at 0.0042 and the rest at 0.14, times 1.2055; 516 written at
+      // 0.42, times 1.283: 452.8 a message, where the price of what is read would make 884.
+      ["medium", 3_437, 0.0453], ["medium", 3_978, 0.048],
+      // Their one reply each had nothing in the cache: 3,954 at 0.14 and 703 at 0.42.
+      ["long", 3_954, 0.1046], ["short", 3_978, 0.0816],
+    ];
+    for (const [length, sent, expected] of estimates) {
+      const estimate = costAt(reader, length, sent);
+      expect(estimate, `${length} ${sent}`).toBeCloseTo(expected, 4);
+      expect(Math.abs(estimate / charged(length) - 1), `${length} ${sent}`).toBeLessThan(0.3);
+    }
+  });
+
+  test("a longer way never played counts no cache, and comes near what its first reply was charged", () => {
+    const reader = at(STORY.after_eight);
+    // 3,954 at 0.14, times 0.7046; 516 × 850 / 400 at 0.42, times 1.4768.
+    expect(costAt(reader, "long", 3_954)).toBeCloseTo(0.107, 4);
+    expect(Math.abs(costAt(reader, "long", 3_954) / charged("long") - 1)).toBeLessThan(0.3);
+  });
+
+  test("a shorter way never played costs at most the way played, and no less for a cache it was not seen to have", () => {
+    const reader = at(STORY.after_eight);
+    const medium = costAt(reader, "medium", 3_978);
+    // At no cache it would be 0.0480, over the 0.0438 of the balanced replies, which are longer;
+    // with their share of the cache, 0.0206, a saving nobody saw.
+    expect(medium).toBeCloseTo(0.0438, 4);
+    expect(costAt(reader, "short", 3_978)).toBe(medium);
+  });
+
+  test("a length measured says what it measured, even over a longer one", () => {
+    const reader = sharing({ short: 0, medium: 0.9 });
+    // 4,000 at 0.14 and 110 at 0.42, against a tenth of 4,000 at 0.14, the rest at 0.0042 and 400 at 0.42.
+    expect(costAt(reader, "short", 4_000)).toBeCloseTo(0.06062, 10);
+    expect(costAt(reader, "medium", 4_000)).toBeCloseTo(0.023912, 10);
+  });
+
+  test("never measured, a length is never over a longer one measured, nor under a shorter one when no longer one is", () => {
+    const LENGTHS = ["short", "medium", "long"] as const;
+    const shares = [null, 0, 0.5, 0.98];
+    const wrong: string[] = [];
+    let read = 0;
+    for (const short of shares) for (const medium of shares) for (const long of shares) {
+      const reply_cached = { short, medium, long };
+      // Lengths measured before any share was, some in no order of their own.
+      for (const reply_tokens of [
+        { short: null, medium: null, long: null }, { short: null, medium: 516, long: null }, { short: 110, medium: 400, long: 850 },
+        { short: 900, medium: 300, long: null }, { short: null, medium: 900, long: 200 }, { short: 900, medium: null, long: 200 },
+      ]) for (const paid of [null, { ratio: 1, n: 8, read: 0.4, written: 1.8 }, { ratio: 1.3, n: 8, read: 1.9, written: 0.6 }]) {
+        for (const read_cache of [null, 0.0042, 0.07, 0.2]) for (const sent of [800, 21_000]) {
+          const reader = readerOfAi(deepseek({ reply_tokens, reply_cached, price: { ...LISTED, read_cache, paid } }));
+          const said = JSON.stringify({ reply_cached, reply_tokens, paid, read_cache, sent });
+          LENGTHS.forEach((length, i) => {
+            if (reply_cached[length] !== null) return;
+            read++;
+            const own = costAt(reader, length, sent);
+            const over = LENGTHS.slice(i + 1).filter((each) => reply_cached[each] !== null);
+            const under = LENGTHS.slice(0, i).filter((each) => reply_cached[each] !== null);
+            if (over.some((each) => own > costAt(reader, each, sent))) wrong.push(`${length} over a longer one: ${said}`);
+            if (over.length === 0 && under.some((each) => own < costAt(reader, each, sent))) wrong.push(`${length} under a shorter one: ${said}`);
+          });
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(read).toBeGreaterThan(6_000);
+  });
+
+  test("what may be thought is written, at what its replies were charged for writing", () => {
+    const thinking = { reasons: true, thinking_measured: false };
+    const paid = { ratio: 1.2, n: 8, read: 0.5, written: 1.5 };
+    const estimate = estimateOfSent(sharing({ medium: 0.8 }, { paid }, thinking), balanced, 10_000);
+    if (estimate.kind !== "amount") throw new Error(estimate.kind);
+    // 2,000 at 0.14 and 8,000 at 0.0042, halved: 156.8; 400 at 0.42, half again: 252.
+    expect(estimate.per100).toBeCloseTo(0.04088, 10);
+    // 3,072 of thinking at 0.42, half again: 1,935.36 more.
+    expect(estimate.fuller).toBeCloseTo(0.234416, 10);
+  });
+
+  test("a ceiling is the most it can cost: no cache, and both prices paid", () => {
+    const paid = { ratio: 1.2, n: 8, read: 0.5, written: 1.5 };
+    const none = estimateOf(sharing({}, { paid }), BUILT_IN.maximum);
+    expect(none).toMatchObject({ kind: "amount", ceiling: true });
+    // 983,614 read at 0.14, halved, and 850 at 0.42, half again.
+    expect(amountOf(none)).toBeCloseTo((983_614 * 0.14 * 0.5 + 850 * 0.42 * 1.5) / 10_000, 10);
+    for (const cached of [{ long: 0.9 }, { short: 0.9, medium: 0.5 }, { short: 0, medium: 0, long: 0 }]) {
+      expect(estimateOf(sharing(cached, { paid }), BUILT_IN.maximum)).toEqual(none);
+    }
+    // Lengths measured in no order of their own: none bounds another's ceiling.
+    const odd = { reply_tokens: { short: 3_000, medium: null, long: 850 } };
+    expect(estimateOf(sharing({ short: 0 }, { paid }, odd), BUILT_IN.maximum)).toEqual(estimateOf(sharing({}, { paid }, odd), BUILT_IN.maximum));
+    // The same way in a conversation sends what is there, and its cache counts.
+    expect(amountOf(estimateOfSent(sharing({ long: 0.9 }, { paid }), BUILT_IN.maximum, 21_000)))
+      .toBeLessThan(amountOf(estimateOfSent(sharing({}, { paid }), BUILT_IN.maximum, 21_000)));
+  });
+
+  test("once some of it came from the cache, what is read never costs less than all of it at the cache's price", () => {
+    const paid = { ratio: 1, n: 8, read: 0.35, written: 1 };
+    // All but a fiftieth from the cache, charged a third of its price: 2 % at 0.14 and 98 % at
+    // 0.07 is 0.0714, and 0.35 of it is under the 0.07 the cache costs.
+    const reader = sharing({ medium: 0.98 }, { read_cache: 0.07, paid });
+    expect(costAt(reader, "medium", 10_000)).toBeCloseTo((10_000 * 0.07 + 400 * 0.42) / 10_000, 10);
+    // Nothing from the cache: what it was charged, however little.
+    expect(costAt(sharing({ medium: 0 }, { read_cache: 0.07, paid }), "medium", 10_000))
+      .toBeCloseTo((10_000 * 0.14 * 0.35 + 400 * 0.42) / 10_000, 10);
+  });
+
+  test("no price known for the cache, or one over what is read: no saving", () => {
+    const full = costAt(sharing({}), "medium", 10_000);
+    for (const read_cache of [null, undefined, 0.14, 0.3]) {
+      expect(costAt(sharing({ medium: 0.9 }, { read_cache }), "medium", 10_000), `${read_cache}`).toBe(full);
+      expect(cachedShareOf(sharing({ medium: 0.9 }, { read_cache }), balanced), `${read_cache}`).toBe(0);
+      expect(sharing({}, { read_cache }).pricing?.cache, `${read_cache}`).toBe(0.14);
+    }
+    expect(costAt(sharing({ medium: 0.9 }), "medium", 10_000)).toBeLessThan(full);
+  });
+
+  test("the share an estimate counts: the way's own length's, and none for a ceiling or with no price", () => {
+    const reader = sharing({ medium: 0.72, long: 0.9 });
+    expect(cachedShareOf(reader, balanced)).toBe(0.72);
+    expect(cachedShareOf(reader, BUILT_IN.immersive)).toBe(0.9);
+    expect(cachedShareOf(reader, BUILT_IN.light)).toBe(0);
+    expect(cachedShareOf(reader, BUILT_IN.maximum)).toBe(0);
+    expect(cachedShareOf(sharing({ medium: 0.72 }, {}, { free: true }), balanced)).toBe(0);
+    expect(cachedShareOf(sharing({ medium: 0.72 }, { varies: true }), balanced)).toBe(0);
+    expect(cachedShareOf(sharing({ medium: 0.72 }, { read_out: null }), balanced)).toBe(0);
+    expect(cachedShareOf(sharing({ medium: 0.72 }, { read_in: 0, read_out: 0 }), balanced)).toBe(0);
+  });
+
+  test("a model not added yet counts none, whatever its service lists for it", () => {
+    const listing = (cache_read: number | null) =>
+      readerOfRow(row({ price: { input: 0.14, output: 0.42, varies: false, cache_read, cache_write: null } }), "openrouter");
+    expect(estimateOf(listing(0.0042), balanced)).toEqual(estimateOf(listing(null), balanced));
+    expect(amountOf(estimateOf(listing(0.0042), balanced))).toBeCloseTo((12_720 * 0.14 + 400 * 0.42) / 10_000, 10);
+  });
+
+  test("an ai whose service says neither what it charged nor what it cached is counted to the last bit as its price says", () => {
+    const lengths: Ai["reply_tokens"][] = [
+      { short: null, medium: null, long: null }, { short: null, medium: 516, long: null }, { short: 133, medium: 377, long: 901 },
+      { short: 900, medium: 300, long: null }, { short: null, medium: 900, long: 200 },
+    ];
+    for (const reply_tokens of lengths) for (const [read_in, read_out] of [[0.14, 0.42], [0.051, 0.567], [3, 15]]) {
+      for (const read_cache of [null, 0.0042]) for (const reasons of [false, true]) {
+        const reader = readerOfAi(deepseek({ reply_tokens, reasons, price: { ...LISTED, read_in, read_out, read_cache, paid: null } }));
+        for (const way of Object.values(BUILT_IN)) for (const sent of [null, 777, 3_437, 21_000, 983_614]) {
+          const read = sent ?? Math.round(readingOf(reader, way).used * reader.ratio);
+          const listed = ((read * read_in + replyTokensOf(reader, way.reply_length) * read_out) * 100) / 1_000_000;
+          expect(sent === null ? estimateOf(reader, way) : estimateOfSent(reader, way, sent)).toEqual({
+            kind: "amount", per100: listed, fuller: reasons ? listed + (3_072 * read_out * 100) / 1_000_000 : null,
+            ceiling: sent === null && way.history_limit === 0,
+          });
+        }
+      }
+    }
   });
 });
 

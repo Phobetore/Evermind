@@ -104,9 +104,13 @@ export interface Ai {
   /** Whether it reasons before it writes; null while nothing has said. */
   reasons: boolean | null;
   /** USD per million tokens, read from the server or typed. `paid`: what its last replies were
-   *  charged against what this price makes of them; null under 5 whose cost the service said. Left
-   *  out of a price the page writes itself, as for a row of a service's list. */
-  price: { read_in: number | null; read_out: number | null; own_in: number | null; own_out: number | null; varies: boolean; paid?: Paid | null };
+   *  charged against what this price makes of them; null under 5 whose cost the service said.
+   *  `read_cache`: what its service reads again from its cache; null beside a price typed, and while
+   *  none was read. Both left out of a price the page writes itself, as for a row of a service's list. */
+  price: {
+    read_in: number | null; read_out: number | null; read_cache?: number | null;
+    own_in: number | null; own_out: number | null; varies: boolean; paid?: Paid | null;
+  };
   /** The server's own word: read, never worked out again here. */
   free: boolean;
   /** What a hundred of its replies cost, measured; null under 20 replies whose price is known. */
@@ -129,6 +133,9 @@ export interface Ai {
   token_ratio: number | null;
   /** What its whole replies took, by length, as measured; null until one was. */
   reply_tokens: Record<Length, number | null>;
+  /** The share (0 to 1) of what its replies of each length read that came from its service's cache;
+   *  null until one has said it. */
+  reply_cached: Record<Length, number | null>;
   /** What a model that reasons is given on top of the reply for its thinking. */
   thinking_allowance: number;
   thinking_measured: boolean;
@@ -469,8 +476,10 @@ export interface Spending {
 export interface Per100 { cost: number; n: number; typed: boolean }
 
 /** What `n` replies of an AI whose cost the service said were charged, `ratio` times what its price
- *  shown now makes of them: a service can have a dearer host answer than the one it lists. */
-export interface Paid { ratio: number; n: number }
+ *  shown now makes of them: a service can have a dearer host answer than the one it lists. `read`
+ *  and `written`: the same of what they read, its cache included, and of what they wrote, apart;
+ *  both `ratio` when the replies do not tell the two apart. */
+export interface Paid { ratio: number; n: number; read: number; written: number }
 
 /** [model_id, name, cost, calls, unpriced_calls, free] */
 export type SpendingModelLine = [model_id: string | null, name: string | null, cost: number, calls: number,

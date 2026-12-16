@@ -62,8 +62,12 @@ export function lengthGuessed(reader: Reader): boolean {
   return LENGTHS.every((length) => reader.replyTokens[length] === null);
 }
 
-/** USD per million tokens, the price the AI's line shows. */
-export interface Pricing { input: number | null; output: number | null; free: boolean; varies: boolean; }
+/** USD per million tokens, the price the AI's line shows. `cache`: what its service reads again from
+ *  its cache; never over `input`, and `input` while no price of its own is known. */
+export interface Pricing { input: number | null; cache: number | null; output: number | null; free: boolean; varies: boolean; }
+
+const cacheOf = (cache: number | null | undefined, input: number | null) =>
+  input === null ? null : Math.min(cache ?? input, input);
 
 /** What the estimate knows of an AI, added or not yet: in the server's tokens, but `ratio`, the
  *  server's tokens for each one the engine estimates. */
@@ -78,11 +82,15 @@ export interface Reader {
   thinkingMeasured: boolean;
   /** What its thinking took a reply, counted in each of `replyTokens`; null until measured. */
   thinkingTokens: number | null;
+  /** The share (0 to 1) of what its replies of each length read that came from its service's cache;
+   *  null until one has said it. By length: another way sends another prompt, which no cache holds. */
+  cached: Record<Length, number | null>;
   /** null: no AI, or an edition with no AIs of its own. */
   pricing: Pricing | null;
-  /** What its replies were charged for each dollar `pricing` makes of them (Ai.price.paid); null
-   *  until five were, and for a model never played. */
-  paidRatio: number | null;
+  /** What its replies were charged for each dollar `pricing` makes of what they read, its cache
+   *  included, and of what they wrote (Ai.price.paid); null until five were, and for a model never
+   *  played. */
+  paid: { read: number; written: number } | null;
 }
 
 /** As the server's reserve reads it: 1 for a model that reasons, 0 for one that does not, null
@@ -105,14 +113,16 @@ export function readerOfAi(ai: Ai): Reader {
     reasons: ai.reasons,
     thinkingMeasured: ai.thinking_measured,
     thinkingTokens: ai.thinking_tokens,
+    cached: ai.reply_cached,
     // The price typed wins over the price read, as the line shows it.
     pricing: {
       input: ai.price.own_in ?? ai.price.read_in,
+      cache: cacheOf(ai.price.read_cache, ai.price.own_in ?? ai.price.read_in),
       output: ai.price.own_out ?? ai.price.read_out,
       free: ai.free,
       varies: ai.price.varies,
     },
-    paidRatio: ai.price.paid?.ratio ?? null,
+    paid: ai.price.paid ?? null,
   };
 }
 
@@ -139,10 +149,15 @@ export function readerOfRow(row: ProbeModel, family: Family): Reader {
     reasons: row.reasons,
     thinkingMeasured: false,
     thinkingTokens: null,
+    // Nothing of it was ever read, so nothing of it is in a cache.
+    cached: { short: null, medium: null, long: null },
     // A row has no word of its own for free: its two prices of nothing say it (lib/ai.ts, freeOnly),
     // which estimateOf reads as free.
-    pricing: { input: row.price.input, output: row.price.output, free: false, varies: row.price.varies },
-    paidRatio: null,
+    pricing: {
+      input: row.price.input, cache: cacheOf(row.price.cache_read, row.price.input), output: row.price.output,
+      free: false, varies: row.price.varies,
+    },
+    paid: null,
   };
 }
 
@@ -209,25 +224,72 @@ export type Estimate =
 const PER_MILLION = 1_000_000;
 const MESSAGES = 100;
 
-/** What 100 messages cost when each sends `read()` tokens, in the server's, at the input's price,
- *  with a reply of `length` at the output's; times what its replies were charged for each dollar
- *  of that price, once that is known. */
-function costOf(reader: Reader, read: () => number, length: Length, ceiling: boolean): Estimate {
-  const pricing = reader.pricing;
+interface Prices { input: number; cache: number; output: number }
+
+/** The prices of an AI whose messages cost something, or what is said in place of an amount. */
+function pricesOf(pricing: Pricing | null): Prices | Exclude<Estimate, { kind: "amount" }> {
   if (pricing === null) return { kind: "none" };
-  const { input, output } = pricing;
+  const { input, cache, output } = pricing;
   // As the price line says it: a price of nothing read is free.
   if (pricing.free || (input === 0 && output === 0)) return { kind: "free" };
   if (pricing.varies) return { kind: "varies" };
   if (input === null || output === null) return { kind: "none" };
-  const listed = ((read() * input + replyTokensOf(reader, length) * output) * MESSAGES) / PER_MILLION;
+  return { input, cache: cache ?? input, output };
+}
+
+/** The share of what replies of this length read that is priced as read from the cache: what they
+ *  showed, and none when its cache is no cheaper. */
+const shareOf = (reader: Reader, length: Length, { input, cache }: Prices) =>
+  (cache < input ? reader.cached[length] ?? 0 : 0);
+
+/** What 100 messages cost when each sends `read()` tokens, in the server's, and is answered by a
+ *  reply of `length`: what is read at the input's price, the share its replies of that length showed
+ *  come from the cache at the cache's; what is written at the output's; each times what its replies
+ *  were charged for it, once that is known.
+ *
+ *  A length whose share was never measured counts none, as a saving nobody saw is not announced; but
+ *  it is kept, for the same tokens read, from costing less than a shorter length measured or more
+ *  than a longer one, which wins when the two disagree, as replyTokensOf has it: a longer way is
+ *  never priced under a shorter one for a cache only one of them has shown. */
+function costOf(reader: Reader, read: () => number, length: Length, ceiling: boolean): Estimate {
+  const prices = pricesOf(reader.pricing);
+  if ("kind" in prices) return prices;
+  const { input, cache, output } = prices;
+  // A service may have a dearer host answer than the one its price is listed for: what it charged.
+  const paid = reader.paid ?? { read: 1, written: 1 };
+  const tokens = read();
+  const costWith = (each: Length, share: number) => {
+    const asked = tokens * ((1 - share) * input + share * cache) * paid.read;
+    // All of it from the cache is the least a service that has one can charge, whatever its replies
+    // seemed to be charged for reading.
+    const reading = share > 0 ? Math.max(asked, tokens * cache) : asked;
+    return ((reading + replyTokensOf(reader, each) * output * paid.written) * MESSAGES) / PER_MILLION;
+  };
+  let per100: number;
+  if (ceiling) {
+    // The most it can cost: nothing is sure to be in a cache.
+    per100 = costWith(length, 0);
+  } else {
+    const costAt = (each: Length) => costWith(each, shareOf(reader, each, prices));
+    per100 = costAt(length);
+    if (reader.cached[length] === null) {
+      const at = LENGTHS.indexOf(length);
+      const measured = (lengths: Length[]) => lengths.filter((each) => reader.cached[each] !== null).map(costAt);
+      per100 = Math.min(Math.max(per100, ...measured(LENGTHS.slice(0, at))), ...measured(LENGTHS.slice(at + 1)));
+    }
+  }
   // Until its first reply, what its thinking takes is not known: the figure is a floor.
   const thinking = reader.reasons === true && !reader.thinkingMeasured
     ? (THINKING_ALLOWANCE * output * MESSAGES) / PER_MILLION
     : null;
-  // A service may have a dearer host answer than the one its price is listed for: what it charged.
-  const paid = reader.paidRatio ?? 1;
-  return { kind: "amount", per100: listed * paid, fuller: thinking === null ? null : (listed + thinking) * paid, ceiling };
+  return { kind: "amount", per100, fuller: thinking === null ? null : per100 + thinking * paid.written, ceiling };
+}
+
+/** The share (0 to 1) of what a way rereads that its estimate prices as read from the cache: 0 when
+ *  it costs nothing or has no price, and for a way that rereads all, whose estimate is a ceiling. */
+export function cachedShareOf(reader: Reader, way: WayFields): number {
+  const prices = pricesOf(reader.pricing);
+  return "kind" in prices || way.history_limit === 0 ? 0 : shareOf(reader, way.reply_length, prices);
 }
 
 /** What 100 messages of the reference story would cost. A way that rereads all has no story of
