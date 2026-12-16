@@ -25,11 +25,14 @@ frontend/  Vite + React 19 + Tailwind v4, a single-page app routed by hash
   src/router.tsx   the routes, which live after the "#" of the address
   src/data/        contract.ts: what the interface asks of its data source
                    http/: the calls to the server, and what the browser keeps
-                   index.ts: `data`, the one door to both
+                   anna/: the browser edition's, which does in the page what the server does
+                   index.ts: `data`, the one door to the edition built
+  src/engine/      the prompt engine's copy in TypeScript (see "Recorded cases")
   src/lib/cards.ts Character Card V2 codec (JSON + PNG "chara" chunk), in the browser
   src/components/  layout/Access.tsx keeps the pages behind the access password
   src/i18n/        homemade i18n: JSON dictionaries + useT() hook (en, fr, de, es)
   e2e/             Playwright tests, run against the real server
+  e2e-anna/        the browser edition's, run with no server
 library/   starter cards shipped with the repo
 data/      SQLite database + uploaded media + evermind.log (created at first run,
            never committed)
@@ -196,7 +199,7 @@ services, keys, access password, update check or spending: the platform brings
 its own models and accounts, and updates the app itself. Which edition a build
 is gets chosen once, in `vite.config.ts`, and the other one's code never reaches
 the bundle. Its sentences do: the language files are shared, so the self-hosted
-bundle carries the browser edition's `@anna` sentences too, about 11 kB.
+bundle carries the browser edition's `@anna` sentences too, about 14 kB.
 
 ```bash
 cd frontend && npm run build:anna               # into frontend/dist-anna
@@ -208,10 +211,20 @@ fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`
 at the address the page imports it from, and serves the folder with
 `vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
 the page's `localStorage`, so a reload finds it, and every test has a browser
-context, so a store, of its own: the files run side by side, in about a minute.
+context, so a store, of its own: the files run side by side, in under two minutes.
 A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
 suite as "Anna edition".
+
+A story is played there as on a server: it starts on the opening shown, its persona
+changes in the panel, it is branched, searched, remembered and played by the same
+ways, and the same screens show it. What this edition has not is not drawn at all,
+rather than drawn with nothing behind it: its source has no `data.connections`,
+`data.spending`, `data.access` nor `data.updates`, which each screen asks for first.
+`src/i18n/browserEdition.test.ts` names the sentences that edition never shows, by
+what keeps each away, and fails on any other that speaks of My AIs, a server, one AI
+among several or a price; `e2e-anna/languages.spec.ts` opens the screens in the four
+languages, at 390 and 320 px, and holds them to the same words.
 
 It writes its replies through the platform's agent sessions. A turn takes its
 conversation's root in the store (`t/{id}`), opens a session for its prompt and
@@ -228,7 +241,7 @@ seen to, is never shown looping by the window that takes it over. The rules are 
 server's, recorded in `backend/tests/cases/service_rules.json` and answered by
 `frontend/src/engine/service.ts`. Regenerate keeps every version; continue,
 stop, edit and send again, the pen and the card assistant all work, and so does
-the memory: a pass every eight replies, Remember and Condense by hand, each under
+the memory: a pass once eight replies are unread, Remember and Condense by hand, each under
 a lease in the store, so that two passes are never paid at once. A memory pass is
 a plain call to the platform's models, and a card and the pen plain streams: a
 card whose window goes keeps the fields that were complete. A card's answer is read
@@ -250,7 +263,8 @@ listing of each, however many there are, and reads no story and no memory; a mem
 last written before it said so is listed without its count. A branch is numbered
 among the titles of its story, listed as it is written, one branch at a time in a
 page; what the server answers for these is recorded in
-`backend/tests/cases/branches.json` and `list_orders.json`.
+`backend/tests/cases/branches.json` and `list_orders.json`. No write covers two keys:
+two windows that branch one story at the same moment may give one number twice.
 
 The messages are searched without an index, as on a server, by the same rule
 (`frontend/src/engine/messageSearch.ts`, held to the server's by
@@ -266,9 +280,22 @@ reads the first time, none the second. A file imported again is known from the m
 of its card's key (`char/{id}`), which says the length and the SHA-256 of the text the
 card was read from: only a card that can be the same is read and compared.
 
-It does not choose a model yet: it asks for one default, named in one place
-(`DEFAULT_MODEL` in `src/data/anna/model.ts`). It counts no spending, and
-exports nothing to the self-hosted edition.
+A conversation in sight that nobody touches asks the platform nothing on a timer, where
+the self-hosted page glances at its server every five seconds: each glance would be a
+listing of the storage. A reply begun in another window, or on another device, is seen,
+and followed from there, when the page is come back to, not before
+(`e2e-anna/two-devices.spec.ts`).
+
+What it does not do yet:
+
+- **Choose a model.** It asks for one default, named in one place (`DEFAULT_MODEL` in
+  `src/data/anna/model.ts`). The platform does not say how much that model reads at
+  once: it is counted at 16,384 tokens (`HOST_WINDOW`), and the ways say how many
+  messages are reread, never pages, a capacity or a price.
+- **Count what is spent.** A reply's credits are the platform's to tell; there is no
+  Spending.
+- **Export to the self-hosted edition.** A card is exported to a file and imported from
+  one, in both; conversations, personas and settings stay where they are.
 
 The suite plays the replies against a stand-in of the host's models
 (`src/data/anna/fake/model.ts`) that writes by the host's clock, so a turn goes
@@ -900,8 +927,12 @@ case against Python, which is the reference. `frontend/src/engine/cases.test.ts`
 runs it against the engine's TypeScript copy in `frontend/src/engine/`, through
 `index.ts`, its only door, and fails when a recorded function has no adapter or
 a function of `index.ts` is reached by none. So a rule changed in Python and not
-in TypeScript fails `npm test` once the cases are regenerated. Nothing in the
-interface calls that copy yet, so it is not in the build.
+in TypeScript fails `npm test` once the cases are regenerated. Both editions draw
+with that copy (a way's figures, an estimate, a search in a story), and the browser
+edition runs on it: its prompts, its turns, its memory and its cards. What that
+edition answers of the server's rules outside the engine (what a body is refused for,
+how a list is ordered, what a reply teaches of its model) is played from the same
+files by `frontend/src/data/anna/cases.test.ts`.
 
 The two engines owe each other the same answer on typed input, and on anything a
 model answers. Typed input is what the server stores: the header of
@@ -1001,6 +1032,11 @@ fallback, so it has to be complete, and the others carry exactly its keys:
 render as nothing at all rather than as an error. Interpolation placeholders
 (`{count}`, `{name}`) and card macros (`{{char}}`, `{{user}}`) must survive
 translation untouched.
+
+A sentence that is not true in the browser edition has that edition's own beside it,
+under `<key>@anna`, in the four languages: it is read there in place of the common one
+(`variantOf`), and never in the self-hosted edition. One is kept only for a sentence
+the browser edition shows (`src/i18n/browserEdition.test.ts` names those it never does).
 
 A sentence given a number as `{count}` can have a form for each plural category
 of its language, as `Intl.PluralRules` names them, under `<key>_one` and the like

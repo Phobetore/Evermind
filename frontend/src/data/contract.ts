@@ -34,8 +34,8 @@ export interface DeviceStore {
 
 /** Everything the interface asks of where its data lives. An edition brings one of these; the
  *  interface never learns whether it is a server across the network or something else.
- *  `connections`, `access` and `updates` are the three things an edition may not have: the
- *  interface asks before it draws any of them. */
+ *  `connections`, `access`, `updates` and `spending` are the four things an edition may not have:
+ *  the interface asks before it draws any of them. */
 export interface DataSource {
   /** Which edition this is: the self-hosted server, or the app on Anna. */
   readonly edition: "http" | "anna";
