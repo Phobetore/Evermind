@@ -8,6 +8,7 @@ import csv
 import io
 import sqlite3
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -767,10 +768,10 @@ async def test_the_list_of_the_ais_reads_no_year_of_replies(client):
 # The price paid.
 
 
-async def priced_ai(client, **price) -> dict:
+async def priced_ai(client, model: str = "aurore", **price) -> dict:
     """The AI as the page adds it, at the price its service lists: by default the price of the
     rows (5 read, 50 written)."""
-    return await add_model(client, base_url=HOSTED, model="aurore", name="Aurore", as_added=True,
+    return await add_model(client, base_url=HOSTED, model=model, name="Aurore", as_added=True,
                            read={"price": {"input": 5.0, "output": 50.0, **price}})
 
 
@@ -785,6 +786,12 @@ async def paid_of(client, ai_id: str) -> dict | None:
     return ai["price"]["paid"]
 
 
+def one_ratio(ratio: float, n: int) -> dict:
+    """The price paid when its replies do not tell what they read from what they wrote."""
+    return {"ratio": pytest.approx(ratio), "n": n, "read": pytest.approx(ratio),
+            "written": pytest.approx(ratio)}
+
+
 async def test_the_price_paid_needs_5_replies_whose_cost_the_service_said(client):
     ai = await priced_ai(client)
     put_calls(reported(ai["id"], 4, 0.03))
@@ -796,7 +803,7 @@ async def test_the_price_paid_needs_5_replies_whose_cost_the_service_said(client
     # A reply that had no price then counts: the price shown now prices its tokens.
     put_calls(reported(ai["id"], 1, 0.03, purpose="regenerate", price_in=None, price_out=None,
                        price_source=None))
-    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(3.0), "n": 5}
+    assert await paid_of(client, ai["id"]) == one_ratio(3.0, 5)
 
 
 async def test_the_price_paid_is_measured_against_the_price_shown_now(client):
@@ -817,7 +824,7 @@ async def test_the_price_paid_is_measured_against_the_price_shown_now(client):
     resp = await client.put(f"/api/models/{ai['id']}",
                             json={"price_own_in": 15.0, "price_own_out": 150.0})
     assert resp.status_code == 200, resp.text
-    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(1.0), "n": 5}
+    assert await paid_of(client, ai["id"]) == one_ratio(1.0, 5)
 
 
 async def test_the_price_paid_reads_the_cache_as_a_cost_worked_out_here_does(client):
@@ -841,7 +848,7 @@ async def test_the_price_paid_is_of_the_last_100_replies_of_the_model_named_now(
     put_calls([row_of(model_id=ai["id"], cost=0.1 if i < 20 else 0.02, cost_source="reported",
                       started_at=calls.instant(start + timedelta(seconds=i))) for i in range(120)])
     put_calls(reported(ai["id"], 30, 0.5, model_asked="aurore-old"))
-    assert await paid_of(client, ai["id"]) == {"ratio": pytest.approx(2.0), "n": 100}
+    assert await paid_of(client, ai["id"]) == one_ratio(2.0, 100)
 
 
 async def test_the_price_paid_counts_what_a_key_of_one_s_own_billed(client):
@@ -861,6 +868,107 @@ async def test_no_price_or_a_price_of_nothing_has_no_ratio(client):
                            read={"price": {"input": 0.0, "output": 0.0}})
     put_calls(reported(free["id"], 5, 0.0, price_in=0.0, price_out=0.0, model_asked="aube"))
     assert await paid_of(client, free["id"]) is None
+
+
+# What was read and what was written, each at its own price paid.
+
+CACHE_PRICED = calls.Pricing(5.0, 50.0, 0.5, 6.25, "read")
+
+
+def charged(ai: dict, read: float, written: float, *tokens: calls.Tokens) -> list[dict]:
+    """A reply for each of ``tokens``, charged ``read`` times what the price listed makes of its
+    prompt and ``written`` times what it makes of what it wrote."""
+    start = datetime.now(UTC) - timedelta(days=1)
+    rows = []
+    for i, t in enumerate(tokens):
+        prompt = calls.money_of(replace(t, tokens_out=0), CACHE_PRICED)
+        wrote = calls.money_of(replace(t, tokens_in=0, cached=None, cache_write=None),
+                               CACHE_PRICED)
+        rows.append(row_of(model_id=ai["id"], model_asked=ai["model"],
+                           started_at=calls.instant(start + timedelta(seconds=i)),
+                           tokens_in=t.tokens_in, tokens_out=t.tokens_out, tokens_cached=t.cached,
+                           tokens_cache_write=t.cache_write, cost=read * prompt + written * wrote,
+                           cost_source="reported"))
+    return rows
+
+
+def counted(tokens_in: int, tokens_out: int, cached: int | None = None,
+            cache_write: int | None = None) -> calls.Tokens:
+    return calls.Tokens(tokens_in, tokens_out, cached, cache_write, None, "server")
+
+
+async def test_what_was_read_and_what_was_written_have_each_their_price_paid(client):
+    ai = await priced_ai(client, cache_read=0.5, cache_write=6.25)
+    # What came from the cache, and what went to it, are in the price of what was read.
+    put_calls(charged(ai, 0.8, 1.5, counted(1000, 100), counted(4000, 100, 3000),
+                      counted(4000, 60, 0, 2000), counted(6000, 300, 5000, 500),
+                      counted(2000, 400, 1500)))
+    paid = await paid_of(client, ai["id"])
+    assert (paid["read"], paid["written"]) == (pytest.approx(0.8), pytest.approx(1.5))
+    assert 0.8 < paid["ratio"] < 1.5
+
+
+async def test_each_reply_weighs_by_its_own_cost(client):
+    # Four replies at the price listed and one charged half again as much: fifty times as long, it
+    # is as far off, in share, as a short one, and counts once, not fifty times.
+    found = []
+    for model, odd in (("brume", counted(1000, 100)), ("aube", counted(50_000, 5000))):
+        ai = await priced_ai(client, model)
+        put_calls(charged(ai, 1.0, 1.0, counted(1000, 100), counted(1000, 200),
+                          counted(2000, 100), counted(1000, 300)) + charged(ai, 1.5, 1.5, odd))
+        found.append(await paid_of(client, ai["id"]))
+    short, long = found
+    assert (long["read"], long["written"]) == (
+        pytest.approx(short["read"], abs=2e-4), pytest.approx(short["written"], abs=2e-4))
+    assert long["ratio"] > short["ratio"] + 0.2
+
+
+async def test_replies_too_alike_to_tell_the_two_apart_have_one_price_paid(client):
+    ai = await priced_ai(client)
+    # Three tokens more in every other one, and half a hundredth on its cost: told apart, that
+    # noise would make 0.79 of what they read and 1.61 of what they wrote.
+    rows = charged(ai, 1.2, 1.2, *[counted(1000, 100), counted(1000, 103)] * 3)
+    for row in rows[1::2]:
+        row["cost"] *= 1.005
+    put_calls(rows)
+    paid = await paid_of(client, ai["id"])
+    assert paid["read"] == paid["written"] == paid["ratio"] == pytest.approx(1.2, abs=0.01)
+
+
+@pytest.mark.parametrize("read,apart", [
+    (3.4, True), (3.5, False),    # 2.96 and 3.03 times the ratio of all of it
+    (0.33, True), (0.31, False),  # 0.344 and 0.324 of it
+    (-0.2, False),
+])
+async def test_the_two_are_told_apart_only_within_reason(client, read, apart):
+    ai = await priced_ai(client)
+    put_calls(charged(ai, read, 1.0, *[counted(100, 100), counted(100, 200)] * 3))
+    paid = await paid_of(client, ai["id"])
+    if apart:
+        assert (paid["read"], paid["written"]) == (pytest.approx(read), pytest.approx(1.0))
+    else:
+        assert paid["read"] == paid["written"] == paid["ratio"] == pytest.approx(1.0, abs=0.2)
+
+
+async def test_a_reply_that_cost_nothing_weighs_nothing_and_breaks_nothing(client):
+    ai = await priced_ai(client)
+    put_calls(charged(ai, 1.2, 0.9, counted(1000, 100), counted(1000, 200), counted(3000, 100),
+                      counted(2000, 200)))
+    put_call(model_id=ai["id"], cost=0.0, cost_source="reported")
+    paid = await paid_of(client, ai["id"])
+    assert (paid["read"], paid["written"], paid["n"]) == (
+        pytest.approx(1.2), pytest.approx(0.9), 5)
+    # Nothing but replies that cost nothing, at a price that makes something of them.
+    given = await priced_ai(client, "aube")
+    put_calls(reported(given["id"], 5, 0.0, model_asked="aube"))
+    assert await paid_of(client, given["id"]) == one_ratio(0.0, 5)
+
+
+async def test_a_price_of_nothing_for_what_is_read_has_one_price_paid(client):
+    ai = await priced_ai(client, input=0.0)
+    put_calls([row_of(model_id=ai["id"], tokens_out=100 * (i + 1), cost=0.01 * (i + 1),
+                      cost_source="reported") for i in range(5)])
+    assert await paid_of(client, ai["id"]) == one_ratio(2.0, 5)
 
 
 # The time a reply takes in play.

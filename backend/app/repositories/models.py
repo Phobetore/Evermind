@@ -70,8 +70,9 @@ def to_out(model_row, service_row, conversation_count: int = 0,
     """Public shape: the key never leaves, only its end. ``room`` is the reply room of the way
     offered to new conversations, which its notices weigh. ``per100``: what a hundred of its
     replies cost, measured (repositories/calls.py, per100_all); None under 20. ``paid``: what its
-    replies were charged against their price (paid_all); None under 5. ``speed``: how long a reply
-    takes in play (speed_all); None under 5."""
+    replies were charged against their price, in all, for what they read and for what they wrote
+    (paid_all); None under 5. ``speed``: how long a reply takes in play (speed_all); None
+    under 5."""
     model, service = dict(model_row), dict(service_row)
     family = _family(service)
     counted = ai_call.window(model, family=family)
