@@ -467,6 +467,110 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.streams.at(-1)!.request).not.toHaveProperty("maxTokens");
   });
 
+  test("a reply that only thinks still teaches that the model reasons: tried again, it is sent no ceiling", async () => {
+    const { store, a, id } = await scene();
+    // Said by the host before the first word, and never counted: a turn's end gives no figure of it.
+    store.model.queue("run", ...Array.from({ length: 2 }, () => ({ pieces: [], stop: "maxTokens" as const, reasons: true })), { pieces: ["Fresh bread."], reasons: true });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect((await over(a, id)).outcome).toMatchObject({ kind: "model_only_thought", mode: "send" });
+    expect(await learned(store)).toMatchObject({ reasons: 1 });
+    for (let tries = 0; tries < 2; tries++) {
+      await regenerate(a, id);
+      await until(() => ended(store, id));
+    }
+    expect(await lastOf(a, id)).toMatchObject({ role: "assistant", content: "Fresh bread." });
+    // One ask each: the same room again would fail, and be paid for, at every press.
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, null, null]);
+  });
+
+  test("a reply with words whose model the host says reasons teaches it too, and what its thinking took", async () => {
+    const { store, a, id } = await scene();
+    const said = "Fresh bread.";
+    store.model.queue("run", { pieces: [said], reasons: true, usage: { prompt: 900, completion: 700 + estimateTokens(said) } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect(await learned(store)).toMatchObject({ reasons: 1, reply_tokens_avg: { thinking: { avg: 700, n: 1 } } });
+    store.model.queue("run", { pieces: ["Warm."], reasons: true });
+    await send(a, id, "More.");
+    await until(() => ended(store, id));
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, null]);
+  });
+
+  test("a reply stopped while its model thinks teaches that it reasons", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Late."], reasons: true, firstAfter: MINUTE });
+    await send(a, id, "Hello.");
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    await a.data.turns.stop(id);
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).role).toBe("user");
+    expect(await learned(store)).toMatchObject({ reasons: 1 });
+  });
+
+  test("a reply taken over by the next window teaches that its model reasons, as the turn's root says it", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["Fresh ", "bread."], reasons: true, firstAfter: 20 * SECOND });
+    await send(a, id, "Hello.");
+    await until(async () => (await valueOf<{ turn: { thinking?: boolean } | null }>(store, `t/${id}`)).turn?.thinking === true);
+    a.host.halt();
+    // Its frames are gone by then: nothing the host still gives says that it reasoned.
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    const b = await windowOn(store);
+    await until(async () => !(await b.data.turns.state(id)).running, 5 * MINUTE);
+    expect((await lastOf(b, id)).content).toBe("Fresh bread.");
+    expect(await learned(store)).toMatchObject({ reasons: 1 });
+    store.model.queue("run", { pieces: ["Warm."] });
+    await send(b, id, "More.");
+    await until(() => ended(store, id));
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, null]);
+  });
+
+  test.each<[string, string | null, boolean]>([
+    ["none kept yet", null, false], ["the last one kept says another", "first-model", false],
+    ["its end written by the next window", "first-model", true],
+  ])("a reply that only thinks is tried again with no ceiling though the host serves another model than the one the story names, %s", async (_, before, takenOver) => {
+    const { store, a, id } = await scene();
+    if (before) {
+      store.model.queue("run", { pieces: ["First."], model: before });
+      await send(a, id, "Hello.");
+      await until(() => ended(store, id));
+    }
+    const sent = store.model.runs.length;
+    store.model.queue(
+      "run", { pieces: [], stop: "maxTokens", reasons: true, model: "other-model", firstAfter: 5 * SECOND },
+      { pieces: ["At last."], reasons: true, model: "other-model" },
+    );
+    await send(a, id, "More.");
+    let w = a;
+    if (takenOver) {
+      await vi.advanceTimersByTimeAsync(3 * SECOND);
+      a.host.halt();
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      w = await windowOn(store);
+      await until(async () => !(await w.data.turns.state(id)).running);
+    } else await until(() => ended(store, id));
+    expect((await over(w, id)).outcome).toMatchObject({ kind: "model_only_thought" });
+    expect(await learned(store, "other-model")).toMatchObject({ reasons: 1 });
+    await regenerate(w, id);
+    await until(() => ended(store, id));
+    expect((await lastOf(w, id)).content).toBe("At last.");
+    expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([1024, null]);
+  });
+
+  test("a pen that only thinks is tried again with no ceiling though the host serves another model than the one the story names", async () => {
+    const { store, a, id } = await scene();
+    const press = () => new Promise<unknown>((resolve) => {
+      a.data.turns.impersonate(id).then(resolve, resolve);
+      void vi.advanceTimersByTimeAsync(MINUTE);
+    });
+    const usage = { prompt: 500, completion: 300, reasoning: 300 };
+    store.model.queue("stream", { pieces: [], stop: "maxTokens", model: "pen-model", usage }, { pieces: ["I nod."], model: "pen-model", usage });
+    expect(await press()).toMatchObject({ kind: "model_only_thought" });
+    expect(await press()).toEqual({ text: "I nod." });
+    expect(store.model.streams.map((call) => call.request.maxTokens ?? null)).toEqual([expect.any(Number), null]);
+  });
+
   test("a reply taken over by the next window teaches as the one that sent it would have", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["First."], usage: { prompt: 1000, completion: 2 } });

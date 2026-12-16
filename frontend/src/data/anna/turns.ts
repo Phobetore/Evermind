@@ -148,10 +148,12 @@ type Leading = {
   stats: PromptStats | null;
   historyLimit: number;
   replyLength: string;
-  /** The story the prompt was read from, what the model's replies had taught then, and the ratio
-   *  the prompt was counted at: what the reply's count is judged against. */
+  /** The story the prompt was read from, what the model's replies had taught then, of which model
+   *  (the one the story was last served), and the ratio the prompt was counted at: what the reply's
+   *  count is judged against. */
   story: Message[];
   learned: ModelRow | null;
+  learnedOf: string;
   ratio: number | null;
   /** What the readers were shown last: all of it. */
   shown: string;
@@ -177,7 +179,7 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
   raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
   wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, nextRun: null,
   session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-  story: [], learned: null, ratio: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
+  story: [], learned: null, learnedOf: rec.model, ratio: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
   accepted: deferred(), ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {},
   unhold: root.hold(id, "turn"),
   ...known,
@@ -553,16 +555,22 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     };
   }
   // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
-  // leaves room for it; a whole reply teaches the rest. Written while the reply is, and waited for
-  // before the turn is let go, so that the next turn reads it.
-  const thought = (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0) || thoughtFirst(T.raw);
+  // leaves room for it; a whole reply teaches the rest. Shown by the host's word or by the reply's
+  // own (`T.thinking`), or by a count, which only a plain stream gives. Written while the reply is,
+  // and waited for before the turn is let go, so that the next turn reads it.
+  const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0);
   const lesson = lessonOf;
-  const taught = lesson || thought
-    ? learn(served, (current) => {
-      const base = thought ? { ...current, reasons: 1 } : current;
-      return { ...(thought ? { reasons: 1 } : {}), ...(lesson ? lesson(base) : {}) };
-    })
-    : Promise.resolve();
+  const taught = Promise.all([
+    lesson || thought
+      ? learn(served, (current) => {
+        const base = thought ? { ...current, reasons: 1 } : current;
+        return { ...(thought ? { reasons: 1 } : {}), ...(lesson ? lesson(base) : {}) };
+      })
+      : null,
+    // With no reply kept to say which model was served, the next turn is built for the one this turn
+    // was built for: untaught, it would be sent the room the thinking filled, at every try.
+    thought && reply === null && T.learnedOf !== served ? learn(T.learnedOf, () => ({ reasons: 1 })) : null,
+  ]);
   const answering = T.rec.base.answering;
   let answered = true;
   let gone = false;
@@ -878,7 +886,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
       // writes into, is the last, so the story that gets it is the one its prompt was built of.
       const shape = turnShape(inputs.messages as TurnMessage[], rec.mode, "", rec.client_id, "say");
       // Read as the page that sent it read it: what was learned is written before a turn is let go.
-      const { learned } = await learnedFor(inputs.messages);
+      const { served, learned } = await learnedFor(inputs.messages);
       const prompt = turnPrompt(
         inputs, "refused" in shape || rec.mode === "send" ? inputs.messages : historyOf(inputs.messages, shape) as Message[], false, learned,
         rec.mode === "continue",
@@ -886,7 +894,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
       Object.assign(T, {
         ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
         historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
-        story: inputs.messages, learned, ratio: prompt.ratio,
+        story: inputs.messages, learned, learnedOf: served, ratio: prompt.ratio,
       });
     } catch {
       // The end is told without it.
@@ -1056,13 +1064,13 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     const target = shape.target === null ? null : messages.find((m) => m.id === shape.target)!;
     const history = added ? [...messages, added] : (historyOf(messages, shape) as Message[]);
     const who = names(inputs);
-    const { learned } = await learnedFor(messages, guess);
+    const { served, learned } = await learnedFor(messages, guess);
     const prompt = turnPrompt(inputs, history, false, learned, mode === "continue");
     ({ system, content: turnContent } = sessionPrompt(prompt.payload, who));
     Object.assign(T, {
       ceiling: prompt.sent, reserve: prompt.reserve, stats: prompt.payload.stats,
       historyLimit: prompt.way.history_limit, replyLength: prompt.way.reply_length,
-      story: messages, learned, ratio: prompt.ratio,
+      story: messages, learned, learnedOf: served, ratio: prompt.ratio,
     });
     T.rec.base = target
       ? { target: target.id, at: target.position, index: shape.index, answering: null, answering_at: null }
@@ -1482,8 +1490,11 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
   const pen = await readPen(call, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
   const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
-  // As a reply teaches it: the next ceiling leaves room for its thinking.
-  if (end.reasons) await learn(pen.model ?? served, () => ({ reasons: 1 }));
+  // As a reply teaches it: the next ceiling leaves room for its thinking, whichever model is served
+  // when this one wrote nothing.
+  if (end.reasons) {
+    for (const name of new Set([pen.model ?? served, ...(end.text ? [] : [served])])) await learn(name, () => ({ reasons: 1 }));
+  }
   if (end.failure) {
     const { kind, reason } = end.failure;
     throw new DataError(SAID[kind] ?? kind, { kind, status: 502, ...(reason ? { reason } : {}) });

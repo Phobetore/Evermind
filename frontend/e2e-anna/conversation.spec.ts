@@ -189,20 +189,19 @@ test("a message sent gets its reply, written in the story and there after a relo
   await expect(page.locator("[data-message-id]").last()).toContainText("Hello.");
 });
 
-test("a reply that only thought says to try again, and nothing of another AI to take, which nobody can here", async ({ page }) => {
+test("a reply that only thought says to try again, nothing of another AI to take, and the next has room to think", async ({ page }) => {
   const convo = await makeConversation(page);
-  await seed(page, async ({ story }, id) => {
-    const message = {
-      id: crypto.randomUUID().replace(/-/g, ""), role: "user", variants: ["What now?"], active_index: 0,
-      meta: { unanswered: { kind: "model_only_thought", message: "Only thought." } },
-      created_at: new Date().toISOString().slice(0, 19) + "+00:00",
-    };
-    await story.append(id, message as never, message.id);
-  }, convo.id);
-
+  // Its thinking fills the room a reply is sent, unless it is sent none.
+  await scriptModel(page, "run", [{ pieces: [], stop: "maxTokens", reasons: true }, { pieces: ["Now we wait."], reasons: true }]);
   await open(page, `/chat/${convo.id}`);
+  await page.locator("textarea").first().fill("What now?");
+  await page.getByTitle("Send", { exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText("The model spent its whole answer thinking and wrote nothing. Try again.");
-  await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.locator(".msg-body").last()).toContainText("Now we wait.");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const ceilings = await page.evaluate(() => window.evermindFake!.store.model.runs.map((run) => run.maxTokens));
+  expect(ceilings).toEqual([1024, null]);
 });
 
 test("a story with a page that cannot be read still opens, and says so", async ({ page }) => {

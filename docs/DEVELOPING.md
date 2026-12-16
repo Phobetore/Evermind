@@ -255,6 +255,13 @@ what is typed, has the server's room and its stop, and its stream is closed at t
 first repeat, or where it begins the character's line, which this host cannot be
 asked to stop at.
 
+What a turn teaches of its model is kept under the name of the one served (`hm/{name}`) and
+read by the next turn, as a server reads its AI's row. The end of a session's turn counts no
+thinking: that a model reasons is learned from what the platform says as the turn begins, or
+from the `<think>` it wrote, however the turn ends. With no reply kept to say which model was
+served, the one the next turn will be built for is taught it too: otherwise trying again would
+send the same ceiling, for the thinking to fill again.
+
 What a row of a list says is in the metadata of its key, written with every write of
 that key, as the platform wipes what a write leaves out: a conversation's line
 (`c/{id}`, with the moment a reply was last written again, which no message says) and
