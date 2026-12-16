@@ -634,10 +634,12 @@ _LISTED = f"""(MAX(0, c.tokens_in - COALESCE(c.tokens_cached, 0) - COALESCE(c.to
         + COALESCE(c.tokens_cache_write, 0) * COALESCE({_SHOWN_CACHE_WRITE}, 2 * {_SHOWN_IN})
         + c.tokens_out * {_SHOWN_OUT}) / 1e6"""
 
+# The + keeps cost_source out of SQLite's choice of index: left to it, every call whose cost was
+# said is read for each AI, seconds of it after a few months.
 PAID = f"""
     SELECT m.id AS model_id, COUNT(*) AS n, SUM({MONEY}) AS paid, SUM({_LISTED}) AS listed
     FROM models m JOIN calls c ON {_LAST_REPLIES}
-    WHERE (:only IS NULL OR m.id = :only) AND c.cost_source = 'reported'
+    WHERE (:only IS NULL OR m.id = :only) AND +c.cost_source = 'reported'
       AND {_SHOWN_IN} IS NOT NULL AND {_SHOWN_OUT} IS NOT NULL
     GROUP BY m.id HAVING n >= {PAID_FROM} AND listed > 0"""
 

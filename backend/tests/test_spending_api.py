@@ -745,6 +745,9 @@ async def test_the_list_of_the_ais_reads_no_year_of_replies(client):
         for query in (calls_repo.PER100, calls_repo.PAID, calls_repo.SPEED):
             plan = [r[3] for r in conn.execute(f"EXPLAIN QUERY PLAN {query}", {"only": None})]
             assert "SEARCH x USING INDEX calls_model (model_id=?)" in plan, plan
+            # And those replies alone are read, by their rowid: never every call of every AI for
+            # each of them, through an index made for the question.
+            assert "SEARCH c USING INTEGER PRIMARY KEY (rowid=?)" in plan, plan
             assert all(step.split()[:2] == ["SCAN", "m"] for step in plan
                        if step.startswith("SCAN")), plan
             assert not [step for step in plan if "TEMP B-TREE" in step], plan
