@@ -1,8 +1,8 @@
 import type { BenchmarkResult } from "@/data";
 import type { Translate as T } from "@/i18n/I18nProvider";
 import { translate } from "@/i18n/translate";
-import type { Ai, ProbeModel } from "@/types";
-import { pages } from "./estimate";
+import type { Ai, ProbeModel, WayFields } from "@/types";
+import { cachedShareOf, pages, readerOfAi } from "./estimate";
 import { amountText } from "./spending";
 import { isolated, timeAgo } from "./utils";
 
@@ -298,6 +298,17 @@ export function paidLine(ai: Ai, t: T): string | null {
   return percent > 0
     ? t("ai.paidMore", { count: paid.n, ratio: tenths(paid.ratio), service: isolated(ai.service.name) })
     : t("ai.paidLess", { count: paid.n, percent: -percent });
+}
+
+/** How much of what it rereads must have come from its service's cache for it to be said. */
+const CACHED_SAID_FROM = 0.05;
+
+/** How much of what an AI rereads came from its service's cache, where the estimate of this way
+ *  counts it: said under its line, since it is why an estimate is lower than the price makes it.
+ *  Null when there is nothing to say. */
+export function cachedLine(ai: Ai, way: WayFields, t: T): string | null {
+  const share = cachedShareOf(readerOfAi(ai), way);
+  return share < CACHED_SAID_FROM ? null : t("ai.cachedLess", { percent: Math.round(share * 100) });
 }
 
 /** What a speed test found: when its first word came, how much of the wait was thinking, how fast

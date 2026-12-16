@@ -1021,6 +1021,7 @@
     "inPlay": "Im Spiel kommt eine Antwort meist in {seconds}\u00a0s (Ihre letzten {count}).",
     "paidMore": "Ihre letzten {count} Antworten haben das {ratio}-Fache dieses Preises gekostet: {service} hat einen teureren Anbieter antworten lassen. Die Schätzungen berücksichtigen das.",
     "paidLess": "Ihre letzten {count} Antworten haben {percent}\u00a0% weniger als dieser Preis gekostet. Die Schätzungen berücksichtigen das.",
+    "cachedLess": "In Ihren letzten Antworten war {percent}\u00a0% dessen, was diese KI erneut liest, unverändert und wurde günstiger berechnet. Die Schätzungen berücksichtigen das.",
     "listedByOpenRouter": "Von OpenRouter angegebener Preis; der Anbieter, der antwortet, kann mehr berechnen.",
     "empty": {
       "title": "Noch keine KI",

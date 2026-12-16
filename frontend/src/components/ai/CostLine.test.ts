@@ -64,6 +64,21 @@ describe("the cost under an ai's line", () => {
     ].join("\n"));
   });
 
+  test("most of it read again from the cache: the estimate under what it was, and the sentence that says why, under the price paid's", () => {
+    // 12,720 read, half of them at 0.02: 0.14 + 0.024 in all.
+    const ai = brume({ reply_cached: { short: null, medium: 0.5, long: null } });
+    const cached = { ...ai, price: { ...ai.price, read_cache: 0.02 } };
+    const sentence = "In your last replies, 50% of what this AI rereads had not changed and was charged less. The estimates take it into account.";
+    expect(words(createElement(CostLine, { ai: cached, way: balanced }))).toBe(`≈ $0.16 per 100 messages\n${sentence}`);
+    const paid = { ...cached, price: { ...cached.price, paid: { ratio: 3, n: 6, read: 3, written: 3 } } };
+    expect(words(createElement(CostLine, { ai: paid, way: balanced })).split("\n").slice(1)).toEqual([
+      "Your last 6 replies cost 3 times this price: \u2068OpenRouter\u2069 had a dearer host answer. The estimates take it into account.",
+      sentence,
+    ]);
+    // Under a way whose estimate counts none, the estimate alone.
+    expect(words(createElement(CostLine, { ai: cached, way: BUILT_IN.light as WayFields }))).not.toContain(sentence);
+  });
+
   test("within 15 % of the price: the estimate alone", () => {
     expect(words(createElement(CostLine, { ai: paying(1.1), way: balanced }))).toBe("≈ $0.31 per 100 messages");
   });

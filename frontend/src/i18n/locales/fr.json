@@ -1021,6 +1021,7 @@
     "inPlay": "En jeu, une réponse arrive le plus souvent en {seconds}\u202fs (vos {count} dernières).",
     "paidMore": "Vos {count} dernières réponses ont coûté {ratio} fois ce prix\u00a0: {service} a fait répondre un hébergeur plus cher. Les estimations en tiennent compte.",
     "paidLess": "Vos {count} dernières réponses ont coûté {percent}\u00a0% de moins que ce prix. Les estimations en tiennent compte.",
+    "cachedLess": "Dans vos dernières réponses, {percent}\u00a0% de ce que cette IA relit n'avait pas changé et a été facturé moins cher. Les estimations en tiennent compte.",
     "listedByOpenRouter": "Prix affiché par OpenRouter\u202f; l'hébergeur qui répond peut facturer davantage.",
     "empty": {
       "title": "Aucune IA pour l'instant",

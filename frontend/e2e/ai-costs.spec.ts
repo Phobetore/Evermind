@@ -9,8 +9,8 @@ import { MOCK_ROOT, chat, forgetServices, inLocale, makeCharacter, misfits, root
 /**
  * What an AI really costs and how fast it answers, played against the mock model as OpenRouter
  * (its /many/ address): replies charged three times the price it lists, then that price typed; the
- * row of such an AI in its service's list; a speed test of a model that thinks; and Spending after
- * thirty cheap calls. Beside it, a price another service lists.
+ * row of such an AI in its service's list; replies read again mostly from a cache; a speed test of a
+ * model that thinks; and Spending after thirty cheap calls. Beside it, a price another service lists.
  */
 
 const MANY = `${MOCK_ROOT}/many/api/v1`;
@@ -20,16 +20,18 @@ const LISTED = { input: 0.051, output: 0.567 };
  *  written, 20 tokens as the mock counts them, is 0.00052134 at the listed price; the service is
  *  made to charge three times that. */
 const TRIPLE = "MOCK_READS_10000 MOCK_SAYS_rain MOCK_COSTS_1564";
+/** The same, read again from a cache at a tenth of the price. */
+const CACHE_LISTED = { ...LISTED, cache_read: 0.0051 };
 
 test.beforeEach(({ request }) => forgetServices(request, "/many/"));
 test.afterEach(({ request }) => forgetServices(request, "/many/"));
 
 /** An AI on the mock's OpenRouter, at the price it lists; `model` may hold the mock's switches. */
-async function openRouterAi(request: APIRequestContext, model: string, name: string): Promise<Ai> {
+async function openRouterAi(request: APIRequestContext, model: string, name: string, price: object = LISTED): Promise<Ai> {
   const made = await request.post(`${API}/api/models`, {
     data: {
       service: { provider: "openai-compatible", base_url: MANY, api_key: `sk-e2e-costs-${stamp()}`, family: "openrouter" },
-      models: [{ model, name, read: { price: LISTED } }],
+      models: [{ model, name, read: { price } }],
     },
   });
   expect(made.ok()).toBe(true);
@@ -167,6 +169,50 @@ test("a row of a service's list already among the ais is that ai: what it was ch
   await expect(line.locator("[data-estimate]")).toHaveText(estimateText(estimateOf(readerOfAi(paid), way), "en", (key, vars) => t(key, vars)));
 });
 
+test("replies read again mostly from the service's cache bring the estimate down, and the sentence says why", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ai = await openRouterAi(request, `deepseek/flash-${stamp()}`, "Flash Cached", CACHE_LISTED);
+  const way = offeredWay((await (await request.get(`${API}/api/ways`)).json()) as Ways);
+  const said = (as: Ai) => estimateText(estimateOf(readerOfAi(as), way), "en", (key, vars) => t(key, vars));
+  const costOf = (as: Ai) => {
+    const estimate = estimateOf(readerOfAi(as), way);
+    if (estimate.kind !== "amount") throw new Error(estimate.kind);
+    return estimate.per100;
+  };
+  const inMyAis = page.locator(`main a[href="#/settings/ai/${ai.id}"]`);
+
+  // Its service says what it read, and nothing of a cache: what the price makes of it, and no word.
+  const convo = await conversationOn(request, ai, "MOCK_READS_10000 MOCK_SAYS_rain");
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "First turn." });
+  const silent = await aiOf(request, ai.id);
+  expect(silent.reply_cached).toEqual({ short: null, medium: null, long: null });
+  expect(silent.price.read_cache).toBe(0.0051);
+  await openPage(page, ai.id);
+  await expect(page.locator("header [data-estimate]")).toHaveText(said(silent));
+  await expect(page.locator("[data-cached]")).toHaveCount(0);
+  await page.goto("/#/settings");
+  await expect(inMyAis.locator("[data-estimate]")).toHaveText(said(silent));
+  await expect(inMyAis.locator("[data-cached]")).toHaveCount(0);
+
+  // Four fifths of it from the cache: the same reading costs 28 % of what it did, the writing as much.
+  await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "MOCK_READS_10000 MOCK_SAYS_rain MOCK_CACHES_80" } });
+  await chat(request, { conversation_id: convo.id, mode: "send", content: "Second turn." });
+  const cached = await aiOf(request, ai.id);
+  expect(cached.reply_cached).toEqual({ short: null, medium: 0.8, long: null });
+  expect(cached.reply_tokens).toEqual(silent.reply_tokens);
+  expect(costOf(cached) / costOf(silent)).toBeLessThan(0.3);
+  expect(said(cached)).not.toBe(said(silent));
+  const sentence = t("ai.cachedLess", { percent: 80 });
+  await openPage(page, ai.id);
+  await expect(page.locator("header [data-cached]")).toHaveText(sentence);
+  await expect(page.locator("header [data-estimate]")).toHaveText(said(cached));
+  // Charged nothing its price does not make: no word of that.
+  await expect(page.locator("[data-paid]")).toHaveCount(0);
+  await page.goto("/#/settings");
+  await expect(inMyAis.locator("[data-cached]")).toHaveText(sentence);
+  await expect(inMyAis.locator("[data-estimate]")).toHaveText(said(cached));
+});
+
 test("the price another service lists is not said to be OpenRouter's", async ({ page, request }) => {
   const base_url = `${MOCK_ROOT}/priced/v1`;
   await forgetServices(request, "/priced/");
@@ -234,9 +280,11 @@ test("thirty calls of a cheap model are each said, with none 'less than'", async
   await expect(page.locator("[data-cut-list]").getByRole("button").filter({ hasText: "$0.002" })).toHaveCount(6);
 });
 
-test("the page of an ai holds at 320 px and a 32 px root, in every language", async ({ page, request }) => {
-  const ai = await openRouterAi(request, `deepseek/flash-${stamp()}`, "Flash Narrow");
-  const convo = await conversationOn(request, ai, TRIPLE);
+test("the page of an ai and its line in My AIs hold at 320 px and a 32 px root, in every language", async ({ page, request }) => {
+  const ai = await openRouterAi(request, `deepseek/flash-${stamp()}`, "Flash Narrow", CACHE_LISTED);
+  // Its 10,000 read, 8,000 of them from the cache, and its 20 written are 0.00015414 as listed:
+  // charged three times that, both sentences are under its line.
+  const convo = await conversationOn(request, ai, "MOCK_READS_10000 MOCK_SAYS_rain MOCK_CACHES_80 MOCK_COSTS_462");
   for (let n = 0; n < 5; n++) await chat(request, { conversation_id: convo.id, mode: "send", content: `Turn ${n}.` });
   await page.addInitScript(rootAt, "32px");
   for (const [width, height] of [[390, 844], [320, 640]] as const) {
@@ -246,10 +294,17 @@ test("the page of an ai holds at 320 px and a 32 px root, in every language", as
       await page.goto("about:blank");
       await openPage(page, ai.id);
       await expect(page.locator("header [data-paid]")).toBeVisible();
+      await expect(page.locator("header [data-cached]")).toHaveText(t("ai.cachedLess", { percent: 80 }, locale));
       await expect(page.locator("[data-in-play]")).toBeVisible();
       await page.getByRole("button", { name: t("ai.page.benchmark", undefined, locale) }).click();
       await expect(page.locator("[data-bench]")).toContainText(t("ai.benchmarkResult", { first: "", rate: "" }, locale).split(" ")[0]);
       expect(await misfits(page), `${locale} at ${width}`).toEqual([]);
+      expect(await misfits(page, "header [data-cached]", { words: true }), `${locale} at ${width}`).toEqual([]);
+      await page.goto("/#/settings");
+      const line = page.locator(`main a[href="#/settings/ai/${ai.id}"]`);
+      await expect(line.locator("[data-cached]")).toHaveText(t("ai.cachedLess", { percent: 80 }, locale));
+      expect(await misfits(page), `My AIs, ${locale} at ${width}`).toEqual([]);
+      expect(await misfits(page, "main [data-cached]", { words: true }), `My AIs, ${locale} at ${width}`).toEqual([]);
     }
   }
 });

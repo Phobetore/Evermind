@@ -1021,6 +1021,7 @@
     "inPlay": "En juego, una respuesta suele llegar en {seconds}\u00a0s (sus últimas {count}).",
     "paidMore": "Sus últimas {count} respuestas han costado {ratio} veces este precio: {service} hizo responder a un proveedor más caro. Las estimaciones lo tienen en cuenta.",
     "paidLess": "Sus últimas {count} respuestas han costado un {percent}\u00a0% menos que este precio. Las estimaciones lo tienen en cuenta.",
+    "cachedLess": "En sus últimas respuestas, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta.",
     "listedByOpenRouter": "Precio indicado por OpenRouter; el proveedor que responde puede cobrar más.",
     "empty": {
       "title": "Todavía ninguna IA",

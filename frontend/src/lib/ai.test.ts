@@ -8,6 +8,7 @@ import {
   ageLine,
   answering,
   benchmarkLine,
+  cachedLine,
   cappedUnder,
   freeOnly,
   inPlayLine,
@@ -435,6 +436,41 @@ describe("what its replies were charged, and how fast it answers", () => {
     expect(paidLine(priced(0.86), en)).toBeNull();
     expect(paidLine(priced(3, { free: true }), en)).toBeNull();
     expect(paidLine(ai(), en)).toBeNull();
+  });
+
+  describe("what its service reads again from its cache", () => {
+    const balanced = BUILT_IN.balanced;
+    const caching = (medium: number | null, price: Partial<Ai["price"]> = {}, over: Partial<Ai> = {}) => ai({
+      price: { read_in: 0.14, read_out: 0.42, read_cache: 0.0042, own_in: null, own_out: null, varies: false, ...price },
+      reply_cached: { short: null, medium, long: null }, ...over,
+    });
+    const said = (share: number, locale: "en" | "fr" | "de" | "es") => cachedLine(caching(share), balanced, (k, v) => translate(locale, k, v));
+
+    test("is said as a share of what it rereads, and that the estimates count it", () => {
+      expect(said(0.7203, "en")).toBe("In your last replies, 72% of what this AI rereads had not changed and was charged less. The estimates take it into account.");
+      expect(said(0.7203, "fr")).toBe("Dans vos dernières réponses, 72\u00a0% de ce que cette IA relit n'avait pas changé et a été facturé moins cher. Les estimations en tiennent compte.");
+      expect(said(0.7203, "de")).toBe("In Ihren letzten Antworten war 72\u00a0% dessen, was diese KI erneut liest, unverändert und wurde günstiger berechnet. Die Schätzungen berücksichtigen das.");
+      expect(said(0.7203, "es")).toBe("En sus últimas respuestas, el 72\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta.");
+    });
+
+    test("is said from 5 %, and of the way's own length alone", () => {
+      expect(cachedLine(caching(0.05), balanced, en)).toContain("5%");
+      expect(cachedLine(caching(0.0499), balanced, en)).toBeNull();
+      expect(cachedLine(caching(0), balanced, en)).toBeNull();
+      expect(cachedLine(caching(null), balanced, en)).toBeNull();
+      expect(cachedLine(caching(0.72), BUILT_IN.light, en)).toBeNull();
+      expect(cachedLine(caching(0.72), BUILT_IN.immersive, en)).toBeNull();
+    });
+
+    test("is not said where no estimate counts it", () => {
+      // A way that rereads all is a ceiling, which counts none.
+      expect(cachedLine(caching(null, {}, { reply_cached: { short: 0.9, medium: 0.9, long: 0.9 } }), BUILT_IN.maximum, en)).toBeNull();
+      expect(cachedLine(caching(0.72, {}, { free: true }), balanced, en)).toBeNull();
+      expect(cachedLine(caching(0.72, { read_cache: null }), balanced, en)).toBeNull();
+      expect(cachedLine(caching(0.72, { read_cache: 0.14 }), balanced, en)).toBeNull();
+      expect(cachedLine(caching(0.72, { read_in: null }), balanced, en)).toBeNull();
+      expect(cachedLine(caching(0.72, { varies: true }), balanced, en)).toBeNull();
+    });
   });
 
   test("the speed test says the first word, the rate, and nothing of tokens", () => {
