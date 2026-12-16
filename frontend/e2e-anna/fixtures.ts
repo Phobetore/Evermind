@@ -14,7 +14,8 @@ type Seed = NonNullable<Window["evermindSeed"]>;
  *  waits for what it left to be written: seeding goes through the store, never the interface. */
 export async function seed<T, A>(page: Page, make: (seed: Seed, arg: A) => Promise<T>, arg?: A): Promise<T> {
   await page.goto("/seed.html");
-  await page.waitForFunction(() => !!window.evermindSeed);
+  // The fake host too, which a test may script before anything is asked of the store.
+  await page.waitForFunction(() => !!window.evermindSeed && !!window.evermindFake);
   return page.evaluate(
     async ({ source, arg }) => {
       const seeded = window.evermindSeed!;
