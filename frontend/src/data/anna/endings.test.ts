@@ -436,14 +436,19 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.runs[0].maxTokens).toBeNull();
   });
 
-  test("a pen teaches the model the host served it, not the one the story was served", async () => {
+  test("a pen that wrote teaches the model the host served it and the one the story names, and the next press sends no ceiling", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("stream", { pieces: ["I nod."], model: "pen-model", usage: { prompt: 500, completion: 40, reasoning: 40 } });
-    let written = false;
-    void a.data.turns.impersonate(id).then(() => (written = true));
-    await until(() => written);
+    const press = async () => {
+      let written = false;
+      void a.data.turns.impersonate(id).then(() => (written = true));
+      await until(() => written);
+    };
+    const usage = { prompt: 500, completion: 40, reasoning: 40 };
+    store.model.queue("stream", { pieces: ["I nod."], model: "pen-model", usage }, { pieces: ["I sit."], model: "pen-model", usage });
+    await press();
     expect(await learned(store, "pen-model")).toMatchObject({ reasons: 1 });
-    expect(await has(store, `hm/${DEFAULT_MODEL}`)).toBe(false);
+    await press();
+    expect(store.model.streams.map((call) => call.request.maxTokens ?? null)).toEqual([expect.any(Number), null]);
   });
 
   test("a model that thinks first is learned to reason: its next turn sends no ceiling and keeps room for its thinking", async () => {
@@ -599,6 +604,20 @@ describe("what the host counts teaches the page its model", () => {
     await send(a, id, "And then?");
     await until(() => ended(store, id));
     expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([before.includes("other-model") ? null : 1024, null]);
+  });
+
+  test("a reply stopped while a model that showed no thinking wrote it teaches nothing, and the next turn keeps its ceiling", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["She ", "sets ", "the ", "bread ", "down."], every: SECOND, model: "other-model" });
+    await send(a, id, "Hello.");
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    await a.data.turns.stop(id);
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).meta).toHaveProperty("interrupted");
+    store.model.queue("run", { pieces: ["Warm."], model: "other-model" });
+    await send(a, id, "And then?");
+    await until(() => ended(store, id));
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, 1024]);
   });
 
   test("a pen that only thinks is tried again with no ceiling though the host serves another model than the one the story names", async () => {

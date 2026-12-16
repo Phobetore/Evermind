@@ -1492,10 +1492,10 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
   const pen = await readPen(call, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
   const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
-  // As a reply teaches it: the next ceiling leaves room for its thinking, whichever model is served
-  // when this one wrote nothing.
+  // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
+  // model that wrote this, so the next press is built for the one the story names.
   if (end.reasons) {
-    for (const name of new Set([pen.model ?? served, ...(end.text ? [] : [served])])) await learn(name, () => ({ reasons: 1 }));
+    for (const name of new Set([pen.model ?? served, served])) await learn(name, () => ({ reasons: 1 }));
   }
   if (end.failure) {
     const { kind, reason } = end.failure;

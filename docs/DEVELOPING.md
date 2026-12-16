@@ -263,7 +263,8 @@ thinking: that a model reasons is learned from what the platform says as the tur
 from the `<think>` it wrote, however the turn ends. Only a whole reply says which model was
 served. With none kept, or one cut short or stopped for repeating itself, the next turn is built
 for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
-next turn would send the same ceiling, for the thinking to fill again.
+next turn would send the same ceiling, for the thinking to fill again. A pen keeps nothing, so it
+always teaches both.
 
 What a row of a list says is in the metadata of its key, written with every write of
 that key, as the platform wipes what a write leaves out: a conversation's line
