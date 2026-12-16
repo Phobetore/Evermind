@@ -483,14 +483,25 @@ describe("what a service reads again from its cache", () => {
   });
 
   test("once some of it came from the cache, what is read never costs less than all of it at the cache's price", () => {
-    const paid = { ratio: 1, n: 8, read: 0.35, written: 1 };
-    // All but a fiftieth from the cache, charged a third of its price: 2 % at 0.14 and 98 % at
-    // 0.07 is 0.0714, and 0.35 of it is under the 0.07 the cache costs.
+    const paid = { ratio: 1, n: 8, read: 0.6, written: 1 };
+    // All but a fiftieth from the cache, charged under its price: 2 % at 0.14 and 98 % at 0.07 is
+    // 0.0714, and 0.6 of it is under the 0.07 the cache costs.
     const reader = sharing({ medium: 0.98 }, { read_cache: 0.07, paid });
     expect(costAt(reader, "medium", 10_000)).toBeCloseTo((10_000 * 0.07 + 400 * 0.42) / 10_000, 10);
     // Nothing from the cache: what it was charged, however little.
     expect(costAt(sharing({ medium: 0 }, { read_cache: 0.07, paid }), "medium", 10_000))
-      .toBeCloseTo((10_000 * 0.14 * 0.35 + 400 * 0.42) / 10_000, 10);
+      .toBeCloseTo((10_000 * 0.14 * 0.6 + 400 * 0.42) / 10_000, 10);
+  });
+
+  test("a cache never makes an estimate dearer, however little its service charged for reading", () => {
+    for (const read of [0.2, 0.35, 0.5, 0.6, 1, 2.5]) {
+      const paid = { ratio: 1, n: 8, read, written: 1 };
+      const none = costAt(sharing({ medium: 0 }, { read_cache: 0.07, paid }), "medium", 10_000);
+      for (const share of [0.05, 0.5, 0.98, 1]) {
+        expect(costAt(sharing({ medium: share }, { read_cache: 0.07, paid }), "medium", 10_000), `${read} ${share}`)
+          .toBeLessThanOrEqual(none);
+      }
+    }
   });
 
   test("no price known for the cache, or one over what is read: no saving", () => {

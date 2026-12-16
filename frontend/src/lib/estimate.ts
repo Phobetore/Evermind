@@ -261,8 +261,8 @@ function costOf(reader: Reader, read: () => number, length: Length, ceiling: boo
   const costWith = (each: Length, share: number) => {
     const asked = tokens * ((1 - share) * input + share * cache) * paid.read;
     // All of it from the cache is the least a service that has one can charge, whatever its replies
-    // seemed to be charged for reading.
-    const reading = share > 0 ? Math.max(asked, tokens * cache) : asked;
+    // seemed to be charged for reading; but a cache never makes it dearer than with none.
+    const reading = share > 0 ? Math.min(Math.max(asked, tokens * cache), tokens * input * paid.read) : asked;
     return ((reading + replyTokensOf(reader, each) * output * paid.written) * MESSAGES) / PER_MILLION;
   };
   let per100: number;
