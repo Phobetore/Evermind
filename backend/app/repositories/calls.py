@@ -641,21 +641,25 @@ _LISTED_READ = f"""(
         + COALESCE(c.tokens_cached, 0) * COALESCE({_SHOWN_CACHE_READ}, {_SHOWN_IN})
         + COALESCE(c.tokens_cache_write, 0) * COALESCE({_SHOWN_CACHE_WRITE}, 2 * {_SHOWN_IN}))"""
 _LISTED_WRITTEN = f"(c.tokens_out * {_SHOWN_OUT})"
-_LISTED = f"({_LISTED_READ} + {_LISTED_WRITTEN}) / 1e6"
+_LISTED = f"(({_LISTED_READ} + {_LISTED_WRITTEN}) / 1e6)"
 
-# r and w: what the price shown makes of what a reply read and of what it wrote, each over what it
-# was charged, so that a reply weighs as another whatever it cost. One that cost nothing divides by
-# 0, which is NULL, and no sum counts it. The + keeps cost_source out of SQLite's choice of index:
-# left to it, every call whose cost was said is read for each AI, seconds of it after a few months.
+# r, w and k: what the price shown makes of what a reply read, what it makes of what it wrote and
+# what it was charged, each over what the price makes of all of it, so that a reply weighs as
+# another however long it is. Never over what it was charged: the cheapest replies would weigh the
+# most, and with a dear host answering now and then both ratios would come out low. A reply the
+# price makes nothing of divides by 0, which is NULL, and no sum of shares counts it. The + keeps
+# cost_source out of SQLite's choice of index: left to it, every call whose cost was said is read
+# for each AI, seconds of it after a few months.
 PAID = f"""
     WITH replies AS (
         SELECT m.id AS model_id, {MONEY} AS money, {_LISTED} AS listed,
-               {_LISTED_READ} / 1e6 / {MONEY} AS r, {_LISTED_WRITTEN} / 1e6 / {MONEY} AS w
+               {_LISTED_READ} / 1e6 / {_LISTED} AS r, {_LISTED_WRITTEN} / 1e6 / {_LISTED} AS w,
+               {MONEY} / {_LISTED} AS k
         FROM models m JOIN calls c ON {_LAST_REPLIES}
         WHERE (:only IS NULL OR m.id = :only) AND +c.cost_source = 'reported'
           AND {_SHOWN_IN} IS NOT NULL AND {_SHOWN_OUT} IS NOT NULL)
     SELECT model_id, COUNT(*) AS n, SUM(money) AS paid, SUM(listed) AS listed,
-           SUM(r * r) AS rr, SUM(r * w) AS rw, SUM(w * w) AS ww, SUM(r) AS r, SUM(w) AS w
+           SUM(r * r) AS rr, SUM(r * w) AS rw, SUM(w * w) AS ww, SUM(r * k) AS rk, SUM(w * k) AS wk
     FROM replies
     GROUP BY model_id HAVING n >= {PAID_FROM} AND SUM(listed) > 0"""
 
@@ -688,15 +692,15 @@ async def per100_all(db: aiosqlite.Connection, only: str | None = None) -> dict[
 def _paid_apart(sums: aiosqlite.Row, ratio: float) -> tuple[float, float]:
     """What was charged for what was read, its cache included, and for what was written, each
     against the price shown: the two ratios that come nearest to what each reply was charged, as a
-    share of it (least squares). ``ratio`` for both when the replies do not tell them apart."""
-    if ratio > 0:  # else nothing was charged, and there is nothing to share out
-        most = sums["rr"] * sums["ww"]
-        determinant = most - sums["rw"] ** 2
-        if determinant > PAID_APART * most:
-            read = (sums["r"] * sums["ww"] - sums["w"] * sums["rw"]) / determinant
-            written = (sums["w"] * sums["rr"] - sums["r"] * sums["rw"]) / determinant
-            if all(ratio / PAID_WITHIN <= x <= ratio * PAID_WITHIN for x in (read, written)):
-                return read, written
+    share of what that price makes of it (least squares): applied to those replies, they make nearly
+    what they were charged in all. ``ratio`` for both when the replies do not tell them apart."""
+    most = sums["rr"] * sums["ww"]
+    determinant = most - sums["rw"] ** 2
+    if determinant > PAID_APART * most:
+        read = (sums["rk"] * sums["ww"] - sums["wk"] * sums["rw"]) / determinant
+        written = (sums["wk"] * sums["rr"] - sums["rk"] * sums["rw"]) / determinant
+        if all(ratio / PAID_WITHIN <= x <= ratio * PAID_WITHIN for x in (read, written)):
+            return read, written
     return ratio, ratio
 
 

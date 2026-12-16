@@ -856,6 +856,15 @@ async def test_the_price_paid_counts_what_a_key_of_one_s_own_billed(client):
     # OpenRouter's fee, and apart what the provider billed on the key: paid, both of them.
     put_calls(reported(ai["id"], 5, 0.0005, cost_upstream=0.0095))
     assert (await paid_of(client, ai["id"]))["ratio"] == pytest.approx(1.0)
+    # And in what they were charged for what they read, and for what they wrote.
+    varied = await priced_ai(client, "aube")
+    rows = charged(varied, 0.8, 1.5, counted(1000, 100), counted(4000, 100), counted(1000, 300),
+                   counted(6000, 200), counted(2000, 400))
+    for row in rows:
+        row["cost"], row["cost_upstream"] = 0.05 * row["cost"], 0.95 * row["cost"]
+    put_calls(rows)
+    paid = await paid_of(client, varied["id"])
+    assert (paid["read"], paid["written"]) == (pytest.approx(0.8), pytest.approx(1.5))
 
 
 async def test_no_price_or_a_price_of_nothing_has_no_ratio(client):
@@ -908,7 +917,7 @@ async def test_what_was_read_and_what_was_written_have_each_their_price_paid(cli
     assert 0.8 < paid["ratio"] < 1.5
 
 
-async def test_each_reply_weighs_by_its_own_cost(client):
+async def test_each_reply_weighs_by_what_its_price_makes_of_it(client):
     # Four replies at the price listed and one charged half again as much: fifty times as long, it
     # is as far off, in share, as a short one, and counts once, not fifty times.
     found = []
@@ -923,6 +932,26 @@ async def test_each_reply_weighs_by_its_own_cost(client):
     assert long["ratio"] > short["ratio"] + 0.2
 
 
+async def test_a_dear_host_now_and_then_is_in_both_prices_paid(client):
+    # One reply in five answered by a host that charges twice the price listed. Weighed by what
+    # they were charged, the four cheap ones would carry it, and both would come out an eighth low.
+    ai = await priced_ai(client, cache_read=0.5, cache_write=6.25)
+    told = []
+    for i in range(100):
+        read = 1000 + i * 7919 % 19_000
+        share = (0, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9)[i % 7]
+        told.append(counted(read, 100 + i * 577 % 700, int(read * share)))
+    rows = []
+    for i, tokens in enumerate(told):
+        rows += charged(ai, *((2.0, 2.0) if i % 5 == 0 else (1.0, 1.0)), tokens)
+    put_calls(rows)
+    paid = await paid_of(client, ai["id"])
+    made = sum(row["cost"] for tokens in told
+               for row in charged(ai, paid["read"], paid["written"], tokens))
+    assert paid["n"] == 100
+    assert made == pytest.approx(sum(row["cost"] for row in rows), rel=0.05)
+
+
 async def test_replies_too_alike_to_tell_the_two_apart_have_one_price_paid(client):
     ai = await priced_ai(client)
     # Three tokens more in every other one, and half a hundredth on its cost: told apart, that
@@ -935,33 +964,61 @@ async def test_replies_too_alike_to_tell_the_two_apart_have_one_price_paid(clien
     assert paid["read"] == paid["written"] == paid["ratio"] == pytest.approx(1.2, abs=0.01)
 
 
-@pytest.mark.parametrize("read,apart", [
-    (3.4, True), (3.5, False),    # 2.96 and 3.03 times the ratio of all of it
-    (0.33, True), (0.31, False),  # 0.344 and 0.324 of it
-    (-0.2, False),
-])
-async def test_the_two_are_told_apart_only_within_reason(client, read, apart):
+async def test_replies_fairly_alike_are_still_told_apart(client):
     ai = await priced_ai(client)
-    put_calls(charged(ai, read, 1.0, *[counted(100, 100), counted(100, 200)] * 3))
+    # A tenth more written in every other one: a story whose replies vary little.
+    put_calls(charged(ai, 0.8, 1.5, *[counted(1000, 100), counted(1000, 110)] * 3))
+    paid = await paid_of(client, ai["id"])
+    assert (paid["read"], paid["written"]) == (pytest.approx(0.8), pytest.approx(1.5))
+
+
+# Two lengths of reply each, where nearly all of the price is of what is written, then of what is
+# read: the ratio of all of it stays near the ratio of that one, and the other may go far from it.
+WRITTEN_MOST = (counted(100, 100), counted(100, 200))
+READ_MOST = (counted(1000, 10), counted(1000, 20))
+
+
+@pytest.mark.parametrize("tokens,read,written,apart", [
+    (WRITTEN_MOST, 3.4, 1.0, True), (WRITTEN_MOST, 3.5, 1.0, False),    # 2.96 and 3.03 times it
+    (WRITTEN_MOST, 0.33, 1.0, True), (WRITTEN_MOST, 0.31, 1.0, False),  # 0.344 and 0.324 of it
+    (WRITTEN_MOST, -0.2, 1.0, False),
+    (READ_MOST, 1.0, 4.2, True), (READ_MOST, 1.0, 4.4, False),          # 2.96 and 3.05 times it
+    (READ_MOST, 1.0, 0.31, True), (READ_MOST, 1.0, 0.3, False),         # 0.341 and 0.330 of it
+])
+async def test_the_two_are_told_apart_only_within_reason(client, tokens, read, written, apart):
+    ai = await priced_ai(client)
+    put_calls(charged(ai, read, written, *tokens * 3))
     paid = await paid_of(client, ai["id"])
     if apart:
-        assert (paid["read"], paid["written"]) == (pytest.approx(read), pytest.approx(1.0))
+        assert (paid["read"], paid["written"]) == (pytest.approx(read), pytest.approx(written))
     else:
-        assert paid["read"] == paid["written"] == paid["ratio"] == pytest.approx(1.0, abs=0.2)
+        assert paid["read"] == paid["written"] == paid["ratio"] == pytest.approx(1.2, abs=0.35)
 
 
-async def test_a_reply_that_cost_nothing_weighs_nothing_and_breaks_nothing(client):
+async def test_a_reply_that_cost_nothing_counts_as_any_other(client):
     ai = await priced_ai(client)
-    put_calls(charged(ai, 1.2, 0.9, counted(1000, 100), counted(1000, 200), counted(3000, 100),
-                      counted(2000, 200)))
-    put_call(model_id=ai["id"], cost=0.0, cost_source="reported")
+    # Some that only read and some that only wrote: what each was charged of its price, averaged.
+    put_calls(charged(ai, 1.2, 1.0, *[counted(1000, 0)] * 3, *[counted(0, 100)] * 2)
+              + charged(ai, 0.0, 0.0, counted(1000, 0)))
     paid = await paid_of(client, ai["id"])
     assert (paid["read"], paid["written"], paid["n"]) == (
-        pytest.approx(1.2), pytest.approx(0.9), 5)
+        pytest.approx(0.9), pytest.approx(1.0), 6)
     # Nothing but replies that cost nothing, at a price that makes something of them.
     given = await priced_ai(client, "aube")
     put_calls(reported(given["id"], 5, 0.0, model_asked="aube"))
     assert await paid_of(client, given["id"]) == one_ratio(0.0, 5)
+
+
+async def test_a_reply_its_price_makes_nothing_of_weighs_nothing_and_breaks_nothing(client):
+    ai = await priced_ai(client)
+    # Charged something for no token counted: in what they were charged in all, and in no share.
+    rows = charged(ai, 1.2, 0.9, counted(1000, 100), counted(1000, 200), counted(3000, 100),
+                   counted(2000, 200), counted(0, 0))
+    rows[-1]["cost"] = 0.0001
+    put_calls(rows)
+    paid = await paid_of(client, ai["id"])
+    assert (paid["read"], paid["written"], paid["n"]) == (
+        pytest.approx(1.2), pytest.approx(0.9), 5)
 
 
 async def test_a_price_of_nothing_for_what_is_read_has_one_price_paid(client):

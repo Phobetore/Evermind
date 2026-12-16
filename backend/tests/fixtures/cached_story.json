@@ -16,11 +16,11 @@
  "after_eight": {
   "reply_tokens": {"short": null, "medium": 516, "long": null},
   "reply_cached": {"short": null, "medium": 0.7203, "long": null},
-  "paid": {"ratio": 1.2486, "n": 8, "read": 0.6952, "written": 1.4804}
+  "paid": {"ratio": 1.2486, "n": 8, "read": 0.7046, "written": 1.4768}
  },
  "after_ten": {
   "reply_tokens": {"short": 268, "medium": 516, "long": 703},
   "reply_cached": {"short": 0.0, "medium": 0.7203, "long": 0.0},
-  "paid": {"ratio": 1.2663, "n": 10, "read": 1.1666, "written": 1.2928}
+  "paid": {"ratio": 1.2663, "n": 10, "read": 1.2055, "written": 1.283}
  }
 }
