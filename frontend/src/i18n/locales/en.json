@@ -1336,6 +1336,7 @@
       "reading": "the last {count:grouped} messages",
       "reading_one": "the last message",
       "readingAll": "the whole story",
+      "readingAll@anna": "the whole story (as much as the AI can read at once)",
       "reminders": {
         "essential": "reminders kept to the essentials",
         "normal": "normal reminders",

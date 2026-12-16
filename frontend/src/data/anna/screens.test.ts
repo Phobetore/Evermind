@@ -19,6 +19,7 @@ import { I18nProvider } from "@/i18n/I18nProvider";
 import { translatorFor } from "@/i18n/variant";
 import { installCard, readCardBytes } from "@/lib/cards";
 import { withCards } from "@/lib/cards/png";
+import { waySummary } from "@/lib/ways";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { ExactValues } from "@/pages/WayPage";
 import type { Character, WayFields, WayListed } from "@/types";
@@ -112,6 +113,19 @@ describe("nothing of my ais where the host provides the model", () => {
       way: BUILT_IN.maximum as WayFields, light: BUILT_IN.light as WayFields, ais: null, hostWindow: null,
     }));
     expect(html).toContain("Rereads the whole story, as much as the AI can read at once.");
+  });
+
+  // The built-in way that rereads it all and one changed to, side by side in Settings.
+  test.each([
+    ["en", "Short replies, rereads the whole story (as much as the AI can read at once), reminders kept to the essentials."],
+    ["fr", "Réponses courtes, relit toute l'histoire (autant que l'IA peut en lire à la fois), rappels réduits à l'essentiel."],
+    ["de", "Kurze Antworten, liest die ganze Geschichte (so viel die KI auf einmal lesen kann) erneut, Erinnerungen aufs Wesentliche beschränkt."],
+    ["es", "Respuestas cortas, relee toda la historia (tanto como la IA pueda leer de una vez), recordatorios reducidos a lo esencial."],
+  ] as const)("a way changed to reread the whole story says in settings where it stops too, in %s", async (locale, said) => {
+    const listed = await data.ways.list();
+    const changed = { ...listed.ways.find((way) => way.id === "light")!, history_limit: 0, overridden: true };
+    expect(waySummary(changed, translatorFor(locale, "anna")).text).toBe(said);
+    if (locale === "en") expect(drawn(createElement(WaysList, { ways: { ...listed, ways: [changed] }, ais: null }))).toContain(said);
   });
 
   test("the ways in settings advise no ai to take for them, and say which one takes the most energy", async () => {

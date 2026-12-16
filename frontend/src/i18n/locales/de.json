@@ -1336,6 +1336,7 @@
       "reading": "die letzten {count:grouped} Nachrichten",
       "reading_one": "die letzte Nachricht",
       "readingAll": "die ganze Geschichte",
+      "readingAll@anna": "die ganze Geschichte (so viel die KI auf einmal lesen kann)",
       "reminders": {
         "essential": "Erinnerungen aufs Wesentliche beschränkt",
         "normal": "normale Erinnerungen",

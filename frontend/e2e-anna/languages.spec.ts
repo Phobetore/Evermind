@@ -95,8 +95,11 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await expect(page.locator("[data-fact]")).toHaveCount(1);
     await holds("the panel", "aside:has(textarea)");
 
+    // A way changed to reread it all, beside the one that always does.
+    await seed(page, ({ data }) => data.ways.update("light", { history_limit: 0 }));
     await open(page, "/settings");
     await expect(page.getByText(say("ways.names.maximum"), { exact: true })).toBeVisible();
+    await expect(page.getByText(say("ways.made.readingAll@anna"))).toBeVisible();
     await holds("the settings");
     await open(page, "/settings/way/maximum");
     await page.getByText(say("ways.advanced")).click();
