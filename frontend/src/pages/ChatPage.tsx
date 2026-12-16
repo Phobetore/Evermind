@@ -1452,7 +1452,8 @@ function ChatView({ id }: { id: string }) {
                 current={glance}
                 playStyle={conversation.play_style}
                 playOverrides={conversation.play_overrides}
-                capacityTold={!answeringAi || sizeTold(answeringAi)}
+                // The platform of the browser edition does not say how much its model reads at once.
+                capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
             </ChatStatusRow>
