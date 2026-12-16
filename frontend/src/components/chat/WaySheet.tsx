@@ -5,7 +5,7 @@ import { data, type ConversationPatch } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { UNSENT_ROOM, sizeTold } from "@/lib/ai";
 import { describeError } from "@/lib/errors";
-import { estimateOfSent, estimateText, lengthGuessed, readerOfAi } from "@/lib/estimate";
+import { estimateOfEntry, estimateText, lengthGuessed, readerOfAi, someUnseen } from "@/lib/estimate";
 import { sheetRow, wayName } from "@/lib/ways";
 import type { Ai, Conversation, Outlook, OutlookEntry, WayFields } from "@/types";
 import { clsx } from "clsx";
@@ -107,7 +107,7 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
    *  same reading costs the same under two ways, and a price grows as the story does. */
   const priced = (entry: OutlookEntry & { way: WayFields }) => {
     if (!reader) return null;
-    const estimate = estimateOfSent(reader, entry.way, entry.used_tokens);
+    const estimate = estimateOfEntry(reader, entry.way, entry);
     // As an AI's line says it: free, no price or one that varies is said by the line in the AI's sheet.
     return estimate.kind === "amount" ? estimateText(estimate, locale, t) : null;
   };
@@ -122,6 +122,9 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
   // one, of a length of reply assumed, which the first replies will move.
   const anyPriced = outlook.ways.some((entry) => priced(shownOf(entry)) !== null);
   const guessed = anyPriced && reader !== null && lengthGuessed(reader);
+  // A way no reply was asked under counts no cache: beside one whose cache is counted, it looks far
+  // dearer for the same story, which its first replies may well not be.
+  const unseen = anyPriced && reader !== null && someUnseen(reader, outlook.ways.map((entry) => shownOf(entry).way.reply_length));
 
   return (
     <Sheet title={t("ways.sheet.title")} hint={t("ways.sheet.hint")} alert={failed} onClose={onClose}>
@@ -173,6 +176,7 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
             </ul>
             {anyPriced && <p className="text-xs text-mist">{t("ways.card.priceNow")}</p>}
             {guessed && <p className="text-xs text-mist">{t("ways.card.guessedLength")}</p>}
+            {unseen && <p className="text-xs text-mist">{t("ways.card.notPlayed")}</p>}
           </div>
         )}
 

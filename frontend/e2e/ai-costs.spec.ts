@@ -202,7 +202,7 @@ test("replies read again mostly from the service's cache bring the estimate down
   expect(cached.reply_tokens).toEqual(silent.reply_tokens);
   expect(costOf(cached) / costOf(silent)).toBeLessThan(0.3);
   expect(said(cached)).not.toBe(said(silent));
-  const sentence = t("ai.cachedLess", { percent: 80 });
+  const sentence = t("ai.cachedLess.medium", { percent: 80 });
   await openPage(page, ai.id);
   await expect(page.locator("header [data-cached]")).toHaveText(sentence);
   await expect(page.locator("header [data-estimate]")).toHaveText(said(cached));
@@ -294,7 +294,7 @@ test("the page of an ai and its line in My AIs hold at 320 px and a 32 px root, 
       await page.goto("about:blank");
       await openPage(page, ai.id);
       await expect(page.locator("header [data-paid]")).toBeVisible();
-      await expect(page.locator("header [data-cached]")).toHaveText(t("ai.cachedLess", { percent: 80 }, locale));
+      await expect(page.locator("header [data-cached]")).toHaveText(t("ai.cachedLess.medium", { percent: 80 }, locale));
       await expect(page.locator("[data-in-play]")).toBeVisible();
       await page.getByRole("button", { name: t("ai.page.benchmark", undefined, locale) }).click();
       await expect(page.locator("[data-bench]")).toContainText(t("ai.benchmarkResult", { first: "", rate: "" }, locale).split(" ")[0]);
@@ -302,7 +302,7 @@ test("the page of an ai and its line in My AIs hold at 320 px and a 32 px root, 
       expect(await misfits(page, "header [data-cached]", { words: true }), `${locale} at ${width}`).toEqual([]);
       await page.goto("/#/settings");
       const line = page.locator(`main a[href="#/settings/ai/${ai.id}"]`);
-      await expect(line.locator("[data-cached]")).toHaveText(t("ai.cachedLess", { percent: 80 }, locale));
+      await expect(line.locator("[data-cached]")).toHaveText(t("ai.cachedLess.medium", { percent: 80 }, locale));
       expect(await misfits(page), `My AIs, ${locale} at ${width}`).toEqual([]);
       expect(await misfits(page, "main [data-cached]", { words: true }), `My AIs, ${locale} at ${width}`).toEqual([]);
     }

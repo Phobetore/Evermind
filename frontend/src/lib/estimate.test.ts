@@ -4,8 +4,8 @@ import { BUILT_IN } from "@/engine";
 import { translate } from "@/i18n/translate";
 import type { Ai, Length, ProbeModel, WayFields } from "@/types";
 import {
-  REPLY_GUESS, cachedShareOf, cheapestKey, estimateOf, estimateOfSent, estimateText, lengthGuessed, pages, readerOfAi, readerOfRow,
-  readingOf, replyTokensOf, type Estimate,
+  REPLY_GUESS, cachedShareOf, cheapestKey, estimateOf, estimateOfEntry, estimateOfSent, estimateText, lengthGuessed, pages, readerOfAi,
+  readerOfRow, readingOf, replyTokensOf, someUnseen, type Estimate,
 } from "./estimate";
 
 const en = (key: string, vars?: Record<string, string | number>) => translate("en", key, vars);
@@ -524,6 +524,46 @@ describe("what a service reads again from its cache", () => {
     expect(cachedShareOf(sharing({ medium: 0.72 }, { varies: true }), balanced)).toBe(0);
     expect(cachedShareOf(sharing({ medium: 0.72 }, { read_out: null }), balanced)).toBe(0);
     expect(cachedShareOf(sharing({ medium: 0.72 }, { read_in: 0, read_out: 0 }), balanced)).toBe(0);
+  });
+
+  test("a story longer than the way rereads has no more than the card in the cache", () => {
+    const reader = sharing({ medium: 0.9 });
+    const entry = { used_tokens: 8_000, messages_included: 24, messages_total: 24, parts: { card: 2_000, reminders: 400, history: 5_600 } };
+    // All of it reread: a tenth of 8,000 at 0.14, the rest at 0.0042, and 400 written at 0.42.
+    expect(amountOf(estimateOfEntry(reader, balanced, entry))).toBeCloseTo((8_000 * (0.1 * 0.14 + 0.9 * 0.0042) + 168) / 10_000, 10);
+    // One message left out, and another at each reply: a quarter of it, the card, stays where it was.
+    const past = { ...entry, messages_total: 25 };
+    expect(amountOf(estimateOfEntry(reader, balanced, past))).toBeCloseTo((8_000 * (0.75 * 0.14 + 0.25 * 0.0042) + 168) / 10_000, 10);
+    // Less than the card seen in the cache: what was seen.
+    expect(amountOf(estimateOfEntry(sharing({ medium: 0.1 }), balanced, past))).toBeCloseTo((8_000 * (0.9 * 0.14 + 0.1 * 0.0042) + 168) / 10_000, 10);
+    // Nothing sent, nothing to share out.
+    expect(amountOf(estimateOfEntry(reader, balanced, { ...past, used_tokens: 0 }))).toBeCloseTo(168 / 10_000, 10);
+  });
+
+  test("the reference story, longer than any way rereads, has no more than its card in the cache", () => {
+    // 12,720 read, 1,700 of them the card: the rest at 0.14, whatever short stories showed.
+    const expected = (11_020 * 0.14 + 1_700 * 0.0042 + 168) / 10_000;
+    for (const share of [0.2, 0.72, 0.98]) {
+      expect(amountOf(estimateOf(sharing({ medium: share }), balanced)), `${share}`).toBeCloseTo(expected, 10);
+    }
+    expect(amountOf(estimateOf(sharing({ medium: 0.05 }), balanced))).toBeGreaterThan(expected);
+  });
+
+  test("a price typed has no price for the cache, even over the price listed", () => {
+    const typed = sharing({ medium: 0.9 }, { own_in: 0.5, own_out: 1, read_cache: null });
+    expect(typed.pricing).toMatchObject({ input: 0.5, cache: 0.5 });
+    expect(costAt(typed, "medium", 10_000)).toBeCloseTo((10_000 * 0.5 + 400) / 10_000, 10);
+  });
+
+  test("some ways count a cache and another has shown none: the two are not told alike", () => {
+    expect(someUnseen(sharing({ medium: 0.72 }), ["short", "medium", "long"])).toBe(true);
+    // All of them seen, with a cache or without; none seen; or no saving to count.
+    expect(someUnseen(sharing({ short: 0, medium: 0.72, long: 0.4 }), ["short", "medium", "long"])).toBe(false);
+    expect(someUnseen(sharing({}), ["short", "medium", "long"])).toBe(false);
+    expect(someUnseen(sharing({ medium: 0 }), ["short", "medium", "long"])).toBe(false);
+    expect(someUnseen(sharing({ medium: 0.72 }, { read_cache: null }), ["short", "medium", "long"])).toBe(false);
+    expect(someUnseen(sharing({ medium: 0.72 }, {}, { free: true }), ["short", "medium", "long"])).toBe(false);
+    expect(someUnseen(sharing({ medium: 0.72 }), ["medium"])).toBe(false);
   });
 
   test("a model not added yet counts none, whatever its service lists for it", () => {

@@ -120,6 +120,23 @@ describe("the ways' sheet of a conversation", () => {
     expect(amountOf(html, "Balanced")).toBeLessThan(immersive);
   });
 
+  test("a way never played beside one whose cache is counted: says that it may be priced too high", () => {
+    const NOT_PLAYED = "A way not yet played with this AI may be priced too high, until its first replies.";
+    const caching = (reply_cached: typeof deepseek.reply_cached) =>
+      aiOf({ ...deepseek, reply_cached, price: { ...deepseek.price, read_cache: 0.005 } });
+    const some = caching({ short: null, medium: 0.8, long: null });
+    const html = waySheet({ ais: [some], outlook: fifty(some) });
+    expect(count(html, NOT_PLAYED)).toBe(1);
+    expect(words(html).indexOf(NOT_PLAYED)).toBeGreaterThan(words(html).indexOf(NOW));
+    // Every length seen, or none: nothing to set apart.
+    for (const ai of [caching({ short: 0, medium: 0.8, long: 0.6 }), caching({ short: null, medium: null, long: null }), deepseek]) {
+      expect(count(waySheet({ ais: [ai], outlook: fifty(ai) }), NOT_PLAYED)).toBe(0);
+    }
+    // Balanced leaves 26 of the 50 messages out: of its 10,000, no more than the card's 1,700 are
+    // counted in the cache. 8,300 at 0.051, 1,700 at 0.005 and 400 at 0.567: 658.6 a message.
+    expect(amountOf(html, "Balanced")).toBe(0.066);
+  });
+
   test("says the length of the replies is assumed until the ai has measured one", () => {
     expect(count(waySheet({ ais: [deepseek], outlook: fifty(deepseek) }), GUESSED)).toBe(1);
     const measured = aiOf({ ...deepseek, reply_tokens: { short: null, medium: 420, long: null } });

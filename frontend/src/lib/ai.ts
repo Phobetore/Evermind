@@ -304,11 +304,12 @@ export function paidLine(ai: Ai, t: T): string | null {
 const CACHED_SAID_FROM = 0.05;
 
 /** How much of what an AI rereads came from its service's cache, where the estimate of this way
- *  counts it: said under its line, since it is why an estimate is lower than the price makes it.
- *  Null when there is nothing to say. */
+ *  counts it: said under its line, since it is why an estimate is lower than the price makes it. It
+ *  names the length of the replies that showed it, the last of the AI's own being perhaps of
+ *  another. Null when there is nothing to say. */
 export function cachedLine(ai: Ai, way: WayFields, t: T): string | null {
   const share = cachedShareOf(readerOfAi(ai), way);
-  return share < CACHED_SAID_FROM ? null : t("ai.cachedLess", { percent: Math.round(share * 100) });
+  return share < CACHED_SAID_FROM ? null : t(`ai.cachedLess.${way.reply_length}`, { percent: Math.round(share * 100) });
 }
 
 /** What a speed test found: when its first word came, how much of the wait was thinking, how fast

@@ -5,7 +5,7 @@
 
 import { factsBudget, loreBudget, passageBudget, replyReserve, type ReminderFields } from "@/engine";
 import type { Translate as T } from "@/i18n/I18nProvider";
-import type { Ai, Family, Length, ProbeModel, WayFields } from "@/types";
+import type { Ai, Family, Length, OutlookEntry, ProbeModel, WayFields } from "@/types";
 import { per100 } from "./money";
 
 // No sentence is read here but through the `t` given, and nothing imports the language files: the
@@ -237,21 +237,22 @@ function pricesOf(pricing: Pricing | null): Prices | Exclude<Estimate, { kind: "
   return { input, cache: cache ?? input, output };
 }
 
-/** The share of what replies of this length read that is priced as read from the cache: what they
- *  showed, and none when its cache is no cheaper. */
+/** The share of what replies of this length read that came from the cache, as they showed it; none
+ *  when its cache is no cheaper. */
 const shareOf = (reader: Reader, length: Length, { input, cache }: Prices) =>
   (cache < input ? reader.cached[length] ?? 0 : 0);
 
 /** What 100 messages cost when each sends `read()` tokens, in the server's, and is answered by a
  *  reply of `length`: what is read at the input's price, the share its replies of that length showed
  *  come from the cache at the cache's; what is written at the output's; each times what its replies
- *  were charged for it, once that is known.
+ *  were charged for it, once that is known. `still`: the most of it a cache can hold, whatever
+ *  shorter stories showed.
  *
  *  A length whose share was never measured counts none, as a saving nobody saw is not announced; but
  *  it is kept, for the same tokens read, from costing less than a shorter length measured or more
  *  than a longer one, which wins when the two disagree, as replyTokensOf has it: a longer way is
  *  never priced under a shorter one for a cache only one of them has shown. */
-function costOf(reader: Reader, read: () => number, length: Length, ceiling: boolean): Estimate {
+function costOf(reader: Reader, read: () => number, length: Length, ceiling: boolean, still: () => number): Estimate {
   const prices = pricesOf(reader.pricing);
   if ("kind" in prices) return prices;
   const { input, cache, output } = prices;
@@ -270,7 +271,8 @@ function costOf(reader: Reader, read: () => number, length: Length, ceiling: boo
     // The most it can cost: nothing is sure to be in a cache.
     per100 = costWith(length, 0);
   } else {
-    const costAt = (each: Length) => costWith(each, shareOf(reader, each, prices));
+    const most = still();
+    const costAt = (each: Length) => costWith(each, Math.min(shareOf(reader, each, prices), most));
     per100 = costAt(length);
     if (reader.cached[length] === null) {
       const at = LENGTHS.indexOf(length);
@@ -285,23 +287,46 @@ function costOf(reader: Reader, read: () => number, length: Length, ceiling: boo
   return { kind: "amount", per100, fuller: thinking === null ? null : per100 + thinking * paid.written, ceiling };
 }
 
-/** The share (0 to 1) of what a way rereads that its estimate prices as read from the cache: 0 when
- *  it costs nothing or has no price, and for a way that rereads all, whose estimate is a ceiling. */
+/** The share (0 to 1) of what a way rereads that came from the cache and that its estimates count, up
+ *  to all of it in a story it rereads whole: 0 when it costs nothing or has no price, and for a way
+ *  that rereads all, whose estimate is a ceiling. */
 export function cachedShareOf(reader: Reader, way: WayFields): number {
   const prices = pricesOf(reader.pricing);
   return "kind" in prices || way.history_limit === 0 ? 0 : shareOf(reader, way.reply_length, prices);
 }
 
-/** What 100 messages of the reference story would cost. A way that rereads all has no story of
+/** Whether some of these lengths of reply are priced with what came from a cache and another was
+ *  never seen to have one: their figures then differ by more than what they send. */
+export function someUnseen(reader: Reader, lengths: Length[]): boolean {
+  const prices = pricesOf(reader.pricing);
+  return !("kind" in prices) && lengths.some((each) => shareOf(reader, each, prices) > 0)
+    && lengths.some((each) => reader.cached[each] === null);
+}
+
+/** What 100 messages of the reference story would cost. It goes on past what any way rereads: its
+ *  oldest message is left out at each reply, all that follows the card moves, and a cache, which
+ *  holds a beginning that has not changed, holds no more than the card. A way that rereads all has no story of
  *  its own to be weighed on: its figure is the story filling all the AI reads, the most it costs. */
 export function estimateOf(reader: Reader, way: WayFields): Estimate {
-  return costOf(reader, () => Math.round(readingOf(reader, way).used * reader.ratio), way.reply_length, way.history_limit === 0);
+  const used = readingOf(reader, way).used;
+  return costOf(reader, () => Math.round(used * reader.ratio), way.reply_length, way.history_limit === 0, () => Math.min(1, REFERENCE.card / used));
 }
 
 /** What 100 messages would cost under a way as a conversation stands now: `sent`, what the server
- *  counts the way would send of it (its outlook's used_tokens, already in the server's tokens). */
-export function estimateOfSent(reader: Reader, way: WayFields, sent: number): Estimate {
-  return costOf(reader, () => sent, way.reply_length, false);
+ *  counts the way would send of it (its outlook's used_tokens, already in the server's tokens), and
+ *  `still`, the most of it a cache can hold. */
+export function estimateOfSent(reader: Reader, way: WayFields, sent: number, still = 1): Estimate {
+  return costOf(reader, () => sent, way.reply_length, false, () => still);
+}
+
+/** What the server says a way would send of a conversation now (its outlook's entry). */
+export type Sent = Pick<OutlookEntry, "used_tokens" | "messages_included" | "messages_total" | "parts">;
+
+/** The same, from what the server says of it: once its beginning is left out, it moves at each
+ *  reply, and a cache holds no more than the card, as with the reference story. */
+export function estimateOfEntry(reader: Reader, way: WayFields, entry: Sent): Estimate {
+  const moves = entry.messages_included < entry.messages_total && entry.used_tokens > 0;
+  return estimateOfSent(reader, way, entry.used_tokens, moves ? entry.parts.card / entry.used_tokens : 1);
 }
 
 const CENT = 0.01;

@@ -24,15 +24,18 @@ database does not change. Read it to know what changes.
   of reply at a time: what your medium replies show says nothing of the long
   ones, as each way to play sends a story of its own. A length your AI has not
   yet answered at counts no cache, and for the same story is never priced over a
-  longer one that has. An estimate that says "up to" counts none either: it is
+  longer one that has. Once a story is longer than what a way rereads, its
+  beginning changes at every reply and no cache holds more than the card: the
+  estimate counts no more than that, and the price said for a long story comes
+  down much less than the price of a story that has just begun. An estimate that says "up to" counts none either: it is
   the most it can cost.
 - **What your replies were charged is followed apart for what they read and for
   what they wrote.** One ratio stood for both, and on a long story, nearly all
   of it reading, it could push the estimate the wrong way. When your replies do
   not tell the two apart, the one ratio still serves.
 - **An AI's page and its line in My AIs say so**, under the estimate: "In your
-  last replies, 72% of what this AI rereads had not changed and was charged
-  less." It is said from 5%, for the way offered to new conversations.
+  last medium replies, 72% of what this AI rereads had not changed and was
+  charged less." It is said from 5%, for the way offered to new conversations.
 - **What does not change**: the amounts in Spending and what a hundred replies
   cost once measured, which are what you were charged; and every estimate of an
   AI whose service reports neither what a reply cost nor its cache. A price you
@@ -40,8 +43,8 @@ database does not change. Read it to know what changes.
 - **My AIs opens fast again** with an AI whose service reports what each reply
   cost. 3.13.0 read every such call again for each AI on every visit: nearly
   three seconds with 8 AIs and 10,000 calls, a few milliseconds now.
-- **To go back to 3.13.0, start it on the same database**: it does not read what
-  was learned of the cache, and leaves it there.
+- **To go back to 3.13.0, start it on the same database and reload your pages**:
+  it does not read what was learned of the cache, and leaves it there.
 - **For a program that calls the API:** what each AI carries, in `GET
   /api/models` and wherever the API answers one.
   - `price.paid` has `read` and `written` beside `ratio` and `n`, which do not
@@ -53,7 +56,7 @@ database does not change. Read it to know what changes.
     typed.
   - `reply_cached` is `{"short", "medium", "long"}`: the share, from 0 to 1, of
     what the replies of that length read that came from the cache, as a moving
-    average of the last eight; `null` until one has said it.
+    average that leans on the last eight; `null` until one has said it.
   - No migration, and no new setting.
 
 ## From 3.12.x to 3.13.0
