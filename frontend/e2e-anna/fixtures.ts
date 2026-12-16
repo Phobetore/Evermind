@@ -122,7 +122,8 @@ export async function conversationWith(page: Page, said: string[], fields: Recor
     for (const [n, content] of said.entries()) {
       const message = {
         id: crypto.randomUUID().replace(/-/g, ""), role: n % 2 ? "assistant" : "user", variants: [content],
-        active_index: 0, meta: {}, created_at: new Date().toISOString().slice(0, 19),
+        // With its zone, as the edition writes it: without, the list reads it as this computer's time.
+        active_index: 0, meta: {}, created_at: new Date().toISOString().slice(0, 19) + "+00:00",
       };
       await story.append(id, message as never, message.id);
     }
