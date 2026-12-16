@@ -437,6 +437,10 @@ class Handler(BaseHTTPRequestHandler):
             # Asked, as Evermind asks: what it read and wrote, as a server counts them.
             end["usage"] = {"prompt_tokens": read, "completion_tokens": written // 3,
                             "total_tokens": read + written // 3}
+            # How much of it came from its cache, as OpenAI and OpenRouter say it: MOCK_CACHES_<n> is
+            # n % of what it read. Without it the count says nothing of a cache, as many servers'.
+            if caches := re.search(r"MOCK_CACHES_(\d+)", said):
+                end["usage"]["prompt_tokens_details"] = {"cached_tokens": read * int(caches.group(1)) // 100}
         else:
             end["usage"] = {"total_tokens": 42}
         # What the reply cost, as OpenRouter says it in its count: MOCK_COSTS_<n> is n millionths
