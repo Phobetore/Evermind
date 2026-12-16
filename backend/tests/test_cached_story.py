@@ -143,11 +143,23 @@ async def test_a_reply_cut_at_its_ceiling_or_continued_teaches_no_share(client, 
            json.dumps({"choices": [], "usage": usage_of(1000, 900)}), "[DONE]"]
     Model(cut, answer("*She nods.*", usage=usage_of(1000, 200)),
           answer(" And smiles.", usage=usage_of(1000, 900))).serve(monkeypatch)
+    # What is stored, too: what has no length of its own is kept under no name at all.
     assert await send(client, convo["id"]) is None
     assert await cached_by_length(client, ai["id"]) == NOTHING
+    assert "read" not in await stored(ai["id"])
     assert await send(client, convo["id"]) is None
     assert await send(client, convo["id"], mode="continue") is None
     assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.2}
+    assert (await stored(ai["id"]))["read"] == {"medium": {"prompt": {"avg": 1000, "n": 1},
+                                                           "cached": {"avg": 200, "n": 1}}}
+
+
+async def test_a_reply_written_again_teaches_its_share(client, monkeypatch):
+    ai, convo = await a_story(client)
+    replying(monkeypatch, usage_of(1000, 0), usage_of(1000, 900))
+    assert await send(client, convo["id"]) is None
+    assert await send(client, convo["id"], content=None, mode="regenerate") is None
+    assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.45}
 
 
 async def test_another_model_starts_its_share_from_nothing(client, monkeypatch):
@@ -177,11 +189,12 @@ async def test_what_is_stored_and_cannot_be_read_says_nothing(client, damaged):
     assert await cached_by_length(client, ai["id"]) == NOTHING
 
 
-async def test_what_could_not_be_read_is_learned_over(client, monkeypatch):
+@pytest.mark.parametrize("read", [{"medium": [1], "long": 4}, 3, [1], "a", None])
+async def test_what_could_not_be_read_is_learned_over(client, monkeypatch, read):
     ai, convo = await a_story(client)
     # What the replies before measured stays, whatever became of the rest.
     await set_row(ai["id"], reply_tokens_avg=json.dumps(
-        {"long": {"avg": 700, "n": 3}, "read": {"medium": [1], "long": 4}}))
+        {"long": {"avg": 700, "n": 3}, "read": read}))
     replying(monkeypatch, usage_of(1000, 400))
     assert await send(client, convo["id"]) is None
     ai_now = await model_of(client, ai["id"])
