@@ -398,7 +398,6 @@
     "modelSilent": {
       "title": "No answer from the model.",
       "hint": "The AI server behind this conversation may not be running.",
-      "hint@anna": "It may be unavailable for the moment. Try again shortly.",
       "settingsLink": "My AIs",
       "retry": "Try again"
     },
@@ -588,6 +587,7 @@
       "statusWriting": "Writing: {field}…",
       "statusBetween": "Writing the card…",
       "connectionWait": "Waiting for the connection… the card keeps being written meanwhile.",
+      "connectionWait@anna": "Waiting for the connection…",
       "missing": "Still missing: {fields}. Press Generate again to write only what is missing.",
       "missingCut": "The model ran out of room before the end. Missing: {fields}. Press Generate again to write only what is missing.",
       "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing.",
@@ -1317,9 +1317,12 @@
     "title": "Ways to play",
     "summary": {
       "light": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty: for a small AI or a tight budget.",
+      "light@anna": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty.",
       "balanced": "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
       "immersive": "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI."
+      "immersive@anna": "Long replies, more reminders. Rereads the last 60 messages, as many of them as the AI can read at once.",
+      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
+      "maximum@anna": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the one that takes the most Energy."
     },
     "defaultTag": "Default",
     "modified": "Modified",
@@ -1422,7 +1425,8 @@
       "untold": "{name} does not say how much it reads at once: what it would reread cannot be shown.",
       "askedOnly": "Rereads up to {count:grouped} messages.",
       "askedOnly_one": "Rereads up to {count:grouped} message.",
-      "askedAll": "Rereads the whole story."
+      "askedAll": "Rereads the whole story.",
+      "askedAll@anna": "Rereads the whole story, as much as the AI can read at once."
     },
     "chip": {
       "aria": "Way to play: {label}. Change.",

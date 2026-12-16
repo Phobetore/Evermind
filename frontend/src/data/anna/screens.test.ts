@@ -7,12 +7,14 @@ import { CharacterNotes } from "@/components/cards/CharacterNotes";
 import { whenLayout } from "@/components/cards/Presentation";
 import { NoAiWarning, StartChatModal } from "@/components/cards/StartChatModal";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
-import { ModelSilent } from "@/components/chat/ModelSilent";
+import { AssistProgress } from "@/components/editor/AssistProgress";
 import { AccessProvider } from "@/components/layout/Access";
 import { ReadingCard } from "@/components/ways/ReadingCard";
 import { WayChoices } from "@/components/ways/WayChoices";
+import { WaysList } from "@/components/ways/WaysList";
 import { data } from "@/data";
 import { BUILT_IN } from "@/engine";
+import { NOT_HERE } from "@/i18n/edition.fixture";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { translatorFor } from "@/i18n/variant";
 import { installCard, readCardBytes } from "@/lib/cards";
@@ -68,16 +70,6 @@ function drawn(element: ReactElement): string {
 }
 
 describe("nothing of my ais where the host provides the model", () => {
-  test("a model that does not answer leads nowhere: no link to my ais, only trying again", () => {
-    const html = drawn(createElement(ModelSilent, { onRetry: () => {} }));
-    expect(html).toContain(t("chat.modelSilent.hint"));
-    expect(html).toContain(t("chat.modelSilent.retry"));
-    expect(html).not.toContain("href");
-    expect(html).not.toContain(t("chat.modelSilent.settingsLink"));
-    edition.selfHosted = true;
-    expect(drawn(createElement(ModelSilent, { onRetry: () => {} }))).toContain(t("chat.modelSilent.settingsLink"));
-  });
-
   test("the window to join a story asks for no ai and warns of none missing", () => {
     const character = { id: "c1", name: "Lysandre" } as Character;
     const html = drawn(createElement(StartChatModal, { character, onClose: () => {} }));
@@ -113,6 +105,30 @@ describe("nothing of my ais where the host provides the model", () => {
     expect(html).not.toContain(t("ways.card.noAi"));
     expect(html).not.toContain("<select");
     expect(card([])).toContain(t("ways.card.noAi"));
+  });
+
+  test("a way that rereads the whole story says it stops at what the ai reads at once, which its page does not know", () => {
+    const html = drawn(createElement(ReadingCard, {
+      way: BUILT_IN.maximum as WayFields, light: BUILT_IN.light as WayFields, ais: null, hostWindow: null,
+    }));
+    expect(html).toContain("Rereads the whole story, as much as the AI can read at once.");
+  });
+
+  test("the ways in settings advise no ai to take for them, and say which one takes the most energy", async () => {
+    const html = drawn(createElement(WaysList, { ways: await data.ways.list(), ais: null }));
+    expect(html).toContain(t("ways.names.maximum"));
+    expect(html).toContain("the one that takes the most Energy");
+    expect(html.replace(/<[^>]+>/g, "\n")).not.toMatch(NOT_HERE.en);
+  });
+});
+
+describe("a card written by the page that asked for it", () => {
+  test("is not said to go on being written while its window waits for the connection", () => {
+    const html = drawn(createElement(AssistProgress, {
+      state: null, since: 0, waiting: true, stopping: false, label: (field: string) => field, onStop: () => {},
+    }));
+    expect(html).toContain("Waiting for the connection…");
+    expect(html).not.toContain("being written");
   });
 });
 

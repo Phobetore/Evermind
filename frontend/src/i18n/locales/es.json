@@ -398,7 +398,6 @@
     "modelSilent": {
       "title": "El modelo no ha respondido.",
       "hint": "Puede que el servidor de IA detrás de esta conversación no esté en marcha.",
-      "hint@anna": "Puede que no esté disponible en este momento. Vuelva a intentarlo enseguida.",
       "settingsLink": "Mis IA",
       "retry": "Reintentar"
     },
@@ -588,6 +587,7 @@
       "statusWriting": "Escribiendo: {field}…",
       "statusBetween": "Escribiendo la ficha…",
       "connectionWait": "Esperando la conexión… mientras tanto la ficha sigue escribiéndose.",
+      "connectionWait@anna": "Esperando la conexión…",
       "missing": "Aún falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
       "missingCut": "Al modelo se le acabó el espacio antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
       "missingStopped": "Se detuvo antes del final. Falta: {fields}. Pulse Generar otra vez para escribir solo lo que falta.",
@@ -1317,9 +1317,12 @@
     "title": "Formas de jugar",
     "summary": {
       "light": "Respuestas cortas, relee los 16 últimos mensajes, recordatorios reducidos a lo esencial. Rápido y económico: para una IA pequeña o un presupuesto ajustado.",
+      "light@anna": "Respuestas cortas, relee los 16 últimos mensajes, recordatorios reducidos a lo esencial. Rápido y económico.",
       "balanced": "Respuestas de 1 a 3 párrafos, relee los 24 últimos mensajes. El ajuste original de Evermind, cifra por cifra.",
       "immersive": "Respuestas largas, relee los 60 últimos mensajes, más recordatorios. Para las IA que leen mucho de una vez.",
-      "maximum": "Relee toda la historia, tanto como la IA pueda leer de una vez. Respuestas largas, recordatorios ricos. Lo más fiel y lo más caro con una IA de pago."
+      "immersive@anna": "Respuestas largas, más recordatorios. Relee los 60 últimos mensajes, tantos como la IA pueda leer de una vez.",
+      "maximum": "Relee toda la historia, tanto como la IA pueda leer de una vez. Respuestas largas, recordatorios ricos. Lo más fiel y lo más caro con una IA de pago.",
+      "maximum@anna": "Relee toda la historia, tanto como la IA pueda leer de una vez. Respuestas largas, recordatorios ricos. Lo más fiel, y lo que más Energy consume."
     },
     "defaultTag": "Predeterminada",
     "modified": "Modificada",
@@ -1422,7 +1425,8 @@
       "untold": "{name} no dice cuánto lee de una vez: no se puede mostrar lo que releería.",
       "askedOnly": "Relee hasta {count:grouped} mensajes.",
       "askedOnly_one": "Relee hasta {count:grouped} mensaje.",
-      "askedAll": "Relee toda la historia."
+      "askedAll": "Relee toda la historia.",
+      "askedAll@anna": "Relee toda la historia, tanto como la IA pueda leer de una vez."
     },
     "chip": {
       "aria": "Forma de jugar: {label}. Cambiar.",

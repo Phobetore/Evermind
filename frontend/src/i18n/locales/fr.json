@@ -398,7 +398,6 @@
     "modelSilent": {
       "title": "Le modèle n'a pas répondu.",
       "hint": "Le serveur d'IA derrière cette conversation n'est peut-être pas lancé.",
-      "hint@anna": "Il est peut-être indisponible pour le moment. Réessayez dans un instant.",
       "settingsLink": "Mes IA",
       "retry": "Réessayer"
     },
@@ -588,6 +587,7 @@
       "statusWriting": "Écriture\u00a0: {field}…",
       "statusBetween": "Écriture de la fiche…",
       "connectionWait": "En attente de la connexion… la fiche continue de s'écrire entre-temps.",
+      "connectionWait@anna": "En attente de la connexion…",
       "missing": "Il manque encore\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "missingCut": "Le modèle a manqué de place avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
@@ -1317,9 +1317,12 @@
     "title": "Façons de jouer",
     "summary": {
       "light": "Réponses courtes, relit les 16 derniers messages, rappels réduits à l'essentiel. Rapide et économe\u00a0: pour une petite IA ou un budget serré.",
+      "light@anna": "Réponses courtes, relit les 16 derniers messages, rappels réduits à l'essentiel. Rapide et économe.",
       "balanced": "Réponses de 1 à 3 paragraphes, relit les 24 derniers messages. Le réglage d'origine d'Evermind, chiffre pour chiffre.",
       "immersive": "Longues réponses, relit les 60 derniers messages, davantage de rappels. Pour les IA qui lisent beaucoup à la fois.",
-      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante."
+      "immersive@anna": "Longues réponses, davantage de rappels. Relit les 60 derniers messages, autant que l'IA peut en lire à la fois.",
+      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante.",
+      "maximum@anna": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et celui qui consomme le plus d'Energy."
     },
     "defaultTag": "Par défaut",
     "modified": "Modifiée",
@@ -1422,7 +1425,8 @@
       "untold": "{name} ne dit pas combien elle lit à la fois\u00a0: ce qu'elle relirait ne peut pas être montré.",
       "askedOnly": "Relit jusqu'à {count:grouped} messages.",
       "askedOnly_one": "Relit jusqu'à {count:grouped} message.",
-      "askedAll": "Relit toute l'histoire."
+      "askedAll": "Relit toute l'histoire.",
+      "askedAll@anna": "Relit toute l'histoire, autant que l'IA peut en lire à la fois."
     },
     "chip": {
       "aria": "Façon de jouer\u00a0: {label}. Changer.",

@@ -1069,8 +1069,8 @@ function ChatView({ id }: { id: string }) {
   const refusal = refused instanceof DataError && refused.kind === "turn_running" && !busy ? null : refused;
   // A reply that only thought, under a ceiling typed by hand that still holds: lifting it is what
   // helps, and Retry alone would fail the same way. Said without the advice on that ceiling where
-  // it was Evermind's, or lifted since, or where the edition keeps no AIs of its own; as before
-  // where the server did not say which ceiling it was.
+  // it was Evermind's, or lifted since; as before where the source did not say which ceiling it
+  // was, as the browser edition never does: its sentence names no other AI to take.
   const thought = !lost && !refusal && failure?.kind === "model_only_thought" ? failure : null;
   const liftable = thought && answeringAi && thoughtUnderCeilingOf(thought, answeringAi) ? answeringAi : null;
   const handSet = thought?.ceiling?.mode === "fixed" && typeof thought.ceiling.tokens === "number";
@@ -1079,7 +1079,7 @@ function ChatView({ id }: { id: string }) {
     // Until the AIs are read, the figure the server said, without the button.
     : data.connections && handSet && (liftable || ais === null)
       ? t("chat.unreplied.thoughtFixed", { tokens: thought.ceiling!.tokens! })
-      : thought.ceiling || !data.connections
+      : thought.ceiling
         ? t("chat.unreplied.thought")
         : null;
   // Refused as too long twice: said with the AI's name where the page knows it, and asked again,

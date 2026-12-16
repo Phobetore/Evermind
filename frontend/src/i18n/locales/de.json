@@ -398,7 +398,6 @@
     "modelSilent": {
       "title": "Keine Antwort vom Modell.",
       "hint": "Der KI-Server hinter dieser Unterhaltung läuft vielleicht nicht.",
-      "hint@anna": "Es ist vielleicht gerade nicht erreichbar. Versuchen Sie es gleich noch einmal.",
       "settingsLink": "KI-Modelle",
       "retry": "Nochmal"
     },
@@ -588,6 +587,7 @@
       "statusWriting": "Schreibt: {field}…",
       "statusBetween": "Die Karte wird geschrieben…",
       "connectionWait": "Wartet auf die Verbindung… die Karte wird währenddessen weitergeschrieben.",
+      "connectionWait@anna": "Wartet auf die Verbindung…",
       "missing": "Es fehlt noch: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingCut": "Dem Modell ging vor dem Ende der Platz aus. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
@@ -1317,9 +1317,12 @@
     "title": "Spielweisen",
     "summary": {
       "light": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam: für eine kleine KI oder ein knappes Budget.",
+      "light@anna": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam.",
       "balanced": "Antworten von 1 bis 3 Absätzen, liest die letzten 24 Nachrichten erneut. Die ursprüngliche Einstellung von Evermind, Zahl für Zahl.",
       "immersive": "Lange Antworten, liest die letzten 60 Nachrichten erneut, mehr Erinnerungen. Für KIs, die viel auf einmal lesen.",
-      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten."
+      "immersive@anna": "Lange Antworten, mehr Erinnerungen. Liest die letzten 60 Nachrichten erneut, so viele davon, wie die KI auf einmal lesen kann.",
+      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten.",
+      "maximum@anna": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten, mit dem höchsten Verbrauch an Energy."
     },
     "defaultTag": "Standard",
     "modified": "Geändert",
@@ -1422,7 +1425,8 @@
       "untold": "{name} sagt nicht, wie viel sie auf einmal liest: Was sie erneut lesen würde, lässt sich nicht zeigen.",
       "askedOnly": "Liest bis zu {count:grouped} Nachrichten erneut.",
       "askedOnly_one": "Liest bis zu {count:grouped} Nachricht erneut.",
-      "askedAll": "Liest die ganze Geschichte erneut."
+      "askedAll": "Liest die ganze Geschichte erneut.",
+      "askedAll@anna": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann."
     },
     "chip": {
       "aria": "Spielweise: {label}. Ändern.",
