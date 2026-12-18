@@ -171,11 +171,18 @@ describe("a pass asked for", () => {
   /** What a model answers that reasons through whatever room it is given, under what a memory needs. */
   const thoughtThrough: Script = { pieces: [], stop: "maxTokens", model: "other-model", usage: { prompt: 500, completion: 2048, reasoning: 2048 } };
 
+  /** A reply whose count names the model the host served for it. */
+  const replyOf = (model: string): Omit<StoredMessage, "position"> => ({
+    id: newId(), role: "assistant", variants: ["Warm bread."], active_index: 0, created_at: "2026-11-30T10:00:00",
+    meta: { usage: { prompt: 500, completion: 20, model_id: DEFAULT_MODEL, model } },
+  });
+
   test("the pass of a page just opened asks a model known to reason once, with the room its thinking needs", async () => {
     const c = await scene(3);
     c.store.model.queue("complete", thoughtThrough, pass(["Ana bakes bread."]));
     await settled(c.a.data.memories.extract(c.id));
-    await c.talk(1);
+    // Whatever model the story's replies name, the pass asks for the same one again.
+    await c.a.story.append(c.id, replyOf("story-model"), "named");
     const b = await windowOn(c.store);
     c.store.model.queue("complete", pass(["The oven is out."]));
     expect((await settled(b.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["The oven is out."]);
@@ -188,11 +195,7 @@ describe("a pass asked for", () => {
     const sent = c.store.model.completions.length;
     expect(c.store.model.completions.map((x) => x.request.maxTokens)).toEqual(Array(sent).fill(2048));
     // The model the newest reply names, not the one asked for, is the one known to reason.
-    const last = (await c.messages()).at(-1)!;
-    await c.a.story.append(c.id, {
-      id: newId(), role: "assistant", variants: ["Warm bread."], active_index: 0, created_at: "2026-11-30T10:00:00",
-      meta: { usage: { prompt: 500, completion: 20, model_id: DEFAULT_MODEL, model: "other-model" } },
-    }, `after-${last.id}`);
+    await c.a.story.append(c.id, replyOf("other-model"), "named");
     await c.s.put("hm/other-model", { reasons: 1 });
     c.store.model.queue("complete", merged(["One fact."]));
     await settled(c.a.data.memories.consolidate(c.id));

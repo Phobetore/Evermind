@@ -556,6 +556,7 @@ describe("the rules of a turn", () => {
     const messages = await messagesOf(a, id);
     expect(messages).toHaveLength(2);
     expect(messages[1].meta.unanswered).toBeTruthy();
+    expect((await turnOf(store, id)).last).toHaveProperty("unwritten", messages[1].id);
   });
 
   /** Every release of the root goes unanswered while `blocked` says so, past the storage's own
@@ -798,7 +799,9 @@ describe("other words, more words", () => {
     };
     await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
     await until(() => ended(store, id));
-    expect((await turnOf(store, id)).last).toMatchObject({ kind: "storage_full", mode: "regenerate" });
+    expect((await turnOf(store, id)).last).toMatchObject({
+      kind: "storage_full", mode: "regenerate", unwritten: (await messagesOf(a, id)).at(-1)!.id,
+    });
     store.quota = null;
     expect((await messagesOf(a, id))[2]).toMatchObject({ variants: ["Fresh bread."], active_index: 0 });
   });

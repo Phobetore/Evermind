@@ -5,7 +5,7 @@ import { TEXT_MAX } from "./assist";
 import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
 import { sizeOf } from "./kv";
 import { openWindow } from "./fake/window";
-import { CONTEXT_MARGIN, HOST_WINDOW } from "./model";
+import { CONTEXT_MARGIN, DEFAULT_MODEL, HOST_WINDOW } from "./model";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -158,11 +158,27 @@ describe("a card written by the assistant", () => {
     }
   });
 
+  test("a card asked for while the last one is still being learned from waits for it", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    store.model.queue(
+      "stream", { pieces: [], stop: "maxTokens", usage: { prompt: 500, completion: 4096, reasoning: 4096 } }, { pieces: [JSON.stringify(CARD)] },
+    );
+    // A slow link, for what is learned alone.
+    a.before = (call, key) => (call === "set" && key.startsWith("hm/") ? new Promise((done) => setTimeout(done, 5 * SECOND)) : undefined);
+    await followed(a, await begin(a));
+    expect(await server(store).keys("hm/")).toEqual([]);
+    await begin(a);
+    expect(store.model.streams[1].request.maxTokens).toBeGreaterThan(8192);
+  });
+
   test("the model is always sent a ceiling, raised to what a whole card needs", async () => {
     // A way whose reply is given little room, and one that leaves the room to the model.
     for (const room of [300, null]) {
       const store = new FakeStore();
       const a = await windowOn(store);
+      // Measured, and never seen to reason.
+      await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { usage_seen: 1 } });
       await settled(a.data.ways.update("balanced", { reply_room: room } as never));
       store.model.queue("stream", { pieces: [JSON.stringify(CARD)] });
       await begin(a);
