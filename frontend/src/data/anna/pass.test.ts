@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { estimateTokens } from "@/engine/tokens";
 import type { Message } from "@/types";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import type { Script } from "./fake/model";
 import { openWindow } from "./fake/window";
 import type { Lease, StoredMemory } from "./memories";
+import { CONTEXT_MARGIN, DEFAULT_MODEL, HOST_WINDOW } from "./model";
 import { LEASE_CALL_MS, LEASE_MS, UPLOAD_FLOOR } from "./pass";
 import type { StoredMessage } from "./story";
 
@@ -148,20 +150,67 @@ describe("a pass asked for", () => {
     expect(c.store.model.completions[0]).toMatchObject({ mark: `f/${c.id}`, request: { thinking: false } });
   });
 
-  test("a pass whose model counted reasoning teaches the model served it reasons, whether its answer reads or not", async () => {
-    const c = await scene(3);
-    c.store.model.queue("complete", { ...pass(["Ana bakes bread."]), model: "pass-model", usage: { prompt: 500, completion: 90, reasoning: 30 } });
-    await settled(c.a.data.memories.extract(c.id));
-    expect(await c.s.value("hm/pass-model")).toMatchObject({ reasons: 1 });
-    await c.talk(2);
+  test.each<[string, Script[], string | null]>([
+    ["read", [{ ...pass(["Ana bakes bread."]), model: "pass-model", usage: { prompt: 500, completion: 90, reasoning: 30 } }], null],
     // Cut by its room, it is asked once more with more, and that answer, which thought, does not read.
-    c.store.model.queue(
-      "complete",
-      { pieces: ['{"facts": ['], stop: "maxTokens", model: "other-pass-model" },
-      { pieces: ["Not JSON."], model: "other-pass-model", usage: { prompt: 500, completion: 90, reasoning: 30 } },
-    );
-    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_unreadable" });
-    expect(await c.s.value("hm/other-pass-model")).toMatchObject({ reasons: 1 });
+    ["asked twice and never read", [
+      { pieces: ['{"facts": ['], stop: "maxTokens", model: "pass-model" },
+      { pieces: ["Not JSON."], model: "pass-model", usage: { prompt: 500, completion: 90, reasoning: 30 } },
+    ], "model_unreadable"],
+  ])("a pass whose model counted reasoning teaches the model served and the one asked for that it reasons: %s", async (_, answers, kind) => {
+    const c = await scene(3);
+    c.store.model.queue("complete", ...answers);
+    const failed = await refusal(c.a.data.memories.extract(c.id));
+    if (kind === null) expect(failed).toBeNull();
+    else expect(failed).toMatchObject({ kind });
+    expect(await c.s.value("hm/pass-model")).toMatchObject({ reasons: 1 });
+    // Nothing a memory keeps says which model was served: the next pass asks for the same one.
+    expect(await c.s.value(`hm/${DEFAULT_MODEL}`)).toMatchObject({ reasons: 1 });
+  });
+
+  /** What a model answers that reasons through whatever room it is given, under what a memory needs. */
+  const thoughtThrough: Script = { pieces: [], stop: "maxTokens", model: "other-model", usage: { prompt: 500, completion: 2048, reasoning: 2048 } };
+
+  test("the pass of a page just opened asks a model known to reason once, with the room its thinking needs", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", thoughtThrough, pass(["Ana bakes bread."]));
+    await settled(c.a.data.memories.extract(c.id));
+    await c.talk(1);
+    const b = await windowOn(c.store);
+    c.store.model.queue("complete", pass(["The oven is out."]));
+    expect((await settled(b.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["The oven is out."]);
+    expect(c.store.model.completions.map((x) => x.request.maxTokens)).toEqual([2048, 8192, 8192]);
+  });
+
+  test("a Condense, and a pass of a story whose replies showed that their model reasons, are given that room too", async () => {
+    const c = await scene(2);
+    await threePasses(c, Array.from({ length: 9 }, (_, i) => `Fact ${i}.`));
+    const sent = c.store.model.completions.length;
+    expect(c.store.model.completions.map((x) => x.request.maxTokens)).toEqual(Array(sent).fill(2048));
+    // The model the newest reply names, not the one asked for, is the one known to reason.
+    const last = (await c.messages()).at(-1)!;
+    await c.a.story.append(c.id, {
+      id: newId(), role: "assistant", variants: ["Warm bread."], active_index: 0, created_at: "2026-11-30T10:00:00",
+      meta: { usage: { prompt: 500, completion: 20, model_id: DEFAULT_MODEL, model: "other-model" } },
+    }, `after-${last.id}`);
+    await c.s.put("hm/other-model", { reasons: 1 });
+    c.store.model.queue("complete", merged(["One fact."]));
+    await settled(c.a.data.memories.consolidate(c.id));
+    c.store.model.queue("complete", pass(["The bread is warm."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect(c.store.model.completions.slice(sent).map((x) => x.request.maxTokens)).toEqual([8192, 8192]);
+  });
+
+  test("the room a model known to reason is given never goes past what the window leaves beside a long prompt", async () => {
+    const c = await scene(3, (p) => `Turn number ${p}. ${"The waves come and go. ".repeat(260)}`);
+    await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
+    c.store.model.queue("complete", pass(["The sea is loud."]));
+    await settled(c.a.data.memories.extract(c.id));
+    const [{ request }] = c.store.model.completions;
+    const prompt = estimateTokens(request.systemPrompt!) + estimateTokens(request.messages[0].content);
+    expect(request.maxTokens).toBe(HOST_WINDOW - prompt - CONTEXT_MARGIN);
+    expect(request.maxTokens).toBeGreaterThan(2048);
+    expect(request.maxTokens).toBeLessThan(8192);
   });
 
   test("a window that asks while another's pass waits for the model is refused, and nothing is paid twice", async () => {

@@ -14,10 +14,10 @@ import type { AssistField, AssistResult, AssistState, Asking } from "../types";
 import { textField } from "./characters";
 import { fresh, serverStamp, serverTime } from "./clock";
 import { mono } from "./host";
-import { learn } from "./hostModel";
+import { knownToReason, learnReasons } from "./hostModel";
 import { checkWritable, lengthWithin, refused } from "./input";
 import * as kv from "./kv";
-import { DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH } from "./model";
+import { DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH, windowLeft } from "./model";
 import { wayOffered } from "./prompt";
 import { keys } from "./schema";
 import { cut, join, type Slice } from "./slices";
@@ -339,8 +339,8 @@ async function write(job: Job, request: Parameters<typeof stream>[0], root: Assi
   job.running = false;
   job.wake();
   // Its next ceiling leaves room for it, in a turn as in a card. Not waited for: the card's end
-  // does not hang on it.
-  if (reasoned) void learn(served ?? request.model ?? DEFAULT_MODEL, () => ({ reasons: 1 }));
+  // does not hang on it, only the next card's ceiling does.
+  if (reasoned) taught = learnReasons(served, request.model ?? DEFAULT_MODEL);
   await beats;
   const end = ended(root, {
     text: job.text, thought: job.thought, stop: job.stop, stopped: job.stopped, seconds: pyRound((mono() - job.startedAt) / 1000, 1),
@@ -353,6 +353,9 @@ async function write(job: Job, request: Parameters<typeof stream>[0], root: Assi
     if (job.lost) jobs.delete(job.id);
   });
 }
+
+/** What this page's last cards taught of their model, as it is being written. */
+let taught: Promise<void> = Promise.resolve();
 
 /** What the person had written, as slices of one field. */
 const partsOf = (existing: Record<string, unknown>): Slice[] | null =>
@@ -372,10 +375,16 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
       { status: 422, kind: refusal.kind, params: refusal.params },
     );
   }
-  // A ceiling is always sent: without one the host counts the model's own, far past a card.
+  // A ceiling is always sent: without one the host counts the model's own, far past a card. A model
+  // known to reason, which the server sends none, is given all the window leaves: its thinking would
+  // fill a card's room again at every press, each one paid for.
   const reply = hostReply((await wayOffered()).reply_room);
   const own = reply.sent ?? reply.connection.max_tokens;
-  const maxTokens = withRoomForACard({ context_size: HOST_WINDOW, max_tokens: own }, payload).max_tokens;
+  await taught;
+  const thinks = await knownToReason(DEFAULT_MODEL);
+  const maxTokens = withRoomForACard(
+    { context_size: HOST_WINDOW, max_tokens: thinks ? Math.max(own, windowLeft(payload)) : own }, payload,
+  ).max_tokens;
   // A card is written whatever the clock: its date only says when it began.
   const started = await serverTime().then(serverStamp, () => null);
   const id = kv.id32();

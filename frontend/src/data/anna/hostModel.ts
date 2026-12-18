@@ -79,3 +79,15 @@ export async function learn(name: string, change: (current: ModelRow) => Partial
     // The next reply teaches it again.
   }
 }
+
+/** An answer no reply of a story keeps (the pen's, a card's, a memory's) showed that its model
+ *  reasons: taught of the model served and of `asked`, the one its next ask is built for, as
+ *  nothing kept says which was served. */
+export async function learnReasons(served: string | null | undefined, asked: string): Promise<void> {
+  for (const name of new Set([served || asked, asked])) await learn(name, () => ({ reasons: 1 }));
+}
+
+/** Whether any of these models was learned to reason. */
+export async function knownToReason(...names: string[]): Promise<boolean> {
+  return (await Promise.all([...new Set(names)].map((name) => readLearned(name)))).some((row) => row?.reasons === 1);
+}

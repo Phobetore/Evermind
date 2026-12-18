@@ -9,7 +9,7 @@ import { byFileName } from "./library";
 import * as learning from "./learning";
 import { countedBefore } from "./hostModel";
 import { checkedFact, factCount, factOrder } from "./memories";
-import { unwritten } from "./model";
+import { CONTEXT_MARGIN, unwritten } from "./model";
 import * as pass from "./pass";
 import { checkedPersona, personaOrder } from "./personas";
 import { checkedWay, overridesField } from "./ways";
@@ -106,7 +106,7 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   unwritten: (i) => unwrittenOf(i.text as string, i.thought as number, i.stop as string | null),
   memory_constants: () => ({
     MAINTENANCE_EVERY: pass.MAINTENANCE_EVERY, HOLD_BACK: pass.HOLD_BACK, MIN_ANSWER_TOKENS: pass.MIN_ANSWER_TOKENS,
-    MORE_ROOM_TOKENS: pass.MORE_ROOM_TOKENS, CONTEXT_MARGIN: pass.CONTEXT_MARGIN,
+    MORE_ROOM_TOKENS: pass.MORE_ROOM_TOKENS, CONTEXT_MARGIN,
   }),
   pass_due: (i) => pass.passDue(i.messages as Rows, i.memory_position as number | null, i.auto_memory),
   pass_window: (i) => pass.passWindow(i.messages as Rows, i.writing_id as string | null, i.hold_back as number),

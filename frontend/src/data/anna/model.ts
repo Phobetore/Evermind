@@ -1,5 +1,6 @@
 import { replyCeiling } from "@/engine/reserve";
 import { STOPPED_FOR_LENGTH, whyUnwritten } from "@/engine/service";
+import { estimateTokens } from "@/engine/tokens";
 import { DataError } from "../errors";
 import {
   connect, type AnnaHost, type Frame, type HistoryMessage, type LlmFrame, type LlmMessage, type LlmRequest, type RunState,
@@ -19,6 +20,14 @@ export const DEFAULT_MODEL = "qwen3.8-flash";
 /** What the host's model is counted to read until the platform says it: the window the server
  *  assumes of a model that says nothing of its own, the prudent one. */
 export const HOST_WINDOW = 16_384;
+
+/** What the engine leaves of a model's window beside a prompt. */
+export const CONTEXT_MARGIN = 128;
+
+/** What that window leaves an answer beside its prompt, as the server counts it. */
+export const windowLeft = (payload: { system: string; messages: { content?: string | null }[] }): number =>
+  HOST_WINDOW - CONTEXT_MARGIN
+  - payload.messages.reduce((sum, m) => sum + estimateTokens(m.content || ""), estimateTokens(payload.system));
 
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the

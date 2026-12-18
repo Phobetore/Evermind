@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { estimateTokens } from "@/engine/tokens";
 import type { AssistState } from "../types";
 import { TEXT_MAX } from "./assist";
 import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
 import { sizeOf } from "./kv";
 import { openWindow } from "./fake/window";
+import { CONTEXT_MARGIN, HOST_WINDOW } from "./model";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -126,6 +128,23 @@ describe("a card written by the assistant", () => {
       expect(end.error === null, String(pieces.length)).toBe(pieces.length > 0);
       await until(async () => (await server(store).value("hm/card-model")) !== null, MINUTE);
       expect(await server(store).value("hm/card-model")).toMatchObject({ reasons: 1 });
+    }
+  });
+
+  test("a card whose model only thought is given all the window leaves at the next press, whichever model the host serves", async () => {
+    for (const model of [undefined, "card-model"]) {
+      const store = new FakeStore();
+      const a = await windowOn(store);
+      const thinks = { pieces: [], stop: "maxTokens" as const, model, usage: { prompt: 500, completion: 4096, reasoning: 4096 } };
+      store.model.queue("stream", thinks, { pieces: [JSON.stringify(CARD)], model });
+      expect((await followed(a, await begin(a))).at(-1)!.error).toMatchObject({ kind: "model_only_thought" });
+      // Pressed again at once, before anything else is asked of the store.
+      expect((await followed(a, await begin(a))).at(-1)!).toMatchObject({ error: null, draft: { name: "Mira" } });
+      const [first, second] = store.model.streams.map((s) => s.request);
+      expect(first.maxTokens).toBe(4096);
+      const prompt = estimateTokens(second.systemPrompt!) + second.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+      expect(second.maxTokens).toBe(HOST_WINDOW - prompt - CONTEXT_MARGIN);
+      expect(second.maxTokens).toBeGreaterThan(8192);
     }
   });
 
