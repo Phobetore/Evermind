@@ -1022,9 +1022,9 @@
     "paidMore": "Ihre letzten {count} Antworten haben das {ratio}-Fache dieses Preises gekostet: {service} hat einen teureren Anbieter antworten lassen. Die Schätzungen berücksichtigen das.",
     "paidLess": "Ihre letzten {count} Antworten haben {percent}\u00a0% weniger als dieser Preis gekostet. Die Schätzungen berücksichtigen das.",
     "cachedLess": {
-      "short": "In Ihren letzten kurzen Antworten war {percent}\u00a0% dessen, was diese KI erneut liest, unverändert und wurde günstiger berechnet. Die Schätzungen berücksichtigen das; eine Geschichte, die länger ist als das, was sie erneut liest, profitiert weniger davon.",
-      "medium": "In Ihren letzten mittellangen Antworten war {percent}\u00a0% dessen, was diese KI erneut liest, unverändert und wurde günstiger berechnet. Die Schätzungen berücksichtigen das; eine Geschichte, die länger ist als das, was sie erneut liest, profitiert weniger davon.",
-      "long": "In Ihren letzten langen Antworten war {percent}\u00a0% dessen, was diese KI erneut liest, unverändert und wurde günstiger berechnet. Die Schätzungen berücksichtigen das; eine Geschichte, die länger ist als das, was sie erneut liest, profitiert weniger davon."
+      "short": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten kurzen Antworten zu urteilen. Die Schätzungen berücksichtigen das.",
+      "medium": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten mittellangen Antworten zu urteilen. Die Schätzungen berücksichtigen das.",
+      "long": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten langen Antworten zu urteilen. Die Schätzungen berücksichtigen das."
     },
     "listedByOpenRouter": "Von OpenRouter angegebener Preis; der Anbieter, der antwortet, kann mehr berechnen.",
     "empty": {

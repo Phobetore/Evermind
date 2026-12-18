@@ -243,9 +243,10 @@ automatic memory wait for the plan that brings the platform's models.
   both the same as `ratio` when the replies do not tell the two apart),
   `price.read_cache` (the price of what its service reads again from its cache;
   `null` when the service lists none, or beside a price typed), `reply_cached`
-  (for each length of reply, the share of what was read that came from that
-  cache, 0 to 1; `null` until a reply of that length has said it), `speed` (how
-  long its replies take in play) and `thinking_tokens`.
+  (for each length of reply, the share, 0 to 1, of what that cache could hold
+  that came from it: of all the prompt while every message is sent, of the card
+  once the oldest are left out; `null` until a reply of that length has said
+  it), `speed` (how long its replies take in play) and `thinking_tokens`.
   `POST /api/models/{id}/benchmark` answers `first_token_seconds`,
   `thinking_seconds`, `total_seconds`, `tokens_per_s` (the thinking counted),
   `tokens`, `thought_tokens` and `cost`. `GET /api/spending/export.csv?sheet=1`

@@ -303,8 +303,8 @@ export function paidLine(ai: Ai, t: T): string | null {
 /** How much of what it rereads must have come from its service's cache for it to be said. */
 const CACHED_SAID_FROM = 0.05;
 
-/** How much of what an AI rereads came from its service's cache, where the estimate of this way
- *  counts it: said under its line, since it is why an estimate is lower than the price makes it. It
+/** How much of a story it rereads whole comes from its service's cache, where the estimate of this
+ *  way counts it: said under its line, since it is why an estimate is lower than the price makes it. It
  *  names the length of the replies that showed it, the last of the AI's own being perhaps of
  *  another. Null when there is nothing to say. */
 export function cachedLine(ai: Ai, way: WayFields, t: T): string | null {

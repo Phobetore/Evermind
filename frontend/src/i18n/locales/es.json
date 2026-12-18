@@ -1022,9 +1022,9 @@
     "paidMore": "Sus últimas {count} respuestas han costado {ratio} veces este precio: {service} hizo responder a un proveedor más caro. Las estimaciones lo tienen en cuenta.",
     "paidLess": "Sus últimas {count} respuestas han costado un {percent}\u00a0% menos que este precio. Las estimaciones lo tienen en cuenta.",
     "cachedLess": {
-      "short": "En sus últimas respuestas cortas, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia más larga que lo que relee se beneficia menos.",
-      "medium": "En sus últimas respuestas medias, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia más larga que lo que relee se beneficia menos.",
-      "long": "En sus últimas respuestas largas, el {percent}\u00a0% de lo que esta IA relee no había cambiado y se cobró más barato. Las estimaciones lo tienen en cuenta; una historia más larga que lo que relee se beneficia menos."
+      "short": "Mientras la IA relee la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas cortas. Las estimaciones lo tienen en cuenta.",
+      "medium": "Mientras la IA relee la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas medias. Las estimaciones lo tienen en cuenta.",
+      "long": "Mientras la IA relee la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas largas. Las estimaciones lo tienen en cuenta."
     },
     "listedByOpenRouter": "Precio indicado por OpenRouter; el proveedor que responde puede cobrar más.",
     "empty": {

@@ -133,8 +133,9 @@ export interface Ai {
   token_ratio: number | null;
   /** What its whole replies took, by length, as measured; null until one was. */
   reply_tokens: Record<Length, number | null>;
-  /** The share (0 to 1) of what its replies of each length read that came from its service's cache;
-   *  null until one has said it. */
+  /** The share (0 to 1) of what its service's cache could hold of its replies' prompts, by their
+   *  length, that came from it: of all of it while every message is sent, of the card once the oldest
+   *  are left out. Null until one has said it. */
   reply_cached: Record<Length, number | null>;
   /** What a model that reasons is given on top of the reply for its thinking. */
   thinking_allowance: number;

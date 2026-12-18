@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.prompting.tokens import cached_of
+from app.services import chat_service, learning
 
 from .conftest import send
 from .helpers import add_model
@@ -160,6 +161,45 @@ async def test_a_reply_written_again_teaches_its_share(client, monkeypatch):
     assert await send(client, convo["id"]) is None
     assert await send(client, convo["id"], content=None, mode="regenerate") is None
     assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.45}
+
+
+async def test_once_the_oldest_messages_are_left_out_the_share_is_of_the_card(client, monkeypatch):
+    """A story longer than what its way rereads moves at each reply: of what is sent, a cache can
+    hold the card, and the share says how much of it did."""
+    ai, convo = await a_story(client)
+    told, after = [], learning.after_whole_reply
+
+    async def noted(*args, **kwargs):
+        told.append(kwargs["still"])
+        return await after(*args, **kwargs)
+
+    monkeypatch.setattr(learning, "after_whole_reply", noted)
+    replying(monkeypatch, usage_of(1000, 900), usage_of(1000, 100), usage_of(1000, 990))
+    # Every message sent: all of it reads the same but its end.
+    assert await send(client, convo["id"]) is None
+    assert told == [1.0]
+    assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.9}
+    # The last two alone, under replies of another length.
+    resp = await client.patch(f"/api/conversations/{convo['id']}",
+                              json={"play_overrides": {"history_limit": 2, "reply_length": "long"}})
+    assert resp.status_code == 200, resp.text
+    assert await send(client, convo["id"]) is None
+    still = told[1]
+    assert 0.1 < still < 1
+    assert (await cached_by_length(client, ai["id"]))["long"] == pytest.approx(0.1 / still, abs=1e-3)
+    # More than the card, as its server counted: all of the card, and no more.
+    read = (await stored(ai["id"]))["read"]["long"]
+    assert read["prompt"]["avg"] == pytest.approx(1000 * still)
+    assert await send(client, convo["id"]) is None
+    read = (await stored(ai["id"]))["read"]["long"]
+    assert read["cached"]["avg"] == pytest.approx((100 + 1000 * told[2]) / 2)
+
+
+def test_what_reads_the_same_from_one_reply_to_the_next():
+    stats = {"used_tokens": 8000, "messages_included": 24, "messages_total": 24,
+             "parts": {"card": 2000, "reminders": 400, "history": 5600}}
+    assert chat_service._still(stats) == 1.0
+    assert chat_service._still({**stats, "messages_total": 25}) == 0.25
 
 
 async def test_another_model_starts_its_share_from_nothing(client, monkeypatch):

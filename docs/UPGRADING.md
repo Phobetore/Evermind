@@ -36,9 +36,10 @@ database does not change. Read it to know what changes.
   what they wrote.** One ratio stood for both, and on a long story, nearly all
   of it reading, it could push the estimate the wrong way. When your replies do
   not tell the two apart, the one ratio still serves.
-- **An AI's page and its line in My AIs say so**, under the estimate: "In your
-  last medium replies, 72% of what this AI rereads had not changed and was
-  charged less." It is said from 5%, for the way offered to new conversations.
+- **An AI's page and its line in My AIs say so**, under the estimate: "As
+  long as the AI rereads the whole story, about 72% of what it rereads is
+  charged less, going by your last medium replies." It is said from 5%, for the
+  way offered to new conversations.
 - **What does not change**: the amounts in Spending and what a hundred replies
   cost once measured, which are what you were charged; and every estimate of an
   AI whose service reports neither what a reply cost nor its cache. A price you
@@ -57,9 +58,11 @@ database does not change. Read it to know what changes.
   - `price.read_cache` is the price of what is read from the cache, in dollars
     per million tokens; `null` when the service lists none, or when a price is
     typed.
-  - `reply_cached` is `{"short", "medium", "long"}`: the share, from 0 to 1, of
-    what the replies of that length read that came from the cache, as a moving
-    average that leans on the last eight; `null` until one has said it.
+  - `reply_cached` is `{"short", "medium", "long"}`: for the replies of that
+    length, the share, from 0 to 1, of what a cache could hold that came from
+    it, as a moving average that leans on the last eight; `null` until one has
+    said it. A cache can hold all that is sent while every message is, and the
+    card alone once the oldest are left out.
   - No migration, and no new setting.
 
 ## From 3.12.x to 3.13.0

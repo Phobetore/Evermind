@@ -529,29 +529,39 @@ describe("what a service reads again from its cache", () => {
     expect(cachedShareOf(sharing({ medium: 0.72 }, { read_in: 0, read_out: 0 }), balanced)).toBe(0);
   });
 
-  test("a story longer than the way rereads has no more than the card in the cache", () => {
+  test("a story longer than the way rereads has a share of its card in the cache, and no more", () => {
     const reader = sharing({ medium: 0.9 });
     const entry = { used_tokens: 8_000, messages_included: 24, messages_total: 24, parts: { card: 2_000, reminders: 400, history: 5_600 } };
     // All of it reread: a tenth of 8,000 at 0.14, the rest at 0.0042, and 400 written at 0.42.
     expect(amountOf(estimateOfEntry(reader, balanced, entry))).toBeCloseTo((8_000 * (0.1 * 0.14 + 0.9 * 0.0042) + 168) / 10_000, 10);
-    // One message left out, and another at each reply: a quarter of it, the card, stays where it was.
+    // One message left out, and another at each reply: a quarter of it, the card, stays where it was,
+    // and nine tenths of that came from the cache.
     const past = { ...entry, messages_total: 25 };
-    expect(amountOf(estimateOfEntry(reader, balanced, past))).toBeCloseTo((8_000 * (0.75 * 0.14 + 0.25 * 0.0042) + 168) / 10_000, 10);
+    expect(amountOf(estimateOfEntry(reader, balanced, past))).toBeCloseTo((8_000 * (0.775 * 0.14 + 0.225 * 0.0042) + 168) / 10_000, 10);
     // A shorter way never played is kept under it by the same card, not by all that was seen.
     expect(amountOf(estimateOfEntry(reader, inAWay("short"), past))).toBeCloseTo(amountOf(estimateOfEntry(reader, balanced, past)), 10);
-    // Less than the card seen in the cache: what was seen.
-    expect(amountOf(estimateOfEntry(sharing({ medium: 0.1 }), balanced, past))).toBeCloseTo((8_000 * (0.9 * 0.14 + 0.1 * 0.0042) + 168) / 10_000, 10);
     // Nothing sent, nothing to share out.
     expect(amountOf(estimateOfEntry(reader, balanced, { ...past, used_tokens: 0 }))).toBeCloseTo(168 / 10_000, 10);
   });
 
-  test("the reference story, longer than any way rereads, has no more than its card in the cache", () => {
-    // 12,720 read, 1,700 of them the card: the rest at 0.14, whatever short stories showed.
-    const expected = (11_020 * 0.14 + 1_700 * 0.0042 + 168) / 10_000;
-    for (const share of [0.2, 0.72, 0.98]) {
+  test("the reference story, longer than any way rereads, has the same share of its card in the cache", () => {
+    // 12,720 read, 1,700 of them the card: the rest at 0.14, whatever share the replies showed.
+    for (const share of [0, 0.2, 0.72, 1]) {
+      const expected = ((12_720 - 1_700 * share) * 0.14 + 1_700 * share * 0.0042 + 168) / 10_000;
       expect(amountOf(estimateOf(sharing({ medium: share }), balanced)), `${share}`).toBeCloseTo(expected, 10);
     }
-    expect(amountOf(estimateOf(sharing({ medium: 0.05 }), balanced))).toBeGreaterThan(expected);
+  });
+
+  test("what a story cut short showed prices a story sent whole under another way", () => {
+    // Past what Immersive rereads, nearly all of the card came from the cache: Maximum, which sends
+    // it all and leaves nothing out, has nearly all of it there.
+    const reader = sharing({ long: 0.95 });
+    const all = { used_tokens: 30_000, messages_included: 70, messages_total: 70, parts: { card: 2_000, reminders: 1_000, history: 27_000 } };
+    const cut = { ...all, used_tokens: 26_000, messages_included: 60, parts: { ...all.parts, history: 23_000 } };
+    const whole = amountOf(estimateOfEntry(reader, BUILT_IN.maximum, all));
+    // A twentieth of 30,000 at 0.14, the rest at 0.0042, and 850 written at 0.42.
+    expect(whole).toBeCloseTo((30_000 * (0.05 * 0.14 + 0.95 * 0.0042) + 357) / 10_000, 10);
+    expect(whole).toBeLessThan(amountOf(estimateOfEntry(reader, BUILT_IN.immersive, cut)) / 3);
   });
 
   test("a price typed has no price for the cache, even over the price listed", () => {

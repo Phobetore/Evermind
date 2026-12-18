@@ -65,15 +65,15 @@ describe("the AIs' sheet of a conversation", () => {
     expect(estimates(waySheet({ ais, outlook }))[1]).toBe(brume);
   });
 
-  test("counts no more of a story cut short in the cache than the ways' sheet does", () => {
+  test("counts as much of a story cut short in the cache as the ways' sheet does", () => {
     const seen = { reply_cached: { short: null, medium: 0.9, long: null } };
     const caching = aiOf({ ...seen, price: { ...aiOf().price, read_cache: 0.02 } });
     const outlook = outlookOf([caching]);
     const cut = { messages_included: 5, messages_total: 9 };
     const short = { current: { ...outlook.current, ...cut }, models: outlook.models.map((entry) => ({ ...entry, ...cut })), ways: outlook.ways.map((entry) => ({ ...entry, ...cut })) };
-    // 3,000 read, the card's 1,700 of them at 0.02 and the rest at 0.20, and 400 written at 0.60.
-    expect(estimates(aiSheet({ ais: [caching], outlook: short }))).toEqual(["≈ $0.053 per 100 messages"]);
-    expect(estimates(waySheet({ ais: [caching], outlook: short }))[1]).toBe("≈ $0.053 per 100 messages");
+    // 3,000 read, nine tenths of the card's 1,700 at 0.02 and the rest at 0.20, and 400 written at 0.60.
+    expect(estimates(aiSheet({ ais: [caching], outlook: short }))).toEqual(["≈ $0.056 per 100 messages"]);
+    expect(estimates(waySheet({ ais: [caching], outlook: short }))[1]).toBe("≈ $0.056 per 100 messages");
     // Read whole, nine tenths of it at 0.02.
     expect(estimates(aiSheet({ ais: [caching], outlook }))).toEqual(["≈ $0.035 per 100 messages"]);
   });
@@ -150,9 +150,9 @@ describe("the ways' sheet of a conversation", () => {
     const adjusted = fifty(some);
     const played = { ...adjusted.current, way: { ...adjusted.current.way, adjusted: true, reply_length: "short" as const } };
     expect(count(waySheet({ ais: [some], outlook: { ...adjusted, current: played } }), NOT_PLAYED)).toBe(0);
-    // Balanced leaves 26 of the 50 messages out: of its 10,000, no more than the card's 1,700 are
-    // counted in the cache. 8,300 at 0.051, 1,700 at 0.005 and 400 at 0.567: 658.6 a message.
-    expect(amountOf(html, "Balanced")).toBe(0.066);
+    // Balanced leaves 26 of the 50 messages out: of its 10,000, four fifths of the card's 1,700 are
+    // counted in the cache. 8,640 at 0.051, 1,360 at 0.005 and 400 at 0.567: 674.24 a message.
+    expect(amountOf(html, "Balanced")).toBe(0.067);
   });
 
   test("says the length of the replies is assumed until the ai has measured one", () => {

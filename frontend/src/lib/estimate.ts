@@ -82,8 +82,9 @@ export interface Reader {
   thinkingMeasured: boolean;
   /** What its thinking took a reply, counted in each of `replyTokens`; null until measured. */
   thinkingTokens: number | null;
-  /** The share (0 to 1) of what its replies of each length read that came from its service's cache;
-   *  null until one has said it. By length: another way sends another prompt, which no cache holds. */
+  /** The share (0 to 1) of what a cache could hold of its replies' prompts, by their length, that
+   *  came from its service's; null until one has said it. By length: another way sends another
+   *  prompt, which no cache holds. */
   cached: Record<Length, number | null>;
   /** null: no AI, or an edition with no AIs of its own. */
   pricing: Pricing | null;
@@ -237,16 +238,16 @@ function pricesOf(pricing: Pricing | null): Prices | Exclude<Estimate, { kind: "
   return { input, cache: cache ?? input, output };
 }
 
-/** The share of what replies of this length read that came from the cache, as they showed it; none
- *  when its cache is no cheaper. */
+/** The share of what a cache could hold of it that replies of this length showed to come from it;
+ *  none when its cache is no cheaper. */
 const shareOf = (reader: Reader, length: Length, { input, cache }: Prices) =>
   (cache < input ? reader.cached[length] ?? 0 : 0);
 
 /** What 100 messages cost when each sends `read()` tokens, in the server's, and is answered by a
- *  reply of `length`: what is read at the input's price, the share its replies of that length showed
- *  come from the cache at the cache's; what is written at the output's; each times what its replies
- *  were charged for it, once that is known. `still`: the most of it a cache can hold, whatever
- *  shorter stories showed.
+ *  reply of `length`: what is read at the input's price, but the share its replies of that length
+ *  showed come from the cache at the cache's; what is written at the output's; each times what its
+ *  replies were charged for it, once that is known. `still`: how much of what is read (0 to 1) reads
+ *  the same from one reply to the next, which is all a cache can hold: the share is of that.
  *
  *  A length whose share was never measured counts none, as a saving nobody saw is not announced; but
  *  it is kept, for the same tokens read, from costing less than a shorter length measured or more
@@ -271,8 +272,8 @@ function costOf(reader: Reader, read: () => number, length: Length, ceiling: boo
     // The most it can cost: nothing is sure to be in a cache.
     per100 = costWith(length, 0);
   } else {
-    const most = still();
-    const costAt = (each: Length) => costWith(each, Math.min(shareOf(reader, each, prices), most));
+    const same = still();
+    const costAt = (each: Length) => costWith(each, shareOf(reader, each, prices) * same);
     per100 = costAt(length);
     if (reader.cached[length] === null) {
       const at = LENGTHS.indexOf(length);
@@ -287,8 +288,8 @@ function costOf(reader: Reader, read: () => number, length: Length, ceiling: boo
   return { kind: "amount", per100, fuller: thinking === null ? null : per100 + thinking * paid.written, ceiling };
 }
 
-/** The share (0 to 1) of what a way rereads that came from the cache and that its estimates count, up
- *  to all of it in a story it rereads whole: 0 when it costs nothing or has no price, and for a way
+/** The share (0 to 1) that a way's estimates count as read from the cache, of a story it rereads
+ *  whole; of the card alone in a longer one: 0 when it costs nothing or has no price, and for a way
  *  that rereads all, whose estimate is a ceiling. */
 export function cachedShareOf(reader: Reader, way: WayFields): number {
   const prices = pricesOf(reader.pricing);
@@ -315,7 +316,7 @@ export function estimateOf(reader: Reader, way: WayFields): Estimate {
 
 /** What 100 messages would cost under a way as a conversation stands now: `sent`, what the server
  *  counts the way would send of it (its outlook's used_tokens, already in the server's tokens), and
- *  `still`, the most of it a cache can hold. */
+ *  `still`, how much of it a cache can hold. */
 export function estimateOfSent(reader: Reader, way: WayFields, sent: number, still = 1): Estimate {
   return costOf(reader, () => sent, way.reply_length, false, () => still);
 }

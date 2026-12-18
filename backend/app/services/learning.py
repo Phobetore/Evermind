@@ -246,12 +246,14 @@ def is_too_long(error: object) -> bool:
 
 async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *,
                             figures: CallFigures, estimate: int, length: str | None,
-                            visible: str, earlier: list[tuple[int, int]]) -> dict | None:
+                            visible: str, earlier: list[tuple[int, int]],
+                            still: float = 1.0) -> dict | None:
     """Writes what the reply teaches, in this order: truncation check; else the ratio; the reply
     length; the thinking; what came from the server's cache; usage_seen. Returns meta.truncated
     {"read": prompt, "window": context_size} when truncated, else None. ``length`` is the way's
     reply length, None for a reply that has no length of its own (cut at its ceiling, or a
-    continuation)."""
+    continuation). ``still``: how much of the prompt (0 to 1) reads the same from one reply to the
+    next, which is all a cache can hold of it."""
     counts = counts_of(figures.usage)
     cut = None
 
@@ -291,8 +293,11 @@ async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *
             # server that does not speak of its cache is not one that has none: nothing is kept.
             reads = _dict(averages.get("read"))
             read = _dict(reads.get(length))
-            reads[length] = {"prompt": _entry(read.get("prompt"), prompt),
-                             "cached": _entry(read.get("cached"), min(cached, prompt))}
+            # Of what a cache could hold, not of all that was sent: a story longer than what its way
+            # rereads would else teach next to nothing of one sent whole, and the other way round.
+            held = prompt * still
+            reads[length] = {"prompt": _entry(read.get("prompt"), held),
+                             "cached": _entry(read.get("cached"), min(cached, held))}
             averages["read"] = reads
             sets["reply_tokens_avg"] = json.dumps(averages)
         sets["usage_seen"] = 1

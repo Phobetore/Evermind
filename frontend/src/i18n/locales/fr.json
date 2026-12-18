@@ -1022,9 +1022,9 @@
     "paidMore": "Vos {count} dernières réponses ont coûté {ratio} fois ce prix\u00a0: {service} a fait répondre un hébergeur plus cher. Les estimations en tiennent compte.",
     "paidLess": "Vos {count} dernières réponses ont coûté {percent}\u00a0% de moins que ce prix. Les estimations en tiennent compte.",
     "cachedLess": {
-      "short": "Dans vos dernières réponses courtes, {percent}\u00a0% de ce que cette IA relit n'avait pas changé et a été facturé moins cher. Les estimations en tiennent compte\u00a0; une histoire plus longue que ce qu'elle relit en profite moins.",
-      "medium": "Dans vos dernières réponses moyennes, {percent}\u00a0% de ce que cette IA relit n'avait pas changé et a été facturé moins cher. Les estimations en tiennent compte\u00a0; une histoire plus longue que ce qu'elle relit en profite moins.",
-      "long": "Dans vos dernières longues réponses, {percent}\u00a0% de ce que cette IA relit n'avait pas changé et a été facturé moins cher. Les estimations en tiennent compte\u00a0; une histoire plus longue que ce qu'elle relit en profite moins."
+      "short": "Tant que l'IA relit l'histoire entière, environ {percent}\u00a0% de ce qu'elle relit est facturé moins cher, d'après vos dernières réponses courtes. Les estimations en tiennent compte.",
+      "medium": "Tant que l'IA relit l'histoire entière, environ {percent}\u00a0% de ce qu'elle relit est facturé moins cher, d'après vos dernières réponses moyennes. Les estimations en tiennent compte.",
+      "long": "Tant que l'IA relit l'histoire entière, environ {percent}\u00a0% de ce qu'elle relit est facturé moins cher, d'après vos dernières longues réponses. Les estimations en tiennent compte."
     },
     "listedByOpenRouter": "Prix affiché par OpenRouter\u202f; l'hébergeur qui répond peut facturer davantage.",
     "empty": {

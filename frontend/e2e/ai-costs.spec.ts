@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { cheapestKey, estimateOf, estimateOfSent, estimateText, readerOfAi } from "../src/lib/estimate";
+import { cheapestKey, estimateOf, estimateOfEntry, estimateOfSent, estimateText, readerOfAi } from "../src/lib/estimate";
 import { per100 } from "../src/lib/money";
 import { offeredWay } from "../src/lib/ways";
 import type { Ai, Outlook, ProbeModel, Ways } from "../src/types";
@@ -194,13 +194,26 @@ test("replies read again mostly from the service's cache bring the estimate down
   await expect(inMyAis.locator("[data-estimate]")).toHaveText(said(silent));
   await expect(inMyAis.locator("[data-cached]")).toHaveCount(0);
 
-  // Four fifths of it from the cache: the same reading costs 28 % of what it did, the writing as much.
+  // Four fifths of it from the cache, at a tenth of the price: what is read of this story costs 28 %
+  // of what it did, the writing as much. My AIs prices a long one, of which a cache holds the card
+  // alone: that comes down a little.
   await request.patch(`${API}/api/conversations/${convo.id}`, { data: { author_note: "MOCK_READS_10000 MOCK_SAYS_rain MOCK_CACHES_80" } });
   await chat(request, { conversation_id: convo.id, mode: "send", content: "Second turn." });
   const cached = await aiOf(request, ai.id);
   expect(cached.reply_cached).toEqual({ short: null, medium: 0.8, long: null });
   expect(cached.reply_tokens).toEqual(silent.reply_tokens);
-  expect(costOf(cached) / costOf(silent)).toBeLessThan(0.3);
+  const { current } = (await (await request.get(`${API}/api/conversations/${convo.id}/outlook`)).json()) as Outlook;
+  expect(current.messages_included).toBe(current.messages_total);
+  const hereOf = (as: Ai) => {
+    const estimate = estimateOfEntry(readerOfAi(as), way, current);
+    if (estimate.kind !== "amount") throw new Error(estimate.kind);
+    return estimate.per100;
+  };
+  const written = cached.reply_tokens.medium! * LISTED.output;
+  expect(hereOf(silent)).toBeCloseTo((current.used_tokens * LISTED.input + written) / 10_000, 8);
+  expect(hereOf(cached)).toBeCloseTo((current.used_tokens * 0.28 * LISTED.input + written) / 10_000, 8);
+  expect(costOf(cached) / costOf(silent)).toBeGreaterThan(0.8);
+  expect(costOf(cached) / costOf(silent)).toBeLessThan(0.95);
   expect(said(cached)).not.toBe(said(silent));
   const sentence = t("ai.cachedLess.medium", { percent: 80 });
   await openPage(page, ai.id);

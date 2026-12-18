@@ -1022,9 +1022,9 @@
     "paidMore": "Your last {count} replies cost {ratio} times this price: {service} had a dearer host answer. The estimates take it into account.",
     "paidLess": "Your last {count} replies cost {percent}% less than this price. The estimates take it into account.",
     "cachedLess": {
-      "short": "In your last short replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it.",
-      "medium": "In your last medium replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it.",
-      "long": "In your last long replies, {percent}% of what this AI rereads had not changed and was charged less. The estimates take it into account; a story longer than what it rereads gains less from it."
+      "short": "As long as the AI rereads the whole story, about {percent}% of what it rereads is charged less, going by your last short replies. The estimates take it into account.",
+      "medium": "As long as the AI rereads the whole story, about {percent}% of what it rereads is charged less, going by your last medium replies. The estimates take it into account.",
+      "long": "As long as the AI rereads the whole story, about {percent}% of what it rereads is charged less, going by your last long replies. The estimates take it into account."
     },
     "listedByOpenRouter": "The price OpenRouter lists; the host that answers may charge more.",
     "empty": {
