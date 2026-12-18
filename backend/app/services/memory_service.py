@@ -184,14 +184,6 @@ def _slot(operation: str) -> str:
     return "consolidate" if operation == "consolidate" else "pass"
 
 
-async def _new_assistant_count(db: aiosqlite.Connection, convo: dict) -> int:
-    row = await (await db.execute(
-        "SELECT COUNT(*) AS n FROM messages WHERE conversation_id = ?"
-        " AND role = 'assistant' AND position > ?",
-        (convo["id"], convo.get("memory_position") or 0))).fetchone()
-    return row["n"]
-
-
 def pass_due(messages: list[dict], memory_position: int | None, auto_memory: object) -> bool:
     """Whether the automatic pass is due: MAINTENANCE_EVERY replies past what the memory read,
     unless the automatic memory is switched off."""
