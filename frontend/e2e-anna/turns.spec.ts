@@ -177,6 +177,32 @@ test("a reply whose window closed before its first word says so, and Retry write
   expect(await hostRuns(next)).toBe(2);
 });
 
+for (const [what, title, after] of [
+  ["a new version", "Regenerate", "Here at last."], ["more of a reply", "Continue the reply", "A first reply. Here at last."],
+]) {
+  test(`${what} lost whole with its window leaves the reply as it was and says so, and Retry asks for the same again`, async ({ page }) => {
+    const convo = await conversationWith(page, ["Hello?", "A first reply."]);
+    await keep(page, { framesKeptMs: 0, sessionsKeptMs: 0 });
+    await scriptModel(page, "run", [{ pieces: ["Too late."], firstAfter: 120_000 }]);
+    await open(page, `/chat/${convo.id}`);
+    await expect(messages(page)).toHaveCount(3);
+    await messages(page).nth(2).getByTitle(title).click();
+    await expect.poll(async () => (await turnRoot(page, convo.id))?.turn?.stream_id ?? null).not.toBeNull();
+
+    const next = await closeWindow(page, { after: 61_000 });
+    await expect(next.getByRole("alert")).toHaveText(closedTooLong, { timeout: 20_000 });
+    const reply = messages(next).nth(2);
+    await expect(reply).toContainText("A first reply.");
+    await expect(reply.getByText("interrupted", { exact: true })).toHaveCount(0);
+    await scriptModel(next, "run", [{ pieces: ["Here at last."] }]);
+    await next.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(reply).toContainText(after);
+    await expect(next.getByRole("alert")).toHaveCount(0);
+    await expect(messages(next)).toHaveCount(3);
+    expect(await hostRuns(next)).toBe(2);
+  });
+}
+
 test("regenerate adds a version, and the arrows go between them after a reload", async ({ page }) => {
   const convo = await makeConversation(page);
   await scriptModel(page, "run", [{ pieces: ["The first answer."] }, { pieces: ["The second answer."] }]);

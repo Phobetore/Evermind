@@ -9,11 +9,14 @@ export function isCutShort(message: Pick<Message, "meta" | "active_index">): boo
 }
 
 /** Whether the end of a turn whose window was closed still speaks of the story's newest message: the
- *  reply it cut short, or the person's message it left without one. Kept until a newer turn ends, it
- *  says nothing of a story cut back past them since. */
-export function closedWindowSpeaksOf(newest: Pick<Message, "role" | "meta" | "active_index"> | undefined): boolean {
+ *  reply it cut short, or the message it left as it was (`unwritten`), the person's with no reply or
+ *  the reply no new words were written of. Kept until a newer turn ends, it says nothing of a story
+ *  cut back past them since. */
+export function closedWindowSpeaksOf(
+  unwritten: string | null | undefined, newest: Pick<Message, "id" | "meta" | "active_index"> | undefined,
+): boolean {
   if (!newest) return false;
-  return newest.role === "user" || isCutShort(newest);
+  return unwritten ? newest.id === unwritten : isCutShort(newest);
 }
 
 /** Whether the version of a reply on screen was cut by the connection's max tokens rather than by

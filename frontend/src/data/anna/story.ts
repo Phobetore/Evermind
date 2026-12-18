@@ -1107,23 +1107,33 @@ export type VersionWrite = {
 export function versionAt(
   id: string, target: VersionWrite["target"], key: string, asking?: Asking,
 ): Promise<{ text: string; written: boolean } | null> {
-  return kv.asked(async () => {
-    let got = await kv.readListed<Story>(story(id));
-    for (let pass = 0; got; pass++) {
-      const root = sound(got.value);
-      try {
-        const spot = await find(id, root, target.id, target.at);
-        const message = spot.where === "tail" ? root.tail[spot.index] : spot.all[spot.index];
-        const text: unknown = (await bringIn(id, message, target.index)).variants[target.index];
-        return typeof text === "string" ? { text, written: root.recent.some((r) => r.k === key) } : null;
-      } catch (error) {
-        if ((error as { kind?: unknown }).kind === "not_found" || (error instanceof kv.Missing && pass === 1)) return null;
-        if (!(error instanceof kv.Missing)) throw error;
-      }
-      got = await kv.read<Story>(story(id));
+  return kv.asked(() => lookedAt(id, target, async (root, message) => {
+    const text: unknown = (await bringIn(id, message, target.index)).variants[target.index];
+    return typeof text === "string" ? { text, written: root.recent.some((r) => r.k === key) } : null;
+  }), asking);
+}
+
+/** Whether the story still holds this message where a turn read it. */
+export const holds = async (id: string, target: { id: string; at: number }): Promise<boolean> =>
+  (await lookedAt(id, target, async () => true)) === true;
+
+/** What `take` gives of the message at this place, or null when the story does not hold it there. */
+async function lookedAt<T>(
+  id: string, target: { id: string; at: number }, take: (root: Story, message: StoredMessage) => Promise<T | null>,
+): Promise<T | null> {
+  let got = await kv.readListed<Story>(story(id));
+  for (let pass = 0; got; pass++) {
+    const root = sound(got.value);
+    try {
+      const spot = await find(id, root, target.id, target.at);
+      return await take(root, spot.where === "tail" ? root.tail[spot.index] : spot.all[spot.index]);
+    } catch (error) {
+      if ((error as { kind?: unknown }).kind === "not_found" || (error instanceof kv.Missing && pass === 1)) return null;
+      if (!(error instanceof kv.Missing)) throw error;
     }
-    return null;
-  }, asking);
+    got = await kv.read<Story>(story(id));
+  }
+  return null;
 }
 
 /** The message with every version but `at` as it would be once apart, each in a leaf of its own:

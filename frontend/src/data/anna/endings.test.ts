@@ -606,6 +606,29 @@ describe("what the host counts teaches the page its model", () => {
     expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([before.includes("other-model") ? null : 1024, null]);
   });
 
+  test.each<["send" | "regenerate" | "continue", boolean]>([
+    ["send", true], ["regenerate", true], ["continue", true], ["send", false], ["regenerate", false], ["continue", false],
+  ])("a %s refused with no word is told only while the message it was about is in the story: cut away meanwhile, %s", async (mode, cutAway) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["First."] }, { pieces: ["Second."] });
+    for (const content of ["Hello.", "More."]) {
+      await send(a, id, content);
+      await until(() => ended(store, id));
+    }
+    store.model.queue("run", { pieces: ["x"], firstAfter: 10 * SECOND, fail: { code: "quota_exceeded", after: 0 } });
+    await a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "Third." } : {}) });
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    const b = await windowOn(store);
+    const read = (await b.story.read(id))!.messages;
+    const more = read.find((m) => m.content === "More.")!;
+    // Cut back by another window, whose stop did not reach the page in time.
+    if (cutAway) await b.story.cut(id, more.id, more.position);
+    await until(() => ended(store, id));
+    const { last } = await valueOf<{ last: Record<string, unknown> | null }>(store, `t/${id}`);
+    if (cutAway) expect(last).toBeNull();
+    else expect(last).toMatchObject({ kind: "model_no_credit", mode, unwritten: read.at(-1)!.id });
+  });
+
   test("a reply stopped while a model that showed no thinking wrote it teaches nothing, and the next turn keeps its ceiling", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["She ", "sets ", "the ", "bread ", "down."], every: SECOND, model: "other-model" });

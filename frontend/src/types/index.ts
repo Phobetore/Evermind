@@ -549,9 +549,11 @@ export type TurnState = { revision: number | null } & (
   /** `thinking`: its model has begun to reason; `seconds`: since the turn began. An edition that
    *  does not say them says nothing of either. */
   | { running: true; message_id: string; text: string; thinking?: boolean; seconds?: number }
+  /** `unwritten`: the message a failed turn left as it was, the person's with no reply or the reply
+   *  no new words were written of; none when what came was kept, or where the edition does not say. */
   | {
       running: false;
-      outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue" }) | null;
+      outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue"; unwritten?: string | null }) | null;
       glance?: Outlook["current"] | null;
       spent?: SpentTotal | null;
     });

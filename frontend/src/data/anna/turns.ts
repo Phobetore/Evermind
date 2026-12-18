@@ -26,7 +26,7 @@ import type { Asking, TurnRequest } from "../types";
 import { isId, stamp } from "./characters";
 import { age, fresh } from "./clock";
 import { mono } from "./host";
-import { countedBefore, learn, readLearned, servedBefore, thoughtFirst } from "./hostModel";
+import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtFirst } from "./hostModel";
 import * as kv from "./kv";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
@@ -478,6 +478,11 @@ async function releaseUntil(id: string, runId: string, last: TurnRoot["last"]): 
   }
 }
 
+/** How a turn ended, as its root tells it. `kept`: what came of it is in the story, its version
+ *  marked cut short; otherwise the message it left as it was is named. */
+const endOf = (rec: TurnRecord, failure: TurnFailure, kept: boolean): NonNullable<TurnRoot["last"]> =>
+  ({ ...failure, mode: rec.mode, ...(kept ? {} : { unwritten: rec.base.target ?? rec.base.answering }) });
+
 /** The end of a turn: what arrived written once, the person's message told whether it still
  *  waits and why, then the root released and the session closed. */
 async function finish(T: Leading, result: Result, started: number | null, firstAt: number | null): Promise<void> {
@@ -576,9 +581,10 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const answering = T.rec.base.answering;
   let answered = true;
   let gone = false;
+  let kept = reply !== null;
   const target = T.rec.base.target;
   if (target !== null && T.rec.base.at !== null && reply !== null) {
-    if (failure !== null) await root.telling(T.id, T.rec.run_id, { ...failure, mode: T.rec.mode }).catch(() => false);
+    if (failure !== null) await root.telling(T.id, T.rec.run_id, endOf(T.rec, failure, kept)).catch(() => false);
     const w: story.VersionWrite = {
       key: T.rec.reply_id, target: { id: target, at: T.rec.base.at, index: T.rec.base.index }, continues, reply, now: stamp(),
     };
@@ -593,9 +599,13 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
         }
         if (kindOf(e) === "not_found") gone = true;
         else failure = refusedBy(e);
+        kept = false;
         break;
       }
     }
+  } else if (target !== null && T.rec.base.at !== null && failure !== null) {
+    // Nothing to write over it: only looked for. Told when the store does not say.
+    answered = await story.holds(T.id, { id: target, at: T.rec.base.at }).catch(() => true);
   } else if (answering !== null && T.rec.base.answering_at !== null) {
     const w: story.TurnWrite = {
       key: T.rec.reply_id,
@@ -605,7 +615,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     // Cut by a failure: the end said in the root first, for a page that finds the reply written and
     // the turn not let go. At best: the reply matters more than its reason.
     if (reply !== null && failure !== null) {
-      await root.telling(T.id, T.rec.run_id, { ...failure, mode: T.rec.mode }).catch(() => false);
+      await root.telling(T.id, T.rec.run_id, endOf(T.rec, failure, kept)).catch(() => false);
     }
     let refused: unknown = null;
     for (;;) {
@@ -625,15 +635,16 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
     if (refused !== null) {
       // Whatever the model did.
       failure = refusedBy(refused);
+      kept = false;
       if (reply !== null) {
         // The mark alone is far smaller than the reply, and may still fit.
         await story.writeTurn(T.id, { ...w, answering: { ...w.answering!, unanswered: failure }, reply: null }).catch(() => {});
       }
     }
   }
-  // An end is told only while the message it answers is still in the story: otherwise trying again
-  // would ask for a reply to another.
-  const last = failure && !gone && answered ? { ...failure, mode: T.rec.mode } : null;
+  // An end is told only while the message it answers, or the reply it was to write over, is still in
+  // the story: otherwise trying again would ask for a reply to another.
+  const last = failure && !gone && answered ? endOf(T.rec, failure, kept) : null;
   await taught;
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
   const released = releaseUntil(T.id, T.rec.run_id, last);
@@ -860,7 +871,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     // Refused for good, as the end of the turn would be: nothing is added to the reply, and no more
     // is paid for it.
     if (rec.session) void cancelRun(rec.session, rec.run_id);
-    return done({ ...refusedBy(error), mode: rec.mode });
+    return done(endOf(rec, refusedBy(error), false));
   }
   let inputs: Awaited<ReturnType<typeof readInputs>> | null = null;
   try {
@@ -1494,9 +1505,7 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
   // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
   // model that wrote this, so the next press is built for the one the story names.
-  if (end.reasons) {
-    for (const name of new Set([pen.model ?? served, served])) await learn(name, () => ({ reasons: 1 }));
-  }
+  if (end.reasons) await learnReasons(pen.model, served);
   if (end.failure) {
     const { kind, reason } = end.failure;
     throw new DataError(SAID[kind] ?? kind, { kind, status: 502, ...(reason ? { reason } : {}) });

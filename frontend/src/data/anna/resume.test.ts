@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { closedWindowSpeaksOf } from "@/lib/cutShort";
 import type { TurnEvent, TurnState } from "@/types";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
@@ -509,6 +510,66 @@ describe("a reply taken back by the next window", () => {
     expect(store.model.runs).toHaveLength(0);
     expect((await rootOf(store, id)).last).toMatchObject({ kind: "window_closed", mode: "send" });
     expect((await messagesOf(b, id)).at(-1)!.meta.unanswered).toMatchObject({ kind: "window_closed" });
+  });
+
+  test.each(["send", "regenerate", "continue"] as const)(
+    "a %s lost whole with its window is said of the newest message, and of nothing once the story is cut back", async (mode) => {
+      const { store, a, id } = await scene();
+      store.model.queue("run", { pieces: ["First."] });
+      await send(a, id, "Hello.");
+      await until(() => ended(store, id));
+      a.calls.length = 0;
+      a.before = (call) => {
+        if (call === "run") a.host.halt();
+      };
+      void a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "More." } : {}) });
+      await until(() => a.calls.some((c) => c.call === "run"));
+      await vi.advanceTimersByTimeAsync(70 * SECOND);
+      const b = await windowOn(store);
+      const seen = watch(b, id);
+      await until(() => seen.over, 5 * MINUTE);
+      const state = seen.last as Extract<TurnState, { running: false }>;
+      const messages = await messagesOf(b, id);
+      const newest = messages.at(-1)!;
+      expect(newest.content).toBe(mode === "send" ? "More." : "First.");
+      expect(state.outcome).toMatchObject({ kind: "window_closed", mode, unwritten: newest.id });
+      expect(closedWindowSpeaksOf(state.outcome!.unwritten, newest)).toBe(true);
+      expect(closedWindowSpeaksOf(state.outcome!.unwritten, messages.at(-2))).toBe(false);
+    },
+  );
+
+  test("a closed window's end that kept what had come names no message: its version's mark says it", async () => {
+    const { b, id } = await closedMidReply();
+    // Past the time the host keeps the sessions of a window closed.
+    await vi.advanceTimersByTimeAsync(16 * MINUTE);
+    const seen = watch(b, id);
+    await until(() => seen.over, 5 * MINUTE);
+    const { outcome } = seen.last as Extract<TurnState, { running: false }>;
+    expect(outcome).toMatchObject({ kind: "window_closed" });
+    expect(outcome).not.toHaveProperty("unwritten");
+    const newest = (await messagesOf(b, id)).at(-1)!;
+    expect(newest.meta.interrupted).toEqual([0]);
+    expect(closedWindowSpeaksOf(outcome!.unwritten, newest)).toBe(true);
+  });
+
+  test("a second ask whose page went before its stream was named is read back whole by the next window", async () => {
+    const { store, a, id } = await scene();
+    // The first run ends with nothing, and the one asked after it still waits for its model.
+    store.model.queue(
+      "run", { pieces: [], firstAfter: 8 * SECOND }, { pieces: ["Late ", "reply."], firstAfter: 3 * MINUTE, namedLate: true },
+    );
+    a.host.afterCall = (call) => {
+      if (call === "run" && store.model.runs.length === 2) a.host.halt();
+    };
+    await send(a, id, "Hello.");
+    await until(() => store.model.runs.length === 2);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    const seen = watch(b, id);
+    await until(() => seen.over, 10 * MINUTE);
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello.", "Late reply."]);
+    expect((await rootOf(store, id)).last).toBeNull();
+    expect(store.model.runs).toHaveLength(2);
   });
 
   test("a send refused while another page leads, its listing failing, is taken as alive and joins under its client id", async () => {

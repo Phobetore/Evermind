@@ -235,7 +235,8 @@ words so far into the root as it beats. A window closed or reloaded in the middl
 leaves the host writing on: the next window, or the same one reloaded, reads the
 rest back from the host (the run's status, its frames, then the session's
 history) and never asks the model twice. What can no longer be read back is kept
-as far as it had come, marked cut short. The root carries the words as they came,
+as far as it had come, marked cut short; when nothing had, the root names the message the turn
+left as it was, and the page says so for as long as that message is the newest. The root carries the words as they came,
 how long the turn has run and whether its model reasons: every window works out the
 same text from them, so that more of a reply is held back until what it says again of
 that reply is known, and a reply that repeats itself, stopped at the host where it is
@@ -263,8 +264,11 @@ thinking: that a model reasons is learned from what the platform says as the tur
 from the `<think>` it wrote, however the turn ends. Only a whole reply says which model was
 served. With none kept, or one cut short or stopped for repeating itself, the next turn is built
 for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
-next turn would send the same ceiling, for the thinking to fill again. A pen keeps nothing, so it
-always teaches both.
+next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
+pass keep nothing that names their model, so they always teach both the one served and the one
+asked for. A server sends a model that reasons no ceiling; here a card is then given all the window
+leaves and a pass the room of its second ask, as the platform counts a request with none at the
+most its model can write.
 
 What a row of a list says is in the metadata of its key, written with every write of
 that key, as the platform wipes what a write leaves out: a conversation's line

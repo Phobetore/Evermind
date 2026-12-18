@@ -41,7 +41,8 @@ export type TurnRecord = {
   page: string;
   window: string;
 };
-export type TurnRoot = { turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode }) | null };
+/** `last`: how the last turn ended, with the message it left as it was when nothing of it was kept. */
+export type TurnRoot = { turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null };
 
 /** A turn whose root was written less than this ago, by the server's clock, is alive. A page can
  *  stay quiet this long and live: a slow model's first word, a prompt slow to go up a phone's link. */

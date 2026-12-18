@@ -849,7 +849,7 @@ function ChatView({ id }: { id: string }) {
   const unanswered = !busy && last?.role === "user" ? last.meta?.unanswered : undefined;
   // A closed window's end is said on every page that opens the story, until a newer turn ends: not
   // once the story was cut back past what it speaks of.
-  const endSaid = outcome?.kind === "window_closed" && !closedWindowSpeaksOf(last) ? null : outcome;
+  const endSaid = outcome?.kind === "window_closed" && !closedWindowSpeaksOf(outcome.unwritten, last) ? null : outcome;
   const failure: TurnFailure | null = busy
     ? null
     : (endSaid ?? (typeof unanswered === "object" && unanswered !== null ? (unanswered as TurnFailure) : null));
