@@ -5,6 +5,7 @@ import { CLOCK_RETRY_MS, serverTime } from "@/data/anna/clock";
 import { data } from "@/data/anna/index";
 import { id32 } from "@/data/anna/kv";
 import { DEFAULT_MODEL, HOST_WINDOW } from "@/data/anna/model";
+import { MAINTENANCE_EVERY } from "@/data/anna/pass";
 import type { ModelStep } from "../guard";
 import { named, pause, refusalOf } from "./shared";
 
@@ -30,6 +31,25 @@ async function serverNow(): Promise<number> {
   }
 }
 
+/** The replies this measure may bring to the conversation: one, or two when two windows send at
+ *  once and the host does not keep them apart, which is what it measures. */
+const REPLIES_AT_MOST = 2;
+
+/** A whole reply starts the automatic memory pass once MAINTENANCE_EVERY replies came since the
+ *  memory last read the story, and that pass asks the model at a price this measure never showed.
+ *  Counted as if the memory had read nothing, since a change to the story can take it back to the
+ *  start, and as if the automatic memory were on: the conversation must leave the pass short of due
+ *  after every reply this measure may bring. */
+async function refuseIfPassCouldStart(conversation: string): Promise<void> {
+  const { messages } = await data.conversations.get(conversation);
+  const replies = (messages ?? []).filter((m) => m.role === "assistant" && m.position > 0).length;
+  if (replies + REPLIES_AT_MOST >= MAINTENANCE_EVERY) {
+    throw new Error(
+      `Its reply could start the automatic memory pass, which asks the model at a price not shown: use a conversation with fewer than ${MAINTENANCE_EVERY - REPLIES_AT_MOST} replies.`,
+    );
+  }
+}
+
 /** A refusal of the edition: its kind beside what any refusal says. */
 const failureOf = (error: unknown) => ({ ...refusalOf(error), kind: (error as { kind?: unknown } | null)?.kind ?? null });
 
@@ -42,6 +62,7 @@ export const sendAtStep: ModelStep = {
   run: async (_host, { input }) => {
     const conversation = input?.trim();
     if (!conversation) throw new Error("No conversation id was typed.");
+    await refuseIfPassCouldStart(conversation);
     const before = await serverNow();
     const at = nextMinute(before);
     await pause(at - before);

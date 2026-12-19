@@ -120,6 +120,20 @@ async function scene(w: Awaited<ReturnType<typeof opened>>) {
   return (await w.data.conversations.create({ character_id: card.id, persona_id: null, model_id: null })).id;
 }
 
+/** A conversation whose character already replied `replies` times after its greeting, by the
+ *  edition's own turns, none of which brought its memory to a pass. */
+async function withReplies(w: Awaited<ReturnType<typeof opened>>, replies: number): Promise<string> {
+  const id = await scene(w);
+  for (let n = 0; n < replies; n++) {
+    w.store.model.queue("run", quick());
+    await w.data.turns.start({ conversation_id: id, mode: "send", content: `Hello ${n}.` });
+    await until(async () => (await rootOf(w.store, id)).turn === null);
+  }
+  await vi.advanceTimersByTimeAsync(10 * SECOND);
+  expect(w.counted().complete, "no pass yet").toBeUndefined();
+  return id;
+}
+
 /** Every key under the prefix, on the server, with no window in between. */
 async function keysOf(store: FakeStore, prefix = ""): Promise<string[]> {
   return (await new FakeHost(store).storage.list({ prefix, limit: 500 })).items.map((item) => item.key);
@@ -665,6 +679,29 @@ describe("a message sent on the minute", () => {
     expect(messages.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
   });
 
+  test("sendAt sends nothing into a conversation whose memory pass could start after its reply", async () => {
+    const { MAINTENANCE_EVERY } = await import("@/data/anna/pass");
+    /** What a press of sendAt, and a minute after it, asked of a model. */
+    const sending = (w: Awaited<ReturnType<typeof opened>>, id: string) => w.countedBy(async () => {
+      await w.run("sendAt", id);
+      await until(() => w.sessionsLeft() === 0);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+    });
+    // Seven replies: the next whole one makes eight, and the automatic pass would ask the model.
+    const due = await opened();
+    expect(await sending(due, await withReplies(due, MAINTENANCE_EVERY - 1))).toEqual({});
+    expect(due.board.rows.find((row) => row.name === "sendAt")?.state).toBe("failed");
+    expect(due.records().at(-1)).toMatchObject({ step: "sendAt", state: "failed", error: { message: expect.stringContaining("memory") } });
+    // Six: a second window's reply would still make eight.
+    const near = await opened();
+    expect(await sending(near, await withReplies(near, MAINTENANCE_EVERY - 2))).toEqual({});
+    expect(near.board.rows.find((row) => row.name === "sendAt")?.state).toBe("failed");
+    // Five: even two replies leave the pass short of due. One reply, and no model asked after it.
+    const far = await opened();
+    expect(await sending(far, await withReplies(far, MAINTENANCE_EVERY - 3))).toEqual({ create: 1, run: 1, delete: 1 });
+    expect(far.result("sendAt")).toMatchObject({ running: false });
+  });
+
   test("sendAt with no conversation typed sends nothing", async () => {
     const w = await opened();
     await w.run("sendAt");
@@ -765,6 +802,18 @@ describe("the timings", () => {
     expect(await w.data.characters.list()).toHaveLength(cards - 1);
     expect(await w.data.conversations.list()).toHaveLength(4);
     expect((await w.data.conversations.get(long.id)).messages).toHaveLength(22);
+  });
+
+  test("timings adds its ten messages to a conversation one reply short of its memory pass, and no model is asked", async () => {
+    const { MAINTENANCE_EVERY } = await import("@/data/anna/pass");
+    const w = await opened();
+    const id = await withReplies(w, MAINTENANCE_EVERY - 1);
+    const asked = await w.countedBy(async () => {
+      await w.press("timings", id);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+    });
+    expect(asked).toEqual({});
+    expect(w.result("timings").appends).toMatchObject({ conversation: id, positions: Array.from({ length: 10 }, (_, i) => 15 + i) });
   });
 
   test("timings says what was not made yet, and times what is there", async () => {
