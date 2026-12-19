@@ -60,7 +60,9 @@ for (const error of errors) failures.push(`The tool gave an error: ${error}`);
 
 const seen = new Set();
 for (const warning of warnings) {
-  const entry = known.find((candidate) => warning.includes(candidate.text));
+  // Every piece of a known warning must be in the line: the API it calls and the permission it
+  // lacks, so that another warning naming one of them is not taken for it.
+  const entry = known.find((candidate) => candidate.all.every((piece) => warning.includes(piece)));
   if (entry) {
     seen.add(entry.id);
     console.log(`Known warning ${entry.id}: ${entry.reason}`);

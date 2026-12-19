@@ -49,6 +49,14 @@ test("a warning nobody has read fails", () => {
   assert.match(run.all, /unknown warning.*geolocation/);
 });
 
+test("a warning that only shares a word with a known one fails", () => {
+  for (const other of ["warning: grants clipboard-read and camera", "warning: bundle calls navigator.clipboard.readText("]) {
+    const run = read([START, other, "Validation passed: 0 errors, 1 warning"].join("\n"));
+    assert.equal(run.code, 1, run.all);
+    assert.match(run.all, /unknown warning/);
+  }
+});
+
 test("an error fails, even among known warnings", () => {
   const text = [START, CLIPBOARD, "error: ui.views[0].min_size.w must be at least 320", "Validation failed: 1 error, 1 warning"];
   const run = read(text.join("\n"));
