@@ -38,6 +38,7 @@ from ..db import BUSY_TIMEOUT_S
 from ..errors import IMPORT_DAMAGED, AppError
 from ..models import export_format as ex
 from ..prompting import ways
+from ..prompting.text import text_of
 from ..repositories import characters as characters_repo
 from ..repositories import lore as lore_repo
 from ..repositories import settings as settings_repo
@@ -147,9 +148,9 @@ class Prepared:
     preview: dict[str, Any]
     # The ways to add to those of the person's own, as the settings hold one.
     ways: list[dict[str, Any]]
-    # Taken where there are none when it is written: "" when the export has none.
+    # Those of the export, and the persona that comes to be marked, when the preview says they are taken:
+    # there were none here. Taken if there are still none when it is written. Else "" and None.
     global_instructions: str
-    # The persona that comes to be marked, where there is no persona at all when it is written.
     default_persona: str | None
     # What writing it takes on the disk, the copy of the database made before it included:
     # Room(data_dir()).last(owed) refuses it while nothing is written.
@@ -298,12 +299,15 @@ class _Staging:
         self._name_facts()
         self._name_pictures()
         self._note_what_comes()
-        theirs = self.settings
+        theirs, preview = self.settings, self._preview()
+        taken = preview["settings_taken"]
+        instructions = theirs.global_instructions if "global_instructions" in taken else ""
         prepared = Prepared(
             folder=self.folder, export_id=self.header.export, store_id=self.header.store,
-            exported_at=self.header.created_at, preview=self._preview(), ways=self.ways,
-            global_instructions=theirs.global_instructions if theirs.global_instructions.strip() else "",
-            default_persona=self._arriving("persona", theirs.default_persona), owed=self._owed())
+            exported_at=self.header.created_at, preview=preview, ways=self.ways,
+            global_instructions=instructions,
+            default_persona=self._arriving("persona", theirs.default_persona)
+            if "default_persona" in taken else None, owed=self._owed(instructions))
         self.room.last(prepared.owed)
         self._place_pictures()
         return prepared
@@ -773,13 +777,14 @@ class _Staging:
                              for name in ("page_count", "freelist_count", "page_size"))
         return (pages - free) * size
 
-    def _owed(self) -> int:
+    def _owed(self, instructions: str) -> int:
         """What writing it takes on the disk: a copy of the database, then what is added to it, which
-        goes through its journal first and is there twice."""
-        if not self._count("items WHERE fate <> 'same'"):
+        goes through its journal first and is there twice. Nothing when it changes nothing here."""
+        if not instructions and not self._count("items WHERE fate <> 'same'"):
             return 0
         rows = self._count("messages") + self._count("memories")
-        return size_of_home() + 2 * (self._content() + _INDEXED * rows)
+        added = self._content() + _INDEXED * rows + len(instructions.encode())
+        return size_of_home() + 2 * added
 
 
 def _facts_named(meta: dict) -> Iterable:
@@ -791,8 +796,7 @@ def _facts_named(meta: dict) -> Iterable:
 def _own_name(label, way_id: str) -> str:
     """The name of a built-in way that comes as one of the person's own: the page's, or the English one
     when the page gives none that a way can have."""
-    label = label.strip()[:_WAY_NAME_MAX].strip() if isinstance(label, str) else ""
-    return label or _NAMES[way_id]
+    return text_of(label)[:_WAY_NAME_MAX].strip() or _NAMES[way_id]
 
 
 def _built_in_print(way: dict) -> str:

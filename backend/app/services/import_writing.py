@@ -7,6 +7,9 @@ Whether an import was written is asked of the database, where each one that was 
 name of its folder, and never guessed from how the writing ended: an error, or a stop, can come while
 the database takes it or after. Taken back by mistake, its pictures would be those the database names.
 
+The copy is made in the folder of the import, and takes the place of the one kept of the import before
+only once this one is written: whatever ends it before, the last one that was can still be undone.
+
 All of this computes and waits for the disk and for who else writes: it runs in a thread
 (``asyncio.to_thread``), and ends with ``Stopped`` when ``stop`` is set.
 """
@@ -18,9 +21,10 @@ import sqlite3
 import threading
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 from ..config import data_dir, db_path
-from ..db import BUSY_TIMEOUT_S, partial_of, put_once_whole
+from ..db import BUSY_TIMEOUT_S
 from ..errors import IMPORT_STALE, IMPORT_UNSURE, AppError
 from ..prompting.ways import FIELDS
 from ..repositories import imports as imports_repo
@@ -33,8 +37,8 @@ from .importer import Stopped
 
 logger = logging.getLogger(__name__)
 
-# The database as it was before the last import, beside it: without the pictures, which an import only
-# adds to.
+# The database as it was before the last import that was written and changed something, beside it:
+# without the pictures, which an import only adds to. A copy has that name in its import's folder too.
 BEFORE = "evermind.before-import.db"
 # How many steps of SQLite go by between two looks at whether the import was given up.
 _STEPS = 5_000
@@ -53,7 +57,7 @@ def write(prepared: Prepared, stop: threading.Event) -> dict:
         if not (done := written(prepared.folder.name)):
             undo(prepared.folder)
             raise
-    clear(prepared.folder)
+    _put_away(prepared.folder, the_last=True)
     return done
 
 
@@ -69,15 +73,26 @@ def written(import_id: str) -> dict | None:
 
 
 def settle() -> None:
-    """At the start of the server, before any import: what a stop left of those under way goes, and of
-    one that was written, the folder alone. Nothing it finds there keeps the server from starting."""
-    with _told_and_left("a copy of the database left half written"):
-        partial_of(db_path().with_name(BEFORE)).unlink(missing_ok=True)
+    """At the start of the server, before any import: what a stop left of one that was not written goes,
+    and one that was is put away. Nothing it finds there keeps the server from starting."""
     with _told_and_left("what imports left"):
         folders = data_dir() / "imports"
         for folder in [path for path in folders.iterdir() if path.is_dir()] if folders.is_dir() else []:
             with _told_and_left("the folder of an import"):
-                (clear if written(folder.name) else undo)(folder)
+                (_put_away if written(folder.name) else undo)(folder)
+
+
+def _put_away(folder: Path, the_last: bool = False) -> None:
+    """Of an import that was written: its copy of the database takes the place of the one kept, and the
+    folder goes. Held by another program, either of the two copies leaves it all for the next start:
+    what was written is written. ``the_last``: none was written after it. Otherwise one may have been
+    meanwhile, whose copy is there: only a newer one takes its place, and the older goes."""
+    copy, kept = folder / BEFORE, db_path().with_name(BEFORE)
+    with _told_and_left("the copy of the database before an import"):
+        if copy.exists() and (the_last or not kept.exists()
+                              or copy.stat().st_mtime_ns > kept.stat().st_mtime_ns):
+            copy.replace(kept)
+        clear(folder)
 
 
 @contextlib.contextmanager
@@ -96,57 +111,50 @@ def _write(prepared: Prepared, stop: threading.Event) -> dict:
             sqlite3.connect(db_path(), timeout=BUSY_TIMEOUT_S, isolation_level=None)) as db:
         db.execute("PRAGMA foreign_keys = ON")
         db.set_progress_handler(stop.is_set, _STEPS)
-        # One that brings nothing has nothing to go back from, and leaves the copy of the one before.
+        # One that changes nothing has nothing to go back from, and leaves the copy of the one before.
         if prepared.owed:
-            with put_once_whole(db_path().with_name(BEFORE)) as partial:
-                db.execute("VACUUM INTO ?", (str(partial),))
+            db.execute("VACUUM INTO ?", (str(prepared.folder / BEFORE),))
         # Before the transaction: SQLite attaches nothing inside one.
         db.execute("ATTACH DATABASE ? AS staged", (str(prepared.folder / STAGED),))
-        with _in_one_block(db, stop):
-            settings = settings_repo.from_rows(db.execute(settings_repo.STORED))
-            _check(db, settings)
-            no_persona = not db.execute("SELECT EXISTS (SELECT 1 FROM personas)").fetchone()[0]
-            for table in FILLED:
-                _add(db, "INSERT", table)
-            _add(db, "INSERT OR REPLACE", "imported_ids")
-            if no_persona and prepared.default_persona:
-                db.execute("UPDATE personas SET is_default = 1 WHERE id = ?", (prepared.default_persona,))
-            for setting, value in _settings(prepared, settings):
-                db.execute(settings_repo.STORE, (setting, dumps(value)))
-            db.execute(
-                "INSERT INTO imports (id, export_id, store_id, exported_at, imported_at, counts)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (done["id"], prepared.export_id, prepared.store_id, done["exported_at"],
-                 done["imported_at"], dumps(done["counts"])))
+        _hold(db, stop)
+        # All that follows is written, or none of it: left before its COMMIT, the connection takes it back
+        # as it closes.
+        settings = settings_repo.from_rows(db.execute(settings_repo.STORED))
+        _check(db, settings)
+        no_persona = not db.execute("SELECT EXISTS (SELECT 1 FROM personas)").fetchone()[0]
+        for table in FILLED:
+            _add(db, "INSERT", table)
+        _add(db, "INSERT OR REPLACE", "imported_ids")
+        if no_persona and prepared.default_persona:
+            db.execute("UPDATE personas SET is_default = 1 WHERE id = ?", (prepared.default_persona,))
+        for setting, value in _settings(prepared, settings):
+            db.execute(settings_repo.STORE, (setting, dumps(value)))
+        db.execute(
+            "INSERT INTO imports (id, export_id, store_id, exported_at, imported_at, counts)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (done["id"], prepared.export_id, prepared.store_id, done["exported_at"],
+             done["imported_at"], dumps(done["counts"])))
+        _go_on(stop)
+        # Past this, a stop is heard no more: the database takes all of it.
+        db.execute("COMMIT")
     return done
 
 
-@contextlib.contextmanager
-def _in_one_block(db: sqlite3.Connection, stop: threading.Event) -> Iterator[None]:
-    """All of what is written inside, or none of it. What is read inside is still true when it is acted
-    on: the database is held from the start, once whoever holds it has let it go, for which it waits as
-    long as a person's own write does, and no longer once ``stop`` is set."""
+def _hold(db: sqlite3.Connection, stop: threading.Event) -> None:
+    """Begins the transaction. What is read from then on is still true when it is acted on: the database
+    is held from its start, once whoever holds it has let it go, for which it waits as long as a
+    person's own write does, and no longer once ``stop`` is set."""
     waits_until = time.monotonic() + BUSY_TIMEOUT_S
     db.execute(f"PRAGMA busy_timeout = {int(_LOOK_EVERY_S * 1000)}").fetchall()
     while True:
         try:
             db.execute("BEGIN IMMEDIATE")
-            break
+            return
         except sqlite3.OperationalError as error:
             if getattr(error, "sqlite_errorcode", 0) & 0xFF != sqlite3.SQLITE_BUSY or (
                     time.monotonic() > waits_until):
                 raise
         _go_on(stop)
-    try:
-        yield
-        _go_on(stop)
-        # Past this, a stop is heard no more: the database takes all of it.
-        db.execute("COMMIT")
-    except BaseException:
-        db.set_progress_handler(None, 0)
-        if db.in_transaction:
-            db.execute("ROLLBACK")
-        raise
 
 
 def _go_on(stop: threading.Event) -> None:

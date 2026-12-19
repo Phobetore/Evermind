@@ -3,8 +3,10 @@ and whenever, and what is here already never moves."""
 
 import contextlib
 import json
+import os
 import shutil
 import sqlite3
+import sys
 import threading
 import time
 from pathlib import Path
@@ -69,9 +71,11 @@ def dump(path: Path) -> list[str]:
         return sorted(db.iterdump())
 
 
-def as_before(before: list[str], pictures: set[str]) -> bool:
-    """The database and its pictures are what they were, and nothing is left beside them."""
+def as_before(before: list[str], pictures: set[str], copied: list[str] | None = None) -> bool:
+    """The database and its pictures are what they were, the copy kept of it too, and nothing is left
+    beside them."""
     return (everything() == before and left_by_nothing(pictures)
+            and (dump(copy_of_before()) if copy_of_before().exists() else None) == copied
             and {path.name for path in data_dir().iterdir()} <= {
                 "evermind.db", "evermind.db-wal", "evermind.db-shm", "evermind.log",
                 "evermind.before-import.db", "imports", "media"})
@@ -190,13 +194,24 @@ def test_the_persona_is_marked_by_whether_there_is_one_at_the_writing():
     assert [row["is_default"] for row in here("SELECT is_default FROM personas")] == [0, 0, 0]
 
 
-def test_the_persona_is_marked_when_the_last_one_here_was_deleted_meanwhile():
-    persona_here("Alex", marked=True)
+def test_the_persona_is_marked_where_there_is_none():
     prepared = staged()
-    do("DELETE FROM personas")
     write(prepared)
     marked = here("SELECT id FROM personas WHERE is_default = 1")
     assert [row["id"] for row in marked] == [prepared.default_persona]
+
+
+def test_what_the_preview_said_would_stay_is_not_taken_though_it_went_meanwhile():
+    """The person said yes to what they had read."""
+    persona_here("Alex", marked=True)
+    set_here(global_instructions="Be brief.")
+    prepared = staged()
+    assert prepared.preview["settings_taken"] == {}
+    do("DELETE FROM personas")
+    set_here(global_instructions="")
+    write(prepared)
+    assert settings_here()["global_instructions"] == ""
+    assert here("SELECT id FROM personas WHERE is_default = 1") == []
 
 
 def tied_to(kind: str, n: int) -> tuple[staging.Prepared, str]:
@@ -215,8 +230,9 @@ def test_what_a_conversation_is_tied_to_and_is_gone_makes_the_import_stale(kind,
     delete_here(kind, next(source for source, local in local_ids(kind).items()
                            if local == _))
     before, pictures = everything(), pictures_here() - {row["name"] for row in held(prepared, "files")}
+    copied = dump(copy_of_before())
     assert refusal(lambda: write(prepared)) == {"kind": "import_stale"}
-    assert as_before(before, pictures)
+    assert as_before(before, pictures, copied)
 
 
 def test_a_built_in_way_that_plays_otherwise_now_makes_the_import_stale():
@@ -226,6 +242,17 @@ def test_a_built_in_way_that_plays_otherwise_now_makes_the_import_stale():
     set_here(play_styles={"overrides": {"immersive": {"history_limit": 7}}, "custom": []})
     before = everything()
     assert refusal(lambda: write(prepared)) == {"kind": "import_stale"}
+    assert as_before(before, set())
+
+
+def test_a_conversation_tied_to_nothing_does_not_come_in_silently():
+    """The database asks for what each row names to be there, on this connection as on every other."""
+    prepared, before = staged(), everything()
+    with contextlib.closing(sqlite3.connect(prepared.folder / staging.STAGED)) as db:
+        db.execute("UPDATE conversations SET character_id = 'nobody' WHERE title = ''")
+        db.commit()
+    with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+        write(prepared)
     assert as_before(before, set())
 
 
@@ -247,7 +274,95 @@ def test_the_database_before_is_kept_and_kept_anew_at_each_import():
     before = dump(db_path())
     brought(changed("persona", name="Irene"))
     assert dump(copy_of_before()) == before
-    assert not list(data_dir().glob("*.partial*"))
+
+
+def test_an_import_of_the_general_instructions_alone_has_its_copy():
+    """It changes something here: what is gone back to is the database before it, not before another."""
+    lines = changed("settings", global_instructions="Be brief.")
+    brought()
+    set_here(global_instructions="")
+    before = dump(db_path())
+    assert set(brought(lines)["counts"].values()) == {0}
+    assert settings_here()["global_instructions"] == "Be brief." and dump(copy_of_before()) == before
+
+
+@contextlib.contextmanager
+def holding(monkeypatch):
+    """The copy kept is held open by another program, a backup or a viewer, which Windows lets nobody
+    replace."""
+    replace = Path.replace
+
+    def held_open(path, target):
+        if Path(target).name == copy_of_before().name:
+            raise PermissionError(13, "The process cannot access the file", str(target))
+        return replace(path, target)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "replace", held_open)
+        yield
+
+
+def test_an_import_is_done_though_the_copy_kept_is_held_and_the_next_start_puts_its_own(monkeypatch, caplog):
+    brought()
+    copied, before = dump(copy_of_before()), dump(db_path())
+    prepared = staged(changed("persona", name="Irene"))
+    pictures = pictures_here()
+    with holding(monkeypatch):
+        assert write(prepared)["counts"]["personas"] == 1
+        assert dump(copy_of_before()) == copied
+        assert "the copy of the database before an import" in caplog.text and "PermissionError" in caplog.text
+        writing.settle()  # still held
+        assert prepared.folder.exists() and dump(copy_of_before()) == copied
+    writing.settle()
+    assert dump(copy_of_before()) == before
+    assert left_by_nothing(pictures) and len(here("SELECT * FROM imports")) == 2
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="elsewhere a file that is open can be replaced")
+def test_a_copy_really_held_open_does_not_fail_the_import():
+    brought()
+    copied = dump(copy_of_before())
+    with copy_of_before().open("rb"):
+        brought(changed("persona", name="Irene"))
+    assert dump(copy_of_before()) == copied
+    writing.settle()
+    assert dump(copy_of_before()) != copied and not list((data_dir() / "imports").iterdir())
+
+
+@pytest.mark.parametrize("first", ["the older", "the newer"])
+@pytest.mark.parametrize("behind", [1, 2])
+def test_a_folder_left_behind_does_not_bring_an_older_copy_back(monkeypatch, behind, first):
+    """The copy kept was held as one import was written, or as two were: the one kept in the end is that
+    of the last, whichever folder is looked at first."""
+    brought()
+    folders = []
+    for n in range(2):
+        prepared, before = staged(changed("persona", name=f"Irene {n}")), dump(db_path())
+        with holding(monkeypatch) if n < behind else contextlib.nullcontext():
+            write(prepared)
+        folders.append(prepared.folder)
+    assert [folder.exists() for folder in folders] == [True, behind == 2]
+    iterdir = Path.iterdir
+
+    def in_that_order(path):
+        found = list(iterdir(path))
+        if path.name == "imports":
+            found.sort(key=folders.index, reverse=first == "the newer")
+        return iter(found)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "iterdir", in_that_order)
+        writing.settle()
+    assert dump(copy_of_before()) == before and not list((data_dir() / "imports").iterdir())
+
+
+def test_the_copy_of_the_import_just_written_is_the_last_one_whatever_the_clock_says():
+    """That of the one before may be dated later, by a clock that was wrong then."""
+    brought()
+    os.utime(copy_of_before(), (4e9, 4e9))
+    before = dump(db_path())
+    brought(changed("persona", name="Irene"))
+    assert dump(copy_of_before()) == before
 
 
 def test_an_import_that_brings_nothing_leaves_the_copy_of_the_one_before():
@@ -276,8 +391,7 @@ def test_a_copy_that_cannot_be_written_leaves_the_one_before_and_writes_nothing(
 
     with broken_by(monkeypatch, Broken), pytest.raises(sqlite3.OperationalError):
         write(prepared)
-    assert dump(copy_of_before()) == copied
-    assert as_before(before, pictures)
+    assert as_before(before, pictures, copied)
 
 
 def test_an_import_the_disk_has_no_room_for_says_how_much_and_leaves_nothing(monkeypatch):
@@ -320,7 +434,7 @@ def breaking(at: int, error: BaseException, after: bool = False):
 def test_a_fault_at_any_step_leaves_everything_as_it_was(monkeypatch):
     """Before each thing asked of the database, then once it was done, the last one included."""
     brought()
-    before, pictures = everything(), pictures_here()
+    before, pictures, copied = everything(), pictures_here(), dump(copy_of_before())
     lines = changed("conversation", title="The storm")
     reached = set()
     for after in (False, True):
@@ -334,7 +448,7 @@ def test_a_fault_at_any_step_leaves_everything_as_it_was(monkeypatch):
                     write(prepared)
             except sqlite3.OperationalError:
                 reached.add(asked[at].split("(")[0])
-                assert as_before(before, pictures), asked[at]
+                assert as_before(before, pictures, copied), asked[at]
             else:
                 break
         else:
@@ -348,13 +462,14 @@ def test_a_fault_at_any_step_leaves_everything_as_it_was(monkeypatch):
         assert {row["name"] for row in here("SELECT wallpaper_path AS name FROM conversations")
                 if row["name"]} <= pictures_here()
         # Taken back by hand, for the faults that follow.
+        assert dump(copy_of_before()) == sorted(before)
         shutil.copyfile(copy_of_before(), db_path())
         for name in pictures_here() - pictures:
             (media_dir() / name).unlink()
         for folder in (data_dir() / "imports").iterdir():
             shutil.rmtree(folder)
         assert sorted(everything()) == sorted(before)
-        before = everything()
+        before, copied = everything(), dump(copy_of_before())
     assert len(reached) > 12 and "VACUUM INTO ?" in reached
 
 
@@ -437,7 +552,7 @@ class Stopping(threading.Event):
 
 def test_a_stop_at_any_step_leaves_everything_as_it_was(monkeypatch):
     brought()
-    before, pictures = everything(), pictures_here()
+    before, pictures, copied = everything(), pictures_here(), dump(copy_of_before())
     monkeypatch.setattr(writing, "_STEPS", 60)
     lines, ended = changed("conversation", title="The storm"), 0
     for after in range(0, 3000, 5):
@@ -446,7 +561,7 @@ def test_a_stop_at_any_step_leaves_everything_as_it_was(monkeypatch):
             write(prepared, Stopping(after))
         except importer.Stopped:
             ended += 1
-            assert as_before(before, pictures), after
+            assert as_before(before, pictures, copied), after
         else:
             break
     else:
@@ -461,9 +576,10 @@ def a_long_one(messages: int) -> staging.Prepared:
 
 @pytest.mark.parametrize("during", ["VACUUM INTO ?", "INSERT INTO main.messages"])
 def test_a_stop_is_heard_in_the_middle_of_what_takes_long(monkeypatch, during):
-    """What the database is doing is interrupted, not waited for."""
-    if during.startswith("VACUUM"):
-        write(a_long_one(6_000))
+    """What the database is doing is interrupted, not waited for, and the copy of the last import that
+    was written is still the one kept."""
+    write(a_long_one(6_000) if during.startswith("VACUUM") else staged(changed("persona", name="Ida")))
+    copied = dump(copy_of_before())
     prepared = a_long_one(6_000) if during.startswith("INSERT") else staged(changed("persona", name="Irene"))
     before, stop, interrupted = everything(), threading.Event(), []
 
@@ -482,7 +598,7 @@ def test_a_stop_is_heard_in_the_middle_of_what_takes_long(monkeypatch, during):
     with broken_by(monkeypatch, Watched), pytest.raises(importer.Stopped):
         write(prepared, stop)
     assert interrupted == [sqlite3.SQLITE_INTERRUPT]
-    assert as_before(before, pictures)
+    assert as_before(before, pictures, copied)
 
 
 def test_a_stop_is_not_heard_once_the_database_takes_it(monkeypatch):
@@ -513,6 +629,32 @@ def a_write_held():
             db.execute("COMMIT")
 
 
+def test_the_settings_are_read_once_no_one_else_can_change_them(monkeypatch):
+    """A way the person makes as the import waits for them is there beside those that come."""
+    waits, connect = threading.Event(), sqlite3.connect
+
+    class Waiting(sqlite3.Connection):
+        def execute(self, sql, *given):
+            try:
+                return super().execute(sql, *given)
+            except sqlite3.OperationalError:
+                waits.set()
+                raise
+
+    prepared = staged()
+    mine = {"id": "mine", "name": "Mine", **ways.BUILT_IN["light"]}
+    with contextlib.closing(connect(db_path(), isolation_level=None)) as db, broken_by(monkeypatch, Waiting):
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('play_styles', ?)",
+                   (json.dumps({"overrides": {}, "custom": [mine]}),))
+        thread = threading.Thread(target=write, args=(prepared,))
+        thread.start()
+        assert waits.wait(30)
+        db.execute("COMMIT")
+        thread.join(30)
+    assert settings_here()["play_styles"]["custom"] == [mine, *prepared.ways]
+
+
 def test_it_waits_for_a_write_of_the_person_s():
     prepared = staged()
     with a_write_held() as db:
@@ -541,8 +683,9 @@ def test_a_stop_while_it_waits_for_one_is_heard():
         assert thread.is_alive()
         stopped = time.monotonic()
         stop.set()
-        thread.join(10)
-        assert ended and ended[0] - stopped < 2
+        thread.join(30)
+        # Long before it would have waited no more.
+        assert ended and ended[0] - stopped < writing.BUSY_TIMEOUT_S / 2
     assert left_by_nothing(set()) and not here("SELECT * FROM imports")
 
 
@@ -601,12 +744,36 @@ def test_a_start_takes_back_what_was_not_written_and_keeps_what_was(monkeypatch)
     assert left_by_nothing(kept_pictures) and kept["id"] == here("SELECT id FROM imports")[0]["id"]
 
 
-def test_a_start_removes_a_copy_left_half_written():
-    partial = copy_of_before().with_name("evermind.before-import.db.partial")
-    partial.write_bytes(b"half a copy")
-    copy_of_before().write_bytes(b"a whole one")
+@pytest.mark.parametrize("written", [False, True])
+def test_a_server_killed_as_it_writes_leaves_the_right_copy_at_its_next_start(monkeypatch, written):
+    """That of the last import that was written: the one before it, or this one when the database had
+    taken it."""
+    brought()
+    before, copied, pictures = everything(), dump(copy_of_before()), pictures_here()
+    lines = changed("conversation", title="The storm")
+
+    class Killed(sqlite3.Connection):
+        def execute(self, sql, *given):
+            if sql == "COMMIT" and written:
+                super().execute(sql)
+            if sql == "COMMIT":
+                raise KeyboardInterrupt
+            return super().execute(sql, *given)
+
+    prepared = staged(lines)
+    with monkeypatch.context() as patched:
+        # Nothing more is done of it.
+        patched.setattr(writing, "written", lambda import_id: None)
+        patched.setattr(writing, "undo", lambda folder: False)
+        with broken_by(monkeypatch, Killed), pytest.raises(KeyboardInterrupt):
+            write(prepared)
+    assert (prepared.folder / copy_of_before().name).exists() and dump(copy_of_before()) == copied
     writing.settle()
-    assert not partial.exists() and copy_of_before().read_bytes() == b"a whole one"
+    if written:
+        assert dump(copy_of_before()) == sorted(before) != copied
+        assert left_by_nothing(pictures_here()) and moving(staged(lines))["conversations"] == (0, 3, 0)
+    else:
+        assert as_before(before, pictures, copied)
 
 
 def test_nothing_that_was_left_keeps_the_server_from_starting(monkeypatch, caplog):
@@ -616,8 +783,6 @@ def test_nothing_that_was_left_keeps_the_server_from_starting(monkeypatch, caplo
     (folders / "aa").mkdir()
     (folders / "ab").mkdir()
     (folders / "ab" / staging.STAGED).mkdir()
-    partial = copy_of_before().with_name("evermind.before-import.db.partial")
-    partial.mkdir()
     undo = staging.undo
 
     def broken(folder):

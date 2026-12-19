@@ -539,7 +539,8 @@ def test_a_built_in_way_comes_only_when_it_is_played_and_plays_otherwise_here():
 
 @pytest.mark.parametrize(("label", "name"), [
     ("Équilibré (Anna)", "Équilibré (Anna)"), ("  x ", "x"), ("y" * 70, "y" * 60), (f"{'z' * 59}  w", "z" * 59),
-    ("", "Balanced (Anna)"), ("   ", "Balanced (Anna)"), (3, "Balanced (Anna)"), (None, "Balanced (Anna)")])
+    ("", "Balanced (Anna)"), ("   ", "Balanced (Anna)"), (3, "Balanced (Anna)"), (None, "Balanced (Anna)"),
+    ("Équilibré \ud83d", "Balanced (Anna)")])  # half a character, which no database can store
 def test_the_name_of_a_built_in_way_is_the_page_s_and_no_longer_than_one_may_be(label, name):
     prepared = staged(labels={"balanced": label, "light": "Another"})
     assert [way["name"] for way in prepared.ways[2:]] == [name]
@@ -851,8 +852,10 @@ def test_the_general_instructions_come_only_where_there_are_none():
     set_here(global_instructions="   ")  # it says nothing
     assert staged().preview["settings_taken"]["global_instructions"] == 1
     set_here(global_instructions="Be brief.")
-    told = staged().preview
+    kept = staged()
+    told = kept.preview
     assert (told["settings_kept"]["global_instructions"], told["settings_taken"]) == (1, {"default_persona": 1})
+    assert kept.global_instructions == ""
     set_here(global_instructions=theirs)
     assert "global_instructions" not in staged().preview["settings_kept"]
     set_here(global_instructions="Be brief.")
@@ -904,7 +907,7 @@ def test_personas_here_and_none_marked_is_a_choice_that_stays():
     persona_here("Alex")
     prepared = staged()
     assert prepared.preview["settings_kept"]["default_persona"] == 1
-    assert "default_persona" not in prepared.preview["settings_taken"]
+    assert "default_persona" not in prepared.preview["settings_taken"] and prepared.default_persona is None
     write(prepared)
     assert here("SELECT name FROM personas WHERE is_default = 1") == []
     assert len(here("SELECT name FROM personas")) == 3
@@ -1250,6 +1253,17 @@ def test_a_journal_gone_since_it_was_seen_weighs_nothing(monkeypatch):
     assert not db_path().with_name(f"{db_path().name}-wal").exists()
     monkeypatch.setattr(Path, "exists", lambda path: True)
     assert staging.size_of_home() == db_path().stat().st_size
+
+
+def test_an_import_that_brings_the_general_instructions_alone_has_its_room_and_its_copy():
+    lines = changed("settings", global_instructions="Be brief. " * 300_000)
+    write(staged())
+    assert not staged(lines).owed
+    set_here(global_instructions="")
+    prepared = staged(lines)
+    assert moving(prepared)["conversations"] == (0, 3, 0) and not held(prepared, "imported_ids")
+    weight = staging.size_of_home()
+    assert weight + 2 * 3_000_000 < prepared.owed < weight + 2 * 3_300_000
 
 
 def test_an_import_that_brings_nothing_asks_for_no_room_to_write_it(disk):
