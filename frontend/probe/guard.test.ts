@@ -154,6 +154,52 @@ describe("what leaves", () => {
     expect(sent()).toEqual(NOTHING_SENT);
   });
 
+  test("a step whose price rose between its two clicks is refused at its Confirm, and one whose price fell goes", async () => {
+    const { guard, sent, store } = await opened();
+    await guard.setCeiling(500);
+    const priced = (outputCU: number): Catalog => ({
+      models: [{ modelName: "m", pricing: perMillion(1_000, outputCU), capabilities: { maxOutputTokens: 2_000 } }],
+      quota: { remainingCU: 1_000 },
+    });
+    const step = asking("stand-in", [{ model: "m", input: 10_000, maxTokens: 1_000 }]);
+    const asked = await guard.ask(step);
+    expect(asked.verdict).toMatchObject({ go: true, shown: 30 });
+    // The model's price of what it writes doubled on the list between the two clicks: 45, not 30.
+    store.model.setCatalog(priced(20_000));
+    await expect(guard.confirm(asked)).resolves.toMatchObject({ verdict: { go: false, why: "changed", worst: 45 } });
+    expect(sent()).toEqual(NOTHING_SENT);
+    // Halved instead: what was shown still bounds it, and it leaves.
+    store.model.setCatalog(priced(10_000));
+    const again = await guard.ask(step);
+    store.model.setCatalog(priced(5_000));
+    await expect(guard.confirm(again)).resolves.toMatchObject({ verdict: { go: true, worst: 22.5 } });
+    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
+  });
+
+  test("a step whose calls are no longer those priced at its first click is refused at its Confirm", async () => {
+    const { guard, sent, store } = await opened();
+    await guard.setCeiling(500);
+    const two = (a: number, b: number): Catalog => ({
+      models: [{ modelName: "a", pricing: perMillion(1_000, a) }, { modelName: "b", pricing: perMillion(1_000, b) }],
+      quota: { remainingCU: 1_000 },
+    });
+    // The cheapest of the list, as a measure picks it.
+    const step = {
+      ...asking("stand-in", []),
+      spends: (catalog: Catalog) => {
+        const out = (name: string) => (catalog.models.find((e) => e.modelName === name)!.pricing as { outputCU: number }).outputCU;
+        return [{ model: out("a") <= out("b") ? "a" : "b", input: 10_000, maxTokens: 1_000 }];
+      },
+    };
+    store.model.setCatalog(two(10_000, 20_000));
+    const asked = await guard.ask(step);
+    expect(asked.verdict).toMatchObject({ go: true, shown: 30 });
+    // Now b is the cheaper, and cheaper than what was shown: still not the call confirmed.
+    store.model.setCatalog(two(30_000, 5_000));
+    await expect(guard.confirm(asked)).resolves.toMatchObject({ verdict: { go: false, why: "changed", worst: 22.5 } });
+    expect(sent()).toEqual(NOTHING_SENT);
+  });
+
   test("what the session spent is read from the balance, and counts what was spent outside the probe", async () => {
     const { guard, balance } = await opened();
     await guard.setCeiling(60);
@@ -174,13 +220,21 @@ describe("what leaves", () => {
   });
 
   test("only quotaShape may pass the ceiling, and only above 1.5 times the balance", async () => {
-    const { guard, sent, balance } = await opened(300);
+    const { guard, sent } = await opened(300);
     await guard.setCeiling(60);
     // Its worst cost, 65,536 tokens written: far over the ceiling, and over 1.5 times the 300 left,
     // so the host refuses it before any model. Shown: what it would cost if the host let it through.
     const spends = [{ model: "m", input: 100, maxTokens: 65_536 }];
     const ifServed = [{ model: "m", input: 100, maxTokens: 64 }];
-    const shape = { ...asking(guard.PAST_CEILING, spends), ifServed };
+    // As the measure does: it streams only when let past, and otherwise says it skipped.
+    const shape = {
+      ...asking(guard.PAST_CEILING, spends), ifServed,
+      run: async (host: AnnaHost, judged: { past: boolean }) => {
+        if (!judged.past) return { skipped: true };
+        await host.llm.complete({ messages: [{ role: "user", content: "Answer with one word." }], maxTokens: 10 }, null);
+        return { skipped: false };
+      },
+    };
     expect(guard.PAST_CEILING).toBe("quotaShape");
     const asked = await guard.ask(shape);
     expect(asked.verdict).toMatchObject({ go: true, past: true });
@@ -189,15 +243,45 @@ describe("what leaves", () => {
     expect(asked.verdict.shown).toBeCloseTo((0.1 + 0.64) * 1.5);
     // Any other name, the same numbers: refused.
     expect((await guard.ask({ ...asking("thinking", spends), ifServed })).verdict).toMatchObject({ go: false });
-    // quotaShape itself, when 1.5 times the balance is above its worst cost: refused like any step.
-    balance(1_000);
-    await guard.setCeiling(60);
-    expect((await guard.ask(shape)).verdict).toMatchObject({ go: false, why: "floor" });
-    expect(sent()).toEqual(NOTHING_SENT);
     // Back under: confirmed, it leaves.
+    await expect(guard.confirm(asked)).resolves.toMatchObject({ verdict: { go: true, past: true }, result: { skipped: false } });
+    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
+  });
+
+  test("quotaShape within 1.5 times the balance is not let past: it goes with nothing priced, and sends nothing", async () => {
+    const { guard, sent, balance } = await opened(1_000);
+    const spends = [{ model: "m", input: 100, maxTokens: 65_536 }];
+    const ifServed = [{ model: "m", input: 100, maxTokens: 64 }];
+    const shape = {
+      ...asking(guard.PAST_CEILING, spends), ifServed,
+      run: async (host: AnnaHost, judged: { past: boolean }) => {
+        if (!judged.past) return { skipped: true };
+        await host.llm.complete({ messages: [{ role: "user", content: "Answer with one word." }], maxTokens: 10 }, null);
+        return { skipped: false };
+      },
+    };
+    // Its worst cost, some 983, over the balance but within 1.5 times it: the host could take it to
+    // the model, so it is never let past the ceiling.
+    for (const left of [700, 1_000]) {
+      balance(left);
+      await guard.setCeiling(60);
+      const asked = await guard.ask(shape);
+      expect(asked.verdict, `balance ${left}`).toMatchObject({ go: true, past: false, shown: 0 });
+      await expect(guard.confirm(asked)).resolves.toMatchObject({ verdict: { go: true, past: false }, result: { skipped: true } });
+    }
+    expect(sent()).toEqual(NOTHING_SENT);
+    // Let past at its first click, no longer at its second: not what was confirmed.
     balance(300);
     await guard.setCeiling(60);
-    await guard.confirm(await guard.ask(shape));
-    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
+    const asked = await guard.ask(shape);
+    expect(asked.verdict).toMatchObject({ go: true, past: true });
+    balance(1_000);
+    await expect(guard.confirm(asked)).resolves.toMatchObject({ verdict: { go: false, why: "changed" } });
+    // And the other way: skipped when asked, past when confirmed.
+    const skipped = await guard.ask(shape);
+    expect(skipped.verdict).toMatchObject({ go: true, past: false });
+    balance(300);
+    await expect(guard.confirm(skipped)).resolves.toMatchObject({ verdict: { go: false, why: "changed" } });
+    expect(sent()).toEqual(NOTHING_SENT);
   });
 });

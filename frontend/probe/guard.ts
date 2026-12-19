@@ -43,7 +43,7 @@ export type ModelStep = {
   run: (host: AnnaHost, judged: Judged) => Promise<Record<string, unknown>>;
 };
 
-export type Refusal = "no model" | "unpriced" | "no balance" | "no ceiling" | "ceiling" | "floor" | "not asked";
+export type Refusal = "no model" | "unpriced" | "no balance" | "no ceiling" | "ceiling" | "floor" | "not asked" | "changed";
 export type Verdict =
   | { go: true; worst: number; shown: number; balance: number; spent: number; past: boolean }
   | { go: false; why: Refusal; worst: number | null; balance: number | null; spent: number | null };
@@ -121,38 +121,61 @@ async function judge(host: AnnaHost, step: ModelStep, input?: string): Promise<{
   if (set === null) return refused("no ceiling");
   const spent = set.start - balance;
   const ifServed = step.ifServed === undefined ? null : callsOf(step.ifServed, catalog, input);
-  const past = step.name === PAST_CEILING && ifServed !== null && worst > MARGIN * balance;
+  const allowedPast = step.name === PAST_CEILING && ifServed !== null;
+  const past = allowedPast && worst > MARGIN * balance;
+  const go = (shown: number) => ({
+    verdict: { go: true as const, worst, shown, balance, spent, past },
+    judged: { catalog, spends, ...(input === undefined ? {} : { input }), past },
+  });
+  // Within 1.5 times the balance the host could take it to the model: it is not run, so nothing is
+  // priced, and it says it skipped.
+  if (allowedPast && !past) return go(0);
   // Past the ceiling, what is held to it is what the step costs if the host does serve it.
   const shown = past ? worstOf(catalog, ifServed!) : worst;
   if (shown === null) return refused("unpriced", spent);
   if (balance - shown < FLOOR) return refused("floor", spent);
   if (spent + shown > set.ceiling) return refused("ceiling", spent);
-  return {
-    verdict: { go: true, worst, shown, balance, spent, past },
-    judged: { catalog, spends, ...(input === undefined ? {} : { input }), past },
-  };
+  return go(shown);
 }
 
-/** Each step allowed by `ask`, until its confirmation: one confirmation each. */
-const allowed = new WeakSet<Asked>();
+/** What the first click priced: the calls, whether they were let past, and the cost shown. */
+type Priced = { spends: Spend[]; past: boolean; shown: number };
+
+/** Each step allowed by `ask`, with what it priced, until its confirmation: one confirmation each. */
+const allowed = new WeakMap<Asked, Priced>();
+
+const callKey = ({ model, input, maxTokens, session }: Spend) =>
+  JSON.stringify([model, input, maxTokens ?? null, session ?? false]);
+
+/** Whether the calls judged at the second click are those priced at the first, at no higher cost. */
+const unchanged = (priced: Priced, now: Judged, shown: number) =>
+  priced.past === now.past && shown <= priced.shown
+  && priced.spends.length === now.spends.length && priced.spends.every((spend, i) => callKey(spend) === callKey(now.spends[i]));
 
 /** The first click: the worst cost, judged against the balance now, with what is typed beside the
  *  button, which the confirmation keeps. Nothing is sent. */
 export async function ask(step: ModelStep, input?: string): Promise<Asked> {
-  const asked = { step, verdict: (await judge(await connect(), step, input)).verdict, ...(input === undefined ? {} : { input }) };
-  if (asked.verdict.go) allowed.add(asked);
+  const { verdict, judged } = await judge(await connect(), step, input);
+  const asked = { step, verdict, ...(input === undefined ? {} : { input }) };
+  if (verdict.go && judged) allowed.set(asked, { spends: judged.spends, past: judged.past, shown: verdict.shown });
   return asked;
 }
 
 /** The second click: judged again on the balance read just before, then run, then the balance read
- *  again. Only what `ask` allowed, once. */
+ *  again. Only what `ask` allowed, once, and only the calls it priced at no more than it showed: a
+ *  list that changed in between could pick another model, or price the same one higher. */
 export async function confirm(asked: Asked): Promise<{ verdict: Verdict; result?: Record<string, unknown>; after?: number | null }> {
-  if (!allowed.delete(asked)) {
+  const priced = allowed.get(asked);
+  allowed.delete(asked);
+  if (!priced) {
     return { verdict: { go: false, why: "not asked", worst: null, balance: null, spent: null } };
   }
   const host = await connect();
   const { verdict, judged } = await judge(host, asked.step, asked.input);
   if (!verdict.go || !judged) return { verdict };
+  if (!unchanged(priced, judged, verdict.shown)) {
+    return { verdict: { go: false, why: "changed", worst: verdict.worst, balance: verdict.balance, spent: verdict.spent } };
+  }
   const result = await asked.step.run(host, judged);
   return { verdict, result, after: (await read(host)).balance };
 }
