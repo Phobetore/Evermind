@@ -91,8 +91,11 @@ const isTextOrNull = (value: unknown) => value === null || isText(value);
 const isPlaceOrNull = (value: unknown) => value === null || Number.isInteger(value);
 const isMode = (value: unknown) => value === "send" || value === "regenerate" || value === "continue";
 
-const isAsked = (asked: unknown) =>
-  isObject(asked) && isText(asked.at) && isText(asked.day) && Number.isInteger(asked.attempt) && Number.isInteger(asked.tokens_in);
+const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
+
+/** Whether a page can end the line of a call by what its root says of when it left. */
+const isAsked = (asked: unknown): asked is Asked =>
+  isObject(asked) && Number.isFinite(Date.parse(String(asked.at))) && /^\d{4}-\d\d-\d\d$/.test(String(asked.day)) && isCount(asked.attempt) && isCount(asked.tokens_in);
 
 /** Whether this is a turn as this edition reads one, each of its fields. */
 function isTurn(turn: unknown): turn is TurnRecord {
@@ -103,7 +106,6 @@ function isTurn(turn: unknown): turn is TurnRecord {
     && [turn.client_id, turn.session, turn.stream_id].every(isTextOrNull)
     && (turn.seconds === undefined || typeof turn.seconds === "number")
     && [turn.thinking, turn.capped, turn.placed].every((field) => field === undefined || typeof field === "boolean")
-    && (turn.asked === undefined || isAsked(turn.asked))
     && Array.isArray(turn.cut_at) && turn.cut_at.every(isText)
     && isObject(names) && isText(names.char) && isText(names.user)
     && isObject(base) && Number.isInteger(base.index)
@@ -117,10 +119,15 @@ const isEnd = (last: unknown): last is NonNullable<TurnRoot["last"]> =>
 
 /** The root with what it holds that can be read: a turn written by hand or broken is no turn, and
  *  the next one is written in its place, as an end that cannot be read is none. The story beside it is
- *  whole, and opens. */
+ *  whole, and opens. `asked` serves the line of its call alone: broken, it goes, and the turn stays. */
 export function sound(root: TurnRoot): TurnRoot {
   const turn = root.turn === null || isTurn(root.turn);
   const last = root.last === null || isEnd(root.last);
+  if (root.turn && turn && root.turn.asked !== undefined && !isAsked(root.turn.asked)) {
+    const { asked, ...rest } = root.turn;
+    void asked;
+    return { turn: rest, last: last ? root.last : null };
+  }
   return turn && last ? root : { turn: turn ? root.turn : null, last: last ? root.last : null };
 }
 

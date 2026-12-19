@@ -804,12 +804,10 @@ describe("a root of a turn written by hand, or broken", () => {
     ["a turn and an end both broken", { turn: { run_id: 5, partial: null }, last: { kind: 42 } }],
     ["an end broken", { turn: null, last: { kind: 42, message: {} } }],
     ...["client_id", "mode", "reply_id", "base", "session", "run_id", "stream_id", "model", "names", "cut_at", "partial", "seconds", "thinking",
-      "capped", "placed", "asked", "beat", "page", "window"].map((field): [string, unknown] => [`a turn whose ${field} is of another kind`, { turn: { ...TURN, [field]: { odd: 1 } }, last: null }]),
+      "capped", "placed", "beat", "page", "window"].map((field): [string, unknown] => [`a turn whose ${field} is of another kind`, { turn: { ...TURN, [field]: { odd: 1 } }, last: null }]),
     ...["target", "at", "index", "answering", "answering_at"].map((field): [string, unknown] =>
       [`a turn whose base has an odd ${field}`, { turn: { ...TURN, base: { ...TURN.base, [field]: [] } }, last: null }]),
     ...["char", "user"].map((field): [string, unknown] => [`a turn with an odd name, ${field}`, { turn: { ...TURN, names: { ...TURN.names, [field]: 3 } }, last: null }]),
-    ...["at", "day", "attempt", "tokens_in"].map((field): [string, unknown] =>
-      [`a turn whose ask has an odd ${field}`, { turn: { ...TURN, asked: { ...TURN.asked, [field]: [] } }, last: null }]),
     ["a turn with an odd mark", { turn: { ...TURN, cut_at: [3] }, last: null }],
     ...["kind", "message", "mode", "reason", "resource", "unwritten"].map((field): [string, unknown] =>
       [`an end whose ${field} is of another kind`, { turn: null, last: { ...END, [field]: { odd: 1 } } }]),
@@ -826,6 +824,32 @@ describe("a root of a turn written by hand, or broken", () => {
     await send(a, id, "Hello?");
     await until(() => ended(store, id));
     expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello?", "Fresh bread."]);
+  });
+
+  // It serves the line of its call in Spending, and nothing of the reply: damaged, it must not cost her one.
+  test.each<[string, unknown]>([
+    ["null", null], ["a word", "yesterday"], ["a list", []], ["a date nobody reads", { ...TURN.asked, at: "yesterday" }], ["no date", { ...TURN.asked, at: undefined }],
+    ["a day nobody reads", { ...TURN.asked, day: "yesterday" }], ["a day written otherwise", { ...TURN.asked, day: "30 Nov 2026" }], ["a day no calendar has", { ...TURN.asked, day: "2026-13-45" }],
+    ["no rank", { ...TURN.asked, attempt: undefined }], ["half a rank", { ...TURN.asked, attempt: 0.5 }],
+    ["a prompt counted as nothing", { ...TURN.asked, tokens_in: null }], ["a prompt counted below nothing", { ...TURN.asked, tokens_in: -5 }],
+  ])("what a root says of when its call left is left out when it is %s, and the reply is read back all the same, with no line", async (_, asked) => {
+    const { store, a, id } = await scene();
+    a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise(() => {}) : undefined);
+    store.model.queue("run", { pieces: words(40), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    const { turn } = await rootOf(store, id);
+    await server(store).set({ key: `t/${id}`, value: { turn: { ...turn, asked }, last: null }, metadata: { run: turn!.run_id } });
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    const seen = watch(b, id);
+    await until(() => seen.over, 5 * MINUTE);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect((await messagesOf(b, id)).at(-1)!.content).toBe(words(40).join("").trimEnd());
+    expect((await rootOf(store, id)).last).toBeNull();
+    expect((await server(store).list({ prefix: "spend/" })).items).toEqual([]);
   });
 
   test("an end broken beside a turn under way takes nothing from that turn: no other page has it, and one reply is written", async () => {
