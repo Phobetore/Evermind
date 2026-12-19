@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, openPanel, rootAt, t, withPortrait, wordPieces } from "./fixtures";
+import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, openPanel, rootAt, settled, t, withPortrait, wordPieces } from "./fixtures";
 
 /**
  * The pages that did not fit a small phone at a very large text size: 320 by 640, with a root of
@@ -18,6 +18,30 @@ async function large(page: Page, locale: string) {
 
 async function at32(page: Page) {
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
+}
+
+/** What `misfits` says of a small control whose reach a touch screen widens to 44 px around it
+ *  (`.touch-target`), when that reach is all that is wider than its box: nothing of it is drawn.
+ *  Each line as `misfits` words it, for that control alone. */
+async function reachesOnly(page: Page, within: string): Promise<string[]> {
+  return page.evaluate((selector) => {
+    const lines: string[] = [];
+    // Through the sheet's own rules: the page's policy refuses a style element added to it.
+    const style = new CSSStyleSheet();
+    style.replaceSync("[data-reach-probe]::after { display: none !important }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, style];
+    for (const el of document.querySelector(selector)!.querySelectorAll<HTMLElement>("button.touch-target")) {
+      const wide = el.scrollWidth;
+      if (wide <= el.clientWidth + 1) continue;
+      el.setAttribute("data-reach-probe", "");
+      const drawn = el.scrollWidth;
+      el.removeAttribute("data-reach-probe");
+      const name = (el.textContent?.trim() || el.getAttribute("aria-label") || el.tagName).slice(0, 40);
+      if (drawn <= el.clientWidth + 1) lines.push(`"${name}" ${wide} wide in ${el.clientWidth}`);
+    }
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== style);
+    return lines;
+  }, within);
 }
 
 /** A character with a conversation that has a reply, so that her page lists it. */
@@ -133,6 +157,60 @@ for (const locale of [...LOCALES, "es"] as const) {
     const cut = async () => (await misfits(page, "aside:has(textarea)", { words: true }))
       .filter((line) => boxes.some((said) => line.startsWith(`the placeholder "${said.slice(0, 40)}"`)));
     await expect.poll(cut).toEqual([]);
+  });
+
+  // Every part it draws there: a portrait, the facts sent with the last reply, one the memory
+  // corrected with what it said before, the forgotten opened, a summary and a directive being typed, and the
+  // card's scene.
+  test(`a conversation's panel with every part shown fits a phone at either text size, in ${locale}`, async ({ context, request }) => {
+    const card = await makeCharacter(request, { scenario: "{{user}} meets {{char}} at the lighthouse." });
+    await withPortrait(request, card.id);
+    const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: card.id } })).json();
+    const remember = async () => expect((await request.post(
+      `${API}/api/conversations/${convo.id}/memories/extract`, { timeout: 60_000 })).ok()).toBe(true);
+    await chat(request, { conversation_id: convo.id, mode: "send", content: "First question." });
+    await remember();
+    await chat(request, { conversation_id: convo.id, mode: "send", content: "MOCK_CORRECTS" });
+    await remember();
+    const facts: { id: string; previous_content: string | null; corrected_at: number | null }[] =
+      await (await request.get(`${API}/api/conversations/${convo.id}/memories`)).json();
+    const corrected = facts.find((fact) => fact.previous_content)!;
+    await request.delete(`${API}/api/memories/${facts.find((fact) => fact !== corrected)!.id}`);
+    for (const root of ["16px", "32px"]) {
+      for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+        const page = await context.newPage();
+        await inLocale(page, locale);
+        await page.addInitScript(rootAt, root);
+        await page.setViewportSize(size);
+        await page.goto(`/#/chat/${convo.id}`);
+        await expect(page.locator("textarea").first()).toBeVisible();
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
+        const panel = await openPanel(page, locale);
+        const badge = t("chat.panel.facts.correctedBadge", { number: corrected.corrected_at! + 1 }, locale);
+        await panel.getByRole("button", { name: badge, exact: true }).click();
+        await expect(panel.locator("[data-fact-before]")).toBeVisible();
+        await panel.locator("details summary").click();
+        await expect(panel.locator("details li")).toHaveCount(1);
+        await expect(panel.locator("[data-fact-chips]")).toBeVisible();
+        await expect(panel.getByText("at the lighthouse", { exact: false })).toBeVisible();
+        // A summary and a directive being typed, for their buttons: the directive last, as it is
+        // saved once its box loses the focus.
+        await panel.getByRole("textbox", { name: t("chat.panel.summary.title", undefined, locale), exact: true }).fill("Vane waits.");
+        await panel.getByRole("textbox", { name: t("chat.panel.directive.title", undefined, locale), exact: true }).fill(`Keep it short, at ${size.width}px with ${root}.`);
+        for (const button of ["summary.saveButton", "directive.applyButton"]) {
+          await expect(panel.getByRole("button", { name: t(`chat.panel.${button}`, undefined, locale), exact: true })).toBeVisible();
+        }
+        // Measured where it has come to rest, not while it rises.
+        await settled(page);
+        // The close button and each fact's pin and ✕ are small to look at and reached by a thumb
+        // over 44 px around them, on purpose: that reach, drawn nowhere, is no word or icon cut.
+        const reaches = await reachesOnly(page, "aside:has(textarea)");
+        const found = (await misfits(page, "aside:has(textarea)", { words: true, syllables: true }))
+          .filter((line) => !reaches.includes(line));
+        expect.soft(found, `at ${size.width}px, root ${root}`).toEqual([]);
+        await page.close();
+      }
+    }
   });
 
   test(`the folded buttons beside the box name the first two modes whole, in ${locale}`, async ({ page, request }) => {

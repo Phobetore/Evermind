@@ -1,0 +1,47 @@
+{
+  "csp": {
+    "source": "documented",
+    "as_of": "2026-11-04",
+    "note": "The platform's base policy for an app's page. Where its documentation writes script-src 'self' <sdk-origin>, the frame was measured on the platform's own origin, the one that serves the SDK: 'self' covers both, and a placeholder would be an invalid source in a header.",
+    "directives": {
+      "default-src": ["'none'"],
+      "img-src": ["'self'", "data:", "blob:"],
+      "font-src": ["'self'", "data:"],
+      "media-src": ["'self'", "blob:"],
+      "connect-src": ["'self'"],
+      "style-src": ["'self'", "'unsafe-inline'"],
+      "script-src": ["'self'"],
+      "worker-src": ["'self'", "blob:"],
+      "form-action": ["'self'"],
+      "frame-ancestors": ["'self'"],
+      "base-uri": ["'self'"]
+    }
+  },
+  "sandbox": {
+    "source": "measured",
+    "as_of": "2026-11-10",
+    "note": "The frame the platform opens an app in, as it was found, not as documented: same origin as the platform, no modal dialogs of the browser, downloads allowed, and no feature granted.",
+    "value": "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads",
+    "allow": ""
+  },
+  "bundle": {
+    "source": "documented",
+    "as_of": "2026-11-04",
+    "entry": "index.html",
+    "maxFiles": 2000,
+    "adviseFiles": 200,
+    "maxFileBytes": 10485760,
+    "maxTotalBytes": 52428800,
+    "path": "^[A-Za-z0-9_./\\-]+$",
+    "types": [
+      ".html", ".css", ".js", ".mjs", ".json", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif",
+      ".woff", ".woff2", ".ttf", ".otf", ".wasm", ".txt", ".mp3", ".wav", ".ogg", ".mp4", ".webm"
+    ]
+  },
+  "cli": {
+    "source": "measured",
+    "as_of": "2026-10-31",
+    "note": "The version of the platform's own tool that known-warnings.json was written against. It is never a dependency here: whoever pushes the package runs it themselves, before each push.",
+    "version": "0.1.63"
+  }
+}

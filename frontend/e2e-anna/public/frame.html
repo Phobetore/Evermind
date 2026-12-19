@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <!-- The platform's page sets the viewport; only the edition's page, in the frame, has none. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Frame</title>
+    <!-- The stand-in of the platform's page around an app: the edition in a frame of the whole page,
+         with the sandbox and the grants the platform's frame was found with
+         (integrations/anna/platform.json, which platform.spec.ts holds it to). -->
+    <style>
+      html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; }
+    </style>
+  </head>
+  <body>
+    <iframe
+      src="./index.html#/"
+      title="Evermind"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+      allow=""
+    ></iframe>
+  </body>
+</html>
