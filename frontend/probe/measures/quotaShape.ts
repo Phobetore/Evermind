@@ -1,7 +1,8 @@
 /** How the host refuses a call it could not pay for: its code and what it says with it, and whether
- *  the refusal comes before any piece of text or inside the stream (the edition asks again, smaller,
- *  only on one that comes before). A stream that may write 65,536 tokens on the dearest model, which
- *  the host is documented to refuse before any model when the balance cannot cover it. */
+ *  the refusal comes before any piece of text (the edition asks again, smaller, only on one that
+ *  comes before). A stream that may write 65,536 tokens on the dearest model, which the host is
+ *  documented to refuse before any model when the balance cannot cover it. A first piece says it was
+ *  served after all: the stream is left there, priced as it is for a few words only. */
 import type { Catalog, Thinking } from "@/data/anna/host";
 import { THINKING_OFF } from "@/data/anna/model";
 import { OUTPUT_UNSAID, PAST_CEILING, type ModelStep } from "../guard";
@@ -64,7 +65,12 @@ export const quotaShapeStep: ModelStep = {
         leave.signal, null,
       );
       for await (const frame of frames) {
-        if (frame.event === "model_token") chunks++;
+        // Served after all: not refused before any piece, and priced for a few words, not for the
+        // 65,536 tokens it may write.
+        if (frame.event === "model_token") {
+          chunks++;
+          break;
+        }
         if (frame.event === "error") refused = refusalOf(frame);
         if (frame.event === "complete") served = { usage: frame.usage ?? null, stopReason: frame.stopReason ?? null, _meta: frame._meta ?? null };
       }
@@ -75,7 +81,7 @@ export const quotaShapeStep: ModelStep = {
     }
     return {
       model, thinking, past, chunks, served,
-      refused: refused && { where: chunks === 0 ? "before any chunk" : "in the stream", ...refused },
+      refused: refused && { where: "before any chunk", ...refused },
     };
   },
 };

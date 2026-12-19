@@ -387,12 +387,22 @@ describe("the measures", () => {
       refused: { where: "before any chunk", name: "Error", code: "quota_exceeded", message: "quota_exceeded", data },
     });
 
-    // The shape typed beside it, and a refusal that comes once the stream has begun.
+    // The shape typed beside it; a piece written first says it was not refused before any.
     const second = await opened(listing(300));
     second.store.model.queue("stream", { pieces: ["O"], firstAfter: 100, fail: { code: "quota_exceeded", after: 1 } });
     await second.run("quotaShape", '{ "effort": "none" }');
     expect(second.args("stream")[0]).toMatchObject({ thinking: { effort: "none" } });
-    expect(second.result("quotaShape")).toMatchObject({ chunks: 1, refused: { where: "in the stream", code: "quota_exceeded" } });
+    expect(second.result("quotaShape")).toMatchObject({ chunks: 1, refused: null });
+  });
+
+  test("quotaShape served after all leaves its stream at the first piece, before the model writes on", async () => {
+    const { store, run, result } = await opened(listing(300));
+    store.model.queue("stream", { pieces: ["O", "K", "."], firstAfter: 100, every: MINUTE });
+    await run("quotaShape");
+    expect(result("quotaShape")).toMatchObject({ past: true, chunks: 1, served: null, refused: null });
+    // Left a minute before the second piece would have come.
+    const [stream] = store.model.streams;
+    expect(Date.now() - stream.at).toBeLessThan(MINUTE);
   });
 
   test("quotaShape is skipped, with nothing sent, when the host would not refuse it before the model", async () => {
