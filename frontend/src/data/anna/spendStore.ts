@@ -213,6 +213,9 @@ function endOf(kept: Line, line: Line): Line {
   return asToday(over);
 }
 
+/** Whether an end leaves the line as it is kept. */
+const stands = (kept: Line, { first }: Ending): boolean => first === true && kept.outcome !== "running";
+
 type Change = (lines: readonly Line[]) => { changed: number; lines: Line[] };
 /** The names this page was asked to take away and the cards it was asked to name, and when. */
 const renamed: { at: string; change: Change }[] = [];
@@ -230,9 +233,10 @@ const atMost = (work: Promise<unknown> | undefined, ms: number): Promise<unknown
 const TURN_MS = 30_000;
 
 /** Writes a line under this page's key of its day, and says which. An end that finds it there ends it in
- *  its place; one that does not adds it, and names it taken. A beginning that comes after its end changes
- *  nothing there; under another key it is a copy left running, which counts nowhere. */
-async function put(line: Line, as: "begun" | "ended"): Promise<string> {
+ *  its place, as its beginning may land after it was looked for, and another page end it meanwhile; one that
+ *  does not adds it, and names it taken. A beginning that comes after its end changes nothing there; under
+ *  another key it is a copy left running, which counts nowhere. */
+async function put(line: Line, as: "begun" | "ended", how: Ending = {}): Promise<string> {
   for (;;) {
     const again = as === "ended" ? tried.get(line.id) : undefined;
     const mine = again ?? ownOf(line.day);
@@ -242,7 +246,7 @@ async function put(line: Line, as: "begun" | "ended"): Promise<string> {
         const { lines, taken }: Pick<DayRoot, "lines" | "taken"> = root ?? { lines: {}, taken: [] };
         const kept = lines[line.id];
         refused = !kept && !again && mine.left;
-        if (refused || (kept && as === "begun")) return undefined;
+        if (refused || (kept && (as === "begun" || stands(kept, how)))) return undefined;
         const next: DayRoot = {
           day: line.day, w: mine.w, lines: { ...lines, [line.id]: kept ? endOf(kept, line) : asToday(line) },
           taken: kept || as === "begun" ? taken : [...taken, line.id],
@@ -275,7 +279,7 @@ async function endUnder(key: string, line: Line, how: Ending, patient: boolean):
     await orNone(kv.update<DayRoot>(key, (root) => {
       const kept = root?.lines[line.id];
       there = kept !== undefined;
-      return root && kept && !(how.first && kept.outcome !== "running") ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
+      return root && kept && !stands(kept, how) ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
     }, { meta: sumsOf, turn: patient ? undefined : TURN_MS }), null);
   } catch (error) {
     if (!(error instanceof kv.NotSent)) {
@@ -352,7 +356,7 @@ async function settled(id: string): Promise<void> {
   const key = await inPlace(line, how);
   const left = key === null && (how.begun || (await wasCleared(line, how)));
   if (left) landed.delete(id);
-  else landed.set(id, key ?? (await put(line, "ended")));
+  else landed.set(id, key ?? (await put(line, "ended", how)));
   // One left for want of its beginning may still be ended, once that has landed.
   if (!left || !how.begun) ended.add(id);
   tried.delete(id);

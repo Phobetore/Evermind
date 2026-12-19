@@ -495,6 +495,31 @@ describe("an end only where it is wanted", () => {
     expect(lineIn(await kept(store), "a1").map(({ cost }) => cost)).toEqual([0.31]);
   });
 
+  test("nor of one written between its look for the line and its own write, the beginning having landed since", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    const gates = { begin: () => {}, look: () => {} };
+    const held = { begin: new Promise<void>((resolve) => (gates.begin = resolve)), look: new Promise<void>((resolve) => (gates.look = resolve)) };
+    a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? held.begin : undefined);
+    void a.spend.begin(line);
+    await settled();
+    // It looks for its line before that has landed: nowhere, and is told so a moment later.
+    a.host.afterCall = (call, key) => (call === "list" && key.startsWith("spend/") ? held.look : undefined);
+    void a.spend.end(over(line, guess), { first: true });
+    await pass(61_000);
+    expect(a.calls.filter(({ call, key }) => call === "list" && key.startsWith("spend/"))).toHaveLength(3);
+    gates.begin();
+    await settled();
+    await b.spend.end(over(line, exact), { over: true });
+    const before = await kept(store);
+    expect(lineIn(before, "a1").map(({ cost }) => cost)).toEqual([0.31]);
+    gates.look();
+    await pass(5_000);
+    expect(await kept(store)).toEqual(before);
+  });
+
   test("asked for only where the call began, it adds no line for one found nowhere", async () => {
     fakeClock();
     const store = new FakeStore();
