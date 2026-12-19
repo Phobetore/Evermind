@@ -15,6 +15,9 @@ test("the probe's page is a section of the shell's main, its controls a thumb's 
   expect(controls.length).toBeGreaterThan(10);
   // 44 px at least, the height the edition gives every control a finger presses.
   expect(controls.filter((control) => !/class="[^"]*\bmin-h-11\b/.test(control))).toEqual([]);
+  // A class said once.
+  const classes = [...html.matchAll(/class="([^"]*)"/g)].map((match) => match[1].split(/\s+/));
+  expect(classes.filter((names) => new Set(names).size !== names.length)).toEqual([]);
   const placeholders = [...html.matchAll(/placeholder="([^"]*)"/g)].map((match) => match[1].replace(/&#x27;/g, "'"));
   expect(placeholders.length).toBeGreaterThan(5);
   expect(placeholders.filter((text) => text.length > PLACEHOLDER_MAX)).toEqual([]);

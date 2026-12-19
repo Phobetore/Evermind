@@ -31,7 +31,7 @@ export function ProbePage() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="w-full min-h-11 w-full rounded border border-ink-600 bg-transparent px-2 py-1 text-sm"
+                className="w-full min-h-11 rounded border border-ink-600 bg-transparent px-2 py-1 text-sm"
                 value={typed[row.name] ?? ""}
                 onChange={(event) => setTyped((was) => ({ ...was, [row.name]: event.target.value }))}
               />
