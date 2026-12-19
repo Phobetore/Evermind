@@ -19,6 +19,7 @@ import asyncio
 import json
 import logging
 import math
+import sqlite3
 from collections.abc import Callable, Coroutine
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -27,7 +28,7 @@ from typing import Any, Literal, Self
 
 import httpx
 
-from ..db import _connect
+from ..db import BUSY_TIMEOUT_S, _connect
 from ..prompting.tokens import cached_of, counts_of, tokens_of_chars
 from ..providers.base import LIST_DELAYS, CallFigures, Provider, ProviderError
 from ..providers.catalog import at_home_free, family_of, is_loopback
@@ -268,9 +269,20 @@ def _forget(task: asyncio.Task) -> None:
         task.exception()
 
 
-# How long a call's end waits for the database: past it the end is given up, said in the log,
-# and the next start ends the row, as for a process killed. A stop must never hang on it.
+# How long a call's end waits for the database: past it the end is kept by the process and
+# written again later, in the background. A reply or a stop must never hang on it.
 END_WAITS_S = 5
+# When an end the database could not take is tried again, each try waiting as long as any
+# write. Past the last, or at the server's stop, it is given up, said in the log, and the next
+# start ends the row, as for a process killed.
+END_AGAIN_AFTER_S = (5, 30, 120)
+
+# The ends the database could not take yet, by row id: the process alone holds them.
+_ends_kept: dict[str, dict] = {}
+# The waits before their next try, which the server's stop cuts short for one last try.
+_naps: set[asyncio.Task] = set()
+# While the server stops: a try waits END_WAITS_S at most, and no end is kept for later.
+_stopping = False
 
 
 async def _write(sql: str, params: tuple | dict, *, busy_timeout: float | None = None) -> int:
@@ -301,7 +313,94 @@ _INSERT = (f"INSERT INTO calls ({', '.join(_COLUMNS)})"
 _ENDED = ("ended_at", "outcome", "status", "model_served", "upstream", "generation_id",
           "tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write", "tokens_reasoning",
           "tokens_source", "cost", "cost_upstream", "cost_source", "usage_raw", "cut")
-_END = (f"UPDATE calls SET {', '.join(f'{c} = :{c}' for c in _ENDED)} WHERE id = :id")
+# An end written late never undoes what came after it: a discard that landed first is kept, and
+# a row already ended (a try said to have failed may have landed, and OpenRouter's record
+# completed it since) is left as it is.
+_END = ("UPDATE calls SET "
+        + ", ".join(f"{c} = :{c}" for c in _ENDED if c != "outcome")
+        + ", outcome = CASE WHEN outcome = 'discarded' THEN outcome ELSE :outcome END"
+        + " WHERE id = :id AND ended_at IS NULL")
+
+
+def _busy(exc: BaseException) -> bool:
+    code = getattr(exc, "sqlite_errorcode", None)
+    return isinstance(code, int) and code & 0xFF == sqlite3.SQLITE_BUSY
+
+
+async def _write_end(row: dict, *, patient: bool = False) -> bool:
+    """True once written; False when there was nothing left to write (ended already, or gone).
+    Raises what the database said when it did not take it. Patient: waits as long as any write,
+    in steps of END_WAITS_S, so that the server's stop waits for the step under way alone."""
+    params = {key: row[key] for key in (*_ENDED, "id")}
+    loop = asyncio.get_running_loop()
+    until = loop.time() + BUSY_TIMEOUT_S
+    while True:
+        try:
+            return await _write(_END, params, busy_timeout=END_WAITS_S) > 0
+        except Exception as exc:
+            if not patient or _stopping or not _busy(exc) or loop.time() >= until:
+                raise
+
+
+def _ended(row: dict) -> None:
+    try:
+        _after_end(row)
+    except Exception as exc:  # noqa: BLE001
+        _warn("what follows a call's end could not be scheduled", exc)
+
+
+async def _landed(row: dict) -> bool:
+    """Whether an earlier try, said to have failed, had written this very end after all: then
+    what follows an end is still to run. An end written by anything else has its own instant."""
+    try:
+        conn = await _connect(END_WAITS_S)
+        try:
+            found = await (await conn.execute("SELECT ended_at FROM calls WHERE id = ?",
+                                              (row["id"],))).fetchone()
+        finally:
+            await conn.close()
+    except Exception as exc:  # noqa: BLE001
+        _warn("the end of a call to a model could not be read", exc)
+        return False
+    return found is not None and found["ended_at"] == row["ended_at"]
+
+
+def _keep(row: dict, exc: BaseException) -> None:
+    if _stopping:
+        _warn("the end of a call to a model was given up", exc)
+        return
+    _ends_kept[row["id"]] = row
+    _spawn(_write_end_later(row["id"]))
+
+
+async def _write_end_later(row_id: str) -> None:
+    """Tries the end again after each of END_AGAIN_AFTER_S; nobody awaits it but the server's
+    stop and drain()."""
+    row, error = _ends_kept[row_id], None
+    try:
+        for delay in END_AGAIN_AFTER_S:
+            if not _stopping:
+                nap = asyncio.get_running_loop().create_task(asyncio.sleep(delay))
+                _naps.add(nap)
+                try:
+                    await asyncio.wait([nap])
+                finally:
+                    nap.cancel()
+                    _naps.discard(nap)
+            try:
+                written = await _write_end(row, patient=True)
+            except Exception as exc:  # noqa: BLE001
+                error = exc
+                if _stopping:
+                    break
+                continue
+            if written or await _landed(row):
+                logger.info("the end of a call to a model was recorded late")
+                _ended(row)
+            return
+        _warn("the end of a call to a model was given up", error or TimeoutError())
+    finally:
+        _ends_kept.pop(row_id, None)
 
 
 class Recording:
@@ -427,15 +526,13 @@ class Recording:
 
     async def _end(self, row: dict) -> None:
         try:
-            await _write(_END, {key: row[key] for key in (*_ENDED, "id")},
-                         busy_timeout=END_WAITS_S)
+            written = await _write_end(row)
         except Exception as exc:  # noqa: BLE001
             _warn("the end of a call to a model could not be recorded", exc)
+            _keep(row, exc)
             return
-        try:
-            _after_end(row)
-        except Exception as exc:  # noqa: BLE001
-            _warn("what follows a call's end could not be scheduled", exc)
+        if written:
+            _ended(row)
 
 
 def _status_of(error: BaseException | None) -> int | None:
@@ -631,14 +728,33 @@ async def stop() -> None:
     """At the server's stop. A call's end is one short write, awaited so that a reply stopped by
     the stop is kept as stopped; an id write is cancelled, since the end writes the id again; a
     look at a record is cancelled, since the next start looks again. An end written while the
-    stop waits schedules its look then: each round cancels what came since."""
-    while _tasks:
-        for task in [*_id_writes, *_looks]:
-            task.cancel()
-        await asyncio.gather(*list(_tasks), return_exceptions=True)
+    stop waits schedules its look then: each round cancels what came since. An end kept for
+    later is tried once more now, waiting END_WAITS_S at most, then given up."""
+    global _stopping
+    _stopping = True
+    try:
+        while under_way := _under_way():
+            for task in [*_id_writes, *_looks, *_naps]:
+                task.cancel()
+            await asyncio.gather(*under_way, return_exceptions=True)
+    finally:
+        _stopping = False
 
 
 async def drain() -> None:
     """Waits for every write under way, those a finished row schedules included."""
-    while _tasks:
-        await asyncio.gather(*list(_tasks), return_exceptions=True)
+    while under_way := _under_way():
+        await asyncio.gather(*under_way, return_exceptions=True)
+
+
+def _under_way() -> list[asyncio.Task]:
+    """The tasks still to wait for. One that has finished, or that belongs to a loop other than
+    this one (a loop that closed before its tasks were forgotten), can never be waited for here:
+    it is dropped, so that it never breaks a later wait."""
+    loop = asyncio.get_running_loop()
+    for group in (_tasks, _id_writes, _looks, _naps):
+        for task in [t for t in group if t.done() or t.get_loop() is not loop]:
+            group.discard(task)
+            if task.done() and not task.cancelled():
+                task.exception()
+    return list(_tasks)

@@ -254,6 +254,8 @@ async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -
         before = await _one(db, f"SELECT SUM({SPENT}), SUM({UNPRICED}) FROM calls c"
                                 f" WHERE {IN_PERIOD}", {"lo": p.previous[0], "hi": p.previous[1]})
         previous = {"cost": _rounded(before[0]), "unpriced_calls": before[1] or 0}
+    # The sums are spelled out in the ORDER BY: in an expression there, SQLite reads "cost" as
+    # the column of calls, one row of the group, before it reads it as the alias of the sum.
     models = await _all(db, f"""
         SELECT c.model_id, COALESCE(m.name, c.model_name), COALESCE(s.name, c.service_name),
                SUM(COALESCE(c.cost, 0)) AS cost, SUM(COALESCE(c.cost_upstream, 0)) AS upstream_cost,
@@ -262,7 +264,9 @@ async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -
         FROM calls c LEFT JOIN models m ON m.id = c.model_id
              LEFT JOIN connections s ON s.id = m.connection_id
         WHERE {IN_PERIOD} AND NOT {FREE}
-        GROUP BY c.model_id ORDER BY cost + upstream_cost DESC, last DESC""", args)
+        GROUP BY c.model_id
+        ORDER BY SUM(COALESCE(c.cost, 0)) + SUM(COALESCE(c.cost_upstream, 0)) DESC,
+                 last DESC""", args)
     free = await _all(db, f"""
         SELECT c.model_id, COALESCE(m.name, c.model_name),
                CASE WHEN c.loopback = 1 THEN 'pc' WHEN c.local = 1 THEN 'network'
@@ -477,8 +481,9 @@ async def total(db: aiosqlite.Connection, *, model: str | None, card: str | None
 _NOT_EXPORTED = ("usage_raw", "cut")
 # A whole call that ran into its ceiling is a reply cut short, not a whole one.
 _OUTCOME_SHOWN = "CASE WHEN outcome = 'whole' AND cut = 1 THEN 'cut' ELSE outcome END"
-# A cell a spreadsheet would run as a formula.
-_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+# A cell a spreadsheet would run as a formula: one led by one of these signs, or by any control
+# character (code below 0x20, or 0x7F), which a sheet may drop before it reads the cell.
+_FORMULA = ("=", "+", "-", "@")
 # The instants a sheet is given in the device's own time.
 _INSTANTS = ("started_at", "ended_at", "reconciled_at")
 _BATCH = 500
@@ -505,7 +510,8 @@ def _number(value: float) -> str:
 
 
 def _cell(value):
-    if isinstance(value, str) and value.startswith(_FORMULA):
+    if isinstance(value, str) and value and (
+            value[0] in _FORMULA or ord(value[0]) < 0x20 or ord(value[0]) == 0x7F):
         return "'" + value
     if isinstance(value, float):
         return _number(value)

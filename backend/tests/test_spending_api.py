@@ -215,6 +215,31 @@ async def test_the_total_never_follows_the_model_filter(client):
     assert (await spending(client))["model_total"] is None
 
 
+def seconds_from_now(seconds: int) -> str:
+    return calls.instant(datetime.now(UTC) + timedelta(seconds=seconds))
+
+
+async def test_the_ais_are_ranked_by_all_they_cost_not_by_their_last_call(client):
+    # Aurore cost the most over the period, though her last call was the cheapest of all.
+    put_call(cost=8.0, started_at=seconds_from_now(0))
+    put_call(model_id="ai-2", model_name="Brume", cost=0.5, started_at=seconds_from_now(1))
+    put_call(cost=0.25, started_at=seconds_from_now(2))
+    lines = (await spending(client))["models"]
+    assert [(m[0], m[3]) for m in lines] == [("ai-1", 8.25), ("ai-2", 0.5)]
+
+
+async def test_the_ais_are_ranked_with_what_a_key_of_one_s_own_billed(client):
+    # Byok's own part is the smaller, and its last call cheap: what the provider billed on a
+    # key of one's own is what puts it first.
+    byok = {"model_id": "ai-byok", "model_name": "Byok", "family": "openrouter",
+            "cost_source": "reported", "upstream": "Brume"}
+    put_call(**byok, cost=0.4, cost_upstream=0.3, started_at=seconds_from_now(0))
+    put_call(model_id="ai-2", model_name="Brume", cost=0.9, started_at=seconds_from_now(1))
+    put_call(**byok, cost=0.01, cost_upstream=0.3, started_at=seconds_from_now(2))
+    lines = (await spending(client))["models"]
+    assert [(m[0], m[3], m[4]) for m in lines] == [("ai-byok", 0.41, 0.6), ("ai-2", 0.9, 0)]
+
+
 async def test_free_rows_are_never_an_amount(client):
     put_call(model_id="ai-home", model_name="Home", local=1, loopback=1, cost=None,
              cost_source="none", price_in=None, price_out=None, price_source=None)
@@ -550,6 +575,26 @@ async def test_the_export_quotes_every_cell_a_sheet_would_run(client):
         "'+1", "'	Serana", "Aurore - fast")
     # A sheet drops a carriage return in front of a cell and runs what follows it.
     assert got["service_name"] == "'\r=1+1"
+
+
+async def test_the_export_quotes_a_cell_led_by_a_control_character_in_every_form(client):
+    # A sheet may drop a control character in front of a cell, then run what follows it.
+    put_call(conversation_title="\u0000=1+1", card_name="\u0001=1+1", model_name="\u007f+1",
+             service_name="\u001f@SUM(1)", model_asked=" =1+1", model_served="Aurore",
+             upstream="")
+    forms = (({}, ","), ({"sheet": 1, **PARIS}, ","),
+             ({"sheet": 1, "decimal": "comma", **PARIS}, ";"))
+    for params, separator in forms:
+        resp = await client.get("/api/spending/export.csv", params=params)
+        text = resp.content.decode("utf-8-sig")
+        header, line = list(csv.reader(io.StringIO(text), delimiter=separator))
+        got = dict(zip(header, line, strict=True))
+        assert (got["conversation_title"], got["card_name"], got["model_name"],
+                got["service_name"]) == (
+            "'\u0000=1+1", "'\u0001=1+1", "'\u007f+1", "'\u001f@SUM(1)"), params
+        # A leading space is not a trigger; a plain name, and an empty one, are left as they are.
+        assert (got["model_asked"], got["model_served"], got["upstream"]) == (
+            " =1+1", "Aurore", ""), params
 
 
 # The file a spreadsheet opens: three calls seeded out of order, then each file written out cell
