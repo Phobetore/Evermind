@@ -47,7 +47,7 @@ function opening() {
 
 export const timingsStep: PlainStep = {
   name: "timings",
-  input: "Conversation id for the ten messages (default: the long story)",
+  input: "Conversation id (optional)",
   run: async (input?: string) => {
     const host = await connect();
     const home = await timed(host, () => data.characters.tiles());

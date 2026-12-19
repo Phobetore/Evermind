@@ -12,7 +12,7 @@ const overOf = (window: number | null) => (window === null ? null : Math.ceil(OV
 
 export const overWindowStep: ModelStep = {
   name: "overWindow",
-  input: "Model (default: the one with the smallest window)",
+  input: "Model (smallest window)",
   spends: (catalog, input) => {
     const model = modelFor(catalog, input, () => smallestWindow(catalog));
     const count = model === null ? null : overOf(windowOf(named(catalog, model)));

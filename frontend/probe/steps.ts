@@ -31,7 +31,7 @@ export function baseSteps(): Step[] {
     {
       name: "Balance",
       // Only where the host says none: read on the platform's own console.
-      input: "Balance, if the host gives none",
+      input: "Balance, if none is given",
       inputKind: "number",
       run: async (input?: string) => {
         if (typedNumber(input) !== null) typeBalance(typedNumber(input));

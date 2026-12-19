@@ -36,7 +36,7 @@ const dearestStoppable = (catalog: Catalog) =>
 
 export const quotaShapeStep: ModelStep = {
   name: PAST_CEILING,
-  input: "Thinking shape that stops it, as JSON (default: the edition's)",
+  input: "Thinking-off shape, as JSON",
   spends: (catalog) => {
     const model = dearestStoppable(catalog);
     return model === null ? null : [{ model, input: tokensOf(OK), maxTokens: OUTPUT_UNSAID }];

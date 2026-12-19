@@ -14,7 +14,7 @@ export function ProbePage() {
   const [board] = useState(() => new Board(allSteps(), redraw));
   const [typed, setTyped] = useState<Record<string, string>>({});
   return (
-    <main className="mx-auto w-full max-w-xl px-4 py-6">
+    <section className="mx-auto w-full max-w-xl px-4 py-6">
       <h1 className="mb-1 text-lg font-semibold">Probe</h1>
       <p className="mb-4 text-sm opacity-70">What each step finds goes to the console, after [probe].</p>
       <ul className="flex flex-col gap-3">
@@ -31,14 +31,14 @@ export function ProbePage() {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="w-full rounded border border-ink-600 bg-transparent px-2 py-1 text-sm"
+                className="w-full min-h-11 w-full rounded border border-ink-600 bg-transparent px-2 py-1 text-sm"
                 value={typed[row.name] ?? ""}
                 onChange={(event) => setTyped((was) => ({ ...was, [row.name]: event.target.value }))}
               />
             )}
             <button
               type="button"
-              className="rounded border border-ink-600 px-3 py-1 text-sm disabled:opacity-40"
+              className="min-h-11 rounded border border-ink-600 px-3 py-1 text-sm disabled:opacity-40"
               disabled={row.state === "running"}
               onClick={() => void board.press(row.name, typed[row.name])}
             >
@@ -47,6 +47,6 @@ export function ProbePage() {
           </li>
         ))}
       </ul>
-    </main>
+    </section>
   );
 }

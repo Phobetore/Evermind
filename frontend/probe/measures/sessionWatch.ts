@@ -48,7 +48,7 @@ function parsed(input?: string): { conversation: string; afterMinutes: number } 
 
 export const sessionWatchStep: PlainStep = {
   name: "sessionWatch",
-  input: "Conversation id, then minutes to wait",
+  input: "Conversation id, minutes",
   run: async (input?: string) => {
     const { conversation, afterMinutes } = parsed(input);
     const { ids } = await idsOf(conversation);
