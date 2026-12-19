@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { newLoreEntry } from "@/lib/loreEntry";
 import type { ExportRecord } from "../exportFormat";
 import { anew, card, count, fact, facts, message, picture, rows, scene, taken, texts, told, turns, windowOn, type Win } from "./fake/exports";
@@ -7,6 +7,15 @@ import { FakeStore } from "./fake/store";
 // A person goes on playing, in another window, while an export reads. Whatever it does, and wherever
 // the reading is when it does it, each thing of the file is as it was at one moment: a card with the
 // file and the portrait of that moment, a conversation whose memory tells its own story and no more.
+
+// The clock is held: a date is told to the second, and one that passed between two writes of the other
+// window would make a moment of neither of the states they are compared with.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 12, 10) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** One card read from a file, with its portrait, one persona and two conversations, the first of which
  *  has a closed page, versions apart, a memory in slices that owes its story, and a backdrop. */
