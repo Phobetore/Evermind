@@ -5,9 +5,12 @@ import { FakeHost, type Call, type FakeStore, type Link } from "./store";
 
 /** A page that keeps the lines of Spending: its own modules, so that nothing one page keeps in memory
  *  reaches another, and its own host; none of the rest of the app, which costs more to load than a whole
- *  run of these. Its modules are imported before any other page opens. */
-export async function openPage(store: FakeStore, options: { skew?: number; link?: Link | null } = {}) {
+ *  run of these. Its modules are imported before any other page opens. `full`: the most a key of hers may
+ *  weigh. */
+export async function openPage(store: FakeStore, options: { skew?: number; link?: Link | null; full?: number } = {}) {
   vi.resetModules();
+  if (options.full === undefined) vi.doUnmock("../spendLines");
+  else vi.doMock("../spendLines", async (original) => ({ ...(await original<typeof import("../spendLines")>()), DAY_MOST: options.full }));
   const page = await import("../host");
   const kv = await import("../kv");
   const clock = await import("../clock");

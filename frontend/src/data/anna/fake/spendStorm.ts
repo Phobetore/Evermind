@@ -110,6 +110,8 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
 
   const store = new FakeStore();
+  // In some storms a key is full after two or three lines, as one is after some seventy.
+  const full = chance(0.3) ? 10_240 : undefined;
   const told: Told = { violations: [], calls: 0, takeovers: 0, doubles: 0, cleared: 0, keys: 0, late: 0, hung: 0 };
   const wrong = (what: string) => {
     trace(`!! ${what}`);
@@ -182,7 +184,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   let born = 0;
   async function newPage(): Promise<Actor> {
     const skew = pick([0, 0, 0, 2 * HOUR, -2 * HOUR, 90 * SECOND]);
-    const page = Object.assign(await openPage(store, { skew }), {
+    const page = Object.assign(await openPage(store, { skew, full }), {
       name: `p${++born}`, skew, dead: false, frozen: false, asleepSince: null, cut: 0, held: 0, faults: 0, doing: new Set(),
     }) as Actor;
     sent.set(page, []);
@@ -395,7 +397,12 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const ready = () => waiting().filter(({ index, call, key, page }, _, all) => (page.dead || !page.frozen) && !isHung(page, call, key)
     && all.find((each) => each.page === page && each.call === call && each.key === key)!.index === index);
 
-  function land({ index, page, call, key }: Waiting, fault?: Fault): void {
+  /** A creation that came late wrote over what the key held: nothing said of its lines since holds. */
+  function wroteOver(key: string, { if_match }: Record<string, unknown>): void {
+    if (key.startsWith("spend/") && if_match === undefined) for (const id of Object.keys(mirror.get(key)?.lines ?? {})) gone.add(`${key} ${id}`);
+  }
+
+  function land({ index, page, call, key }: Waiting, fault?: Fault): Sent {
     const list = sent.get(page)!;
     const [left] = list.splice(list.findIndex((each) => each.call === call && each.key === key), 1);
     left.fault = fault;
@@ -408,7 +415,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     store.release(index, fault);
     current = undefined;
     // What nobody answered may still be on its way.
-    if (!fault || fault.applied || call !== "set" || !key.startsWith("spend/") || !chance(0.5)) return;
+    if (!fault || fault.applied || call !== "set" || !key.startsWith("spend/") || !chance(0.5)) return left;
     later(between(100, MINUTE), "what was given up lands", () => {
       try {
         store.apply("set", left.args);
@@ -419,11 +426,12 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       told.late++;
       const over = mirror.has(key);
       landed(page, call, key, left);
-      if (over && left.args.if_match === undefined) for (const id of Object.keys(mirror.get(key)!.lines)) gone.add(`${key} ${id}`);
+      if (over) wroteOver(key, left.args);
     });
+    return left;
   }
 
-  function release(next: Waiting): void {
+  function release(next: Waiting): unknown {
     const { page, call, key } = next;
     const lost = { code: "transport" };
     if (page.dead) return land(next, chance(0.5) ? undefined : lost);
@@ -456,7 +464,9 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
         if (late) {
           trace("what hung lands");
           told.hung++;
-          land(late);
+          const over = mirror.has(late.key);
+          const { args } = land(late);
+          if (over) wroteOver(late.key, args);
           continue;
         }
       }

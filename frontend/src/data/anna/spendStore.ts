@@ -25,9 +25,13 @@ export function nowHere(): { at: string; day: string } {
   return { at, day: dayOf(at, Intl.DateTimeFormat().resolvedOptions().timeZone ?? "") };
 }
 
+/** How long the host's time is waited for: what asked for it does without. */
+const TIME_MS = 10_000;
+const hostTime = () => kv.asked(() => serverTime(), { within: TIME_MS }).catch(() => null);
+
 /** The host's time and this device's, for one reading. */
 export async function clocks(): Promise<Clocks> {
-  const server = await serverTime().catch(() => null);
+  const server = await hostTime();
   return { server, device: now() };
 }
 
@@ -371,16 +375,16 @@ function noteSince(at: string): void {
  *  One that landed later is looked for like any other. */
 export const LANDED_SOON_MS = 5_000;
 
-/** How long a line waits for the host's time: it goes without it. */
-const TIME_MS = 10_000;
-
 /** Puts a call's line down as it starts. Not to be waited for, and never rejects: an end that does not
  *  find it writes it whole. */
 export function begin(line: Line): Promise<void> {
   const from = mono();
   const going = (async () => {
     try {
-      const server_at = line.server_at ?? (await kv.asked(() => serverTime(), { within: TIME_MS }).then(serverStamp, () => null));
+      const time = line.server_at === null ? await hostTime() : null;
+      const server_at = time === null ? line.server_at : serverStamp(time);
+      // Its end came first: what it would leave is a copy, and a later end would go there.
+      if (ended.has(line.id)) return;
       const key = await put({ ...line, server_at }, "begun");
       // A device asleep can stop one clock, and one that is set moves the other.
       if (Math.max(Math.abs(now() - Date.parse(line.started_at)), mono() - from) <= LANDED_SOON_MS) landed.set(line.id, key);
@@ -509,6 +513,12 @@ export async function clear(before: string | null): Promise<number> {
   const [at, days] = await Promise.all([clocks(), foundUnder("spend/")]);
   const ended = endedOf(days.flatMap(({ meta }) => meta ?? []));
   const going = days.filter(({ key }) => before === null || key.split("/")[1] < before);
-  const gone = await kv.inBatches(going.map((day) => () => clearKey(day, ended, at)));
+  // First the keys that hold a copy of a call ended elsewhere: were one refused once the other is gone,
+  // nothing would say any more that it is a copy.
+  const copies = ({ meta }: Found) => meta?.running.some(([id]) => ended.has(id)) ?? false;
+  const gone: number[] = [];
+  for (const some of [going.filter(copies), going.filter((day) => !copies(day))]) {
+    gone.push(...await kv.inBatches(some.map((day) => () => clearKey(day, ended, at))));
+  }
   return gone.reduce((all, calls) => all + calls, 0);
 }

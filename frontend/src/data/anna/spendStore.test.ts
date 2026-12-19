@@ -285,6 +285,28 @@ describe("the end of a call", () => {
     expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
   });
 
+  test("a beginning that comes after its end writes nothing, or the next end would go to the copy it left", LONG, async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    // Up to where the next line is the last its key takes.
+    for (let n = 0; ; n++) {
+      const line = begun(`c${n}`);
+      await page.spend.begin(line);
+      await page.spend.end(over(line));
+      const [{ root }] = await kept(store);
+      if (page.kv.sizeOf(root) + 2 * LINE_MAX > DAY_MOST - 700) break;
+    }
+    const line = begun("a1");
+    await page.spend.end(over(line));
+    await page.spend.begin(begun("a2"));
+    page.calls.length = 0;
+    await page.spend.begin(line);
+    expect(callsTo(page, "set")).toBe(0);
+    await page.spend.end(over(line, { outcome: "discarded" }));
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["discarded"]);
+  });
+
   test("an end that did not find its line writes it here and names it taken, and the running copy that lands later counts nowhere", async () => {
     fakeClock();
     const store = new FakeStore();
@@ -712,6 +734,35 @@ describe("a storage that does not answer", () => {
     void ask(page).catch((error: unknown) => (failure = error));
     await pass(45_000);
     expect(failure).toMatchObject({ kind: "network" });
+  });
+
+  test("a clear refused for a key that is held leaves no copy of a call that it took elsewhere", async () => {
+    const { store, page } = await held();
+    void page.spend.end(over(begun("a1")));
+    await pass(50_000);
+    await expect(Promise.all([page.spend.clear(null), pass(45_000)])).rejects.toMatchObject({ kind: "network" });
+    // Once the key is free again.
+    await pass(25 * 60_000);
+    expect(await page.spend.clear(null)).toBe(1);
+    expect(lineIn(await kept(store), "a1")).toEqual([]);
+  });
+
+  test("a host whose time never comes holds back neither a clear nor a reading", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.spend.begin(begun("a1"));
+    await page.spend.end(over(begun("a1")));
+    await page.kv.idle();
+    const other = await openPage(store);
+    await other.kv.read("meta/schema");
+    hang(other, "set", (key) => key === "meta/clock");
+    const [clocks, cleared] = [vi.fn(), vi.fn()];
+    void other.spend.clocks().then(clocks);
+    void other.spend.clear(null).then(cleared);
+    await pass(15_000);
+    expect(clocks).toHaveBeenCalledWith(expect.objectContaining({ server: null }));
+    expect(cleared).toHaveBeenCalledWith(1);
   });
 
   test("a name is taken away though a beginning never lands", async () => {

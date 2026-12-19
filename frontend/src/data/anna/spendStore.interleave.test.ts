@@ -43,6 +43,6 @@ it.for(Array.from({ length: SEEDS }, (_, n) => FROM + n))("no line of Spending i
 it.skipIf(SEEDS < 200)("the storms take calls over, clear some, and let writes land once given up", () => {
   expect(seen.takeovers).toBeGreaterThan(100);
   expect(seen.cleared).toBeGreaterThan(100);
-  expect(seen.late).toBeGreaterThan(50);
+  expect(seen.late).toBeGreaterThan(20);
   expect(seen.hung).toBeGreaterThan(5);
 });
