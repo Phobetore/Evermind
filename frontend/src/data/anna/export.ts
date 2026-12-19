@@ -99,17 +99,21 @@ async function settled(id: string, was: Remembered, root: story.Story, asking: k
   return { memory: back.memory, texts, lost: was.lost };
 }
 
-/** The first line of each part of a new export, but for its number. A storage too full to keep the
- *  name it is given has another at its next export: what comes from it then comes again, as a copy. */
-export async function header(): Promise<Omit<ExportHeader, "part">> {
+/** The first line of each part of a new export, but for its number. `signal` stops it at once, with its
+ *  reason. */
+export const header = (signal?: AbortSignal): Promise<Omit<ExportHeader, "part">> => kv.asked(() => naming(signal), { signal });
+
+/** A storage too full to keep the name it is given has another at its next export: what comes from it
+ *  then comes again, as a copy. */
+async function naming(signal?: AbortSignal): Promise<Omit<ExportHeader, "part">> {
   let store = kv.id32();
   try {
-    const done = await kv.update<App>(keys.settings, (app) => (app && !text(app.store) ? { ...app, store } : undefined));
+    const done = await kv.update<App>(keys.settings, (app) => (app && !text(app.store) ? { ...app, store } : undefined), { signal });
     store = text(done.after?.store) ?? store;
   } catch (error) {
     if (kindOf(error) !== "storage_full") throw error;
   }
-  return { format: EXPORT_FORMAT, version: EXPORT_VERSION, export: kv.id32(), store, edition: "anna", created_at: moment(await serverNow()) };
+  return { format: EXPORT_FORMAT, version: EXPORT_VERSION, export: kv.id32(), store, edition: "anna", created_at: moment(await serverNow(signal)) };
 }
 
 /** Reads everything, and gives `take` the lines of an export in the order the format has them, each once

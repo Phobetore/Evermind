@@ -1049,6 +1049,47 @@ describe("the first line", () => {
     expect((await b.exporter.header()).store).toBe(one.store);
   });
 
+  test("a stop while the storage is named is heard at every call: nothing is asked for after it", async () => {
+    const why = new Error("Stopped.");
+    const first = await windowOn(new FakeStore());
+    await first.data.settings.get();
+    // A storage with no name yet, whose clock nobody wrote, then one with both; then the first again, its
+    // settings changed elsewhere since the page read them, or with no room left.
+    const unnamed = first.store.dump();
+    await first.exporter.header();
+    const elsewhere = (w: Win) => w.s.edit("set/app", (app) => Object.assign(app, { default_persona: GONE }));
+    const full = (w: Win) => void (w.store.quota = 0);
+    const stopped: string[] = [];
+    for (const [dump, then] of [[unnamed, null], [first.store.dump(), null], [unnamed, elsewhere], [unnamed, full]] as const) {
+      for (let at = 1; ; at++) {
+        const w = await windowOn(FakeStore.load(dump));
+        await w.data.settings.get();
+        await then?.(w);
+        w.calls.length = 0;
+        const stop = new AbortController();
+        let open!: () => void;
+        const answered = new Promise<void>((resolve) => (open = resolve));
+        w.hook = async () => {
+          if (w.calls.length !== at) return;
+          stop.abort(why);
+          await answered;
+        };
+        const said = await w.exporter.header(stop.signal).then(() => "named", (error: unknown) => error);
+        if (!stop.signal.aborted) break;
+        expect(said).toBe(why);
+        const asked = w.calls.map(({ call, key }) => `${call} ${key}`);
+        stopped.push(asked.at(-1)!);
+        open();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(w.calls.slice(at), asked.join()).toEqual([]);
+      }
+    }
+    expect([...new Set(stopped)].sort()).toEqual(["get meta/clock", "get set/app", "list meta/", "list meta/clock", "set meta/clock", "set set/app"]);
+    const w = await windowOn(FakeStore.load(unnamed));
+    await expect(w.exporter.header(AbortSignal.abort(why))).rejects.toBe(why);
+    expect(w.calls).toEqual([]);
+  });
+
   test("a storage too full to keep its name has one all the same", async () => {
     const { w } = await scene();
     w.store.quota = 0;

@@ -46,7 +46,9 @@ export type Listed = { key: string; etag: string; size_bytes: number; updated_at
  *  that does not write its root deletes the leaves it wrote. */
 export type Leaf = (key: string, value: unknown) => Promise<void>;
 type Change<T> = (current: T | null, leaf: Leaf) => T | undefined | Promise<T | undefined>;
-type Options<T> = { create?: boolean; meta?: (value: T) => Meta };
+/** `signal`: nothing more is asked for once it is aborted, and the root is not written; a write on its way
+ *  by then goes on. */
+type Options<T> = { create?: boolean; meta?: (value: T) => Meta; signal?: AbortSignal };
 type Updated<T> = { before: T | null; after: T | null; changed: boolean };
 
 /** Thrown by a `change` that does not find a leaf its root names: read fresh, it may be there. */
@@ -571,6 +573,7 @@ async function attempted<T>(
   // The leaves of an attempt that does not write its root go, but for the keys an attempt of
   // unknown outcome wrote too: those stay for as long as nobody knows.
   const drop = (leaves: Leaves) => dropLeaves(but(leaves, unknown.flatMap((u) => u.leaves)));
+  const gone = () => options.signal?.aborted === true;
   tries: for (let attempt = 1; attempt <= 6; attempt++) {
     // The line of leaves, once the first leaf of the attempt has asked for it.
     const taken: { line: Promise<() => void> | null } = { line: null };
@@ -588,7 +591,7 @@ async function attempted<T>(
         readAt = now();
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
-        current = await rawRead(key);
+        current = await rawRead(key, gone);
       }
 
       // 2. An attempt of this call whose outcome is unknown, found in the list of writes: it was
@@ -717,6 +720,12 @@ async function attempted<T>(
       // key absent, or name leaves the sweep took.
       const s = await storage();
       const giveBack = await place("other");
+      // Whatever was awaited since, a stop is heard here.
+      if (gone()) {
+        giveBack();
+        await drop(fresh);
+        throw options.signal!.reason;
+      }
 
       // 8, first half. A creation whose read is over five seconds old (the leaves took that time,
       // or its answer, or its turn) reads the key again, so that its unconditional write never
@@ -774,7 +783,7 @@ async function attempted<T>(
           // The root is written. A read back that fails does not unsay it: the call ends as done.
           let back: Kept | null | undefined;
           try {
-            back = await rawRead(key);
+            back = await rawRead(key, gone);
           } catch (error) {
             // But for a root another window wrote in a shape nobody reads.
             if (error instanceof DataError && error.kind === "schema") throw error;

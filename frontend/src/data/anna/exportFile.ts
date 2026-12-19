@@ -6,7 +6,6 @@ import { DataError } from "../errors";
 import { line, LINE_MAX, type ExportEnd, type ExportHeader, type ExportRecord } from "../exportFormat";
 import type { ExportProgress, PreparedExport } from "../types";
 import { breath, collect, header } from "./export";
-import * as kv from "./kv";
 
 /** The most a part holds before it is compressed. Provisional: what a phone takes is still to be
  *  measured. */
@@ -178,7 +177,7 @@ function dayOf(at: string): string {
 }
 
 async function prepare(onProgress: (at: ExportProgress) => void, signal: AbortSignal): Promise<PreparedExport> {
-  const files = new ExportFiles(await kv.asked(() => header(), { signal }), { signal });
+  const files = new ExportFiles(await header(signal), { signal });
   try {
     const report = await collect((record) => files.take(record), onProgress, signal);
     return { ...report, parts: await files.close(report.counts) };
