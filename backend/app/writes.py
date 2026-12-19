@@ -8,7 +8,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from .services import turns
 
 _READS = {"GET", "HEAD", "OPTIONS"}
-# A turn's own: asking for it, and stopping it, which answers once its end is read.
+# A turn's own: asking for it, and stopping it, which answers once its end is read (or, the
+# database held elsewhere, once turns.STOP_WAITS_S have passed: the turn's end is read later).
 _TURNS_OWN = re.compile(r"POST /api/chat|DELETE /api/conversations/[^/]+/turn")
 
 
