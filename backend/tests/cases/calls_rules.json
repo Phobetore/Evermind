@@ -1,0 +1,2166 @@
+{
+ "cases": [
+  {
+   "fn": "call_outcome",
+   "name": "a call that wrote is whole",
+   "input": {
+    "error": null,
+    "sent": true,
+    "stopped": false,
+    "wrote": true
+   },
+   "expected": "whole"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a model that only thought wrote nothing",
+   "input": {
+    "error": null,
+    "sent": true,
+    "stopped": false,
+    "wrote": false
+   },
+   "expected": "empty"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a reply stopped midway is stopped",
+   "input": {
+    "error": null,
+    "sent": true,
+    "stopped": true,
+    "wrote": true
+   },
+   "expected": "stopped"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a reply stopped before its first word is stopped",
+   "input": {
+    "error": null,
+    "sent": true,
+    "stopped": true,
+    "wrote": false
+   },
+   "expected": "stopped"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a stop before the server had the request is stopped",
+   "input": {
+    "error": {
+     "status": null
+    },
+    "sent": false,
+    "stopped": true,
+    "wrote": false
+   },
+   "expected": "stopped"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a stop wins over a refusal",
+   "input": {
+    "error": {
+     "status": 429
+    },
+    "sent": true,
+    "stopped": true,
+    "wrote": false
+   },
+   "expected": "stopped"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a cancel is stopped",
+   "input": {
+    "error": "cancelled",
+    "sent": true,
+    "stopped": false,
+    "wrote": true
+   },
+   "expected": "stopped"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a cancel before the server had the request is stopped",
+   "input": {
+    "error": "cancelled",
+    "sent": false,
+    "stopped": false,
+    "wrote": false
+   },
+   "expected": "stopped"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a refusal with a status",
+   "input": {
+    "error": {
+     "status": 429
+    },
+    "sent": true,
+    "stopped": false,
+    "wrote": false
+   },
+   "expected": "refused"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a status is a refusal even after words",
+   "input": {
+    "error": {
+     "status": 503
+    },
+    "sent": true,
+    "stopped": false,
+    "wrote": true
+   },
+   "expected": "refused"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "a status of 0 is a status",
+   "input": {
+    "error": {
+     "status": 0
+    },
+    "sent": true,
+    "stopped": false,
+    "wrote": false
+   },
+   "expected": "refused"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "an unreachable server is refused with no status",
+   "input": {
+    "error": {
+     "status": null
+    },
+    "sent": false,
+    "stopped": false,
+    "wrote": false
+   },
+   "expected": "refused"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "an error in the stream is failed with what came",
+   "input": {
+    "error": {
+     "status": null
+    },
+    "sent": true,
+    "stopped": false,
+    "wrote": true
+   },
+   "expected": "failed"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "an error in the stream before a word is failed",
+   "input": {
+    "error": {
+     "status": null
+    },
+    "sent": true,
+    "stopped": false,
+    "wrote": false
+   },
+   "expected": "failed"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "an error that is not the server's is failed once it had the request",
+   "input": {
+    "error": "other",
+    "sent": true,
+    "stopped": false,
+    "wrote": true
+   },
+   "expected": "failed"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "an error that is not the server's is refused before it had the request",
+   "input": {
+    "error": "other",
+    "sent": false,
+    "stopped": false,
+    "wrote": false
+   },
+   "expected": "refused"
+  },
+  {
+   "fn": "call_outcome",
+   "name": "with no error, that the request was sent is not asked",
+   "input": {
+    "error": null,
+    "sent": false,
+    "stopped": false,
+    "wrote": true
+   },
+   "expected": "whole"
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a refusal reads nothing",
+   "input": {
+    "figures": {
+     "sent": true,
+     "usage_final": true,
+     "chars_out": 40,
+     "thought_chars": 12,
+     "usage": {
+      "prompt_tokens": 1200,
+      "completion_tokens": 340,
+      "prompt_tokens_details": {
+       "cached_tokens": 200
+      },
+      "completion_tokens_details": {
+       "reasoning_tokens": 90
+      }
+     }
+    },
+    "outcome": "refused",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "the server counts win once final",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 900,
+     "usage": {
+      "prompt_tokens": 1200,
+      "completion_tokens": 340,
+      "prompt_tokens_details": {
+       "cached_tokens": 200
+      },
+      "completion_tokens_details": {
+       "reasoning_tokens": 90
+      },
+      "cost": 0.5
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1200,
+    "tokens_out": 340,
+    "cached": 200,
+    "cache_write": null,
+    "reasoning": 90,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a stop after the final count keeps the server's",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 900,
+     "usage": {
+      "prompt_tokens": 1200,
+      "completion_tokens": 340
+     }
+    },
+    "outcome": "stopped",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1200,
+    "tokens_out": 340,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a memory pass thrown away is counted",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 900,
+     "usage": {
+      "prompt_tokens": 1200,
+      "completion_tokens": 340
+     }
+    },
+    "outcome": "discarded",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1200,
+    "tokens_out": 340,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a final output count of 0 is a count",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 35,
+     "usage": {
+      "prompt_tokens": 300,
+      "completion_tokens": 0
+     }
+    },
+    "outcome": "empty",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 300,
+    "tokens_out": 0,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a final count with no output count estimates what arrived",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 35,
+     "usage": {
+      "prompt_tokens": 300
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 300,
+    "tokens_out": 11,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "anthropic input adds its cache",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "usage": {
+      "input_tokens": 100,
+      "cache_read_input_tokens": 800,
+      "cache_creation_input_tokens": 50,
+      "output_tokens": 210
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 950,
+    "tokens_out": 210,
+    "cached": 800,
+    "cache_write": 50,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "anthropic thinking tokens are read",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "usage": {
+      "input_tokens": 100,
+      "output_tokens": 210,
+      "output_tokens_details": {
+       "thinking_tokens": 120
+      }
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 100,
+    "tokens_out": 210,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": 120,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "an openai cache write is read",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "usage": {
+      "prompt_tokens": 300,
+      "completion_tokens": 10,
+      "prompt_tokens_details": {
+       "cache_write_tokens": 20
+      }
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 300,
+    "tokens_out": 10,
+    "cached": null,
+    "cache_write": 20,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a stop before the final count is mixed",
+   "input": {
+    "figures": {
+     "chars_out": 350,
+     "usage": {
+      "input_tokens": 900,
+      "output_tokens": 1
+     }
+    },
+    "outcome": "stopped",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 900,
+    "tokens_out": 101,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "mixed"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "an error in the stream is counted with what came",
+   "input": {
+    "figures": {
+     "chars_out": 40,
+     "usage": {
+      "input_tokens": 900
+     }
+    },
+    "outcome": "failed",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 900,
+    "tokens_out": 12,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "mixed"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "no count is estimated from what arrived",
+   "input": {
+    "figures": {
+     "chars_out": 700,
+     "usage": {}
+    },
+    "outcome": "whole",
+    "prompt_estimate": 6000
+   },
+   "expected": {
+    "tokens_in": 6000,
+    "tokens_out": 201,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a final count of a prompt of nothing is no count",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 35,
+     "usage": {
+      "prompt_tokens": 0,
+      "completion_tokens": 8
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1000,
+    "tokens_out": 11,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "what was thought is counted out",
+   "input": {
+    "figures": {
+     "thought_chars": 70
+    },
+    "outcome": "empty",
+    "prompt_estimate": 500
+   },
+   "expected": {
+    "tokens_in": 500,
+    "tokens_out": 21,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "what was thought and what was written are counted together",
+   "input": {
+    "figures": {
+     "chars_out": 40,
+     "thought_chars": 33
+    },
+    "outcome": "whole",
+    "prompt_estimate": 500
+   },
+   "expected": {
+    "tokens_in": 500,
+    "tokens_out": 21,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a call of which nothing came wrote nothing",
+   "input": {
+    "figures": {
+     "sent": true
+    },
+    "outcome": "failed",
+    "prompt_estimate": 500
+   },
+   "expected": {
+    "tokens_in": 500,
+    "tokens_out": 0,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a detail that is not a whole number is not read",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "usage": {
+      "prompt_tokens": 100,
+      "completion_tokens": 10,
+      "prompt_tokens_details": {
+       "cached_tokens": -3,
+       "cache_write_tokens": "4"
+      },
+      "completion_tokens_details": {
+       "reasoning_tokens": true
+      }
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 100,
+    "tokens_out": 10,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "details that are no object say nothing",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "usage": {
+      "prompt_tokens": 100,
+      "completion_tokens": 10,
+      "prompt_tokens_details": [
+       7
+      ],
+      "completion_tokens_details": 7,
+      "output_tokens_details": null
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 100,
+    "tokens_out": 10,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a detail said both ways is read inside the prompt's or the completion's first",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "usage": {
+      "prompt_tokens": 900,
+      "completion_tokens": 60,
+      "cache_read_input_tokens": 11,
+      "cache_creation_input_tokens": 12,
+      "output_tokens_details": {
+       "thinking_tokens": 13
+      },
+      "prompt_tokens_details": {
+       "cached_tokens": 0,
+       "cache_write_tokens": 2
+      },
+      "completion_tokens_details": {
+       "reasoning_tokens": 0
+      }
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 900,
+    "tokens_out": 60,
+    "cached": 0,
+    "cache_write": 2,
+    "reasoning": 0,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a detail that cannot be read is read where it is said the other way",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "usage": {
+      "prompt_tokens": 900,
+      "completion_tokens": 60,
+      "cache_read_input_tokens": 11,
+      "cache_creation_input_tokens": 12,
+      "output_tokens_details": {
+       "thinking_tokens": 13
+      },
+      "prompt_tokens_details": {
+       "cached_tokens": null,
+       "cache_write_tokens": 2.5
+      },
+      "completion_tokens_details": {
+       "reasoning_tokens": "9"
+      }
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 900,
+    "tokens_out": 60,
+    "cached": 11,
+    "cache_write": 12,
+    "reasoning": 13,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "what is said of the thinking is kept beside an estimate",
+   "input": {
+    "figures": {
+     "chars_out": 35,
+     "usage": {
+      "completion_tokens_details": {
+       "reasoning_tokens": 12
+      }
+     }
+    },
+    "outcome": "stopped",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1000,
+    "tokens_out": 11,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": 12,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a usage that is no object says nothing",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 35,
+     "usage": [
+      1200,
+      340
+     ]
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1000,
+    "tokens_out": 11,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a usage of null says nothing",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 35,
+     "usage": null
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1000,
+    "tokens_out": 11,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "estimated"
+   }
+  },
+  {
+   "fn": "call_tokens",
+   "name": "a call cut short is counted like any other",
+   "input": {
+    "figures": {
+     "usage_final": true,
+     "chars_out": 900,
+     "cut": true,
+     "usage": {
+      "prompt_tokens": 1200,
+      "completion_tokens": 340
+     }
+    },
+    "outcome": "whole",
+    "prompt_estimate": 1000
+   },
+   "expected": {
+    "tokens_in": 1200,
+    "tokens_out": 340,
+    "cached": null,
+    "cache_write": null,
+    "reasoning": null,
+    "source": "server"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "a price read comes with the cache's own",
+   "input": {
+    "model": {
+     "price_in": 1,
+     "price_out": 2,
+     "price_own_in": null,
+     "price_own_out": null,
+     "price_cache_read": 0.125,
+     "price_cache_write": 1.25
+    }
+   },
+   "expected": {
+    "price_in": 1,
+    "price_out": 2,
+    "cache_read": 0.125,
+    "cache_write": 1.25,
+    "source": "read"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "a price read with none for the cache",
+   "input": {
+    "model": {
+     "price_in": 129,
+     "price_out": 405,
+     "price_own_in": null,
+     "price_own_out": null,
+     "price_cache_read": null,
+     "price_cache_write": null
+    }
+   },
+   "expected": {
+    "price_in": 129,
+    "price_out": 405,
+    "cache_read": null,
+    "cache_write": null,
+    "source": "read"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "a typed price wins, and the cache's go with the one read",
+   "input": {
+    "model": {
+     "price_in": 1,
+     "price_out": 2,
+     "price_own_in": 3,
+     "price_own_out": 4,
+     "price_cache_read": 0.125,
+     "price_cache_write": 1.25
+    }
+   },
+   "expected": {
+    "price_in": 3,
+    "price_out": 4,
+    "cache_read": null,
+    "cache_write": null,
+    "source": "typed"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "one typed half makes the price typed",
+   "input": {
+    "model": {
+     "price_in": 1,
+     "price_out": 2,
+     "price_own_in": 3,
+     "price_own_out": null,
+     "price_cache_read": 0.125,
+     "price_cache_write": 1.25
+    }
+   },
+   "expected": {
+    "price_in": 3,
+    "price_out": 2,
+    "cache_read": null,
+    "cache_write": null,
+    "source": "typed"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "the other typed half makes it typed too",
+   "input": {
+    "model": {
+     "price_in": 1,
+     "price_out": 2,
+     "price_own_in": null,
+     "price_own_out": 4,
+     "price_cache_read": 0.125,
+     "price_cache_write": 1.25
+    }
+   },
+   "expected": {
+    "price_in": 1,
+    "price_out": 4,
+    "cache_read": null,
+    "cache_write": null,
+    "source": "typed"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "one typed half prices nothing alone",
+   "input": {
+    "model": {
+     "price_in": null,
+     "price_out": null,
+     "price_own_in": 3,
+     "price_own_out": null,
+     "price_cache_read": null,
+     "price_cache_write": null
+    }
+   },
+   "expected": {
+    "price_in": null,
+    "price_out": null,
+    "cache_read": null,
+    "cache_write": null,
+    "source": null
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "one half read prices nothing",
+   "input": {
+    "model": {
+     "price_in": 1,
+     "price_out": null,
+     "price_own_in": null,
+     "price_own_out": null,
+     "price_cache_read": 0.125,
+     "price_cache_write": 1.25
+    }
+   },
+   "expected": {
+    "price_in": null,
+    "price_out": null,
+    "cache_read": null,
+    "cache_write": null,
+    "source": null
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "the other half read prices nothing",
+   "input": {
+    "model": {
+     "price_in": null,
+     "price_out": 2,
+     "price_own_in": null,
+     "price_own_out": null,
+     "price_cache_read": 0.125,
+     "price_cache_write": 1.25
+    }
+   },
+   "expected": {
+    "price_in": null,
+    "price_out": null,
+    "cache_read": null,
+    "cache_write": null,
+    "source": null
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "a price of 0 is a price",
+   "input": {
+    "model": {
+     "price_in": 0,
+     "price_out": 0,
+     "price_own_in": null,
+     "price_own_out": null,
+     "price_cache_read": null,
+     "price_cache_write": null
+    }
+   },
+   "expected": {
+    "price_in": 0,
+    "price_out": 0,
+    "cache_read": null,
+    "cache_write": null,
+    "source": "read"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "a typed price of 0 wins over the one read",
+   "input": {
+    "model": {
+     "price_in": 1,
+     "price_out": 2,
+     "price_own_in": 0,
+     "price_own_out": 0,
+     "price_cache_read": null,
+     "price_cache_write": null
+    }
+   },
+   "expected": {
+    "price_in": 0,
+    "price_out": 0,
+    "cache_read": null,
+    "cache_write": null,
+    "source": "typed"
+   }
+  },
+  {
+   "fn": "call_pricing",
+   "name": "a model that says nothing of its price has none",
+   "input": {
+    "model": {}
+   },
+   "expected": {
+    "price_in": null,
+    "price_out": null,
+    "cache_read": null,
+    "cache_write": null,
+    "source": null
+   }
+  },
+  {
+   "fn": "call_money",
+   "name": "what was read and what was written, each at its price",
+   "input": {
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    }
+   },
+   "expected": 0.1875
+  },
+  {
+   "fn": "call_money",
+   "name": "the cache's own prices are read",
+   "input": {
+    "tokens": {
+     "tokens_in": 125000,
+     "tokens_out": 15625,
+     "cached": 62500,
+     "cache_write": 15625,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": 0.5,
+     "cache_write": 2.5,
+     "source": "read"
+    }
+   },
+   "expected": 0.2890625
+  },
+  {
+   "fn": "call_money",
+   "name": "a cache with no price of its own is read at the input's, and written at twice it",
+   "input": {
+    "tokens": {
+     "tokens_in": 125000,
+     "tokens_out": 15625,
+     "cached": 62500,
+     "cache_write": 15625,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 3,
+     "price_out": 15,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    }
+   },
+   "expected": 0.65625
+  },
+  {
+   "fn": "call_money",
+   "name": "more from the cache than was read costs the cache alone",
+   "input": {
+    "tokens": {
+     "tokens_in": 62500,
+     "tokens_out": 0,
+     "cached": 125000,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": 0.5,
+     "cache_write": null,
+     "source": "read"
+    }
+   },
+   "expected": 0.0625
+  },
+  {
+   "fn": "call_money",
+   "name": "a cache priced at 0 costs nothing",
+   "input": {
+    "tokens": {
+     "tokens_in": 125000,
+     "tokens_out": 0,
+     "cached": 62500,
+     "cache_write": 15625,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": 0,
+     "cache_write": 0,
+     "source": "read"
+    }
+   },
+   "expected": 0.09375
+  },
+  {
+   "fn": "call_money",
+   "name": "the amounts are added up, then divided",
+   "input": {
+    "tokens": {
+     "tokens_in": 42544,
+     "tokens_out": 24210,
+     "cached": 1348,
+     "cache_write": 16784,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 3,
+     "price_out": 15,
+     "cache_read": 0.5,
+     "cache_write": 3.75,
+     "source": "read"
+    }
+   },
+   "expected": 0.5
+  },
+  {
+   "fn": "call_money",
+   "name": "a price of 0 makes 0",
+   "input": {
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 0,
+     "price_out": 0,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    }
+   },
+   "expected": 0.0
+  },
+  {
+   "fn": "call_money",
+   "name": "no price makes 0",
+   "input": {
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": 15625,
+     "cache_write": 15625,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    }
+   },
+   "expected": 0.0
+  },
+  {
+   "fn": "call_cost",
+   "name": "a refusal costs nothing",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0.5
+     },
+     "usage_final": true,
+     "sent": true
+    },
+    "tokens": {
+     "tokens_in": 0,
+     "tokens_out": 0,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "refused",
+    "local": false
+   },
+   "expected": [
+    0.0,
+    null,
+    "none"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "what the service said it charged is reported, whatever its price makes",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0.0078125
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.0078125,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "what the service said it charged is reported with no price",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0.0078125
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.0078125,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a cost of 0 the service said is reported",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.0,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a byok call keeps the upstream apart",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0,
+      "is_byok": true,
+      "cost_details": {
+       "upstream_inference_cost": 0.01171875
+      }
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.0,
+    0.01171875,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "an ordinary call counts what openrouter charged once",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0.01171875,
+      "is_byok": false,
+      "cost_details": {
+       "upstream_inference_cost": 0.01171875
+      }
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.01171875,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a service that does not say whether the key was one's own: it was not",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0.01171875,
+      "cost_details": {
+       "upstream_inference_cost": 0.01171875
+      }
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.01171875,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a key is one's own only when it is said so outright",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0.01171875,
+      "is_byok": "true",
+      "cost_details": {
+       "upstream_inference_cost": 0.01171875
+      }
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.01171875,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "an upstream cost that is not an amount is not read",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0,
+      "is_byok": true,
+      "cost_details": {
+       "upstream_inference_cost": "0.5"
+      }
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.0,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "cost details that are no object say nothing",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0,
+      "is_byok": true,
+      "cost_details": [
+       0.5
+      ]
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.0,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a cost that is not a number is not reported: true",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": true
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a cost that is not a number is not reported: below 0",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": -1
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a cost that is not a number is not reported: in words",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": "0.5"
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a cost that is not a number is not reported: null",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": null
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a whole price makes the cost when none is said",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a typed price makes it too",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "typed"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a price of 0 makes a cost of 0, not none",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 0,
+     "price_out": 0,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.0,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "one half prices nothing",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    null,
+    null,
+    "none"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a reply stopped midway is paid for as far as it went",
+   "input": {
+    "figures": {
+     "usage": {
+      "input_tokens": 31250
+     },
+     "chars_out": 54684
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "stopped",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "an answer with no words is paid for like any other",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     },
+     "usage_final": true
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "empty",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a call cut short is paid for like any other",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     },
+     "usage_final": true,
+     "cut": true
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "at home nothing is ever money",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": null,
+     "price_out": null,
+     "cache_read": null,
+     "cache_write": null,
+     "source": null
+    },
+    "outcome": "whole",
+    "local": true
+   },
+   "expected": [
+    null,
+    null,
+    "none"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a price there is not money",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": true
+   },
+   "expected": [
+    null,
+    null,
+    "none"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a cost reported at home is kept",
+   "input": {
+    "figures": {
+     "usage": {
+      "prompt_tokens": 31250,
+      "completion_tokens": 15625,
+      "cost": 0.0078125
+     }
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": true
+   },
+   "expected": [
+    0.0078125,
+    null,
+    "reported"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a usage that is no object says no cost",
+   "input": {
+    "figures": {
+     "usage": [
+      0.5
+     ]
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cost",
+   "name": "a usage of null says no cost",
+   "input": {
+    "figures": {
+     "usage": null
+    },
+    "tokens": {
+     "tokens_in": 31250,
+     "tokens_out": 15625,
+     "cached": null,
+     "cache_write": null,
+     "reasoning": null,
+     "source": "server"
+    },
+    "pricing": {
+     "price_in": 2,
+     "price_out": 8,
+     "cache_read": null,
+     "cache_write": null,
+     "source": "read"
+    },
+    "outcome": "whole",
+    "local": false
+   },
+   "expected": [
+    0.1875,
+    null,
+    "computed"
+   ]
+  },
+  {
+   "fn": "call_cut",
+   "name": "a call that ran into its ceiling says so",
+   "input": {
+    "stop": "length"
+   },
+   "expected": true
+  },
+  {
+   "fn": "call_cut",
+   "name": "a call whose model was done does not",
+   "input": {
+    "stop": "stop"
+   },
+   "expected": false
+  },
+  {
+   "fn": "call_cut",
+   "name": "a call whose server gave no reason does not",
+   "input": {
+    "stop": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "call_cut",
+   "name": "a server's own word for it is not read here",
+   "input": {
+    "stop": "max_tokens"
+   },
+   "expected": false
+  }
+ ]
+}

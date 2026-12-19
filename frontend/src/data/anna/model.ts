@@ -218,7 +218,8 @@ const NO_SESSION = ["permission_denied", "not_implemented"];
 
 const hint = (model: string | undefined) => ({ hints: [{ name: model ?? DEFAULT_MODEL }] });
 
-const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
+/** A count the host or a server says: a whole number, 0 or more. */
+export const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
 
 /** Waits `ms`, or less if the reader stops. */
 function wait(ms: number, signal: AbortSignal): Promise<void> {

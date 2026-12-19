@@ -41,6 +41,7 @@ from app.routers import library as library_router
 from app.services import (
     ai_call,
     backdrop,
+    calls,
     card_assistant,
     card_text,
     chat_service,
@@ -288,6 +289,55 @@ def is_too_long(message, status, said):
     return learning.is_too_long(base.ProviderError(message, status=status, said=said))
 
 
+# What a call to a model leaves on its row: the rules of services/calls.py, which the browser
+# edition applies itself to what its host says.
+
+_OTHER_ENDS = {"cancelled": asyncio.CancelledError, "other": ValueError}
+
+
+def call_outcome(error, sent, stopped, wrote):
+    """How a call ended. ``error``: none; what a model's server failed with, by the status it
+    came with, if any; "cancelled"; or "other", any error that is not a server's."""
+    if isinstance(error, dict):
+        raised = base.ProviderError("It failed.", status=error["status"])
+    else:
+        raised = None if error is None else _OTHER_ENDS[error]()
+    return calls.outcome_of(raised, base.CallFigures(sent=sent), stopped=stopped, wrote=wrote)
+
+
+def call_tokens(figures, outcome, prompt_estimate):
+    return asdict(calls.tokens_of(base.CallFigures(**figures), outcome=outcome,
+                                  prompt_estimate=prompt_estimate))
+
+
+def call_pricing(model):
+    return asdict(calls.pricing_of(model))
+
+
+def call_money(tokens, pricing):
+    return calls.money_of(calls.Tokens(**tokens), calls.Pricing(**pricing))
+
+
+def call_cost(figures, tokens, pricing, outcome, local):
+    return calls.cost_of(base.CallFigures(**figures), calls.Tokens(**tokens),
+                         calls.Pricing(**pricing), outcome=outcome, local=local)
+
+
+def call_cut(stop):
+    """Whether a call whose model stopped with that word is said to have run into its ceiling, as
+    the reading of its stream leaves it in its figures."""
+    class Ends(base.Provider):
+        async def _events(self, payload):
+            yield base.ProviderEvent(type="done", stop=stop)
+
+    async def read_it():
+        provider = Ends({})
+        async for _ in provider.stream_chat(engine.PromptPayload(system="", messages=[])):
+            pass
+        return provider.figures.cut
+    return asyncio.run(read_it())
+
+
 def memory_constants():
     """The cadence of the automatic pass and the room a pass is given."""
     return {"MAINTENANCE_EVERY": memory_service.MAINTENANCE_EVERY,
@@ -479,6 +529,7 @@ FUNCTIONS = {f.__name__: f for f in (
     reply_lesson, counted_before, tokens.counts_of, learning.truncated, learning.stood_still,
     learning.next_ratio, is_too_long, learning.too_long_figures, learning.reply_takes_the_room,
     learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
+    call_outcome, call_tokens, call_pricing, call_money, call_cost, call_cut,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

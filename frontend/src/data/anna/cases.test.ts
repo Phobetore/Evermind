@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DataError } from "../errors";
 import { checkedAssist } from "./assist";
+import * as callRules from "./callRules";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
 import { activeAt, branchMeta, checkedPatch, checkedStart, conversationOrder, storyTitles } from "./conversations";
 import { checkWritable } from "./input";
@@ -22,6 +23,7 @@ import { WholeCharacters } from "./whole";
  *  out the same ones (src/engine/cases.test.ts). */
 const PLAYED_BY_THE_PAGE = [
   "input_refusals.json", "list_orders.json", "branches.json", "card_saves.json", "memory_rules.json", "learning_rules.json",
+  "calls_rules.json",
 ];
 
 /** The functions of other files played here too: how a model's text is made whole and why an
@@ -88,6 +90,11 @@ function unwrittenOf(text: string, thought: number, stop: string | null) {
 /** The ids in the order the page's sort gives them. */
 const sortedIds = <T extends { id: string }>(rows: T[], order: (a: T, b: T) => number) => [...rows].sort(order).map((row) => row.id);
 
+/** The figures of a call, whole: a case names only those it is about, and the rest are the server's
+ *  defaults. */
+const figures = (some: unknown): callRules.CallFigures =>
+  ({ usage: {}, usage_final: false, chars_out: 0, thought_chars: 0, sent: false, cut: false, ...(some as object) });
+
 const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   input_refusal: (i) => refusalOf(i.model as string, i.body),
   cards_order: (i) => sortedIds((i.cards as Rows).map((c) => ({ ...c, name: "C" })), cardOrder),
@@ -141,6 +148,19 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   margin_for: (i) => learning.marginFor(i.model as learning.ModelRow, i.window as number),
   thinking_allowance: (i) => learning.thinkingAllowance(i.model as learning.ModelRow),
   reply_averages: (i) => learning.replyAverages(i.model as learning.ModelRow),
+  call_outcome: (i) => callRules.outcomeOf(
+    i.error as callRules.CallError, figures({ sent: i.sent }), { stopped: i.stopped as boolean, wrote: i.wrote as boolean },
+  ),
+  call_tokens: (i) => callRules.tokensOf(
+    figures(i.figures), { outcome: i.outcome as callRules.Outcome, prompt_estimate: i.prompt_estimate as number },
+  ),
+  call_pricing: (i) => callRules.pricingOf(i.model as callRules.PricedModel),
+  call_money: (i) => callRules.moneyOf(i.tokens as callRules.Tokens, i.pricing as callRules.Pricing),
+  call_cost: (i) => callRules.costOf(
+    figures(i.figures), i.tokens as callRules.Tokens, i.pricing as callRules.Pricing,
+    { outcome: i.outcome as callRules.Outcome, local: i.local as boolean },
+  ),
+  call_cut: (i) => callRules.cutOf(i.stop as string | null),
 };
 
 const casesOf = (name: string) =>
