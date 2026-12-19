@@ -406,6 +406,16 @@ export function totalOfTallies(over: readonly Tally[], { model, card, conversati
   return { total: rounded(sum.cost), currency: ENERGY, calls: sum.calls, unpriced_calls: sum.unpriced, free: sum.calls > 0 && sum.free === sum.calls };
 }
 
+/** A total with one of its calls more, which has just ended: a page that said it goes on saying it true with
+ *  none of them read again. */
+export function addLine(total: SpentTotal, line: Line): SpentTotal {
+  const state = stateOf(line);
+  return {
+    ...total, total: rounded(total.total + spentOn(line)), calls: total.calls + 1,
+    unpriced_calls: total.unpriced_calls + (state === "unpriced" ? 1 : 0), free: state === "free" && (total.free || total.calls === 0),
+  };
+}
+
 /** The uses of a detail, which says what had no price by its count alone. */
 const usesInDetail = (tallies: readonly Tally[]): SpendingDetailOfModel["uses"] =>
   usesOf(tallies).map(([use, cost, calls, retried, unpriced, , , free]) => [use, cost, calls, retried, unpriced, free]);

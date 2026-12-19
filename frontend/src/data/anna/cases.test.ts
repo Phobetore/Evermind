@@ -303,6 +303,28 @@ describe("what a reply teaches, on averages kept as the page keeps them", () => 
   });
 });
 
+describe("a total that goes on with each call that ends", () => {
+  it("is at each step the one that all of them so far would make, on the calls of every case, in either order", () => {
+    const asked = { days: "all", today: "" } as const;
+    let played = 0;
+    for (const { input } of casesOf("spending.json").filter((c) => c.fn === "spending_total")) {
+      const lines = linesOf(input).filter((line) => line.outcome !== "running");
+      for (const some of [lines, [...lines].reverse()]) {
+        let told = rules.totalOf([], asked);
+        for (const [n, line] of some.entries()) {
+          told = rules.addLine(told, line);
+          const { total, ...counts } = rules.totalOf(some.slice(0, n + 1), asked);
+          expect(told).toMatchObject(counts);
+          // Rounded at each step, where the other is once.
+          expect(Math.abs(told.total - total)).toBeLessThanOrEqual((n + 1) * 1e-6);
+          played++;
+        }
+      }
+    }
+    expect(played).toBeGreaterThan(40);
+  });
+});
+
 for (const { name, cases } of loaded) {
   describe(name, () => {
     for (const c of cases) {
