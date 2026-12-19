@@ -107,8 +107,7 @@ async def test_the_share_follows_the_last_replies_as_their_length_does(client, m
     long_ago = {"prompt": {"avg": 1000, "n": 20}, "cached": {"avg": 0, "n": 20}}
     await set_row(ai["id"], reply_tokens_avg=json.dumps({"read": {"medium": long_ago}}))
     replying(monkeypatch, usage_of(1000, 1000))
-    for _ in range(2):
-        assert await send(client, convo["id"]) is None
+    assert await send(client, convo["id"]) is None
     assert (await cached_by_length(client, ai["id"]))["medium"] == 0.125
 
 
@@ -227,6 +226,47 @@ async def a_story_under_way(client, monkeypatch, *then: dict) -> tuple[dict, dic
         assert await send(client, convo["id"]) is None
     assert (await cached_by_length(client, ai["id"]))["medium"] == 0.9
     return ai, convo
+
+
+@pytest.mark.parametrize("cached, share, n", [
+    (1000, 0.95, 2),  # more than the replies before it showed
+    (900, 0.9, 2),    # as much
+    (899, 0.9, 1),    # less: the cache did not hold this beginning
+])
+async def test_a_first_reply_teaches_when_its_beginning_was_in_the_cache(
+        client, monkeypatch, cached, share, n):
+    """A service may keep a beginning from one story to the next: that of a card played lately."""
+    ai, _ = await a_story_under_way(client, monkeypatch, usage_of(1000, cached))
+    other = await conversation_on(client, ai["id"])
+    assert await send(client, other["id"]) is None
+    assert (await cached_by_length(client, ai["id"]))["medium"] == share
+    assert (await stored(ai["id"]))["read"]["medium"]["prompt"] == {"avg": 1000, "n": n}
+
+
+async def test_first_replies_alone_stand_one_after_the_other(client, monkeypatch):
+    """Until a reply goes on from another, the last of them is what is known: none is averaged."""
+    ai, convo = await a_story(client)
+    replying(monkeypatch, usage_of(1000, 500), usage_of(1000, 900), usage_of(1000, 100),
+             usage_of(1000, 600))
+    shares = []
+    for story in (convo, *[await conversation_on(client, ai["id"]) for _ in range(2)], convo):
+        assert await send(client, story["id"]) is None
+        shares.append((await cached_by_length(client, ai["id"]))["medium"])
+    assert shares == [0.5, 0.9, 0.1, 0.6]
+
+
+CALL, WAY = {"model_id": "a", "model": "m"}, {"id": "balanced", "history_limit": 24}
+COUNTED = {"role": "assistant", "meta": {
+    "usage": {"model_id": "a", "model": "m"}, "context": {"history_limit": 24, "way": "balanced"}}}
+
+
+@pytest.mark.parametrize("meta", [
+    "a text", 3, [1], None, {"usage": "a text", "context": {}}, {"usage": {}, "context": [1]},
+    {"usage": None, "context": None}])
+def test_a_reply_whose_meta_cannot_be_read_says_nothing_of_how_it_was_sent(meta):
+    unread = {"role": "assistant", "meta": meta}
+    assert chat_service._goes_on([unread], CALL, WAY) is False
+    assert chat_service._goes_on([COUNTED, unread], CALL, WAY) is True
 
 
 @pytest.mark.parametrize("body", [{"play_overrides": {"history_limit": 40}}, "another way"])

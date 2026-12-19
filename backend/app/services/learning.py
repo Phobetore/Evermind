@@ -330,20 +330,23 @@ def _learn_cache(averages: dict, length: str, held: float | None, cached: int | 
     of the ``held`` tokens it could hold; whether it showed anything new. By length: another way of
     playing sends another prompt.
 
-    One ``anew`` is nearly all read at full price, and says little of those that go on from it: it
-    stands for them while nothing else is known, as what was just charged, and the next one takes
-    its place. A server that does not speak of its cache is not one that has none: that it answered
+    One ``anew`` finds next to nothing in the cache, unless the service kept its beginning from
+    another story, and then says little of those that go on from it: it stands for them while
+    nothing else is known, as what was just charged, and the next one takes its place. One that
+    found as much as they did teaches as they do. A server that does not speak of its cache is not one that has none: that it answered
     is kept, for nothing more to be awaited."""
     reads = _dict(averages.get("read"))
     known = _dict(reads.get(length))
-    learned = cached_share(averages, length) is not None
+    share = cached_share(averages, length)
     if cached is None or held is None:
-        if learned:
+        if share is not None:
             return False
         reads[length] = {"silent": True}
     else:
-        if anew and learned and not known.get("anew"):
-            return False
+        if anew and share is not None and not known.get("anew"):
+            if not held or round(min(cached, held) / held, 4) < share:
+                return False
+            anew = False
         before = {} if anew or known.get("anew") else known
         reads[length] = {"prompt": _entry(before.get("prompt"), held),
                          "cached": _entry(before.get("cached"), min(cached, held)),

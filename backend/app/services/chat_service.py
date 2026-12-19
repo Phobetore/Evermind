@@ -236,10 +236,13 @@ def _still(stats: dict, first: int) -> float:
 def _goes_on(messages: list[dict], call: dict, way: dict) -> bool:
     """Whether a prompt begins as the last one its server counted in the story did, the version
     being written again included: of the same AI and model, under the same way, which rereads as
-    many messages. The first of a story, of an AI or of a way does not: next to nothing of it can
-    be in a cache yet. A reply stored before its way was is judged by what it reread."""
+    many messages. The first of a story, of an AI or of a way does not: its beginning may be in no
+    cache yet. A reply stored before its way was is judged by what it reread; one whose meta cannot
+    be read says nothing."""
     for message in reversed(messages):
-        meta = message.get("meta") or {}
+        meta = message.get("meta")
+        if not isinstance(meta, dict):
+            continue
         usage, context = meta.get("usage"), meta.get("context")
         if (message["role"] == "assistant" and isinstance(usage, dict)
                 and isinstance(context, dict)):
