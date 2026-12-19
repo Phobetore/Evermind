@@ -442,9 +442,7 @@ for (const locale of [...LOCALES, "es"] as const) {
       expect(room.title, `"${title}" leaves room unused`).toBeGreaterThanOrEqual(room.left - 1);
       expect.soft(room.close, `the close button beside "${title}" grew with the text past a finger's reach`).toBeLessThanOrEqual(44.5);
       expect.soft(room.margin, `the window's margin beside "${title}" grew with the text`).toBeLessThanOrEqual(24);
-      // What the window scrolls to is hidden by it, on purpose.
-      const words = await misfits(page, "dialog[open] h2", { words: true, syllables: true });
-      expect(words.filter((line) => !line.endsWith("are hidden by their box")), `"${title}"`).toEqual([]);
+      expect(await misfits(page, "dialog[open] h2", { words: true, syllables: true }), `"${title}"`).toEqual([]);
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog[open]")).toHaveCount(0);
     }

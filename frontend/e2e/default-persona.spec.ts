@@ -370,11 +370,7 @@ test("a card's long name, in what the start window says under the name's box, st
         await page.reload();
         const said = t("cards.startChatModal.nameHint", { name }, locale);
         await expect(page.getByRole("dialog").getByText(said)).toBeVisible();
-        // Past the screen or out of its box; not "hidden by their box", which the window, scrolling
-        // under very large text, makes of everything in it.
-        const out = (await misfits(page, "dialog", { words: true })).filter(
-          (line) => line.includes(said.slice(0, 40)) && !line.endsWith("are hidden by their box"),
-        );
+        const out = (await misfits(page, "dialog", { words: true })).filter((line) => line.includes(said.slice(0, 40)));
         expect.soft(out, `${name}, in ${locale}, at ${size.width}px`).toEqual([]);
       }
     }
