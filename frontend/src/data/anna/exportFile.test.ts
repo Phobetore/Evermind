@@ -1,0 +1,342 @@
+import { randomBytes } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { LINE_MAX, type ExportEnd, type ExportHeader, type ExportPersona, type ExportRecord } from "../exportFormat";
+import { header as firstLine } from "../exportFormat.fixture";
+import type { ExportProgress, PreparedExport } from "../types";
+import { CHUNK, ExportFiles, PART_MAX, PIECE } from "./exportFile";
+import { GONE, anew, card, fact, facts, message, picture, read, scene, taken, told, turns, windowOn } from "./fake/exports";
+import { FakeStore } from "./fake/store";
+
+// The files of an export: their parts, their ends, what they are made of and what stops them.
+
+const FIRST: Omit<ExportHeader, "part"> = {
+  format: "evermind-export", version: 1, export: "e".repeat(32), store: "5".repeat(32), edition: "anna", created_at: "2026-12-05T21:04:09+00:00",
+};
+const NONE = { settings: 0, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 };
+
+/** A line of about `size` bytes. */
+const lineOf = (n: number, size = 300): ExportPersona => ({
+  kind: "persona", id: `p${n}`, name: "Alex", description: "d".repeat(size), avatar: null, created_at: FIRST.created_at, updated_at: FIRST.created_at,
+});
+
+/** These lines made into files, then read again. */
+async function made(lines: ExportRecord[], options?: ConstructorParameters<typeof ExportFiles>[1]) {
+  const files = new ExportFiles(FIRST, options);
+  for (const line of lines) await files.take(line);
+  const parts = await files.close({ ...NONE, persona: lines.length });
+  return { parts, read: await Promise.all(parts.map(read)) };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("the parts", () => {
+  test("an export that fits in one is one file, named by its day, compressed, between its first line and its end", async () => {
+    const lines = [lineOf(1), lineOf(2)];
+    const { parts, read: [part] } = await made(lines);
+    expect(parts.map(({ filename, bytes, blob }) => [filename, bytes, blob.type])).toEqual([
+      [expect.stringMatching(/^evermind-2026-12-0[56]\.evermind$/), parts[0].blob.size, "application/octet-stream"],
+    ]);
+    expect(part.zipped).toBe(true);
+    expect(firstLine(part.header)).toBe(true);
+    expect(part.header).toEqual({ ...FIRST, part: 1 });
+    expect(part.lines).toEqual(lines);
+    expect(part.end).toEqual({ kind: "end", part: 1, last: true, records: 2, counts: { ...NONE, persona: 2 } });
+  });
+
+  test("a larger one comes in numbered parts, none of them over the bound nor closed before it must, and the last counts it whole", async () => {
+    const partMax = 4_000;
+    const lines = Array.from({ length: 60 }, (_, n) => lineOf(n, (n * 137) % 900));
+    const { parts, read } = await made(lines, { partMax });
+    expect(parts.length).toBeGreaterThan(5);
+    expect(parts.map((p) => p.filename.replace(/^evermind-\d{4}-\d\d-\d\d/, ""))).toEqual(parts.map((_, n) => `-${n + 1}of${parts.length}.evermind`));
+    expect(read.map((p) => p.header)).toEqual(read.map((_, n) => ({ ...FIRST, part: n + 1 })));
+    expect(read.flatMap((p) => p.lines)).toEqual(lines);
+    const last = read.length - 1;
+    expect(read.map((p) => p.end)).toEqual(read.map((p, n): ExportEnd => ({
+      kind: "end", part: n + 1, last: n === last, records: p.lines.length, ...(n === last ? { counts: { ...NONE, persona: 60 } } : {}),
+    })));
+    for (const [n, part] of read.entries()) {
+      // With the first line of the next one, and the longest end there can be, it would have passed it.
+      if (n < last) expect(part.size + read[n + 1].first + 400, `part ${n + 1}`).toBeGreaterThan(partMax);
+    }
+  });
+
+  test("the first line and the last count in what a part holds, as full as it is", async () => {
+    const lines = Array.from({ length: 12 }, (_, n) => lineOf(n, 100));
+    for (let partMax = 1_500; partMax < 2_000; partMax += 20) {
+      for (const part of (await made(lines, { partMax })).read) expect(part.size, `${partMax}`).toBeLessThanOrEqual(partMax);
+    }
+  });
+
+  test("a line larger than a part has one to itself, whole, wherever it comes", async () => {
+    for (const at of [0, 2, 4]) {
+      const lines = Array.from({ length: 5 }, (_, n) => lineOf(n, n === at ? 300_000 : 10));
+      const { read } = await made(lines, { partMax: 4_000 });
+      const holding = read.find((p) => p.lines.some((l) => l.kind === "persona" && l.id === `p${at}`))!;
+      expect(holding.lines).toEqual([lines[at]]);
+      expect(read.flatMap((p) => p.lines)).toEqual(lines);
+    }
+  });
+
+  test("a part is sixty-four mebibytes at most", () => {
+    expect(PART_MAX).toBe(64 * 1024 * 1024);
+  });
+
+  test("a browser that cannot compress writes the same lines plain", async () => {
+    const lines = Array.from({ length: 20 }, (_, n) => ({ ...lineOf(n, 40_000), name: "Zoë 🌊\u2028" }));
+    const zipped = await made(lines, { partMax: 300_000 });
+    vi.stubGlobal("CompressionStream", undefined);
+    const plain = await made(lines, { partMax: 300_000 });
+    expect(zipped.read.map((p) => p.zipped)).toEqual(zipped.read.map(() => true));
+    expect(plain.read.map((p) => p.zipped)).toEqual(zipped.read.map(() => false));
+    expect(plain.read.map((p) => p.text)).toEqual(zipped.read.map((p) => p.text));
+  });
+});
+
+describe("what they are made of", () => {
+  test("no large piece is compressed at once nor kept as it is, however long a line, and the page has its turn after each", async () => {
+    const kept: number[] = [];
+    const Whole = globalThis.Blob;
+    vi.stubGlobal("Blob", class extends Whole {
+      constructor(of: BlobPart[] = [], options?: BlobPropertyBag) {
+        super(of, options);
+        kept.push(...(of.every((piece) => !(piece instanceof Whole)) ? [this.size] : []));
+      }
+    });
+    let turn = 0;
+    const compressed: { size: number; turn: number }[] = [];
+    const Zip = globalThis.CompressionStream;
+    vi.stubGlobal("CompressionStream", class {
+      readable: ReadableStream;
+      writable: WritableStream;
+      constructor(format: CompressionFormat) {
+        const zip = new Zip(format);
+        const seen = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+          transform(piece, out) {
+            compressed.push({ size: piece.length, turn });
+            out.enqueue(piece);
+          },
+        });
+        this.writable = seen.writable;
+        this.readable = seen.readable.pipeThrough(zip);
+      }
+    });
+    const run = { on: true };
+    const tick = () => {
+      turn++;
+      if (run.on) setImmediate(tick);
+    };
+    setImmediate(tick);
+    // What does not shrink: compressed, it is still more than one piece kept.
+    const noise = randomBytes(1_200_000).toString("base64");
+    const { read } = await made([{ ...lineOf(1), description: noise }, ...Array.from({ length: 900 }, (_, n) => lineOf(n + 2))]);
+    run.on = false;
+    expect(read[0].lines[0]).toMatchObject({ description: noise });
+    expect([PIECE, CHUNK]).toEqual([65_536, 1_048_576]);
+    expect(Math.max(...compressed.map((c) => c.size))).toBe(PIECE);
+    expect(Math.max(...kept)).toBeLessThanOrEqual(CHUNK);
+    expect(kept.length).toBeGreaterThan(1);
+    expect(kept.length).toBeLessThan(5);
+    expect(new Set(compressed.map((c) => c.turn)).size).toBe(compressed.length);
+  });
+
+  test.each([
+    ["message", "message"], ["character", "card"], ["conversation", "conversation"], ["fact", undefined],
+  ])("a line too long to be written stops the export by a name a person can be told: %s", async (kind, resource) => {
+    const record = { ...lineOf(1), kind } as unknown as ExportRecord;
+    const refused = { name: "DataError", kind: "value_too_large", resource };
+    const size = JSON.stringify(record).length;
+    await new ExportFiles(FIRST, { lineMax: size }).take(record);
+    await expect(new ExportFiles(FIRST, { lineMax: size - 1 }).take(record)).rejects.toMatchObject(refused);
+    // What a browser says of a text longer than it can hold.
+    const write = JSON.stringify;
+    vi.spyOn(JSON, "stringify").mockImplementation((value: unknown) => {
+      if (value === record) throw new RangeError("Invalid string length");
+      return write(value);
+    });
+    await expect(new ExportFiles(FIRST).take(record)).rejects.toMatchObject(refused);
+  });
+
+  test("a line holds what a reader takes of one, as the page says it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync(new URL("../../../../docs/EXPORT-FORMAT.md", import.meta.url), "utf8");
+    expect(page).toContain(`**A line holds at most ${LINE_MAX.toLocaleString("en-US")} bytes**`);
+  });
+});
+
+describe("the day in their names", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  // It is the one the person reads on their device, at the moment the platform's clock dates the export.
+  test.each([
+    ["Europe/Paris", "2026-12-05T22:59:59+00:00", "2026-12-05"],
+    ["Europe/Paris", "2026-12-05T23:00:00+00:00", "2026-12-06"],
+    ["America/Los_Angeles", "2026-12-06T07:59:59+00:00", "2026-12-05"],
+    ["America/Los_Angeles", "2027-01-01T08:00:00+00:00", "2027-01-01"],
+  ])("in %s at %s, it is %s", async (TZ, created_at, day) => {
+    process.env.TZ = TZ;
+    const files = new ExportFiles({ ...FIRST, created_at });
+    await files.take(lineOf(1));
+    expect((await files.close(NONE))[0].filename).toBe(`evermind-${day}.evermind`);
+  });
+});
+
+describe("an export prepared", () => {
+  test("everything kept is in the files, told with how far it is and what a person knows each thing by", async () => {
+    const { w: writer, card: id } = await scene({ name: "Vane" });
+    let w = writer;
+    const persona = await w.data.personas.create({ name: "Alex", description: "", is_default: false });
+    await w.data.characters.uploadAvatar(id, picture("Vane"));
+    const lost = await w.data.characters.create(card({ name: "Ana", greeting: "h".repeat(140_000), alternate_greetings: ["h".repeat(140_000)] }));
+    await w.s.drop((await w.s.keys(`greet/${lost.id}/`))[0]);
+    const whole = await told(w, id, turns(w, 3), { title: "The docks" }, { facts: [fact(w, "One.")] });
+    const broken = await told(w, id, turns(w, 1), { title: "A night" }, { facts: facts(w, 100) });
+    await w.s.drop((await w.s.keys(`ff/${broken}/`))[0]);
+    const unread = await told(w, lost.id, turns(w, 0), { title: "The tide" });
+    await w.s.put(`c/${unread}`, { id: unread });
+    const writing = await told(w, id, [message(w, 0)]);
+    expect(await w.turnRoot.claim(writing, {
+      client_id: null, mode: "send", reply_id: "r".repeat(32), base: { target: null, at: null, index: 0, answering: "u".repeat(32), answering_at: 1 },
+      session: null, run_id: "1".repeat(32), stream_id: null, model: "m", names: { char: "Vane", user: "User" }, cut_at: [], partial: "She looks",
+      beat: 0, page: w.turnRoot.PAGE, window: w.turnRoot.WINDOW(),
+    })).toEqual({ claimed: true });
+
+    // A page that has none of it in memory.
+    w = await anew(w);
+    const { lines, steps } = await taken(w);
+    const seen: ExportProgress[] = [];
+    const { parts, ...report } = await w.data.backup!.prepare((at) => void seen.push(at), new AbortController().signal);
+    const [part] = await Promise.all(parts.map(read));
+    expect(parts).toHaveLength(1);
+    expect(part.lines).toEqual(lines);
+    expect(seen).toEqual(steps);
+    expect(part.end.counts).toEqual(report.counts);
+    expect(report).toEqual({
+      counts: { settings: 1, image: 1, persona: 1, character: 2, conversation: 3, message: 7, fact: 1, summary: 0 },
+      incomplete: { characters: [{ id: lost.id, name: "Ana" }], conversations: [{ id: broken, title: "A night", character: "Vane" }] },
+      unread: { personas: [], characters: [], conversations: [{ id: unread, title: "The tide", character: "Ana" }] },
+      images_missing: 0,
+      writing: [{ id: writing, title: "", character: "Vane" }],
+    } satisfies Omit<PreparedExport, "parts">);
+    expect([whole, persona.id].every((name) => part.text.includes(name))).toBe(true);
+    // The name of the storage, kept at the first one: a second export says the same.
+    const again = await w.data.backup!.prepare(() => {}, new AbortController().signal);
+    const { store, export: drawn } = (await read(again.parts[0])).header;
+    expect([store, drawn === part.header.export]).toEqual([part.header.store, false]);
+  });
+
+  test("it is the browser edition's alone: a self-hosted one keeps its data where the person can copy it", async () => {
+    const { data } = await import("@/data/http/index");
+    expect(data.backup).toBeUndefined();
+    expect((await windowOn(new FakeStore())).data.backup).toBeDefined();
+  });
+
+  describe("stopped", () => {
+    /** Every compression begun, whether it was given up, and how much went in. */
+    let begun: { given: number; over: boolean }[];
+    let closing: (() => void) | null;
+    beforeEach(() => {
+      begun = [];
+      closing = null;
+      vi.stubGlobal("CompressionStream", class {
+        readable: ReadableStream;
+        writable: WritableStream;
+        constructor() {
+          const one = { given: 0, over: false };
+          begun.push(one);
+          const pipe = new TransformStream<Uint8Array, Uint8Array>({
+            transform(piece, out) {
+              one.given += piece.length;
+              out.enqueue(piece);
+            },
+          });
+          this.readable = pipe.readable;
+          const writer = pipe.writable.getWriter();
+          this.writable = new WritableStream<Uint8Array>({
+            write: (piece) => writer.write(piece),
+            close: () => {
+              closing?.();
+              return writer.close();
+            },
+            abort: (reason) => {
+              one.over = true;
+              return writer.abort(reason);
+            },
+          });
+        }
+      });
+    });
+
+    test("it ends at once with the reason given, in the middle of a line, and nothing goes on", async () => {
+      const why = new Error("Stopped.");
+      const stop = new AbortController();
+      const files = new ExportFiles(FIRST, { signal: stop.signal });
+      const taking = files.take(lineOf(1, 40 * PIECE));
+      await vi.waitFor(() => expect(begun[0].given).toBeGreaterThan(3 * PIECE), { interval: 1 });
+      stop.abort(why);
+      await expect(taking).rejects.toBe(why);
+      const given = begun[0].given;
+      expect(given).toBeLessThan(40 * PIECE);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(begun[0].given).toBe(given);
+    });
+
+    test("wherever it is, the page is given nothing, and what was being written is let go", async () => {
+      const { w, card: id } = await scene();
+      for (let n = 0; n < 3; n++) await told(w, id, turns(w, 3).map((m) => ({ ...m, variants: ["p".repeat(90_000)] })));
+      const why = new Error("Stopped.");
+      // While the storage is named, then at each step of the reading, then as the last part is closed.
+      const total = 4;
+      for (let at = -1; at <= total; at++) {
+        begun = [];
+        const stop = new AbortController();
+        if (at < 0) w.hook = (call, key) => (call === "list" && key === "meta/clock" ? void stop.abort(why) : undefined);
+        const going = w.data.backup!.prepare(({ done }) => done === at && stop.abort(why), stop.signal);
+        await expect(going, `at ${at}`).rejects.toBe(why);
+        w.hook = null;
+        expect(begun.map((one) => one.over), `at ${at}`).toEqual(begun.map(() => true));
+        if (at > 1) expect(begun).toHaveLength(1);
+      }
+      w.calls.length = 0;
+      await expect(w.data.backup!.prepare(() => {}, AbortSignal.abort(why))).rejects.toBe(why);
+      expect(w.calls).toEqual([]);
+    });
+
+    test("in its last moment too", async () => {
+      const { w } = await scene();
+      const why = new Error("Stopped.");
+      const stop = new AbortController();
+      closing = () => stop.abort(why);
+      await expect(w.data.backup!.prepare(() => {}, stop.signal)).rejects.toBe(why);
+    });
+
+    test("a compression that breaks stops it, and says what broke", async () => {
+      const { w } = await scene();
+      const broken = new Error("No room left.");
+      closing = () => {
+        throw broken;
+      };
+      await expect(w.data.backup!.prepare(() => {}, new AbortController().signal)).rejects.toBe(broken);
+    });
+
+    test("so is it when a line fails: no file is given without the others", async () => {
+      const { w, card: id } = await scene();
+      await told(w, id, turns(w, 3).map((m) => ({ ...m, variants: ["p".repeat(90_000)] })));
+      await told(w, GONE, turns(w, 0));
+      const write = JSON.stringify;
+      vi.spyOn(JSON, "stringify").mockImplementation((value: unknown) => {
+        if ((value as { kind?: string; position?: number } | null)?.kind === "message" && (value as { position: number }).position === 2) throw new RangeError("Invalid string length");
+        return write(value);
+      });
+      await expect(w.data.backup!.prepare(() => {}, new AbortController().signal)).rejects.toMatchObject({ kind: "value_too_large", resource: "message" });
+      expect(begun.map((one) => one.over)).toEqual([true]);
+    });
+  });
+});

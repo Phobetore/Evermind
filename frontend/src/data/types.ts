@@ -1,6 +1,7 @@
 import type {
   Ai, Backdrop, Character, Family, Kind, LoreEntry, Memory, PlayOverrides, ProbeModel, ProviderType,
 } from "@/types";
+import type { ExportRecord } from "./exportFormat";
 
 /** Given up on with `signal`, or as unanswered when no answer has begun within `within` ms. */
 export interface Asking {
@@ -235,6 +236,38 @@ export interface SheetForm { decimal: "point" | "comma" }
 
 /** What a line of Spending is a line of. */
 export type Cut = "model" | "card" | "conversation" | "use";
+
+/** How far an export is: how many personas, cards and conversations are read, of how many. */
+export interface ExportProgress {
+  done: number;
+  total: number;
+  stage: "personas" | "characters" | "conversations";
+}
+
+/** A conversation an export has something to say of, by what its line of the list shows: its title,
+ *  and the name of its character. "" for what it does not have, or that cannot be read. */
+export interface ExportedConversation { id: string; title: string; character: string }
+
+/** What an export says of itself once everything is read. */
+export interface ExportReport {
+  /** The lines of its files, by kind. */
+  counts: Record<ExportRecord["kind"], number>;
+  /** In the files with what could be read of them. */
+  incomplete: { characters: { id: string; name: string }[]; conversations: ExportedConversation[] };
+  /** Not in the files: what keeps them cannot be read, or what keeps their card. A persona and a card
+   *  are told by their ids alone, as their names are part of what cannot be read. */
+  unread: { personas: string[]; characters: string[]; conversations: ExportedConversation[] };
+  /** Portraits and backdrops that were not in the storage: what had one has none in the files. */
+  images_missing: number;
+  /** In the files, but for the reply that was being written as the reading began. */
+  writing: ExportedConversation[];
+}
+
+/** An export ready to be downloaded. It is whole with every one of its `parts`, and with no fewer;
+ *  `bytes` is the size of each as it is downloaded. */
+export interface PreparedExport extends ExportReport {
+  parts: { blob: Blob; filename: string; bytes: number }[];
+}
 
 export interface BenchmarkResult {
   ok: boolean;

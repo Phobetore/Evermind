@@ -219,7 +219,7 @@ describe("a card", () => {
     await w.s.drop(key);
     const lost = await taken(w);
     expect(of(lost.lines, "character")[0]).toMatchObject({ incomplete: true, description: "She knows the tides." });
-    expect(lost.said.incomplete).toEqual({ characters: [id], conversations: [] });
+    expect(lost.said.incomplete).toEqual({ characters: [{ id, name: "Vane" }], conversations: [] });
     // Well formed, and not what was written there: never read as the card's own without a word. The
     // other slice of the lorebook holds an entry a second time, which has one place in the card's file.
     await w.s.put(key, kind === "lore" ? await w.s.value(slices[0]) : { f, s: "{}" });
@@ -342,14 +342,14 @@ describe("a conversation", () => {
   test("a leaf of versions missing is told, and the rest comes out", async () => {
     const { w, card: id } = await scene();
     const versions = Array.from({ length: 4 }, (_, n) => `${n}:`.padEnd(90_000, "v"));
-    const convo = await told(w, id, [...turns(w, 1), message(w, 2, { variants: versions, active_index: 3 })]);
+    const convo = await told(w, id, [...turns(w, 1), message(w, 2, { variants: versions, active_index: 3 })], { title: "Night" });
     const [leaf] = await w.s.keys(`v/${convo}/`);
     const lost = Number(Object.keys((await w.s.value<{ v: object }>(leaf)).v)[0]);
     await w.s.drop(leaf);
     const { lines, said } = await taken(await anew(w));
     expect(of(lines, "conversation")[0]).toMatchObject({ incomplete: true, versions_lost: true });
     expect(of(lines, "message").map((m) => m.variants)).toEqual([["Turn 0."], ["Turn 1."], versions.map((v, n) => (n === lost ? "" : v))]);
-    expect(said.incomplete).toEqual({ characters: [], conversations: [convo] });
+    expect(said.incomplete).toEqual({ characters: [], conversations: [{ id: convo, title: "Night", character: "Vane" }] });
   });
 
   test("a page missing is told, and the messages after it keep their places", async () => {
@@ -375,7 +375,7 @@ describe("a conversation", () => {
     };
     expect(await w.turnRoot.claim(convo, turn)).toEqual({ claimed: true });
     const { lines, said } = await taken(w);
-    expect(said.writing).toEqual([convo]);
+    expect(said.writing).toEqual([{ id: convo, title: "", character: "Vane" }]);
     expect(of(lines, "conversation").map((c) => c.id).sort()).toEqual([convo, quiet].sort());
     expect(of(lines, "message").filter((m) => m.conversation === convo).map((m) => m.variants)).toEqual([["Turn 0."], ["Turn 1."]]);
     expect(JSON.stringify(lines)).not.toContain("She looks");
@@ -488,7 +488,7 @@ describe("a memory", () => {
     const { lines: noRoot, said } = await taken(await anew(w));
     expect(of(noRoot, "conversation")[0]).toMatchObject({ incomplete: true, memory: { position: 0, summary: "" } });
     expect(of(noRoot, "message")).toHaveLength(5);
-    expect(said.incomplete.conversations).toEqual([convo]);
+    expect(said.incomplete.conversations.map((c) => c.id)).toEqual([convo]);
   });
 
   test("one another window writes while it is read is read again, not told as missing", async () => {
@@ -610,8 +610,10 @@ describe("what a storage written by hand holds", () => {
     const { w, card: id } = await scene();
     const persona = await w.data.personas.create({ name: "Alex", description: "", is_default: false });
     const unreadable = await w.data.characters.create(card({ name: "Ana" }));
-    const [kept, lost, misnamed] = [await told(w, id, turns(w, 0)), await told(w, id, turns(w, 0)), await told(w, id, turns(w, 1))];
-    const orphan = await told(w, unreadable.id, turns(w, 0));
+    const [kept, lost, misnamed] = [
+      await told(w, id, turns(w, 0)), await told(w, id, turns(w, 0), { title: "Lost" }), await told(w, id, turns(w, 1), { title: "Misnamed" }),
+    ];
+    const orphan = await told(w, unreadable.id, turns(w, 0), { title: "Of Ana" });
     await w.s.put(`per/${persona.id}`, { id: persona.id });
     await w.s.put(`char/${unreadable.id}`, { id: unreadable.id });
     await w.s.put(`c/${lost}`, { id: lost });
@@ -624,7 +626,12 @@ describe("what a storage written by hand holds", () => {
     const { lines, said } = await taken(w);
     expect(lines.map((l) => l.kind)).toEqual(["settings", "character", "conversation", "message"]);
     expect(of(lines, "conversation")[0]).toMatchObject({ id: kept, incomplete: true });
-    expect(said.unread.conversations.sort()).toEqual([lost, misnamed, orphan, unlisted].sort());
+    // By what the line of each in the list still says.
+    const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+    expect(said.unread.conversations).toEqual([
+      { id: lost, title: "Lost", character: "Vane" }, { id: misnamed, title: "Misnamed", character: "Vane" },
+      { id: orphan, title: "Of Ana", character: "" }, { id: unlisted, title: "", character: "" },
+    ].sort(byId));
     expect([said.unread.personas, said.unread.characters]).toEqual([[persona.id], [unreadable.id]]);
   });
 

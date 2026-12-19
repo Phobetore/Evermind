@@ -6,6 +6,7 @@
  *  for go ahead. Nothing of the person's is written: only the name of the storage, the first time, and
  *  the mark the server's time is read from. */
 import { EXPORT_FORMAT, EXPORT_VERSION, type ExportHeader, type ExportRecord } from "../exportFormat";
+import type { ExportedConversation, ExportProgress, ExportReport } from "../types";
 import { isId, wholeCard } from "./characters";
 import { serverNow } from "./clock";
 import {
@@ -19,23 +20,6 @@ import { keys } from "./schema";
 import type { App } from "./settings";
 import * as story from "./story";
 import * as turnRoot from "./turnRoot";
-
-/** How far the reading is: how many personas, cards and conversations are read, of how many. */
-export type Progress = { done: number; total: number; stage: "personas" | "characters" | "conversations" };
-
-/** What an export says of itself once everything is read. Each list is of ids. */
-export type Collected = {
-  /** The lines given, by kind. */
-  counts: Record<ExportRecord["kind"], number>;
-  /** In the file with what could be read of them. */
-  incomplete: { characters: string[]; conversations: string[] };
-  /** Not in the file: their root cannot be read, or that of their card. */
-  unread: { personas: string[]; characters: string[]; conversations: string[] };
-  /** Portraits and backdrops that were not in the storage: what had one has none in the file. */
-  images_missing: number;
-  /** In the file, but for the reply that was being written as the reading began. */
-  writing: string[];
-};
 
 const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
 const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
@@ -74,7 +58,7 @@ async function* ahead<I, T>(items: readonly I[], read: (item: I) => Promise<T>):
 
 /** Gives the page its turn. By a message, as a page in the background has its timers held back to one
  *  a second, then one a minute. */
-const breath = () => new Promise<void>((resolve) => {
+export const breath = () => new Promise<void>((resolve) => {
   const { port1, port2 } = new MessageChannel();
   port1.onmessage = () => {
     port1.close();
@@ -132,8 +116,8 @@ export async function header(): Promise<Omit<ExportHeader, "part">> {
  *  the one before was taken; then tells what was read, and what could not be. `signal` stops it with its
  *  reason, as `take` and a storage that gives no answer stop it with theirs: nothing is asked for after. */
 export async function collect(
-  take: (line: ExportRecord) => unknown, onProgress: (at: Progress) => void, signal?: AbortSignal,
-): Promise<Collected> {
+  take: (line: ExportRecord) => unknown, onProgress: (at: ExportProgress) => void, signal?: AbortSignal,
+): Promise<ExportReport> {
   // What is read ahead stops with the export, however it ends.
   const over = new AbortController();
   const stop = () => over.abort(signal?.reason);
@@ -148,11 +132,11 @@ export async function collect(
 }
 
 async function reading(
-  take: (line: ExportRecord) => unknown, onProgress: (at: Progress) => void, signal: AbortSignal,
-): Promise<Collected> {
+  take: (line: ExportRecord) => unknown, onProgress: (at: ExportProgress) => void, signal: AbortSignal,
+): Promise<ExportReport> {
   /** For one thing read: what it reads is kept for it alone. */
   const inPassing = (): kv.Reading => ({ signal, passing: new Map() });
-  const said: Collected = {
+  const said: ExportReport = {
     counts: { settings: 0, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 },
     incomplete: { characters: [], conversations: [] }, unread: { personas: [], characters: [], conversations: [] },
     images_missing: 0, writing: [],
@@ -173,7 +157,7 @@ async function reading(
     listed("per/"), listed("char/"), kv.asked((gone) => turnRoot.running(gone), { signal }), kv.read<App>(keys.settings, inPassing()),
   ]);
   let done = 0;
-  const step = (stage: Progress["stage"], by = 1) =>
+  const step = (stage: ExportProgress["stage"], by = 1) =>
     onProgress({ done: (done += by), total: people.length + cards.length + conversations.length, stage });
   step("personas", 0);
 
@@ -200,15 +184,16 @@ async function reading(
     step("personas");
   }
 
-  const characters = new Set<string>();
+  /** The cards of the file, with their names. */
+  const characters = new Map<string, string>();
   for await (const [{ id }, read] of ahead(cards, ({ id }) => unlessUnreadable(() =>
     pictures.with(inPassing(), (asking) => wholeCard(id, asking, { withFile: true }), ({ avatar }) => avatar)))) {
     if (read === "unreadable") said.unread.characters.push(id);
     else if (read) {
       const { card, file } = read.got;
       const line = await cardLine(id, card, file, await pictured(read.picture));
-      if (line.incomplete) said.incomplete.characters.push(id);
-      characters.add(id);
+      if (line.incomplete) said.incomplete.characters.push({ id, name: line.name });
+      characters.set(id, line.name);
       await give(line);
     }
     step("characters");
@@ -223,21 +208,23 @@ async function reading(
   }, (got) => got.story.wallpaper);
   /** The ids given to the messages and to the facts, of the whole file. */
   const used = { messages: new Set<string>(), facts: new Set<string>() };
-  // The card of each, which its line in the listing names; one written without it says it once read.
-  const named = conversations.map(({ id, metadata }) => ({ id, card: text(metadata.character_id) }));
-  for await (const [{ id, card }, read] of ahead(named, async ({ id, card }) =>
+  // Its title and its card, which its line in the listing names; one written without says them once read.
+  const named = conversations.map(({ id, metadata }) => ({ id, title: text(metadata.title) ?? "", card: text(metadata.character_id) }));
+  for await (const [{ id, title, card }, read] of ahead(named, async ({ id, card }) =>
     (card === null || characters.has(card) ? unlessUnreadable(() => readConversation(id)) : null))) {
     const character = card ?? (read && read !== "unreadable" ? read.got.story.character_id : "");
+    const told = (title: string): ExportedConversation => ({ id, title, character: characters.get(character) ?? "" });
     // Its card is there, and cannot be read: a line of it would name what the file does not hold.
-    if (read === "unreadable" || said.unread.characters.includes(character)) said.unread.conversations.push(id);
+    if (read === "unreadable" || said.unread.characters.includes(character)) said.unread.conversations.push(told(title));
     else if (read && characters.has(character)) {
       const { story: root, messages, memory: { memory, texts, lost }, versionsLost } = read.got;
       const incomplete = read.got.incomplete || lost;
-      if (incomplete) said.incomplete.conversations.push(id);
-      if (writing.has(id)) said.writing.push(id);
       const persona = root.persona_id !== null && personas.has(root.persona_id) ? root.persona_id : null;
       const wallpaper = await pictured(read.picture);
-      await give(conversationLine(id, root, memory, ways, { character, persona, wallpaper }, { incomplete, versions_lost: versionsLost }));
+      const line = conversationLine(id, root, memory, ways, { character, persona, wallpaper }, { incomplete, versions_lost: versionsLost });
+      if (incomplete) said.incomplete.conversations.push(told(line.title));
+      if (writing.has(id)) said.writing.push(told(line.title));
+      await give(line);
       for (const line of messageLines(id, messages, used.messages)) await give(line);
       for (const line of factLines(id, memory.facts, used.facts)) await give(line);
       for (const line of summaryLines(id, memory.rows, texts)) await give(line);

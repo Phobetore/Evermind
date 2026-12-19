@@ -8,6 +8,8 @@ import type { Backdrop, Kind, Length, NoteRole, PlayOverrides } from "@/types";
 export const EXPORT_FORMAT = "evermind-export";
 /** Goes up by one with any change to what is written, an added field included. */
 export const EXPORT_VERSION = 1;
+/** The most bytes a reader takes in one line, its end not counted. */
+export const LINE_MAX = 1_000_000_000;
 
 /** The first line of each part. */
 export interface ExportHeader {

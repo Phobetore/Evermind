@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { data } from "@/data";
 import type { DataSource } from "@/data";
 
-test("an edition may come without connections, a password, an update check or spending", () => {
+test("an edition may come without connections, a password, an update check, spending or a backup", () => {
   const {
     edition, patience, characters, personas, conversations, messages, memories, turns, library, settings, ways, file, device,
   } = data;
@@ -14,6 +14,7 @@ test("an edition may come without connections, a password, an update check or sp
   expect(bare.access).toBeUndefined();
   expect(bare.updates).toBeUndefined();
   expect(bare.spending).toBeUndefined();
+  expect(bare.backup).toBeUndefined();
 });
 
 test("the server's edition shows an image of another site on a tap", () => {

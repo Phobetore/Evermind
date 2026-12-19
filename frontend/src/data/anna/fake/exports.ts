@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { expect, vi } from "vitest";
 import { newLoreEntry } from "@/lib/loreEntry";
-import { line, type ExportRecord } from "../../exportFormat";
+import { line, type ExportEnd, type ExportHeader, type ExportRecord } from "../../exportFormat";
 import { flaws } from "../../exportFormat.fixture";
-import type { CharacterInput, LoreEntryInput } from "../../types";
-import type { Progress } from "../export";
+import type { CharacterInput, ExportProgress, LoreEntryInput, PreparedExport } from "../../types";
 import type { Prepared } from "../media";
 import type { StoredFact, StoredMemory, Texts } from "../memories";
 import type { Fields, StoredMessage } from "../story";
@@ -79,7 +79,7 @@ export const writes = (w: Win) => w.calls.filter((c) => c.call === "set" || c.ca
 /** Everything an export reads, as the file holds it, and what it says of it. `at`: called at each
  *  line, before the next is given. */
 export async function taken(w: Win, options: { signal?: AbortSignal; at?: (line: ExportRecord) => unknown } = {}) {
-  const steps: Progress[] = [];
+  const steps: ExportProgress[] = [];
   const lines: ExportRecord[] = [];
   const said = await w.exporter.collect((given) => {
     lines.push(JSON.parse(line(given)) as ExportRecord);
@@ -89,6 +89,22 @@ export async function taken(w: Win, options: { signal?: AbortSignal; at?: (line:
   const { counts } = said;
   expect(counts).toEqual(Object.fromEntries(Object.keys(counts).map((kind) => [kind, lines.filter((l) => l.kind === kind).length])));
   return { lines, steps, said };
+}
+
+/** A part of an export, read as a reader reads one: whether it is compressed told by its first two
+ *  bytes, and its lines cut at "\n" alone. `size`: of all its lines; `first`: of the first after its
+ *  header. */
+export async function read({ blob }: PreparedExport["parts"][number]) {
+  const bytes = Buffer.from(await blob.arrayBuffer());
+  const zipped = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  const text = (zipped ? gunzipSync(bytes) : bytes).toString("utf8");
+  const lines = text.split("\n");
+  // The last line has its end as the others do.
+  expect(lines.pop()).toBe("");
+  return {
+    zipped, text, size: Buffer.byteLength(text), first: Buffer.byteLength(lines[1]) + 1, header: JSON.parse(lines[0]) as ExportHeader,
+    lines: lines.slice(1, -1).map((json) => JSON.parse(json) as ExportRecord), end: JSON.parse(lines.at(-1)!) as ExportEnd,
+  };
 }
 
 /** Another window on the same store, which knows none of what the first one wrote. */
