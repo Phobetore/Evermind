@@ -22,6 +22,9 @@ export type TurnRecord = {
     target: string | null; at: number | null; index: number;
     answering: string | null; answering_at: number | null;
   };
+  /** False until the message it answers is in the story: whoever reads the story before has it without
+   *  that message. Absent from a root written before turns said it. */
+  placed?: boolean;
   /** Null from the claim until the beat that goes out with the person's message. */
   session: string | null;
   run_id: string;
@@ -91,7 +94,7 @@ function isTurn(turn: unknown): turn is TurnRecord {
     && [turn.reply_id, turn.run_id, turn.model, turn.partial, turn.page, turn.window].every(isText)
     && [turn.client_id, turn.session, turn.stream_id].every(isTextOrNull)
     && (turn.seconds === undefined || typeof turn.seconds === "number")
-    && [turn.thinking, turn.capped].every((field) => field === undefined || typeof field === "boolean")
+    && [turn.thinking, turn.capped, turn.placed].every((field) => field === undefined || typeof field === "boolean")
     && Array.isArray(turn.cut_at) && turn.cut_at.every(isText)
     && isObject(names) && isText(names.char) && isText(names.user)
     && isObject(base) && Number.isInteger(base.index)
@@ -162,7 +165,7 @@ export async function beat(
   id: string,
   runId: string,
   change: Partial<Pick<
-    TurnRecord, "partial" | "seconds" | "thinking" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id" | "capped"
+    TurnRecord, "partial" | "seconds" | "thinking" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id" | "capped" | "placed"
   >>,
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full"> {
   let out = "kept" as "kept" | "lost" | "ended" | "gone";

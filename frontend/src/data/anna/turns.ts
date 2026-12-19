@@ -287,8 +287,10 @@ function secondsSince(id: string, turn: TurnRecord, updatedAt: string | null): {
  *  show. */
 const thinks = (turn: TurnRecord) => turn.thinking === true || thoughtFirst(turn.partial);
 
-/** The message a turn writes into: the reply it gives a version, or the new one. */
-const messageOf = (turn: TurnRecord) => turn.base.target ?? turn.reply_id;
+/** The message a turn writes into: the reply it gives a version, or the new one. Named otherwise until
+ *  the message it answers is in the story: the name changing then, a window that read the story before
+ *  reads it again, and shows that message over the reply. */
+const messageOf = (turn: TurnRecord) => turn.base.target ?? (turn.placed === false ? turn.run_id : turn.reply_id);
 
 /** The story a turn's prompt is made of, as the server's turn reads it: without the reply that
  *  gets a new version, with the line asking for more of the one shown. */
@@ -401,7 +403,7 @@ function leave(T: Leading): void {
 async function beating(T: Leading): Promise<void> {
   while (!T.finished && !T.dropped) {
     const partial = capped(wordsOf(T));
-    const change: Parameters<typeof root.beat>[2] = { partial, ...secondsOf(T), thinking: T.thinking };
+    const change: Parameters<typeof root.beat>[2] = { partial, ...secondsOf(T), thinking: T.thinking, placed: T.rec.placed };
     if (T.streamId && T.rec.stream_id !== T.streamId) change.stream_id = T.streamId;
     const asked = T.stopped
       ? null
@@ -417,7 +419,8 @@ async function beating(T: Leading): Promise<void> {
     }
     if (asked) await asked;
     if (T.finished || T.dropped) return;
-    if (out === "kept" && runId === T.rec.run_id) Object.assign(T.rec, change);
+    // The message may have gone into the story while this beat was on its way.
+    if (out === "kept" && runId === T.rec.run_id) Object.assign(T.rec, change, { placed: T.rec.placed });
     // Beaten under the run before, once the root names this turn's next one: nothing ended.
     const movedOn = out === "ended" && T.nextRun !== null && runId !== T.nextRun;
     if (!movedOn && (out === "gone" || out === "lost" || out === "ended")) {
@@ -996,7 +999,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     client_id: clientId, mode, reply_id: kv.id32(),
     base: { target: null, at: null, index: 0, answering: null, answering_at: null },
     session: null, run_id: kv.id32(), stream_id: null, model: DEFAULT_MODEL, names: { char: "", user: "" }, cut_at: [],
-    partial: "", seconds: 0, thinking: false, beat: 0, page: PAGE, window: WINDOW(),
+    partial: "", seconds: 0, thinking: false, placed: mode !== "send", beat: 0, page: PAGE, window: WINDOW(),
   }, { began: mono() });
   // In the page before anything is awaited: the same message asked again meanwhile joins it.
   leading.set(id, T);
@@ -1151,6 +1154,12 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
         mustBeLast: true, now,
       });
       T.userMessage = { ...answering, meta: { ...answering.meta, unanswered: true } };
+    }
+    if (mode === "send") {
+      // Told with the next beat, at the latest the one that names the stream; whoever follows it here
+      // is told to ask again.
+      T.rec.placed = true;
+      for (const reader of [...T.readers]) reader({ end: true });
     }
     // A version is written into the reply the turn read: nothing is written before its end.
   } catch (error) {

@@ -463,6 +463,49 @@ describe("a reply taken back by the next window", () => {
     await following;
   });
 
+  test.each([["fast", 0], ["slow", 3]])("a window come back to while the message is still being written follows the reply, and has the message as soon as it is in the story: the root's writes %s", async (_, slow) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500 });
+    let written = false;
+    a.before = async (call, key) => {
+      // A beat may be on its way as the message lands.
+      if (call === "set" && key === `t/${id}`) await new Promise((resolve) => setTimeout(resolve, slow * SECOND));
+      if (call !== "set" || key !== `c/${id}` || written) return;
+      written = true;
+      await new Promise((resolve) => setTimeout(resolve, 7 * SECOND));
+    };
+    let sent = 0;
+    void send(a, id, "Talk.").then(() => (sent = Date.now()));
+    await until(async () => (await rootOf(store, id)).turn !== null);
+    const b = await windowOn(store);
+    const before = (await b.data.turns.state(id)) as { running: boolean; message_id: string };
+    expect(before.running).toBe(true);
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome."]);
+    let over = false;
+    const following = b.data.turns.follow(id, (event) => (over ||= "end" in event));
+    // In the page that writes it, another reader is told at once.
+    let here = 0;
+    void a.data.turns.follow(id, (event) => (here ||= "end" in event ? Date.now() : 0));
+    await until(() => sent > 0, 20 * SECOND);
+    expect(sent - here).toBeLessThan(SECOND);
+    expect((await a.data.turns.state(id)) as object).toMatchObject({ running: true, message_id: (await rootOf(store, id)).turn!.reply_id });
+    await until(() => over, 20 * SECOND);
+    await following;
+    // At its page's next beat, and this one's next look.
+    expect(Date.now() - sent).toBeLessThanOrEqual((5 + 2 * slow) * SECOND);
+    // Named anew, which has the page read the story again.
+    const after = (await b.data.turns.state(id)) as { running: boolean; message_id: string };
+    expect(after).toMatchObject({ running: true, message_id: (await rootOf(store, id)).turn!.reply_id });
+    expect(after.message_id).not.toBe(before.message_id);
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Talk."]);
+    // And not again: followed to its end.
+    let ends = 0;
+    void b.data.turns.follow(id, (event) => (ends += "end" in event ? 1 : 0));
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(ends).toBe(0);
+    await until(() => ended(store, id), 5 * MINUTE);
+  });
+
   test("a reply taken over tells how its prompt was built, as the page that sent it would have", async () => {
     const whole = await scene();
     whole.store.model.queue("run", { pieces: words(120), every: 500 });
@@ -760,7 +803,7 @@ describe("a root of a turn written by hand, or broken", () => {
     ["a turn and an end both broken", { turn: { run_id: 5, partial: null }, last: { kind: 42 } }],
     ["an end broken", { turn: null, last: { kind: 42, message: {} } }],
     ...["client_id", "mode", "reply_id", "base", "session", "run_id", "stream_id", "model", "names", "cut_at", "partial", "seconds", "thinking",
-      "beat", "page", "window"].map((field): [string, unknown] => [`a turn whose ${field} is of another kind`, { turn: { ...TURN, [field]: { odd: 1 } }, last: null }]),
+      "capped", "placed", "beat", "page", "window"].map((field): [string, unknown] => [`a turn whose ${field} is of another kind`, { turn: { ...TURN, [field]: { odd: 1 } }, last: null }]),
     ...["target", "at", "index", "answering", "answering_at"].map((field): [string, unknown] =>
       [`a turn whose base has an odd ${field}`, { turn: { ...TURN, base: { ...TURN.base, [field]: [] } }, last: null }]),
     ...["char", "user"].map((field): [string, unknown] => [`a turn with an odd name, ${field}`, { turn: { ...TURN, names: { ...TURN.names, [field]: 3 } }, last: null }]),
