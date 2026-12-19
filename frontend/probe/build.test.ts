@@ -29,6 +29,25 @@ test("the probe is in no build but its own", () => {
   expect(read("src/router.tsx")).toMatch(/from "@\/probe"/);
 });
 
+/** Every class the probe's pages name, in their `className` strings. */
+const probeClasses = (): string[] => {
+  const pages = filesOf("probe", /\.tsx$/).filter((path) => !isTest(path));
+  const named = pages.flatMap((path) => [...read(path).matchAll(/className="([^"]*)"/g)].map((match) => match[1]));
+  return [...new Set(named.flatMap((classes) => classes.split(/\s+/).filter(Boolean)))];
+};
+
+// Tailwind reads every file of frontend/ for the classes it writes into the stylesheet: the probe's
+// own would change the sheet of both editions. It is left out of what is read, and its pages use
+// only classes the edition already uses, which every build's sheet then holds.
+test("the probe adds nothing to any build's stylesheet", () => {
+  expect(read("src/styles.css")).toMatch(/^@source not "\.\.\/probe";\r?$/m);
+  const code = filesOf("src", /\.tsx?$/).filter((path) => !isTest(path)).map(read).join("\n");
+  const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const classes = probeClasses();
+  expect(classes.length).toBeGreaterThan(5);
+  expect(classes.filter((name) => !new RegExp(`(^|[\\s"'\`])${escaped(name)}($|[\\s"'\`])`).test(code))).toEqual([]);
+});
+
 // The platform stays behind host.ts for the probe as for the edition: what the probe asks of the
 // host goes through the same door, and a change of the platform's address stays a change in one file.
 test("the probe never names the SDK nor anna.", () => {
