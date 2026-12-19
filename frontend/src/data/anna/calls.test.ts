@@ -4,7 +4,7 @@ import { SERVED, type RunRecord, type Script } from "./fake/model";
 import { kept } from "./fake/spendPage";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
-import { endedOf, totalFromMeta } from "./metaRules";
+import { endedOf, modelsServed, totalFromMeta } from "./metaRules";
 import type { Line } from "./spendLines";
 
 // Every call this edition makes to a model leaves one line of Spending, and only one: as many as the host
@@ -674,6 +674,48 @@ describe("a turn whose window closed", () => {
     await until(ended(store, id));
     await quiet();
     expect((await onceEach(store))[1]).toMatchObject({ purpose: "continue", outcome: "stopped", tokens_source: "estimated" });
+  });
+
+  /** A window where the list of prices cannot be had. */
+  async function unpriced(store: FakeStore, options: Parameters<typeof openWindow>[1] = {}) {
+    const w = await windowOn(store, options);
+    w.before = (call) => {
+      if (call === "catalog") w.host.failNext("catalog", "provider_error");
+    };
+    return w;
+  }
+
+  test("is priced as its line began, though the window that takes it over cannot read the prices", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    const b = await unpriced(store);
+    await seen(b, id);
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "whole", tokens_in: 2_091, model_name: "Qwen 3.8 Flash", price_in: 129, cost: PAID, cost_source: "computed" }]);
+  });
+
+  test("once its page had ended its line, keeps that cost when it is read again by a window that cannot read the prices", async () => {
+    const { store, a, id } = await scene();
+    // The line is ended, and the reply never gets to the story.
+    a.before = (call, key) => {
+      const over = store.model.runs.length > 0 && Date.now() >= store.model.runs[0].until;
+      return over && call === "set" && key.startsWith("c/") ? new Promise(() => {}) : undefined;
+    };
+    store.model.queue("run", { pieces: ["Fresh ", "bread."], usage: COUNTED });
+    await send(a, id);
+    await until(async () => (await linesOf(store))[0]?.outcome === "whole");
+    const before = await onceEach(store);
+    a.host.halt();
+    const b = await unpriced(store);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    await b.clock.serverTime();
+    await seen(b, id);
+    await quiet();
+    expect(await onceEach(store)).toEqual([{ ...before[0], ended_at: expect.any(String) }]);
+    expect(modelsServed((await kept(store)).map(({ meta }) => meta)).get(ASKED)?.name).toBe("Qwen 3.8 Flash");
   });
 
   test("after its reply was written and its line ended, leaves that end as it is: the host was read to its end there", async () => {

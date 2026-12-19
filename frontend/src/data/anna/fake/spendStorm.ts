@@ -19,9 +19,11 @@
  *  I7: a call a clear took does not come back by a page that had ended it, nor by one that takes it over
  *      knowing of the clear.
  *  I8: an end asked for only if nobody has ended the call takes the place of no other.
- *  I9: an end asked for only where the call began adds no line. */
+ *  I9: an end asked for only where the call began adds no line.
+ *  I10: an end that knows no price leaves the line the one it had, which makes its cost. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
+import { moneyOf, pricingOf } from "../callRules";
 import { linesIn, totalFromMeta } from "../metaRules";
 import { dayOf } from "../spendingRules";
 import type { DayMeta, DayRoot, Line } from "../spendLines";
@@ -64,8 +66,12 @@ type Called = {
   ifBegun: Actor[];
 };
 
-/** What an end of the storm says of itself on the line it writes: which page asked for it, and how. */
-type Mark = { by: string; first: boolean; begun: boolean };
+/** What an end of the storm says of itself on the line it writes: which page asked for it, how, and whether she
+ *  could read the prices. */
+type Mark = { by: string; first: boolean; begun: boolean; priced: boolean };
+const UNPRICED = { model_name: null, price_in: null, price_out: null, price_source: null, cost: null, cost_source: "none" } as const;
+/** What a line's own price makes of its counts. */
+const madeOf = (line: Line) => moneyOf({ ...line, cached: null, cache_write: null, reasoning: null, source: line.tokens_source }, pricingOf(line));
 const markOf = (line: Line | undefined) => line?.usage_raw as Mark | null | undefined;
 
 /** When a page says that a call began, and on which day. */
@@ -180,6 +186,10 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       if (was && was.outcome !== "running" && mark?.first && !same(markOf(was), mark) && by?.args.if_match !== undefined) {
         wrong(`I8 an estimate of ${page.name} takes the place of the end of ${id.slice(0, 4)} under ${key}`);
       }
+      if (was?.price_source === "read" && mark && !mark.priced && by?.args.if_match !== undefined) {
+        const cost = line.outcome === "refused" ? 0 : madeOf(line);
+        if (line.price_in !== was.price_in || line.model_name !== was.model_name || line.cost !== cost) wrong(`I10 ${id.slice(0, 4)} loses its price under ${key} by ${page.name}`);
+      }
       if (!was && mark?.begun) wrong(`I9 ${page.name} adds ${id.slice(0, 4)} under ${key}, which it found nowhere`);
       if (line.outcome !== "running" && (!before?.lines[id] || before.lines[id].outcome === "running")) {
         ended.set(id, [...(ended.get(id) ?? []), { key, page, seq, at: Date.now(), looks: by?.looks ?? [], alone: () => by?.doing?.ends.size === 1 }]);
@@ -273,8 +283,10 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     if (page !== call.by) call.overAt = Date.now();
     const elsewhere = page !== call.by;
     const [first, ifBegun] = [asks() < 0.4, elsewhere && asks() < 0.2];
-    const usage_raw = { by: page.name, first, begun: ifBegun } satisfies Mark;
-    const last = over(line, { usage_raw, outcome, ...(outcome === "refused" ? { cost: 0, cost_source: "none" } : { cost: between(1, 900) * 0.0295 }) });
+    const priced = asks() > 0.25;
+    const usage_raw = { by: page.name, first, begun: ifBegun, priced } satisfies Mark;
+    const cost = outcome === "refused" ? { cost: 0, cost_source: "none" as const } : priced ? { cost: between(1, 900) * 0.0295 } : {};
+    const last = over(line, { usage_raw, outcome, ...(priced ? {} : UNPRICED), ...cost });
     if (ifBegun) call.ifBegun.push(page);
     run(page, () => page.spend.end(last, { over: elsewhere, first, begun: ifBegun }));
     const [at, faults] = [Date.now(), page.faults];

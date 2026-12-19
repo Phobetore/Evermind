@@ -211,6 +211,43 @@ describe("the end of a call", () => {
     expect(lineIn(keys, "a1")).toEqual([{ ...last, server_at }]);
   });
 
+  describe("that knows no price", () => {
+    const UNPRICED = { model_name: null, price_in: null, price_out: null, price_source: null, cost: null, cost_source: "none" } as const;
+    const COUNTED = { tokens_in: 2_091, tokens_out: 83 } as const;
+
+    /** A call another page began at 129 and 405, then ended some ways in turn. */
+    async function endedBy(...ends: Partial<Line>[]) {
+      fakeClock();
+      const store = new FakeStore();
+      const [a, b] = [await openPage(store), await openPage(store)];
+      const line = begun("a1", { price_in: 129, price_out: 405 });
+      await a.spend.begin(line);
+      for (const some of ends) await b.spend.end(over(line, some), { over: true });
+      return lineIn(await kept(store), "a1")[0];
+    }
+
+    test("leaves the line the one it began with, and its name, and what they make of its own counts", async () => {
+      expect(await endedBy({ ...COUNTED, ...UNPRICED })).toMatchObject({
+        ...COUNTED, outcome: "whole", model_name: "Aurore", price_in: 129, price_out: 405, price_source: "read", cost: 0.303354, cost_source: "computed",
+      });
+    });
+
+    test("leaves as it is the cost of a line that had ended, read again with the same counts", async () => {
+      const priced = { ...COUNTED, price_in: 129, price_out: 405, cost: 0.303354 };
+      expect(await endedBy(priced, { ...COUNTED, ...UNPRICED })).toMatchObject({ cost: 0.303354, cost_source: "computed", price_in: 129, model_name: "Aurore" });
+    });
+
+    test("changes no cost the host said, nor what was turned away", async () => {
+      expect(await endedBy({ ...COUNTED, ...UNPRICED, cost: 0.31, cost_source: "reported" })).toMatchObject({ cost: 0.31, cost_source: "reported", price_in: 129 });
+      const refused = { outcome: "refused", tokens_in: 0, tokens_out: 0, cost: 0, cost_source: "none" } as const;
+      expect(await endedBy({ ...UNPRICED, ...refused })).toMatchObject({ ...refused, price_in: 129, model_name: "Aurore" });
+    });
+
+    test("takes neither for another model than the one the line names", async () => {
+      expect(await endedBy({ ...COUNTED, ...UNPRICED, model_id: "model-2", model_served: "model-2" })).toMatchObject({ ...UNPRICED, model_id: "model-2" });
+    });
+  });
+
   test("an end written twice is one line, the second in the place of the first", async () => {
     fakeClock();
     const store = new FakeStore();

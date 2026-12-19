@@ -6,6 +6,7 @@
 import type { Kind } from "@/types";
 import { DataError } from "../errors";
 import { Sum } from "./amounts";
+import { moneyOf, pricingOf } from "./callRules";
 import { serverStamp, serverTime } from "./clock";
 import { mono, now } from "./host";
 import * as kv from "./kv";
@@ -194,7 +195,23 @@ const ENDED = [
   "tokens_source", "price_in", "price_out", "price_source", "cost", "cost_source", "cut", "usage_raw",
 ] as const satisfies readonly (keyof Line)[];
 
-const endOf = (kept: Line, line: Line): Line => asToday({ ...kept, ...Object.fromEntries(ENDED.map((field) => [field, line[field]])) });
+/** A line once it is over. The page that ends it may have no price for its model, the host's list being out of
+ *  its reach: the one the line has stands then, with its name, and makes what it cost, as a server's row keeps
+ *  the price it began with. */
+function endOf(kept: Line, line: Line): Line {
+  const over: Line = { ...kept, ...Object.fromEntries(ENDED.map((field) => [field, line[field]])) };
+  if (line.model_id !== kept.model_id) return asToday(over);
+  over.model_name ??= kept.model_name;
+  if (line.price_source === null && kept.price_source !== null) {
+    const { price_in, price_out, price_source } = kept;
+    Object.assign(over, { price_in, price_out, price_source });
+    if (line.cost_source === "none" && line.outcome !== "refused") {
+      const tokens = { tokens_in: line.tokens_in, tokens_out: line.tokens_out, cached: null, cache_write: null, reasoning: null, source: line.tokens_source };
+      Object.assign(over, { cost: moneyOf(tokens, pricingOf(kept)), cost_source: "computed" });
+    }
+  }
+  return asToday(over);
+}
 
 type Change = (lines: readonly Line[]) => { changed: number; lines: Line[] };
 /** The names this page was asked to take away and the cards it was asked to name, and when. */
