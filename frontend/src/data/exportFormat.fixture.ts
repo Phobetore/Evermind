@@ -57,6 +57,9 @@ const partOf = <T>(checks: Record<keyof T, Check>): Check => (value) =>
   isObject(value) && Object.entries(value).every(([name, inner]) =>
     Object.hasOwn(checks, name) && (checks as Record<string, Check>)[name](inner));
 
+const begins = (type: ExportImage["type"], bytes: string) =>
+  type === "image/png" ? bytes.startsWith("\x89PNG\r\n\x1a\n")
+    : type === "image/jpeg" ? bytes.startsWith("\xff\xd8\xff") : /^RIFF[^]{4}WEBP/.test(bytes);
 const image: Check = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 const role = word<NoteRole>({ system: true, user: true, assistant: true });
 const kind = word<Kind>({ character: true, scenario: true });
@@ -99,7 +102,10 @@ export const RECORDS: Record<ExportRecord["kind"], Check> = {
     }),
     default_play_style: id, default_persona: orNull(id),
   }),
-  image: shape<ExportImage>({ kind: one("image"), id: image, type: one("image/png", "image/jpeg", "image/webp"), data: text }),
+  image: both(
+    shape<ExportImage>({ kind: one("image"), id: image, type: one("image/png", "image/jpeg", "image/webp"), data: text }),
+    (value) => begins((value as ExportImage).type, atob((value as ExportImage).data)),
+  ),
   persona: shape<ExportPersona>({
     kind: one("persona"), id, name: named(1, 200), description: text, avatar: orNull(image), created_at: date, updated_at: date,
   }),

@@ -1,6 +1,7 @@
 /** The pictures of an export: each read once, whatever names it, and its line given once, before the
  *  first line that names it. */
 import type { ExportImage } from "../exportFormat";
+import { isOfItsType } from "./imageCheck";
 import type * as kv from "./kv";
 import { fromDataUrl, toBase64, whole, type Stored } from "./media";
 import { hashOf } from "./slices";
@@ -28,7 +29,7 @@ async function lineOf(name: string, asking: kv.Reading): Promise<ExportImage | n
     const url = await whole(name, asking);
     if (!url) return null;
     const { type, bytes } = fromDataUrl(url);
-    if (type !== "image/png" && type !== "image/jpeg" && type !== "image/webp") return null;
+    if (!isOfItsType(bytes, type)) return null;
     const data = url.slice(url.indexOf(",") + 1);
     return { kind: "image", id: await hashOf(bytes), type, data: data.length % 4 === 0 && STRICT.test(data) ? data : toBase64(bytes) };
   } catch (error) {

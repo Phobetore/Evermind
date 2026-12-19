@@ -213,9 +213,9 @@ expect.addEqualityTesters([
 const PLAYED_BY_THE_PAGE = [
   "input_refusals.json", "list_orders.json", "branches.json", "card_saves.json", "memory_rules.json", "learning_rules.json",
 ];
-// And how a model's text is made whole and why an answer came with nothing written, which the
-// browser edition does itself, as it reads the host's models: the same file names them.
-const FUNCTIONS_PLAYED_BY_THE_PAGE = ["whole_characters", "unwritten"];
+// And how a model's text is made whole, why an answer came with nothing written, and whether an image
+// is of its type, which the browser edition sees to itself: the same file names them.
+const FUNCTIONS_PLAYED_BY_THE_PAGE = ["whole_characters", "unwritten", "image_is_of_its_type"];
 
 const dir = new URL("../../../backend/tests/cases/", import.meta.url);
 const files = readdirSync(fileURLToPath(dir))

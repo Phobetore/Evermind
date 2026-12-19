@@ -6460,6 +6460,204 @@
     "reasons": true,
     "failure": null
    }
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a PNG",
+   "input": {
+    "bytes": "89504e470d0a1a0a0000000d49484452",
+    "type": "image/png"
+   },
+   "expected": true
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a JPEG",
+   "input": {
+    "bytes": "ffd8ffe000104a464946",
+    "type": "image/jpeg"
+   },
+   "expected": true
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a WebP",
+   "input": {
+    "bytes": "524946461a0000005745425056503820",
+    "type": "image/webp"
+   },
+   "expected": true
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a PNG and nothing after how it begins",
+   "input": {
+    "bytes": "89504e470d0a1a0a",
+    "type": "image/png"
+   },
+   "expected": true
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a JPEG and nothing after how it begins",
+   "input": {
+    "bytes": "ffd8ff",
+    "type": "image/jpeg"
+   },
+   "expected": true
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a WebP and nothing after how it begins",
+   "input": {
+    "bytes": "524946461a00000057454250",
+    "type": "image/webp"
+   },
+   "expected": true
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a PNG one byte short of how it begins",
+   "input": {
+    "bytes": "89504e470d0a1a",
+    "type": "image/png"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a JPEG one byte short of how it begins",
+   "input": {
+    "bytes": "ffd8",
+    "type": "image/jpeg"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a WebP one byte short of how it begins",
+   "input": {
+    "bytes": "524946461a000000574542",
+    "type": "image/webp"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a PNG whose line end was rewritten",
+   "input": {
+    "bytes": "89504e470a1a0a00",
+    "type": "image/png"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a JPEG with one byte before it",
+   "input": {
+    "bytes": "00ffd8ff",
+    "type": "image/jpeg"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a sound, a RIFF as a WebP is",
+   "input": {
+    "bytes": "524946461a00000057415645666d7420",
+    "type": "image/webp"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a WebP whose size is any",
+   "input": {
+    "bytes": "52494646ffffffff57454250",
+    "type": "image/webp"
+   },
+   "expected": true
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a WebP without its RIFF",
+   "input": {
+    "bytes": "4c4953541a00000057454250",
+    "type": "image/webp"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a JPEG said to be a PNG",
+   "input": {
+    "bytes": "ffd8ffe000104a464946",
+    "type": "image/png"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a PNG said to be a WebP",
+   "input": {
+    "bytes": "89504e470d0a1a0a0000000d49484452",
+    "type": "image/webp"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a WebP said to be a JPEG",
+   "input": {
+    "bytes": "524946461a0000005745425056503820",
+    "type": "image/jpeg"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: no byte at all",
+   "input": {
+    "bytes": "",
+    "type": "image/png"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a page",
+   "input": {
+    "bytes": "3c68746d6c3e",
+    "type": "image/png"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a GIF, which is none of the types kept",
+   "input": {
+    "bytes": "474946383961",
+    "type": "image/gif"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a WebP under a type that is none of those kept",
+   "input": {
+    "bytes": "524946461a0000005745425056503820",
+    "type": "image/gif"
+   },
+   "expected": false
+  },
+  {
+   "fn": "image_is_of_its_type",
+   "name": "an image's type: a type with a capital",
+   "input": {
+    "bytes": "89504e470d0a1a0a",
+    "type": "image/PNG"
+   },
+   "expected": false
   }
  ]
 }

@@ -4,6 +4,7 @@ import { DataError } from "../errors";
 import { checkedAssist } from "./assist";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
 import { activeAt, branchMeta, checkedPatch, checkedStart, conversationOrder, storyTitles } from "./conversations";
+import { isOfItsType } from "./imageCheck";
 import { checkWritable } from "./input";
 import { byFileName } from "./library";
 import * as learning from "./learning";
@@ -25,9 +26,10 @@ const PLAYED_BY_THE_PAGE = [
 ];
 
 /** The functions of other files played here too: how a model's text is made whole and why an
- *  answer came with nothing written, which this edition does as it reads the host's models (the
+ *  answer came with nothing written, which this edition does as it reads the host's models, and
+ *  whether an image is of the type it says, which an export of it checks as an import does (the
  *  engine's cases leave out the same ones). */
-const FUNCTIONS_PLAYED_BY_THE_PAGE = { "service_rules.json": ["whole_characters", "unwritten"] };
+const FUNCTIONS_PLAYED_BY_THE_PAGE = { "service_rules.json": ["whole_characters", "unwritten", "image_is_of_its_type"] };
 
 type RecordedCase = { fn: string; name: string; input: Record<string, unknown>; expected: unknown };
 
@@ -104,6 +106,7 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   card_save: (i) => cardSave(i.stored as string, i.request),
   whole_characters: (i) => wholeCharacters(i.pieces as string[]),
   unwritten: (i) => unwrittenOf(i.text as string, i.thought as number, i.stop as string | null),
+  image_is_of_its_type: (i) => isOfItsType(Uint8Array.from(Buffer.from(i.bytes as string, "hex")), i.type as string),
   memory_constants: () => ({
     MAINTENANCE_EVERY: pass.MAINTENANCE_EVERY, HOLD_BACK: pass.HOLD_BACK, MIN_ANSWER_TOKENS: pass.MIN_ANSWER_TOKENS,
     MORE_ROOM_TOKENS: pass.MORE_ROOM_TOKENS, CONTEXT_MARGIN,

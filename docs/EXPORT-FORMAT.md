@@ -171,11 +171,12 @@ ways have the same id, the built-in ones included.
 | Field | Type | Default | Goes to |
 |---|---|---|---|
 | `id` | id of an image | — | nothing: the file is checked against it |
-| `type` | `image/png`, `image/jpeg` or `image/webp` | — | the extension of the file |
+| `type` | `image/png`, `image/jpeg` or `image/webp`: the one its bytes begin as | — | the extension of the file |
 | `data` | text: the image's bytes, in base64 as RFC 4648 writes it (`+` and `/`, padded with `=`, no space nor line end) | — | a file of the `media` folder, under a new name |
 
 An image is the copy the browser edition keeps, which is smaller than the picture the person
-chose: the platform has no room for the original.
+chose: the platform has no room for the original. One whose bytes do not begin as those of its type
+do, or that has none, is not in the file: what names it says `null`, as of one that was missing.
 
 ### `persona`
 

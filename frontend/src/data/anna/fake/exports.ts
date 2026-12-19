@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { expect, vi } from "vitest";
 import { newLoreEntry } from "@/lib/loreEntry";
-import { line, type ExportEnd, type ExportHeader, type ExportRecord } from "../../exportFormat";
+import { line, type ExportEnd, type ExportHeader, type ExportImage, type ExportRecord } from "../../exportFormat";
 import { flaws } from "../../exportFormat.fixture";
 import type { CharacterInput, ExportProgress, LoreEntryInput, PreparedExport } from "../../types";
 import type { Prepared } from "../media";
@@ -131,10 +131,18 @@ export function card(over: Partial<CharacterInput> = {}): CharacterInput {
 
 export const entry = (n: number, over: Partial<LoreEntryInput> = {}): LoreEntryInput => ({ ...newLoreEntry([`key ${n}`], `Entry ${n}.`), ...over });
 
-export const picture = (words: string, type = "image/png") => new File([words], "a.png", { type });
-/** The name of an image in the file, worked out apart from the edition. */
-export const printOf = (words: string) => createHash("sha256").update(words).digest("hex");
-export const base64 = (words: string) => Buffer.from(words).toString("base64");
+/** How the bytes of each type begin: an export looks at that, and at nothing after it. */
+const BEGINS = { "image/png": "\x89PNG\r\n\x1a\n", "image/jpeg": "\xff\xd8\xff", "image/webp": "RIFF\x04\0\0\0WEBP" };
+type PictureType = keyof typeof BEGINS;
+const bytesOf = (words: string, type: PictureType) => Buffer.from(BEGINS[type] + words, "latin1");
+/** A picture that its words tell from the others. */
+export const picture = (words: string, type: PictureType = "image/png") => new File([bytesOf(words, type)], "a.png", { type });
+export const printOf = (held: string | Uint8Array) => createHash("sha256").update(held).digest("hex");
+/** The line of such a picture in the file, worked out apart from the edition. */
+export function pictureLine(words: string, type: PictureType = "image/png"): ExportImage {
+  const bytes = bytesOf(words, type);
+  return { kind: "image", id: printOf(bytes), type, data: bytes.toString("base64") };
+}
 
 /** A window on a store that holds one card. */
 export async function scene(over: Partial<CharacterInput> = {}) {

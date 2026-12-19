@@ -3,7 +3,7 @@ import type { ExportRecord } from "../exportFormat";
 import { header as firstLine } from "../exportFormat.fixture";
 import type { CharacterInput, LoreEntryInput, OriginalCard } from "../types";
 import {
-  GONE, NOW, UNTOLD, anew, base64, card, count, entry, fact, facts, message, of, picture, printOf, rows, scene, taken, texts, told, turns,
+  GONE, NOW, UNTOLD, anew, card, count, entry, fact, facts, message, of, picture, pictureLine, printOf, rows, scene, taken, texts, told, turns,
   windowOn, writes, type Win,
 } from "./fake/exports";
 import { FakeStore } from "./fake/store";
@@ -79,12 +79,10 @@ describe("the images", () => {
     w.calls.length = 0;
     const { lines } = await taken(w);
     expect(lines.map((l) => l.kind)).toEqual(["settings", "image", "persona", "image", "character"]);
-    expect(of(lines, "image")).toEqual([
-      { kind: "image", id: printOf("Alex, from the left"), type: "image/png", data: base64("Alex, from the left") },
-      { kind: "image", id: printOf("Vane, at the docks"), type: "image/jpeg", data: base64("Vane, at the docks") },
-    ]);
-    expect(of(lines, "persona")[0]).toMatchObject({ name: "Alex", description: "A baker.", avatar: printOf("Alex, from the left") });
-    expect(of(lines, "character")[0].avatar).toBe(printOf("Vane, at the docks"));
+    const [alex, vane] = [pictureLine("Alex, from the left"), pictureLine("Vane, at the docks", "image/jpeg")];
+    expect(of(lines, "image")).toEqual([alex, vane]);
+    expect(of(lines, "persona")[0]).toMatchObject({ name: "Alex", description: "A baker.", avatar: alex.id });
+    expect(of(lines, "character")[0].avatar).toBe(vane.id);
     expect(count(w, "get", /^media\//)).toBe(2);
   });
 
@@ -94,7 +92,7 @@ describe("the images", () => {
     await w.data.conversations.setWallpaper(source.id, picture("The docks at night"));
     const branch = await w.data.messages.branch(source.messages![0].id);
     const { lines, said } = await taken(w);
-    const name = printOf("The docks at night");
+    const name = pictureLine("The docks at night").id;
     expect(of(lines, "image").map((i) => i.id)).toEqual([name]);
     expect(of(lines, "conversation").map((c) => c.wallpaper)).toEqual([name, name]);
     expect(of(lines, "conversation").find((c) => c.id === branch.id)!.forked_from).toBe(source.id);
@@ -124,26 +122,32 @@ describe("the images", () => {
     const read = async () => (await pictures.with({ passing: new Map() }, async () => avatar, (stored) => stored))!.picture;
     const given: string[] = [];
     const first = await read();
-    expect(first.line?.data).toBe(base64("Vane"));
-    expect(await pictures.give(first, async (line) => void given.push(line.id))).toBe(printOf("Vane"));
+    const line = pictureLine("Vane");
+    expect(first.line).toEqual(line);
+    expect(await pictures.give(first, async (l) => void given.push(l.id))).toBe(line.id);
     // Named again, as by the next one it is the portrait of: its name in the file is all that is left of it.
-    expect(await read()).toEqual({ name: avatar.media, id: printOf("Vane"), line: null });
-    expect(await pictures.give(await read(), async (line) => void given.push(line.id))).toBe(printOf("Vane"));
-    expect(given).toEqual([printOf("Vane")]);
+    expect(await read()).toEqual({ name: avatar.media, id: line.id, line: null });
+    expect(await pictures.give(await read(), async (l) => void given.push(l.id))).toBe(line.id);
+    expect(given).toEqual([line.id]);
   });
 
   test("a picture's base64 is padded and has nothing in between, however it is kept, and one that is so is not encoded again", async () => {
     const { w, card: id } = await scene();
-    await w.data.characters.uploadAvatar(id, picture("Vane"));
+    const line = pictureLine("Vanes"); // thirteen bytes, whose base64 is padded
+    expect(line.data).toMatch(/cw==$/);
+    await w.data.characters.uploadAvatar(id, picture("Vanes"));
     const { avatar } = await w.s.value<{ avatar: { media: string } }>(`char/${id}`);
     const encoded = vi.spyOn(globalThis, "btoa");
     try {
-      // No padding, spaces, and bits past the last byte: a browser reads them all as the same four bytes.
-      for (const [data, times] of [[base64("Vane"), 0], ["VmFuZQ", 1], ["Vm Fu\nZQ==", 1], ["VmFuZR==", 1]] as const) {
+      // No padding, spaces, and bits past the last byte: a browser reads them all as the same bytes.
+      for (const [data, times] of [
+        [line.data, 0], [line.data.slice(0, -2), 1], [`${line.data.slice(0, 2)} ${line.data.slice(2, 4)}\n${line.data.slice(4)}`, 1],
+        [line.data.replace("cw==", "cx=="), 1],
+      ] as const) {
         await w.s.put(`media/${avatar.media}`, { type: "image/png", data });
         encoded.mockClear();
         const { lines } = await taken(w);
-        expect(of(lines, "image"), data).toEqual([{ kind: "image", id: printOf("Vane"), type: "image/png", data: base64("Vane") }]);
+        expect(of(lines, "image"), data).toEqual([line]);
         expect(encoded, data).toHaveBeenCalledTimes(times);
       }
     } finally {
@@ -158,11 +162,15 @@ describe("the images", () => {
     await w.data.characters.uploadAvatar(other.id, picture("Ana"));
     const avatarOf = async (id: string) => (await w.s.value<{ avatar: { media: string } }>(`char/${id}`)).avatar.media;
     await w.s.drop(`media/${await avatarOf(id)}`);
-    await w.s.put(`media/${await avatarOf(other.id)}`, { type: "text/html", data: base64("<b>") });
-    const { lines, said } = await taken(w);
-    expect(of(lines, "character").map((c) => [c.avatar, c.incomplete])).toEqual([[null, false], [null, false]]);
-    expect(of(lines, "image")).toEqual([]);
-    expect(said.images_missing).toBe(2);
+    // A page, a picture of another type than it says, and one with nothing in it: where the file arrives,
+    // each would have it refused whole.
+    for (const [type, data] of [["text/html", btoa("<b>")], ["image/webp", pictureLine("Ana").data], ["image/png", btoa("Ana")], ["image/png", ""]]) {
+      await w.s.put(`media/${await avatarOf(other.id)}`, { type, data });
+      const { lines, said } = await taken(w);
+      expect(of(lines, "character").map((c) => [c.avatar, c.incomplete])).toEqual([[null, false], [null, false]]);
+      expect(of(lines, "image")).toEqual([]);
+      expect(said.images_missing).toBe(2);
+    }
   });
 });
 
@@ -330,7 +338,7 @@ describe("a conversation", () => {
     const now = await w.data.conversations.get(convo);
     const [line] = of((await taken(w)).lines, "conversation");
     expect(line).toMatchObject({
-      wallpaper: printOf("The docks"), backdrop: "image", backdrop_strength: 1, wallpaper_opacity: 1, play_style: "balanced", play_overrides: null,
+      wallpaper: pictureLine("The docks").id, backdrop: "image", backdrop_strength: 1, wallpaper_opacity: 1, play_style: "balanced", play_overrides: null,
     });
     expect([line.backdrop, line.backdrop_strength, line.play_style]).toEqual([now.backdrop, now.backdrop_strength, now.play_style]);
     await w.s.edit(`c/${convo}`, (root) => delete root.wallpaper_opacity);
