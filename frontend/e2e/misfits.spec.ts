@@ -8,9 +8,11 @@ import { misfits } from "./fixtures";
 const TALL = `<div style="height: 400px"></div>`;
 const WIDE = `<div style="width: 600px; height: 1px"></div>`;
 
-/** Words in a box 200 by 100, with what else the box holds, and what the check says of them. */
+/** Words in a box 200 by 100, with what else the box holds, and what the check says of them. The
+ *  two lines of words have no margin: alone they fill well under half the box's height, whatever
+ *  the font the machine draws them in. */
 async function inBox(page: Page, overflow: string, more: string) {
-  await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin: 0">
+  await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>p { margin: 0 }</style><body style="margin: 0">
     <div id="box" style="width: 200px; height: 100px; ${overflow}"><p>Seen first</p>${more}<p>Further on</p></div>
   </body>`);
   return misfits(page, "#box", { words: true });
