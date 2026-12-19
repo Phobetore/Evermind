@@ -136,6 +136,7 @@ describe("a card written by the assistant", () => {
     ["counted, another model served", "card-model", [], 4096, "model_only_thought"],
     ["that the host did not count", undefined, [], undefined, "model_only_thought"],
     ["written between tags", undefined, ["<think>A thief, ", "or a guard?"], undefined, "model_unreadable"],
+    ["written between tags, a word of the card after it", undefined, ["<think>A thief.</think>", '{"name": "Mi'], undefined, "model_unreadable"],
   ])("a card whose room went in thinking is given all the window leaves at the next press: %s", async (_, model, pieces, reasoning, kind) => {
     const store = new FakeStore();
     const a = await windowOn(store);

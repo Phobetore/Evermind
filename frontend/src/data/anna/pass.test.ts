@@ -224,6 +224,17 @@ describe("a pass asked for", () => {
     expect(asked).toEqual([8192, 2048, 8192, 2048]);
   });
 
+  test("a pass refused for its price in its own room is asked no more", async () => {
+    const c = await scene(3);
+    let asked = 0;
+    c.store.model.answer("complete", () => {
+      asked++;
+      return { pieces: [], fail: { code: "quota_exceeded", after: -1 } };
+    });
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_no_credit" });
+    expect(asked).toBe(1);
+  });
+
   test("a way that leaves the room to the model sends no ceiling, whatever is known of its thinking", async () => {
     const c = await scene(3);
     await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
