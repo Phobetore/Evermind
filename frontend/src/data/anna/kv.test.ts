@@ -2207,6 +2207,26 @@ describe("the cache, and lists", () => {
     expect(count(a, "get", "doc/held")).toBe(2);
   });
 
+  test("a root updated in passing is not kept, created or changed, but for one this page holds", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await server(store).storage.set({ key: "doc/passed", value: { n: 0 } });
+    await a.kv.update<Doc>("doc/held", () => ({ n: 0 }), { create: true });
+    const twice = async (key: string) => {
+      const before = count(a, "get", key);
+      for (let i = 0; i < 2; i++) await a.kv.update<Doc>(key, (now) => ({ n: (now?.n ?? 0) + 1 }), { create: true, passing: true });
+      return count(a, "get", key) - before;
+    };
+    expect(await twice("doc/held")).toBe(0);
+    // Read once by each update.
+    expect(await twice("doc/passed")).toBe(2);
+    // Read once before it is created and once after, then once more to be changed.
+    expect(await twice("doc/made")).toBe(3);
+    for (const key of ["doc/held", "doc/passed", "doc/made"]) expect((await server(store).value<Doc>(key)).n).toBe(2);
+    // What is held is the value written, not the one before it.
+    expect((await a.kv.readListed<Doc>("doc/held"))!.value).toEqual({ n: 2 });
+  });
+
   test("an update from a stale cache keeps what another window wrote", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

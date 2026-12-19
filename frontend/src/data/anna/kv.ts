@@ -46,7 +46,9 @@ export type Listed = { key: string; etag: string; size_bytes: number; updated_at
  *  that does not write its root deletes the leaves it wrote. */
 export type Leaf = (key: string, value: unknown) => Promise<void>;
 type Change<T> = (current: T | null, leaf: Leaf) => T | undefined | Promise<T | undefined>;
-type Options<T> = { create?: boolean; meta?: (value: T) => Meta };
+/** `passing`: the root is not kept in memory, but for one this page holds already: for what rewrites
+ *  many it will not read again. */
+type Options<T> = { create?: boolean; meta?: (value: T) => Meta; passing?: boolean };
 type Updated<T> = { before: T | null; after: T | null; changed: boolean };
 
 /** Thrown by a `change` that does not find a leaf its root names: read fresh, it may be there. */
@@ -547,6 +549,7 @@ async function attempted<T>(
   let lastSlowedDown = false;
   let missingOnce = false;
   let slowOnce = false;
+  const passing = options.passing === true && !cache.has(key);
   // The leaves of an attempt that does not write its root go, but for the keys an attempt of
   // unknown outcome wrote too: those stay for as long as nobody knows.
   const drop = (leaves: Leaves) => dropLeaves(but(leaves, unknown.flatMap((u) => u.leaves)));
@@ -567,7 +570,7 @@ async function attempted<T>(
         readAt = now();
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
-        current = await rawRead(key);
+        current = await rawRead(key, undefined, false, passing);
       }
 
       // 2. An attempt of this call whose outcome is unknown, found in the list of writes: it was
@@ -715,7 +718,7 @@ async function attempted<T>(
         readAt = now();
         let again: Kept | null;
         try {
-          again = await rawRead(key, undefined, true);
+          again = await rawRead(key, undefined, true, passing);
         } catch (error) {
           giveBack();
           // The root did not go: nothing names these leaves.
@@ -753,7 +756,7 @@ async function attempted<T>(
           // The root is written. A read back that fails does not unsay it: the call ends as done.
           let back: Kept | null | undefined;
           try {
-            back = await rawRead(key);
+            back = await rawRead(key, undefined, false, passing);
           } catch (error) {
             // But for a root another window wrote in a shape nobody reads.
             if (error instanceof DataError && error.kind === "schema") throw error;
@@ -775,8 +778,8 @@ async function attempted<T>(
         } else {
           const written = await onTheLine(s, (s) => s.set({ key, value: kept, metadata, if_match: current.etag })).finally(giveBack);
           // An answer without an etag is nothing the next write could be conditional on.
-          if (typeof written?.etag === "string" && written.etag !== "") cache.set(key, { value: kept, etag: written.etag });
-          else cache.delete(key);
+          if (typeof written?.etag !== "string" || written.etag === "") cache.delete(key);
+          else if (!passing) cache.set(key, { value: kept, etag: written.etag });
         }
       } catch (error) {
         // 10.
