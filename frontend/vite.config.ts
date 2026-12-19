@@ -139,7 +139,9 @@ export default defineConfig(({ mode }) => {
   const { PORT, EVERMIND_BACKEND_PORT } = loadEnv(mode, repoRoot, "");
   // Two editions from one source: where the data lives is chosen here, once, and the other
   // edition's code never reaches the bundle.
-  const anna = mode === "anna";
+  // The probe is the Anna edition whole, and its page beside it: built as the edition is.
+  const probe = mode === "anna-probe";
+  const anna = mode === "anna" || probe;
   return {
     // Relative asset paths: the same build works at the root of the server
     // and under a path prefix, such as a reverse proxy's /evermind/.
@@ -149,6 +151,8 @@ export default defineConfig(({ mode }) => {
       // The precise entry first: "@" would otherwise claim it.
       alias: [
         { find: "@/data/edition", replacement: src(anna ? "/data/anna/index.ts" : "/data/http/index.ts") },
+        // The probe's page, in its own build only: in every other, a list of no routes.
+        { find: /^@\/probe$/, replacement: probe ? fileURLToPath(new URL("./probe/index.tsx", import.meta.url)) : src("/probeOff.ts") },
         { find: "@", replacement: src() },
       ],
     },

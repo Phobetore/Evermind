@@ -25,6 +25,9 @@
       "@/data/edition": [
         "./src/data/http/index.ts"
       ],
+      "@/probe": [
+        "./src/probeOff.ts"
+      ],
       "@/*": [
         "./src/*"
       ]
