@@ -108,6 +108,8 @@ const linesOf = (i: Record<string, unknown>): Line[] =>
       variant: null, model_id: "", model_name: null, model_asked: "", model_served: null, tokens_in: 0, tokens_out: 0,
       tokens_reasoning: null, tokens_source: "estimated", price_in: null, price_out: null, price_source: null, cost: null, cost_source: "none",
       currency: ENERGY, cut: false, usage_raw: null, ...(i.like as Partial<Line>), ...row,
+      // A server's row names its service; a line here has none to name.
+      service_name: undefined,
     } as const;
     return { ...line, day: rules.dayOf(line.started_at, i.tz as string) } as Line;
   });
@@ -215,6 +217,8 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
     today: rules.dayOf(i.now as string, i.tz as string),
   })),
   spending_detail: spendingDetail,
+  spending_export: (i) => rules.csvOf(linesOf(i), i.first as string | null, i.last as string | null,
+    i.sheet ? { zone: i.tz as string, comma: i.decimal === "comma" } : null),
 };
 
 const casesOf = (name: string) =>

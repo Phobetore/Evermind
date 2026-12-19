@@ -483,8 +483,8 @@ def card_save(stored, request):
     return asyncio.run(run_it())
 
 
-# What the calls of a period add up to, and one line of them opened: the routes of Spending
-# themselves, on the calls of a case.
+# What the calls of a period add up to, one line of them opened, and their file: the routes of
+# Spending themselves, on the calls of a case.
 
 def spending_period(first, last, tz, since):
     """The local days a period covers, those of each of its bars and those before it. The browser
@@ -528,8 +528,10 @@ async def _fill_with_calls(db, like, rows, things, settings):
         await _put(db, "settings", {"key": key, "value": json.dumps(value)})
 
 
-def _spending(ask, like, rows, things, settings, now, listed=calls_repo.LISTED):
-    """What ``ask`` answers on those calls, at ``now``, its lists cut at ``listed`` lines."""
+def _spending(ask, like, rows, things, settings, now="2026-12-01T00:00:00.000+00:00",
+              listed=calls_repo.LISTED):
+    """What ``ask`` answers on those calls, its lists cut at ``listed`` lines. ``now``: the time it
+    is asked at, for what reads it."""
     def today(where):
         return datetime.fromisoformat(now).astimezone(where).date()
 
@@ -566,6 +568,35 @@ def spending_detail(like, rows, things, cut, key, first, last, tz, now, listed):
             except NotFoundError:
                 return None
     return _spending(ask, like, rows, things, {}, now)
+
+
+class _OfTheCase:
+    """The database of a case, for what opens one of its own and closes it."""
+
+    def __init__(self, db):
+        self._db = db
+
+    def __getattr__(self, name):
+        return getattr(self._db, name)
+
+    async def close(self):
+        pass
+
+
+def _opened_by(module, db):
+    """What ``module`` opens is ``db``."""
+    async def connect(*_):
+        return _OfTheCase(db)
+    return patch.object(module, "_connect", connect)
+
+
+def spending_export(like, rows, first, last, tz, sheet, decimal):
+    """The text of the file, its byte order mark included."""
+    async def ask(db):
+        with _opened_by(calls_repo, db):
+            file = await spending_router.export(first, last, tz, None, sheet, decimal)
+            return b"".join([part async for part in file.body_iterator]).decode("utf-8")
+    return _spending(ask, like, rows, {}, {})
 
 
 def library_order(filenames):
@@ -619,7 +650,7 @@ FUNCTIONS = {f.__name__: f for f in (
     learning.next_ratio, is_too_long, learning.too_long_figures, learning.reply_takes_the_room,
     learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
     call_outcome, call_tokens, call_pricing, call_money, call_cost, call_cut,
-    spending_period, spending_summary, spending_total, spending_detail,
+    spending_period, spending_summary, spending_total, spending_detail, spending_export,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

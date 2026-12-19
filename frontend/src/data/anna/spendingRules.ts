@@ -35,8 +35,9 @@ const calendars = new Map<string, Intl.DateTimeFormat>();
 function calendarOf(zone: string): Intl.DateTimeFormat {
   const kept = calendars.get(zone);
   if (kept) return kept;
-  const made = (timeZone?: string) =>
-    new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const made = (timeZone?: string) => new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  });
   let calendar: Intl.DateTimeFormat;
   try {
     calendar = made(zone);
@@ -47,11 +48,15 @@ function calendarOf(zone: string): Intl.DateTimeFormat {
   return calendar;
 }
 
-/** The day it is in a zone at an instant, as YYYY-MM-DD. */
-export function dayOf(instant: string, zone: string): string {
+/** The time it is in a zone at an instant, to the second, as YYYY-MM-DD HH:MM:SS, which a spreadsheet
+ *  reads as a time in every language. */
+function timeOf(instant: string, zone: string): string {
   const said = Object.fromEntries(calendarOf(zone).formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
-  return `${said.year}-${said.month}-${said.day}`;
+  return `${said.year}-${said.month}-${said.day} ${said.hour}:${said.minute}:${said.second}`;
 }
+
+/** The day it is in a zone at an instant, as YYYY-MM-DD. */
+export const dayOf = (instant: string, zone: string): string => timeOf(instant, zone).slice(0, 10);
 
 /** Since when calls are counted: the instant, and the day it was on this device. */
 export type Since = { at: string; day: string };
@@ -425,4 +430,68 @@ export function detailOf(
     case "conversation": return detailOfConversation(own, things, key);
     case "use": return detailOfUse(own, things);
   }
+}
+
+/** The columns of the file: those of the server's, in its order, so that a program that reads one
+ *  reads the other. This edition has no word for some, left empty. */
+const COLUMNS = [
+  "id", "started_at", "ended_at", "purpose", "attempt", "outcome", "status", "conversation_id", "conversation_title", "card_id",
+  "card_name", "card_kind", "job_id", "message_id", "variant", "model_id", "model_name", "service_id", "service_name", "family",
+  "local", "loopback", "model_asked", "model_served", "upstream", "generation_id", "tokens_in", "tokens_out", "tokens_cached",
+  "tokens_cache_write", "tokens_reasoning", "tokens_source", "price_in", "price_out", "price_cache_read", "price_cache_write",
+  "price_source", "cost", "cost_upstream", "cost_source", "currency", "reconciled_at",
+] as const;
+const INSTANTS: readonly string[] = ["started_at", "ended_at"];
+const AMOUNTS: readonly string[] = ["price_in", "price_out", "cost"];
+/** What begins a cell a spreadsheet would run as a formula. */
+const FORMULA = /^[=+\-@\t\r]/;
+
+/** The file as a spreadsheet on the device opens it: the byte order mark first, so that it reads
+ *  UTF-8 as such; the device's decimal mark, and the separator a sheet of that mark expects (a comma
+ *  beside a point, a semicolon beside a comma); the times of the device's zone. */
+export type Sheet = { zone: string; comma: boolean };
+
+/** An amount, never negative, as Python writes a float in decimals: the shortest digits that read back
+ *  as the same number, with no exponent, which a sheet may not read as an amount; a whole one keeps
+ *  its ".0", up to the size past which Python has none. */
+function inDecimals(amount: number): string {
+  const [digits, exponent] = String(amount).split("e");
+  if (exponent === undefined) return digits.includes(".") || amount >= 1e16 ? digits : `${digits}.0`;
+  const [whole, fraction = ""] = digits.split(".");
+  const places = Number(exponent);
+  return places < 0 ? `0.${"0".repeat(-places - 1)}${whole}${fraction}` : whole + fraction.padEnd(places, "0");
+}
+
+function cellOf(line: Line, column: (typeof COLUMNS)[number], sheet: Sheet | null): string {
+  switch (column) {
+    // A whole call that ran into its ceiling is a reply cut short, not a whole one.
+    case "outcome": return line.outcome === "whole" && line.cut ? "cut" : line.outcome;
+    case "service_name": return SERVICE;
+    // No model here is at home.
+    case "local": case "loopback": return "0";
+  }
+  const value = (line as Partial<Record<string, unknown>>)[column] ?? null;
+  if (value === null) return "";
+  if (sheet && INSTANTS.includes(column)) return timeOf(value as string, sheet.zone);
+  if (AMOUNTS.includes(column)) {
+    const said = inDecimals(value as number);
+    return sheet?.comma ? said.replace(".", ",") : said;
+  }
+  return typeof value === "string" && FORMULA.test(value) ? `'${value}` : String(value);
+}
+
+/** A row of the file. A cell that holds the separator, a quote or the end of a line is in quotes. */
+const rowOf = (cells: readonly string[], separator: string) =>
+  `${cells.map((cell) => (cell.includes(separator) || /["\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell)).join(separator)}\r\n`;
+
+/** Every call that ended, from one day to another (null: no end on that side), the oldest first, as a
+ *  CSV file. Without `sheet`, the form a program reads: instants in UTC as they are kept, decimal
+ *  points, commas between. */
+export function csvOf(lines: readonly Line[], first: string | null, last: string | null, sheet: Sheet | null = null): string {
+  const separator = sheet?.comma ? ";" : ",";
+  const rows = lines
+    .filter((line) => isOver(line) && (first === null || line.day >= first) && (last === null || line.day <= last))
+    .sort((a, b) => byStart(a, b) || byId(a.id, b.id));
+  return (sheet ? "\ufeff" : "") + rowOf(COLUMNS, separator)
+    + rows.map((line) => rowOf(COLUMNS.map((column) => cellOf(line, column, sheet)), separator)).join("");
 }

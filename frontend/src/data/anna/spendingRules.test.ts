@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import type { SpendingDetailOfCard, SpendingDetailOfModel, SpendingDetailOfUse } from "@/types";
-import { dayOf, detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
+import { csvOf, dayOf, detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
 import { ENERGY, type Line } from "./spendLines";
 
 // What the recorded cases (cases.test.ts) cannot say: what a server has no word for, and what its
@@ -146,6 +146,11 @@ describe("a line opened", () => {
       expect(open(lines, "conversation", "convo-1")).toMatchObject({ title: "After", card_name: "New" });
     }
   });
+});
+
+test("the times of a file are the device's own when no calendar knows its zone", () => {
+  process.env.TZ = "America/Los_Angeles";
+  expect(csvOf([line()], null, null, { zone: "Etc/Unknown", comma: false })).toContain(`,${DAY} 02:00:00,`);
 });
 
 test("every amount is in Energy", () => {

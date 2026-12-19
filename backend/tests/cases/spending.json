@@ -16495,6 +16495,1042 @@
     "listed": 12
    },
    "expected": null
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export is every column but usage_raw and cut",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "ended_at": "2026-11-25T10:00:05.000+00:00",
+      "attempt": 1,
+      "job_id": "job-1",
+      "message_id": "message-1",
+      "variant": 0,
+      "model_served": "maker/aurore",
+      "tokens_reasoning": 12,
+      "usage_raw": "{\"prompt_tokens\": 1000}"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,2026-11-25T10:00:05.000+00:00,reply,1,whole,,convo-1,At the inn,card-1,Serana,character,job-1,message-1,0,model-1,Aurore,,Anna,,0,0,aurore,maker/aurore,,,1000,100,,,12,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export quotes every cell a sheet would run",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "conversation_title": "+1",
+      "card_name": "\tSerana",
+      "model_name": "Aurore - fast"
+     },
+     {
+      "conversation_title": "=HYPERLINK(\"x\")",
+      "card_name": "-1+1",
+      "model_name": "\r=1+1"
+     },
+     {
+      "conversation_title": "@Serana",
+      "card_name": "'=1",
+      "model_name": " =1"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,'+1,card-1,'\tSerana,character,,,,model-1,Aurore - fast,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,\"'=HYPERLINK(\"\"x\"\")\",card-1,'-1+1,character,,,,model-1,\"'\r=1+1\",,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-2,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,'@Serana,card-1,'=1,character,,,,model-1, =1,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "a sheet too quotes every cell it would run",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "conversation_title": "+1",
+      "card_name": "\tSerana",
+      "model_name": "-1;5"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "comma"
+   },
+   "expected": "\ufeffid;started_at;ended_at;purpose;attempt;outcome;status;conversation_id;conversation_title;card_id;card_name;card_kind;job_id;message_id;variant;model_id;model_name;service_id;service_name;family;local;loopback;model_asked;model_served;upstream;generation_id;tokens_in;tokens_out;tokens_cached;tokens_cache_write;tokens_reasoning;tokens_source;price_in;price_out;price_cache_read;price_cache_write;price_source;cost;cost_upstream;cost_source;currency;reconciled_at\r\ncall-0;2026-11-25 11:00:00;;reply;0;whole;;convo-1;'+1;card-1;'\tSerana;character;;;;model-1;\"'-1;5\";;Anna;;0;0;aurore;;;;1000;100;;;;server;5,0;50,0;;;read;0,25;;computed;energy;\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export puts in quotes a cell that holds a comma, a quote or a line break",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "conversation_title": "One, two",
+      "card_name": "\"Serana\"",
+      "model_name": "Two\nlines"
+     },
+     {
+      "conversation_title": "Two\r\nlines; more",
+      "card_name": "Sérana 😀\u2028",
+      "model_name": "A\rB\tC"
+     },
+     {
+      "conversation_title": "",
+      "card_name": null,
+      "model_name": " Aurore "
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,\"One, two\",card-1,\"\"\"Serana\"\"\",character,,,,model-1,\"Two\nlines\",,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,\"Two\r\nlines; more\",card-1,Sérana 😀\u2028,character,,,,model-1,\"A\rB\tC\",,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-2,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,,card-1,,character,,,,model-1, Aurore ,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export without sheet is the form a program reads byte for byte",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "id": "call-a",
+      "started_at": "2026-11-02T22:30:00.000+00:00",
+      "ended_at": "2026-11-02T22:30:04.250+00:00",
+      "conversation_title": "At the inn, upstairs",
+      "price_in": 0.051,
+      "price_out": 0.567,
+      "cost": 0.0312,
+      "cost_source": "reported"
+     },
+     {
+      "id": "call-b",
+      "started_at": "2026-07-14T10:00:00.000+00:00",
+      "ended_at": "2026-07-14T10:00:09.999+00:00",
+      "card_name": "Serana; the Pale",
+      "cut": 1,
+      "price_in": 1.5e-07,
+      "cost": 3e-05
+     },
+     {
+      "id": "call-c",
+      "started_at": "2026-11-03T08:00:00.000+00:00",
+      "outcome": "failed",
+      "model_name": "=1+1",
+      "cost": null,
+      "cost_source": "none",
+      "price_source": null
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-b,2026-07-14T10:00:00.000+00:00,2026-07-14T10:00:09.999+00:00,reply,0,cut,,convo-1,At the inn,card-1,Serana; the Pale,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.00000015,50.0,,,read,0.00003,,computed,energy,\r\ncall-a,2026-11-02T22:30:00.000+00:00,2026-11-02T22:30:04.250+00:00,reply,0,whole,,convo-1,\"At the inn, upstairs\",card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.051,0.567,,,read,0.0312,,reported,energy,\r\ncall-c,2026-11-03T08:00:00.000+00:00,,reply,0,failed,,convo-1,At the inn,card-1,Serana,character,,,,model-1,'=1+1,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,,,,none,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "a decimal mark without the sheet leaves the form a program reads",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "id": "call-a",
+      "started_at": "2026-11-02T22:30:00.000+00:00",
+      "ended_at": "2026-11-02T22:30:04.250+00:00",
+      "conversation_title": "At the inn, upstairs",
+      "price_in": 0.051,
+      "price_out": 0.567,
+      "cost": 0.0312,
+      "cost_source": "reported"
+     },
+     {
+      "id": "call-b",
+      "started_at": "2026-07-14T10:00:00.000+00:00",
+      "ended_at": "2026-07-14T10:00:09.999+00:00",
+      "card_name": "Serana; the Pale",
+      "cut": 1,
+      "price_in": 1.5e-07,
+      "cost": 3e-05
+     },
+     {
+      "id": "call-c",
+      "started_at": "2026-11-03T08:00:00.000+00:00",
+      "outcome": "failed",
+      "model_name": "=1+1",
+      "cost": null,
+      "cost_source": "none",
+      "price_source": null
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "comma"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-b,2026-07-14T10:00:00.000+00:00,2026-07-14T10:00:09.999+00:00,reply,0,cut,,convo-1,At the inn,card-1,Serana; the Pale,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.00000015,50.0,,,read,0.00003,,computed,energy,\r\ncall-a,2026-11-02T22:30:00.000+00:00,2026-11-02T22:30:04.250+00:00,reply,0,whole,,convo-1,\"At the inn, upstairs\",card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.051,0.567,,,read,0.0312,,reported,energy,\r\ncall-c,2026-11-03T08:00:00.000+00:00,,reply,0,failed,,convo-1,At the inn,card-1,Serana,character,,,,model-1,'=1+1,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,,,,none,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export for a sheet is English first byte for byte",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "id": "call-a",
+      "started_at": "2026-11-02T22:30:00.000+00:00",
+      "ended_at": "2026-11-02T22:30:04.250+00:00",
+      "conversation_title": "At the inn, upstairs",
+      "price_in": 0.051,
+      "price_out": 0.567,
+      "cost": 0.0312,
+      "cost_source": "reported"
+     },
+     {
+      "id": "call-b",
+      "started_at": "2026-07-14T10:00:00.000+00:00",
+      "ended_at": "2026-07-14T10:00:09.999+00:00",
+      "card_name": "Serana; the Pale",
+      "cut": 1,
+      "price_in": 1.5e-07,
+      "cost": 3e-05
+     },
+     {
+      "id": "call-c",
+      "started_at": "2026-11-03T08:00:00.000+00:00",
+      "outcome": "failed",
+      "model_name": "=1+1",
+      "cost": null,
+      "cost_source": "none",
+      "price_source": null
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "point"
+   },
+   "expected": "\ufeffid,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-b,2026-07-14 12:00:00,2026-07-14 12:00:09,reply,0,cut,,convo-1,At the inn,card-1,Serana; the Pale,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.00000015,50.0,,,read,0.00003,,computed,energy,\r\ncall-a,2026-11-02 23:30:00,2026-11-02 23:30:04,reply,0,whole,,convo-1,\"At the inn, upstairs\",card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.051,0.567,,,read,0.0312,,reported,energy,\r\ncall-c,2026-11-03 09:00:00,,reply,0,failed,,convo-1,At the inn,card-1,Serana,character,,,,model-1,'=1+1,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,,,,none,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export for a sheet with a decimal comma parts cells with semicolons",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "id": "call-a",
+      "started_at": "2026-11-02T22:30:00.000+00:00",
+      "ended_at": "2026-11-02T22:30:04.250+00:00",
+      "conversation_title": "At the inn, upstairs",
+      "price_in": 0.051,
+      "price_out": 0.567,
+      "cost": 0.0312,
+      "cost_source": "reported"
+     },
+     {
+      "id": "call-b",
+      "started_at": "2026-07-14T10:00:00.000+00:00",
+      "ended_at": "2026-07-14T10:00:09.999+00:00",
+      "card_name": "Serana; the Pale",
+      "cut": 1,
+      "price_in": 1.5e-07,
+      "cost": 3e-05
+     },
+     {
+      "id": "call-c",
+      "started_at": "2026-11-03T08:00:00.000+00:00",
+      "outcome": "failed",
+      "model_name": "=1+1",
+      "cost": null,
+      "cost_source": "none",
+      "price_source": null
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "comma"
+   },
+   "expected": "\ufeffid;started_at;ended_at;purpose;attempt;outcome;status;conversation_id;conversation_title;card_id;card_name;card_kind;job_id;message_id;variant;model_id;model_name;service_id;service_name;family;local;loopback;model_asked;model_served;upstream;generation_id;tokens_in;tokens_out;tokens_cached;tokens_cache_write;tokens_reasoning;tokens_source;price_in;price_out;price_cache_read;price_cache_write;price_source;cost;cost_upstream;cost_source;currency;reconciled_at\r\ncall-b;2026-07-14 12:00:00;2026-07-14 12:00:09;reply;0;cut;;convo-1;At the inn;card-1;\"Serana; the Pale\";character;;;;model-1;Aurore;;Anna;;0;0;aurore;;;;1000;100;;;;server;0,00000015;50,0;;;read;0,00003;;computed;energy;\r\ncall-a;2026-11-02 23:30:00;2026-11-02 23:30:04;reply;0;whole;;convo-1;At the inn, upstairs;card-1;Serana;character;;;;model-1;Aurore;;Anna;;0;0;aurore;;;;1000;100;;;;server;0,051;0,567;;;read;0,0312;;reported;energy;\r\ncall-c;2026-11-03 09:00:00;;reply;0;failed;;convo-1;At the inn;card-1;Serana;character;;;;model-1;'=1+1;;Anna;;0;0;aurore;;;;1000;100;;;;server;5,0;50,0;;;;;;none;energy;\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export for a sheet says the times of the zone asked",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "id": "call-a",
+      "started_at": "2026-11-02T22:30:00.000+00:00",
+      "ended_at": "2026-11-02T22:30:04.250+00:00",
+      "conversation_title": "At the inn, upstairs",
+      "price_in": 0.051,
+      "price_out": 0.567,
+      "cost": 0.0312,
+      "cost_source": "reported"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Asia/Kolkata",
+    "sheet": true,
+    "decimal": "point"
+   },
+   "expected": "\ufeffid,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-a,2026-11-03 04:00:00,2026-11-03 04:00:04,reply,0,whole,,convo-1,\"At the inn, upstairs\",card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.051,0.567,,,read,0.0312,,reported,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export for a sheet says midnight as the hour zero, and an hour the clocks repeat twice",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "started_at": "2026-11-24T23:00:00.000+00:00",
+      "ended_at": "2026-11-24T23:59:59.999+00:00"
+     },
+     {
+      "started_at": "2026-10-25T00:30:00.000+00:00",
+      "ended_at": "2026-10-25T01:30:00.000+00:00"
+     },
+     {
+      "started_at": "2026-03-29T00:59:59.999+00:00",
+      "ended_at": "2026-03-29T01:00:00.000+00:00"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "point"
+   },
+   "expected": "\ufeffid,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-2,2026-03-29 01:59:59,2026-03-29 03:00:00,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-10-25 02:30:00,2026-10-25 02:30:00,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-0,2026-11-25 00:00:00,2026-11-25 00:59:59,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "a call cut short is exported so when it is whole, and as it ended when it is not",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "cut": 1
+     },
+     {},
+     {
+      "cut": 1,
+      "outcome": "stopped"
+     },
+     {
+      "cut": 1,
+      "outcome": "empty"
+     },
+     {
+      "outcome": "discarded"
+     },
+     {
+      "cut": 1,
+      "outcome": "refused"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,,reply,0,cut,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-2,2026-11-25T10:00:00.000+00:00,,reply,0,stopped,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-3,2026-11-25T10:00:00.000+00:00,,reply,0,empty,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-4,2026-11-25T10:00:00.000+00:00,,reply,0,discarded,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-5,2026-11-25T10:00:00.000+00:00,,reply,0,refused,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "an amount is written in decimals, however small or large",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "price_in": 0,
+      "price_out": 129,
+      "cost": 0.0009765625
+     },
+     {
+      "price_in": 1e-07,
+      "price_out": 0.1,
+      "cost": 1e-05
+     },
+     {
+      "price_in": 123456789.125,
+      "price_out": 1000000000000000.0,
+      "cost": 1e+16
+     },
+     {
+      "price_in": 1.5e+22,
+      "price_out": 5e-324,
+      "cost": 0.30000000000000004
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.0,129.0,,,read,0.0009765625,,computed,energy,\r\ncall-1,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,0.0000001,0.1,,,read,0.00001,,computed,energy,\r\ncall-2,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,123456789.125,1000000000000000.0,,,read,10000000000000000,,computed,energy,\r\ncall-3,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,15000000000000000000000,0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005,,,read,0.30000000000000004,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the same amounts for a sheet with a decimal comma",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "price_in": 0,
+      "price_out": 129,
+      "cost": 0.0009765625
+     },
+     {
+      "price_in": 1e-07,
+      "price_out": 1000000000000000.0,
+      "cost": 1e+16
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "comma"
+   },
+   "expected": "\ufeffid;started_at;ended_at;purpose;attempt;outcome;status;conversation_id;conversation_title;card_id;card_name;card_kind;job_id;message_id;variant;model_id;model_name;service_id;service_name;family;local;loopback;model_asked;model_served;upstream;generation_id;tokens_in;tokens_out;tokens_cached;tokens_cache_write;tokens_reasoning;tokens_source;price_in;price_out;price_cache_read;price_cache_write;price_source;cost;cost_upstream;cost_source;currency;reconciled_at\r\ncall-0;2026-11-25 11:00:00;;reply;0;whole;;convo-1;At the inn;card-1;Serana;character;;;;model-1;Aurore;;Anna;;0;0;aurore;;;;1000;100;;;;server;0,0;129,0;;;read;0,0009765625;;computed;energy;\r\ncall-1;2026-11-25 11:00:00;;reply;0;whole;;convo-1;At the inn;card-1;Serana;character;;;;model-1;Aurore;;Anna;;0;0;aurore;;;;1000;100;;;;server;0,0000001;1000000000000000,0;;;read;10000000000000000;;computed;energy;\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export has every call that ended, the oldest first, then by its id",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "id": "z"
+     },
+     {
+      "id": "a",
+      "started_at": "2026-11-25T09:00:00.000+00:00"
+     },
+     {
+      "id": "～"
+     },
+     {
+      "id": "😀"
+     },
+     {
+      "id": "b"
+     },
+     {
+      "id": "Z"
+     },
+     {
+      "id": "c",
+      "outcome": "running"
+     },
+     {
+      "id": "d",
+      "started_at": "2020-01-01T00:00:00.000+00:00"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\nd,2020-01-01T00:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\na,2026-11-25T09:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\nZ,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\nb,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\nz,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n～,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n😀,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export of a period",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "started_at": "2026-11-01T10:00:00.000+00:00"
+     },
+     {
+      "started_at": "2026-11-02T10:00:00.000+00:00"
+     },
+     {
+      "started_at": "2026-11-03T10:00:00.000+00:00"
+     }
+    ],
+    "first": "2026-11-02",
+    "last": "2026-11-02",
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-1,2026-11-02T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export from a day",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "started_at": "2026-11-01T10:00:00.000+00:00"
+     },
+     {
+      "started_at": "2026-11-02T10:00:00.000+00:00"
+     },
+     {
+      "started_at": "2026-11-03T10:00:00.000+00:00"
+     }
+    ],
+    "first": "2026-11-02",
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-1,2026-11-02T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-2,2026-11-03T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export to a day",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "started_at": "2026-11-01T10:00:00.000+00:00"
+     },
+     {
+      "started_at": "2026-11-02T10:00:00.000+00:00"
+     },
+     {
+      "started_at": "2026-11-03T10:00:00.000+00:00"
+     }
+    ],
+    "first": null,
+    "last": "2026-11-02",
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-01T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-11-02T10:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the days of an export begin and end at the device's midnight",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "started_at": "2026-11-24T14:59:59.999+00:00"
+     },
+     {
+      "started_at": "2026-11-24T15:00:00.000+00:00"
+     },
+     {
+      "started_at": "2026-11-25T14:59:59.999+00:00"
+     },
+     {
+      "started_at": "2026-11-25T15:00:00.000+00:00"
+     }
+    ],
+    "first": "2026-11-25",
+    "last": "2026-11-25",
+    "tz": "Asia/Tokyo",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-1,2026-11-24T15:00:00.000+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-2,2026-11-25T14:59:59.999+00:00,,reply,0,whole,,convo-1,At the inn,card-1,Serana,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export of no call is its header",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "outcome": "running"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "the export of no call for a sheet is its header",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "comma"
+   },
+   "expected": "\ufeffid;started_at;ended_at;purpose;attempt;outcome;status;conversation_id;conversation_title;card_id;card_name;card_kind;job_id;message_id;variant;model_id;model_name;service_id;service_name;family;local;loopback;model_asked;model_served;upstream;generation_id;tokens_in;tokens_out;tokens_cached;tokens_cache_write;tokens_reasoning;tokens_source;price_in;price_out;price_cache_read;price_cache_write;price_source;cost;cost_upstream;cost_source;currency;reconciled_at\r\n"
   }
  ]
 }
