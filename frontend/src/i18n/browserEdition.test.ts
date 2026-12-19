@@ -83,6 +83,45 @@ describe("what the browser edition says", () => {
     expect(not.filter((sentence) => NOT_HERE[name].test(sentence))).toEqual([]);
   });
 
+  // A form a line: in the present, the future, the past and the polite order, then the nouns.
+  it.each<[keyof typeof NOT_HERE, string[], string]>([
+    ["en", [
+      "pay pays paying paid payment payments",
+      "buy buys buying bought purchase purchases purchased",
+      "price prices priced pricing cost costs costing",
+      "bill billed charged invoice fee fees refund money cheaper expensive credit credits",
+    ], "repay page pages costume creditor feel buyout charge"],
+    ["fr", [
+      "paie paies payons payez paient paye payes payent",
+      "paierai paiera paierons paierez paieront payera payerez paierait",
+      "payer payé payée payés payées payant payante payait paiement paiements",
+      "achète achètes achetons achetez achètent achètera achèterez achèteront",
+      "acheter acheté achetée achetant achat achats",
+      "coût coûts coûte coûtent coûtera coûteux facture facturé débité débiter",
+      "crédit crédits argent tarif tarifs gratuit gratuite remboursé abonnement",
+    ], "pays paysage paysans page paix achevé couteau argenté"],
+    ["de", [
+      "bezahlen bezahle bezahlt bezahlte zahle zahlst zahlt zahlte gezahlt",
+      "Bezahlung Zahlung Zahlungen kostenpflichtig kostenlos kostet kostete",
+      "kaufen kaufe kauft kaufte gekauft Kauf Käufe einkaufen",
+      "Guthaben Credit Credits Kredit Geld Gebühr Gebühren Abo abgebucht abbuchen",
+    ], "Zahl Zahlen Anzahl erzählt gezählt Kostüm Kaution gebührend"],
+    ["es", [
+      "pago pagas paga pagan pagamos pague paguen pagó",
+      "pagará pagarán pagaría pagar pagado pagada pagando",
+      "compra compras compran compre compren compró comprará comprarán",
+      "comprar comprado comprada cobra cobran cobre cobrará cobrar cobro",
+      "cuesta cuestan coste costes costará costó factura facturado",
+      "crédito créditos dinero tarifa tarifas gratis reembolso suscripción",
+    ], "página páginas comprende comprobar comprueba costumbre pagano"],
+  ])("tells each form of paying and of buying, and no word that only looks like one, in %s", (name, forms, not) => {
+    const missed = forms.flatMap((line) => line.split(" ")).filter((form) => !NOT_HERE[name].test(form));
+    expect(missed).toEqual([]);
+    expect(not.split(" ").filter((word) => NOT_HERE[name].test(word))).toEqual([]);
+    const orders = { en: "Pay here.", fr: "Payez ici. Chaque réponse se paie.", de: "Zahlen Sie hier. Sie zahlen je Antwort. Es ist zu zahlen.", es: "Pague aquí." };
+    expect(orders[name].split(/(?<=\.) /).filter((sentence) => !NOT_HERE[name].test(sentence))).toEqual([]);
+  });
+
   it("says otherwise only what it shows, and what the common sentence would say wrong", () => {
     const keys = flatten(en).map(([key]) => key).filter((key) => key.endsWith(MARK));
     expect(keys.length).toBeGreaterThan(0);
