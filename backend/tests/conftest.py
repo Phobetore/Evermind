@@ -1,15 +1,24 @@
 """What the test files share: they import from here, never from one another."""
 
 import asyncio
+import atexit
 import base64
 import inspect
 import json
+import os
+import shutil
+import tempfile
 import uuid
 from contextlib import asynccontextmanager
 from typing import ClassVar
 
 import httpx
 import pytest
+
+# Before the application is read. A test names a data folder of its own, and what outlives it (the row
+# of a call, written beside it) looks for the folder once that name is taken back: it finds this one,
+# never the one of the checkout, which its owner may be playing in.
+os.environ["EVERMIND_DATA_DIR"] = tempfile.mkdtemp(prefix="evermind-tests-")
 
 from app.prompting.engine import PromptPayload
 from app.providers import catalog, openai_compat
@@ -21,6 +30,8 @@ from app.services import calls, card_assistant, imports, limits, memory_service,
 # The hooks by which a test that hangs says where.
 from .hangs import pytest_configure, pytest_runtest_protocol, pytest_unconfigure  # noqa: F401
 from .helpers import add_model
+
+atexit.register(shutil.rmtree, os.environ["EVERMIND_DATA_DIR"], ignore_errors=True)
 
 # A 1x1 image, for the tests that send one.
 PNG = base64.b64decode(
