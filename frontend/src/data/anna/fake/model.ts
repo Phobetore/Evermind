@@ -67,6 +67,9 @@ export type RunRecord = {
 
 export type LlmRecord = { window: string; mark: string | null; request: LlmRequest; at: number; until: number };
 
+/** A call the host turned away before any model had it: in none of the lists of those it took. */
+export type RefusedRecord = { call: ModelCall; window: string; run_id: string | null; mark: string | null; at: number };
+
 /** `at`: when it was made; `last`: when a call last named it. */
 type Session = { window: string; system: string; revoked: boolean; at: number; last: number };
 type Dated = { seq: number; t: number; payload: Frame; done: boolean };
@@ -156,6 +159,7 @@ export class FakeModel {
   runs: RunRecord[] = [];
   completions: LlmRecord[] = [];
   streams: LlmRecord[] = [];
+  refused: RefusedRecord[] = [];
   sessions = new Map<string, Session>();
 
   private closedAt = new Map<string, number>();
@@ -324,6 +328,17 @@ export class FakeModel {
 
   /** What the host does with a call, at once. A completion answers once its model is done. */
   apply(call: string, args: Record<string, unknown>, window: string): unknown {
+    try {
+      return this.applied(call, args, window);
+    } catch (error) {
+      if (call === "run" || call === "complete" || call === "stream") {
+        this.refused.push({ call, window, run_id: (args.run_id as string) ?? null, mark: (args.mark as string | null) ?? null, at: this.now() });
+      }
+      throw error;
+    }
+  }
+
+  private applied(call: string, args: Record<string, unknown>, window: string): unknown {
     const now = this.now();
     // As it would come over the wire: what one page does to its answer reaches no other.
     if (call === "catalog") return JSON.parse(JSON.stringify(this.catalog));
@@ -495,7 +510,7 @@ export class FakeModel {
     return {
       framesKeptMs: this.framesKeptMs, sessionsKeptMs: this.sessionsKeptMs, sessionIdleMs: this.sessionIdleMs,
       sessionMaxMs: this.sessionMaxMs, cancelLag: this.cancelLag,
-      fallback: this.fallback, runs: this.runs, completions: this.completions, streams: this.streams,
+      fallback: this.fallback, runs: this.runs, completions: this.completions, streams: this.streams, refused: this.refused,
       sessions: [...this.sessions], closedAt: [...this.closedAt], queues: this.queues,
       frameCalls: this.frameCalls, started: [...this.started], catalog: this.catalog,
     };
@@ -511,6 +526,7 @@ export class FakeModel {
     this.runs = d.runs;
     this.completions = d.completions;
     this.streams = d.streams;
+    this.refused = d.refused ?? [];
     this.sessions = new Map(d.sessions);
     this.closedAt = new Map(d.closedAt);
     this.queues = d.queues;
@@ -526,7 +542,7 @@ export class FakeModel {
 export type ModelDump = {
   framesKeptMs: number; sessionsKeptMs: number; sessionIdleMs: number; sessionMaxMs: number; cancelLag: number;
   fallback: Script;
-  runs: RunRecord[]; completions: LlmRecord[]; streams: LlmRecord[];
+  runs: RunRecord[]; completions: LlmRecord[]; streams: LlmRecord[]; refused?: RefusedRecord[];
   sessions: [string, Session][]; closedAt: [string, number][]; queues: Record<ModelCall, Script[]>;
   frameCalls: number[]; started: [string, Started][]; catalog?: Catalog;
 };
