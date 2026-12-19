@@ -62,38 +62,130 @@ function checkAddress(address, from, present, problems, { allowData = true } = {
   if (!present.has(target)) problems.push(`${from} names ${value}, which is not in the bundle.`);
 }
 
-/** The `url()` and `@import` addresses of a stylesheet, comments left out. */
+/** The addresses of a stylesheet, comments left out: each `url()`, each `@import`, and the bare
+ *  strings an `image-set()` takes as images. */
 function stylesheetAddresses(css) {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const found = [];
   for (const match of text.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)/gi))
     found.push(match[1] ?? match[2] ?? match[3] ?? "");
   for (const match of text.matchAll(/@import\s+(?:"([^"]*)"|'([^']*)')/gi)) found.push(match[1] ?? match[2]);
+  for (const match of text.matchAll(/image-set\(/gi)) {
+    let depth = 1;
+    let end = match.index + match[0].length;
+    while (end < text.length && depth > 0) {
+      if (text[end] === "(") depth += 1;
+      if (text[end] === ")") depth -= 1;
+      end += 1;
+    }
+    // Its url() are read above; what is left quoted is an image too.
+    const inside = text.slice(match.index + match[0].length, end - 1).replace(/url\([^)]*\)/gi, "");
+    for (const string of inside.matchAll(/"([^"]*)"|'([^']*)'/g)) found.push(string[1] ?? string[2]);
+  }
   return found;
 }
 
-/** The tags of a page with their attributes, comments left out. The content of a script or a
- *  style is not markup, and is returned apart. */
+const RAW_TEXT = new Set(["script", "style"]);
+
+/** The tags of a page with their attributes, read as a browser reads them: a slash, or nothing at
+ *  all after a quoted value, separates attributes as a space does; a comment ends at `-->` or
+ *  `--!>`; the content of a script or a style is not markup, and is returned apart. A tag still
+ *  open at the end of the page is reported, since nobody can say what it does. */
 function pageOf(html) {
-  const text = html.replace(/<!--[\s\S]*?-->/g, "");
-  const raw = [];
-  const markup = text.replace(/<(script|style)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (_, name, attrs, content) => {
-    raw.push({ name: name.toLowerCase(), content });
-    return `<${name}${attrs}></${name}>`;
-  });
   const tags = [];
-  for (const match of markup.matchAll(/<([a-zA-Z][\w:-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/g)) {
+  const raw = [];
+  let unreadable = 0;
+  let at = 0;
+  const skipTo = (marker) => {
+    const end = html.indexOf(marker, at);
+    at = end < 0 ? html.length : end + marker.length;
+  };
+  while ((at = html.indexOf("<", at)) >= 0) {
+    if (html.startsWith("<!--", at)) {
+      const rest = html.slice(at + 4);
+      const empty = /^-?>/.exec(rest);
+      if (empty) {
+        at += 4 + empty[0].length;
+        continue;
+      }
+      const end = /--!?>/.exec(rest);
+      at = end ? at + 4 + end.index + end[0].length : html.length;
+      continue;
+    }
+    const next = html[at + 1] ?? "";
+    if (next === "!" || next === "?" || (next === "/" && /[a-z]/i.test(html[at + 2] ?? ""))) {
+      skipTo(">");
+      continue;
+    }
+    if (!/[a-z]/i.test(next)) {
+      at += 1;
+      continue;
+    }
+    // A start tag: its name, then its attributes up to the closing `>`.
+    let i = at + 1;
+    while (i < html.length && !/[\s/>]/.test(html[i])) i += 1;
+    const name = html.slice(at + 1, i).toLowerCase();
     const attrs = new Map();
-    for (const attr of match[2].matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))
-      attrs.set(attr[1].toLowerCase(), attr[2] ?? attr[3] ?? attr[4] ?? "");
-    tags.push({ name: match[1].toLowerCase(), attrs });
+    let closed = false;
+    while (i < html.length) {
+      while (i < html.length && /[\s/]/.test(html[i])) i += 1;
+      if (html[i] === ">") {
+        closed = true;
+        i += 1;
+        break;
+      }
+      const start = i;
+      i += 1;
+      while (i < html.length && !/[\s/>=]/.test(html[i])) i += 1;
+      const attr = html.slice(start, i).toLowerCase();
+      let value = "";
+      let j = i;
+      while (j < html.length && /\s/.test(html[j])) j += 1;
+      if (html[j] === "=") {
+        j += 1;
+        while (j < html.length && /\s/.test(html[j])) j += 1;
+        const quote = html[j];
+        if (quote === '"' || quote === "'") {
+          const end = html.indexOf(quote, j + 1);
+          if (end < 0) {
+            i = html.length;
+            break;
+          }
+          value = html.slice(j + 1, end);
+          j = end + 1;
+        } else {
+          const begin = j;
+          while (j < html.length && !/[\s>]/.test(html[j])) j += 1;
+          value = html.slice(begin, j);
+        }
+        i = j;
+      }
+      if (!attrs.has(attr)) attrs.set(attr, value);
+    }
+    if (!closed) {
+      unreadable += 1;
+      break;
+    }
+    tags.push({ name, attrs });
+    at = i;
+    if (RAW_TEXT.has(name)) {
+      const end = html.slice(at).search(new RegExp(`</${name}[\\s/>]`, "i"));
+      const stop = end < 0 ? html.length : at + end;
+      raw.push({ name, content: html.slice(at, stop) });
+      at = stop;
+    }
   }
-  return { tags, raw };
+  return { tags, raw, unreadable };
 }
 
 function checkPage(path, html, present, problems) {
-  const { tags, raw } = pageOf(html);
+  const { tags, raw, unreadable } = pageOf(html);
+  if (unreadable > 0) problems.push(`${path} ends in a tag that cannot be read: a tag left open may do anything.`);
   for (const { name, attrs } of tags) {
+    if (name === "meta" && (attrs.get("http-equiv") ?? "").trim().toLowerCase() === "refresh")
+      problems.push(`${path} sets a refresh: a page that sends elsewhere leaves the bundle.`);
+    if (attrs.has("srcdoc"))
+      problems.push(`${path} sets srcdoc on <${name}>: a page written inside an attribute is not read here.`);
     // The platform's policy runs no script written in the page, nor any handler.
     if (name === "script" && !attrs.has("src"))
       problems.push(`${path} holds an inline script: the platform's policy runs only script files of the bundle.`);

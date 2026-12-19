@@ -2,7 +2,7 @@
 // the rules are the platform's (platform.json), and a refused bundle must say why.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -136,6 +136,59 @@ test("a viewport tag is refused", () => {
 
 test("a base tag is refused", () => {
   refused({ "index.html": INDEX.replace("<title>", '<base href="./" /><title>') }, /<base>/);
+});
+
+test("markup written to slip past a reader is read as the browser reads it, or refused", () => {
+  const body = (markup) => ({ "index.html": INDEX.replace("</body>", `${markup}</body>`) });
+  // A slash, or nothing at all, separates attributes as well as a space does.
+  refused(body("<script/x>alert(1)</script>"), /inline script/);
+  refused(body('<img src="./favicon.svg"onerror="go()">'), /onerror/);
+  refused(body('<img/src="./favicon.svg"/onerror="go()">'), /onerror/);
+  refused(body('<img/src="/x.png">'), /absolute.*\/x\.png/);
+  // A tag left open is one nobody can say what it does.
+  refused({ "index.html": `${INDEX}<img src="./favicon.svg" onerror="go()"` }, /a tag that cannot be read/);
+  refused(body('<img src="./favicon.svg>'), /a tag that cannot be read/);
+  // A comment ends where the browser ends it.
+  refused(body("<!-- --!><script>alert(1)</script> -->"), /inline script/);
+  // A page that sends elsewhere, and a page written inside an attribute.
+  refused(body('<meta http-equiv=refresh content="0;url=https://elsewhere.example.com/">'), /refresh/);
+  refused(body('<iframe srcdoc="<script>alert(1)</script>"></iframe>'), /srcdoc/);
+});
+
+test("every candidate of a srcset is an address", () => {
+  refused({ "index.html": INDEX.replace("</body>", '<img srcset="./favicon.svg 1x, /x.png 2x"></body>') }, /absolute.*\/x\.png/);
+});
+
+test("a url() in a style attribute or a style element is an address", () => {
+  refused({ "index.html": INDEX.replace("</body>", '<div style="background:url(/x.png)"></div></body>') }, /absolute.*\/x\.png/);
+  refused({ "index.html": INDEX.replace("</body>", "<style>.a{background:url(/y.png)}</style></body>") }, /absolute.*\/y\.png/);
+});
+
+test("the bare strings of an image-set() are addresses, in a sheet, a style attribute or a style element", () => {
+  refused({ "assets/index-a.css": `${CSS}.d{background:image-set("/x.png" 1x,'./font.woff2' 2x)}` }, /absolute.*\/x\.png/);
+  refused({ "assets/index-a.css": `${CSS}.d{background:-webkit-image-set('gone.png' 1x)}` }, /gone\.png.*not in the bundle/);
+  refused({ "index.html": INDEX.replace("</body>", '<div style="background:image-set(\'/x.png\' 1x)"></div></body>') }, /absolute.*\/x\.png/);
+  refused({ "index.html": INDEX.replace("</body>", '<style>.a{background:image-set("/y.png" 1x)}</style></body>') }, /absolute.*\/y\.png/);
+});
+
+test("a link in the bundle is refused: the platform takes files only", () => {
+  const b = bundle();
+  const elsewhere = mkdtempSync(join(tmpdir(), "anna-pack-link-"));
+  roots.push(elsewhere);
+  writeFileSync(join(elsewhere, "secret.txt"), "x");
+  // A junction needs no privilege on Windows; elsewhere the type is ignored and a link is made.
+  const link = join(b.dir, "assets", "linked");
+  symlinkSync(elsewhere, link, "junction");
+  try {
+    const run = pack(b);
+    assert.equal(run.code, 1, run.all);
+    assert.match(run.err, /assets\/linked is a link/);
+    assert.equal(existsSync(join(b.out, "bundle")), false);
+  } finally {
+    // The link alone, before any folder around it is removed.
+    unlinkSync(link);
+  }
+  assert.ok(existsSync(join(elsewhere, "secret.txt")));
 });
 
 test("an absolute address in the page is refused, in the head or the body", () => {
