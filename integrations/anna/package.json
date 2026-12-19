@@ -1,0 +1,14 @@
+{
+  "name": "evermind-anna-package",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "pack": "node pack.mjs",
+    "check": "node pack.mjs",
+    "test": "node --test"
+  }
+}

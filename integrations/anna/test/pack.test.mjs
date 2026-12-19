@@ -1,0 +1,222 @@
+// Each case lays a small bundle in a temporary folder and runs pack.mjs on it, as a person would:
+// the rules are the platform's (platform.json), and a refused bundle must say why.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PACK = join(HERE, "..", "pack.mjs");
+const MANIFEST = JSON.parse(readFileSync(join(HERE, "..", "manifest.json"), "utf8"));
+const MB = 1024 * 1024;
+
+const roots = [];
+after(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+const INDEX = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- A comment may say <script>anything</script> without being one. -->
+    <title>Evermind</title>
+    <link rel="stylesheet" href="./boot.css" />
+    <script type="module" crossorigin src="./assets/index-a.js"></script>
+  </head>
+  <body>
+    <div id="root"><img class="boot-mark" src="./favicon.svg?v=2#mark" width="56" height="56" alt="" /></div>
+    <a href="#root">top</a>
+    <link rel="stylesheet" crossorigin href="./assets/index-a.css">
+  </body>
+</html>
+`;
+
+const CSS = `/* url(/not-read.png) in a comment is not an address */
+@font-face{font-family:x;src:url(./font.woff2) format("woff2")}
+.a{background:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg'/%3e")}
+.b{filter:url(#glow)}
+.c{background:url('../favicon.svg')}`;
+
+/** A bundle the platform takes, with `changes` laid over it: a string replaces a file's content,
+ *  a Buffer is written as is, null removes the file. */
+function bundle(changes = {}) {
+  const root = mkdtempSync(join(tmpdir(), "anna-pack-"));
+  roots.push(root);
+  const dir = join(root, "bundle");
+  const files = {
+    "index.html": INDEX,
+    "boot.css": "html{background:#0f0d12}",
+    "favicon.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
+    "assets/index-a.js": 'const mark="evermind-anna-edition";export{mark};',
+    "assets/index-a.css": CSS,
+    "assets/font.woff2": "font",
+    ...changes,
+  };
+  for (const [path, content] of Object.entries(files)) {
+    if (content === null) continue;
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+  return { dir, out: join(root, "out") };
+}
+
+function pack({ dir, out }, ...args) {
+  const run = spawnSync(process.execPath, [PACK, "--bundle", dir, "--out", out, ...args], { encoding: "utf8" });
+  return { code: run.status, out: run.stdout, err: run.stderr, all: run.stdout + run.stderr };
+}
+
+function refused(changes, why, ...args) {
+  const b = bundle(changes);
+  const run = pack(b, ...args);
+  assert.equal(run.code, 1, `expected a refusal, got:\n${run.all}`);
+  assert.match(run.err, why);
+  assert.equal(existsSync(join(b.out, "bundle")), false, "a refused bundle leaves no bundle/ behind");
+  assert.equal(existsSync(join(b.out, "manifest.json")), false);
+  return run;
+}
+
+function listed(dir, prefix = "") {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? listed(join(dir, entry.name), `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`],
+  );
+}
+
+test("a bundle the platform takes is laid out with the manifest, and nothing else", () => {
+  const b = bundle();
+  const run = pack(b);
+  assert.equal(run.code, 0, run.all);
+  assert.deepEqual(JSON.parse(readFileSync(join(b.out, "manifest.json"), "utf8")), MANIFEST);
+  assert.deepEqual(listed(join(b.out, "bundle")).sort(), listed(b.dir).sort());
+  assert.equal(readFileSync(join(b.out, "bundle", "index.html"), "utf8"), INDEX);
+  assert.equal(existsSync(join(b.out, "app.json")), false, "no app.json without --slug");
+  assert.deepEqual(readdirSync(b.out).sort(), ["bundle", "manifest.json"]);
+  // What the bundle weighs, and its biggest file.
+  assert.match(run.out, /6 files/);
+  assert.match(run.out, /biggest: index\.html/);
+  assert.doesNotMatch(run.all, /more than 200 files/);
+});
+
+test("app.json carries the slug, the name and the category, and never a version", () => {
+  const b = bundle();
+  const run = pack(b, "--slug", "my-story-app", "--name", "Evermind", "--category", "entertainment");
+  assert.equal(run.code, 0, run.all);
+  assert.deepEqual(JSON.parse(readFileSync(join(b.out, "app.json"), "utf8")), {
+    slug: "my-story-app",
+    name: "Evermind",
+    category: "entertainment",
+  });
+});
+
+test("a slug out of the platform's form is refused, and so is a slug without its name and category", () => {
+  for (const slug of ["My-App", "ab", "-app", "app-", "my_app", "a".repeat(81)])
+    refused({}, /slug/, "--slug", slug, "--name", "Evermind", "--category", "entertainment");
+  refused({}, /--name and --category/, "--slug", "my-story-app");
+  refused({}, /--slug/, "--name", "Evermind", "--category", "entertainment");
+});
+
+test("an inline script is refused", () => {
+  refused({ "index.html": INDEX.replace("</body>", "<script>alert(1)</script></body>") }, /inline script/);
+  refused({ "index.html": INDEX.replace("</body>", "<SCRIPT type=module></SCRIPT></body>") }, /inline script/);
+});
+
+test("an event handler written in the page is refused", () => {
+  refused({ "index.html": INDEX.replace('<div id="root">', '<div id="root" onclick="go()">') }, /onclick/);
+});
+
+test("a viewport tag is refused", () => {
+  refused(
+    { "index.html": INDEX.replace("<title>", '<meta name="viewport" content="width=device-width" /><title>') },
+    /viewport/,
+  );
+});
+
+test("a base tag is refused", () => {
+  refused({ "index.html": INDEX.replace("<title>", '<base href="./" /><title>') }, /<base>/);
+});
+
+test("an absolute address in the page is refused, in the head or the body", () => {
+  refused({ "index.html": INDEX.replace("./assets/index-a.js", "/assets/index-a.js") }, /absolute.*\/assets\/index-a\.js/);
+  refused({ "index.html": INDEX.replace("./assets/index-a.css", "https://cdn.example.com/a.css") }, /absolute.*https:/);
+  refused({ "index.html": INDEX.replace("./favicon.svg?v=2#mark", "//cdn.example.com/f.svg") }, /absolute.*\/\/cdn/);
+});
+
+test("an absolute address in a stylesheet's url() is refused", () => {
+  refused({ "assets/index-a.css": `${CSS}.d{background:url(/x.png)}` }, /assets\/index-a\.css.*absolute.*\/x\.png/);
+  refused({ "assets/index-a.css": `${CSS}.d{background:url("https://cdn.example.com/x.png")}` }, /absolute.*https:/);
+  refused({ "boot.css": "@import 'https://cdn.example.com/x.css';" }, /boot\.css.*absolute/);
+});
+
+test("a file the page or a stylesheet names, and the bundle lacks, is refused", () => {
+  // The main stylesheet sits at the end of the body: it is read there too.
+  refused({ "index.html": INDEX.replace("./assets/index-a.css", "./assets/gone.css") }, /assets\/gone\.css.*not in the bundle/);
+  refused({ "assets/font.woff2": null }, /font\.woff2.*not in the bundle/);
+  refused({ "index.html": INDEX.replace("</body>", '<img src="../outside.png"></body>') }, /\.\.\/outside\.png, outside the bundle/);
+});
+
+test("a file over 10 MB is refused", () => {
+  refused({ "assets/big.png": Buffer.alloc(10 * MB + 1) }, /assets\/big\.png.*10 MB/);
+  const run = pack(bundle({ "assets/big.png": Buffer.alloc(10 * MB) }));
+  assert.equal(run.code, 0, run.all);
+});
+
+test("a file of a type the platform does not take is refused", () => {
+  refused({ "assets/tool.exe": "MZ" }, /assets\/tool\.exe.*type/);
+});
+
+test("a path out of the platform's form is refused", () => {
+  refused({ "assets/bad name.js": "x" }, /assets\/bad name\.js.*path/);
+  refused({ "assets/é.js": "x" }, /path/);
+});
+
+test("more than 2,000 files are refused, and more than 200 are warned of", () => {
+  const many = (count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`assets/f${i}.txt`, "x"]));
+  refused(many(2000 - 5), /2,000 files/);
+  const run = pack(bundle(many(200 - 5)));
+  assert.equal(run.code, 0, run.all);
+  assert.match(run.all, /201 files/);
+  assert.match(run.all, /more than 200 files/);
+  const fine = pack(bundle(many(200 - 6)));
+  assert.equal(fine.code, 0, fine.all);
+  assert.doesNotMatch(fine.all, /more than 200 files/);
+});
+
+test("more than 50 MB in all is refused", () => {
+  const heavy = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`assets/p${i}.png`, Buffer.alloc(9 * MB)]));
+  refused(heavy, /50 MB/);
+});
+
+test("a bundle without index.html is refused", () => {
+  refused({ "index.html": null }, /index\.html/);
+});
+
+test("a bundle that is not the browser edition is refused", () => {
+  refused({ "assets/index-a.js": "export{};" }, /evermind-anna-edition/);
+  refused({ "assets/index-a.js": 'const m="evermind-anna-edition",u="api/characters";export{m,u};' }, /api\/characters/);
+});
+
+test("the probe enters a bundle only with --probe, and --probe only with the probe", () => {
+  const probe = { "assets/probe-a.js": 'const p="evermind-platform-probe";export{p};' };
+  refused(probe, /evermind-platform-probe.*--probe/);
+  refused({}, /--probe.*evermind-platform-probe/, "--probe");
+  const run = pack(bundle(probe), "--probe");
+  assert.equal(run.code, 0, run.all);
+});
+
+test("pack clears what it wrote before, even when the bundle is then refused, and leaves the rest", () => {
+  const b = bundle({ "index.html": null });
+  mkdirSync(join(b.out, "bundle"), { recursive: true });
+  mkdirSync(join(b.out, ".anna"), { recursive: true });
+  writeFileSync(join(b.out, "bundle", "stale.js"), "x");
+  writeFileSync(join(b.out, "app.json"), "{}");
+  writeFileSync(join(b.out, "manifest.json"), "{}");
+  writeFileSync(join(b.out, "validate.txt"), "old");
+  writeFileSync(join(b.out, ".anna", "kept"), "the tool's own");
+  const run = pack(b);
+  assert.equal(run.code, 1, run.all);
+  assert.deepEqual(readdirSync(b.out), [".anna"]);
+  assert.equal(readFileSync(join(b.out, ".anna", "kept"), "utf8"), "the tool's own");
+});
