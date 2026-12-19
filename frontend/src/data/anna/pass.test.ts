@@ -1202,6 +1202,116 @@ describe("what the memory owes its story", () => {
   });
 });
 
+describe("a summary the person typed, under one a pass wrote past the end of a story cut meanwhile", () => {
+  /** A story of fifteen messages whose memory read to the ninth, where the person typed the summary; then a
+   *  pass that reads it to its end. `meanwhile`: while the model reads, once an old message was put right and
+   *  the story cut after the ninth. */
+  async function overtaken(meanwhile?: (c: Awaited<ReturnType<typeof scene>>) => Promise<unknown>) {
+    const c = await scene(7);
+    const k = "e".repeat(12);
+    await c.s.put(`fs/${c.id}/00000008-${k}`, { text: "To 8." });
+    await c.s.put(`f/${c.id}`, { ...(await c.memory()), position: 8, summary: "To 8.", rows: [{ p: 8, t: 0, k }] });
+    await c.a.data.conversations.update(c.id, { summary: "Mine.", summary_was: "To 8." });
+    c.store.model.queue("complete", pass(["Of the last turn."], "And after."));
+    c.a.before = async (call) => {
+      if (call !== "complete") return;
+      c.a.before = null;
+      const messages = await c.messages();
+      await c.a.data.messages.update(messages[3].id, { content: "Put right." });
+      await c.a.data.messages.removeFrom(messages[9].id);
+      await meanwhile?.(c);
+    };
+    await settled(c.a.data.memories.extract(c.id));
+    return c;
+  }
+  /** The same, and nothing of it settled yet: the line of the pass over theirs. */
+  async function landed() {
+    const c = await overtaken();
+    expect((await c.memory()).rows.map(({ p, t }) => [p, t])).toEqual([[8, 1], [14, 0]]);
+    expect(await c.a.story.head(c.id)).toMatchObject({ story: { last_position: 8 } });
+    return c;
+  }
+  const THEIRS = { summary: "Mine.", summary_own: "Mine.", position: 0 };
+
+  test("is kept, and sent to the model, by a message sent in the same page", async () => {
+    const c = await landed();
+    c.store.model.queue("run", { pieces: ["Yes."] });
+    await settled(c.a.data.turns.start({ conversation_id: c.id, mode: "send", content: "And then?" }));
+    await until(async () => (await c.messages()).length === 11);
+    expect(c.store.model.runs[0].system).toContain("Mine.");
+    expect(await c.memory()).toMatchObject(THEIRS);
+  });
+
+  test("is kept by what follows a reply", async () => {
+    const c = await landed();
+    c.a.pass.scheduleIfDue(c.id);
+    await c.a.kv.idle();
+    expect(await c.memory()).toMatchObject(THEIRS);
+    expect(c.store.model.completions).toHaveLength(1);
+  });
+
+  test("goes with a branch made after the turns it tells, and with none made before", async () => {
+    const c = await landed();
+    // Pinned, a fact of the turns cut stays, at the end of what is left: in the branch as in its source.
+    const [late] = await c.a.data.memories.list(c.id);
+    await c.a.data.memories.update(late.id, { is_pinned: true });
+    const messages = await c.messages();
+    c.a.calls.length = 0;
+    const whole = await settled(c.a.data.messages.branch(messages[8].id));
+    const memory = (await c.s.value<StoredMemory>(`f/${whole.id}`))!;
+    expect(memory).toMatchObject({ ...THEIRS, rows: [{ p: 0, t: 2 }], facts: [{ content: "Of the last turn." }] });
+    expect(await c.s.value(`fs/${whole.id}/00000000-${memory.rows[0].k}`)).toMatchObject({ text: "Mine.", own: "Mine." });
+    // A line not written yet is asked of nobody.
+    expect(c.a.calls.filter(({ key }) => /^fs\/.*-$/.test(key))).toEqual([]);
+    expect((await settled(c.a.data.conversations.get(whole.id))).summary).toBe("Mine.");
+    const earlier = await settled(c.a.data.messages.branch(messages[6].id));
+    expect(await c.s.value<StoredMemory>(`f/${earlier.id}`)).toMatchObject({ summary: "", summary_own: "", position: 0 });
+  });
+
+  test("is kept when the pass lands between the reading of a turn and its settling", async () => {
+    const reading: { done?: Promise<unknown> } = {};
+    let land = () => {};
+    const written = new Promise<void>((resolve) => (land = resolve));
+    const c = await overtaken(async ({ store, id }) => {
+      const b = await windowOn(store);
+      let held = () => {};
+      const waits = new Promise<void>((resolve) => (held = resolve));
+      // Read, and about to write what it settled of the memory as it was before the pass.
+      b.before = async (call, key) => {
+        if (call !== "set" || key !== `f/${id}`) return;
+        b.before = null;
+        held();
+        await written;
+      };
+      reading.done = b.data.conversations.outlook(id);
+      await waits;
+    });
+    land();
+    await settled(reading.done!);
+    expect(await c.memory()).toMatchObject(THEIRS);
+  });
+
+  test("a memory that went further beside a longer story, between the two, is left as it is", async () => {
+    const c = await landed();
+    const b = await windowOn(c.store);
+    b.before = async (call, key) => {
+      if (call !== "set" || key !== `f/${c.id}`) return;
+      b.before = null;
+      // Another window settles it, the story goes on, and a pass reads it to its end.
+      const other = await windowOn(c.store);
+      await other.data.conversations.outlook(c.id);
+      await c.talk(4, other);
+      c.store.model.queue("complete", pass(["Of sixteen."], "Further."));
+      await other.data.memories.extract(c.id);
+    };
+    await settled(b.data.conversations.outlook(c.id));
+    const memory = await c.memory();
+    expect([memory.position, memory.facts.map((f) => f.content)]).toEqual([16, ["Of sixteen."]]);
+    expect(memory.summary_own).toBe("Mine.");
+    expect(memory.summary).toContain("Further.");
+  });
+});
+
 describe("a memory too large for one value", () => {
   test("a thousand facts are kept, read and taken back", async () => {
     const c = await scene(6);

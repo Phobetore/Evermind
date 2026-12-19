@@ -205,6 +205,8 @@ function normalized(raw: StoredMemory): StoredMemory {
  *  position, the newest change there, in the order of `n`; `edit_n` counts every change;
  *  `edits_floor`, the newest `n` that left the list. A root from before has none of them. */
 export type Edits = { edits?: { n: number; p: number }[]; edit_n?: number; edits_floor?: number };
+/** What of a story's root tells where its memory goes back to: the changes, and the last message. */
+type Told = Edits & { last_position: number };
 
 /** What the memory owes the changes of its story it has not taken into account: null, nothing;
  *  `{ to, seen }`, take it back to `to` (nothing when null) and note `edits_seen = seen`. It is
@@ -620,7 +622,7 @@ async function takenBack(id: string, now: StoredMemory, to: number, asking?: kv.
 
 /** What the memory owes the story `root`, done on `now`: nothing, or the memory taken back and
  *  the changes noted as taken into account. */
-export async function owed(id: string, now: StoredMemory, root: Edits, asking?: kv.Reading): Promise<Back | undefined> {
+async function owed(id: string, now: StoredMemory, root: Edits, asking?: kv.Reading): Promise<Back | undefined> {
   const due = memoryDue(root, now);
   if (!due) return undefined;
   const back = due.to === null ? { memory: now, texts: new Map() } : await takenBack(id, now, due.to, asking);
@@ -655,23 +657,28 @@ export async function rewind(conversationId: string, to: number, options: { ifRe
 }
 
 /** The memory of a branch made at `to`, from the source's memory read before its story (`source`)
- *  and that story's root (`story`): what the source still owes its story taken first, then the
- *  memory taken back as a branch is, with the text of every line it keeps, read in the source,
- *  for `seed` to write under the branch's own names. A line whose text is gone is left out. Each
- *  fact the branch keeps, those set aside too, is a copy under an id of its own: `copies`, the
- *  source's id to the copy's, for the replies of the branch to name the facts they were sent with. */
+ *  and that story's root (`story`): taken back to the end of that story when it had read past it, then
+ *  to the message as a branch is, then to before what changed of the story since it read it, with the
+ *  text of every line it keeps, read in the source, for `seed` to write under the branch's own names.
+ *  The message before the changes: a branch takes no summary the person may have typed of turns past its
+ *  line, and theirs, taken back first, would be one, though every turn it tells is in the branch. A line
+ *  whose text is gone is left out. Each fact the branch keeps, those set aside too, is a copy under an
+ *  id of its own: `copies`, the source's id to the copy's, for the replies of the branch to name the
+ *  facts they were sent with. */
 export async function branched(
-  sourceId: string, to: number, source: StoredMemory | null, story: Edits,
+  sourceId: string, to: number, source: StoredMemory | null, story: Told,
 ): Promise<{ memory: StoredMemory; texts: Texts; copies: Map<string, string> }> {
   const read0 = source ?? empty();
-  const settled = (await owed(sourceId, read0, story))?.memory ?? read0;
-  const read = await firstTexts(sourceId, needed(settled, to, true));
-  const { memory } = rewound(settled, to, { branch: true, textOf: (row) => read.get(row) });
-  const all = await textsOf(sourceId, memory.rows.filter((row) => !read.has(row)));
+  const end = endFor(read0, story.last_position);
+  const whole = end === null ? read0 : (await takenBack(sourceId, read0, end)).memory;
+  const read = await firstTexts(sourceId, needed(whole, to, true));
+  const { memory: cut } = rewound(whole, to, { branch: true, textOf: (row) => read.get(row) });
+  const { memory, texts: made } = (await owed(sourceId, cut, story)) ?? { memory: cut, texts: new Map() as Texts };
+  const all = await textsOf(sourceId, memory.rows.filter((row) => row.k && !read.has(row)));
   const texts: Texts = new Map();
   const rows: Row[] = [];
   for (const row of memory.rows) {
-    const line = read.get(row) ?? all.get(row);
+    const line = read.get(row) ?? all.get(row) ?? made.get(row.p);
     if (line === undefined) continue;
     texts.set(row.p, line);
     rows.push({ ...row, k: "" });
@@ -720,9 +727,13 @@ export const settledBeside = (
   id: string, now: StoredMemory, story: Edits, lastPosition: number, asking?: kv.Reading,
 ): Promise<Back | undefined> => settled(id, now, story, endFor(now, lastPosition), asking);
 
-/** What the memory owes the story `story`, settled on its fresh value. Gives the whole memory. */
-export async function settleOwed(conversationId: string, story: Edits): Promise<StoredMemory | null> {
-  return (await changeMemory(conversationId, (now) => owed(conversationId, now, story), { absent: "leave" })).memory;
+/** What the memory owes the story `story`, settled on its fresh value, as `settle` would. Gives the whole
+ *  memory. A pass takes with it every change of the story it read: a memory that still owes this story one
+ *  read nothing newer, and what it read past the last message was cut since. One that went further beside a
+ *  longer story owes this one nothing, and stays as it is. */
+export async function settleOwed(conversationId: string, story: Told): Promise<StoredMemory | null> {
+  return (await changeMemory(conversationId, async (now) =>
+    (memoryDue(story, now) ? settledBeside(conversationId, now, story, story.last_position) : undefined), { absent: "leave" })).memory;
 }
 
 /** A summary a person saved, by the rule of the server's `_type_summary`: kept as theirs where the

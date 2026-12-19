@@ -86,7 +86,7 @@ async function cardOf(id: string, asking?: Asking): Promise<CharacterWithLore | 
  *  card with its lorebook and its persona, or the default one. Each root costs a listing when this
  *  page holds it as it is. A card gone, or marked for deletion, is a conversation not there. A
  *  memory that owes the story read something settles it first: no prompt carries the memory of a
- *  story that is no longer there. */
+ *  story that is no longer there. One read newer than the story took its changes with it, and owes none. */
 export async function readInputs(id: string, asking?: Asking): Promise<TurnInputs> {
   if (!isId(id)) throw notFound();
   const [got, read, app] = await Promise.all([

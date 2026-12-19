@@ -875,7 +875,7 @@ describe("the reading", () => {
       ];
       convos.push(await told(writer, id, messages, {}, { facts: facts(writer, 100), rows: rows(2), position: 2 }, texts(2)));
     }
-    // One of them owes its story: what it remembers is from after the change, and no text of it is read.
+    // One of them owes its story a change.
     const { messages } = (await writer.story.read(convos[7]))!;
     await writer.story.edit(convos[7], messages[1].id, 1, (m) => ({ ...m, variants: ["q".repeat(90_000)] }));
     const w = await anew(writer);
@@ -898,7 +898,7 @@ describe("the reading", () => {
     expect(await asked()).toEqual([[]]);
     convos.splice(0, 1, ...opened);
     const kinds = (await asked()).map((keys) => keys.map((key) => key.split("/")[0]).sort());
-    expect(kinds).toEqual(Array.from({ length: 49 }, (_, n) => (n === 6 ? ["ff", "m", "v"] : ["ff", "fs", "m", "v"])));
+    expect(kinds).toEqual(Array.from({ length: 49 }, () => ["ff", "fs", "m", "v"]));
   }, 60_000);
 
   test("a root read for an export is not kept either, and no message is told as one the page knows", async () => {
