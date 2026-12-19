@@ -76,7 +76,7 @@ export function fromDataUrl(url: string): { type: string; bytes: Uint8Array } {
   return { type: type || "text/plain", bytes };
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let text = "";
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);

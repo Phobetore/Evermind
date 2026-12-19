@@ -2,18 +2,24 @@
  *  first line that names it. */
 import type { ExportImage } from "../exportFormat";
 import type * as kv from "./kv";
-import { fromDataUrl, whole, type Stored } from "./media";
+import { fromDataUrl, toBase64, whole, type Stored } from "./media";
 import { hashOf } from "./slices";
 
 const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
 
-/** Whether what was read is a value this edition does not know the shape of, or names what no key can. */
+/** Whether what was read is a value this edition does not know the shape of, or names what no key can, or
+ *  more than a page can hold. */
 export const unreadable = (error: unknown): boolean =>
-  kindOf(error) === "schema" || (error as { code?: unknown } | null)?.code === "invalid_path";
+  kindOf(error) === "schema" || (error as { code?: unknown } | null)?.code === "invalid_path" || error instanceof RangeError;
 
 /** A picture a root names: the name it is kept under, its id in the file, and its line for as long as
  *  it is not given. All null for a root that names none; only the name, for one that is missing. */
 export type Picture = { name: string | null; id: string | null; line: ExportImage | null };
+
+/** Base64 as one encoding of some bytes has it, once its length is a multiple of four: with its padding,
+ *  nothing in between, and no bit past the last byte. A browser reads more than that; a reader refuses
+ *  the whole file for it. */
+const STRICT = /^[A-Za-z0-9+/]*(?:[AQgw]==|[AEIMQUYcgkosw048]=)?$/;
 
 /** An image as it is kept, whole, named by its bytes; null when it is not there, or is none a reader
  *  takes. */
@@ -23,7 +29,8 @@ async function lineOf(name: string, asking: kv.Reading): Promise<ExportImage | n
     if (!url) return null;
     const { type, bytes } = fromDataUrl(url);
     if (type !== "image/png" && type !== "image/jpeg" && type !== "image/webp") return null;
-    return { kind: "image", id: await hashOf(bytes), type, data: url.slice(url.indexOf(",") + 1) };
+    const data = url.slice(url.indexOf(",") + 1);
+    return { kind: "image", id: await hashOf(bytes), type, data: data.length % 4 === 0 && STRICT.test(data) ? data : toBase64(bytes) };
   } catch (error) {
     if (unreadable(error) || kindOf(error) === "unsupported_image") return null;
     throw error;

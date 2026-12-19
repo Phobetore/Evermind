@@ -115,6 +115,42 @@ describe("the images", () => {
     expect((await taken(w)).said.images_missing).toBe(1);
   });
 
+  test("what a picture holds is let go once its line is given: it can weigh as much as the rest of the export", async () => {
+    const { w, card: id } = await scene();
+    await w.data.characters.uploadAvatar(id, picture("Vane"));
+    const { Pictures } = await import("./exportPictures");
+    const pictures = new Pictures();
+    const { avatar } = await w.s.value<{ avatar: { media: string } }>(`char/${id}`);
+    const read = async () => (await pictures.with({ passing: new Map() }, async () => avatar, (stored) => stored))!.picture;
+    const given: string[] = [];
+    const first = await read();
+    expect(first.line?.data).toBe(base64("Vane"));
+    expect(await pictures.give(first, async (line) => void given.push(line.id))).toBe(printOf("Vane"));
+    // Named again, as by the next one it is the portrait of: its name in the file is all that is left of it.
+    expect(await read()).toEqual({ name: avatar.media, id: printOf("Vane"), line: null });
+    expect(await pictures.give(await read(), async (line) => void given.push(line.id))).toBe(printOf("Vane"));
+    expect(given).toEqual([printOf("Vane")]);
+  });
+
+  test("a picture's base64 is padded and has nothing in between, however it is kept, and one that is so is not encoded again", async () => {
+    const { w, card: id } = await scene();
+    await w.data.characters.uploadAvatar(id, picture("Vane"));
+    const { avatar } = await w.s.value<{ avatar: { media: string } }>(`char/${id}`);
+    const encoded = vi.spyOn(globalThis, "btoa");
+    try {
+      // No padding, spaces, and bits past the last byte: a browser reads them all as the same four bytes.
+      for (const [data, times] of [[base64("Vane"), 0], ["VmFuZQ", 1], ["Vm Fu\nZQ==", 1], ["VmFuZR==", 1]] as const) {
+        await w.s.put(`media/${avatar.media}`, { type: "image/png", data });
+        encoded.mockClear();
+        const { lines } = await taken(w);
+        expect(of(lines, "image"), data).toEqual([{ kind: "image", id: printOf("Vane"), type: "image/png", data: base64("Vane") }]);
+        expect(encoded, data).toHaveBeenCalledTimes(times);
+      }
+    } finally {
+      encoded.mockRestore();
+    }
+  });
+
   test("a picture missing from the storage, or that is none, is null, counted, and the rest comes out", async () => {
     const { w, card: id } = await scene();
     await w.data.characters.uploadAvatar(id, picture("Vane"));
@@ -758,6 +794,20 @@ describe("what a storage written by hand holds", () => {
       { id: orphan, title: "Of Ana", character: "" }, { id: unlisted, title: "", character: "" },
     ].sort(byId));
     expect([said.unread.personas, said.unread.characters]).toEqual([[persona.id], [unreadable.id]]);
+  });
+
+  test("a root that names more slices than there can be is one that cannot be read, and stops nothing else", async () => {
+    const { w, card: id } = await scene();
+    const damaged = await w.data.characters.create(card({ name: "Ana" }));
+    await w.data.characters.update(damaged.id, { lore_entries: [entry(1)] });
+    const [kept, forgetful, under] = [await told(w, id, turns(w, 0)), await told(w, id, turns(w, 1)), await told(w, damaged.id, turns(w, 0))];
+    await w.s.edit<{ lore: { count: number } }>(`char/${damaged.id}`, (root) => (root.lore.count = 2 ** 60));
+    await w.s.edit<StoredMemory>(`f/${forgetful}`, (root) => (root.sliced = [{ set: "0".repeat(12), count: 2 ** 60 }]));
+    const { lines, said } = await taken(w);
+    expect(of(lines, "character").map((c) => c.id)).toEqual([id]);
+    expect([said.unread.characters, said.unread.conversations.map((c) => c.id)]).toEqual([[damaged.id], [under]]);
+    expect(of(lines, "conversation").map((c) => [c.id, c.incomplete]).sort()).toEqual([[kept, false], [forgetful, true]].sort());
+    expect(of(lines, "message")).toHaveLength(3);
   });
 
   test("a conversation whose line of the listing says nothing of its card comes out, unless its card is gone", async () => {

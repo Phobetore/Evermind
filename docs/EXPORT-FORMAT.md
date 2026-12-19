@@ -16,7 +16,8 @@ to the fields, their defaults and the columns they go to.
 
 An export is one file named `evermind-2026-12-05.evermind`, or several parts named
 `evermind-2026-12-05-1of3.evermind`. A part is closed before its lines pass 64 MiB, so that
-a phone can write it; a line longer than that has a part to itself. All the parts are the
+a phone can write it; a line too long to share one has a part to itself, which is then longer, by a
+few hundred bytes at the least: a reader bounds the lines, not the parts. All the parts are the
 export: a reader takes them together, in any order, and refuses an export that lacks one.
 
 Each part is text in UTF-8, one JSON value per line. It is compressed with gzip when the
@@ -168,7 +169,7 @@ ways have the same id, the built-in ones included.
 |---|---|---|---|
 | `id` | id of an image | — | nothing: the file is checked against it |
 | `type` | `image/png`, `image/jpeg` or `image/webp` | — | the extension of the file |
-| `data` | text: the image's bytes, in base64 | — | a file of the `media` folder, under a new name |
+| `data` | text: the image's bytes, in base64 as RFC 4648 writes it (`+` and `/`, padded with `=`, no space nor line end) | — | a file of the `media` folder, under a new name |
 
 An image is the copy the browser edition keeps, which is smaller than the picture the person
 chose: the platform has no room for the original.

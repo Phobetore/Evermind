@@ -81,6 +81,12 @@ describe("the parts", () => {
       expect(holding.lines).toEqual([lines[at]]);
       expect(read.flatMap((p) => p.lines)).toEqual(lines);
     }
+    // One just under the bound too: its part passes it, by its first line and its last.
+    const alone = JSON.stringify(lineOf(1, 4_000)).length + 1;
+    const { read } = await made([lineOf(0), lineOf(1, 4_000), lineOf(2)], { partMax: alone });
+    expect(read.map((p) => p.lines.length)).toEqual([1, 1, 1]);
+    expect(read[1].size).toBeGreaterThan(alone);
+    expect(read[1].size).toBeLessThan(alone + 500);
   });
 
   test("a part and a line are bounded as the page says", () => {
