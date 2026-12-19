@@ -254,6 +254,8 @@ async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -
         before = await _one(db, f"SELECT SUM({SPENT}), SUM({UNPRICED}) FROM calls c"
                                 f" WHERE {IN_PERIOD}", {"lo": p.previous[0], "hi": p.previous[1]})
         previous = {"cost": _rounded(before[0]), "unpriced_calls": before[1] or 0}
+    # The sums are spelled out in the ORDER BY: in an expression there, SQLite reads "cost" as
+    # the column of calls, one row of the group, before it reads it as the alias of the sum.
     models = await _all(db, f"""
         SELECT c.model_id, COALESCE(m.name, c.model_name), COALESCE(s.name, c.service_name),
                SUM(COALESCE(c.cost, 0)) AS cost, SUM(COALESCE(c.cost_upstream, 0)) AS upstream_cost,
@@ -262,7 +264,9 @@ async def summary(db: aiosqlite.Connection, p: "Period", model_id: str | None) -
         FROM calls c LEFT JOIN models m ON m.id = c.model_id
              LEFT JOIN connections s ON s.id = m.connection_id
         WHERE {IN_PERIOD} AND NOT {FREE}
-        GROUP BY c.model_id ORDER BY cost + upstream_cost DESC, last DESC""", args)
+        GROUP BY c.model_id
+        ORDER BY SUM(COALESCE(c.cost, 0)) + SUM(COALESCE(c.cost_upstream, 0)) DESC,
+                 last DESC""", args)
     free = await _all(db, f"""
         SELECT c.model_id, COALESCE(m.name, c.model_name),
                CASE WHEN c.loopback = 1 THEN 'pc' WHEN c.local = 1 THEN 'network'

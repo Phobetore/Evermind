@@ -215,6 +215,31 @@ async def test_the_total_never_follows_the_model_filter(client):
     assert (await spending(client))["model_total"] is None
 
 
+def seconds_from_now(seconds: int) -> str:
+    return calls.instant(datetime.now(UTC) + timedelta(seconds=seconds))
+
+
+async def test_the_ais_are_ranked_by_all_they_cost_not_by_their_last_call(client):
+    # Aurore cost the most over the period, though her last call was the cheapest of all.
+    put_call(cost=8.0, started_at=seconds_from_now(0))
+    put_call(model_id="ai-2", model_name="Brume", cost=0.5, started_at=seconds_from_now(1))
+    put_call(cost=0.25, started_at=seconds_from_now(2))
+    lines = (await spending(client))["models"]
+    assert [(m[0], m[3]) for m in lines] == [("ai-1", 8.25), ("ai-2", 0.5)]
+
+
+async def test_the_ais_are_ranked_with_what_a_key_of_one_s_own_billed(client):
+    # Byok's own part is the smaller, and its last call cheap: what the provider billed on a
+    # key of one's own is what puts it first.
+    byok = {"model_id": "ai-byok", "model_name": "Byok", "family": "openrouter",
+            "cost_source": "reported", "upstream": "Brume"}
+    put_call(**byok, cost=0.4, cost_upstream=0.3, started_at=seconds_from_now(0))
+    put_call(model_id="ai-2", model_name="Brume", cost=0.9, started_at=seconds_from_now(1))
+    put_call(**byok, cost=0.01, cost_upstream=0.3, started_at=seconds_from_now(2))
+    lines = (await spending(client))["models"]
+    assert [(m[0], m[3], m[4]) for m in lines] == [("ai-byok", 0.41, 0.6), ("ai-2", 0.9, 0)]
+
+
 async def test_free_rows_are_never_an_amount(client):
     put_call(model_id="ai-home", model_name="Home", local=1, loopback=1, cost=None,
              cost_source="none", price_in=None, price_out=None, price_source=None)
