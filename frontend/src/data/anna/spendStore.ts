@@ -79,9 +79,9 @@ export function sumsOf({ day, lines, taken }: DayRoot): DayMeta {
     meta.first ??= line.started_at;
     meta.last = line.started_at;
     const of = [STATES.indexOf(tally.state), use, ...things, draft];
-    const group = groups.get(of.join()) ?? { of, calls: [0, 0, 0, 0], cost: new Sum(), reported: new Sum(), estimated: new Sum(), last: "" };
+    const group = groups.get(of.join()) ?? { of, calls: [0, 0, 0, 0, 0], cost: new Sum(), reported: new Sum(), estimated: new Sum(), last: "" };
     groups.set(of.join(), group);
-    group.calls = [tally.calls, tally.retried, tally.tokens_in, tally.tokens_out].map((more, n) => group.calls[n] + more);
+    group.calls = [tally.calls, tally.retried, tally.tokens_in, tally.tokens_out, tally.tokens_reasoning].map((more, n) => group.calls[n] + more);
     group.cost.addExact(tally.cost);
     group.reported.addExact(tally.reported);
     group.estimated.addExact(tally.estimated);

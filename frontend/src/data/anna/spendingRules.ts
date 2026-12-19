@@ -161,7 +161,7 @@ export type Tally = {
   model_id: string; card_id: string | null; conversation_id: string | null;
   /** The writing of a card not saved yet. */
   draft: boolean;
-  calls: number; retried: number; tokens_in: number; tokens_out: number;
+  calls: number; retried: number; tokens_in: number; tokens_out: number; tokens_reasoning: number;
   /** What they cost, and of it what the host said and what was worked out from counts that are
    *  themselves estimated. */
   cost: Exact; reported: Exact; estimated: Exact;
@@ -191,6 +191,7 @@ export function tallyOf(line: Line): Tally {
     model_id: line.model_id, card_id: line.card_id, conversation_id: line.conversation_id,
     draft: line.card_id === null && line.purpose === "card" && line.job_id !== null,
     calls: 1, retried: line.attempt >= 1 ? 1 : 0, tokens_in: line.tokens_in, tokens_out: line.tokens_out,
+    tokens_reasoning: line.tokens_reasoning ?? 0,
     cost, reported: line.cost_source === "reported" ? cost : NOTHING,
     estimated: line.cost_source === "computed" && line.tokens_source !== "server" ? cost : NOTHING,
     last: line.started_at,
@@ -205,7 +206,7 @@ const rounded = (amount: number) => pyRound(amount, 6);
 /** What some calls add up to. */
 type Added = {
   cost: number; calls: number; replies: number; retried: number; free: number;
-  unpriced: number; unpriced_in: number; unpriced_out: number; tokens_in: number; tokens_out: number;
+  unpriced: number; unpriced_in: number; unpriced_out: number; tokens_in: number; tokens_out: number; tokens_reasoning: number;
   /** The latest of them, whose copied names are the ones shown; null when there is none. */
   latest: Tally | null;
 };
@@ -213,7 +214,8 @@ type Added = {
 function sumOf(tallies: readonly Tally[]): Added {
   const cost = new Sum();
   const sum: Added = {
-    cost: 0, calls: 0, replies: 0, retried: 0, free: 0, unpriced: 0, unpriced_in: 0, unpriced_out: 0, tokens_in: 0, tokens_out: 0, latest: null,
+    cost: 0, calls: 0, replies: 0, retried: 0, free: 0, unpriced: 0, unpriced_in: 0, unpriced_out: 0,
+    tokens_in: 0, tokens_out: 0, tokens_reasoning: 0, latest: null,
   };
   for (const tally of tallies) {
     cost.addExact(tally.cost);
@@ -221,6 +223,7 @@ function sumOf(tallies: readonly Tally[]): Added {
     sum.retried += tally.retried;
     sum.tokens_in += tally.tokens_in;
     sum.tokens_out += tally.tokens_out;
+    sum.tokens_reasoning += tally.tokens_reasoning;
     if (isReply(tally)) sum.replies += tally.calls;
     if (tally.state === "free") sum.free += tally.calls;
     if (tally.state === "unpriced") {
@@ -443,20 +446,19 @@ function per100Of(lines: readonly Line[], key: string, things: Things): Per100 |
   return { cost: rounded((costOfAll(replies) * 100) / replies.length), n: replies.length, typed: false };
 }
 
-function detailOfModel(lines: readonly Line[], own: Line[], things: Things, key: string, listed: number): SpendingDetailOfModel {
-  const tallies = own.map(tallyOf);
-  const sum = sumOf(tallies);
-  const [cards, cards_rest] = cardsOf(tallies, things, listed);
+function detailOfModel(replies: readonly Line[], own: Tally[], things: Things, key: string, listed: number): SpendingDetailOfModel {
+  const sum = sumOf(own);
+  const [cards, cards_rest] = cardsOf(own, things, listed);
   const { name, service, deleted } = modelOf(sum.latest!, things);
   return {
     name, service_name: service, deleted,
     // Nobody types a price here, has a key of one's own, or is told what a cache gave.
     priceable: false, cost_upstream: 0, upstream: null, at_most: false,
-    per100: per100Of(lines, key, things),
+    per100: per100Of(replies, key, things),
     cost: rounded(sum.cost), calls: sum.calls, unpriced_calls: sum.unpriced,
-    tokens: { in: sum.tokens_in, out: sum.tokens_out, cached: 0, reasoning: own.reduce((all, line) => all + (line.tokens_reasoning ?? 0), 0) },
-    sources: sourcesOf(tallies),
-    uses: usesInDetail(tallies),
+    tokens: { in: sum.tokens_in, out: sum.tokens_out, cached: 0, reasoning: sum.tokens_reasoning },
+    sources: sourcesOf(own),
+    uses: usesInDetail(own),
     cards: cards.map(([id, card, kind, cost, calls, unpriced, , , free, gone]) => [id, card, kind, cost, calls, unpriced, free, gone]),
     cards_rest,
   };
@@ -503,15 +505,19 @@ function detailOfUse(own: Tally[], things: Things): SpendingDetailOfUse {
   return { use, cost, calls, retried, unpriced_calls, unpriced_tokens_in, unpriced_tokens_out, models: modelsIn(own, things) };
 }
 
-/** A character or a use opened, which no call has to be read one by one for; null when it has no call in
- *  the period. `key` is the id of what it is a line of; for a card, "" is the line of the drafts of
- *  cards not saved yet. */
+/** A model, a character or a use opened, which the calls of the period do not have to be read one by one
+ *  for; null when it has none there. `key` is the id of what it is a line of; for a card, "" is the line of
+ *  the drafts of cards not saved yet. `replies`: for a model, lines that hold its last hundred whole replies,
+ *  whenever they were written. */
 export function detailOfTallies(
-  over: readonly Tally[], things: Things, cut: "card" | "use", key: string, period: Period, listed = LISTED_IN_DETAIL,
-): SpendingDetailOfCard | SpendingDetailOfUse | null {
-  const isOf = (tally: Tally) => (cut === "use" ? tally.use === key : key === "" ? tally.draft : tally.card_id === key);
+  over: readonly Tally[], things: Things, cut: "model" | "card" | "use", key: string, period: Period, listed = LISTED_IN_DETAIL,
+  replies: readonly Line[] = [],
+): SpendingDetailOfModel | SpendingDetailOfCard | SpendingDetailOfUse | null {
+  const isOf = (tally: Tally) => (cut === "model" ? tally.model_id === key : cut === "use" ? tally.use === key
+    : key === "" ? tally.draft : tally.card_id === key);
   const own = over.filter((tally) => within(period.covers)(tally) && isOf(tally));
   if (own.length === 0) return null;
+  if (cut === "model") return detailOfModel(replies, own, things, key, listed);
   return cut === "use" ? detailOfUse(own, things) : detailOfCard(own, things, key, listed);
 }
 
@@ -519,10 +525,9 @@ export function detailOfTallies(
 export function detailOf(
   lines: readonly Line[], things: Things, cut: Cut, key: string, period: Period, listed = LISTED_IN_DETAIL,
 ): SpendingDetail | null {
-  if (cut === "card" || cut === "use") return detailOfTallies(talliesOf(lines), things, cut, key, period, listed);
-  const own = lines.filter((line) => isOver(line) && within(period.covers)(line) && (cut === "model" ? line.model_id : line.conversation_id) === key);
-  if (own.length === 0) return null;
-  return cut === "model" ? detailOfModel(lines, own, things, key, listed) : detailOfConversation(own, things, key);
+  if (cut !== "conversation") return detailOfTallies(talliesOf(lines), things, cut, key, period, listed, lines);
+  const own = lines.filter((line) => isOver(line) && within(period.covers)(line) && line.conversation_id === key);
+  return own.length === 0 ? null : detailOfConversation(own, things, key);
 }
 
 /** The columns of the file: those of the server's, in its order, so that a program that reads one

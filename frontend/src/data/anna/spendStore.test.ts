@@ -1355,7 +1355,7 @@ describe("what is read", () => {
     const lines = [
       // A conversation that has the id of its card: the names of each are its own.
       over(begun("1", { started_at: at(1), conversation_id: "same", card_id: "same" }), { cost: 0.1 }),
-      over(begun("2", { started_at: at(2), conversation_id: "same", card_id: "same", attempt: 1, conversation_title: "At the sea", card_name: "Serana, older" }), { cost: 0.2, tokens_source: "estimated" }),
+      over(begun("2", { started_at: at(2), conversation_id: "same", card_id: "same", attempt: 1, conversation_title: "At the sea", card_name: "Serana, older" }), { cost: 0.2, tokens_source: "estimated", tokens_reasoning: 40 }),
       over(begun("3", { started_at: at(3), ...draft }), { cost: 0.31, cost_source: "reported" }),
       begun("4", { started_at: at(0), ...draft, server_at: "2026-12-05T10:00:00.000000", card_kind: null }),
       over(begun("5", { started_at: at(4), conversation_id: null, card_id: null, purpose: "consolidation" }), { cost: null, cost_source: "none" }),
@@ -1365,9 +1365,9 @@ describe("what is read", () => {
       ids: ["model-1", "job-1", "same", "same"],
       names: [[0, "Aurore", null], [2, "Serana, older", "character"], [3, "At the sea", "Serana, older"]],
       g: [
-        [0, 0, 0, 2, 3, 0, 2, 1, 2_000, 200, 0.1 + 0.2, 0, 0.2, at(2), [-2.7755575615628914e-17, 0, 0]],
-        [0, 5, 0, -1, -1, 3, 1, 0, 1_000, 100, 0.31, 0.31, 0, at(3)],
-        [2, 4, 0, -1, -1, 0, 1, 0, 1_000, 100, 0, 0, 0, at(4)],
+        [0, 0, 0, 2, 3, 0, 2, 1, 2_000, 200, 40, 0.1 + 0.2, 0, 0.2, at(2), [-2.7755575615628914e-17, 0, 0]],
+        [0, 5, 0, -1, -1, 3, 1, 0, 1_000, 100, 0, 0.31, 0.31, 0, at(3)],
+        [2, 4, 0, -1, -1, 0, 1, 0, 1_000, 100, 0, 0, 0, 0, at(4)],
       ],
       running: [["4", at(0), "2026-12-05T10:00:00.000000", 1_000, 250, 5, 0, -1, -1, 1, 0]],
       taken: ["2"], jobs: [1],
@@ -1451,13 +1451,13 @@ describe("the sums of the keys", () => {
             ...(rng() < 0.1 ? { price_in: null, price_out: null, price_source: null } : {}),
           });
           const tokens_out = Math.floor(rng() * 900);
-          const outcome = pick(["whole", "whole", "whole", "stopped", "failed", "refused", "empty", "discarded", "running"] as const);
+          const outcome = pick([...Array<"whole">(6).fill("whole"), "stopped", "failed", "refused", "empty", "discarded", "running"] as const);
           const said = rng() < 0.2;
           const computed = started.price_in === null ? null : (started.tokens_in * started.price_in + tokens_out * started.price_out!) / 1e6;
           const line: Line = outcome === "running" ? started
             : outcome === "refused" ? over(started, { outcome, tokens_in: 0, tokens_out: 0, cost: 0, cost_source: "none" })
               : over(started, {
-                outcome, tokens_out, tokens_source: pick(["server", "server", "estimated", "mixed"] as const),
+                outcome, tokens_out, tokens_reasoning: pick([null, Math.floor(tokens_out / 3)]), tokens_source: pick(["server", "server", "estimated", "mixed"] as const),
                 cost: said ? Math.floor(rng() * 1e5) / 1e5 : computed, cost_source: said ? "reported" : computed === null ? "none" : "computed",
               });
           root.lines[id] = line;
@@ -1493,7 +1493,7 @@ describe("the sums of the keys", () => {
   }
 
   test("sums read from the keys' metadata are the sums made from their lines", LONG, () => {
-    let amounts = 0;
+    let [amounts, measured, reasoned] = [0, 0, 0];
     const differ: { path: string; by: number }[] = [];
     for (let seed = 1; seed <= 200; seed++) {
       const roots = drawn(seed);
@@ -1508,14 +1508,19 @@ describe("the sums of the keys", () => {
       const made = summaryOf(lines, things, period, model, 3);
       amounts += JSON.stringify(made).match(/\d\.\d/g)?.length ?? 0;
       differ.push(...apart(summaryFromMeta(metas, ALIVE, period, model, clocks, 3), made));
-      const [cut, key] = one([["card", "card-1"], ["card", ""], ["use", "reply"], ["use", "memory"]] as const, 3);
+      const [cut, key] = one([["card", "card-1"], ["card", ""], ["use", "reply"], ["use", "memory"], ["model", "model-0"], ["model", "model-1"]] as const, 3);
       const opened: SpendingDetail | null = detailOf(lines, things, cut, key, period, 2);
-      differ.push(...apart(detailFromMeta(metas, ALIVE, cut, key, period, clocks, 2), opened));
+      // Its last replies are all a model is opened from besides.
+      const replies = cut === "model" ? lines.filter(({ model_id }) => model_id === key) : [];
+      differ.push(...apart(detailFromMeta(metas, ALIVE, cut, key, period, clocks, 2, replies), opened));
+      if (opened && "per100" in opened) [measured, reasoned] = [measured + (opened.per100 ? 1 : 0), reasoned + opened.tokens.reasoning];
       const asked = { ...one([{}, { model: "model-1" }, { card: "card-1" }, { conversation: "convo-1" }]), days: one([30, "all"] as const, 4), today: "2026-12-05" };
       differ.push(...apart(totalFromMeta(metas, asked, clocks), totalOf(lines, asked)));
       expect(sinceFromMeta(metas, null, instant(NOW), "Europe/Paris")).toEqual(sinceOf(roots.flatMap((root) => Object.values(root.lines)), null, instant(NOW), "Europe/Paris"));
     }
     expect(amounts).toBeGreaterThan(2_000);
+    expect(measured).toBeGreaterThan(20);
+    expect(reasoned).toBeGreaterThan(1_000);
     expect(differ).toEqual([]);
   });
 });

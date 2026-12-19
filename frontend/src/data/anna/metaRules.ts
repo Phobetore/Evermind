@@ -1,7 +1,7 @@
 /** Spending read from what the keys of its days add up to (DayMeta), which a listing gives with no value
  *  read. The sums are those of spendingRules.ts, made of the same tallies: a period read from the keys
  *  is the one all their lines would make. */
-import type { Spending, SpendingDetailOfCard, SpendingDetailOfUse, SpentTotal } from "@/types";
+import type { Spending, SpendingDetailOfCard, SpendingDetailOfModel, SpendingDetailOfUse, SpentTotal } from "@/types";
 import type { Exact } from "./amounts";
 import {
   detailOfTallies, sinceOf, staleOf, summaryOfTallies, tallyOf, totalOfTallies,
@@ -32,11 +32,11 @@ function namesIn({ ids, names }: DayMeta): (model: number, card: number, convers
 }
 
 function tallyOfGroup(day: string, named: ReturnType<typeof namesIn>, group: GroupOfCalls): Tally {
-  const [state, use, model, card, conversation, draft, calls, retried, tokens_in, tokens_out, cost, reported, estimated, last, rests = [0, 0, 0]] = group;
+  const [state, use, model, card, conversation, draft, calls, retried, tokens_in, tokens_out, tokens_reasoning, cost, reported, estimated, last, rests = [0, 0, 0]] = group;
   const exact = (sum: number, n: 0 | 1 | 2): Exact => [sum, rests[n]];
   return {
     day, use: USES[use], state: STATES[state], ...named(model, card, conversation, draft), draft: draft > 0,
-    calls, retried, tokens_in, tokens_out, cost: exact(cost, 0), reported: exact(reported, 1), estimated: exact(estimated, 2), last,
+    calls, retried, tokens_in, tokens_out, tokens_reasoning, cost: exact(cost, 0), reported: exact(reported, 1), estimated: exact(estimated, 2), last,
   };
 }
 
@@ -82,7 +82,7 @@ export function modelsServed(metas: readonly DayMeta[]): Things["models"] {
   const latest = new Map<string, { at: string; name: string | null }>();
   for (const { model_id, model_name, last } of metas.flatMap((meta) => {
     const named = namesIn(meta);
-    return [...meta.g.map((g) => ({ ...named(g[2], -1, -1, 0), last: g[13] })), ...meta.running.map((r) => ({ ...named(r[6], -1, -1, 0), last: r[1] }))];
+    return [...meta.g.map((g) => ({ ...named(g[2], -1, -1, 0), last: g[14] })), ...meta.running.map((r) => ({ ...named(r[6], -1, -1, 0), last: r[1] }))];
   })) {
     const known = latest.get(model_id);
     if (!known || last > known.at) latest.set(model_id, { at: last, name: model_name });
@@ -105,8 +105,10 @@ export const summaryFromMeta = (
 export const totalFromMeta = (metas: readonly DayMeta[], asked: TotalAsked, clocks: Clocks): SpentTotal =>
   totalOfTallies(talliesIn(metas, clocks), asked);
 
-/** A character or a use opened. A model and a conversation are opened from their lines (detailOf). */
+/** A model, a character or a use opened. A conversation is opened from its lines (detailOf). `replies`: for
+ *  a model, lines that hold its last hundred whole replies. */
 export const detailFromMeta = (
-  metas: readonly DayMeta[], alive: Alive, cut: "card" | "use", key: string, period: Period, clocks: Clocks, listed?: number,
-): SpendingDetailOfCard | SpendingDetailOfUse | null =>
-  detailOfTallies(talliesIn(metas, clocks), { ...alive, models: modelsServed(metas) }, cut, key, period, listed);
+  metas: readonly DayMeta[], alive: Alive, cut: "model" | "card" | "use", key: string, period: Period, clocks: Clocks,
+  listed?: number, replies?: readonly Line[],
+): SpendingDetailOfModel | SpendingDetailOfCard | SpendingDetailOfUse | null =>
+  detailOfTallies(talliesIn(metas, clocks), { ...alive, models: modelsServed(metas) }, cut, key, period, listed, replies);

@@ -101,7 +101,7 @@ type Place = number;
  *  any of the three has one, the rest its number leaves out (amounts.ts). */
 export type GroupOfCalls = [
   state: number, use: number, model: Place, card: Place, conversation: Place, draft: number,
-  calls: number, retried: number, tokens_in: number, tokens_out: number,
+  calls: number, retried: number, tokens_in: number, tokens_out: number, tokens_reasoning: number,
   cost: number, reported: number, estimated: number, last: string, rests?: [cost: number, reported: number, estimated: number],
 ];
 
