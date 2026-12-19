@@ -3,17 +3,15 @@ import { Folded } from "@/components/ui/Folded";
 import type { ExportReport } from "@/data";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
-import { downloadPart, dropBackup, prepareBackup, stopBackup, useBackup, type Backup, type BackupSource } from "@/lib/backup";
+import {
+  DOUBLE_TAP_MS, downloadPart, dropBackup, prepareBackup, stopBackup, useBackup, wouldLose, type Backup,
+  type BackupSource,
+} from "@/lib/backup";
 import { describeError } from "@/lib/errors";
-import { fileSize, nothingFocused } from "@/lib/utils";
+import { clockTime, fileSize, nothingFocused } from "@/lib/utils";
 import { clsx } from "clsx";
 import { Check, FileDown } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
-
-/** How long the controls of a step hear nothing once it is shown: each comes up about where the one
- *  before it was, and the second press of a double tap, or of Enter, would stop what the first
- *  started. */
-const DEAF_MS = 500;
 
 /** At the largest text the icon goes above, and the words keep whole. */
 const BUTTON = "btn max-w-full flex-wrap whitespace-normal break-words hyphens-auto !px-[min(1.1rem,17.6px)]";
@@ -29,7 +27,8 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
   const said = useId();
 
   // The control of each step goes with it, and the focus it had goes to the one that takes its place:
-  // a keyboard or a screen reader would be thrown back to the top of the page.
+  // a keyboard or a screen reader would be thrown back to the top of the page. Without scrolling to it:
+  // the person may be reading elsewhere in Settings by then.
   const next = useRef<HTMLButtonElement>(null);
   const holding = useRef(false);
   const shown = useRef(state.step);
@@ -38,13 +37,13 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
     if (shown.current === state.step) return;
     shown.current = state.step;
     since.current = performance.now();
-    if (holding.current && nothingFocused()) next.current?.focus();
+    if (holding.current && nothingFocused()) next.current?.focus({ preventScroll: true });
   }, [state.step]);
 
   /** Asks first while a part was never asked for: the wait for it may have been long. */
-  async function without({ files, asked }: Extract<Backup, { step: "ready" }>, action: string, act: () => void) {
-    if (asked.length < files.parts.length) {
-      if (!await confirm(t("settings.export.lost"), { action, danger: true })) return;
+  async function without(ready: Extract<Backup, { step: "ready" }>, action: string, act: () => void) {
+    if (wouldLose(ready)) {
+      if (!await confirm(t("settings.export.lost", { count: ready.files.parts.length }), { action, danger: true })) return;
       // The box gives the focus back to the button that opened it, unheard here, and that button goes.
       holding.current = true;
     }
@@ -55,12 +54,15 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
   const written = at !== null && at.done >= at.total;
   // Only while it reads: once all is read, what is left has no figure.
   const figures = at && !written ? { done: at.done, total: at.total } : null;
-  const parts = state.step === "ready" ? state.files.parts : [];
+  const files = state.step === "ready" ? state.files : null;
+  const parts = files?.parts ?? [];
+  const missing = files ? shortfalls(files) : [];
   const told = {
     start: "",
     failed: "",
-    reading: t(written ? "settings.export.writing" : "settings.export.reading"),
-    ready: t("settings.export.ready", { count: parts.length, size: fileSize(parts[0]?.bytes ?? 0, locale) }),
+    reading: t(at?.waiting ? "settings.export.waiting" : written ? "settings.export.writing" : "settings.export.reading"),
+    ready: t("settings.export.ready", { count: parts.length, size: fileSize(parts[0]?.bytes ?? 0, locale) })
+      + (missing.length ? ` ${t("settings.export.partial")}` : ""),
   }[state.step];
 
   return (
@@ -69,12 +71,16 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
       className="mt-10"
       aria-labelledby={title}
       onFocus={() => (holding.current = true)}
-      onBlur={() => (holding.current = false)}
+      // A window that goes behind another takes the focus from what had it, and it is not given elsewhere.
+      onBlur={() => (holding.current = !document.hasFocus())}
     >
       <h2 id={title} className="ui-label mb-2 break-words hyphens-auto">{t("settings.export.title")}</h2>
       <div
         className="panel px-[min(1.25rem,20px)] py-4 text-sm leading-relaxed text-mist"
-        onClickCapture={(event) => event.timeStamp - since.current < DEAF_MS && event.stopPropagation()}
+        // Each control comes up about where the one before it was: the second press of a double tap would
+        // stop what the first started. Enter held down would press each in its turn.
+        onClickCapture={(event) => event.timeStamp - since.current < DOUBLE_TAP_MS && event.stopPropagation()}
+        onKeyDownCapture={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
           {/* There at every step, as a screen reader only hears a change, and never with the figures: the
@@ -145,10 +151,11 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
                 );
               })}
             </ul>
+            {missing.length > 0 && <Shortfalls told={missing} />}
+            <p className="mt-3">{t("settings.export.since", { count: parts.length, time: clockTime(state.since, locale) })}</p>
             <p className="mt-3">
               {t("settings.export.home", { count: parts.length, page: t("nav.settings"), section: t("settings.import.title") })}
             </p>
-            <Shortfalls report={state.files} />
             <div className="mt-4 border-t border-ink-700 pt-3">
               <p className="text-mist-dim">{t("settings.export.kept", { count: parts.length })}</p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -175,15 +182,16 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
   );
 }
 
-/** What of a line of the export its person recognises it by. */
+/** What of a line of the export its person recognises it by. `name`: "" for a conversation without a
+ *  title. */
 type Named = { id: string; name: string; character?: string };
+type Shortfall = [key: string, count: number, names?: Named[]];
 
 /** What the files do not hold whole, when there is anything to say: first what is not in them. */
-function Shortfalls({ report: { unread, incomplete, writing, images_missing } }: { report: ExportReport }) {
-  const t = useT();
+function shortfalls({ unread, incomplete, writing, images_missing }: ExportReport): Shortfall[] {
   const named = (conversations: ExportReport["writing"]): Named[] =>
-    conversations.map(({ id, title, character }) => ({ id, name: title || t("chatList.untitled"), character }));
-  const told: [key: string, count: number, names?: Named[]][] = [
+    conversations.map(({ id, title, character }) => ({ id, name: title, character }));
+  const told: Shortfall[] = [
     ["unreadConversations", unread.conversations.length, named(unread.conversations)],
     // Told by how many alone: their names are part of what could not be read.
     ["unreadCharacters", unread.characters.length],
@@ -193,11 +201,14 @@ function Shortfalls({ report: { unread, incomplete, writing, images_missing } }:
     ["unfinished", writing.length, named(writing)],
     ["unreadPictures", images_missing],
   ];
-  const shown = told.filter(([, count]) => count > 0);
-  if (!shown.length) return null;
+  return told.filter(([, count]) => count > 0);
+}
+
+function Shortfalls({ told }: { told: Shortfall[] }) {
+  const t = useT();
   return (
     <div data-shortfall className="mt-4 space-y-3 rounded-lg border border-ember-600/40 bg-ink-950 px-[min(1rem,16px)] py-3 text-parchment-dim">
-      {shown.map(([key, count, names]) => (
+      {told.map(([key, count, names]) => (
         <div key={key}>
           <p className="text-ember-300">{t(`settings.export.${key}`, { count })}</p>
           {!!names?.length && (names.length > 3 ? <Folded><Names names={names} /></Folded> : <Names names={names} />)}
@@ -208,11 +219,12 @@ function Shortfalls({ report: { unread, incomplete, writing, images_missing } }:
 }
 
 function Names({ names }: { names: Named[] }) {
+  const t = useT();
   return (
     <ul className="mt-1 list-disc pl-[min(1.25rem,20px)] [overflow-wrap:anywhere]">
       {names.map(({ id, name, character }) => (
         <li key={id}>
-          <bdi>{name}</bdi>
+          <bdi>{name || t("chatList.untitled")}</bdi>
           {character && <span className="text-mist"> ·{"\u00a0"}<bdi>{character}</bdi></span>}
         </li>
       ))}

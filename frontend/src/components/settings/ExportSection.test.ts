@@ -44,7 +44,7 @@ const spoken = (html: string) => {
 const attribute = (html: string, name: string) => new RegExp(`<div[^>]*role="progressbar"[^>]* ${name}="([^"]*)"`).exec(html)?.[1];
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
-const size = (n: number) => ({ blob: new Blob(["words"]), filename: `${n}.evermind`, bytes: 1_240_000 });
+const size = (n: number) => ({ blob: new Blob(["words"]), filename: `${n}.evermind`, bytes: 240_000 + n * 1_000_000 });
 
 function whole(parts = 1, said: Partial<PreparedExport> = {}): PreparedExport {
   return {
@@ -117,7 +117,19 @@ describe("the export of everything, in Settings", () => {
     expect(attribute(html, "aria-valuemax")).toBe("12");
     expect(attribute(html, "aria-valuetext")).toBe("3 of 12");
     expect(html).toContain("width:25%");
-    expect(words(html)).toContain("You can keep using Evermind in the meantime. If you close or reload it, the export stops.");
+    expect(words(html)).toContain("You can keep using Evermind in the meantime, but what you write there may be missing from the export.");
+    expect(words(html)).toContain("If you close or reload Evermind, the export stops.");
+    expect(buttons(html)).toEqual(["Stop"]);
+    // The bar has the name of what is under way, and its figures are heard from it alone.
+    const [, said] = /<p id="([^"]*)" role="status"/.exec(html)!;
+    expect(attribute(html, "aria-labelledby")).toBe(said);
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*>3 of 12<\/span>/);
+  });
+
+  test("while the storage gives no answer, says that it waits, where it is", () => {
+    const html = reading({ done: 3, total: 12, waiting: true });
+    expect(spoken(html)).toBe("Anna isn't answering: the reading will resume by itself.");
+    expect(attribute(html, "aria-valuenow")).toBe("3");
     expect(buttons(html)).toEqual(["Stop"]);
   });
 
@@ -141,20 +153,33 @@ describe("the export of everything, in Settings", () => {
     expect(spoken(html)).toBe("Your file is ready (1.2 MB).");
     expect(buttons(html)[0]).toBe("Download");
     expect(words(html)).not.toContain("Part 1");
-    expect(words(html)).toContain(`In your own Evermind, open Settings, then "Import from Evermind on Anna", and choose this file.`);
+    expect(words(html)).toContain(`In your own Evermind, open Settings, then "Import what you have on Anna", and choose this file.`);
+    expect(words(html)).toContain("This file stays here until you close or reload Evermind.");
     expect(buttons(html).slice(1)).toEqual(["Prepare again", "Remove"]);
   });
 
   test("three parts are three buttons, and one asked for is marked, for the ear too", async () => {
     const html = await ready(whole(3));
     expect(spoken(html)).toBe("Your export is in 3 parts. Download them all: they go together.");
-    expect(buttons(html).slice(0, 3)).toEqual(["Part 1 of 3 (1.2 MB)", "Part 2 of 3 (1.2 MB)", "Part 3 of 3 (1.2 MB)"]);
+    expect(buttons(html).slice(0, 3)).toEqual(["Part 1 of 3 (1.2 MB)", "Part 2 of 3 (2.2 MB)", "Part 3 of 3 (3.2 MB)"]);
     expect(words(html)).toContain("and choose all of these files.");
     expect(html).not.toContain("lucide-check");
     downloadPart(1);
     const after = drawn();
-    expect(buttons(after).slice(0, 3)).toEqual(["Part 1 of 3 (1.2 MB)", "Part 2 of 3 (1.2 MB), download started", "Part 3 of 3 (1.2 MB)"]);
+    expect(buttons(after).slice(0, 3)).toEqual(["Part 1 of 3 (1.2 MB)", "Part 2 of 3 (2.2 MB), download started", "Part 3 of 3 (3.2 MB)"]);
     expect(after.match(/lucide-check/g)).toHaveLength(1);
+  });
+
+  test("the moment its reading began is told, as what was written since may not be in it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 12, 14, 32) });
+    try {
+      const html = words(await ready(whole(1))).replace(/\u202f/g, " ");
+      expect(html).toContain("Started: 2:32 PM. What you have written or changed since then may be missing from this file.");
+      vi.setSystemTime(new Date(2026, 10, 13, 9, 0));
+      expect(words(drawn()).replace(/\u202f/g, " ")).toContain("Started: November 12 at 2:32 PM.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("the way home names the page and the section by the names they have", async () => {
@@ -206,7 +231,8 @@ describe("what an export says of what is not whole", () => {
   test("nothing, of one that is", async () => {
     const html = await ready(whole(1));
     expect(html).not.toContain("data-shortfall");
-    expect(words(html)).not.toMatch(/could not|missing/);
+    expect(spoken(html)).toBe("Your file is ready (1.2 MB).");
+    expect(words(html)).not.toMatch(/could not|see below/);
   });
 
   test("every conversation named by its title and its character, in the interface's words without one", async () => {
@@ -215,6 +241,28 @@ describe("what an export says of what is not whole", () => {
     }));
     expect(words(html)).toContain("3 conversations could not be read in full: the export holds what could be read of them.");
     expect(names(html)).toEqual(["Evening 1 · Vane", "Untitled · Ilse", "Untitled"]);
+    // A name written right to left leaves what is beside it where it is.
+    expect(html.match(/<bdi>/g)).toHaveLength(5);
+  });
+
+  test("it is announced with the file, and told before where to take it", async () => {
+    const html = await ready(whole(3, { images_missing: 1 }));
+    expect(spoken(html)).toBe("Your export is in 3 parts. Download them all: they go together. Not everything is in it: see below.");
+    expect(html.indexOf("data-shortfall")).toBeGreaterThan(html.indexOf("Part 3 of 3"));
+    expect(html.indexOf("data-shortfall")).toBeLessThan(html.indexOf("In your own Evermind"));
+  });
+
+  test("what is not there at all comes before what is there in part", async () => {
+    const drawing = await ready(whole(1, {
+      unread: { personas: ["p1"], characters: ["k1"], conversations: [conversation(1)] },
+      incomplete: { characters: [{ id: "k3", name: "" }, { id: "k4", name: "Ilse" }], conversations: [conversation(2)] }, images_missing: 1,
+    }));
+    const html = words(drawing);
+    // A character whose name was not read is counted, and not named.
+    expect(names(drawing)).toEqual(["Evening 1 · Vane", "Evening 2 · Vane", "Ilse"]);
+    const order = ["1 conversation is not", "1 character could not be read:", "1 persona", "1 conversation could not be read in full", "2 characters could not be read in full", "1 picture"];
+    expect(order.map((one) => html.indexOf(one))).toEqual(order.map((one) => html.indexOf(one)).sort((a, b) => a - b));
+    expect(html.indexOf(order[0])).toBeGreaterThan(0);
   });
 
   test("a sentence for each kind, one or several", async () => {
@@ -223,8 +271,8 @@ describe("what an export says of what is not whole", () => {
       incomplete: { characters: [{ id: "k3", name: "Ilse" }, { id: "k4", name: "" }], conversations: [] },
       writing: [conversation(3), conversation(4)], images_missing: 5,
     })));
-    expect(several).toContain("2 conversations could not be read: they are not in the export.");
-    expect(several).toContain("2 characters could not be read: they are not in the export, nor are their conversations.");
+    expect(several).toContain("2 conversations are not in the export: they could not be read, or their character could not.");
+    expect(several).toContain("2 characters could not be read: they are not in the export. 2 personas");
     expect(several).toContain("2 personas could not be read: they are not in the export.");
     expect(several).toContain("2 characters could not be read in full: the export holds what could be read of them.");
     expect(several).toContain("2 replies were still being written: they are not in the export. Once they are done, prepare the export again.");
@@ -235,8 +283,8 @@ describe("what an export says of what is not whole", () => {
       incomplete: { characters: [{ id: "k3", name: "Ilse" }], conversations: [conversation(2)] },
       writing: [conversation(3)], images_missing: 1,
     })));
-    expect(one).toContain("1 conversation could not be read: it is not in the export.");
-    expect(one).toContain("1 character could not be read: it is not in the export, nor are its conversations.");
+    expect(one).toContain("1 conversation is not in the export: it could not be read, or its character could not.");
+    expect(one).toContain("1 character could not be read: it is not in the export. 1 persona");
     expect(one).toContain("1 persona could not be read: it is not in the export.");
     expect(one).toContain("1 character could not be read in full: the export holds what could be read of it.");
     expect(one).toContain("1 conversation could not be read in full: the export holds what could be read of it.");

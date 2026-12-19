@@ -3,23 +3,34 @@
  *  plays meanwhile. It goes on without them, and its files wait for as long as the page is open, or
  *  until they are done with them. One at a time. */
 import { useSyncExternalStore } from "react";
-import type { DataSource, ExportProgress, PreparedExport } from "@/data";
+import type { DataSource, ExportProgress, ExportReport } from "@/data";
 import { downloadBlob } from "@/lib/utils";
 
 export type BackupSource = NonNullable<DataSource["backup"]>;
+
+/** What an export has to say of itself and of each of its files, without what they hold. */
+export type BackupFiles = ExportReport & { parts: { filename: string; bytes: number }[] };
 
 export type Backup =
   | { step: "start" }
   /** `at`: null until the first word of how far it is. */
   | { step: "reading"; at: ExportProgress | null }
-  /** `asked`: the parts whose download was started, by their place. Whether one was then kept, the
+  /** `since`: when its reading began, by the clock of this device: what was written after may not be in
+   *  it. `asked`: the parts whose download was started, by their place. Whether one was then kept, the
    *  browser does not say. */
-  | { step: "ready"; files: PreparedExport; asked: readonly number[] }
+  | { step: "ready"; files: BackupFiles; since: Date; asked: readonly number[] }
   | { step: "failed"; error: unknown };
+
+/** The second press of a double tap comes within this. */
+export const DOUBLE_TAP_MS = 500;
 
 // Replaced, never changed in place: React compares it by identity.
 let current: Backup = { step: "start" };
+/** What the files hold, a phone's whole memory at times. Never in `current`: React keeps what it drew
+ *  last for as long as its screen is there, and they would stay with it once let go. */
+let blobs: readonly Blob[] = [];
 let reading: AbortController | null = null;
+let tapped = { index: -1, at: 0 };
 const listeners = new Set<() => void>();
 
 function become(next: Backup): void {
@@ -48,14 +59,21 @@ async function read(source: BackupSource): Promise<void> {
   const still = (next: Backup) => {
     if (!mine.signal.aborted) become(next);
   };
+  const since = new Date();
+  blobs = [];
   become({ step: "reading", at: null });
   try {
-    const files = await source.prepare((at) => still({ step: "reading", at }), mine.signal);
-    still({ step: "ready", files, asked: [] });
+    const { parts, ...report } = await source.prepare((at) => still({ step: "reading", at }), mine.signal);
+    if (mine.signal.aborted) return;
+    blobs = parts.map(({ blob }) => blob);
+    become({ step: "ready", files: { ...report, parts: parts.map(({ filename, bytes }) => ({ filename, bytes })) }, since, asked: [] });
   } catch (error) {
     still({ step: "failed", error });
   }
 }
+
+/** Whether letting the files go loses one that was never downloaded. */
+export const wouldLose = ({ files, asked }: Extract<Backup, { step: "ready" }>) => asked.length < files.parts.length;
 
 export function stopBackup(): void {
   if (current.step !== "reading") return;
@@ -64,17 +82,21 @@ export function stopBackup(): void {
 }
 
 /** Called from the person's tap, as a browser may refuse a download nobody asked for, and the second
- *  of two. */
+ *  of two. A double tap gives one file, as each weighs what it does. */
 export function downloadPart(index: number): void {
-  if (current.step !== "ready" || !current.files.parts[index]) return;
-  const { blob, filename } = current.files.parts[index];
-  downloadBlob(blob, filename);
+  if (current.step !== "ready" || !blobs[index]) return;
+  const now = performance.now();
+  if (tapped.index === index && now - tapped.at < DOUBLE_TAP_MS) return;
+  tapped = { index, at: now };
+  downloadBlob(blobs[index], current.files.parts[index].filename);
   if (!current.asked.includes(index)) become({ ...current, asked: [...current.asked, index] });
 }
 
-/** Lets the files go, which a phone keeps in its memory. */
+/** Lets the files go. */
 export function dropBackup(): void {
-  if (current.step === "ready") become({ step: "start" });
+  if (current.step !== "ready") return;
+  blobs = [];
+  become({ step: "start" });
 }
 
 export function useBackup(): Backup {

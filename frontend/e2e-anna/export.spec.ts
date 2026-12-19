@@ -39,6 +39,16 @@ async function press(page: Page, key: string, after: () => Promise<unknown>, loc
   }).toPass({ intervals: [100, 250, 250] });
 }
 
+/** So many conversations with one character, made in one go. */
+async function conversations(page: Page, count: number): Promise<string[]> {
+  const card = await makeCard(page);
+  return seed(page, async ({ data }, { count, card }) => {
+    const made: string[] = [];
+    for (let n = 0; n < count; n++) made.push((await data.conversations.create({ character_id: card } as never)).id);
+    return made;
+  }, { count, card: card.id });
+}
+
 /** A downloaded part, read as a reader reads one: compressed or not, told by its first two bytes. */
 async function read(download: Download) {
   const bytes = await readFile(await download.path());
@@ -73,11 +83,16 @@ test("everything here leaves in one file the person downloads, and it stays unti
 
   // Not downloaded yet: what would lose it asks first.
   await press(page, "drop", () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
-  await expect(page.getByRole("alertdialog")).toContainText(t("settings.export.lost"));
+  await expect(page.getByRole("alertdialog")).toContainText(t("settings.export.lost", { count: "1" }));
+  await expect(page.getByRole("alertdialog").getByRole("button").last()).toHaveText(t("settings.export.drop"));
+  await answer(page, false);
+  await press(page, "again", () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
+  await expect(page.getByRole("alertdialog").getByRole("button").last()).toHaveText(t("settings.export.again"));
   await answer(page, false);
 
   const asked = page.waitForEvent("download");
-  await button(page, "download").click();
+  // A double tap is one download.
+  await button(page, "download").dblclick();
   const download = await asked;
   expect(download.suggestedFilename()).toMatch(/^evermind-\d{4}-\d\d-\d\d\.evermind$/);
   const { zipped, header, records, end } = await read(download);
@@ -110,21 +125,21 @@ test("everything here leaves in one file the person downloads, and it stays unti
 });
 
 test("stopped while it reads, it is back at the start, and asks for nothing more", async ({ page }) => {
-  await conversationWith(page, ["Who?", "Her."]);
-  await conversationWith(page, ["Where?", "There."]);
+  // More than are asked for at once.
+  await conversations(page, 8);
   await open(page, "/settings");
   await hold(page, "c/");
   // The second press of a double tap is not for the button that takes the place of the first.
   await button(page, "prepare").dblclick();
-  // The two cards are read, the two conversations are not.
-  await expect(section(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "2 of 4");
+  // The card is read, the conversations are not.
+  await expect(section(page).getByRole("progressbar")).toHaveAttribute("aria-valuetext", "1 of 9");
   await expect(spoken(page)).toHaveText("Reading…");
   await press(page, "stop", () => expect(button(page, "prepare")).toBeVisible({ timeout: 200 }));
   await expect(section(page).getByRole("alert")).toHaveCount(0);
   await expect(spoken(page)).toHaveText("");
 
   const before = await calls(page);
-  expect(before.filter((call) => /^get c\//.test(call)), "the conversations were being read").toHaveLength(2);
+  expect(before.filter((call) => /^get c\//.test(call)), "some of the conversations were being read").toHaveLength(4);
   await letGo(page);
   // The page has its turn many times over: what would have been read after them would be by now.
   await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
@@ -167,6 +182,20 @@ test("an export that fails says why in its place, and can be prepared again", as
   await expect(section(page).getByRole("alert")).toHaveCount(0);
 });
 
+test("the page stays where the person reads it when the file is ready", async ({ page }) => {
+  await conversationWith(page, ["Who?", "Her."]);
+  await open(page, "/settings");
+  await hold(page, "c/");
+  // Its focus goes with it to what takes its place, at the bottom of the page.
+  await button(page, "prepare").click();
+  await expect(button(page, "stop")).toBeFocused();
+  const main = page.locator("main");
+  await main.evaluate((node) => node.scrollTo(0, 0));
+  await letGo(page);
+  await expect(button(page, "download")).toBeFocused();
+  expect(await main.evaluate((node) => node.scrollTop)).toBe(0);
+});
+
 test("at the keyboard, the focus goes to the control that takes the place of the one pressed", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "a keyboard");
   await conversationWith(page, ["Who?", "Her."]);
@@ -178,6 +207,18 @@ test("at the keyboard, the focus goes to the control that takes the place of the
   // Enter twice, as a double click is.
   await page.keyboard.press("Enter");
   await expect(button(page, "stop")).toBeFocused();
+  // Held down for longer than a step stays deaf, it is one press.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 600)));
+  await page.keyboard.down("Enter");
+  await expect(button(page, "prepare")).toBeFocused();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 600)));
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(button(page, "prepare")).toBeFocused();
+  await expect(async () => {
+    await page.keyboard.press("Enter");
+    await expect(button(page, "stop")).toBeFocused({ timeout: 100 });
+  }).toPass({ intervals: [100, 250, 250] });
   await expect(async () => {
     await page.keyboard.press("Enter");
     await expect(button(page, "prepare")).toBeFocused({ timeout: 100 });
@@ -186,8 +227,14 @@ test("at the keyboard, the focus goes to the control that takes the place of the
     await page.keyboard.press("Enter");
     await expect(button(page, "stop")).toBeFocused({ timeout: 100 });
   }).toPass({ intervals: [100, 250, 250] });
+  // Another window in front takes it from the button, and gives it back to what is there by then.
+  await page.evaluate(() => {
+    document.hasFocus = () => false;
+    (document.activeElement as HTMLElement).blur();
+  });
   await letGo(page);
   await expect(button(page, "download")).toBeFocused();
+  await page.evaluate(() => Reflect.deleteProperty(document, "hasFocus"));
 
   // Through the box that asks first too.
   await expect(async () => {
@@ -212,17 +259,20 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
   test(`each of its steps fits a small phone, with the largest text too, and has its words, in ${locale}`, async ({ page }, info) => {
     test.skip(info.project.name !== "phone", "a phone's widths");
     const say = (key: string, vars?: Record<string, string | number>) => t(`settings.export.${key}`, vars, locale);
-    /** The section as it stands, at each width and size of text. */
-    const holds = async (step: string) => {
+    /** The section as it stands, at each width and size of text. `folded`: names are hidden on purpose. */
+    const holds = async (step: string, { folded = false } = {}) => {
       for (const [width, root] of [[390, ""], [320, ""], [320, "32px"]] as const) {
         await page.setViewportSize({ width, height: 800 });
         await page.evaluate(rootAt, root);
         // A button takes its new size little by little.
         await settled(page, true);
         const where = `${step}, at ${width}px ${root}`;
-        expect.soft(await misfits(page, "[data-export]", { words: true, syllables: true }), where).toEqual([]);
+        expect.soft(await misfits(page, "[data-export]", { words: !folded, syllables: !folded }), where).toEqual([]);
         for (const one of await section(page, locale).getByRole("button").all()) {
           expect.soft((await one.boundingBox())!.height, `${await one.innerText()}, ${where}`).toBeGreaterThanOrEqual(44);
+          // In the frame it is in, which is narrower than the page.
+          expect.soft(await one.evaluate((node) => node.closest("[data-shortfall], .panel")!.getBoundingClientRect().right - node.getBoundingClientRect().right),
+            `${await one.innerText()}, ${where}`).toBeGreaterThan(0);
         }
         // A key with no sentence is shown as it is written in the code, and so is a name left unfilled.
         expect.soft(await section(page, locale).innerText(), where).not.toMatch(/settings\.|\{|\}|undefined/);
@@ -230,17 +280,18 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     };
     await page.emulateMedia({ reducedMotion: "reduce" });
 
-    // One of each thing an export cannot have whole, and four conversations it can only name.
+    // One of each thing an export cannot have whole, and more conversations than it shows unfolded.
     const made = [];
     for (const name of ["Wilhelmina", "Juno", "Ilse", "Mirela", "Vane", "Nemo"]) made.push(await conversationWith(page, ["Who?", "Her."], { name }));
     const [written, lost, gone, ...cut] = made;
+    const many = [...cut.map(({ id }) => id), ...await conversations(page, 12)];
     const portrait = await withPortrait(page, written.character_id);
     expect(portrait.avatar_url).toBeTruthy();
     const persona = await seed(page, ({ data }) => data.personas.create({ name: "Tom" } as never));
     const { avatar } = (await stored<{ avatar: { media: string } }>(page, `char/${written.character_id}`))!;
     await changeStore(page, (entries) => {
       entries.delete(`media/${avatar.media}`);
-      for (const { id } of cut) entries.delete(`f/${id}`);
+      for (const id of many) entries.delete(`f/${id}`);
       entries.set(`c/${lost.id}`, { ...entries.get(`c/${lost.id}`)!, value: { id: lost.id } });
       entries.set(`char/${gone.character_id}`, { ...entries.get(`char/${gone.character_id}`)!, value: { id: gone.character_id } });
       entries.set(`per/${persona.id}`, { ...entries.get(`per/${persona.id}`)!, value: { id: persona.id } });
@@ -259,9 +310,12 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await expect(button(page, "download", locale)).toBeVisible();
     const shortfall = section(page, locale).locator("[data-shortfall]");
     for (const [key, count] of [
-      ["unreadConversations", 2], ["unreadCharacters", 1], ["unreadPersonas", 1], ["incompleteConversations", 3], ["unfinished", 1], ["unreadPictures", 1],
+      ["unreadConversations", 2], ["unreadCharacters", 1], ["unreadPersonas", 1], ["incompleteConversations", 15], ["unfinished", 1], ["unreadPictures", 1],
     ] as const) await expect.soft(shortfall.getByText(say(key, { count: String(count) }), { exact: true })).toBeVisible();
-    await holds("its file ready");
+    await holds("its file ready", { folded: true });
+    const more = shortfall.getByRole("button", { name: t("ui.folded.more", undefined, locale) });
+    await more.click();
+    await holds("every name shown");
     await press(page, "download", () => expect(section(page, locale).locator("svg.lucide-check")).toBeVisible({ timeout: 200 }), locale);
     await holds("its file downloaded");
   });

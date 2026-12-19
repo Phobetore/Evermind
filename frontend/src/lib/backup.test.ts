@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ExportProgress, PreparedExport } from "@/data";
 
 const downloaded: [Blob, string][] = [];
@@ -10,7 +10,12 @@ async function load() {
   return import("./backup");
 }
 
-beforeEach(() => void downloaded.splice(0));
+const BEGAN = new Date(2026, 10, 12, 14, 32);
+beforeEach(() => {
+  downloaded.splice(0);
+  vi.useFakeTimers({ toFake: ["Date", "performance"], now: BEGAN });
+});
+afterEach(() => void vi.useRealTimers());
 
 const none = { settings: 1, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 };
 
@@ -20,6 +25,9 @@ const prepared = (count = 1): PreparedExport => ({
   images_missing: 0, writing: [],
   parts: Array.from({ length: count }, (_, n) => ({ blob: new Blob([`part ${n + 1}`]), filename: `${n + 1}.evermind`, bytes: 6 })),
 });
+
+/** What the page keeps of them where it draws from: nothing of what they hold. */
+const told = ({ parts, ...report }: PreparedExport) => ({ ...report, parts: parts.map(({ filename, bytes }) => ({ filename, bytes })) });
 
 /** What makes the files, answered by the test. As the edition's own does, it rejects with the reason of
  *  the signal when it is stopped, unless it is `deaf`. */
@@ -40,8 +48,8 @@ const at = (done: number, total: number): ExportProgress => ({ done, total, stag
 describe("the export of a page", () => {
   test("goes from the start to its files, telling whoever looks at each step", async () => {
     const { getBackup, prepareBackup, subscribeBackup } = await load();
-    const told: string[] = [];
-    const leave = subscribeBackup(() => void told.push(getBackup().step));
+    const steps: string[] = [];
+    const leave = subscribeBackup(() => void steps.push(getBackup().step));
     const backup = stand();
     expect(getBackup()).toEqual({ step: "start" });
     prepareBackup(backup);
@@ -49,10 +57,12 @@ describe("the export of a page", () => {
     backup.asked[0].tell(at(3, 12));
     expect(getBackup()).toEqual({ step: "reading", at: at(3, 12) });
     const files = prepared();
+    vi.setSystemTime(BEGAN.getTime() + 900_000);
     backup.asked[0].give(files);
     await settled();
-    expect(getBackup()).toEqual({ step: "ready", files, asked: [] });
-    expect(told).toEqual(["reading", "reading", "ready"]);
+    // Dated from when it began: what was written since may have been written after it was read.
+    expect(getBackup()).toEqual({ step: "ready", files: told(files), since: BEGAN, asked: [] });
+    expect(steps).toEqual(["reading", "reading", "ready"]);
     leave();
   });
 
@@ -155,13 +165,45 @@ describe("the files of a page", () => {
     expect(downloaded).toEqual([]);
     downloadPart(1);
     expect(downloaded).toEqual([[files.parts[1].blob, "2.evermind"]]);
-    expect(getBackup()).toEqual({ step: "ready", files, asked: [1] });
+    expect(getBackup()).toMatchObject({ step: "ready", files: told(files), asked: [1] });
     downloadPart(0);
     expect(getBackup()).toMatchObject({ asked: [1, 0] });
     // Asked for again, as a download that was refused is: it is downloaded again, and marked once.
     downloadPart(1);
     expect(downloaded).toHaveLength(3);
     expect(getBackup()).toMatchObject({ asked: [1, 0] });
+  });
+
+  test("a double tap downloads one file, and a tap after it another", async () => {
+    const { downloadPart } = await ready(2);
+    downloadPart(0);
+    vi.advanceTimersByTime(450);
+    downloadPart(0);
+    expect(downloaded).toHaveLength(1);
+    // Another part is another tap, however soon.
+    downloadPart(1);
+    expect(downloaded.map(([, name]) => name)).toEqual(["1.evermind", "2.evermind"]);
+    vi.advanceTimersByTime(550);
+    downloadPart(1);
+    expect(downloaded).toHaveLength(3);
+  });
+
+  test("would be lost, one of them, until each was asked for", async () => {
+    const { getBackup, downloadPart, wouldLose } = await ready(2);
+    const lost = () => {
+      const now = getBackup();
+      return now.step === "ready" && wouldLose(now);
+    };
+    expect(lost()).toBe(true);
+    downloadPart(1);
+    expect(lost()).toBe(true);
+    downloadPart(0);
+    expect(lost()).toBe(false);
+  });
+
+  test("what they hold is never in what the page draws from, which a screen keeps after they are let go", async () => {
+    const { getBackup } = await ready(2);
+    expect(JSON.stringify(getBackup(), (_, value: unknown) => (value instanceof Blob ? "a file" : value))).not.toContain("a file");
   });
 
   test("are let go when the person is done with them, and when others are prepared", async () => {

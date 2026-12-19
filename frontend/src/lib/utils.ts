@@ -43,6 +43,12 @@ export function dayMonth(iso: string, locale: string, today: Date = new Date()):
   return made.format(day);
 }
 
+/** A moment as this device's clock tells it, "14:32", with its day when that is not today. */
+export function clockTime(at: Date, locale: string, today: Date = new Date()): string {
+  const day = at.toDateString() === today.toDateString() ? {} : ({ day: "numeric", month: "long" } as const);
+  return new Intl.DateTimeFormat(locale, { ...day, hour: "numeric", minute: "2-digit" }).format(at);
+}
+
 /** No text is made longer than this by the names put in for its markers: a length the page
  *  already draws (a dropped 15 MB JSON brings one), far below the longest string JavaScript holds.
  *  Not a card's longest text: a PNG chunk inflates up to INFLATE_BOUND. */

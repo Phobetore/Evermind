@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { SHOWN_TEXT_BOUND, cardText, downloadBlob, fileSize, firstCodePoints, isolated, mediumPortrait, namesFit, previewMacros, smallPortrait } from "./utils";
+import { SHOWN_TEXT_BOUND, cardText, clockTime, downloadBlob, fileSize, firstCodePoints, isolated, mediumPortrait, namesFit, previewMacros, smallPortrait } from "./utils";
 
 describe("a card's text for people", () => {
   test("a card's own text is shown as its rules have it", () => {
@@ -135,4 +135,15 @@ describe("a file given to the person", () => {
     expect(fileSize(120, "en")).toBe("1\u00a0kB");
     expect(fileSize(999_900, "en")).toBe("1\u00a0MB");
   });
+});
+
+test("a moment is told by its hour, and with its day when that is not today", () => {
+  const at = new Date(2026, 10, 12, 14, 5);
+  const told = (locale: string, today: Date) => clockTime(at, locale, today).replace(/[\u202f\u00a0]/g, " ");
+  expect(told("fr", new Date(2026, 10, 12, 23, 59))).toBe("14:05");
+  expect(told("en", new Date(2026, 10, 12, 0, 1))).toBe("2:05 PM");
+  expect(told("fr", new Date(2026, 10, 13, 0, 1))).toBe("12 novembre à 14:05");
+  expect(told("de", new Date(2026, 10, 13, 0, 1))).toBe("12. November um 14:05");
+  // The same day of another month is another day.
+  expect(told("es", new Date(2026, 11, 12, 14, 5))).toBe("12 de noviembre, 14:05");
 });
