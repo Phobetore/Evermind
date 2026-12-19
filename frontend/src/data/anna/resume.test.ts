@@ -829,7 +829,7 @@ describe("a root of a turn written by hand, or broken", () => {
   // It serves the line of its call in Spending, and nothing of the reply: damaged, it must not cost her one.
   test.each<[string, unknown]>([
     ["null", null], ["a word", "yesterday"], ["a list", []], ["a date nobody reads", { ...TURN.asked, at: "yesterday" }], ["no date", { ...TURN.asked, at: undefined }],
-    ["a day nobody reads", { ...TURN.asked, day: "yesterday" }], ["a day written otherwise", { ...TURN.asked, day: "30 Nov 2026" }], ["a day no calendar has", { ...TURN.asked, day: "2026-13-45" }],
+    ["a day nobody reads", { ...TURN.asked, day: "yesterday" }], ["a day of years before", { ...TURN.asked, day: "1999-01-01" }], ["a day no calendar has", { ...TURN.asked, day: "2026-13-45" }],
     ["no rank", { ...TURN.asked, attempt: undefined }], ["half a rank", { ...TURN.asked, attempt: 0.5 }],
     ["a prompt counted as nothing", { ...TURN.asked, tokens_in: null }], ["a prompt counted below nothing", { ...TURN.asked, tokens_in: -5 }],
   ])("what a root says of when its call left is left out when it is %s, and the reply is read back all the same, with no line", async (_, asked) => {

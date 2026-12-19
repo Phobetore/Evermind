@@ -93,9 +93,11 @@ const isMode = (value: unknown) => value === "send" || value === "regenerate" ||
 
 const isCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
 
-/** Whether a page can end the line of a call by what its root says of when it left. */
+/** Whether a page can end the line of a call by what its root says of when it left: the day is that of the
+ *  instant, as far as any device's is from it. A line is looked for from its day to today. */
 const isAsked = (asked: unknown): asked is Asked =>
-  isObject(asked) && Number.isFinite(Date.parse(String(asked.at))) && /^\d{4}-\d\d-\d\d$/.test(String(asked.day)) && isCount(asked.attempt) && isCount(asked.tokens_in);
+  isObject(asked) && Math.abs(Date.parse(String(asked.day)) - Date.parse(String(asked.at))) < 2 * 86_400_000
+  && isCount(asked.attempt) && isCount(asked.tokens_in);
 
 /** Whether this is a turn as this edition reads one, each of its fields. */
 function isTurn(turn: unknown): turn is TurnRecord {
