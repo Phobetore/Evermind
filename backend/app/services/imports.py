@@ -196,7 +196,8 @@ def _told(error: BaseException) -> AppError:
 
 
 def _state_of(job: Import) -> dict:
-    return {"id": job.id, "state": job.state, "read": job.reading.read if job.reading else job.read,
+    reading = job.reading  # looked at once: the thread that reads lets go of it
+    return {"id": job.id, "state": job.state, "read": reading.read if reading else job.read,
             "total": job.total, "preview": job.preview, "done": job.done,
             "error": error_body(job.error) if job.error else None}
 

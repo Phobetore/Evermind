@@ -506,7 +506,7 @@ async def test_the_names_of_the_ways_may_come_after_the_files(client):
     (b'{"files": []}', {"content-type": "application/json"}),
     (a_form(("files", SAMPLE[0]), ("labels", b"[1]")), FORM),
     (a_form(("files", SAMPLE[0]), ("labels", b"{\xff}")), FORM),
-    (a_form(("files", SAMPLE[0]), ("labels", b'"' + b"x" * 99_000 + b'"')), FORM),
+    (a_form(("files", SAMPLE[0]), ("labels", b'{"light": "' + b"x" * 99_000 + b'"}')), FORM),
     (a_form(*[("files", b"")] * 1001), FORM),
 ], ids=["no end", "cut", "nothing", "no form", "no file", "other name", "no boundary", "long boundary",
         "no form type", "no type", "json", "labels a list", "labels unreadable", "labels without end",
@@ -729,6 +729,63 @@ async def test_the_server_s_stop_ends_an_import_and_leaves_nothing_of_it(client,
     assert time.monotonic() - began < 3
     assert (await state_of(client, import_id))["state"] == "cancelled"
     assert everything() == before and left_by_nothing(set())
+
+
+async def test_a_cancelled_import_waits_for_its_thread_and_leaves_nothing(client, monkeypatch):
+    """The event loop cancels what is left as it ends. A thread goes on: its files are still open."""
+    reading, go_on, fact = threading.Event(), threading.Event(), staging._Staging._fact
+
+    def held(self, *given):
+        reading.set()
+        go_on.wait(20)
+        return fact(self, *given)
+
+    monkeypatch.setattr(staging._Staging, "_fact", held)
+    import_id = await sent(client, *SAMPLE)
+    await asyncio.to_thread(reading.wait, 20)
+    task = imports._jobs[import_id].task
+    for _ in range(2):
+        task.cancel()
+        await asyncio.sleep(0.05)
+        assert not task.done() and (await state_of(client, import_id))["state"] == "checking"
+    go_on.set()
+    await within(5, asyncio.wait([task]))
+    assert (await state_of(client, import_id))["state"] == "cancelled"
+    assert left_by_nothing(set())
+
+
+async def test_an_import_cancelled_while_it_waits_for_a_yes_leaves_nothing(client):
+    said = await ready(client, *SAMPLE)
+    imports._jobs[said["id"]].task.cancel()
+    await until(client, said["id"], "cancelled")
+    assert left_by_nothing(set())
+
+
+async def test_an_upload_the_server_s_stop_cuts_leaves_nothing(client, monkeypatch):
+    """Cancelled in the middle of a write, or between two of them."""
+    body = a_form(("files", SAMPLE[0]))
+    for at in ("a write", "a wait"):
+        writing_it, go_on, write = threading.Event(), threading.Event(), import_receiving._Form._on_part_data
+
+        def held(self, *given, at=at, reached=writing_it, go_on=go_on, write=write):
+            write(self, *given)
+            reached.set()
+            if at == "a write":
+                go_on.wait(20)
+
+        async def coming():
+            yield body[:len(body) // 2]
+            await asyncio.sleep(20)
+
+        monkeypatch.setattr(import_receiving._Form, "_on_part_data", held)
+        task = asyncio.create_task(client.post("/api/imports", content=coming(), headers=FORM))
+        await asyncio.to_thread(writing_it.wait, 20)
+        await asyncio.sleep(0.05)
+        task.cancel()
+        go_on.set()
+        with pytest.raises(asyncio.CancelledError):
+            await within(5, task)
+        assert left_by_nothing(set()) and nothing_under_way()
 
 
 async def test_a_stop_as_the_database_takes_it_leaves_an_import_done(client, monkeypatch):
