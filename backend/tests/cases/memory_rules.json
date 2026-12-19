@@ -1703,6 +1703,40 @@
    }
   },
   {
+   "fn": "second_ask",
+   "name": "an answer cut short in all the room the window leaves is not asked again in the same room",
+   "input": {
+    "own": 2048,
+    "learned": 0,
+    "left": 2048,
+    "stop": "length",
+    "thought": 0,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 2048,
+    "second": null
+   }
+  },
+  {
+   "fn": "second_ask",
+   "name": "an answer that thought, then wrote what cannot be read and ended on its own, did not lack room",
+   "input": {
+    "own": 2048,
+    "learned": 0,
+    "left": null,
+    "stop": "stop",
+    "thought": 50,
+    "wrote": true,
+    "reads": false
+   },
+   "expected": {
+    "first": 2048,
+    "second": null
+   }
+  },
+  {
    "fn": "unreadable_kind",
    "name": "words that are not the JSON asked for",
    "input": {

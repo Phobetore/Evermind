@@ -195,6 +195,8 @@ def pass_due(messages: list[dict], memory_position: int | None, auto_memory: obj
 
 async def is_due(db: aiosqlite.Connection, convo_id: str) -> bool:
     settings = await settings_repo.get_all(db)
+    # Also in ``pass_due``, which the browser edition calls on its own: checked here first, a memory
+    # switched off costs no read of the conversation after each reply.
     if settings.get("auto_memory") is False:
         return False
     convo = await convo_repo.get(db, convo_id, with_messages=False)
