@@ -61,9 +61,10 @@ function pricesOf(entry: Listed | null): Pick<Line, "model_name" | "price_in" | 
 }
 
 /** How a call ended, for what its reader knows better than its events. `wrote`: whether anything of it is
- *  used, where that takes more than words having come. `error`: what was thrown in place of its end.
- *  `unheard`: the host was not read to its end, and what is said here comes from elsewhere. */
-type How = { stopped?: boolean; wrote?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean };
+ *  used, where that takes more than words having come. `cut`: it did not end on its own, being closed where it
+ *  was seen to repeat itself. `error`: what was thrown in place of its end. `unheard`: the host was not read to
+ *  its end, and what is said here comes from elsewhere. */
+type How = { stopped?: boolean; wrote?: boolean; cut?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean };
 
 /** The line of one call, as its reader tells it. */
 export type Recording = {
@@ -120,7 +121,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         ...line, ended_at, outcome, model_id: served ?? model, model_served: served,
         model_name: prices.model_name, price_in: prices.price_in, price_out: prices.price_out, price_source: prices.price_source,
         tokens_in: tokens.tokens_in, tokens_out: tokens.tokens_out, tokens_reasoning: tokens.reasoning, tokens_source: tokens.source,
-        cost, cost_source, cut: figures.cut, usage_raw: last?.usage?.said ?? null,
+        cost, cost_source, cut: figures.cut || how.cut === true, usage_raw: last?.usage?.said ?? null,
       },
       heard: !how.unheard && outcome !== "refused" && (tokens.source === "server" || cost_source === "reported"),
       sent: figures.sent,
@@ -182,7 +183,8 @@ export const takenOver = (who: Who, turn: TurnRecord): Recording | null => turn.
  *  story could be read; `last`: how the turn failed, when it did. */
 export function endedByStory(call: Recording, turn: TurnRecord, message: Message | undefined, last: TurnRoot["last"]): void {
   const version = turn.base.index;
-  const { interrupted, ceiling, usage } = (message?.meta ?? {}) as Record<string, unknown>;
+  const { interrupted, ceiling, repeated, usage } = (message?.meta ?? {}) as Record<string, unknown>;
+  const marked = (marks: unknown) => Object.hasOwn((marks ?? {}) as object, String(version));
   const cutShort = Array.isArray(interrupted) && interrupted.includes(version);
   // More of a reply is in one version with what it goes on with: only its root tells the two apart.
   if (message && turn.mode !== "continue") call.hears({ type: "whole", text: message.variants[version] || turn.partial });
@@ -190,11 +192,11 @@ export function endedByStory(call: Recording, turn: TurnRecord, message: Message
   else if (message) {
     const { prompt, completion, model } = (usage ?? {}) as Record<string, unknown>;
     call.hears({
-      type: "done", stop: Object.hasOwn((ceiling ?? {}) as object, String(version)) ? STOPPED_FOR_LENGTH : null,
+      type: "done", stop: marked(ceiling) ? STOPPED_FOR_LENGTH : null,
       usage: { ...NO_USAGE, input: count(prompt), output: count(completion) }, model: typeof model === "string" ? model : null,
     });
   }
-  call.ended({ stopped: cutShort && !last, wrote: true, unheard: true });
+  call.ended({ stopped: cutShort && !last, wrote: true, cut: marked(repeated), unheard: true });
 }
 
 /** The events of a call as they go by, each heard for its line too, which ends if reading them throws. */

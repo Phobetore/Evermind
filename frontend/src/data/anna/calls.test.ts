@@ -5,6 +5,7 @@ import { kept } from "./fake/spendPage";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
 import { openWindow } from "./fake/window";
 import { endedOf, modelsServed, totalFromMeta } from "./metaRules";
+import { csvOf } from "./spendingRules";
 import type { Line } from "./spendLines";
 
 // Every call this edition makes to a model leaves one line of Spending, and only one: as many as the host
@@ -18,6 +19,8 @@ const ASKED = "qwen3.8-flash";
 const COUNTED = { prompt: 2_091, completion: 83 };
 const PAID = (2_091 * 129 + 83 * 405) / 1e6;
 const energy = (read: number, wrote: number) => (read * 129 + wrote * 405) / 1e6;
+/** A model that says the same again and again. */
+const LOOPS: Script = { pieces: Array.from({ length: 80 }, () => "Elle nous a appelés. Elle nous a aidés. ") };
 
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 10, 30, 10) });
@@ -230,13 +233,25 @@ describe("a reply", () => {
   test("ended at the person's next line, or at its repeat, is whole: nobody stopped it", async () => {
     const { store, a, id } = await scene();
     await reply(store, a, id, { pieces: ["Bread.\nAlex: ", "Thank you."], every: 2 * SECOND });
-    const loop = "Elle nous a appelés. Elle nous a aidés. ";
-    await reply(store, a, id, { pieces: Array.from({ length: 80 }, () => loop) });
+    await reply(store, a, id, LOOPS);
     await quiet();
     const [first, second] = await onceEach(store);
     expect([first, second]).toMatchObject([{ outcome: "whole", tokens_source: "estimated" }, { outcome: "whole", tokens_source: "estimated" }]);
     // Every word that came was paid for, kept or not.
     expect(second.tokens_out).toBeGreaterThan(estimateTokens((await a.story.read(id))!.messages.at(-1)!.content));
+  });
+
+  test("stopped for repeating itself is cut, as more of one is, and the file says so: it did not end on its own", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id, { pieces: ["Bread.\nAlex: ", "Thank you."], every: 2 * SECOND });
+    store.model.queue("run", LOOPS);
+    await a.data.turns.start({ conversation_id: id, mode: "continue" });
+    await until(ended(store, id));
+    await reply(store, a, id, LOOPS);
+    await quiet();
+    const lines = await onceEach(store);
+    expect(lines.map(({ purpose, outcome, cut }) => [purpose, outcome, cut])).toEqual([["reply", "whole", false], ["continue", "whole", true], ["reply", "whole", true]]);
+    expect(csvOf(lines, null, null).trim().split("\r\n").slice(1).map((row) => row.split(",")[5])).toEqual(["whole", "cut", "cut"]);
   });
 
   test("by a plain stream, where the host gives no session, says the Energy it took", async () => {
@@ -347,6 +362,14 @@ describe("the pen", () => {
     for (const kind of ["model_empty", "model_only_thought", "model_error"]) expect(await refusal(a.data.turns.impersonate(id))).toMatchObject({ kind });
     await quiet();
     expect((await onceEach(store)).map(({ outcome, cut, cost }) => [outcome, cut, cost === PAID])).toEqual([["empty", false, false], ["empty", true, true], ["failed", false, false]]);
+  });
+
+  test("stopped for repeating itself is cut too", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("stream", LOOPS, { pieces: ["I wave."] });
+    for (let i = 0; i < 2; i++) await settled(a.data.turns.impersonate(id));
+    await quiet();
+    expect((await onceEach(store)).map(({ outcome, cut }) => [outcome, cut])).toEqual([["whole", true], ["whole", false]]);
   });
 
   test("refused for its price and asked again is two lines", async () => {
@@ -632,6 +655,17 @@ describe("a turn whose window closed", () => {
     expect((await onceEach(store)).at(-1)).toMatchObject({
       outcome: "whole", model_id: SERVED, tokens_in: 2_091, tokens_out: 83, tokens_source: "server", cost: (2_091 * 200 + 83 * 800) / 1e6, variant: mode === "regenerate" ? 1 : 0,
     });
+  });
+
+  test.each<[string, Script, boolean]>([
+    ["ran into its ceiling", { pieces: ["Fresh ", "bread"], stop: "maxTokens", usage: COUNTED }, true],
+    ["was stopped for repeating itself", LOOPS, true],
+    ["ended on its own", { pieces: ["Fresh ", "bread."], usage: COUNTED }, false],
+  ])("after a reply that %s was written, says of its line whether it was cut", async (_, script, cut) => {
+    const { store, b, id } = await wroteThenClosed("send", script);
+    await seen(b, id);
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "whole", cut }]);
   });
 
   test("after a reply cut by a failure was written, ends its line as failed, what it says estimated", async () => {
