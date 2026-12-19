@@ -95,13 +95,15 @@ async def test_a_character_deleted_here_is_still_known_to_have_come(start):
 async def test_an_id_is_remembered_once_for_each_kind_of_a_storage(start):
     await start()
     await start(MIGRATION)
-    imported()
-    imported(kind="persona")
+    for kind in ("character", "persona", "conversation", "way"):
+        imported(kind=kind)
+    assert len(rows("SELECT kind FROM imported_ids")) == 4
 
     with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
         imported(local="another")
-    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
-        imported(kind="message")
+    for kind in ("message", "fact", "image", "Way", ""):
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            imported(kind=kind)
 
 
 async def test_the_release_before_starts_on_the_migrated_database(start, monkeypatch, tmp_path):
