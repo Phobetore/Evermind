@@ -493,6 +493,37 @@ def _counted_before(messages: list[dict], call: dict, leaving: dict | None) -> l
     return found[-2:]
 
 
+def _still(stats: dict, first: int) -> float:
+    """How much of a prompt (0 to 1) reads the same from one reply to the next, which is all its
+    service's cache can hold of it: all of it while the story is sent from its ``first`` message,
+    but for its end; once the oldest are left out it moves at each reply, and only the card stays.
+    By the position, as a greeting moved into the system message is one message less and left out
+    of nothing."""
+    if stats["oldest_visible"] <= first:
+        return 1.0
+    return stats["parts"]["card"] / stats["used_tokens"]
+
+
+def _goes_on(messages: list[dict], call: dict, way: dict) -> bool:
+    """Whether a prompt begins as the last one its server counted in the story did, the version
+    being written again included: of the same AI and model, under the same way, which rereads as
+    many messages. The first of a story, of an AI or of a way does not: its beginning may be in no
+    cache yet. A reply that does not say its way, stored before it was kept or written elsewhere,
+    is judged by what it reread; one whose meta cannot be read says nothing."""
+    for message in reversed(messages):
+        meta = message.get("meta")
+        if not isinstance(meta, dict):
+            continue
+        usage, context = meta.get("usage"), meta.get("context")
+        if (message["role"] == "assistant" and isinstance(usage, dict)
+                and isinstance(context, dict)):
+            return (usage.get("model_id") == call["model_id"]
+                    and usage.get("model") == call["model"]
+                    and context.get("history_limit") == way["history_limit"]
+                    and context.get("way") in (None, way["id"]))
+    return False
+
+
 def _cut_short(message: dict) -> list[int]:
     """Which versions of a reply were cut short, by their index."""
     return (message.get("meta") or {}).get("interrupted") or []
@@ -926,7 +957,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         return failure
 
     perf = turn_perf(started_at, first_token_at, time.monotonic(), usage, "".join(chunks))
-    context = turn_context(payload.stats, call["reserve"], way["history_limit"])
+    # The way, for the next reply to know whether it begins as this one did (_goes_on).
+    context = {**turn_context(payload.stats, call["reserve"], way["history_limit"]),
+               "way": way["id"]}
     ending = {"perf": perf, "context": context}
     if kept is not None:
         # Stopped for repeating itself: neither cut short by anyone nor at its ceiling, even when
@@ -943,7 +976,9 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             # One cut at its ceiling, or a continuation, has no length of its own.
             length=None if at_ceiling or continue_mode else way["reply_length"],
             visible="".join(chunks),
-            earlier=_counted_before(messages, call, target))
+            earlier=_counted_before(messages, call, target),
+            still=_still(payload.stats, history[0]["position"] if history else 0),
+            anew=not _goes_on(messages, call, way))
         if counts := learning.counts_of(figures.usage):
             ending["usage"] = {"prompt": counts[0], "completion": counts[1],
                                "model_id": call["model_id"], "model": call["model"]}

@@ -38,3 +38,17 @@ def counts_of(usage: dict) -> tuple[int, int | None] | None:
     if completion is not None and completion < 0:
         completion = None
     return prompt, completion
+
+
+def cached_of(usage: dict) -> int | None:
+    """What the server read of the prompt from its cache, as it counted it:
+    prompt_tokens_details.cached_tokens, else cache_read_input_tokens. None when it does not say,
+    which is not 0: such a server may well have a cache."""
+    if not isinstance(usage, dict):
+        return None
+    details = usage.get("prompt_tokens_details")
+    said = details.get("cached_tokens") if isinstance(details, dict) else None
+    for count in (_whole(said), _whole(usage.get("cache_read_input_tokens"))):
+        if count is not None and count >= 0:
+            return count
+    return None

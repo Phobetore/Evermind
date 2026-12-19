@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import inspect
 import json
 import uuid
 from contextlib import asynccontextmanager
@@ -17,6 +18,8 @@ from app.providers.base import ProviderEvent
 from app.providers.openai_compat import OpenAICompatProvider
 from app.services import calls, card_assistant, limits, memory_service, turns
 
+# The hooks by which a test that hangs says where.
+from .hangs import pytest_configure, pytest_runtest_protocol, pytest_unconfigure  # noqa: F401
 from .helpers import add_model
 
 # A 1x1 image, for the tests that send one.
@@ -69,19 +72,21 @@ def _nothing_learned_of_models_by_another_test():
     limits.forget()
 
 
-@pytest.fixture(autouse=True)
-async def _no_read_left_running():
-    # A read of an AI's limits after a reply runs in the background, on the test's database: it
-    # ends before the test's folder goes.
+@pytest.fixture()
+async def _background_work_ended():
+    # A call's row is written beside it, and a read of an AI's limits runs after a reply, both on
+    # the test's database: they end before the test's folder goes.
     yield
+    await calls.drain()
     await limits.drain()
 
 
 @pytest.fixture(autouse=True)
-async def _no_call_record_left_running():
-    # A call's row is written beside it, on the test's database: written before the folder goes.
-    yield
-    await calls.drain()
+def _no_background_work_left(request):
+    # Around an asynchronous test alone: the others leave none, and each loop made for one keeps a
+    # port of the computer for minutes. Windows out of ports has the next loop wait for ever.
+    if inspect.iscoroutinefunction(request.function):
+        request.getfixturevalue("_background_work_ended")
 
 
 def _unreachable(request: httpx.Request) -> httpx.Response:

@@ -77,8 +77,13 @@ async def test_what_3_11_0_sent_is_sent_again(tmp_path):
         for conn_id, calls in recorded[variant].items():
             assert set(sent[conn_id]) == set(calls), (variant, conn_id)
             for call, body in calls.items():
-                # But for the pen's own ceiling, which 3.11.1 names.
-                assert same(pen_as_changed(body), sent[conn_id][call]), (variant, conn_id, call)
+                # But for the pen's own ceiling, which 3.11.1 names, and the way a reply was played
+                # under, which 3.13.1 keeps beside it.
+                now = sent[conn_id][call]
+                if call == "turn_context":
+                    assert isinstance(now["way"], str) and now["way"], (variant, conn_id)
+                    now = {key: value for key, value in now.items() if key != "way"}
+                assert same(pen_as_changed(body), now), (variant, conn_id, call)
 
 
 def test_the_recording_is_whole():

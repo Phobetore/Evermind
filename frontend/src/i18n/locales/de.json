@@ -243,6 +243,7 @@
       "capped": "{name} behält eine Obergrenze von {tokens:grouped} Tokens pro Antwort, in all ihren Unterhaltungen: Lange Antworten würden abgeschnitten.",
       "cappedOther": "Antworten werden bei {tokens:grouped} Tokens abgeschnitten, solange ihre Obergrenze nicht aufgehoben ist.",
       "lengthGuessed": "Für eine KI, die noch nicht geantwortet hat, ist die Länge der Antworten angenommen.",
+      "notPlayed": "Eine KI, mit der Sie länger nicht auf diese Spielweise gespielt haben, kann zu hoch geschätzt sein, bis ihre nächsten Antworten da sind.",
       "otherModel": "Anderes Modell…",
       "manage": "KI-Modelle verwalten",
       "switched": "{name} antwortet ab jetzt.",
@@ -1035,6 +1036,11 @@
     "inPlay": "Im Spiel kommt eine Antwort meist in {seconds}\u00a0s (Ihre letzten {count}).",
     "paidMore": "Ihre letzten {count} Antworten haben das {ratio}-Fache dieses Preises gekostet: {service} hat einen teureren Anbieter antworten lassen. Die Schätzungen berücksichtigen das.",
     "paidLess": "Ihre letzten {count} Antworten haben {percent}\u00a0% weniger als dieser Preis gekostet. Die Schätzungen berücksichtigen das.",
+    "cachedLess": {
+      "short": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten kurzen Antworten zu urteilen. Die Schätzungen berücksichtigen das.",
+      "medium": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten mittellangen Antworten zu urteilen. Die Schätzungen berücksichtigen das.",
+      "long": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten langen Antworten zu urteilen. Die Schätzungen berücksichtigen das."
+    },
     "listedByOpenRouter": "Von OpenRouter angegebener Preis; der Anbieter, der antwortet, kann mehr berechnen.",
     "empty": {
       "title": "Noch keine KI",
@@ -1422,6 +1428,7 @@
       "referenceSome_one": "Für eine Geschichte ab {count:grouped} Nachricht: so viel liest diese Spielweise erneut.",
       "priceNow": "Beim jetzigen Stand dieser Geschichte; der Preis wächst mit ihr.",
       "guessedLength": "Die Länge der Antworten ist angenommen, bis die ersten Antworten dieser KI sie gemessen haben.",
+      "notPlayed": "Eine Spielweise, die Sie mit dieser KI länger nicht gespielt haben, kann zu hoch geschätzt sein, bis ihre nächsten Antworten da sind.",
       "noAi": "Fügen Sie eine KI hinzu, um zu sehen, was sie lesen würde.",
       "untold": "{name} sagt nicht, wie viel sie auf einmal liest: Was sie erneut lesen würde, lässt sich nicht zeigen.",
       "askedOnly": "Liest bis zu {count:grouped} Nachrichten erneut.",

@@ -266,11 +266,12 @@ def _in_a_database(fill, read):
     return asyncio.run(run_it())
 
 
-def reply_lesson(call, model, current, counts, estimate, length, visible, earlier):
+def reply_lesson(call, model, current, counts, estimate, length, visible, earlier, cache=None):
     """What a whole reply teaches its AI, and the cut it reads: what a browser keeps as an object,
     the averages of its replies, is read back from the text the server writes them as."""
     sets, cut = learning.reply_lesson(call, model, current, counts, estimate=estimate,
-                                      length=length, visible=visible, earlier=earlier)
+                                      length=length, visible=visible, earlier=earlier,
+                                      cache=cache)
     if "reply_tokens_avg" in sets:
         sets = {**sets, "reply_tokens_avg": json.loads(sets["reply_tokens_avg"])}
     return {"sets": sets, "cut": cut}

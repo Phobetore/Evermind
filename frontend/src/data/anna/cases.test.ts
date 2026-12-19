@@ -121,7 +121,10 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   reply_lesson: (i) => learning.replyLesson(
     i.call as { token_ratio: number | null; context_size: number }, i.model as learning.ModelRow, i.current as learning.ModelRow,
     i.counts as [number, number | null] | null,
-    { estimate: i.estimate as number, length: i.length as string | null, visible: i.visible as string, earlier: i.earlier as learning.Earlier },
+    {
+      estimate: i.estimate as number, length: i.length as string | null, visible: i.visible as string, earlier: i.earlier as learning.Earlier,
+      cache: i.cache as Parameters<typeof learning.replyLesson>[4]["cache"],
+    },
   ),
   counted_before: (i) => countedBefore(i.messages as Rows, i.call as { model_id: string; model: string }, i.leaving as string | null),
   counts_of: (i) => learning.countsOf(i.usage),
@@ -159,6 +162,32 @@ describe("the server's recorded cases the page plays", () => {
     // Every model the page checks is played.
     const models = new Set(loaded[0].cases.map((c) => c.input.model));
     expect([...models].sort()).toStrictEqual(Object.keys(CHECKS).sort());
+  });
+});
+
+/** Frozen in depth, as the store hands what it keeps to a change. */
+function frozen<T>(value: T): T {
+  if (typeof value === "object" && value !== null) Object.values(Object.freeze(value)).forEach(frozen);
+  return value;
+}
+
+describe("what a reply teaches, on averages kept as the page keeps them", () => {
+  // The cases hold them as the text the server writes; the page keeps the object it reads.
+  const kept = casesOf("learning_rules.json").filter((c) => c.fn === "reply_lesson"
+    && typeof (c.input.current as learning.ModelRow).reply_tokens_avg === "string");
+
+  it("is the same, and nothing given is changed", () => {
+    let played = 0;
+    for (const c of kept) {
+      const current = c.input.current as learning.ModelRow;
+      const averages = learning.replyAverages(current);
+      // One that cannot be read is no object to keep.
+      if (!Object.keys(averages).length) continue;
+      const input = frozen({ ...c.input, current: { ...current, reply_tokens_avg: averages } });
+      expect(ADAPTERS.reply_lesson(input), c.name).toStrictEqual(c.expected);
+      played += 1;
+    }
+    expect(played).toBeGreaterThan(15);
   });
 });
 

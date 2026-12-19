@@ -58,10 +58,8 @@ def is_free(model: dict, service: dict) -> bool:
 
 def _measured(average) -> int | None:
     """A length its replies measured, rounded; None until one has."""
-    if (isinstance(average, dict) and isinstance(average.get("n"), int) and average["n"] >= 1
-            and isinstance(average.get("avg"), int | float)):
-        return round(average["avg"])
-    return None
+    measured = ai_call.average_of(average)
+    return None if measured is None else round(measured)
 
 
 def to_out(model_row, service_row, conversation_count: int = 0,
@@ -70,8 +68,9 @@ def to_out(model_row, service_row, conversation_count: int = 0,
     """Public shape: the key never leaves, only its end. ``room`` is the reply room of the way
     offered to new conversations, which its notices weigh. ``per100``: what a hundred of its
     replies cost, measured (repositories/calls.py, per100_all); None under 20. ``paid``: what its
-    replies were charged against their price (paid_all); None under 5. ``speed``: how long a reply
-    takes in play (speed_all); None under 5."""
+    replies were charged against their price, in all, for what they read and for what they wrote
+    (paid_all); None under 5. ``speed``: how long a reply takes in play (speed_all); None
+    under 5."""
     model, service = dict(model_row), dict(service_row)
     family = _family(service)
     counted = ai_call.window(model, family=family)
@@ -93,6 +92,8 @@ def to_out(model_row, service_row, conversation_count: int = 0,
         "output_read": model["output_read"],
         "reasons": None if model["reasons"] is None else bool(model["reasons"]),
         "price": {"read_in": model["price_in"], "read_out": model["price_out"],
+                  # As a cost is worked out: none beside a price typed, nor when none was read.
+                  "read_cache": pricing_of(model).cache_read,
                   "own_in": model["price_own_in"], "own_out": model["price_own_out"],
                   "varies": bool(model["price_varies"]), "paid": paid},
         "free": is_free(model, service),
@@ -105,6 +106,14 @@ def to_out(model_row, service_row, conversation_count: int = 0,
         "margin": ai_call.margin_for(model, counted.tokens),
         "token_ratio": model["token_ratio"] if model["token_ratio_n"] else None,
         "reply_tokens": {length: _measured(averages.get(length)) for length in ways.REPLY_ROOM},
+        # By length, as each way sends its own prompt: what the cache holds of one, it does not
+        # of another.
+        "reply_cached": {length: ai_call.cached_share(averages, length)
+                         for length in ways.REPLY_ROOM},
+        # A share not known is said apart: of a length not answered at, or of a server that does
+        # not speak of its cache, of which no reply will say more.
+        "cache_silent": {length: ai_call.cache_silent(averages, length)
+                         for length in ways.REPLY_ROOM},
         "thinking_allowance": ai_call.thinking_allowance(model),
         "thinking_measured": _measured(averages.get("thinking")) is not None,
         # What its thinking took a reply, which each length above counts in: the page scales only
