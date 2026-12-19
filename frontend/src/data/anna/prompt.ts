@@ -155,16 +155,16 @@ export function chatInput(
 }
 
 /** The prompt of a turn under the conversation's way, with what the host's model is given: the
- *  max tokens the turn sends (null: none), the room the prompt kept for the reply and the ratio
- *  it was counted at. `learned`: what the model's replies taught, null for one never measured. */
+ *  max tokens the turn sends (null: none), those it is asked again with when that is refused for its
+ *  price, the room the prompt kept for the reply and the ratio it was counted at. `learned`: what the model's replies taught, null for one never measured. */
 export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], fold = false, learned: ModelRow | null = null, continuing = false): {
-  payload: PromptPayload; sent: number | null; reserve: number; ratio: number | null; way: Way;
+  payload: PromptPayload; sent: number | null; bounded: number; reserve: number; ratio: number | null; way: Way;
 } {
   const way = wayFor(inputs.conversation, inputs.settings);
-  const { sent, connection } = hostReply(way.reply_room, learned);
+  const { sent, bounded, connection } = hostReply(way.reply_room, learned);
   return {
-    payload: buildChatPayload(chatInput(inputs, history, { connection, way, fold, continuing })), sent, reserve: connection.max_tokens,
-    ratio: connection.token_ratio, way,
+    payload: buildChatPayload(chatInput(inputs, history, { connection, way, fold, continuing })), sent, bounded,
+    reserve: connection.max_tokens, ratio: connection.token_ratio, way,
   };
 }
 

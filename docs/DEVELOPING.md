@@ -267,10 +267,20 @@ for the model an earlier reply names, or for the one asked for: that one is taug
 next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
 pass keep nothing that names their model, so they always teach both the one served and the one
 their next ask is built for. The host counts the thinking only when it can: a room that ran out
-before a word was written shows it too. A server sends a model that reasons no ceiling; here a
-card is then given all the window leaves and a pass the room of its second ask, as the platform
-counts a request with none at the most its model can write. Refused for its price, either is
-asked once more in the room it has otherwise.
+before a word was written shows it too. A server sends a model that reasons no ceiling, and so
+does a reply or the pen here; a card is given what the window leaves, up to the most a plain call
+may write (`COMPLETE_MAX`), and a pass the room of its second ask. The platform weighs a request
+by the most it may write, one with no ceiling by the most its model can: any of them refused for
+its price before a word is asked once more, in the room it has for a model that does not reason
+(a reply's is its way's, or what its prompt keeps for it when the way sets none; the pen of one
+that reasons takes a reply's).
+
+A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
+without a frame. No frame of one says that its model reasons: one known to is given five minutes
+for its first word.
+
+A turn's root that is broken, or written by hand, is read as one with no turn: its story opens, and
+the next turn takes its place.
 
 What a row of a list says is in the metadata of its key, written with every write of
 that key, as the platform wipes what a write leaves out: a conversation's line

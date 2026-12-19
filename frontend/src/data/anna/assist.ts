@@ -17,7 +17,9 @@ import { mono } from "./host";
 import { knownToReason, learnReasons, showsThinking } from "./hostModel";
 import { checkWritable, lengthWithin, refused } from "./input";
 import * as kv from "./kv";
-import { DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall } from "./model";
+import {
+  askedBounded, COMPLETE_MAX, DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall,
+} from "./model";
 import { wayOffered } from "./prompt";
 import { keys } from "./schema";
 import { cut, join, type Slice } from "./slices";
@@ -346,9 +348,7 @@ async function readStream(job: Job, request: PlainCall): Promise<Job["failure"]>
 async function write(job: Job, request: PlainCall, room: number, root: AssistRoot): Promise<void> {
   const beats = beating(job);
   job.failure = await readStream(job, request);
-  // The host weighs a request by the most it may write: the wider room can be refused for its price
-  // where a card's own is not.
-  if (job.failure?.kind === "model_no_credit" && job.text === "" && !job.stopped && request.maxTokens! > room) {
+  if (!job.stopped && askedBounded(job.failure?.kind, job.text !== "", request.maxTokens, room)) {
     job.failure = await readStream(job, { ...request, maxTokens: room });
   }
   job.running = false;
@@ -385,12 +385,12 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
     );
   }
   // A ceiling is always sent: without one the host counts the model's own, far past a card. A model
-  // known to reason, which the server sends none, is given all the window leaves: its thinking would
-  // fill a card's room again at every press, each one paid for.
-  const reply = hostReply((await wayOffered()).reply_room);
-  const own = reply.sent ?? reply.connection.max_tokens;
+  // known to reason, which the server sends none, is given what the window leaves, up to the most a
+  // plain call may write: its thinking would fill a card's room again at every press, each one paid for.
+  const own = hostReply((await wayOffered()).reply_room).bounded;
   const room = withRoomForACard({ context_size: HOST_WINDOW, max_tokens: own }, payload).max_tokens;
-  const maxTokens = (await knownToReason(DEFAULT_MODEL)) ? Math.max(room, windowLeft(payload)) : room;
+  const reasons = await knownToReason(DEFAULT_MODEL);
+  const maxTokens = reasons ? Math.max(room, Math.min(windowLeft(payload), COMPLETE_MAX)) : room;
   // A card is written whatever the clock: its date only says when it began.
   const started = await serverTime().then(serverStamp, () => null);
   const id = kv.id32();
@@ -418,7 +418,7 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   jobs.set(id, job);
   job.finished = write(job, {
     system: payload.system, messages: payload.messages.map((m) => ({ role: "user" as const, content: m.content })),
-    model: DEFAULT_MODEL, maxTokens, mark: keys.assist(id),
+    model: DEFAULT_MODEL, maxTokens, mark: keys.assist(id), reasons,
   }, room, root);
   return id;
 }

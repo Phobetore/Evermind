@@ -530,7 +530,8 @@ function saidAgain(r: () => number, ask: Ask): string[] {
  *  sixteen writes nothing, one in sixteen is a minute and more before its first word; some are
  *  stopped by the host's filter or its ceiling, refused at the start or in the stream, or never
  *  leave the host's line. One in eight starts to say the same two sentences again and again, up to its
- *  ceiling. More of a reply says that reply's end again first, nine times in ten. */
+ *  ceiling. More of a reply says that reply's end again first, nine times in ten. One asked with no
+ *  ceiling is refused for its price one time in three. */
 function runScript(r: () => number, ask: Ask): Script {
   const silent = r() < 0.06;
   const n = 1 + Math.floor(r() * 10);
@@ -554,6 +555,7 @@ function runScript(r: () => number, ask: Ask): Script {
   else if (z < 0.045) script.fail = { code: "APP_INVALID_REQUEST", after: -1 };
   else if (z < 0.055) script.fail = { code: "queue_timeout", after: 0 };
   else if (z < 0.065) script.fail = { code: "APP_INVALID_REQUEST", after: 0 };
+  if (ask.maxTokens === null && r() < 0.35) script.fail = { code: "APP_QUOTA_EXCEEDED", after: r() < 0.5 ? -1 : 0 };
   return script;
 }
 
@@ -1813,8 +1815,9 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
   for (const o of ops) if (o.kind === "stop" && o.status === "failed" && o.error === "conflict") say(`S1 op${o.id} stop refused conflict on ${o.conv?.slice(0, 6)}`);
 
   // T2: no run sent twice; no reply asked twice of the model, but for the one second ask after a
-  // first that wrote nothing, over before it, in another session; never two turns of one
-  // conversation at once, a turn stopped counting until its stop was asked.
+  // first that wrote nothing, and the one under a ceiling after a refusal for the price, each once
+  // the one before is over and in another session; never two turns of one conversation at once, a
+  // turn stopped counting until its stop was asked.
   const ids = new Set<string>();
   for (const run of model.runs) {
     if (ids.has(run.run_id)) say(`T2 run ${run.run_id.slice(0, 6)} sent twice`);
@@ -1824,8 +1827,10 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
   for (const run of model.runs) if (run.reply_id) byReply.set(run.reply_id, [...(byReply.get(run.reply_id) ?? []), run]);
   for (const [reply, runs] of byReply) {
     if (runs.length < 2) continue;
-    const [one, two] = [...runs].sort((x, y) => x.at - y.at);
-    const again = runs.length === 2 && one.written === "" && one.until <= two.at && one.session !== two.session;
+    const asked = [...runs].sort((x, y) => x.at - y.at);
+    const dear = (run: (typeof runs)[number]) => run.script.fail?.code === "APP_QUOTA_EXCEEDED" && run.maxTokens === null;
+    const again = asked.filter(dear).length <= 1 && asked.filter((run) => !dear(run)).length <= 2
+      && asked.slice(1).every((run, i) => asked[i].written === "" && asked[i].until <= run.at && asked[i].session !== run.session);
     if (!again) say(`T2 the reply ${reply.slice(0, 6)} asked of the model ${runs.length} times`);
   }
   const byConv = new Map<string, typeof model.runs>();

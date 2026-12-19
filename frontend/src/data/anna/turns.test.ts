@@ -346,6 +346,139 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect((await messagesOf(a, id))[1].meta.unanswered).toMatchObject({ kind: "model_no_credit" });
   });
 
+  /** A host whose credit pays `pays.tokens` at most: a request is weighed by the most it may write,
+   *  one with no ceiling by far more. Refused at its start, or in its stream before a word. `asked`:
+   *  the ceiling of each ask. */
+  function credit(store: FakeStore, how: "start" | "stream", pays: { tokens: number }, says = ["Would ", "have fit."]) {
+    const asked: (number | null)[] = [];
+    store.model.answer("run", ({ maxTokens }) => {
+      asked.push(maxTokens ?? null);
+      return (maxTokens ?? Infinity) > pays.tokens
+        ? { pieces: ["Never read."], fail: { code: "QUOTA_EXCEEDED", after: how === "start" ? -1 : 0 } } : { pieces: says };
+    });
+    return asked;
+  }
+  const reasons = (store: FakeStore) => server(store).storage.set({ key: "hm/qwen3.8-flash", value: { reasons: 1 } });
+
+  test.each<["send" | "regenerate" | "continue", "start" | "stream", string]>([
+    ["send", "start", "Would have fit."], ["send", "stream", "Would have fit."], ["regenerate", "start", "Would have fit."],
+    ["continue", "start", "First. Would have fit."], ["continue", "stream", "First. Would have fit."],
+  ])("a reply of a model known to reason, refused for its price, is asked once more in its way's room: %s, refused at its %s", async (mode, how, kept) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["First."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    await reasons(store);
+    const pays = { tokens: 1024 };
+    const asked = credit(store, how, pays, mode === "continue" ? [" Would ", "have fit."] : undefined);
+    const ask = () => a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "And now?" } : {}) });
+    await ask();
+    await until(() => ended(store, id));
+    expect(asked).toEqual([null, 1024]);
+    expect((await turnOf(store, id)).last).toBeNull();
+    const written = (await messagesOf(a, id)).at(-1)!;
+    expect(written).toMatchObject({ role: "assistant", content: kept });
+    await until(() => [...store.model.sessions.values()].every((s) => s.revoked));
+    // Refused in that room too: said as it was, and asked no more.
+    pays.tokens = 1023;
+    await ask();
+    await until(() => ended(store, id));
+    expect(asked).toEqual([null, 1024, null, 1024]);
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit", mode });
+    const last = (await messagesOf(a, id)).at(-1)!;
+    if (mode === "send") expect(last).toMatchObject({ role: "user", meta: { unanswered: { kind: "model_no_credit" } } });
+    else expect(last.content).toBe(kept);
+  });
+
+  test("a reply refused for its price, whose way leaves its room to the model, is asked once more with what its prompt keeps for it", async () => {
+    const { store, a, id } = await scene();
+    await a.data.ways.update("balanced", { reply_room: null } as never);
+    const asked = credit(store, "start", { tokens: 4096 });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect(asked).toEqual([null, 4096]);
+    expect((await messagesOf(a, id)).at(-1)!.content).toBe("Would have fit.");
+  });
+
+  test("a reply that had begun when the credit ran out keeps its words, and is not asked again", async () => {
+    const { store, a, id } = await scene();
+    await reasons(store);
+    store.model.queue("run", { pieces: ["Some ", "words."], fail: { code: "QUOTA_EXCEEDED", after: 1 } }, { pieces: ["Asked twice."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([null]);
+    expect((await messagesOf(a, id)).at(-1)).toMatchObject({ content: "Some", meta: { interrupted: [0] } });
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit" });
+  });
+
+  test.each(["APP_INVALID_REQUEST", "APP_RATE_LIMITED"])("a reply of a model known to reason refused for another reason, %s, is not asked again", async (code) => {
+    const { store, a, id } = await scene();
+    await reasons(store);
+    store.model.queue("run", { pieces: [], fail: { code, after: -1 } }, { pieces: ["Asked twice."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect(count(a, "run")).toBe(1);
+  });
+
+  test("a reply whose credit ran out while its page slept, its frames gone by the time it reads them back, is not asked again", async () => {
+    const { store, a, id } = await scene();
+    await reasons(store);
+    store.model.queue("run", { pieces: ["Some ", "words, ", "then more."], every: 500, fail: { code: "QUOTA_EXCEEDED", after: 2 } }, { pieces: ["Asked twice."] });
+    await send(a, id, "Hello?");
+    await until(async () => typeof (await turnOf(store, id)).turn?.stream_id === "string");
+    a.host.sleep();
+    await vi.advanceTimersByTimeAsync(20 * MINUTE);
+    a.host.wake();
+    await until(() => ended(store, id));
+    expect((await messagesOf(a, id)).map((m) => m.content)).not.toContain("Asked twice.");
+    expect(store.model.runs).toHaveLength(1);
+  });
+
+  test("a reply refused for its price and one that says nothing to a greeting are each asked once more, the second under the same ceiling", async () => {
+    for (const [first, then] of [["dear", "silent"], ["silent", "dear"]]) {
+      const { store, a, id } = await scene();
+      await reasons(store);
+      const script = { dear: { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: 0 } }, silent: { pieces: [] } } as Record<string, Script>;
+      store.model.queue("run", script[first], script[then], { pieces: ["At last."] }, { pieces: ["Asked four times."] });
+      await send(a, id, "Hello?");
+      await until(() => ended(store, id));
+      expect(store.model.runs.map((run) => run.maxTokens), first).toEqual(first === "dear" ? [null, 1024, 1024] : [null, null, 1024]);
+      expect(store.model.runs.map((run) => run.system.includes("THE SCENE SO FAR")), first)
+        .toEqual(first === "dear" ? [false, false, true] : [false, true, true]);
+      expect((await messagesOf(a, id)).at(-1)!.content).toBe("At last.");
+    }
+  });
+
+  test("a reply asked once more for its price and whose window goes is read back by the next window, never asked a third time", async () => {
+    const { store, a, id } = await scene();
+    await reasons(store);
+    store.model.queue("run", { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } }, { pieces: ["One ", "two ", "three."], every: 2 * SECOND });
+    await send(a, id, "Hello?");
+    await until(async () => (((await turnOf(store, id)).turn?.partial as string | undefined) ?? "") !== "");
+    a.host.halt();
+    const b = await windowOn(store);
+    await until(async () => {
+      await b.data.turns.state(id);
+      return ended(store, id);
+    });
+    expect((await messagesOf(b, id)).at(-1)!.content).toBe("One two three.");
+    expect(store.model.runs).toHaveLength(1);
+    expect(count(b, "run")).toBe(0);
+  });
+
+  test("a reply written by a plain stream, which cannot be read back, waits longer for the first word of a model known to reason", async () => {
+    for (const knows of [true, false]) {
+      const { store, a, id } = await scene();
+      if (knows) await reasons(store);
+      a.host.failNext("session", "permission_denied");
+      store.model.queue("stream", { pieces: ["At last."], firstAfter: 140 * SECOND });
+      await send(a, id, "Hello?");
+      await until(() => ended(store, id));
+      const last = (await messagesOf(a, id)).at(-1)!;
+      expect(last, String(knows)).toMatchObject(knows ? { content: "At last." } : { role: "user", meta: { unanswered: { kind: "model_connection_lost" } } });
+    }
+  });
+
   test("a reply whose live stream breaks is read back whole, and asked for once", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["One ", "two ", "three."], every: 1_000, fail: { code: "transport", after: 1 } });

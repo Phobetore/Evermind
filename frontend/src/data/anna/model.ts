@@ -31,19 +31,23 @@ export const windowLeft = (payload: { system: string; messages: { content?: stri
 
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
- *  turn sends (`sent`, none when null) and the connection its prompt is built on, which keeps
- *  the reserve for the reply. The host's model is counted as an AI that leaves its ceiling to
- *  Evermind, with no most it writes, as the server's `call_for` counts one: with what its replies
- *  taught (`learned`: its ratio, its margin, whether it reasons and how long it thinks), or as
- *  one never measured. */
+ *  turn sends (`sent`, none when null), those it is asked again with when the host refuses that for
+ *  its price (`bounded`: its way's room, or what the prompt keeps for a reply whose way sets none)
+ *  and the connection its prompt is built on, which keeps the reserve for the reply. The host's
+ *  model is counted as an AI that leaves its ceiling to Evermind, with no most it writes, as the
+ *  server's `call_for` counts one: with what its replies taught (`learned`: its ratio, its margin,
+ *  whether it reasons and how long it thinks), or as one never measured. */
 export function hostReply(room: number | null, learned: ModelRow | null = null) {
   const model = learned ?? {};
-  const { sent, reserve } = replyCeiling(
-    { reply_cap_mode: "auto", reply_cap_tokens: null, reasons: model.reasons === 1 ? 1 : null, output_read: null },
+  const given = (reasons: 1 | null) => replyCeiling(
+    { reply_cap_mode: "auto", reply_cap_tokens: null, reasons, output_read: null },
     "generic", false, room, HOST_WINDOW, thinkingAllowance(model),
   );
+  const { sent, reserve } = given(model.reasons === 1 ? 1 : null);
+  const own = given(null);
   return {
     sent,
+    bounded: own.sent ?? own.reserve,
     connection: {
       context_size: HOST_WINDOW,
       max_tokens: reserve,
@@ -66,6 +70,10 @@ export const THINKING_OFF: Thinking = false;
  *  read back instead: the waits the platform recommends, past a slow model's first word. */
 export const FIRST_FRAME_MS = 60_000;
 export const QUIET_MS = 120_000;
+/** How long a plain stream may say nothing before its first word when its model is known to reason:
+ *  no frame of one says that it does, and the room it thinks in, COMPLETE_MAX, takes a slow model
+ *  some thirty tokens a second to fill. */
+export const THINKING_MS = 300_000;
 /** One page of frames every three seconds: twenty a minute, under the thirty the platform allows
  *  each person, which every window of theirs shares. */
 export const FRAMES_EVERY_MS = 3_000;
@@ -98,7 +106,10 @@ export type ModelEvent =
    *  never read back: it may have written, and is never asked again. */
   | { type: "failed"; error: DataError; atStart?: true; unread?: true; stop?: string | null; usage?: Usage; model?: string | null };
 
-export type PlainCall = { system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null };
+/** `reasons`: its model is known to reason, and may say nothing for long before its first word. */
+export type PlainCall = {
+  system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null; reasons?: boolean;
+};
 
 const NO_USAGE: Usage = { input: null, output: null, reasoning: null };
 
@@ -109,6 +120,13 @@ export function stopOf(word: unknown, truncated = false): string | null {
   if (word === "endTurn") return "end_turn";
   return typeof word === "string" && word ? word : null;
 }
+
+/** Whether an answer refused before a word is asked for once more, with at most `bounded` tokens: the
+ *  host weighs a request by the most it may write, one with no ceiling by the most its model can, so
+ *  that it may refuse for its price what it would take under a ceiling. Not when it was sent no more
+ *  than that. */
+export const askedBounded = (kind: string | undefined, wrote: boolean, sent: number | null | undefined, bounded: number): boolean =>
+  kind === "model_no_credit" && !wrote && (typeof sent !== "number" || sent > bounded);
 
 /** Why an answer has nothing written, when how it ended tells: it reasoned, or ran out of room, or
  *  the host withheld it and said so. Null when it has words, or no clue: each caller says that in
@@ -296,13 +314,15 @@ class Reading {
 
 /** A turn of a session: sent once, read live, and read back when the live stream goes quiet,
  *  breaks, or the link comes back. Never sent twice: a run the host may have had is read back.
- *  With no session (`session: null`), the prompt goes by a plain stream instead. */
+ *  With no session (`session: null`), the prompt goes by a plain stream instead, its model known to
+ *  reason or not (`reasons`). */
 export async function* runTurn(a: {
   session: string | null; runId: string; system: string; content: string; model?: string; maxTokens?: number | null;
-  signal: AbortSignal; mark: string | null;
+  signal: AbortSignal; mark: string | null; reasons?: boolean;
 }): AsyncGenerator<ModelEvent> {
   if (a.session === null) {
-    yield* stream({ system: a.system, messages: [{ role: "user", content: a.content }], model: a.model, maxTokens: a.maxTokens, mark: a.mark }, a.signal);
+    const { system, content, model, maxTokens, mark, reasons } = a;
+    yield* stream({ system, messages: [{ role: "user", content }], model, maxTokens, mark, reasons }, a.signal);
     return;
   }
   const host = await connect();
@@ -574,9 +594,9 @@ export async function complete(a: PlainCall): Promise<{ text: string; stop: stri
 }
 
 /** A plain call read as it is written. Its text is the pieces it gave, never the one its end may
- *  carry, which the host leaves out of a long one. A stream that says nothing for `QUIET_MS` is
- *  lost, as a turn's is: one read before a phone locked may say nothing more, not even its end,
- *  and a plain call cannot be read back. */
+ *  carry, which the host leaves out of a long one. A stream that says nothing for `QUIET_MS`, or
+ *  for `THINKING_MS` before the first word of a model known to reason, is lost: one read before a
+ *  phone locked may say nothing more, not even its end, and a plain call cannot be read back. */
 export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
   const host = await connect();
   const whole = new WholeCharacters();
@@ -593,7 +613,8 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
     frames = host.llm.stream(requestOf(a), own.signal, a.mark)[Symbol.asyncIterator]();
     for (;;) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const quiet = new Promise<"quiet">((resolve) => (timer = setTimeout(() => resolve("quiet"), QUIET_MS)));
+      const patience = a.reasons && text === "" ? THINKING_MS : QUIET_MS;
+      const quiet = new Promise<"quiet">((resolve) => (timer = setTimeout(() => resolve("quiet"), patience)));
       let next: IteratorResult<LlmFrame> | "quiet";
       try {
         next = await Promise.race([frames.next(), quiet]);

@@ -36,7 +36,7 @@ export type Script = {
 };
 
 /** What a call asked, for `answer` to pick its script from. */
-export type Ask = { window: string; run_id?: string; content?: string; system?: string; request?: LlmRequest };
+export type Ask = { window: string; run_id?: string; content?: string; system?: string; maxTokens?: number | null; request?: LlmRequest };
 
 export type RunRecord = {
   /** The id of the window that sent it. */
@@ -314,13 +314,14 @@ export class FakeModel {
         throw new ModelError("APP_INVALID_REQUEST", "maxTokens out of range");
       }
       const runId = String(args.run_id);
-      const script = filled(this.scriptFor("run", { window, run_id: runId, content, system: session.system }));
+      const maxTokens = typeof max === "number" ? max : null;
+      const script = filled(this.scriptFor("run", { window, run_id: runId, content, system: session.system, maxTokens }));
       if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message);
       const root = this.rootNaming(runId);
       const run: RunRecord = {
         window, session: String(args.app_session_uuid), run_id: runId, stream_id: uid("strm"),
         system: session.system, content, model: hintOf(args.modelPreferences),
-        maxTokens: typeof max === "number" ? max : null, thinking: args.thinking ?? null,
+        maxTokens, thinking: args.thinking ?? null,
         conv: root?.conv ?? null, reply_id: root?.reply_id ?? null,
         script, at: now, cancelledAt: null, until: now, written: "", status: "queued",
       };
@@ -346,7 +347,10 @@ export class FakeModel {
       const status = this.statusOf(run);
       const shown = now < run.at + run.script.firstAfter && run.cancelledAt === null ? "queued" : now < run.until ? "running" : status;
       const named = !(run.script.namedLate && shown === "queued");
-      return { status: shown, run_id: run.run_id, stream_id: named ? run.stream_id : null, model: run.script.model ?? run.model ?? SERVED };
+      return {
+        status: shown, run_id: run.run_id, stream_id: named ? run.stream_id : null, model: run.script.model ?? run.model ?? SERVED,
+        ...(shown === "failed" && run.script.fail ? { error: { code: run.script.fail.code } } : {}),
+      };
     }
     if (call === "frames") {
       const run = this.byStream(args.stream_id);

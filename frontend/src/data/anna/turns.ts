@@ -30,7 +30,7 @@ import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtF
 import * as kv from "./kv";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
-  cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
+  askedBounded, cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
 } from "./model";
 import { scheduleIfDue } from "./pass";
@@ -82,11 +82,17 @@ function deferred(): Deferred {
   return { promise, settle };
 }
 
-/** The one second ask, the greeting folded into its system prompt: built only when it is made. */
-type Refold = {
+/** What a turn may still be asked again with, each once: the greeting folded into its system prompt,
+ *  and the ceiling a reply refused for its price is sent. `folded` and `capped`: what the ask under
+ *  way is already. Its prompt is built only when it is made. */
+type Again = {
   /** The role of the first message of the prompt first sent. */
   firstRole: string | null;
-  build: () => { system: string; content: string; ceiling: number | null; stats: PromptStats };
+  folded: boolean;
+  capped: boolean;
+  /** The most tokens of a reply refused for its price. */
+  bounded: number;
+  build: (folded: boolean) => { system: string; content: string; ceiling: number | null; stats: PromptStats };
 };
 
 /** The end told of a turn whose reply the storage refuses: what was paid for is never lost without a
@@ -667,15 +673,15 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   if (end.saved === "whole" && reply !== null && failure === null && !gone && answered) scheduleIfDue(T.id);
 }
 
-/** The reply read as it comes, the run being sent once. `again`: the prompt of the one second ask
- *  the server makes, for a model that answered nothing to a story opening on its greeting. */
-async function reading(T: Leading, system: string, content: string, again: Refold | null): Promise<void> {
+/** The reply read as it comes, the run being sent once. `again`: what it may be asked again with,
+ *  when nothing of it was written. */
+async function reading(T: Leading, system: string, content: string, again: Again | null): Promise<void> {
   if (T.dropped) return;
   if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
   T.sent = true;
   const events = runTurn({
     session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling,
-    signal: T.reader.signal, mark: keys.turn(T.id),
+    signal: T.reader.signal, mark: keys.turn(T.id), reasons: T.learned?.reasons === 1,
   });
   return consume(T, events, again);
 }
@@ -695,7 +701,7 @@ const atItsRepeat = (T: Leading, result: Result | null): Result => ({
 
 /** The reply as its events come, then its end. It is looked at for a repeat each time enough of it
  *  has come, and once more when it all came. */
-async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Refold | null): Promise<void> {
+async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Again | null): Promise<void> {
   const started = mono() / 1000;
   let firstAt: number | null = null;
   let result: Result | null = null;
@@ -742,7 +748,8 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Re
   // whatever the host says, before that end is judged.
   if (T.repeat === null && !T.stopped && T.arrived > T.looked && (result?.kind === "done" || T.resumed)) look(T);
   if (T.repeat !== null) result = atItsRepeat(T, result);
-  if (again && !T.stopped && result !== null && askAgain(T, result, again.firstRole)) return refold(T, again);
+  const next = again && !T.stopped && result !== null ? nextAsk(T, result, again) : null;
+  if (next) return askOver(T, next);
   await finish(T, T.stopped ? { kind: "stopped" } : result ?? { kind: "error", error: new DataError("The model's answer stopped coming.", { kind: "model_connection_lost" }) }, started, firstAt);
 }
 
@@ -750,16 +757,25 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Re
  *  why, or its stream refusing the prompt. A run refused at its start is the server's refusal with
  *  a status, which it never asks again; one known failed by its status alone may have written what
  *  was never read back, and is not asked again either. */
-function askAgain(T: Leading, result: Result, firstRole: string | null): boolean {
+function unanswered(T: Leading, result: Result, firstRole: string | null): boolean {
   const silent = result.kind === "done" && whyUnwritten("", result.usage.reasoning ?? 0, result.stop) === null;
   const refused = result.kind === "error" && result.error.kind === "model_error" && !result.atStart && !result.unread;
   return foldAgain(false, T.wrote, T.rec.mode === "continue", T.stopped, silent, refused, firstRole);
 }
 
-/** The second ask: a session for the folded prompt and a run of its own, kept in the root before
- *  it goes, as the first was, so that a page taking it over reads back this one. */
-async function refold(T: Leading, again: Refold): Promise<void> {
-  const next = again.build();
+/** What the turn is asked again with, once nothing of it was written, or null: under a ceiling, when
+ *  what it was sent was refused for its price; else folded, as the server asks it again. */
+function nextAsk(T: Leading, result: Result, again: Again): Again | null {
+  const kind = result.kind === "error" && !result.unread ? result.error.kind : undefined;
+  if (!again.capped && askedBounded(kind, T.wrote, T.ceiling, again.bounded)) return { ...again, capped: true };
+  return !again.folded && unanswered(T, result, again.firstRole) ? { ...again, folded: true } : null;
+}
+
+/** The turn asked again: a session for its prompt and a run of its own, kept in the root before it
+ *  goes, as the first was, so that a page taking it over reads back this one. */
+async function askOver(T: Leading, again: Again): Promise<void> {
+  const next = again.build(again.folded);
+  if (again.capped) next.ceiling = again.bounded;
   const before = T.session;
   const runId = kv.id32();
   T.nextRun = runId;
@@ -781,7 +797,7 @@ async function refold(T: Leading, again: Refold): Promise<void> {
   const out = await keepSession(T, session, { run_id: runId, stream_id: null });
   if (before) void closeSession(before);
   if (T.dropped || T.finished) return;
-  if (out === "kept") return reading(T, next.system, next.content, null);
+  if (out === "kept") return reading(T, next.system, next.content, again);
   T.nextRun = null;
   if (out === "full") return finish(T, { kind: "error", error: new DataError("The storage is full.", { kind: "storage_full" }) }, null, null);
   if (typeof out === "object") return finish(T, { kind: "error", error: asError(out.failed) }, null, null);
@@ -1055,7 +1071,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
   let kept: Promise<Awaited<ReturnType<typeof keepSession>> | null> = Promise.resolve(null);
   let system = "";
   let turnContent = "";
-  let again: Refold | null = null;
+  let again: Again | null = null;
   try {
     // Read once the turn is taken: nothing another page sends can come between. What the model
     // asked for was taught is read with it.
@@ -1102,10 +1118,10 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     T.rec.names = who;
     T.rec.cut_at = prompt.payload.stop;
     again = {
-      firstRole: prompt.payload.messages[0]?.role ?? null,
-      build: () => {
-        const folded = turnPrompt(inputs, history, true, learned, mode === "continue");
-        return { ...sessionPrompt(folded.payload, who), ceiling: folded.sent, stats: folded.payload.stats };
+      firstRole: prompt.payload.messages[0]?.role ?? null, folded: false, capped: false, bounded: prompt.bounded,
+      build: (folded) => {
+        const { payload, sent } = turnPrompt(inputs, history, folded, learned, mode === "continue");
+        return { ...sessionPrompt(payload, who), ceiling: sent, stats: payload.stats };
       },
     };
     // The session opened and kept in the root while the message is added: the turn goes only once
@@ -1440,8 +1456,11 @@ function otherLineAt(raw: string, marks: readonly string[]): number {
  *  is kept of one that repeats itself, fixed where it was seen to; null when it did not. It ends too
  *  where the character's line begins (`marks`), as a reply ends at the person's: the server asks its
  *  model to stop there, which this host cannot be asked, and nothing from there on is kept. Leaving
- *  the stream closes it at the host. A failure on the way gives none of its words. */
-async function readPen(call: PlainCall, typed: string, speaker: string, other: string, marks: readonly string[]) {
+ *  the stream closes it at the host. A failure on the way gives none of its words. `bounded`: the max
+ *  tokens it is asked again with, once, when the host refuses the call for its price. */
+async function readPen(
+  call: PlainCall, bounded: number, typed: string, speaker: string, other: string, marks: readonly string[],
+): Promise<{ raw: string; thought: number; stop: string | null; model: string | null; kept: string | null }> {
   let raw = "";
   let thought = 0;
   let stop: string | null = null;
@@ -1469,7 +1488,10 @@ async function readPen(call: PlainCall, typed: string, speaker: string, other: s
       }
     } else if (event.type === "done" || event.type === "failed") {
       // An end with no words is told as a failure too, with how it ended: the pen's rule says why.
-      if (event.type === "failed" && event.usage === undefined) throw event.error;
+      if (event.type === "failed" && event.usage === undefined) {
+        if (!askedBounded(event.error.kind, raw !== "", call.maxTokens, bounded)) throw event.error;
+        return readPen({ ...call, maxTokens: bounded }, bounded, typed, speaker, other, marks);
+      }
       stop = event.stop ?? null;
       thought = event.usage?.reasoning ?? 0;
       model = event.model ?? null;
@@ -1491,21 +1513,22 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   }
   const way = wayFor(inputs.conversation, inputs.settings);
   const { served, learned } = await learnedFor(inputs.messages);
-  const { sent, connection } = hostReply(way.reply_room, learned);
+  const { sent, bounded, connection } = hostReply(way.reply_room, learned);
   const payload = buildImpersonatePayload({
     character: inputs.character, persona: inputs.persona, conversation: inputs.conversation,
     messages: inputs.messages, connection, history_limit: way.history_limit, draft,
   });
   // The budget and the story are those of a reply; what the pen may write is its own room.
-  const room = penCeiling({ max_tokens: sent, reasons: learned?.reasons });
+  const roomOf = (reply: number | null) => penCeiling({ max_tokens: reply, reasons: learned?.reasons });
+  const room = roomOf(sent);
   const call: PlainCall = {
     system: payload.system,
     messages: payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })),
-    model: DEFAULT_MODEL, maxTokens: room, mark: null,
+    model: DEFAULT_MODEL, maxTokens: room, mark: null, reasons: learned?.reasons === 1,
   };
   const who = names(inputs);
   // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
-  const pen = await readPen(call, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
+  const pen = await readPen(call, roomOf(bounded)!, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
   const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
   // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
   // model that wrote this, so the next press is built for the one the story names.

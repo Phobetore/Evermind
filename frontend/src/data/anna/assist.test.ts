@@ -5,7 +5,7 @@ import { TEXT_MAX } from "./assist";
 import { FakeHost, FakeStore, type Call, type Link } from "./fake/store";
 import { sizeOf } from "./kv";
 import { openWindow } from "./fake/window";
-import { CONTEXT_MARGIN, DEFAULT_MODEL, HOST_WINDOW } from "./model";
+import { COMPLETE_MAX, CONTEXT_MARGIN, DEFAULT_MODEL, HOST_WINDOW } from "./model";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -137,7 +137,7 @@ describe("a card written by the assistant", () => {
     ["that the host did not count", undefined, [], undefined, "model_only_thought"],
     ["written between tags", undefined, ["<think>A thief, ", "or a guard?"], undefined, "model_unreadable"],
     ["written between tags, a word of the card after it", undefined, ["<think>A thief.</think>", '{"name": "Mi'], undefined, "model_unreadable"],
-  ])("a card whose room went in thinking is given all the window leaves at the next press: %s", async (_, model, pieces, reasoning, kind) => {
+  ])("a card whose room went in thinking is given the most a plain call may write at the next press: %s", async (_, model, pieces, reasoning, kind) => {
     const store = new FakeStore();
     const a = await windowOn(store);
     const thinks = { pieces, stop: "maxTokens" as const, model, usage: { prompt: 500, completion: 4096, ...(reasoning ? { reasoning } : {}) } };
@@ -147,9 +147,36 @@ describe("a card written by the assistant", () => {
     expect((await followed(a, await begin(a))).at(-1)!).toMatchObject({ error: null, draft: { name: "Mira" } });
     const [first, second] = store.model.streams.map((s) => s.request);
     expect(first.maxTokens).toBe(4096);
-    const prompt = estimateTokens(second.systemPrompt!) + second.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
-    expect(second.maxTokens).toBe(HOST_WINDOW - prompt - CONTEXT_MARGIN);
-    expect(second.maxTokens).toBeGreaterThan(8192);
+    expect(second.maxTokens).toBe(COMPLETE_MAX);
+  });
+
+  test("a card of a model known to reason, whose brief is long, is given what the window leaves", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+    await begin(a, { prompt: "a".repeat(34_000) });
+    const { systemPrompt, messages, maxTokens } = store.model.streams[0].request;
+    const prompt = estimateTokens(systemPrompt!) + messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+    expect(maxTokens).toBe(HOST_WINDOW - prompt - CONTEXT_MARGIN);
+    expect(maxTokens).toBeGreaterThan(4096);
+    expect(maxTokens).toBeLessThan(COMPLETE_MAX);
+  });
+
+  test("a card whose model is known to reason waits five minutes for its first word, then two for each, one of another model two", async () => {
+    const card = [JSON.stringify(CARD)];
+    const said = async (script: Parameters<FakeStore["model"]["queue"]>[1], knows: boolean) => {
+      const store = new FakeStore();
+      const a = await windowOn(store);
+      if (knows) await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+      store.model.queue("stream", script);
+      return (await followed(a, await begin(a), 15 * MINUTE)).at(-1)!;
+    };
+    const lost = { error: { kind: "model_connection_lost" } };
+    const whole = { error: null, draft: { name: "Mira" } };
+    expect(await said({ pieces: card, firstAfter: 290 * SECOND }, true)).toMatchObject(whole);
+    expect(await said({ pieces: card, firstAfter: 310 * SECOND }, true)).toMatchObject(lost);
+    expect(await said({ pieces: ['{"name": "Mi', 'ra"}'], every: 130 * SECOND }, true)).toMatchObject(lost);
+    expect(await said({ pieces: card, firstAfter: 130 * SECOND }, false)).toMatchObject(lost);
   });
 
   test("an answer of blanks is a card that could not be read, never only thought, as the server says it", async () => {
@@ -175,8 +202,7 @@ describe("a card written by the assistant", () => {
       return (maxTokens ?? Infinity) > pays ? { pieces: [], fail: { code: "quota_exceeded", after: -1 } } : { pieces: [JSON.stringify(CARD)] };
     });
     expect((await followed(a, await begin(a))).at(-1)!).toMatchObject({ error: null, draft: { name: "Mira" } });
-    expect(asked).toEqual([expect.any(Number), 4096]);
-    expect(asked[0]).toBeGreaterThan(8192);
+    expect(asked).toEqual([COMPLETE_MAX, 4096]);
     // Refused in its own room too: said, and asked no more.
     pays = 0;
     expect((await followed(a, await begin(a))).at(-1)!.error).toMatchObject({ kind: "model_no_credit" });
@@ -193,7 +219,7 @@ describe("a card written by the assistant", () => {
     await followed(a, await begin(a), 30 * SECOND);
     expect(await server(store).keys("hm/")).toEqual([]);
     await settled(a.data.characters.assist.start(ask()), 30 * SECOND);
-    expect(store.model.streams[1].request.maxTokens).toBeGreaterThan(8192);
+    expect(store.model.streams[1].request.maxTokens).toBe(COMPLETE_MAX);
   });
 
   test("the model is always sent a ceiling, raised to what a whole card needs", async () => {

@@ -165,6 +165,61 @@ describe("the pen's room", () => {
   });
 });
 
+describe("a pen refused for its price", () => {
+  const dear = (after: number, pieces: string[] = []): Script => ({ pieces, fail: { code: "QUOTA_EXCEEDED", after } });
+  const known = (s: Scene) => server(s.store).set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+  /** The ceiling each press was sent, those refused at their start too. */
+  const ceilings = (s: Scene) => {
+    const asked: (number | null)[] = [];
+    const scripts: Script[] = [];
+    s.store.model.answer("stream", ({ request }) => {
+      asked.push(request!.maxTokens ?? null);
+      return scripts.shift()!;
+    });
+    return { asked, scripts };
+  };
+
+  test.each([["at its start", -1], ["in its stream", 0]])("of a model known to reason is asked once more in a reply's room: refused %s", async (_, after) => {
+    const s = await scene();
+    await known(s);
+    const { asked, scripts } = ceilings(s);
+    scripts.push(dear(after), whole("*Je souris.*"), dear(after), dear(after));
+    expect(await s.press()).toEqual({ text: "*Je souris.*" });
+    expect(asked).toEqual([null, 1024]);
+    // Refused in that room too: said as it was, and asked no more.
+    await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit" });
+    expect(asked).toEqual([null, 1024, null, 1024]);
+  });
+
+  test("whose way leaves its room to the model is asked once more in the pen's own", async () => {
+    const s = await scene();
+    await room(s, null);
+    const { asked, scripts } = ceilings(s);
+    scripts.push(dear(-1), whole("*Je souris.*"));
+    expect(await s.press()).toEqual({ text: "*Je souris.*" });
+    expect(asked).toEqual([null, PEN_ROOM]);
+  });
+
+  test("in its own room, or once it had begun, is not asked again", async () => {
+    const s = await scene();
+    const { asked, scripts } = ceilings(s);
+    scripts.push(dear(-1), dear(1, ["*Je ", "souris.*"]));
+    await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit" });
+    expect(asked).toEqual([PEN_ROOM]);
+    await known(s);
+    await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit" });
+    expect(asked).toEqual([PEN_ROOM, null]);
+  });
+});
+
+test("a pen whose model is known to reason may say nothing for longer than two minutes before its first word, one of another model not", async () => {
+  const s = await scene();
+  s.store.model.queue("stream", whole("*Je souris.*", { firstAfter: 140 * SECOND }), whole("*Je souris.*", { firstAfter: 140 * SECOND }));
+  await expect(s.press()).rejects.toMatchObject({ kind: "model_connection_lost" });
+  await server(s.store).set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+  expect(await s.press()).toEqual({ text: "*Je souris.*" });
+});
+
 describe("what a pen teaches", () => {
   test("a pen that thinks unseen through its room is given the model's room at the next press", async () => {
     const s = await scene();
