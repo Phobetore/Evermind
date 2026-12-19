@@ -175,7 +175,7 @@ test("the host's door reaches nothing the manifest does not grant", async () => 
   expect([...spaces].sort()).toEqual(["agent", "llm", "locale", "storage", "windowUuid"]);
   // The SDK handed on whole, under another name, wrapped or taken apart, would hide every reach
   // above: the bare name stands only where it is received and handed to the door, and before a
-  // member the scan above reads. A `-` or `/` next to it is a word of a string ("anna-apps").
+  // member the scan above reads. A `-` or `/` next to it is a word of an address, not the SDK.
   const KNOWN = ["hostOf(anna: Runtime)", ".then((anna): AnnaHost =>", "hostOf(anna);"];
   let rest = door;
   for (const place of KNOWN) {
