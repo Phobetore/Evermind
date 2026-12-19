@@ -7,14 +7,18 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The shape of the tool's output this reader expects, and the only place that knows it: one line
-// per warning and per error, each led by its level, and a closing line that counts both. Should the
-// tool speak otherwise, the counts no longer agree with the lines read, or the closing line is not
-// found, and the reading fails rather than passing on a text it did not understand.
+// The tool's output, as the version platform.json names under cli was seen to write it, and the
+// only place here that knows it (test/validate/ holds those outputs). A warning is "⚠", its rule, the file and what is wrong (one space after
+// the mark on a screen, two in a file); an error is "✗" and what is wrong; the closing line is
+// "✓ validate passed", followed by "(N warning(s))" when there were warnings, or
+// "✗ validate failed: N error(s)", which does not count the warnings. Should the tool speak
+// otherwise, the closing line is not found or its count no longer agrees with the lines read, and
+// the reading fails rather than passing on a text it did not understand.
 export const SHAPE = {
-  warning: /^\s*(?:[⚠!]\s*)?warn(?:ing)?\b\s*[:-]?\s*(.+)$/i,
-  error: /^\s*(?:[✖✗×]\s*)?error\b\s*[:-]?\s*(.+)$/i,
-  closing: /\b(\d+)\s+errors?\b.*?\b(\d+)\s+warnings?\b/i,
+  warning: /^⚠\s+(\S+:\s.+)$/,
+  error: /^✗ (?!validate\b)(.+)$/,
+  passed: /^✓ validate passed(?: \((\d+) warning\(s\)\))?$/,
+  failed: /^✗ validate failed: (\d+) error\(s\)$/,
 };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -32,10 +36,16 @@ try {
 const warnings = [];
 const errors = [];
 let closing = null;
-for (const line of text.split(/\r?\n/)) {
-  const counts = SHAPE.closing.exec(line);
-  if (counts) {
-    closing = { errors: Number(counts[1]), warnings: Number(counts[2]), line: line.trim() };
+for (const raw of text.split(/\r?\n/)) {
+  const line = raw.trim();
+  const passed = SHAPE.passed.exec(line);
+  if (passed) {
+    closing = { passed: true, count: Number(passed[1] ?? 0), line };
+    continue;
+  }
+  const failed = SHAPE.failed.exec(line);
+  if (failed) {
+    closing = { passed: false, count: Number(failed[1]), line };
     continue;
   }
   const error = SHAPE.error.exec(line);
@@ -50,18 +60,22 @@ for (const line of text.split(/\r?\n/)) {
 const failures = [];
 if (closing === null) {
   failures.push("The tool's closing line is not in its output: a tool that said nothing checked nothing.");
-} else if (closing.errors !== errors.length || closing.warnings !== warnings.length) {
-  failures.push(
-    `The tool's closing line counts ${closing.errors} errors and ${closing.warnings} warnings, and ${errors.length} and ` +
-      `${warnings.length} were read: the tool no longer speaks as this reader expects (SHAPE in warnings.mjs).`,
-  );
+} else {
+  // A pass counts its warnings, a failure its errors.
+  const read = closing.passed ? warnings.length : errors.length;
+  if (closing.count !== read)
+    failures.push(
+      `The tool's closing line (${closing.line}) counts ${closing.count} ${closing.passed ? "warnings" : "errors"}, and ${read} ` +
+        "were read: the tool no longer speaks as this reader expects (SHAPE in warnings.mjs).",
+    );
+  if (!closing.passed) failures.push(`The tool says it failed: ${closing.line}`);
 }
 for (const error of errors) failures.push(`The tool gave an error: ${error}`);
 
 const seen = new Set();
 for (const warning of warnings) {
-  // Every piece of a known warning must be in the line: the API it calls and the permission it
-  // lacks, so that another warning naming one of them is not taken for it.
+  // Every piece of a known warning must be in the line: its rule, the call it saw and the
+  // permission it lacks, so that another warning naming one of them is not taken for it.
   const entry = known.find((candidate) => candidate.all.every((piece) => warning.includes(piece)));
   if (entry) {
     seen.add(entry.id);
