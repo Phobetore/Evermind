@@ -379,8 +379,8 @@ function noteSince(at: string): void {
 }
 
 /** A line down this soon after its call began was there before any other page could look for it: one takes
- *  a call over a minute after its page last gave a sign, or once it has read the whole of its answer.
- *  One that landed later is looked for like any other. */
+ *  a call over a minute after its page last gave a sign, and another tab of its window, which takes it at
+ *  once, looks for it only past this. One that landed later is looked for like any other. */
 export const LANDED_SOON_MS = 5_000;
 
 /** Puts a call's line down as it starts. Not to be waited for, and never rejects: an end that does not
