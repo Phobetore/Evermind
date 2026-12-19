@@ -87,10 +87,9 @@ test("what an interrupted write left two days ago is gone after the app is opene
   expect(await storedKeys(page)).toContain(`c/${convo.id}`);
 });
 
-/** A tab of the edition, once the fake platform is loaded in it. */
+/** A tab of the edition. */
 async function tab(page: Page): Promise<Page> {
   await open(page, "/");
-  await page.waitForFunction(() => !!window.evermindFake);
   return page;
 }
 

@@ -80,8 +80,12 @@ test("a way's figure set on its page is kept, and the way offered is the one a n
   await expect(page.getByRole("group", { name: "Messages reread before each reply" })
     .getByRole("button", { name: "16", exact: true })).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: "Offer Immersive to new conversations" }).click();
-  await expect.poll(() => seed(page, ({ data }) => data.ways.list().then((ways) => ways.default))).toBe("immersive");
+  const offer = page.getByRole("button", { name: "Offer Immersive to new conversations" });
+  await offer.click();
+  // Said once it is kept: a page left before that takes the change away with it.
+  await expect(page.getByText("Offered to new conversations.", { exact: true })).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  expect(await seed(page, ({ data }) => data.ways.list().then((ways) => ways.default))).toBe("immersive");
   const convo = await makeConversation(page);
   expect(convo.play_style).toBe("immersive");
   await open(page, `/chat/${convo.id}`);

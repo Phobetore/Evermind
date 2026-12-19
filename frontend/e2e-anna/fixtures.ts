@@ -2,10 +2,17 @@ import { expect, type Page } from "@playwright/test";
 import type { ModelCall, Script } from "../src/data/anna/fake/model";
 import { AHEAD, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
 
+/** Settled once the edition runs in this page, and the stand-in of the platform with it: the page asks
+ *  for that one once it runs, and the store may have to wait for another tab. */
+async function loaded(page: Page): Promise<void> {
+  await expect(page.locator("html[data-edition=evermind-anna-edition]")).toBeAttached();
+  await page.waitForFunction(() => !!window.evermindFake);
+}
+
 /** The edition at a route of its own: the routes live after the "#". */
 export async function open(page: Page, route = "/"): Promise<void> {
   await page.goto(`/#${route}`);
-  await expect(page.locator("html[data-edition=evermind-anna-edition]")).toBeAttached();
+  await loaded(page);
 }
 
 type Seed = NonNullable<Window["evermindSeed"]>;
@@ -194,7 +201,7 @@ export async function openTab(page: Page, options: { sameWindow?: boolean } = {}
     await tab.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [WINDOW, id ?? ""]);
   }
   await tab.goto(page.url());
-  await expect(tab.locator("html[data-edition=evermind-anna-edition]")).toBeAttached();
+  await loaded(tab);
   return tab;
 }
 
@@ -209,7 +216,7 @@ export async function closeWindow(page: Page, options: { after?: number } = {}):
   await page.close();
   const next = await context.newPage();
   await next.goto(url);
-  await expect(next.locator("html[data-edition=evermind-anna-edition]")).toBeAttached();
+  await loaded(next);
   return next;
 }
 
