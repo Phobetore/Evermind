@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "vitest";
 import type { SpendingDetailOfCard, SpendingDetailOfModel, SpendingDetailOfUse } from "@/types";
-import { csvOf, dayOf, detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
+import {
+  claimOf, clearOf, csvOf, dayOf, detailOf, forgetOf, periodOf, sinceOf, staleOf, summaryOf, totalOf, type Things,
+} from "./spendingRules";
 import { ENERGY, type Line } from "./spendLines";
 
 // What the recorded cases (cases.test.ts) cannot say: what a server has no word for, and what its
@@ -148,9 +150,54 @@ describe("a line opened", () => {
   });
 });
 
+describe("a call left running", () => {
+  const HOUR = 3_600_000;
+  // The host writes its time with no zone, and here its clock is two hours behind the device's.
+  const running = line({ outcome: "running", server_at: `${DAY}T08:00:00.354102`, ended_at: null, tokens_out: 0, cost: null, cost_source: "none" });
+  const began = Date.UTC(2026, 10, 25, 8, 0, 0, 354);
+  const device = Date.parse(running.started_at);
+
+  test("is old by the host's time, whatever the device's clock says", () => {
+    for (const clock of [device - 24 * HOUR, device, device + 24 * HOUR]) {
+      expect(staleOf(running, began + HOUR - 1, clock)).toBe(running);
+      expect(staleOf(running, began + HOUR, clock)).toMatchObject({ outcome: "stopped", ended_at: running.started_at, cost: 0.129, cost_source: "computed" });
+    }
+  });
+
+  test("is not called old while the host's time is not known", () => {
+    expect(staleOf(running, null, device + 24 * HOUR)).toBe(running);
+  });
+
+  test("is old by the device's clock when the host's time was not told as it began", () => {
+    const untold = { ...running, server_at: null };
+    expect(staleOf(untold, began + 24 * HOUR, device + HOUR - 1)).toBe(untold);
+    expect(staleOf(untold, null, device + HOUR).outcome).toBe("stopped");
+  });
+
+  test("is counted, opened, exported and cleared once it is old", () => {
+    const old = staleOf({ ...running, price_in: 250 }, began + HOUR, device);
+    expect(summary([old])).toMatchObject({ calls: 1, total: 0.25, sources: { estimated: 0.25 } });
+    expect(ofModel([old]).calls).toBe(1);
+    expect(csvOf([old], null, null)).toContain(",stopped,");
+    expect(clearOf([old], null).gone.calls).toBe(1);
+  });
+});
+
 test("the times of a file are the device's own when no calendar knows its zone", () => {
   process.env.TZ = "America/Los_Angeles";
   expect(csvOf([line()], null, null, { zone: "Etc/Unknown", comma: false })).toContain(`,${DAY} 02:00:00,`);
+});
+
+test("what forgets, claims, clears or reads old leaves the lines it was given as they are", () => {
+  const given = [line({ outcome: "running" }), line({ purpose: "card", card_id: null, card_name: null, job_id: "job-1" })].map((each) => Object.freeze(each));
+  const lines = Object.freeze(given);
+  const before = structuredClone(lines);
+  forgetOf(lines, NONE, "conversation", "convo-1");
+  claimOf(lines, ["job-1"], "card-9", "Mira", "character");
+  clearOf(lines, null);
+  staleOf(lines[0], null, Date.parse("2027-01-01T00:00:00.000+00:00"));
+  csvOf(lines, null, null);
+  expect(lines).toEqual(before);
 });
 
 test("every amount is in Energy", () => {

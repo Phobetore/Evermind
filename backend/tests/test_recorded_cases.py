@@ -483,8 +483,8 @@ def card_save(stored, request):
     return asyncio.run(run_it())
 
 
-# What the calls of a period add up to, one line of them opened, and their file: the routes of
-# Spending themselves, on the calls of a case.
+# What the calls of a period add up to, one line of them opened, their file, and what clears or
+# renames them: the routes of Spending themselves, on the calls of a case.
 
 def spending_period(first, last, tz, since):
     """The local days a period covers, those of each of its bars and those before it. The browser
@@ -526,6 +526,7 @@ async def _fill_with_calls(db, like, rows, things, settings):
     await db.execute("DELETE FROM settings WHERE key = 'spending_since'")
     for key, value in settings.items():
         await _put(db, "settings", {"key": key, "value": json.dumps(value)})
+    await db.commit()
 
 
 def _spending(ask, like, rows, things, settings, now="2026-12-01T00:00:00.000+00:00",
@@ -599,6 +600,50 @@ def spending_export(like, rows, first, last, tz, sheet, decimal):
     return _spending(ask, like, rows, {}, {})
 
 
+async def _each_call(db, *columns):
+    """The id of each call still there, then what it says in ``columns``."""
+    return [list(row) for row in await (await db.execute(
+        f"SELECT {', '.join(('id', *columns))} FROM calls ORDER BY rowid")).fetchall()]
+
+
+def spending_clear(like, rows, settings, before, tz, dry_run, now):
+    """What it says, and, once it is done, the calls it left."""
+    async def ask(db):
+        said = await spending_router.clear(before, tz, None, dry_run, db)
+        return said if dry_run else {**said, "left": [call for [call] in await _each_call(db)]}
+    return _spending(ask, like, rows, {}, settings, now)
+
+
+def spending_forget(like, rows, things, cut, key):
+    """How many calls it says it changed, then the names each one copied."""
+    async def ask(db):
+        said = await spending_router.forget(schemas.ForgetIn(cut=cut, key=key), db)
+        return {**said, "names": await _each_call(db, "conversation_title", "card_name",
+                                                  "model_name")}
+    return _spending(ask, like, rows, things, {})
+
+
+def spending_claim(like, rows, job_ids, card_id, name, kind):
+    """How many drafts the card took, then the card of each call."""
+    async def ask(db):
+        taken = await calls_repo.claim(db, job_ids, card_id, name, kind)
+        return {"claimed": taken, "cards": await _each_call(db, "card_id", "card_name",
+                                                            "card_kind")}
+    return _spending(ask, like, rows, {}, {})
+
+
+def calls_after_start(like, rows, now):
+    """What the calls say after a start of the server, without what their service may add."""
+    async def ask(db):
+        with (_opened_by(calls, db),
+              patch.object(calls, "_spawn", lambda later, **_: later.close())):
+            await calls.after_start()
+        return await _each_call(db, "started_at", "ended_at", "outcome", "tokens_in",
+                                "tokens_out", "tokens_source", "price_in", "price_out",
+                                "price_source", "cost", "cost_source")
+    return _spending(ask, like, rows, {}, {}, now)
+
+
 def library_order(filenames):
     with tempfile.TemporaryDirectory() as folder:
         for name in filenames:
@@ -651,6 +696,7 @@ FUNCTIONS = {f.__name__: f for f in (
     learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
     call_outcome, call_tokens, call_pricing, call_money, call_cost, call_cut,
     spending_period, spending_summary, spending_total, spending_detail, spending_export,
+    spending_clear, spending_forget, spending_claim, calls_after_start,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import type { Kind } from "@/types";
 import { DataError } from "../errors";
 import type { Cut } from "../types";
 import { checkedAssist } from "./assist";
@@ -111,7 +112,8 @@ const linesOf = (i: Record<string, unknown>): Line[] =>
       // A server's row names its service; a line here has none to name.
       service_name: undefined,
     } as const;
-    return { ...line, day: rules.dayOf(line.started_at, i.tz as string) } as Line;
+    // A case that says no zone is of a rule that reads no day.
+    return { ...line, day: rules.dayOf(line.started_at, (i.tz ?? "UTC") as string) } as Line;
   });
 
 const thingsOf = (things: Record<string, Record<string, unknown>>) => {
@@ -139,6 +141,34 @@ function spendingDetail(i: Record<string, unknown>) {
   const lines = linesOf(i);
   const period = rules.periodOf(i.first as string | null, i.last as string, rules.sinceOf(lines, null, i.now as string, i.tz as string));
   return rules.detailOf(lines, thingsOf(i.things as Parameters<typeof thingsOf>[0]), i.cut as Cut, i.key as string, period, i.listed as number);
+}
+
+function spendingClear(i: Record<string, unknown>) {
+  const { gone, kept } = rules.clearOf(linesOf(i), i.before as string | null);
+  // Once it is done, calls are counted from now, or from the oldest one left.
+  const now = i.now as string;
+  return i.dry_run ? gone : { deleted: gone.calls, since: rules.sinceOf(kept, now, now, i.tz as string).at, left: kept.map(({ id }) => id) };
+}
+
+function spendingForget(i: Record<string, unknown>) {
+  const things = thingsOf(i.things as Parameters<typeof thingsOf>[0]);
+  const { changed, lines } = rules.forgetOf(linesOf(i), things, i.cut as "conversation" | "card", i.key as string);
+  return { forgotten: changed, names: lines.map((line) => [line.id, line.conversation_title, line.card_name, line.model_name]) };
+}
+
+function spendingClaim(i: Record<string, unknown>) {
+  const { changed, lines } = rules.claimOf(linesOf(i), i.job_ids as string[], i.card_id as string, i.name as string, i.kind as Kind);
+  return { claimed: changed, cards: lines.map((line) => [line.id, line.card_id, line.card_name, line.card_kind]) };
+}
+
+/** A server takes every call left running for over as it starts; a page, those too old to be under way:
+ *  the ones of a case all are, by either clock. */
+function afterStart(i: Record<string, unknown>) {
+  const now = Date.parse(i.now as string);
+  return linesOf(i).map((line) => rules.staleOf(line, now, now)).map((l) => [
+    l.id, l.started_at, l.ended_at, l.outcome, l.tokens_in, l.tokens_out, l.tokens_source, l.price_in, l.price_out, l.price_source, l.cost,
+    l.cost_source,
+  ]);
 }
 
 const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
@@ -219,6 +249,10 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   spending_detail: spendingDetail,
   spending_export: (i) => rules.csvOf(linesOf(i), i.first as string | null, i.last as string | null,
     i.sheet ? { zone: i.tz as string, comma: i.decimal === "comma" } : null),
+  spending_clear: spendingClear,
+  spending_forget: spendingForget,
+  spending_claim: spendingClaim,
+  calls_after_start: afterStart,
 };
 
 const casesOf = (name: string) =>

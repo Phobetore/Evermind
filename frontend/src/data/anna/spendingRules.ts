@@ -8,7 +8,8 @@ import type {
   SpendingModelLine, SpendingRest, SpendingUse, SpentTotal,
 } from "@/types";
 import type { Cut } from "../types";
-import { ENERGY, type Line } from "./spendLines";
+import { serverMs } from "./clock";
+import { ENERGY, RUNNING_AT_MOST_MS, type Line } from "./spendLines";
 
 /** Up to a month goes by day; beyond, a day would be too thin a bar on a phone. */
 const DAYS_BY_DAY = 31;
@@ -494,4 +495,54 @@ export function csvOf(lines: readonly Line[], first: string | null, last: string
     .sort((a, b) => byStart(a, b) || byId(a.id, b.id));
   return (sheet ? "\ufeff" : "") + rowOf(COLUMNS, separator)
     + rows.map((line) => rowOf(COLUMNS.map((column) => cellOf(line, column, sheet)), separator)).join("");
+}
+
+/** What a clear takes of some calls, those made before the day `before` or all of them, and those it
+ *  leaves: a call under way stays, its end is still to come. */
+export function clearOf(
+  lines: readonly Line[], before: string | null,
+): { gone: { calls: number; first: string | null; last: string | null }; kept: Line[] } {
+  const goes = (line: Line) => isOver(line) && (before === null || line.day < before);
+  const gone = lines.filter(goes).sort(byStart);
+  return {
+    gone: { calls: gone.length, first: gone[0]?.started_at ?? null, last: gone.at(-1)?.started_at ?? null },
+    kept: lines.filter((line) => !goes(line)),
+  };
+}
+
+/** The lines, those that `which` names saying `said`, and how many they are. */
+const rewritten = (lines: readonly Line[], which: (line: Line) => boolean, said: Partial<Line>): { changed: number; lines: Line[] } =>
+  ({ changed: lines.filter(which).length, lines: lines.map((line) => (which(line) ? { ...line, ...said } : line)) });
+
+/** The money stays, the name copied goes. A character's goes with the titles of the conversations that
+ *  are hers today. A call under way forgets it too. */
+export const forgetOf = (lines: readonly Line[], things: Pick<Things, "conversations">, cut: "conversation" | "card", key: string) =>
+  cut === "conversation"
+    ? rewritten(lines, (line) => line.conversation_id === key, { conversation_title: null })
+    : rewritten(lines, (line) => line.card_id === key || (line.conversation_id !== null && things.conversations.get(line.conversation_id)?.character_id === key),
+      { card_name: null, conversation_title: null });
+
+/** The drafts of a card not saved yet, now that it is: what writing it cost counts under its name. A
+ *  line that already names a card keeps it. */
+export const claimOf = (lines: readonly Line[], job_ids: readonly string[], card_id: string, name: string, kind: Kind) =>
+  rewritten(lines, (line) => line.card_id === null && line.job_id !== null && job_ids.includes(line.job_id), { card_id, card_name: name, card_kind: kind });
+
+/** A line left running for longer than any call lasts, its page closed before its end, read as a server
+ *  writes at its start one left by a process that was killed: stopped, its prompt as it was estimated
+ *  then and at the price copied then, and nothing known of what came. When it ended is not known: its
+ *  start stands for it. Whatever adds the lines up, opens, exports or clears them reads them so.
+ *
+ *  Both clocks in milliseconds. Its age is told by the host's time when it began, and by the device's
+ *  clock, which may have been set since, only when that was not told. While the host's time now is not
+ *  known, null, it is not called old on a guess. */
+export function staleOf(line: Line, serverNow: number | null, deviceNow: number): Line {
+  if (line.outcome !== "running") return line;
+  const began = serverMs(line.server_at);
+  const age = began === null ? deviceNow - Date.parse(line.started_at) : serverNow === null ? 0 : serverNow - began;
+  if (age < RUNNING_AT_MOST_MS) return line;
+  const cost = line.price_source === null || line.price_in === null ? null : (line.tokens_in * line.price_in) / 1e6;
+  return {
+    ...line, outcome: "stopped", ended_at: line.started_at, tokens_out: 0, tokens_source: "estimated",
+    cost, cost_source: cost === null ? "none" : "computed",
+  };
 }
