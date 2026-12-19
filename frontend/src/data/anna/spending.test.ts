@@ -489,3 +489,85 @@ describe("a name taken away", () => {
     expect(await settled(a.spending.summary({}))).toMatchObject({ calls: 41 });
   });
 });
+
+describe("a deletion", () => {
+  const names = (lines: Line[], id: string) =>
+    [...new Set(lines.filter(({ conversation_id }) => conversation_id === id).map(({ conversation_title, card_name }) => `${conversation_title}/${card_name}`))];
+
+  test("deleting a conversation keeps its lines under its title, and the tick forgets it", async () => {
+    const { store, a, id, card } = await scene();
+    const { id: other } = await settled(a.data.conversations.create({ character_id: card, persona_id: null, model_id: null }));
+    for (const each of [id, other]) await reply(store, a, each);
+    await quiet();
+    a.calls.length = 0;
+    await settled(a.data.conversations.remove(id));
+    await quiet();
+    expect(a.calls.filter(({ key }) => key.startsWith("spend/"))).toEqual([]);
+    await settled(a.data.conversations.remove(other, { forgetName: true }));
+    const { conversations, total } = await settled(a.spending.summary({}));
+    expect(total).toBe(2 * PAID);
+    expect(Object.fromEntries(conversations.map((line) => [line[0], [line[1], line[3], line.at(-1)]]))).toEqual({ [id]: ["Hello.", PAID, true], [other]: [null, PAID, true] });
+    expect([names(await linesOf(store), id), names(await linesOf(store), other)]).toEqual([["Hello./Ana"], ["null/Ana"]]);
+  });
+
+  test("forgetting a card forgets her conversations' titles, on the calls that do not name her too, and on the one her deletion stopped", async () => {
+    const { store, a, id, card } = await scene();
+    await seeded(store, [call("2026-12-04", { conversation_id: id, conversation_title: "Hello.", card_id: null, card_name: null, purpose: "memory" }), call("2026-12-04")]);
+    store.model.queue("run", { pieces: Array.from({ length: 60 }, (_, n) => `w${n} `), every: 500 });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 10);
+    await settled(a.data.characters.remove(card, { forgetName: true }));
+    await quiet();
+    const lines = await linesOf(store);
+    expect(lines.filter(({ conversation_id }) => conversation_id === id).map(({ outcome }) => outcome)).toEqual(["whole", "stopped"]);
+    expect(names(lines, id)).toEqual(["null/null"]);
+    expect(names(lines, "convo-1")).toEqual(["At the inn/Serana"]);
+    expect((await settled(a.spending.summary({}))).cards.map((line) => [line[0], line[1], line.at(-1)])).toContainEqual([card, null, true]);
+  });
+
+  test("of a card alone keeps her name, and her conversations' titles", async () => {
+    const { store, a, id, card } = await scene();
+    await reply(store, a, id);
+    await settled(a.data.characters.remove(card));
+    await quiet();
+    expect(names(await linesOf(store), id)).toEqual(["Hello./Ana"]);
+  });
+
+  test("whose names cannot be taken away does not take place, and says why", async () => {
+    const { store, a, id, card } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    a.before = (call, key) => {
+      if (call === "set" && key.startsWith("spend/")) a.host.failNext("set", "quota_exceeded");
+    };
+    expect(await refusal(a.data.conversations.remove(id, { forgetName: true }))).toMatchObject({ kind: "storage_full" });
+    expect(await refusal(a.data.characters.remove(card, { forgetName: true }))).toMatchObject({ kind: "storage_full" });
+    await quiet();
+    expect((await settled(a.data.conversations.get(id))).title).toBe("Hello.");
+    expect((await settled(a.data.characters.get(card))).name).toBe("Ana");
+    a.before = null;
+    await settled(a.data.characters.remove(card, { forgetName: true }));
+    expect(await refusal(a.data.characters.get(card))).toMatchObject({ kind: "not_found" });
+  });
+
+  test("of what is not there takes no name away", async () => {
+    const { store, a } = await scene();
+    const [gone, lost] = ["a".repeat(32), "b".repeat(32)];
+    await seeded(store, [call(TODAY, { conversation_id: gone, card_id: lost })]);
+    expect(await refusal(a.data.conversations.remove(gone, { forgetName: true }))).toMatchObject({ kind: "not_found", resource: "conversation" });
+    expect(await refusal(a.data.characters.remove(lost, { forgetName: true }))).toMatchObject({ kind: "not_found", resource: "character" });
+    expect(names(await linesOf(store), gone)).toEqual(["At the inn/Serana"]);
+  });
+
+  test("a branch copies no line", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    const before = await linesOf(store);
+    const branch = await settled(a.data.messages.branch((await a.story.read(id))!.messages.at(-1)!.id));
+    await quiet();
+    expect(await linesOf(store)).toEqual(before);
+    expect(await settled(a.spending.total({ conversation: branch.id, days: "all" }))).toMatchObject({ calls: 0, total: 0, free: false });
+    expect(await settled(a.spending.total({ conversation: id, days: "all" }))).toMatchObject({ calls: 1, total: PAID });
+  });
+});

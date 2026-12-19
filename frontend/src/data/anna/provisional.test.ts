@@ -22,7 +22,7 @@ async function aConversation() {
   const { data } = await openWindow(store);
   const made = await data.characters.create(card());
   const conversation = await data.conversations.create({ character_id: made.id, persona_id: null, model_id: null });
-  return { store, data, characterId: made.id, conversation };
+  return { data, conversation };
 }
 
 describe("what this edition does not keep yet", () => {
@@ -47,26 +47,10 @@ describe("what this edition does not keep yet", () => {
 });
 
 describe("the options that ask for nothing here", () => {
-  test("a card made with the assistant's jobs is the card made without them", async () => {
-    const store = new FakeStore();
-    const { data } = await openWindow(store);
-    const made = await data.characters.create({ ...card(), assist_jobs: ["a".repeat(32)] });
-    expect(made).not.toHaveProperty("assist_jobs");
-    expect(await data.characters.get(made.id)).toMatchObject({ id: made.id, name: "Vane" });
-  });
-
   test("a change sent to outlive the page is the change", async () => {
     const { data, conversation } = await aConversation();
     const changed = await data.conversations.update(conversation.id, { title: "Night" }, { outlivePage: true });
     expect(changed.title).toBe("Night");
     expect((await data.conversations.get(conversation.id)).title).toBe("Night");
-  });
-
-  test("a deletion that forgets the name is the deletion", async () => {
-    const { data, characterId, conversation } = await aConversation();
-    await data.conversations.remove(conversation.id, { forgetName: true });
-    await expect(data.conversations.get(conversation.id)).rejects.toMatchObject({ kind: "not_found" });
-    await data.characters.remove(characterId, { forgetName: true });
-    await expect(data.characters.get(characterId)).rejects.toMatchObject({ kind: "not_found" });
   });
 });

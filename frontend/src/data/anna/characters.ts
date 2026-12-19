@@ -15,6 +15,7 @@ import { placed, prepare, unnamed, whole as wholeImage, type Prepared, type Stor
 import { assist } from "./assist";
 import { keys } from "./schema";
 import { cut, hashOf, join, type Slice } from "./slices";
+import { forget } from "./spendStore";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import * as turnRoot from "./turnRoot";
@@ -949,8 +950,10 @@ function keepPrint(id: string, set: string, text: string): void {
 
 /** The card is marked, which is the moment of its deletion: from then on neither it nor its
  *  conversations are read: what names a card marked or gone reads as if it were not there. The mark only shrinks the root, so it is written even on a full
- *  storage. What goes with the card goes after, by `finishDeleting`. */
-async function remove(id: string): Promise<void> {
+ *  storage. What goes with the card goes after, by `finishDeleting`. Her calls stay in Spending under her name
+ *  and her conversations' titles, taken away first when they are asked to be: were that to fail, nothing would
+ *  go. */
+async function remove(id: string, options?: { forgetName?: boolean }): Promise<void> {
   if (!isId(id)) throw notFound();
   // Marked already, it is gone for every reader: asked again by a new call, it is not
   // found, as a second DELETE is by the server. A replay of this call is kv.update's.
@@ -959,7 +962,9 @@ async function remove(id: string): Promise<void> {
   // The replies being written for its conversations end first: one listing of the turns, one of
   // the conversations, then each stop at once.
   const [running, lines] = await Promise.all([turnRoot.running(), story.lines()]);
-  await Promise.all(lines.filter((line) => line.character_id === id && running.has(line.id)).map((line) => stopBeforeRemoving(line.id)));
+  const hers = lines.filter((line) => line.character_id === id);
+  await Promise.all(hers.filter((line) => running.has(line.id)).map((line) => stopBeforeRemoving(line.id)));
+  if (options?.forgetName) await forget("card", id, { conversations: new Map(hers.map((line) => [line.id, line])) });
   await kv.update<CardRoot>(keys.character(id), (current) => {
     // Gone since, or marked by another window at the same time: there is nothing more to mark.
     if (!current || current.deleting === true) return undefined;
