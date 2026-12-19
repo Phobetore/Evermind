@@ -290,8 +290,9 @@ listing of each, however many there are, and reads no story and no memory; a mem
 last written before it said so is listed without its count. A branch is numbered
 among the titles of its story, listed as it is written, one branch at a time in a
 page; what the server answers for these is recorded in
-`backend/tests/cases/branches.json` and `list_orders.json`. No write covers two keys:
-two windows that branch one story at the same moment may give one number twice.
+`backend/tests/cases/branches.json` and `list_orders.json`. No write covers two keys: the
+windows of one browser take turns by a lock of the browser (`navigator.locks`), and two devices
+that branch one story at the same moment may give one number twice.
 
 The messages are searched without an index, as on a server, by the same rule
 (`frontend/src/engine/messageSearch.ts`, held to the server's by

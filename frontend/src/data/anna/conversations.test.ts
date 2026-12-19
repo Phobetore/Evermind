@@ -1206,6 +1206,63 @@ describe("a branch", () => {
     expect(titles.sort()).toEqual(["Crypt run (5)", "Crypt run (6)"]);
   });
 
+  /** The locks the windows of one browser share: one holder at a time, in the order they ask. */
+  function locksOf(how: "lends" | "refuses" | "keeps" = "lends") {
+    let last: Promise<unknown> = how === "keeps" ? new Promise(() => {}) : Promise.resolve();
+    const request = (_name: string, { signal }: { signal: AbortSignal }, work: () => Promise<unknown>) => {
+      if (how === "refuses") return Promise.reject(new DOMException("No lock in this frame.", "SecurityError"));
+      const given = new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+        void last.then(resolve);
+      });
+      const done = given.then(work);
+      last = done.catch(() => {});
+      return done;
+    };
+    Object.defineProperty(globalThis.navigator, "locks", { value: { request }, configurable: true });
+  }
+
+  test("two windows of one browser that branch a story at the same instant give each branch a number of its own", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    const v = await windowOn(store);
+    await v.data.conversations.get(told.id);
+    locksOf();
+    const greeting = told.messages![0].id;
+    for (const numbers of [["Crypt run (2)", "Crypt run (3)"], ["Crypt run (4)", "Crypt run (5)"]]) {
+      const made = await Promise.all([w, v].map((one) => one.data.messages.branch(greeting)));
+      expect(made.map((branch) => branch.title).sort()).toEqual(numbers);
+    }
+    // One refused lets the next one go, and is not written a second time.
+    const sets = () => w.calls.filter((c) => c.call === "set" && c.key.startsWith("c/")).length;
+    const before = sets();
+    w.before = (call, key) => {
+      if (call === "set" && key.startsWith("c/")) w.host.failNext("set", "quota_exceeded");
+    };
+    const settled = await Promise.allSettled([w, v].map((one) => one.data.messages.branch(greeting)));
+    expect(settled.map((s) => s.status)).toEqual(["rejected", "fulfilled"]);
+    expect(sets() - before).toBe(1);
+  });
+
+  test.each(["refuses", "keeps"] as const)("a browser that %s its lock holds up no branch for long", async (how) => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    locksOf(how);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      expect(ms).toBe(10_000);
+      const over = new AbortController();
+      setTimeout(() => over.abort(new DOMException("Too long.", "TimeoutError")), 1);
+      return over.signal;
+    });
+    try {
+      expect((await w.data.messages.branch(told.messages![0].id)).title).toBe("Crypt run (2)");
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   test("a branch of a story without a title has none, and lists nothing to number it", async () => {
     const { w, id } = await aCard({ greeting: "Hello." });
     const told = await story(w, id, []);

@@ -463,13 +463,32 @@ export function branchMeta(
   return out;
 }
 
+/** The lock the windows of a browser share while one writes a branch, and how long one waits for it. */
+const BRANCH_LOCK = "evermind-anna-branch";
+const BRANCH_WAIT_MS = 10_000;
+
+/** `write`, while no other window of this browser writes a branch. Past the wait, or in a browser that
+ *  lends no such lock to this frame, it is written all the same. */
+async function aloneInBrowser<T>(write: () => Promise<T>): Promise<T> {
+  const under: { written?: Promise<T> } = {};
+  try {
+    await (globalThis.navigator as Partial<Navigator> | undefined)?.locks?.request(
+      BRANCH_LOCK, { signal: AbortSignal.timeout(BRANCH_WAIT_MS) }, () => (under.written = write()).catch(() => {}),
+    );
+  } catch {
+    // Not lent, or not in time.
+  }
+  return under.written ?? write();
+}
+
 /** The last branch of this page being written, or written. */
 let lastBranch: Promise<unknown> = Promise.resolve();
 
-/** Writes the branches of this page one after the other, each once the titles were listed with the
- *  one before among them: two asked for together are not given the same number. */
+/** Writes the branches of this page one after the other, and of the other windows of its browser, each
+ *  once the titles were listed with the one before among them: two asked for together are not given
+ *  the same number. */
 function afterTheLastBranch<T>(write: () => Promise<T>): Promise<T> {
-  const mine = lastBranch.then(write);
+  const mine = lastBranch.then(() => aloneInBrowser(write));
   lastBranch = mine.catch(() => {});
   return mine;
 }

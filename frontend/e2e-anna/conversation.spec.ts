@@ -106,6 +106,21 @@ test("a message edited, a branch taken, a message deleted with what follows: eac
   await expect(page.locator(`main a[href$="/chat/${convo.id}"]`)).toBeVisible();
 });
 
+test("two tabs that branch a story at the same instant give each branch a number of its own", async ({ page, context }) => {
+  const convo = await conversationWith(page, ["Is anyone there?"]);
+  await seed(page, ({ data }, id) => data.conversations.update(id, { title: "Harbour" }), convo.id);
+  const other = await context.newPage();
+  await other.goto("/seed.html");
+  await other.waitForFunction(() => !!window.evermindSeed && !!window.evermindFake);
+  for (const tab of [page, other]) await tab.evaluate((id) => window.evermindSeed!.data.conversations.get(id), convo.id);
+  const titles: string[] = [];
+  for (let round = 0; round < 4; round++) {
+    titles.push(...await Promise.all([page, other].map((tab) =>
+      tab.evaluate(async (id) => (await window.evermindSeed!.data.messages.branch(id)).title, convo.messages[0].id))));
+  }
+  expect(titles.sort()).toEqual([2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Harbour (${n})`));
+});
+
 test("a branch is told apart from its story by its number, and one that stops at the person's message says so and asks for the reply when they do", async ({ page }) => {
   const convo = await conversationWith(page, ["Tell me.", "Nothing to tell."]);
   await seed(page, ({ data }, id) => data.conversations.update(id, { title: "Harbour night" }), convo.id);

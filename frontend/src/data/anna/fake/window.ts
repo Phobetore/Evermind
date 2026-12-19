@@ -12,6 +12,9 @@ export async function openWindow(
   options: { window?: string; skew?: number; link?: Link } = {},
 ): Promise<{ data: DataSource; host: FakeHost }> {
   vi.resetModules();
+  // Each window a device of its own: the locks some versions of Node lend are for one browser's, and
+  // do not go by a test's clock.
+  Object.defineProperty(globalThis.navigator, "locks", { value: undefined, configurable: true });
   // Reached through its module: the linter would take the bare name for a React hook.
   const page = await import("../host");
   const { data } = await import("../index");
