@@ -153,9 +153,33 @@ const LIBRARY_ACCESSES = [
     // transitions a page applied before a reload; the edition applies none, so it writes nothing.
     why: "react-router reads back view transitions, and the edition has none",
   },
+  {
+    what: "window.sessionStorage",
+    key: null,
+    // The same line reaches for the store before it reads from it: one reach for each read above,
+    // never more, so that a reach of the edition's own does not hide behind it.
+    alongside: { what: "sessionStorage.getItem", key: "remix-router-transitions" },
+    why: "react-router reaches for the store to read back its view transitions",
+  },
 ];
 
 type Access = { what: string; key: string | null; frame: string };
+
+/** The edition's own accesses that no library entry names, or that outnumber the reads they come with. */
+function unnamedAccesses(own: Access[]): Access[] {
+  const same = (one: { what: string; key: string | null }, other: { what: string; key: string | null }) =>
+    one.what === other.what && one.key === other.key;
+  const left = new Map(LIBRARY_ACCESSES.map((known) => [
+    known,
+    known.alongside ? own.filter((access) => same(access, known.alongside!)).length : Infinity,
+  ]));
+  return own.filter((access) => {
+    const known = LIBRARY_ACCESSES.find((entry) => same(entry, access));
+    if (!known || left.get(known)! <= 0) return true;
+    left.set(known, left.get(known)! - 1);
+    return false;
+  });
+}
 
 test("the edition never touches the browser's storage or cookies", async ({ page }) => {
   const accesses: Access[] = [];
@@ -168,14 +192,16 @@ test("the edition never touches the browser's storage or cookies", async ({ page
   await tour(page);
 
   const own = accesses.filter((access) => new URL(access.frame, "http://x").pathname.startsWith("/assets/"));
-  const unnamed = own.filter((access) => !LIBRARY_ACCESSES.some((known) => known.what === access.what && known.key === access.key));
+  const unnamed = unnamedAccesses(own);
   expect(unnamed, "the edition's code touched the browser's storage or cookies").toEqual([]);
   // The watch works: the stand-in of the platform keeps its store in the page's localStorage.
   expect(accesses.some((access) => access.frame.includes("/static/anna-apps/")), "nothing was seen at all").toBe(true);
 });
 
-/** Runs in the page, before anything else: every use of localStorage, sessionStorage and
- *  document.cookie is reported with the first frame of its caller. */
+/** Runs in the page, before anything else: every reach for localStorage or sessionStorage, every
+ *  use of them, and every use of document.cookie is reported with the first frame of its caller. The
+ *  reach itself is watched, so that what goes round the methods (`Object.keys(localStorage)`,
+ *  `localStorage.k = "1"`) is seen too. */
 function watchStorage(): void {
   const report = (what: string, key: unknown) => {
     const lines = (new Error().stack ?? "").split("\n").slice(1);
@@ -184,9 +210,25 @@ function watchStorage(): void {
     const touched = (window as unknown as { evermindStorageTouched: (access: Access) => Promise<void> }).evermindStorageTouched;
     void touched({ what, key: key === undefined ? null : String(key), frame });
   };
+  // The stores' getters live on the window itself in Chromium, on its prototype elsewhere.
+  const getters = new Map<string, () => Storage>();
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    const owner = Object.getOwnPropertyDescriptor(window, name) ? window : Window.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(owner, name)!;
+    getters.set(name, descriptor.get!);
+    Object.defineProperty(owner, name, {
+      configurable: true,
+      enumerable: descriptor.enumerable,
+      get(this: Window) {
+        report(`window.${name}`, undefined);
+        return descriptor.get!.call(this);
+      },
+    });
+  }
+  // Through the getters as they were, so that telling the stores apart reports nothing.
   const which = (store: Storage) => {
     try {
-      return store === window.sessionStorage ? "sessionStorage" : "localStorage";
+      return store === getters.get("sessionStorage")!.call(window) ? "sessionStorage" : "localStorage";
     } catch {
       return "storage";
     }
