@@ -223,12 +223,13 @@ export interface Conversation {
   character?: Character;
   messages?: Message[];
   message_count?: number;
-  /** The facts of its memory in force, as its panel shows them, on a list; an edition that does
-   *  not count them leaves it out, and the window that deletes it does not say them. */
+  /** The facts of its memory in force, as its panel shows them, on a list; left out for a memory
+   *  the Anna edition has not written since it counts them, and the window that deletes the
+   *  conversation then does not say them. */
   fact_count?: number;
   last_message_at?: string | null;
-  /** The moment the list places it by and shows, on a list; an edition that does not say it is
-   *  placed as the server places it (lib/utils, conversationShownAt). */
+  /** The moment the list places it by and shows, on a list: its last message, or its last change
+   *  when it has none, and a reply written again since. */
   active_at?: string;
   /** Part of it could not be read back. Only the Anna edition ever sets it. */
   incomplete?: boolean;
@@ -548,9 +549,11 @@ export type TurnState = { revision: number | null } & (
   /** `thinking`: its model has begun to reason; `seconds`: since the turn began. An edition that
    *  does not say them says nothing of either. */
   | { running: true; message_id: string; text: string; thinking?: boolean; seconds?: number }
+  /** `unwritten`: the message a failed turn left as it was, the person's with no reply or the reply
+   *  no new words were written of; none when what came was kept, or where the edition does not say. */
   | {
       running: false;
-      outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue" }) | null;
+      outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue"; unwritten?: string | null }) | null;
       glance?: Outlook["current"] | null;
       spent?: SpentTotal | null;
     });

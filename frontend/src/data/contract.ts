@@ -34,11 +34,14 @@ export interface DeviceStore {
 
 /** Everything the interface asks of where its data lives. An edition brings one of these; the
  *  interface never learns whether it is a server across the network or something else.
- *  `connections`, `access` and `updates` are the three things an edition may not have: the
- *  interface asks before it draws any of them. */
+ *  `connections`, `access`, `updates` and `spending` are the four things an edition may not have:
+ *  the interface asks before it draws any of them. */
 export interface DataSource {
   /** Which edition this is: the self-hosted server, or the app on Anna. */
   readonly edition: "http" | "anna";
+  /** How long the interface waits for an answer before it says none came, in ms: what a request
+   *  of this edition can take on the slowest link it is used on. */
+  readonly patience: number;
 
   characters: {
     list(): Promise<Character[]>;
@@ -65,8 +68,8 @@ export interface DataSource {
     /** The card the character was read from, or null for one made here. */
     card(id: string): Promise<StoredCard | null>;
     /** The characters whose card was read from a file of exactly this text (`OriginalCard.text`),
-     *  the oldest first. Absent, an import asks nothing and makes a card of every file. */
-    sameCard?(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]>;
+     *  the oldest first. */
+    sameCard(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]>;
     /** Her calls stay in Spending under her name; `forgetName`: under no name, her
      *  conversations' titles forgotten with it. */
     remove(id: string, options?: { forgetName?: boolean }): Promise<void>;
@@ -95,8 +98,8 @@ export interface DataSource {
     list(query?: { character_id?: string }): Promise<Conversation[]>;
     /** The conversations one of whose messages, in the version shown, holds this text as one piece,
      *  whatever its case and its accents (`fold`), in the list's order, 30 at most; fewer than two
-     *  characters find nothing. Absent, the list searches its titles and names alone. */
-    search?(text: string, asking?: Asking): Promise<ConversationFound[]>;
+     *  characters find nothing. */
+    search(text: string, asking?: Asking): Promise<ConversationFound[]>;
     get(id: string, asking?: Asking): Promise<Conversation>;
     /** All but the messages, which make a long story megabytes, for a read of what goes with them. */
     withoutMessages(id: string, asking?: Asking): Promise<Conversation>;

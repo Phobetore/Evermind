@@ -61,6 +61,28 @@ describe("messages, as the server treats them", () => {
     expect(await shown(w)).toEqual([[0, "B", 1]]);
   });
 
+  test("the mark of a repeat stays with its version, and goes when it is rewritten by hand", async () => {
+    const mark = (sent: string) => ({ model_id: "m", sent });
+    const { w } = await storyOf([{ ...message(0, ["a b", "c"], 1), meta: { repeated: { "0": mark("a"), "1": mark("c") } } }]);
+    const edited = await w.data.messages.update(idOf(0), { content: "c, then.", active_index: 1 });
+    expect(edited.meta).toEqual({ repeated: { "0": mark("a") } });
+    // Chosen again, not rewritten: the version keeps its own.
+    expect((await w.data.messages.update(idOf(0), { active_index: 0 })).meta).toEqual({ repeated: { "0": mark("a") } });
+    expect((await w.data.messages.update(idOf(0), { content: "a b, then.", active_index: 0 })).meta).toEqual({});
+  });
+
+  test("rewriting a cut version by hand clears its mark and why, and a swipe does not", async () => {
+    const meta = {
+      ceiling: { "0": 1024, "1": 1024 }, cut: { "0": { mode: "auto" }, "1": { mode: "auto" } }, interrupted: [1],
+      truncated: { read: 900, window: 4096, version: 1 },
+    };
+    const { w } = await storyOf([{ ...message(0, ["a", "b"], 1), meta }]);
+    expect((await w.data.messages.update(idOf(0), { active_index: 0 })).meta).toEqual(meta);
+    // Cut short by a stop or a failure, it stays so: the rewrite may only have put a typo right.
+    expect((await w.data.messages.update(idOf(0), { content: "B", active_index: 1 })).meta)
+      .toEqual({ ceiling: { "0": 1024 }, cut: { "0": { mode: "auto" } }, interrupted: [1] });
+  });
+
   test("a variant index out of range is refused as variant_out_of_range, and nothing is written", async () => {
     const { w } = await storyOf([message(0, ["a", "b"])]);
     await expect(w.data.messages.update(idOf(0), { active_index: 2 }))

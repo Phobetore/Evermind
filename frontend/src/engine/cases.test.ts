@@ -108,6 +108,18 @@ const ADAPTERS: Record<string, Adapter> = {
 
   clean_card_draft: via(["cleanCardDraft"], (i) => engine.cleanCardDraft(i.draft)),
   with_room_for_a_card: via(["withRoomForACard"], (i) => engine.withRoomForACard(i.connection, i.payload)),
+  existing_fields: via(["existingFields"], (i) => engine.existingFields(i.existing)),
+  card_progress: via(["cardProgress"], (i) => engine.cardProgress(i.text, i.existing)),
+  // The failure by its kind alone, as the server's is recorded: its words are each edition's.
+  card_job_end: via(["cardJobEnd"], (i) => {
+    const end = engine.cardJobEnd({ ...i, error: i.error && { kind: i.error.kind } });
+    return { draft: end.draft, missing: end.missing, unread: end.unread, error: end.failure };
+  }),
+  card_brief_fits: via(["cardBriefFits", "buildCardPayload"], (i) => {
+    const brief = i.brief.repeat(i.times);
+    const payload = engine.buildCardPayload({ prompt: brief, kind: i.kind, existing: i.existing });
+    return engine.cardBriefFits(i.connection, payload, brief, i.existing, i.kind);
+  }),
   card_fields_after: via(["cardFieldsAfter"], (i) => {
     const [fields, unread] = engine.cardFieldsAfter(i.text);
     return { fields, unread };
@@ -122,9 +134,38 @@ const ADAPTERS: Record<string, Adapter> = {
   cut_before_repeat: via(["cutBeforeRepeat"], (i) => engine.cutBeforeRepeat(i.text)),
   repeat_words: via(["repeatWords"], (i) => engine.repeatWords(i.text)),
 
+  turn_shape: via(["turnShape"], (i) => engine.turnShape(i.messages, i.mode, i.content, i.client_id, i.message_mode)),
+  saved_version: via(["savedVersion"], (i) =>
+    engine.savedVersion(i.target, i.index, i.body, i.existing, i.continue_mode, i.ending, i.at_ceiling, i.sent, i.cut, i.repeated),
+  ),
+  fold_again: via(["foldAgain"], (i) =>
+    engine.foldAgain(i.folded, i.wrote, i.continue_mode, i.stopped, i.silent, i.refused, i.first_role),
+  ),
+  turn_outcome: via(["turnOutcome"], (i) =>
+    engine.turnOutcome(i.text, i.thought, i.stop, i.error_kind, i.stopped, i.continue_mode, i.wrote, i.said),
+  ),
+  turn_perf: via(["turnPerf"], (i) => engine.turnPerf(i.started_at, i.first_token_at, i.now, i.usage, i.text)),
+  unanswered_meta: via(["unansweredMeta"], (i) => engine.unansweredMeta(i.meta, i.why)),
+  title_given: via(["titleGiven"], (i) => engine.titleGiven(i.current, i.title)),
+  turn_context: via(["turnContext"], (i) => engine.turnContext(i.stats, i.reserve, i.history_limit)),
+  joins_turn: via(["joinsTurn"], (i) => engine.joinsTurn(i.running_mode, i.running_client_id, i.mode, i.client_id)),
+  also_answered: via(["alsoAnswered"], (i) => engine.alsoAnswered(i.history, i.answering)),
+  rewritten_meta: via(["rewrittenMeta"], (i) => engine.rewrittenMeta(i.meta, i.index)),
+  continuation_shown: via(["continuationShown"], (i) => engine.continuationShown(i.existing, i.raw, i.sure)),
+  text_added: via(["textAdded"], (i) => engine.textAdded(i.raw, i.existing, i.continue_mode, i.char_name, i.user_name)),
+  stopped_at_repeat: via(["stoppedAtRepeat"], (i) => engine.stoppedAtRepeat(i.existing, i.added)),
+  repeat_check_chars: via([], () => engine.REPEAT_CHECK_CHARS),
+  pen_ceiling: via(["penCeiling"], (i) => engine.penCeiling(i.call)),
+  pen_stopped_at_repeat: via(["penStoppedAtRepeat"], (i) => engine.penStoppedAtRepeat(i.typed, i.raw, i.char_name, i.user_name)),
+  pen_outcome: via(["penOutcome"], (i) =>
+    engine.penOutcome(i.raw, i.thought, i.stop, i.kept, i.own_room, i.char_name, i.user_name),
+  ),
+
   card_excerpt: via(["cardExcerpt"], (i) => engine.cardExcerpt(i.description, i.name)),
   cards_found: via(["cardsFound", "tagFound"], (i) => engine.cardsFound(i.words, i.cards)),
   fold: via(["fold"], (i) => engine.fold(i.text)),
+  holds: via(["holder"], (i) => engine.holder(i.words)(i.text)),
+  excerpt: via(["excerpt"], (i) => engine.excerpt(i.text, i.words)),
   backdrop_request: via(["noWallpaper", "backdropWrites"], (i) =>
     engine.noWallpaper(i.row, i.fields) ? { refused: "no_wallpaper" } : { writes: engine.backdropWrites(i.row, i.fields) },
   ),
@@ -144,6 +185,9 @@ const ADAPTERS: Record<string, Adapter> = {
   reply_reserve: via(["replyReserve"], (i) =>
     engine.replyReserve(i.model, i.family, i.anthropic, i.room, i.window, i.allowance),
   ),
+  reply_ceiling: via(["replyCeiling"], (i) =>
+    engine.replyCeiling(i.model, i.family, i.anthropic, i.room, i.window, i.allowance),
+  ),
   outlook_without_ai: via(["outlookWithoutAi"], (i) =>
     engine.outlookWithoutAi(i.story, i.conversation, { onlyCurrent: i.only_current, passages: i.passages, window: i.window }),
   ),
@@ -162,10 +206,16 @@ expect.addEqualityTesters([
   },
 ]);
 
-// What the server's models refuse, how its lists are ordered and when a card's save is refused:
-// the browser edition's own code answers those, in src/data/anna/cases.test.ts, which names the
-// same files.
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
+// What the server's models refuse, how its lists are ordered, what a branch is given of its story,
+// when a card's save is refused and how the memory keeps its cadence and its room, and what a reply
+// teaches of its model: the browser edition's own code answers those, in
+// src/data/anna/cases.test.ts, which names the same files.
+const PLAYED_BY_THE_PAGE = [
+  "input_refusals.json", "list_orders.json", "branches.json", "card_saves.json", "memory_rules.json", "learning_rules.json",
+];
+// And how a model's text is made whole and why an answer came with nothing written, which the
+// browser edition does itself, as it reads the host's models: the same file names them.
+const FUNCTIONS_PLAYED_BY_THE_PAGE = ["whole_characters", "unwritten"];
 
 const dir = new URL("../../../backend/tests/cases/", import.meta.url);
 const files = readdirSync(fileURLToPath(dir))
@@ -173,7 +223,8 @@ const files = readdirSync(fileURLToPath(dir))
   .sort();
 const loaded = files.map((name) => ({
   name,
-  cases: (JSON.parse(readFileSync(new URL(name, dir), "utf8")) as { cases: RecordedCase[] }).cases,
+  cases: (JSON.parse(readFileSync(new URL(name, dir), "utf8")) as { cases: RecordedCase[] }).cases
+    .filter((c) => !FUNCTIONS_PLAYED_BY_THE_PAGE.includes(c.fn)),
 }));
 
 describe("the recorded cases", () => {

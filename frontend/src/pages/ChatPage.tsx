@@ -27,12 +27,12 @@ import { answering, sizeTold } from "@/lib/ai";
 import { backdropOf, plateAlpha, useDisplay } from "@/lib/display";
 import { beginSending, type MessageMode } from "@/lib/drafts";
 import { factsSent } from "@/lib/consolidation";
-import { closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks } from "@/lib/cutShort";
+import { closedWindowSpeaksOf, closeOpenAction, cutAtCeilingOf, describeCut, thoughtUnderCeilingOf, unansweredMarks } from "@/lib/cutShort";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { memoryFailed } from "@/lib/memoryMark";
 import { personaPlayed } from "@/lib/persona";
 import { holdSizes, wantSizes } from "@/lib/portraitSizes";
-import { PATIENCE_MS, useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
+import { useTurn, waitingLine, type Ended, type LiveText } from "@/lib/useTurn";
 import { hasKeyboard, newId, nothingFocused, smallPortrait } from "@/lib/utils";
 import { clsx } from "clsx";
 import type { Ai, Character, Conversation, Message, Outlook, Persona, SpentTotal, TurnFailure } from "@/types";
@@ -400,7 +400,7 @@ function ChatView({ id }: { id: string }) {
     } catch (error) {
       if (landed && (isUnanswered(error) || (error instanceof DataError && error.kind === "not_found"))) {
         changesByHand.current += 1; // a read sent before this one does not undo it
-        const now = await read({ within: PATIENCE_MS }).then(
+        const now = await read({ within: data.patience }).then(
           ({ conversation, show }) => (show() ? conversation.messages ?? [] : null),
           () => null,
         );
@@ -847,9 +847,12 @@ function ChatView({ id }: { id: string }) {
   const last = messages.at(-1);
   // What the person's last message says of its reply, if it has none: `true`, or why.
   const unanswered = !busy && last?.role === "user" ? last.meta?.unanswered : undefined;
+  // A closed window's end is said on every page that opens the story, until a newer turn ends: not
+  // once the story was cut back past what it speaks of.
+  const endSaid = outcome?.kind === "window_closed" && !closedWindowSpeaksOf(outcome.unwritten, last) ? null : outcome;
   const failure: TurnFailure | null = busy
     ? null
-    : (outcome ?? (typeof unanswered === "object" && unanswered !== null ? (unanswered as TurnFailure) : null));
+    : (endSaid ?? (typeof unanswered === "object" && unanswered !== null ? (unanswered as TurnFailure) : null));
 
   /** The reply that failed, asked for again: a message that did not go is sent again with Send. */
   function retry() {
@@ -1066,8 +1069,8 @@ function ChatView({ id }: { id: string }) {
   const refusal = refused instanceof DataError && refused.kind === "turn_running" && !busy ? null : refused;
   // A reply that only thought, under a ceiling typed by hand that still holds: lifting it is what
   // helps, and Retry alone would fail the same way. Said without the advice on that ceiling where
-  // it was Evermind's, or lifted since, or where the edition keeps no AIs of its own; as before
-  // where the server did not say which ceiling it was.
+  // it was Evermind's, or lifted since; as before where the source did not say which ceiling it
+  // was, as the browser edition never does: its sentence names no other AI to take.
   const thought = !lost && !refusal && failure?.kind === "model_only_thought" ? failure : null;
   const liftable = thought && answeringAi && thoughtUnderCeilingOf(thought, answeringAi) ? answeringAi : null;
   const handSet = thought?.ceiling?.mode === "fixed" && typeof thought.ceiling.tokens === "number";
@@ -1076,7 +1079,7 @@ function ChatView({ id }: { id: string }) {
     // Until the AIs are read, the figure the server said, without the button.
     : data.connections && handSet && (liftable || ais === null)
       ? t("chat.unreplied.thoughtFixed", { tokens: thought.ceiling!.tokens! })
-      : thought.ceiling || !data.connections
+      : thought.ceiling
         ? t("chat.unreplied.thought")
         : null;
   // Refused as too long twice: said with the AI's name where the page knows it, and asked again,
@@ -1449,7 +1452,8 @@ function ChatView({ id }: { id: string }) {
                 current={glance}
                 playStyle={conversation.play_style}
                 playOverrides={conversation.play_overrides}
-                capacityTold={!answeringAi || sizeTold(answeringAi)}
+                // The platform of the browser edition does not say how much its model reads at once.
+                capacityTold={answeringAi ? sizeTold(answeringAi) : data.connections !== undefined}
                 onOpen={openWaySheet}
               />
             </ChatStatusRow>

@@ -1,7 +1,7 @@
 /** Cards, as this edition keeps them. A card is one root, `char/{id}`; what does not fit in one
  *  value goes in slices it names, written once by the update of the root: its lorebook
- *  (`lore/…`), the card it was read from (`card/…`) and, when they are large, its notes by
- *  language (`notes/…`). Its portrait is a leaf of its own (`media/…`). */
+ *  (`lore/…`), the card it was read from (`card/…`) and, when they are large, its greetings
+ *  (`greet/…`) and its notes by language (`notes/…`). Its portrait is a leaf of its own (`media/…`). */
 import type { Character, CharacterTile, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
 import { EXCERPT_RULE, cardExcerpt, cardsFound } from "@/engine/excerpt";
 import { pyStrip } from "@/engine/text";
@@ -12,14 +12,19 @@ import type { Asking, LoreEntryInput, PortraitSizes, StoredCard } from "../types
 import { checkWritable, lengthWithin, refused, wholeNumber } from "./input";
 import * as kv from "./kv";
 import { placed, prepare, unnamed, whole as wholeImage, type Prepared, type Stored } from "./media";
-import { unavailable } from "./pending";
+import { assist } from "./assist";
 import { keys } from "./schema";
 import { cut, hashOf, join, type Slice } from "./slices";
 import * as story from "./story";
+import { stopBeforeRemoving } from "./turns";
+import * as turnRoot from "./turnRoot";
 
 /** What names a set of slices: its name, how many there are, and the print of what they hold. */
 type Pointer = { set: string; count: number; hash: string };
-type CardPointer = Pointer & { format: "png" | "json"; read_at: string };
+/** What tells the text of one card file from any other's: its length, and its hash. */
+type Print = { size: number; hash: string };
+/** `print`: of the text the card was read from; absent from one kept before its line said it. */
+type CardPointer = Pointer & { format: "png" | "json"; read_at: string; print?: Print };
 
 /** `char/{id}`. Read loosely: a root written by an earlier version, or by hand, may lack fields. */
 export type CardRoot = {
@@ -29,6 +34,8 @@ export type CardRoot = {
   lore?: Pointer | null;
   card?: CardPointer | null;
   notes?: Pointer | null;
+  /** The greeting and its alternates, when they are in slices: the root then holds "" and []. */
+  greet?: Pointer | null;
   avatar?: Stored | null;
   deleting?: boolean;
   /** What the home page shows of the description, and the rule that wrote it (`EXCERPT_RULE`). */
@@ -39,9 +46,6 @@ export type CardRoot = {
 /** What one card's root may weigh, leaving room under the 262,144 bytes of a value for the list of
  *  writes `kv` adds to it. */
 const MAX_CARD = 250_000;
-/** For the greetings together: they become the variants of a conversation's first message, which
- *  has to fit in a page of the story, until the variants are kept apart. */
-const MAX_GREETINGS = 150_000;
 /** What one slice of a lorebook holds, entries whole; one entry alone may go a little past it. */
 const MAX_LORE_SLICE = 200_000;
 /** The largest whole number JSON and JavaScript both hold exactly, as `WHOLE` in schemas.py. */
@@ -232,6 +236,15 @@ function readingOf(read: Fields) {
   };
 }
 
+const printOf = async (text: string): Promise<Print> => ({ size: text.length, hash: await hashOf(text) });
+
+/** What a listing says of a card, written in the metadata of `char/{id}` with every write of the
+ *  root, as the platform wipes what a write leaves out: the print of the file it was read from, null
+ *  when it was read from none. Left out where the root does not know it. */
+const withLine = {
+  meta: ({ card, deleting }: CardRoot) => (!card || deleting ? { file: null } : card.print ? { file: card.print } : {}),
+};
+
 /** A copy with every object's keys sorted: a print must not depend on the order they were given in. */
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -302,9 +315,12 @@ function loreSlices(entries: StoredEntry[], places: number[]): StoredEntry[][] {
 }
 
 type LorePlan = { slices: StoredEntry[][]; hash: string };
-type CardPlan = { slices: Slice[]; hash: string; format: "png" | "json" };
+type CardPlan = { slices: Slice[]; hash: string; format: "png" | "json"; print: Print };
 type NotesPlan = { value: Record<string, string>; slices: Slice[]; hash: string };
-type Plan = { lore?: LorePlan; card?: CardPlan; notes?: NotesPlan };
+type Greetings = { greeting: string; alternate_greetings: string[] };
+/** The greetings a write sends: one of the two left out of a change is the card's own. */
+type GreetPlan = { greeting?: string; alternate_greetings?: string[] };
+type Plan = { lore?: LorePlan; card?: CardPlan; notes?: NotesPlan; greet?: GreetPlan };
 
 const notesText = (notes: Record<string, string>) => JSON.stringify(canonical(notes));
 
@@ -334,9 +350,22 @@ async function planOf(fields: Fields): Promise<Plan> {
     const parts: [string, string][] = [["text", text], ["read", JSON.stringify(readingOf(read))]];
     if (other_text !== null) parts.push(["other_text", other_text]);
     const slices = cut(parts);
-    plan.card = { slices, hash: await hashOf(JSON.stringify(slices)), format };
+    plan.card = { slices, hash: await hashOf(JSON.stringify(slices)), format, print: await printOf(text) };
   }
   if (fields.creator_notes_multilingual !== undefined) plan.notes = await notesPlan(fields.creator_notes_multilingual);
+  if (fields.greeting !== undefined || fields.alternate_greetings !== undefined) {
+    const greetings = [fields.greeting, ...((fields.alternate_greetings as string[] | undefined) ?? [])];
+    // The one bound left on a greeting: a message must hold it alone, as the first of a story.
+    for (const text of greetings) {
+      if (typeof text === "string" && !story.storable({
+        id: "", role: "assistant", variants: [text], active_index: 0, position: 0, meta: { greeting: true }, created_at: "",
+      })) throw tooLarge("card");
+    }
+    plan.greet = {
+      ...(fields.greeting !== undefined ? { greeting: fields.greeting as string } : {}),
+      ...(fields.alternate_greetings !== undefined ? { alternate_greetings: fields.alternate_greetings as string[] } : {}),
+    };
+  }
   return plan;
 }
 
@@ -348,7 +377,17 @@ const listed = (id: string, card: CardPointer, keysListed: Set<string>) =>
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v) => typeof v === "string") : []);
 
-const greetingsSize = (root: CardRoot) => kv.sizeOf(root.greeting ?? "") + kv.sizeOf(root.alternate_greetings ?? []);
+/** What greetings in slices are cut into, and printed by. */
+async function greetingsPlan(value: Greetings): Promise<{ slices: Slice[]; hash: string }> {
+  const slices = cut([["greet", JSON.stringify(value)]]);
+  return { slices, hash: await hashOf(JSON.stringify(slices)) };
+}
+
+/** The greetings a root holds, from its slices when it names them. */
+async function greetingsOf(id: string, root: CardRoot): Promise<{ value: Greetings; complete: boolean }> {
+  if (!root.greet) return { value: { greeting: textOf(root.greeting), alternate_greetings: strings(root.alternate_greetings) }, complete: true };
+  return readGreetings(id, root.greet);
+}
 
 /** The root a write leaves, from `base` (the fresh root with the write's fields in it): the
  *  lorebook, the kept card and the notes by language placed, the limits checked, and only then the
@@ -385,15 +424,45 @@ async function compose(
   }
 
   if (plan.card) {
-    const { slices, hash, format } = plan.card;
+    const { slices, hash, format, print } = plan.card;
     const kept = current?.card;
     // The same card again keeps its slices, if none is missing: one listing, no value read.
     const whole = kept?.hash === hash &&
       listed(id, kept, new Set((await kv.listKeys(`card/${id}/${kept.set}/`)).map((item) => item.key)));
-    if (kept && whole) next.card = { ...kept, format, read_at: now };
+    if (kept && whole) next.card = { ...kept, format, read_at: now, print };
     else {
       const set = fresh(slices, (s, n) => keys.card(id, s, n));
-      next.card = { set, count: slices.length, hash, format, read_at: now };
+      next.card = { set, count: slices.length, hash, format, read_at: now, print };
+    }
+  }
+
+  // The greetings first, the notes after: the same card always comes out as the same root. They stay
+  // in the root while it holds them, and go to slices as soon as it would be over 250,000 with them.
+  const greet = plan.greet;
+  if (greet) {
+    const before = current ? (await greetingsOf(id, current)).value : { greeting: "", alternate_greetings: [] };
+    const value: Greetings = {
+      greeting: greet.greeting ?? before.greeting, alternate_greetings: greet.alternate_greetings ?? before.alternate_greetings,
+    };
+    const inRoot: CardRoot = { ...next, ...value, greet: null };
+    if (kv.sizeOf(inRoot) <= MAX_CARD) Object.assign(next, value, { greet: null });
+    else {
+      Object.assign(next, { greeting: "", alternate_greetings: [] });
+      const planned = await greetingsPlan(value);
+      // The editor sends the greetings back with every save: the same ones already in slices stay there.
+      if (current?.greet?.hash !== planned.hash) {
+        const set = fresh(planned.slices, (s, n) => keys.greetings(id, s, n));
+        next.greet = { set, count: planned.slices.length, hash: planned.hash };
+      }
+    }
+  } else if (!next.greet && kv.sizeOf(next) > MAX_CARD) {
+    // Greetings kept in the root that it can no longer hold, with what this write adds to it.
+    const value: Greetings = { greeting: textOf(next.greeting), alternate_greetings: strings(next.alternate_greetings) };
+    if (value.greeting || value.alternate_greetings.length) {
+      const planned = await greetingsPlan(value);
+      const set = fresh(planned.slices, (s, n) => keys.greetings(id, s, n));
+      Object.assign(next, { greeting: "", alternate_greetings: [] });
+      next.greet = { set, count: planned.slices.length, hash: planned.hash };
     }
   }
 
@@ -420,7 +489,6 @@ async function compose(
     }
   }
 
-  if (greetingsSize(next) > MAX_GREETINGS) throw tooLarge("greetings");
   if (kv.sizeOf(next) > MAX_CARD) throw tooLarge(options.resource);
   await kv.inBatches(writes);
   return next;
@@ -437,7 +505,7 @@ function dropAll(prefix: string): void {
 /** After a write that succeeded, the slices and the image the root named before and no longer does. */
 function dropReplaced(id: string, before: CardRoot | null, after: CardRoot | null): void {
   if (!before) return;
-  for (const [kind, pointer] of [["lore", before.lore], ["card", before.card], ["notes", before.notes]] as const) {
+  for (const [kind, pointer] of [["lore", before.lore], ["card", before.card], ["notes", before.notes], ["greet", before.greet]] as const) {
     if (pointer && pointer.set !== after?.[kind]?.set) dropAll(`${kind}/${id}/${pointer.set}/`);
   }
   const image = before.avatar?.media;
@@ -577,9 +645,36 @@ async function readNotes(id: string, notes: Pointer | null): Promise<{ value: Re
   }
 }
 
-/** The card as a write hands it back: with its notes put back together, and the whole portrait. */
+/** Greetings in slices, put back together; missing or damaged: none, and said so. */
+async function readGreetings(id: string, greet: Pointer): Promise<{ value: Greetings; complete: boolean }> {
+  const none = { value: { greeting: "", alternate_greetings: [] }, complete: false };
+  const slices = await wholeSet(await readSet(greet.count, (n) => keys.greetings(id, greet.set, n)), greet.hash);
+  if (!slices || slices.some((slice) => slice.f !== "greet")) return none;
+  try {
+    const value: unknown = JSON.parse(join(slices).get("greet") ?? "");
+    if (!isObject(value)) return none;
+    return { value: { greeting: textOf(value.greeting), alternate_greetings: strings(value.alternate_greetings) }, complete: true };
+  } catch {
+    return none;
+  }
+}
+
+/** The card's root with its greetings in it, from its slices when it keeps them there: what a new
+ *  conversation opens on. Null when a slice is missing. */
+export async function withGreetings(id: string, root: CardRoot): Promise<CardRoot | null> {
+  if (!root.greet) return root;
+  const got = await readGreetings(id, root.greet);
+  return got.complete ? { ...root, ...got.value } : null;
+}
+
+/** The card as a write hands it back: with its notes and its greetings put back together, and the
+ *  whole portrait. */
 async function written(id: string, root: CardRoot, plan: Plan): Promise<Character> {
-  const shown = await shownCard(root, { whole: true });
+  let shown = await shownCard(root, { whole: true });
+  if (root.greet) {
+    const greetings = await readGreetings(id, root.greet);
+    shown = greetings.complete ? { ...shown, ...greetings.value } : { ...shown, incomplete: true };
+  }
   if (!root.notes) return shown;
   if (plan.notes && root.notes.hash === plan.notes.hash) return { ...shown, creator_notes_multilingual: plan.notes.value };
   const notes = await readNotes(id, root.notes);
@@ -626,7 +721,7 @@ function keepExcerpts(made: { key: string; read: CardRoot; excerpt: string }[]):
       if (!alive(current) || current.name !== read.name || current.description !== read.description) return undefined;
       // Working an excerpt out is no edit: the card keeps its date, and its place in the list.
       return { ...current, excerpt, excerpt_rule: EXCERPT_RULE };
-    }))));
+    }, withLine))));
 }
 
 /** Every card as the home page draws it. An excerpt is worked out here only for a root that does
@@ -671,13 +766,16 @@ async function get(id: string): Promise<CharacterWithLore> {
     const [root, listing] = await Promise.all([kv.read<CardRoot>(keys.character(id)), kv.listKeys(`card/${id}/`)]);
     if (!root || !alive(root.value)) throw notFound();
     const value = root.value;
-    const [lore, notes] = await Promise.all([readLore(id, value.lore ?? null), readNotes(id, value.notes ?? null)]);
+    const [lore, notes, greetings] = await Promise.all([
+      readLore(id, value.lore ?? null), readNotes(id, value.notes ?? null), greetingsOf(id, value),
+    ]);
     const card = value.card ?? null;
     const cardWhole = !card || listed(id, card, new Set(listing.map((item) => item.key)));
-    const complete = lore.complete && notes.complete && cardWhole;
+    const complete = lore.complete && notes.complete && greetings.complete && cardWhole;
     if (!complete && pass === 1) continue;
     const shown: CharacterWithLore = { ...(await shownCard(value, { whole: true })), lore_entries: lore.entries };
     if (value.notes) shown.creator_notes_multilingual = notes.value;
+    if (value.greet) Object.assign(shown, greetings.value);
     if (!cardWhole) shown.has_card = false;
     if (!complete) shown.incomplete = true;
     return shown;
@@ -722,7 +820,7 @@ async function create(input: Parameters<DataSource["characters"]["create"]>[0]):
   const made = await kv.update<CardRoot>(
     keys.character(id),
     (current, leaf) => (current ? undefined : compose(id, null, base, plan, now, leaf, { resource: "card" })),
-    { create: true },
+    { create: true, ...withLine },
   );
   return written(id, made.after ?? base, plan);
 }
@@ -755,7 +853,7 @@ async function update(
     if (fields.is_favorite !== undefined) base.is_favorite = fields.is_favorite;
     if (edited) base.updated_at = now;
     return compose(id, current, base, plan, now, leaf, { resource: "card" });
-  });
+  }, withLine);
   if (done.changed) dropReplaced(id, done.before, done.after);
   return written(id, (done.after ?? done.before)!, plan);
 }
@@ -770,7 +868,7 @@ async function uploadAvatar(id: string, file: File): Promise<Character> {
     const base: CardRoot = { ...current, updated_at: now };
     // A card that cannot hold the thumbnail even with its notes moved out: the portrait is refused.
     return compose(id, current, base, {}, now, leaf, { resource: "portrait", image });
-  });
+  }, withLine);
   if (done.changed) dropReplaced(id, done.before, done.after);
   return written(id, done.after!, {});
 }
@@ -795,24 +893,57 @@ async function card(id: string): Promise<StoredCard | null> {
     if (!root || !alive(root.value)) throw notFound();
     const kept = root.value.card ?? null;
     if (!kept) return null;
-    const slices = await wholeSet(await readSet(kept.count, (n) => keys.card(id, kept.set, n)), kept.hash);
-    if (slices && inOrder(slices)) {
-      const fields = join(slices);
-      try {
-        return {
-          text: fields.get("text") ?? "",
-          format: kept.format,
-          read: JSON.parse(fields.get("read") ?? ""),
-          other_text: fields.get("other_text") ?? null,
-          read_at: kept.read_at,
-        };
-      } catch {
-        // A reading that does not parse is no card either: the export starts from the fields.
-        return null;
-      }
-    }
-    if (pass === 2) return null;
+    const stored = await readCard(id, kept);
+    if (stored || pass === 2) return stored;
   }
+}
+
+/** A card put back together from the slices its pointer names; null when one is missing or damaged,
+ *  or when its reading does not parse. */
+async function readCard(id: string, kept: CardPointer): Promise<StoredCard | null> {
+  const slices = await wholeSet(await readSet(kept.count, (n) => keys.card(id, kept.set, n)), kept.hash);
+  if (!slices || !inOrder(slices)) return null;
+  const fields = join(slices);
+  try {
+    return {
+      text: fields.get("text") ?? "",
+      format: kept.format,
+      read: JSON.parse(fields.get("read") ?? ""),
+      other_text: fields.get("other_text") ?? null,
+      read_at: kept.read_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The characters whose card was read from a file of exactly this text, the oldest first. A listing
+ *  says which cards can be: only those are read, and compared. One kept before its line said so is
+ *  read too, once: what tells it apart is then kept with it. */
+async function sameCard(text: string): Promise<Pick<Character, "id" | "name" | "created_at">[]> {
+  lengthWithin(textField(text), 2, Infinity);
+  const print = await printOf(text);
+  const got = await kv.inBatches((await kv.listKeys("char/")).map((item) => async () => {
+    const file = item.metadata.file as Print | null | undefined;
+    if (file === null || (file && (file.size !== print.size || file.hash !== print.hash))) return null;
+    const root = (await kv.readAt<CardRoot>(item))?.value;
+    if (!alive(root) || !root.card) return null;
+    const stored = await readCard(root.id, root.card);
+    if (stored && !root.card.print) keepPrint(root.id, root.card.set, stored.text);
+    return stored?.text === text ? { id: root.id, name: textOf(root.name), created_at: textOf(root.created_at) } : null;
+  }));
+  return got.filter((same) => same !== null)
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+}
+
+/** The print of a card's file, kept with the card that is still the one it was taken of: no edit, so
+ *  the card keeps its date. */
+function keepPrint(id: string, set: string, text: string): void {
+  kv.later(async () => {
+    const print = await printOf(text);
+    await kv.update<CardRoot>(keys.character(id), (current) =>
+      (alive(current) && current.card?.set === set ? { ...current, card: { ...current.card, print } } : undefined), withLine);
+  });
 }
 
 /** The card is marked, which is the moment of its deletion: from then on neither it nor its
@@ -824,15 +955,19 @@ async function remove(id: string): Promise<void> {
   // found, as a second DELETE is by the server. A replay of this call is kv.update's.
   const got = await kv.read<CardRoot>(keys.character(id));
   if (!got || !alive(got.value)) throw notFound();
+  // The replies being written for its conversations end first: one listing of the turns, one of
+  // the conversations, then each stop at once.
+  const [running, lines] = await Promise.all([turnRoot.running(), story.lines()]);
+  await Promise.all(lines.filter((line) => line.character_id === id && running.has(line.id)).map((line) => stopBeforeRemoving(line.id)));
   await kv.update<CardRoot>(keys.character(id), (current) => {
     // Gone since, or marked by another window at the same time: there is nothing more to mark.
     if (!current || current.deleting === true) return undefined;
     // What its leaves are is kept, for whoever finishes.
     return {
       deleting: true, lore: current.lore ?? null, avatar: current.avatar ?? null, card: current.card ?? null,
-      notes: current.notes ?? null,
+      notes: current.notes ?? null, greet: current.greet ?? null,
     } as unknown as CardRoot;
-  });
+  }, withLine);
   kv.later(() => finishDeleting(id));
 }
 
@@ -851,7 +986,7 @@ export function finishDeleting(id: string): Promise<void> {
     const conversations = (await story.lines()).filter((line) => line.character_id === id);
     await kv.inBatches(conversations.map((line) => () => story.removeStory(line.id)));
     await kv.remove(keys.character(id));
-    const under = (await Promise.all([`lore/${id}/`, `card/${id}/`, `notes/${id}/`].map((prefix) => kv.listKeys(prefix)))).flat();
+    const under = (await Promise.all([`lore/${id}/`, `card/${id}/`, `notes/${id}/`, `greet/${id}/`].map((prefix) => kv.listKeys(prefix)))).flat();
     await kv.inBatches(under.map((item) => () => kv.remove(item.key)));
     if (image) await kv.remove(keys.media(image));
   })().finally(() => {
@@ -869,9 +1004,9 @@ export const characters: DataSource["characters"] = {
   create,
   update,
   card,
+  sameCard,
   remove,
   uploadAvatar,
   saveSizes,
-  // The card assistant asks a model, which this build does not reach yet.
-  assist: { start: unavailable, state: unavailable, stop: unavailable },
+  assist,
 };

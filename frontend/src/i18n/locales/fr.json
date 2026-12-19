@@ -96,7 +96,6 @@
     "factCount_one": "{count} fait",
     "untitled": "Sans titre",
     "searchPlaceholder": "Titre, personnage, message…",
-    "searchPlaceholder@anna": "Titre, personnage…",
     "searchingMessages": "Recherche dans les messages…",
     "noMatch": "Aucune conversation ne contient ces mots.",
     "noTitleMatch": "Aucun titre ni personnage ne contient ces mots.",
@@ -329,6 +328,7 @@
         "extractTitle": "Lire maintenant les derniers messages\u00a0: retenir les faits nouveaux et mettre le résumé à jour",
         "extractButton": "Mémoriser",
         "description": "Ce que le personnage ne doit pas contredire. À chaque réponse, le modèle reçoit vos faits épinglés, toujours, et les autres dès que leur message est plus ancien que les derniers qu'il lit, les plus utiles d'abord, autant qu'il en tient. Épinglez un fait pour qu'il parte toujours. Appuyez sur un fait pour le corriger : un fait que vous avez corrigé ou écrit reste le vôtre, et la mémoire ne le change plus.",
+        "description@anna": "Ce que le personnage ne doit pas contredire. À chaque réponse, le modèle reçoit vos faits épinglés, toujours, et les autres dès que leur message est plus ancien que les derniers qu'il lit, les plus récents d'abord, autant qu'il en tient. Épinglez un fait pour qu'il parte toujours. Appuyez sur un fait pour le corriger : un fait que vous avez corrigé ou écrit reste le vôtre, et la mémoire ne le change plus.",
         "pinTitle": "Épingler (toujours envoyé)",
         "unpinTitle": "Désépingler",
         "messageBadge": "message {number}",
@@ -398,7 +398,6 @@
     "modelSilent": {
       "title": "Le modèle n'a pas répondu.",
       "hint": "Le serveur d'IA derrière cette conversation n'est peut-être pas lancé.",
-      "hint@anna": "Il est peut-être indisponible pour le moment. Réessayez dans un instant.",
       "settingsLink": "Mes IA",
       "retry": "Réessayer"
     },
@@ -588,9 +587,11 @@
       "statusWriting": "Écriture\u00a0: {field}…",
       "statusBetween": "Écriture de la fiche…",
       "connectionWait": "En attente de la connexion… la fiche continue de s'écrire entre-temps.",
+      "connectionWait@anna": "En attente de la connexion…",
       "missing": "Il manque encore\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "missingCut": "Le modèle a manqué de place avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "missingStopped": "Génération arrêtée avant la fin. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
+      "windowClosed": "La fenêtre qui écrivait cette fiche a été fermée ou rechargée avant la fin : les champs complets sont gardés.",
       "missingUnread": "Une partie de ce que l'IA a écrit n'a pas pu être lue. Il manque\u00a0: {fields}. Appuyez de nouveau sur Générer pour écrire seulement ce qui manque.",
       "allFilled": "Tout est rempli\u00a0: l'IA proposera seulement d'autres entrées de lorebook.",
       "addedLore_one": "Ajouté\u00a0: {count} entrée de lorebook. Aucun champ n'a changé.",
@@ -761,7 +762,6 @@
     "valueTooLarge": "C'est trop volumineux pour être enregistré. Raccourcissez, puis réessayez.",
     "tooLargeToKeep": {
       "card": "Cette fiche est trop volumineuse pour être enregistrée. Raccourcissez ses champs les plus longs, comme la description ou le scénario.",
-      "greetings": "Les ouvertures de cette fiche sont trop longues pour être enregistrées ensemble. Raccourcissez-en quelques-unes, ou retirez-en.",
       "portrait": "Cette image est trop volumineuse pour être enregistrée. Choisissez-en une plus petite.",
       "lore_entry": "Une entrée du lorebook est trop longue pour être enregistrée. Raccourcissez son texte.",
       "lore_entry_keywords": "L'entrée du lorebook aux mots déclencheurs «\u00a0{keywords}\u00a0» est trop longue pour être enregistrée. Raccourcissez son texte.",
@@ -778,6 +778,17 @@
     "conflict": "Ceci a été modifié ailleurs au même moment. Rien n'a été enregistré. Réessayez.",
     "schema": "Ce qui est enregistré ici a été écrit par une autre version d'Evermind, ou ne peut pas être lu. Rien n'a été modifié.",
     "unavailable": "Ce n'est pas encore disponible dans cette édition.",
+    "windowClosed": "La fenêtre qui écrivait cette réponse a été fermée trop longtemps pour la relire.",
+    "windowClosedMemory": "La fenêtre qui mettait la mémoire à jour a été fermée avant la fin. Rien n'a été gardé\u202f; réessayez.",
+    "storyIncomplete": "Une partie de cette histoire n'a pas pu être lue. La mémoire attend de pouvoir la relire\u202f; rien n'a été modifié.",
+    "modelError@anna": "Le modèle n'a pas pu écrire cette réponse. Réessayez dans un instant.",
+    "modelNoCredit@anna": "Vous n'avez plus assez d'Energy pour cette réponse. Rien d'autre n'est perdu : réessayez quand vous en aurez davantage.",
+    "modelRateLimited@anna": "Les modèles d'Anna sont trop sollicités en ce moment. Réessayez dans un instant.",
+    "modelNetworkError@anna": "Le modèle a mis trop de temps à répondre, ou le lien avec lui a été coupé. Réessayez.",
+    "modelOnlyThought@anna": "Le modèle a passé toute sa réponse à réfléchir et n'a rien écrit. Réessayez.",
+    "modelWithheld@anna": "Le modèle a retenu cette réponse. Réessayez, ou formulez votre message autrement.",
+    "modelNoText@anna": "Le modèle n'a rien écrit. Réessayez.",
+    "modelEmpty@anna": "Le modèle a renvoyé une réponse vide. Réessayez.",
     "offline": "Cet appareil est hors ligne.",
     "notSent": "Ce message n'a pas été envoyé. Appuyez sur Envoyer pour l'envoyer à nouveau.",
     "invalid": "Evermind n'a pas pu traiter cette demande\u00a0: des informations manquent ou ne sont pas valides.",
@@ -787,6 +798,9 @@
     "briefTooLong": "Ce texte est trop long pour ce modèle\u00a0: avec les consignes de l'assistant, ce que la fiche contient déjà et la place pour sa réponse, il faut environ {needed:grouped} tokens, et cette IA en lit {context:grouped} à la fois. Raccourcissez-le, augmentez sa capacité de lecture dans Mes IA, sous Avancé, si le modèle en accepte davantage, ou choisissez une IA qui lit davantage.",
     "cardTooLong": "Ce que la fiche contient déjà est trop long pour ce modèle\u00a0: avec les consignes de l'assistant et la place pour sa réponse, il faut environ {needed:grouped} tokens, et cette IA en lit {context:grouped} à la fois. Raccourcissez les champs les plus longs de la fiche, augmentez sa capacité de lecture dans Mes IA, sous Avancé, si le modèle en accepte davantage, ou choisissez une IA qui lit davantage.",
     "contextTooSmall": "La capacité de lecture de ce modèle est trop petite pour l'assistant de fiche\u00a0: ses consignes et la place pour une fiche demandent à elles seules environ {needed:grouped} tokens, et cette IA en lit {context:grouped} à la fois. Augmentez sa capacité de lecture dans Mes IA, sous Avancé, si le modèle en accepte davantage, ou choisissez une IA qui lit davantage.",
+    "briefTooLong@anna": "Ce texte est trop long pour le modèle : avec les consignes de l'assistant, ce que la fiche contient déjà et la place pour sa réponse, il faut environ {needed:grouped} tokens, et le modèle en lit {context:grouped} à la fois. Raccourcissez-le.",
+    "cardTooLong@anna": "Ce que la fiche contient déjà est trop long pour le modèle : avec les consignes de l'assistant et la place pour sa réponse, il faut environ {needed:grouped} tokens, et le modèle en lit {context:grouped} à la fois. Raccourcissez les champs les plus longs de la fiche.",
+    "contextTooSmall@anna": "Le modèle lit trop peu à la fois pour l'assistant de fiche : ses consignes et la place pour une fiche demandent à elles seules environ {needed:grouped} tokens, et le modèle en lit {context:grouped} à la fois. L'assistant ne peut pas écrire de fiche pour le moment.",
     "locked": "Votre session est terminée. Reconnectez-vous.",
     "wrongPassword": "Accès refusé.",
     "tooLarge": "Trop long pour être le mot de passe, ou un proxy inverse l'a transmis sans en indiquer la longueur.",
@@ -1303,9 +1317,12 @@
     "title": "Façons de jouer",
     "summary": {
       "light": "Réponses courtes, relit les 16 derniers messages, rappels réduits à l'essentiel. Rapide et économe\u00a0: pour une petite IA ou un budget serré.",
+      "light@anna": "Réponses courtes, relit les 16 derniers messages, rappels réduits à l'essentiel. Rapide et économe.",
       "balanced": "Réponses de 1 à 3 paragraphes, relit les 24 derniers messages. Le réglage d'origine d'Evermind, chiffre pour chiffre.",
       "immersive": "Longues réponses, relit les 60 derniers messages, davantage de rappels. Pour les IA qui lisent beaucoup à la fois.",
-      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante."
+      "immersive@anna": "Longues réponses, davantage de rappels. Relit les 60 derniers messages, autant que l'IA peut en lire à la fois.",
+      "maximum": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et le plus cher sur une IA payante.",
+      "maximum@anna": "Relit toute l'histoire, autant que l'IA peut en lire à la fois. Longues réponses, rappels riches. Le plus fidèle, et celui qui consomme le plus d'Energy."
     },
     "defaultTag": "Par défaut",
     "modified": "Modifiée",
@@ -1319,6 +1336,7 @@
       "reading": "les {count:grouped} derniers messages",
       "reading_one": "le dernier message",
       "readingAll": "toute l'histoire",
+      "readingAll@anna": "toute l'histoire (autant que l'IA peut en lire à la fois)",
       "reminders": {
         "essential": "rappels réduits à l'essentiel",
         "normal": "rappels normaux",
@@ -1408,7 +1426,8 @@
       "untold": "{name} ne dit pas combien elle lit à la fois\u00a0: ce qu'elle relirait ne peut pas être montré.",
       "askedOnly": "Relit jusqu'à {count:grouped} messages.",
       "askedOnly_one": "Relit jusqu'à {count:grouped} message.",
-      "askedAll": "Relit toute l'histoire."
+      "askedAll": "Relit toute l'histoire.",
+      "askedAll@anna": "Relit toute l'histoire, autant que l'IA peut en lire à la fois."
     },
     "chip": {
       "aria": "Façon de jouer\u00a0: {label}. Changer.",

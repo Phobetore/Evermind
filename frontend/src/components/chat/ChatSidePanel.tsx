@@ -12,7 +12,6 @@ import { backdropOf, useDisplay } from "@/lib/display";
 import { describeError, describeFailure, isUnanswered } from "@/lib/errors";
 import { nameRead } from "@/lib/persona";
 import { usePlaceholderRoom } from "@/lib/placeholderRoom";
-import { PATIENCE_MS } from "@/lib/useTurn";
 import { cardText, isolated, smallPortrait } from "@/lib/utils";
 import type { Backdrop, Conversation, Memory, Persona, SpentTotal } from "@/types";
 import { clsx } from "clsx";
@@ -295,7 +294,7 @@ export function ChatSidePanel({
     reading.current?.abort();
     reading.current = new AbortController();
     return data.conversations
-      .withoutMessages(conversation.id, { signal: reading.current.signal, within: PATIENCE_MS })
+      .withoutMessages(conversation.id, { signal: reading.current.signal, within: data.patience })
       .then((answer) => {
         if (sent !== reads.current) return answer; // a later read knows more
         const shown = latest.current.conversation;
@@ -374,7 +373,7 @@ export function ChatSidePanel({
     errors.memory ??
     (failed
       ? (failedCondense ? `${t("chat.panel.facts.consolidateError")}: ` : "") +
-        describeFailure({ kind: failed.kind, message: failed.error, reason: failed.reason }, t)
+        describeFailure({ kind: failed.kind, message: failed.error, reason: failed.reason, resource: "memory" }, t)
       : null);
 
   const fail = (where: Where, text: string | null) =>
@@ -669,14 +668,7 @@ export function ChatSidePanel({
         </button>
       </div>
 
-      {/* Chosen here where the source takes the choice; elsewhere, said as it is. */}
-      {data.edition !== "http" ? (
-        persona && (
-          <div className="break-words text-sm text-mist">
-            {t("chat.panel.youArePlaying")} <span className="font-display font-semibold text-parchment-dim">{persona.name}</span>
-          </div>
-        )
-      ) : !personas && personasFailure ? (
+      {!personas && personasFailure ? (
         <div>
           <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
           <LoadFailure error={personasFailure.error} onRetry={onReadPersonas} />
@@ -685,7 +677,7 @@ export function ChatSidePanel({
         <div>
           <label className="block">
             <span className="ui-label mb-1.5 block break-words">{t("chat.panel.youArePlaying")}</span>
-            {/* What the conversation holds, never what was just touched: it changes once the server has
+            {/* What the conversation holds, never what was just touched: it changes once the source has
                 agreed. The personas are read again as it takes the focus: on a wide screen the panel
                 stays open, and its opening reads them once. */}
             <select

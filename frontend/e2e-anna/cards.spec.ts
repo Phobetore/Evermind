@@ -77,13 +77,14 @@ test("a card deleted takes its conversations off the list at once", async ({ pag
   await open(page, "/chat");
   await expect(page.locator(`main a[href$="/chat/${other.id}"]`)).toBeVisible();
   await expect(page.locator(`main a[href$="/chat/${convo.id}"]`)).toHaveCount(0);
+  // The list leaves out a dead card's conversations on its own: their stories must be gone too. The
+  // page that deleted the card takes them away; left before that, the next day's sweep would.
+  await expect.poll(async () => (await storedKeys(page)).filter((key) => key.startsWith(`c/${convo.id}`))).toEqual([]);
+  expect(await storedKeys(page)).toContain(`c/${other.id}`);
   // And what the store says, not only what the page remembers.
   await page.reload();
   await expect(page.locator(`main a[href$="/chat/${other.id}"]`)).toBeVisible();
   await expect(page.locator(`main a[href$="/chat/${convo.id}"]`)).toHaveCount(0);
   expect(await seed(page, ({ data }) => data.conversations.list().then((all) => all.map((c) => c.id))))
     .toEqual([other.id]);
-  // The list leaves out a dead card's conversations on its own: their stories must be gone too.
-  await expect.poll(async () => (await storedKeys(page)).filter((key) => key.startsWith(`c/${convo.id}`))).toEqual([]);
-  expect(await storedKeys(page)).toContain(`c/${other.id}`);
 });

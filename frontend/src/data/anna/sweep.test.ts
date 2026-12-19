@@ -149,7 +149,17 @@ async function sweptToTheEnd(store: FakeStore): Promise<void> {
 
 /** One kind of leftover: what makes an old one and a young one of it, and the keys a root names next
  *  to them, which are made as old as the old one. */
-type Kind = { name: string; make: (w: Win, store: FakeStore) => Promise<{ old: string; young: string; named?: string[] }> };
+type Kind = {
+  name: string;
+  /** `gone`: keys that are the old one's own, which go with it, made as old as it. */
+  make: (w: Win, store: FakeStore) => Promise<{ old: string; young: string; named?: string[]; gone?: string[] }>;
+};
+
+/** A card being written by the assistant, as its root keeps it. */
+const assistRoot = (existing: { set: string; count: number } | null) => ({
+  client_id: null, page: "p", window: "w", beat: 0, started: null, seconds: 0, existing, text: "", thought: 0,
+  stop_reason: null, stopped: false, done: true, progress: null, draft: null, missing: [], error: null,
+});
 
 const KINDS: Kind[] = [
   {
@@ -223,6 +233,30 @@ const KINDS: Kind[] = [
     },
   })),
   {
+    name: "a card the assistant wrote, and the stop asked for it",
+    async make(_w, store) {
+      const [old, young] = [`t/assist/${newId()}`, `t/assist/${newId()}`];
+      await server(store).put(old, assistRoot(null));
+      await server(store).put(young, assistRoot(null));
+      await server(store).put(`${old}/stop`, { asked: true });
+      return { old, young, gone: [`${old}/stop`] };
+    },
+  },
+  {
+    name: "a slice of what a card began with that its root does not name",
+    async make(_w, store) {
+      const id = newId();
+      const set = newTag();
+      await server(store).put(`t/assist/${id}`, assistRoot({ set, count: 1 }));
+      const named = [`ta/${id}/${set}/00`];
+      await server(store).put(named[0], { f: "e", s: "{}" });
+      const [old, young] = [`ta/${id}/${newTag()}/00`, `ta/${newId()}/${newTag()}/00`];
+      await server(store).put(old, { f: "e", s: "{}" });
+      await server(store).put(young, { f: "e", s: "{}" });
+      return { old, young, named };
+    },
+  },
+  {
     name: "an image",
     async make(_w, store) {
       const [old, young] = [`media/${newId()}`, `media/${newId()}`];
@@ -238,8 +272,8 @@ describe("an orphan older than a day goes, a younger one stays", () => {
     fakeClock();
     const store = new FakeStore();
     const w = await windowOn(store);
-    const { old, young, named = [] } = await kind.make(w, store);
-    age(store, [old, ...named], 24 + 1 / 60);
+    const { old, young, named = [], gone = [] } = await kind.make(w, store);
+    age(store, [old, ...named, ...gone], 24 + 1 / 60);
     age(store, [young], 23);
     const before = await server(store).left();
     expect(await w.sweep.sweepIfDue()).toBeGreaterThan(0);
@@ -250,7 +284,9 @@ describe("an orphan older than a day goes, a younger one stays", () => {
     for (const key of named) expect(await server(store).has(key), key).toBe(true);
     // Nothing else went with it, but what was the old one's own.
     const after = await server(store).left();
-    if (kind.name !== "a conversation without its card") expect(after).toEqual(before.filter((key) => key !== old));
+    if (kind.name !== "a conversation without its card") {
+      expect(after).toEqual(before.filter((key) => key !== old && !gone.includes(key)));
+    }
   });
 });
 
@@ -309,6 +345,143 @@ describe("the sweep", () => {
     const read = await later.data.conversations.get(c.id);
     expect(read.messages).toHaveLength(4);
     expect(read).not.toHaveProperty("incomplete");
+  });
+
+  test("a leaf of versions no message names goes after a day, a named one stays, in the tail or in a page", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ greeting: "Hello." }));
+    const c = await start(w, made.id);
+    const versions = (n: number) => Array.from({ length: n }, (_, i) => `${i}`.padEnd(60_000, "v"));
+    // A reply of six versions of 60 KB, which keeps some apart, then put in a page by what follows.
+    const reply = await w.story.append(c.id, {
+      id: newId(), role: "assistant", variants: versions(1), active_index: 0, meta: {}, created_at: "2026-11-12T10:00:00+00:00",
+    }, newId());
+    for (let i = 1; i < 6; i++) {
+      await w.story.writeVersion(c.id, {
+        key: newId(), target: { id: reply.id, at: 1, index: i }, continues: false,
+        reply: { body: versions(6)[i], ending: {}, atCeiling: false, sent: null, cut: null }, now: "2026-11-12T10:00:00+00:00",
+      });
+    }
+    for (let i = 0; i < 4; i++) await say(w, c.id);
+    await w.kv.idle();
+    const named = await server(store).keys(`v/${c.id}/`);
+    expect(named.length).toBeGreaterThan(0);
+    const root = (await server(store).value<{ pages: unknown[] }>(`c/${c.id}`))!;
+    expect(root.pages.length).toBeGreaterThan(0);
+    const leaf = (owner: string, name: string) => server(store).put(`v/${owner}/${name}`, { m: newId(), v: { 1: { t: "lost" } } });
+    const lost = [`v/${c.id}/00000001-${newTag()}`, `v/${c.id}/00000090-${newTag()}`, `v/${newId()}/00000001-${newTag()}`];
+    for (const key of lost) await leaf(key.split("/")[1], key.split("/")[2]);
+    await ageAll(store, 25);
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    for (const key of lost) expect(await server(store).has(key), key).toBe(false);
+    expect((await server(store).keys("v/")).sort()).toEqual([...named].sort());
+    const whole = await later.story.readWhole(c.id);
+    expect(whole!.incomplete).toBe(false);
+    expect(whole!.messages[1].variants).toEqual(versions(6));
+  });
+
+  test("a record whose page of a message with versions apart cannot be read keeps that message's version leaves", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card({ greeting: "Hello." }));
+    const c = await start(w, made.id);
+    const versions = (n: number) => Array.from({ length: n }, (_, i) => `${i}`.padEnd(60_000, "v"));
+    const reply = await w.story.append(c.id, {
+      id: newId(), role: "assistant", variants: versions(1), active_index: 0, meta: {}, created_at: "2026-11-12T10:00:00+00:00",
+    }, newId());
+    for (let i = 1; i < 6; i++) {
+      await w.story.writeVersion(c.id, {
+        key: newId(), target: { id: reply.id, at: 1, index: i }, continues: false,
+        reply: { body: versions(6)[i], ending: {}, atCeiling: false, sent: null, cut: null }, now: "2026-11-12T10:00:00+00:00",
+      });
+    }
+    for (let i = 0; i < 4; i++) await say(w, c.id);
+    await w.kv.idle();
+    const leaves = await server(store).keys(`v/${c.id}/`);
+    expect(leaves.length).toBeGreaterThan(0);
+    // The page holding it is gone, as in a race with an edit that wrote it anew and deleted the old.
+    const root = (await server(store).value<{ pages: { n: string; f: number; l: number }[] }>(`c/${c.id}`))!;
+    const holding = root.pages.find((p) => p.f <= 1 && 1 <= p.l)!;
+    await new FakeHost(store).storage.delete({ key: `m/${c.id}/${holding.n}` });
+    await ageAll(store, 25);
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    expect((await server(store).keys(`v/${c.id}/`)).sort()).toEqual([...leaves].sort());
+  });
+
+  test("greeting slices a card names stay; those of an older set go", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const greetings = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100_000, "g"));
+    const made = await w.data.characters.create(card({ greeting: "Hello.", alternate_greetings: greetings }));
+    const named = await server(store).keys(`greet/${made.id}/`);
+    expect(named.length).toBeGreaterThan(1);
+    const lost = `greet/${made.id}/${newTag()}/00`;
+    await server(store).put(lost, { f: "greet", s: "old" });
+    await ageAll(store, 25);
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    expect(await server(store).has(lost)).toBe(false);
+    expect((await server(store).keys(`greet/${made.id}/`)).sort()).toEqual([...named].sort());
+    const read = await later.data.characters.get(made.id);
+    expect(read).toMatchObject({ greeting: "Hello.", alternate_greetings: greetings });
+    expect(read).not.toHaveProperty("incomplete");
+  });
+
+  test("the slices a memory's root names stay, in every set; a set it does not name goes", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card());
+    const convo = await start(w, made.id);
+    // Facts past what the root holds beside its sets, three times over: a set each time.
+    for (let i = 0; i < 60; i++) await w.data.memories.create(convo.id, { content: `Fact ${i} `.padEnd(1_500, "f") });
+    const root = (await server(store).value<{ sliced: { set: string; count: number }[] }>(`f/${convo.id}`))!;
+    expect(root.sliced.length).toBeGreaterThan(1);
+    const named = await server(store).keys(`ff/${convo.id}/`);
+    const orphan = `ff/${convo.id}/${newTag()}/00`;
+    await server(store).put(orphan, { f: "memory", s: "{}" });
+    await ageAll(store, 25);
+
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+
+    expect(await server(store).has(orphan)).toBe(false);
+    expect((await server(store).keys(`ff/${convo.id}/`)).sort()).toEqual([...named].sort());
+    expect(await later.data.memories.list(convo.id)).toHaveLength(60);
+  });
+
+  test("a slice numbered past what its set counts goes, in a set the root names", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card());
+    const convo = await start(w, made.id);
+    for (let i = 0; i < 60; i++) await w.data.memories.create(convo.id, { content: `Fact ${i} `.padEnd(1_500, "f") });
+    const root = (await server(store).value<{ sliced: { set: string; count: number }[] }>(`f/${convo.id}`))!;
+    const { set, count } = root.sliced[0];
+    const named = await server(store).keys(`ff/${convo.id}/`);
+    // Slices of a named set that its count leaves out: nothing reads them.
+    const past = [count, count + 1].map((n) => `ff/${convo.id}/${set}/${String(n).padStart(2, "0")}`);
+    for (const key of past) await server(store).put(key, { f: "memory", s: "{}" });
+    await ageAll(store, 25);
+
+    const later = await windowOn(store);
+    await later.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+
+    for (const key of past) expect(await server(store).has(key)).toBe(false);
+    expect((await server(store).keys(`ff/${convo.id}/`)).sort()).toEqual([...named].sort());
+    expect(await later.data.memories.list(convo.id)).toHaveLength(60);
   });
 
   test("a record whose list of pages cannot be read keeps all its pages", async () => {
@@ -414,6 +587,21 @@ describe("the sweep", () => {
     expect(read.messages).toHaveLength(3);
     expect(read).not.toHaveProperty("incomplete");
     expect((await server(store).keys(`m/${c.id}/`)).length).toBeGreaterThan(0);
+  });
+
+  test("a stop asked for a turn goes with its root, a day after its conversation went", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const w = await windowOn(store);
+    const made = await w.data.characters.create(card());
+    const [lost, kept] = [newId(), newId()];
+    await server(store).put(`c/${kept}`, bareStory(kept, made.id));
+    for (const id of [lost, kept]) await server(store).put(`t/${id}/stop`, { reply: newId() });
+    age(store, [`t/${lost}/stop`, `t/${kept}/stop`], 25);
+    await w.sweep.sweepIfDue();
+    await sweptToTheEnd(store);
+    expect(await server(store).has(`t/${lost}/stop`)).toBe(false);
+    expect(await server(store).has(`t/${kept}/stop`)).toBe(true);
   });
 
   test("a child root whose conversation appears just before its removal stays", async () => {
@@ -780,7 +968,7 @@ describe("the sweep", () => {
     for (const key of left) expect(key).not.toMatch(new RegExp(`${made.id}|^c/|^media/`));
     // What the first conversation left is young: it waits for its day.
     const gone = [x.id, y.id].find((id) => left.includes(`f/${id}`));
-    expect(left).toEqual([`f/${gone}`]);
+    expect(left).toEqual([`f/${gone}`, `t/${gone}`]);
     pass(25 * HOUR);
     const c = await windowOn(store);
     await c.sweep.sweepIfDue();

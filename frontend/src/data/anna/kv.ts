@@ -5,7 +5,7 @@
  *  carries, so nothing is done twice and nothing still named is deleted. */
 import { DataError } from "../errors";
 import type { Asking } from "../types";
-import { connect, type AnnaStorage, type Meta } from "./host";
+import { connect, now, type AnnaStorage, type Meta } from "./host";
 import { isLeaf, opened, wellFormed } from "./schema";
 
 /** Measured on the platform: a value of 262,144 bytes of JSON is accepted, one more is not. */
@@ -96,7 +96,7 @@ const TWENTY_MINUTES = 20 * 60_000;
 /** Older than `ms`. A clock that was set back makes nothing younger: an age it cannot give is one
  *  too many. */
 function older(at: number, ms: number): boolean {
-  const age = Date.now() - at;
+  const age = now() - at;
   return age > ms || age < 0;
 }
 
@@ -163,12 +163,17 @@ async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>
 }
 
 /** One call to the storage, once it has its place; at once when `held`, the caller holding one
- *  already for it (the second read of a creation, made on its root's place). */
-async function sent<T>(call: (s: AnnaStorage) => Promise<T>, lane: Lane = "other", held = false): Promise<T> {
+ *  already for it (the second read of a creation, made on its root's place). Not sent when `gone`
+ *  says by then that nobody waits for its answer any longer: what an abandoned work had still to
+ *  ask for, a batch, a page of a listing or a call waiting for its place, stops here. */
+async function sent<T>(
+  call: (s: AnnaStorage) => Promise<T>, lane: Lane = "other", held = false, gone?: () => boolean,
+): Promise<T> {
   const s = await storage();
   if (held) return onTheLine(s, call);
   const giveBack = await place(lane);
   try {
+    if (gone?.()) throw failed("network", "Nobody waits for the answer any longer.");
     return await onTheLine(s, call);
   } finally {
     giveBack();
@@ -177,7 +182,8 @@ async function sent<T>(call: (s: AnnaStorage) => Promise<T>, lane: Lane = "other
 
 /** A read, a listing, a leaf or a delete, played again as it is after an unknown outcome or a
  *  request to slow down: doing it twice changes nothing. Six times at most, and not once more when
- *  `gone` says that nobody waits for the answer any longer. */
+ *  `gone` says that nobody waits for the answer any longer. It is asked again after the pause:
+ *  somebody may have come to wait for it meanwhile. */
 async function replayed<T>(
   call: (s: AnnaStorage) => Promise<T>,
   gone?: () => boolean,
@@ -187,7 +193,7 @@ async function replayed<T>(
   let slowedDown = false;
   for (let attempt = 1; attempt <= 6; attempt++) {
     try {
-      return await sent(call, lane, held);
+      return await sent(call, lane, held, gone);
     } catch (error) {
       const code = codeOf(error);
       if (code !== null && code !== "rate_limited") throw error;
@@ -280,8 +286,9 @@ function takeLine(): Promise<() => void> {
   return before.then(() => release);
 }
 
-/** `held`: the caller holds a place for this read already. */
-async function rawRead(key: string, gone?: () => boolean, held = false): Promise<Kept | null> {
+/** `held`: the caller holds a place for this read already. `passing`: the root is not kept here, but
+ *  for a newer value of one that is. */
+async function rawRead(key: string, gone?: () => boolean, held = false, passing = false): Promise<Kept | null> {
   const got = await replayed((s) => s.get({ key }), gone, "other", held);
   if (!got.exists) {
     cache.delete(key);
@@ -297,13 +304,13 @@ async function rawRead(key: string, gone?: () => boolean, held = false): Promise
     throw failed("schema", `${key} came without an etag: nothing could be changed safely.`);
   }
   const kept = { value: frozen(got.value), etag: got.etag };
-  if (!isLeaf(key)) cache.set(key, kept);
+  if (!isLeaf(key) && (!passing || cache.has(key))) cache.set(key, kept);
   return kept;
 }
 
 /** Rejects as the HTTP source does: `network` when no answer came within `within` ms, and the
  *  signal's reason when it is aborted. The work is told, by `gone`, once nobody waits for it. */
-function asked<T>(work: (gone: () => boolean) => Promise<T>, asking?: Asking): Promise<T> {
+export function asked<T>(work: (gone: () => boolean) => Promise<T>, asking?: Asking): Promise<T> {
   const signal = asking?.signal;
   const within = asking?.within;
   if (!signal && within === undefined) return work(() => false);
@@ -372,6 +379,21 @@ export async function listed(key: string, asking?: Asking): Promise<Listed | nul
   }, asking);
 }
 
+/** A root as fresh as a read, for the price of a listing when it has not changed: the value this
+ *  page last read or wrote is given back while the listing says the same etag, and read again
+ *  otherwise. A root can weigh 250 KB, a listing a few hundred bytes: on a phone's link, the
+ *  difference between a turn that starts at once and one that starts half a minute later. */
+export async function readListed<T>(key: string, asking?: Asking): Promise<{ value: T; etag: string } | null> {
+  return asked(async (gone) => {
+    await opened();
+    const line = await rawListed(key, gone);
+    if (!line) return null;
+    const known = cache.get(key);
+    if (known && known.etag === line.etag) return { value: strip(known.value) as T, etag: known.etag };
+    return readBeforeOpening<T>(key, gone);
+  }, asking);
+}
+
 /** By a listing, which costs less than reading a value that may be large. */
 export async function exists(key: string): Promise<boolean> {
   await opened();
@@ -381,14 +403,14 @@ export async function exists(key: string): Promise<boolean> {
 /** Every key under the prefix, all pages of the listing. A cursor the platform no longer knows (it
  *  does not outlive a deploy) is answered by an empty page: the listing would end there, short,
  *  and say nothing. It is then listed again from the start, once; ending the same way a second
- *  time, it is at its end. */
-export async function listKeys(prefix: string): Promise<Listed[]> {
+ *  time, it is at its end. `gone`: nobody waits for it any longer. */
+export async function listKeys(prefix: string, gone?: () => boolean): Promise<Listed[]> {
   await opened();
   for (let again = false; ; again = true) {
     const out: Listed[] = [];
     let cursor: string | undefined;
     for (;;) {
-      const page = await replayed((s) => s.list({ prefix, cursor, limit: 500 }));
+      const page = await replayed((s) => s.list({ prefix, cursor, limit: 500 }), gone);
       if (cursor !== undefined && page.items.length === 0 && !again) break;
       for (const item of page.items) out.push({ ...item, metadata: item.metadata ?? {} });
       if (!page.next_cursor) return out;
@@ -397,18 +419,28 @@ export async function listKeys(prefix: string): Promise<Listed[]> {
   }
 }
 
+/** The value of a key a listing just named: what this page last read or wrote of it while the
+ *  listing says the same etag, and a read otherwise. `passing`: for a reader of every story, which
+ *  keeps what it needs of each itself: kept here, they would stay in memory for as long as the page
+ *  lives. */
+export async function readAt<T>(
+  item: { key: string; etag: string }, options: { gone?: () => boolean; passing?: boolean } = {},
+): Promise<{ value: T; etag: string } | null> {
+  const known = cache.get(item.key);
+  const got = known && known.etag === item.etag ? known : await rawRead(item.key, options.gone, false, options.passing);
+  return got ? { value: strip(got.value) as T, etag: got.etag } : null;
+}
+
 /** Every value under the prefix: only those whose etag changed since this page last saw them are
  *  read again. What is no longer listed is no longer kept. `asking` bounds the whole of it. */
 export async function readAll<T>(prefix: string, asking?: Asking): Promise<{ key: string; value: T; etag: string }[]> {
   return asked(async (gone) => {
-    const items = await listKeys(prefix);
+    const items = await listKeys(prefix, gone);
     const there = new Set(items.map((item) => item.key));
     for (const key of cache.keys()) if (key.startsWith(prefix) && !there.has(key)) cache.delete(key);
     const got = await inBatches(items.map((item) => async () => {
-      const known = cache.get(item.key);
-      if (known && known.etag === item.etag) return { key: item.key, value: strip(known.value) as T, etag: known.etag };
-      const fresh = await rawRead(item.key, gone);
-      return fresh ? { key: item.key, value: strip(fresh.value) as T, etag: fresh.etag } : null;
+      const read = await readAt<T>(item, { gone });
+      return read ? { key: item.key, ...read } : null;
     }));
     return got.filter((entry) => entry !== null);
   }, asking);
@@ -532,7 +564,7 @@ async function attempted<T>(
         current = known;
         fromCache = true;
       } else {
-        readAt = Date.now();
+        readAt = now();
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
         current = await rawRead(key);
@@ -573,7 +605,7 @@ async function attempted<T>(
           if (sizeOf(value) > MAX_VALUE) throw failed("value_too_large", "Too large to be kept.");
           taken.line ??= takeLine();
           await taken.line;
-          if (firstLeafAt === null) firstLeafAt = Date.now();
+          if (firstLeafAt === null) firstLeafAt = now();
           fresh.push([leafKey, value]);
           await setLeaf(leafKey, value);
         })();
@@ -680,7 +712,7 @@ async function attempted<T>(
           await drop(fresh);
           throw failed("network", "The link is too slow to send this.");
         }
-        readAt = Date.now();
+        readAt = now();
         let again: Kept | null;
         try {
           again = await rawRead(key, undefined, true);
@@ -772,7 +804,7 @@ async function attempted<T>(
         // Nobody knows whether it was written: its leaves stay, and the next read tells. Whatever
         // the attempts that follow lose or are refused, the call now ends as done or `network`.
         cache.delete(key);
-        unknown.push({ op, at: Date.now(), leaves: fresh, before, after, creating: !current, last: opsOf(current?.value).at(-1) });
+        unknown.push({ op, at: now(), leaves: fresh, before, after, creating: !current, last: opsOf(current?.value).at(-1) });
         await pause(200 * attempt);
         continue;
       }

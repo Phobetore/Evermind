@@ -67,9 +67,8 @@ export interface AssistState {
   missing: AssistField[];
   /** The model stopped for lack of room. */
   cut: boolean;
-  /** The answer ended on its own and part of it could not be read. An edition that does not
-   *  tell it leaves it out. */
-  unread?: boolean;
+  /** The answer ended on its own and part of it could not be read. */
+  unread: boolean;
   /** Someone stopped the job. */
   stopped: boolean;
   error: { error: string; kind: string; reason?: string } | null;
@@ -124,7 +123,7 @@ export interface ConversationPatch {
   summary_was?: string;
   author_note?: string;
   model_id?: string;
-  /** Another persona, from the next reply on; null: none. Honoured where `data.edition` is "http". */
+  /** Another persona, from the next reply on; null: none. One that is not there is refused. */
   persona_id?: string | null;
   /** The line saying an AI was removed has been seen. */
   model_lost_seen?: true;

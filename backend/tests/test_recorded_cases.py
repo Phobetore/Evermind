@@ -32,12 +32,24 @@ from app.prompting import (
     ways,
 )
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
+from app.providers import base
 from app.repositories import characters as characters_repo
 from app.repositories import conversations as conversations_repo
 from app.repositories import memories as memories_repo
 from app.repositories import personas as personas_repo
 from app.routers import library as library_router
-from app.services import ai_call, backdrop, card_assistant, card_text, chat_service, llm_json
+from app.services import (
+    ai_call,
+    backdrop,
+    card_assistant,
+    card_text,
+    chat_service,
+    learning,
+    llm_json,
+    memory_service,
+    message_search,
+    turns,
+)
 from app.services.outlook import reading
 
 CASES_DIR = Path(__file__).parent / "cases"
@@ -119,6 +131,35 @@ def with_room_for_a_card(connection, payload):
     return card_assistant.with_room_for_a_card(connection, engine.PromptPayload(**payload))
 
 
+def card_progress(text, existing):
+    """What a card job's answer holds so far, as its state reads it."""
+    job = card_assistant.Job("job", None, existing, 0.0, parts=[text], written=len(text))
+    progress = card_assistant._progress(job)
+    return {k: v for k, v in progress.items() if k != "parsed"}
+
+
+def card_job_end(text, thought, stop_reason, stopped, error, existing):
+    """How a card job ends: its draft, what is missing, whether part of the answer could not be
+    read, and its failure by kind, whose English words are the server's own, and each edition says
+    them in its own."""
+    job = card_assistant.Job("job", None, existing, 0.0, parts=[text], written=len(text),
+                             thought=thought, stop_reason=stop_reason, stopped=stopped)
+    card_assistant._end(job, None if error is None else AppError(error["error"], kind=error["kind"]))
+    failure = job.error and {k: v for k, v in job.error.items() if k != "error"}
+    return {"draft": job.draft, "missing": job.missing, "unread": job.unread, "error": failure}
+
+
+def card_brief_fits(connection, brief, times, existing, kind):
+    """Whether a brief, `times` over, is refused before the model, and by what kind and numbers."""
+    request = schemas.CardAssistRequest(prompt=brief * times, kind=kind, existing=existing)
+    payload = payloads.build_card_payload(request.prompt, request.kind, request.existing)
+    try:
+        card_assistant._check_fits(connection, payload, request)
+    except AppError as refusal:
+        return {"kind": refusal.kind, "params": refusal.params}
+    return None
+
+
 def continue_instruction():
     return chat_service._CONTINUE_INSTRUCTION
 
@@ -130,6 +171,37 @@ def auto_title(content):
 def reply_reserve(model, family, anthropic, room, window, allowance):
     return ai_call.ceiling(model, anthropic=anthropic, family=family, room=room, window=window,
                            allowance=allowance).reserve
+
+
+def reply_ceiling(model, family, anthropic, room, window, allowance):
+    """What a reply's request is sent as its ceiling, and what its prompt keeps for it."""
+    return asdict(ai_call.ceiling(model, anthropic=anthropic, family=family, room=room,
+                                  window=window, allowance=allowance))
+
+
+def turn_outcome(text, thought, stop, error_kind, stopped, continue_mode, wrote, said):
+    """How a turn ends, its failures by kind: their English words are the server's own, and each
+    edition says them in its own."""
+    end = chat_service.turn_outcome(text, thought, stop, error_kind, stopped, continue_mode,
+                                    wrote, said)
+    failure = end["failure"] and {k: v for k, v in end["failure"].items() if k != "message"}
+    return {**end, "failure": failure}
+
+
+def repeat_check_chars():
+    return chat_service.REPEAT_CHECK_CHARS
+
+
+def pen_outcome(raw, thought, stop, kept, own_room, char_name, user_name):
+    """How a pen ends, its failure by kind, as a turn's: its English words are the server's own."""
+    end = chat_service.pen_outcome(raw, thought, stop, kept, own_room, char_name, user_name)
+    failure = end["failure"] and {k: v for k, v in end["failure"].items() if k != "message"}
+    return {**end, "failure": failure}
+
+
+def holds(words, text):
+    """Whether a search of the messages for those words finds that text."""
+    return message_search.holder(words)(text)
 
 
 def backdrop_request(row, fields):
@@ -152,6 +224,22 @@ def outlook_without_ai(story, conversation, only_current, passages, window):
 
 # What the browser edition checks and sorts itself, with no server to do it: the real models and
 # queries answer here, the page's own code in frontend/src/data/anna/cases.test.ts.
+
+def whole_characters(pieces):
+    """What one WholeCharacters lets out of each piece of a model's text, in order, and the half
+    still held when the text ends, which is dropped with it."""
+    whole = base.WholeCharacters()
+    return {"out": [whole.take(piece) for piece in pieces], "dropped": whole.held}
+
+
+def unwritten(text, thought, stop):
+    """Why an answer has nothing written, as the interface reads it: its kind, and the server's
+    word when it withheld one; None when the answer has words, or no clue."""
+    error = base.unwritten(base.Answer(text=text, thought=thought, stop=stop))
+    if error is None:
+        return None
+    return {"kind": error.kind, **({"reason": error.reason} if error.reason else {})}
+
 
 def input_refusal(model, body):
     """Whether a request's body is refused, and what the interface reads of the refusal."""
@@ -178,6 +266,36 @@ def _in_a_database(fill, read):
     return asyncio.run(run_it())
 
 
+def reply_lesson(call, model, current, counts, estimate, length, visible, earlier):
+    """What a whole reply teaches its AI, and the cut it reads: what a browser keeps as an object,
+    the averages of its replies, is read back from the text the server writes them as."""
+    sets, cut = learning.reply_lesson(call, model, current, counts, estimate=estimate,
+                                      length=length, visible=visible, earlier=earlier)
+    if "reply_tokens_avg" in sets:
+        sets = {**sets, "reply_tokens_avg": json.loads(sets["reply_tokens_avg"])}
+    return {"sets": sets, "cut": cut}
+
+
+def counted_before(messages, call, leaving):
+    """The counts a reply reads its story by, ``leaving`` the id of the reply being rewritten."""
+    gone = next((m for m in messages if m.get("id") == leaving), None)
+    return chat_service._counted_before(messages, call, gone)
+
+
+def is_too_long(message, status, said):
+    """Whether a refusal of that status, with those words and that body, is for a prompt too long."""
+    return learning.is_too_long(base.ProviderError(message, status=status, said=said))
+
+
+def memory_constants():
+    """The cadence of the automatic pass and the room a pass is given."""
+    return {"MAINTENANCE_EVERY": memory_service.MAINTENANCE_EVERY,
+            "HOLD_BACK": memory_service.HOLD_BACK,
+            "MIN_ANSWER_TOKENS": memory_service.MIN_ANSWER_TOKENS,
+            "MORE_ROOM_TOKENS": memory_service.MORE_ROOM_TOKENS,
+            "CONTEXT_MARGIN": payloads.CONTEXT_MARGIN}
+
+
 def cards_order(cards):
     async def fill(db):
         for c in cards:
@@ -185,6 +303,13 @@ def cards_order(cards):
                              " VALUES (?, 'C', ?, ?, ?)",
                              (c["id"], c["is_favorite"], c["updated_at"], c["updated_at"]))
     return _in_a_database(fill, characters_repo.list_tiles)
+
+
+async def _written_again(db, convo_id, moment):
+    """The call of a reply of ``convo_id`` written again whole, ended at ``moment``."""
+    await db.execute("INSERT INTO calls (id, conversation_id, purpose, outcome, started_at, ended_at)"
+                     " VALUES (?, ?, 'regenerate', 'whole', ?, ?)",
+                     (f"k-{convo_id}", convo_id, moment, moment))
 
 
 def conversations_order(conversations):
@@ -197,6 +322,8 @@ def conversations_order(conversations):
                 await db.execute("INSERT INTO messages (id, conversation_id, role, position, created_at)"
                                  " VALUES (?, ?, 'user', 0, ?)",
                                  (f"m-{c['id']}", c["id"], c["last_message_at"]))
+            if c.get("rewritten_at"):
+                await _written_again(db, c["id"], c["rewritten_at"])
     return _in_a_database(fill, conversations_repo.list_all)
 
 
@@ -214,10 +341,52 @@ def conversation_shown_at(conversation):
                 await db.execute("INSERT INTO messages (id, conversation_id, role, position,"
                                  " created_at) VALUES ('m', 'v', 'user', 0, ?)",
                                  (conversation["last_message_at"],))
+            if conversation.get("rewritten_at"):
+                await _written_again(db, "v", conversation["rewritten_at"])
             await db.commit()
             [listed] = await conversations_repo.list_all(db)
             return listed["active_at"]
     return asyncio.run(run_it())
+
+
+def fact_count(facts):
+    """How many facts the list says a conversation has."""
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await db.execute("INSERT INTO characters (id, name, created_at, updated_at)"
+                             " VALUES ('c', 'C', '', '')")
+            await db.execute("INSERT INTO conversations (id, character_id, created_at, updated_at)"
+                             " VALUES ('v', 'c', '', '')")
+            for f in facts:
+                await db.execute("INSERT INTO memories (id, conversation_id, content, created_at,"
+                                 " outdated_at, forgotten_at) VALUES (?, 'v', ?, '', ?, ?)",
+                                 (f["id"], f["id"], f["outdated_at"], f["forgotten_at"]))
+            await db.commit()
+            [listed] = await conversations_repo.list_all(db)
+            return listed["fact_count"]
+    return asyncio.run(run_it())
+
+
+def story_titles(conversations, source):
+    """The titles a branch of ``source`` is numbered among, sorted."""
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await db.execute("INSERT INTO characters (id, name, created_at, updated_at)"
+                             " VALUES ('c', 'C', '', '')")
+            for c in conversations:
+                await db.execute("INSERT INTO conversations (id, character_id, title, forked_from,"
+                                 " created_at, updated_at) VALUES (?, 'c', ?, ?, '', '')",
+                                 (c["id"], c["title"], c["forked_from"]))
+            rows = await (await db.execute(conversations_repo._STORY_TITLES, (source,))).fetchall()
+            return sorted(row["title"] for row in rows)
+    return asyncio.run(run_it())
+
+
+def branch_meta(meta, copies, ends_on_theirs):
+    """A message's meta in a branch, ``copies`` the facts' ids to their copies'."""
+    return json.loads(conversations_repo._meta_for_branch(json.dumps(meta), copies, ends_on_theirs))
 
 
 def facts_order(facts):
@@ -284,14 +453,31 @@ FUNCTIONS = {f.__name__: f for f in (
     build_card_payload,
     parse_llm_json, partial_json,
     card_assistant.clean_card_draft, with_room_for_a_card, card_fields_after,
+    payloads.existing_fields, card_progress, card_job_end, card_brief_fits,
     continue_instruction, auto_title, conversations_repo.branch_title,
+    chat_service.turn_shape, chat_service.saved_version,
+    chat_service.fold_again, turn_outcome, chat_service.turn_perf,
+    chat_service.unanswered_meta, chat_service.title_given, chat_service.turn_context,
+    chat_service.also_answered, chat_service.rewritten_meta, chat_service.continuation_shown,
+    chat_service.text_added, chat_service.stopped_at_repeat, repeat_check_chars,
+    ai_call.pen_ceiling, chat_service.pen_stopped_at_repeat, pen_outcome,
+    turns.joins_turn,
     card_text.card_excerpt, card_text.cards_found, card_text.fold,
+    holds, message_search.excerpt,
     backdrop_request, backdrop.new_picture, cleared_backdrop,
     ways.way_of, ways.applied, ways.level_of, ways.facts_budget, ways.lore_budget,
     ways.passage_budget, ways.outlook_entry, ways.stand_in_passages, reply_reserve,
+    reply_ceiling,
     outlook_without_ai,
     input_refusal, cards_order, conversations_order, conversation_shown_at, facts_order,
-    personas_order, library_order, card_save,
+    personas_order, library_order, fact_count, story_titles, branch_meta,
+    card_save, whole_characters, unwritten,
+    memory_constants, memory_service.pass_due, memory_service.pass_window,
+    memory_service.left_after_reply, memory_service.pass_ceiling, memory_service.second_ask,
+    memory_service.unreadable_kind, memory_service.memory_failure,
+    reply_lesson, counted_before, tokens.counts_of, learning.truncated, learning.stood_still,
+    learning.next_ratio, is_too_long, learning.too_long_figures, learning.reply_takes_the_room,
+    learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

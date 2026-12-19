@@ -1,0 +1,456 @@
+{
+ "cases": [
+  {
+   "fn": "story_titles",
+   "name": "a story with no branch holds its own title",
+   "input": {
+    "conversations": [
+     {
+      "id": "s",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "x",
+      "title": "Ailleurs",
+      "forked_from": null
+     }
+    ],
+    "source": "s"
+   },
+   "expected": [
+    "Le bal"
+   ]
+  },
+  {
+   "fn": "story_titles",
+   "name": "a story's titles are its own and those of every branch made from it, and from those",
+   "input": {
+    "conversations": [
+     {
+      "id": "s",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "b1",
+      "title": "Le bal (2)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b2",
+      "title": "Le bal (3)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b1b",
+      "title": "Le bal (4)",
+      "forked_from": "b1"
+     },
+     {
+      "id": "o",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "ob",
+      "title": "Le bal (2)",
+      "forked_from": "o"
+     },
+     {
+      "id": "x",
+      "title": "Ailleurs",
+      "forked_from": null
+     }
+    ],
+    "source": "s"
+   },
+   "expected": [
+    "Le bal",
+    "Le bal (2)",
+    "Le bal (3)",
+    "Le bal (4)"
+   ]
+  },
+  {
+   "fn": "story_titles",
+   "name": "from a branch of a branch, the same titles",
+   "input": {
+    "conversations": [
+     {
+      "id": "s",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "b1",
+      "title": "Le bal (2)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b2",
+      "title": "Le bal (3)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b1b",
+      "title": "Le bal (4)",
+      "forked_from": "b1"
+     },
+     {
+      "id": "o",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "ob",
+      "title": "Le bal (2)",
+      "forked_from": "o"
+     },
+     {
+      "id": "x",
+      "title": "Ailleurs",
+      "forked_from": null
+     }
+    ],
+    "source": "b1b"
+   },
+   "expected": [
+    "Le bal",
+    "Le bal (2)",
+    "Le bal (3)",
+    "Le bal (4)"
+   ]
+  },
+  {
+   "fn": "story_titles",
+   "name": "a branch listed before the conversation it was made from is one of them all the same",
+   "input": {
+    "conversations": [
+     {
+      "id": "b1bb",
+      "title": "Le bal (4)",
+      "forked_from": "b1b"
+     },
+     {
+      "id": "ob",
+      "title": "Le bal (2)",
+      "forked_from": "o"
+     },
+     {
+      "id": "b1b",
+      "title": "Le bal (3)",
+      "forked_from": "b1"
+     },
+     {
+      "id": "b1",
+      "title": "Le bal (2)",
+      "forked_from": "s"
+     },
+     {
+      "id": "o",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "s",
+      "title": "Le bal",
+      "forked_from": null
+     }
+    ],
+    "source": "s"
+   },
+   "expected": [
+    "Le bal",
+    "Le bal (2)",
+    "Le bal (3)",
+    "Le bal (4)"
+   ]
+  },
+  {
+   "fn": "story_titles",
+   "name": "another story of the same title counts on its own",
+   "input": {
+    "conversations": [
+     {
+      "id": "s",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "b1",
+      "title": "Le bal (2)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b2",
+      "title": "Le bal (3)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b1b",
+      "title": "Le bal (4)",
+      "forked_from": "b1"
+     },
+     {
+      "id": "o",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "ob",
+      "title": "Le bal (2)",
+      "forked_from": "o"
+     },
+     {
+      "id": "x",
+      "title": "Ailleurs",
+      "forked_from": null
+     }
+    ],
+    "source": "ob"
+   },
+   "expected": [
+    "Le bal",
+    "Le bal (2)"
+   ]
+  },
+  {
+   "fn": "story_titles",
+   "name": "the conversation the story began as deleted, its branches are still one story",
+   "input": {
+    "conversations": [
+     {
+      "id": "b1",
+      "title": "Le bal (2)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b2",
+      "title": "Le bal (3)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b1b",
+      "title": "Le bal (4)",
+      "forked_from": "b1"
+     },
+     {
+      "id": "o",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "ob",
+      "title": "Le bal (2)",
+      "forked_from": "o"
+     },
+     {
+      "id": "x",
+      "title": "Ailleurs",
+      "forked_from": null
+     }
+    ],
+    "source": "b1b"
+   },
+   "expected": [
+    "Le bal (2)",
+    "Le bal (3)",
+    "Le bal (4)"
+   ]
+  },
+  {
+   "fn": "story_titles",
+   "name": "a branch deleted parts what was made from it from the rest",
+   "input": {
+    "conversations": [
+     {
+      "id": "s",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "b2",
+      "title": "Le bal (3)",
+      "forked_from": "s"
+     },
+     {
+      "id": "b1b",
+      "title": "Le bal (4)",
+      "forked_from": "b1"
+     },
+     {
+      "id": "o",
+      "title": "Le bal",
+      "forked_from": null
+     },
+     {
+      "id": "ob",
+      "title": "Le bal (2)",
+      "forked_from": "o"
+     },
+     {
+      "id": "x",
+      "title": "Ailleurs",
+      "forked_from": null
+     }
+    ],
+    "source": "b1b"
+   },
+   "expected": [
+    "Le bal (4)"
+   ]
+  },
+  {
+   "fn": "story_titles",
+   "name": "a branch without a title is one of them all the same",
+   "input": {
+    "conversations": [
+     {
+      "id": "s",
+      "title": "",
+      "forked_from": null
+     },
+     {
+      "id": "b1",
+      "title": "",
+      "forked_from": "s"
+     }
+    ],
+    "source": "b1"
+   },
+   "expected": [
+    "",
+    ""
+   ]
+  },
+  {
+   "fn": "branch_meta",
+   "name": "neither the failure nor the id of a message goes with it",
+   "input": {
+    "meta": {
+     "mode": "ooc",
+     "unanswered": {
+      "kind": "unreachable",
+      "message": "Non."
+     },
+     "client_id": "k"
+    },
+    "copies": {},
+    "ends_on_theirs": false
+   },
+   "expected": {
+    "mode": "ooc"
+   }
+  },
+  {
+   "fn": "branch_meta",
+   "name": "the person's message a branch ends on waits to be asked for",
+   "input": {
+    "meta": {
+     "mode": "say"
+    },
+    "copies": {},
+    "ends_on_theirs": true
+   },
+   "expected": {
+    "mode": "say",
+    "unanswered": {
+     "kind": "branch_end"
+    }
+   }
+  },
+  {
+   "fn": "branch_meta",
+   "name": "a failure on the message a branch ends on is no failure there",
+   "input": {
+    "meta": {
+     "unanswered": {
+      "kind": "model_empty",
+      "message": "Rien."
+     },
+     "client_id": "k"
+    },
+    "copies": {},
+    "ends_on_theirs": true
+   },
+   "expected": {
+    "unanswered": {
+     "kind": "branch_end"
+    }
+   }
+  },
+  {
+   "fn": "branch_meta",
+   "name": "the facts a reply was sent with are named by their copies, and one merged away since no more",
+   "input": {
+    "meta": {
+     "context": {
+      "used_tokens": 900,
+      "fact_ids": [
+       "f1",
+       "gone",
+       "f2"
+      ]
+     },
+     "perf": {
+      "seconds": 2.5
+     }
+    },
+    "copies": {
+     "f1": "c1",
+     "f2": "c2"
+    },
+    "ends_on_theirs": false
+   },
+   "expected": {
+    "context": {
+     "used_tokens": 900,
+     "fact_ids": [
+      "c1",
+      "c2"
+     ]
+    },
+    "perf": {
+     "seconds": 2.5
+    }
+   }
+  },
+  {
+   "fn": "branch_meta",
+   "name": "a reply sent no fact names none",
+   "input": {
+    "meta": {
+     "context": {
+      "used_tokens": 900,
+      "fact_ids": []
+     }
+    },
+    "copies": {
+     "f1": "c1"
+    },
+    "ends_on_theirs": false
+   },
+   "expected": {
+    "context": {
+     "used_tokens": 900,
+     "fact_ids": []
+    }
+   }
+  },
+  {
+   "fn": "branch_meta",
+   "name": "a greeting stays one",
+   "input": {
+    "meta": {
+     "greeting": true
+    },
+    "copies": {},
+    "ends_on_theirs": false
+   },
+   "expected": {
+    "greeting": true
+   }
+  }
+ ]
+}
