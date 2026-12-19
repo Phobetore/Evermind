@@ -425,6 +425,19 @@ These columns have no field in the file:
 
 Nothing is written to its AIs, its services, its access or its spending.
 
+What a storage has lost is not put back, and what is left of it is written so that it plays:
+
+- a **memory that names messages past the last one** is brought back to it: what it has read to,
+  where each fact is from, when it was corrected or found out of date, and its summaries, of which
+  the newest then stands at the last message. Every fact stays. Left past the end, the memory would
+  not read the messages to come. A gap in the positions stays as it is;
+- the **summary a memory has read to**, when its line is missing, is written again from the
+  conversation, which holds it too;
+- a **backdrop** that is `image` with no image is `auto`, at the device's strength;
+- a conversation that says it branched **from itself** branched from none;
+- an **entry of a lorebook** with no text, or with no keyword and not `constant`, is left out, as it
+  is when a character is saved.
+
 ## The version
 
 `version` goes up by one with **any** change to what is written, an added field included. A
@@ -459,21 +472,24 @@ What else a line names may be absent, and is read so:
 Importing again from the same `store` brings what is new or has changed, and nothing else. A
 self-hosted Evermind remembers the print of each character, persona, conversation and way it
 imported. One whose print is the same is left out, even if it was deleted there since. One
-whose print differs comes **as a copy**, beside what is there. An import never changes nor
-deletes anything.
+whose print differs comes **as a copy**, beside what is there. A conversation that comes is tied to
+the character, the persona and the way that came before when they have not changed, and brings them
+again when they were deleted there since. An import never changes nor deletes anything.
 
 The print is the SHA-256 of the lines of the item, in the order of the file, each rewritten as
 JSON with its keys sorted, no spaces, only ASCII characters, every number with no fraction as a
 whole number (`1`, never `1.0`), and a `\n` at its end: the line of a character or of a
 persona, the line of a conversation followed by its messages, facts and summaries, the object
-of a way in `play_styles.custom`. `updated_at` would not do: the browser edition does not move
-it when a message is edited, a version chosen or a fact forgotten.
+of a way in `play_styles.custom`. A built-in way that comes as one of the person's own has that of
+an object of its `id` and its nine fields, as they play. `updated_at` would not do: the browser
+edition does not move it when a message is edited, a version chosen or a fact forgotten.
 
 The settings already there stay as they are. The global instructions come only where there are
-none, the ways the person made are added, and a built-in way they had changed comes as a way
-of their own when an imported conversation plays it. A conversation without a persona played
-the default one of its edition, and is given it; with no default there either, it plays the
-default persona of where it arrives.
+none, and the ways the person made are added. A built-in way that does not play there as it did in
+the browser edition, changed on either side, comes as a way of their own when an imported
+conversation plays it, so that the conversation goes on as it was. A conversation without a
+persona played the default one of its edition, and is given it; with no default there either, it
+plays the default persona of where it arrives.
 
 ## Importing over the API
 

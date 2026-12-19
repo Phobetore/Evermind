@@ -1,7 +1,7 @@
-"""Importing an export of the browser edition (docs/EXPORT-FORMAT.md). This is its first half, the
+"""Importing an export of the browser edition (docs/EXPORT-FORMAT.md). This is its first step, the
 reading: the files are gone through one line after another, each line checked before it is handed
 over, and nothing is written. They are never held whole, whatever they weigh: one line at a time is,
-and the ids the lines name one another by.
+and the ids the lines name one another by. What is made of the lines is import_staging.py's.
 
 What is wrong with them is told by one of six kinds (errors.py), whose ``params`` say where, and
 never what the file holds but for the name a person gave a thing:
@@ -88,8 +88,9 @@ class ExportReading:
     ``lines`` gives each line but the first and the last of each part. ``read`` and ``total`` say how
     far it is, in bytes of the files, and may be looked at from another thread. ``header`` is known
     from the first line given on; ``counts``, how many lines of each kind there were, and
-    ``references``, what is there of what they name, are complete after the last. ``stop``, once set,
-    ends the reading with ``Stopped``, between two lines or in the middle of a long one."""
+    ``references``, what is there of what they name, are complete after the last. ``size`` is how many
+    bytes the line given last has. ``stop``, once set, ends the reading with ``Stopped``, between two
+    lines or in the middle of a long one."""
 
     def __init__(self, paths: Iterable[Path], stop: threading.Event | None = None) -> None:
         self.paths = list(paths)
@@ -97,7 +98,9 @@ class ExportReading:
         self.header: ex.Header | None = None
         self.counts = dict.fromkeys(ex.KINDS, 0)
         self.references = ex.References()
-        self._stop = stop or threading.Event()
+        self.stop = stop or threading.Event()
+        self.size = 0
+        self._number: int | None = None  # of the part being read
         # What a conversation is told by, and the name of each character, by their ids.
         self._conversations: dict[str, dict[str, str]] = {}
         self._characters: dict[str, str | None] = {}
@@ -154,7 +157,7 @@ class ExportReading:
                 if file.peek(2).startswith(_GZIP):
                     try:
                         for _ in _blocks(file.read, BLOCK):
-                            self._go_on()
+                            self.go_on()
                     except (EOFError, ValueError):
                         pass  # cut, or with something after it: that line may still be right
                     except zlib.error:
@@ -191,13 +194,13 @@ class ExportReading:
 
     def _lines_of(self, part: _Part, last: bool) -> Iterator[tuple[ex.Line, dict]]:
         """The lines of one part between its ends. Returns its last line, checked."""
-        records, end = 0, None
+        records, end, self._number = 0, None, part.number
         with part.path.open("rb") as file:
             lines = self._cut_in_lines(partial(self._take, file))
             try:
                 next(lines, None)  # its first line, read already
                 for raw in lines:
-                    self._go_on()
+                    self.go_on()
                     if end:
                         raise _damaged(part=part.number)
                     line, held = self._checked(raw, part, lines)
@@ -206,6 +209,7 @@ class ExportReading:
                         continue
                     records += 1
                     self.counts[line.kind] += 1
+                    self.size = len(raw)
                     yield line, held
             except EOFError:
                 if end:  # its last line is there, and what follows it is no line
@@ -229,7 +233,7 @@ class ExportReading:
             if not isinstance(line, ex.EndLine):
                 self.references.read(line)
             if isinstance(line, ex.CharacterLine):
-                self._characters[line.id] = _shown(line.name)
+                self._characters[line.id] = shown(line.name)
             elif isinstance(line, ex.ConversationLine):
                 self._conversations[line.id] = self._conversation_told(line.title, line.character)
             return line, held
@@ -263,7 +267,7 @@ class ExportReading:
         if kind not in ex.KINDS:
             return {}
         if kind in ("persona", "character"):
-            name = _shown(held.get("name"))
+            name = shown(held.get("name"))
             told = {"name": name} if name else {}
         elif kind == "conversation":
             told = self._conversation_told(held.get("title"), held.get("character"))
@@ -273,7 +277,7 @@ class ExportReading:
         return {"what": kind, **told}
 
     def _conversation_told(self, title, character) -> dict[str, str]:
-        if name := _shown(title):
+        if name := shown(title):
             return {"name": name}
         name = self._characters.get(character) if isinstance(character, str) else None
         return {"character": name} if name else {}
@@ -283,7 +287,7 @@ class ExportReading:
         not end on a whole line, and one of _UNREADABLE where it cannot be read further."""
         kept, size = [], 0
         for block in _blocks(read, BLOCK):
-            self._go_on()
+            self.go_on()
             *ended, rest = block.split(b"\n")
             for piece in ended:
                 if size + len(piece) > ex.LINE_MAX:
@@ -303,9 +307,14 @@ class ExportReading:
         self.read += len(data)
         return data
 
-    def _go_on(self) -> None:
-        if self._stop.is_set():
+    def go_on(self) -> None:
+        if self.stop.is_set():
             raise Stopped
+
+    def unkept(self, held: dict) -> AppError:
+        """The refusal of the line given last, in which nothing is wrong but that it cannot be kept: it
+        is told as the reading tells one."""
+        return _damaged(part=self._number, **self._told_of(held))
 
 
 def image_bytes(image: ex.ImageLine) -> bytes:
@@ -403,7 +412,7 @@ def _same_bytes(one: Path, other: Path) -> bool:
     return False
 
 
-def _shown(name) -> str | None:
+def shown(name) -> str | None:
     """A name on one line and no longer than a sentence can show, None when there is none to show."""
     if not isinstance(name, str) or not is_writable(name):
         return None

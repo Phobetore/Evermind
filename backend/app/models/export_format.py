@@ -435,13 +435,28 @@ def _one_number(value):
     return [_one_number(inner) for inner in value] if isinstance(value, list | tuple) else value
 
 
-def print_of(lines: Iterable[dict]) -> str:
+class Print:
     """The print of an item, by which a second import knows one that has not changed: of its lines in
     the order of the file, as the file holds them or as their models give them back, whatever the
     order of their keys. The database keeps prints from one release to the next: worked out
-    otherwise, everything would come again."""
-    digest = hashlib.sha256()
-    for line in lines:
+    otherwise, everything would come again. Taken a line at a time, none of them kept."""
+
+    __slots__ = ("_digest",)
+
+    def __init__(self) -> None:
+        self._digest = hashlib.sha256()
+
+    def add(self, line: dict) -> None:
         canonical = json.dumps(_one_number(line), sort_keys=True, separators=(",", ":"))
-        digest.update(canonical.encode("ascii") + b"\n")
-    return digest.hexdigest()
+        self._digest.update(canonical.encode("ascii") + b"\n")
+
+    def __str__(self) -> str:
+        return self._digest.hexdigest()
+
+
+def print_of(lines: Iterable[dict]) -> str:
+    """The print of an item whose lines are all there."""
+    told = Print()
+    for line in lines:
+        told.add(line)
+    return str(told)

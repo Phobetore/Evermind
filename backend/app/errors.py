@@ -73,6 +73,9 @@ IMPORT_PARTS_MISSING = "import_parts_missing"
 IMPORT_PART_CUT = "import_part_cut"
 # A part that holds what no exporter writes.
 IMPORT_DAMAGED = "import_damaged"
+# An export the disk has no room for (services/disk_room.py). `to_free`: how many bytes are lacking,
+# when that is known.
+IMPORT_NO_ROOM = "import_no_room"
 RELOAD = "Evermind has been updated: reload this page."
 
 _LENGTH_BOUNDS = {"string_too_long": (TEXT_TOO_LONG, "max_length"),
