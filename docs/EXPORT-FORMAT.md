@@ -514,7 +514,9 @@ goes on playing meanwhile, and what they change before they confirm is kept.
 The body is a form (`multipart/form-data`) with the parts of the export, each in a field named
 `files`, in any order. One text field may come with them, `labels`: the names of the built-in ways
 in the page's language, as a JSON object by their ids, such as `{"balanced": "Balanced (Anna)"}`.
-A built-in way that comes as one of the person's own takes that name, or an English one without it.
+A built-in way that comes as one of the person's own takes that name, its first 60 characters, or an
+English one when there is none or it cannot be stored. There are 1,000 files at the most, and
+`labels` has 64 KiB at the most.
 
 One import is under way at a time, from the first byte of its files to its end. The answer that
 another one is, or that the disk has no room, comes before the body is read. A browser does not
@@ -541,7 +543,7 @@ system's temporary folder.
 | `failed` | it was not written, and `error` says why, as the body of an error answer: `{"error": "…", "kind": "import_damaged", "params": {…}}`, with no `params` when there are none |
 | `cancelled` | it was given up, by a person or by the server's stop |
 
-The three last are ends, told for half an hour. Every field is always there, `null` where it has
+The three last are ends, told for half an hour, the last 20 of them. Every field is always there, `null` where it has
 nothing to say; `preview` stays once it is there. An import belongs to the server: a page that goes
 away ends nothing. The server's stop ends it, unless its writing was at its very end, and nobody
 knows its id after: it is **404** (`not_found`, `resource` `import`), and it was done if, and only
@@ -613,8 +615,12 @@ import that `failed`.
 
 ### What it leaves beside the database
 
-`evermind.before-import.db`, in the data folder, is the database as it was just before the last
-import that brought something, without the images. It is made anew at each import, weighs as much as
-the database, and nothing needs it: [UPGRADING.md](UPGRADING.md) says how to put it back. Everything
-else an import makes is in `imports/`, in a folder of its own, and goes with its end. What a stop of
-the server left there is settled at its next start.
+`evermind.before-import.db`, in the data folder, is the database as it was when the last import that
+changed something was confirmed, without the images. It weighs as much as the database, and nothing
+needs it: [UPGRADING.md](UPGRADING.md#from-313x-to-3140) says how to go back to it. Each import that
+changes something makes its own, in its own folder, which takes the place of the one before once the
+import is written, and not if it fails or is given up.
+
+Everything else an import makes is in `imports/`, in a folder of its own, and goes with its end. What a
+stop of the server left there is settled at its next start. So is the copy of an import that was
+written while another program held the one before open: the import is `done` all the same.

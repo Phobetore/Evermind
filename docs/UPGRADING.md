@@ -29,27 +29,38 @@ when Evermind starts, and a copy of it is kept first, as
   it did there. A way you had changed there comes as one of your own. If you use
   semantic memory, the vectors of what came are worked out afterwards, beside
   what you do, which can take a while for a long story.
-- **Import the same storage again whenever you like**: only what is new or has
-  changed comes. What has changed comes as a copy, beside the one you have. What
+- **Import again whenever you like**: only what is new in the browser edition or
+  has changed there comes. What has changed comes as a copy, beside the one you have. What
   you deleted here does not come back, unless it has changed there, or a
   conversation that comes is with that character, that persona or that way.
 - **While an import is written, a message you send waits for it**, a few seconds
   for tens of thousands of messages. While it is checked, nothing waits.
-- **Each import keeps a copy of your database as it was just before**,
-  `evermind.before-import.db` in the data folder. It is made anew at each
-  import that brings something, takes as much room as the whole database, and
-  holds your stories and your API keys, but no images. Delete it whenever you
-  like: nothing needs it.
-- **To undo the last import**, put that copy back, as
-  [Going back after an update](../INSTALL.md#going-back-after-an-update) does
-  with the copy of an update, but keep the version you have. What you did since
-  that import is lost. The images it brought stay in the `media` folder, where
-  nothing shows them any more. Imported again, the file brings everything anew.
+- **Evermind keeps your database as it was when you confirmed your last
+  import**, as `evermind.before-import.db` in the data folder. Only an import
+  that was written, and that changed something, replaces that copy: one that
+  fails, or that you give up, leaves you the one you had. It takes as much room
+  as the whole database, and holds your stories and your API keys, but no
+  images. Delete it whenever you like: nothing needs it.
+- **To undo your last import**, stop Evermind. In the data folder, see first
+  that `evermind.before-import.db` is there: without it there is nothing to go
+  back to. Then delete `evermind.db`, and `evermind.db-wal` and
+  `evermind.db-shm` if there are any, rename `evermind.before-import.db` to
+  `evermind.db`, and start Evermind again.
+  With Docker, run this instead, from the folder that holds your
+  `docker-compose.yml`:
+
+  ```bash
+  docker compose down
+  docker compose run --rm --no-deps --entrypoint sh evermind -c 'cd /data && mv evermind.before-import.db evermind.db && rm -f evermind.db-wal evermind.db-shm'
+  docker compose up -d
+  ```
+
+  What you did since you confirmed that import is lost. The images it brought
+  stay in the `media` folder, where nothing shows them any more. Imported again,
+  the file brings everything anew.
 - **To go back to 3.13.x, start it on the same database and reload your pages.**
-  What you imported stays, and plays there. It does not read the two tables that
-  remember what came, and leaves them there: once you come back to 3.14.0, what
-  has not changed still does not come twice. `evermind.before-3.14.0.db` is only
-  useful to undo the migration itself.
+  What you imported stays, and plays there. When you come back to 3.14.0, it
+  still knows what came: what has not changed does not come twice.
 - **No request sent to an AI changes.**
 - **For a program that calls the API:** `POST /api/imports` takes the files and
   answers the id of their import, `GET /api/imports/{id}` says where it is and
