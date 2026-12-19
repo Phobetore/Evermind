@@ -10,7 +10,8 @@ loss nobody is told of.
 import hashlib
 import json
 import math
-from collections.abc import Iterable
+from collections import defaultdict
+from collections.abc import Hashable, Iterable
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -369,6 +370,46 @@ AnyLine = Annotated[
     | FactLine | SummaryLine | EndLine,
     Field(discriminator="kind")]
 LINE: TypeAdapter = TypeAdapter(AnyLine)
+
+
+class References:
+    """What the lines of a file name of one another, its parts together, in whatever order they come.
+    `read` takes each line in, and `close` ends the reading. An id or a place used twice, a character
+    or a conversation named and absent, no settings or two: the edition writes no such file, and it is
+    damaged (ValueError). `there` says what becomes of the rest: an absent persona or image is none."""
+
+    def __init__(self) -> None:
+        # By kind, the ids used; by kind and conversation, the positions. Texts are never kept.
+        self.ids: defaultdict[Hashable, set] = defaultdict(set)
+        self._named: dict[str, set[str]] = {"character": set(), "conversation": set()}
+
+    def _once(self, what: Hashable, name) -> None:
+        if name in self.ids[what]:
+            raise ValueError(f"{what} {name!r} is there twice")
+        self.ids[what].add(name)
+
+    def read(self, line: Line) -> None:
+        if line.kind == "settings":
+            self._once("settings", None)
+            return
+        if line.kind != "summary":
+            self._once(line.kind, line.id)
+        if line.kind in ("message", "summary"):
+            self._once((line.kind, line.conversation), line.position)
+        if line.kind in ("message", "fact", "summary"):
+            self._named["conversation"].add(line.conversation)
+        elif line.kind == "conversation":
+            self._named["character"].add(line.character)
+
+    def close(self) -> None:
+        if not self.ids["settings"]:
+            raise ValueError("there is no line of settings")
+        for kind, named in self._named.items():
+            if absent := named - self.ids[kind]:
+                raise ValueError(f"{kind} {min(absent)!r} is named and absent")
+
+    def there(self, kind: Literal["persona", "image"], name: str | None) -> str | None:
+        return name if name in self.ids[kind] else None
 
 
 def _one_number(value):

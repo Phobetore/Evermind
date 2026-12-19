@@ -414,6 +414,81 @@ def test_an_image_is_of_a_type_the_server_keeps_and_its_id_is_the_print_of_its_b
         assert media.matches_type(data, media.ALLOWED_IMAGE_TYPES[image["type"]])
 
 
+# --- What the lines of a file name of one another.
+
+
+def read(lines: list[dict]) -> "ex.References":
+    """Takes every line in, and closes: what is there is then known."""
+    references = ex.References()
+    for line in lines:
+        references.read(ex.LINE.validate_python(line))
+    references.close()
+    return references
+
+
+def changed(kind: str, n: int, **fields) -> list[dict]:
+    """The lines of the sample, the n-th of a kind with other fields."""
+    lines = copy.deepcopy(LINES)
+    [line for line in lines if line["kind"] == kind][n].update(fields)
+    return lines
+
+
+def without(kind: str, n: int) -> list[dict]:
+    taken = of_kind(kind)[n]
+    return [line for line in LINES if line is not taken]
+
+
+def test_what_the_sample_names_is_there_but_what_a_reader_may_miss():
+    references = read(LINES)
+    assert references.there("persona", SETTINGS["default_persona"]) == SETTINGS["default_persona"]
+    assert {c["forked_from"] for c in of_kind("conversation")} - references.ids["conversation"] == {
+        None, of_kind("conversation")[0]["forked_from"]}  # deleted since: the only name to miss
+
+
+@pytest.mark.parametrize("kind", [k for k in ex.KINDS if k != "settings"])
+def test_an_id_or_a_place_used_twice_is_damage(kind):
+    with pytest.raises(ValueError, match="twice"):
+        read([*LINES, of_kind(kind)[0]])
+
+
+def test_two_lines_of_settings_or_none_is_damage():
+    with pytest.raises(ValueError, match="settings"):
+        read([*LINES, SETTINGS])
+    with pytest.raises(ValueError, match="settings"):
+        read(without("settings", 0))
+
+
+def test_two_messages_or_two_summaries_at_one_place_is_damage():
+    message, summary = of_kind("message"), of_kind("summary")
+    with pytest.raises(ValueError, match="twice"):
+        read(changed("message", 1, position=message[0]["position"]))
+    with pytest.raises(ValueError, match="twice"):
+        read(changed("summary", 1, position=summary[0]["position"]))
+    # The same place in another conversation is another place, and one left empty is none.
+    assert read(changed("message", 1, position=40))
+
+
+@pytest.mark.parametrize(("kind", "field"), [
+    ("conversation", "character"), ("message", "conversation"), ("fact", "conversation"),
+    ("summary", "conversation")])
+def test_a_character_or_a_conversation_named_and_absent_is_damage(kind, field):
+    with pytest.raises(ValueError, match="absent"):
+        read(changed(kind, -1, **{field: "gone"}))
+
+
+def test_a_persona_or_an_image_absent_is_read_as_none():
+    persona, image = of_kind("conversation")[0]["persona"], of_kind("conversation")[0]["wallpaper"]
+    references = read([line for line in LINES if line.get("id") not in (persona, image)])
+    assert references.there("persona", persona) is None
+    assert references.there("image", image) is None
+    assert references.there("image", None) is None
+    assert read(LINES).there("image", image) == image
+
+
+def test_lines_are_taken_in_whatever_order_they_come():
+    assert read(LINES[::-1]).ids == read(LINES).ids
+
+
 # --- The print of what was imported.
 
 
