@@ -11,7 +11,7 @@ import { pyStrip } from "@/engine/text";
 import type { Memory } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
-import type { Asking, ConversationPatch } from "../types";
+import type { ConversationPatch } from "../types";
 import { flagField, textField } from "./characters";
 import type { Meta } from "./host";
 import { atMost, checkWritable, refused } from "./input";
@@ -361,20 +361,22 @@ const textCache = new Map<string, Leaf>();
  *  a line that is theirs, as the server's update to 3.10 found it. */
 const lineFrom = (leaf: Leaf, row: Row): Line => ({ text: leaf.text, own: leaf.own ?? (row.t !== 0 ? leaf.text : "") });
 
-async function textAt(id: string, row: Row, asking?: Asking): Promise<Line | undefined> {
+async function textAt(id: string, row: Row, asking?: kv.Reading): Promise<Line | undefined> {
   const key = keys.summary(id, row.p, row.k);
   const known = textCache.get(key);
   if (known !== undefined) return lineFrom(known, row);
   const got = await kv.read<{ text?: unknown; own?: unknown }>(key, asking);
   if (!got || typeof got.value.text !== "string") return undefined;
   const leaf: Leaf = { text: got.value.text, ...(typeof got.value.own === "string" ? { own: got.value.own } : {}) };
-  textCache.set(key, leaf);
+  if (!asking?.passing) textCache.set(key, leaf);
   return lineFrom(leaf, row);
 }
 
 /** The texts of `rows`, by batches at the measured rate, until a batch holds one that `stop`
  *  accepts (all of them without `stop`). A line whose leaf is gone has no text. */
-export async function textsOf(id: string, rows: Row[], stop?: (text: string) => boolean, asking?: Asking): Promise<Map<Row, Line>> {
+export async function textsOf(
+  id: string, rows: Row[], stop?: (text: string) => boolean, asking?: kv.Reading,
+): Promise<Map<Row, Line>> {
   const out = new Map<Row, Line>();
   for (let i = 0; i < rows.length; i += 40) {
     const batch = rows.slice(i, i + 40);
@@ -388,10 +390,10 @@ export async function textsOf(id: string, rows: Row[], stop?: (text: string) => 
 }
 
 /** The texts of `rows`, read one after the other until one is there: what `needed` asks for. */
-async function firstTexts(id: string, rows: Row[]): Promise<Map<Row, Line>> {
+async function firstTexts(id: string, rows: Row[], asking?: kv.Reading): Promise<Map<Row, Line>> {
   const out = new Map<Row, Line>();
   for (const row of rows) {
-    const text = await textAt(id, row);
+    const text = await textAt(id, row, asking);
     if (text === undefined) continue;
     out.set(row, text);
     break;
@@ -413,14 +415,14 @@ async function leaves(writes: (() => Promise<void>)[]): Promise<void> {
 const sliceCache = new Map<string, Slice>();
 
 /** What each set of slices holds, in order, or null when one of their slices is not there. */
-async function slicedOf(id: string, sets: Sliced[], asking?: Asking): Promise<Chunk[] | null> {
+async function slicedOf(id: string, sets: Sliced[], asking?: kv.Reading): Promise<Chunk[] | null> {
   const names = sets.flatMap((s) => Array.from({ length: s.count }, (_, n) => keys.memorySlice(id, s.set, n)));
   const got = await kv.inBatches(names.map((key) => async () => {
     const known = sliceCache.get(key);
     if (known) return known;
     const read = await kv.read<Slice>(key, asking);
     if (!read || typeof read.value.s !== "string" || typeof read.value.f !== "string") return null;
-    sliceCache.set(key, read.value);
+    if (!asking?.passing) sliceCache.set(key, read.value);
     return read.value;
   }));
   if (got.some((slice) => slice === null)) return null;
@@ -442,7 +444,7 @@ async function slicedOf(id: string, sets: Sliced[], asking?: Asking): Promise<Ch
 
 /** The whole memory a root names: its sets first, the oldest first, then what the root holds.
  *  `bases`: what each set holds; `lost`: a slice is not there, and only the root is given. */
-async function wholeOf(id: string, root: StoredMemory, asking?: Asking): Promise<{
+async function wholeOf(id: string, root: StoredMemory, asking?: kv.Reading): Promise<{
   memory: StoredMemory; bases: Chunk[]; lost: boolean;
 }> {
   if (!root.sliced.length) return { memory: root, bases: [], lost: false };
@@ -458,29 +460,15 @@ async function wholeOf(id: string, root: StoredMemory, asking?: Asking): Promise
 }
 
 /** The whole memory of a conversation, its slices read, or null when it has none. `listed`: the
- *  root by a listing when it has not changed. `passing`: the root as `kv.read` has it. A slice gone
- *  leaves only what the root holds (`lost`). */
-export async function readMemory(id: string, asking?: Asking, options: { listed?: boolean; passing?: boolean } = {}): Promise<{
+ *  root by a listing when it has not changed. A slice gone leaves only what the root holds (`lost`). */
+export async function readMemory(id: string, asking?: kv.Reading, options: { listed?: boolean } = {}): Promise<{
   memory: StoredMemory; root: StoredMemory; lost: boolean;
 } | null> {
-  const got = options.listed ? await kv.readListed<StoredMemory>(keys.memory(id), asking)
-    : await kv.read<StoredMemory>(keys.memory(id), asking, { passing: options.passing });
+  const got = options.listed ? await kv.readListed<StoredMemory>(keys.memory(id), asking) : await kv.read<StoredMemory>(keys.memory(id), asking);
   if (!got) return null;
   const root = normalized(got.value);
   const whole = await wholeOf(id, root, asking);
   return { memory: whole.memory, root, lost: whole.lost };
-}
-
-/** `work` on the memory of one conversation, for a reader of every one: none of the texts and the
- *  slices it reads or writes stays in this page's memory, but those that were there. */
-export async function inPassing<T>(id: string, work: () => Promise<T>): Promise<T> {
-  const held = (cache: Map<string, unknown>) => [...cache.keys()].filter((key) => key.split("/")[1] === id);
-  const before = new Set([...held(textCache), ...held(sliceCache)]);
-  try {
-    return await work();
-  } finally {
-    for (const cache of [textCache, sliceCache]) for (const key of held(cache)) if (!before.has(key)) cache.delete(key);
-  }
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -611,8 +599,8 @@ export async function seed(conversationId: string, memory: StoredMemory, texts: 
 }
 
 /** The memory taken back to `to` by the rules of `rewound`, the texts of the lines it needs read. */
-async function takenBack(id: string, now: StoredMemory, to: number): Promise<{ memory: StoredMemory; texts: Texts }> {
-  const read = await firstTexts(id, needed(now, to, false));
+async function takenBack(id: string, now: StoredMemory, to: number, asking?: kv.Reading): Promise<{ memory: StoredMemory; texts: Texts }> {
+  const read = await firstTexts(id, needed(now, to, false), asking);
   return rewound(now, to, { branch: false, textOf: (row) => read.get(row) });
 }
 
@@ -693,6 +681,18 @@ export async function settle(
   if (root.position > Math.max(lastPosition, 0)) await rewind(conversationId, lastPosition);
   // Most openings owe nothing: the count alone says so, with no slice read.
   if (story && (story.edit_n || 0) > root.edits_seen) await settleOwed(conversationId, story);
+}
+
+/** The memory `now` beside the story `story` it was read with, which ends at `lastPosition`, as `settle`
+ *  would leave it, worked out here and written nowhere; the texts of the lines that gives it anew are
+ *  in `texts`. Undefined when it stays as it is. Taken back once, to the earlier of the two places it
+ *  may have to go to: going to the later one first would change nothing of what is left. */
+export async function settledBeside(
+  id: string, now: StoredMemory, story: Edits, lastPosition: number, asking?: kv.Reading,
+): Promise<{ memory: StoredMemory; texts: Texts } | undefined> {
+  const past = now.position > Math.max(lastPosition, 0) ? lastPosition : Infinity;
+  const to = Math.min(past, memoryDue(story, now)?.to ?? Infinity);
+  return to === Infinity ? undefined : takenBack(id, now, to, asking);
 }
 
 /** What the memory owes the story `story`, settled on its fresh value. Gives the whole memory. */

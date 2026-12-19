@@ -129,19 +129,19 @@ describe("versions without a limit", () => {
     const asked = () => b.calls.splice(0).filter((c) => c.call === "get" && /^[cmv]\//.test(c.key)).map((c) => c.key).sort();
     expect((await under()).map((key) => key[0])).toContain("m");
     for (let again = 0; again < 2; again++) {
-      expect((await b.story.readWhole(id, undefined, { passing: true }))!.messages[2].variants).toHaveLength(7);
+      expect((await b.story.readWhole(id, { passing: new Map() }))!.messages[2].variants).toHaveLength(7);
       expect(asked()).toEqual([`c/${id}`, ...(await under())]);
     }
     await expect(b.story.locate(reply.id)).rejects.toMatchObject({ kind: "not_found" });
     const gone = (await server(store).keys(`v/${id}/`))[0].key;
     const all = await under();
     await server(store).remove(gone);
-    expect((await b.story.readWhole(id, undefined, { passing: true }))!.versionsLost).toBe(true);
+    expect((await b.story.readWhole(id, { passing: new Map() }))!.versionsLost).toBe(true);
     expect(asked()).toEqual([`c/${id}`, `c/${id}`, ...all, gone].sort());
     // Read by the interface, it stays.
     await b.story.readWhole(id);
     asked();
-    await b.story.readWhole(id, undefined, { passing: true });
+    await b.story.readWhole(id, { passing: new Map() });
     expect(asked()).toEqual([`c/${id}`, `c/${id}`, gone, gone].sort());
   });
 

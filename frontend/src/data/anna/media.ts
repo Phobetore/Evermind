@@ -107,7 +107,7 @@ export async function placed(prepared: Prepared, leaf: kv.Leaf): Promise<Stored>
 
 /** The whole image as a data: address, or null when it is not there. `asking` bounds the read as it
  *  bounds the rest of the call that wants the image. */
-export async function whole(media: string, asking?: Asking): Promise<string | null> {
+export async function whole(media: string, asking?: kv.Reading): Promise<string | null> {
   const kept = await kv.read<{ type: string; data: string }>(keys.media(media), asking);
   return kept ? `data:${kept.value.type};base64,${kept.value.data}` : null;
 }

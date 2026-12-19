@@ -288,9 +288,9 @@ function withMarks(meta: Record<string, unknown>, i: number, marks: Marks | unde
 const leafCache = new Map<string, VersionLeaf>();
 
 /** A leaf of versions, from this page's memory or from the storage; null when it is not there or
- *  cannot be read as one. `into`: where it is kept once read. */
-async function versionLeaf(key: string, asking?: Asking, into = leafCache): Promise<VersionLeaf | null> {
-  const known = leafCache.get(key) ?? into.get(key);
+ *  cannot be read as one. */
+async function versionLeaf(key: string, asking?: kv.Reading): Promise<VersionLeaf | null> {
+  const known = leafCache.get(key);
   if (known) return known;
   let got: { value: VersionLeaf } | null;
   try {
@@ -300,7 +300,7 @@ async function versionLeaf(key: string, asking?: Asking, into = leafCache): Prom
     throw error;
   }
   if (!got) return null;
-  into.set(key, got.value);
+  if (!asking?.passing) leafCache.set(key, got.value);
   return got.value;
 }
 
@@ -410,14 +410,14 @@ async function settle(id: string, message: StoredMessage, leaf: kv.Leaf): Promis
  *  message as it would be with all of them in it. A leaf missing leaves its versions empty, and
  *  says so. */
 export async function versionsOf(
-  id: string, message: StoredMessage, asking?: Asking, into = leafCache,
+  id: string, message: StoredMessage, asking?: kv.Reading,
 ): Promise<{ message: StoredMessage; incomplete: boolean }> {
   let out = withAway(message, isObject(message.away) ? message.away : undefined);
   let incomplete = false;
   const names = [...leavesOf(message)];
   // All of them are in it, and nothing else of it is read: one written by hand may hold no version.
   if (!names.length) return { message: withAway(message, undefined), incomplete };
-  const read = await kv.inBatches(names.map((name) => () => versionLeaf(keys.variant(id, name), asking, into)));
+  const read = await kv.inBatches(names.map((name) => () => versionLeaf(keys.variant(id, name), asking)));
   const variants = Array.isArray(out.variants) ? [...out.variants] : [];
   let meta = recordOf(out.meta);
   for (const [i, name] of awayOf(message)) {
@@ -531,15 +531,14 @@ const tailStart = (story: Story) => story.last_position - story.tail.length + 1;
 const placed = (messages: readonly StoredMessage[], first: number): StoredMessage[] =>
   messages.map((message, i) => (message.position === first + i ? message : { ...message, position: first + i }));
 
-/** A closed page, from this page's memory or from the storage; null when it is not there. `into`:
- *  where it is kept once read. */
-async function page(key: string, asking?: Asking, into = pageCache): Promise<readonly StoredMessage[] | null> {
-  const known = pageCache.get(key) ?? into.get(key);
+/** A closed page, from this page's memory or from the storage; null when it is not there. */
+async function page(key: string, asking?: kv.Reading): Promise<readonly StoredMessage[] | null> {
+  const known = pageCache.get(key);
   if (known) return known;
   const got = await kv.read<{ messages: StoredMessage[] }>(key, asking);
   // A page whose messages cannot be read is told as one that is not there: the story says so.
   if (!got || !Array.isArray(got.value.messages) || !got.value.messages.every(isObject)) return null;
-  into.set(key, got.value.messages);
+  if (!asking?.passing) pageCache.set(key, got.value.messages);
   return got.value.messages;
 }
 
@@ -679,20 +678,18 @@ export async function read(id: string, asking?: Asking, options: { listed?: bool
  *  their marks: what a branch copies. `upTo`: only the messages up to that position are read whole,
  *  the others are given as they are kept. A leaf of versions that is not there has the root read
  *  again, once: another window may have put it in a pack and deleted it meanwhile. Still missing,
- *  its versions are left empty, and `versionsLost` says so (the story is `incomplete` too).
- *  `passing`: for a reader of every story, as `kv.readAt` has it: nothing of this one stays in this
- *  page's memory but what was there, and the interface cannot act on its messages from this read. */
-export async function readWhole(id: string, asking?: Asking, options: { upTo?: number; passing?: boolean } = {}): Promise<{
+ *  its versions are left empty, and `versionsLost` says so (the story is `incomplete` too). Read in
+ *  passing, nothing of it stays in this page but what was there, and the interface cannot act on its
+ *  messages from this read. */
+export async function readWhole(id: string, asking?: kv.Reading, options: { upTo?: number } = {}): Promise<{
   story: Story; messages: StoredMessage[]; incomplete: boolean; versionsLost: boolean;
 } | null> {
-  // Kept for the time of the read alone: the second pass asks again for what is missing only.
-  const passing: Passing | undefined = options.passing ? { pages: new Map(), leaves: new Map() } : undefined;
   for (let pass = 0; ; pass++) {
-    const got = await readStored(id, asking, { passing });
+    const got = await readStored(id, asking);
     if (!got) return null;
     const whole = await kv.inBatches(got.messages.map((m) => () =>
       options.upTo === undefined || m.position <= options.upTo
-        ? versionsOf(id, m, asking, passing?.leaves)
+        ? versionsOf(id, m, asking)
         : Promise.resolve({ message: m, incomplete: false })));
     const versionsLost = whole.some((w) => w.incomplete);
     if (!versionsLost || pass === 1) {
@@ -701,19 +698,14 @@ export async function readWhole(id: string, asking?: Asking, options: { upTo?: n
   }
 }
 
-/** Where a read in passing keeps the pages and the leaves it reads, in place of this page's memory. */
-type Passing = { pages: typeof pageCache; leaves: typeof leafCache };
-
 /** What `read` reads, as it is kept: no leaf of versions is read. */
-async function readStored(id: string, asking?: Asking, options: { listed?: boolean; passing?: Passing } = {}): Promise<{
+async function readStored(id: string, asking?: kv.Reading, options: { listed?: boolean } = {}): Promise<{
   story: Story; messages: StoredMessage[]; revision: number; incomplete: boolean;
 } | null> {
-  const { passing } = options;
-  const read = () => kv.read<Story>(story(id), asking, { passing: passing !== undefined });
-  let got = await (options.listed ? kv.readListed<Story>(story(id), asking) : read());
+  let got = await (options.listed ? kv.readListed<Story>(story(id), asking) : kv.read<Story>(story(id), asking));
   for (let pass = 0; got; pass++) {
     const root = sound(got.value);
-    const pages = await kv.inBatches(root.pages.map((p) => () => page(keys.page(id, p.n), asking, passing?.pages)));
+    const pages = await kv.inBatches(root.pages.map((p) => () => page(keys.page(id, p.n), asking)));
     const incomplete = pages.some((p) => p === null);
     if (!incomplete || pass === 1) {
       const all: StoredMessage[] = [];
@@ -723,10 +715,10 @@ async function readStored(id: string, asking?: Asking, options: { listed?: boole
       });
       all.push(...placed(root.tail, tailStart(root)));
       // Replaced whole: a line another window has cut away goes with this read.
-      if (!passing) located.set(id, new Map(all.map((m) => [m.id, m.position])));
+      if (!asking?.passing) located.set(id, new Map(all.map((m) => [m.id, m.position])));
       return { story: root, messages: all, revision: revisionOf(got.etag), incomplete };
     }
-    got = await read();
+    got = await kv.read<Story>(story(id), asking);
   }
   return null;
 }

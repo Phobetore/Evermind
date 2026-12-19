@@ -2944,6 +2944,85 @@ describe("the cache, and lists", () => {
     expect(most).toBeLessThanOrEqual(40);
   });
 
+  test("a reader of everything has a few calls on the wire, and what the page asks for goes ahead of the rest", async () => {
+    const a = await windowOn(new FakeStore());
+    await a.kv.read("doc/other");
+    const link = gate();
+    const page = gate();
+    a.hook = async (call, key) => {
+      if (call === "get" && key.startsWith("every/")) await link.closed;
+      if (call === "get" && key.startsWith("page/")) await page.closed;
+    };
+    const everything = Array.from({ length: 60 }, (_, i) => a.kv.read(`every/${i}`, { passing: new Map() }));
+    await wait(20);
+    expect(count(a, "get", /^every\//)).toBe(a.kv.PASSING_AT_ONCE);
+    // Asked for after them, all that is left of the wire is the page's, and so is each place given back.
+    const asked = Array.from({ length: 45 }, (_, i) => a.kv.read(`page/${i}`));
+    await wait(20);
+    expect(count(a, "get", /^page\//)).toBe(40 - a.kv.PASSING_AT_ONCE);
+    link.open();
+    await wait(20);
+    expect([count(a, "get", /^page\//), count(a, "get", /^every\//)]).toEqual([40, a.kv.PASSING_AT_ONCE]);
+    page.open();
+    await Promise.all([...asked, ...everything]);
+    expect(count(a, "get", /^every\//)).toBe(60);
+    expect(await placesLeft(a)).toBe(40);
+  });
+
+  test("the texts of a memory, small and many, take more of the wire, and leave the page its eight places", async () => {
+    const a = await windowOn(new FakeStore());
+    await a.kv.read("doc/other");
+    const link = gate();
+    a.hook = async (call, key) => {
+      if (key.startsWith("fs/") || key.startsWith("m/")) await link.closed;
+    };
+    const everything = ["m/k/", "fs/k/"].flatMap((under) => Array.from({ length: 60 }, (_, i) => a.kv.read(`${under}${i}`, { passing: new Map() })));
+    await wait(20);
+    expect([count(a, "get", /^fs\//), count(a, "get", /^m\//)]).toEqual([32 - a.kv.PASSING_AT_ONCE, a.kv.PASSING_AT_ONCE]);
+    expect(await outcome(a.kv.read("doc/k"))).toEqual({ ok: null });
+    link.open();
+    await Promise.all(everything);
+  });
+
+  test("beside an upload too, a reader of everything leaves room for what the page asks for", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await server(store).storage.set({ key: "doc/k", value: { n: 0 } });
+    await a.kv.read("doc/k");
+    const link = gate();
+    a.hook = async (call, key) => {
+      if (key.startsWith("m/") || key.startsWith("every/")) await link.closed;
+    };
+    const everything = Array.from({ length: 60 }, (_, i) => a.kv.read(`every/${i}`, { passing: new Map() }));
+    await wait(20);
+    const sending = a.kv.update<Doc>("doc/k", async (now, leaf) => {
+      await a.kv.inBatches(Array.from({ length: 40 }, (_, i) => () => leaf(`m/k/${i}`, { i })));
+      return { ...now!, n: 1 };
+    });
+    await wait(20);
+    expect(count(a, "set", /^m\//) + count(a, "get", /^every\//)).toBe(32);
+    expect(await outcome(a.kv.read("doc/k"))).toMatchObject({ ok: { value: { n: 0 } } });
+    link.open();
+    await Promise.all([sending, ...everything]);
+  });
+
+  test("what a reader of everything has read of one thing is kept for it alone, and its leaves are asked for once", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await server(store).storage.set({ key: "doc/k", value: { n: 1 } });
+    await server(store).storage.set({ key: "m/k/one", value: { n: 2 } });
+    const passing = new Map<string, unknown>();
+    const twice = async () => [(await a.kv.read<Doc>("doc/k", { passing }))!.value.n, (await a.kv.read<Doc>("m/k/one", { passing }))!.value.n, await a.kv.read("m/k/gone", { passing })];
+    expect([await twice(), await twice()]).toEqual([[1, 2, null], [1, 2, null]]);
+    // A root changes, and a leaf that was not there may come: only those are asked for again.
+    expect([count(a, "get", "doc/k"), count(a, "get", "m/k/one"), count(a, "get", "m/k/gone")]).toEqual([2, 1, 2]);
+    // Nothing of it is in the page.
+    const [item] = await a.kv.listKeys("doc/k");
+    await a.kv.readAt(item);
+    await a.kv.read("m/k/one");
+    expect([count(a, "get", "doc/k"), count(a, "get", "m/k/one")]).toEqual([3, 2]);
+  });
+
   test("unique is 12 hex digits and id32 is 32", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

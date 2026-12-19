@@ -1,166 +1,16 @@
-import { createHash } from "node:crypto";
 import { describe, expect, test, vi } from "vitest";
-import { newLoreEntry } from "@/lib/loreEntry";
-import { line, type ExportRecord } from "../exportFormat";
-import { flaws, header as firstLine } from "../exportFormat.fixture";
+import { header as firstLine } from "../exportFormat.fixture";
 import type { CharacterInput, LoreEntryInput, OriginalCard } from "../types";
-import type { Progress } from "./export";
-import { FakeHost, FakeStore, type Call } from "./fake/store";
-import { openWindow } from "./fake/window";
-import type { Prepared } from "./media";
-import type { StoredFact, StoredMemory, Texts } from "./memories";
-import type { Fields, StoredMessage } from "./story";
+import {
+  GONE, NOW, UNTOLD, anew, base64, card, count, entry, fact, facts, message, of, picture, printOf, rows, scene, taken, texts, told, turns,
+  windowOn, writes, type Win,
+} from "./fake/exports";
+import { FakeStore } from "./fake/store";
+import type { StoredMemory } from "./memories";
+import type { StoredMessage } from "./story";
 import type { TurnRecord } from "./turnRoot";
 
-// What an export reads of the storage, written there as the interface writes it. Every export read
-// here is held to the format by `flaws`, whatever its test looks at: the fields of its lines, their
-// bounds, their order, and what they name.
-
-type Hook = (call: Call, key: string) => void | Promise<void>;
-
-/** In place of the canvas: the file as it is, so that two pictures stay two. */
-async function asItIs(file: File, kind: "avatar" | "backdrop"): Promise<Prepared> {
-  const value = { type: file.type, data: Buffer.from(await file.arrayBuffer()).toString("base64") };
-  return kind === "avatar" ? { value, thumb: "data:image/webp;base64,AAAA" } : { value };
-}
-
-/** The server as a test sees it, with no window in between. */
-function server(store: FakeStore) {
-  const { storage } = new FakeHost(store);
-  const s = {
-    value: async <T = Record<string, unknown>>(key: string) => (await storage.get({ key })).value as T,
-    /** Written by hand, its line of the listing left as it was. */
-    put: async (key: string, value: unknown) => {
-      const item = (await storage.list({ prefix: key })).items.find((i) => i.key === key);
-      await storage.set({ key, value, metadata: item?.metadata ?? {} });
-    },
-    drop: (key: string) => storage.delete({ key }),
-    keys: async (prefix: string) => {
-      const out: string[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await storage.list({ prefix, limit: 500, ...(cursor ? { cursor } : {}) });
-        out.push(...page.items.map((i) => i.key));
-        cursor = page.next_cursor ?? undefined;
-      } while (cursor);
-      return out;
-    },
-    /** A root changed by hand. */
-    edit: async <T = Record<string, unknown>>(key: string, change: (value: T) => void) => {
-      const value = await s.value<T>(key);
-      change(value);
-      await s.put(key, value);
-    },
-  };
-  return s;
-}
-
-/** A window, its modules and every call it made, with the key each named; `s`, its server. Opened one
- *  after the other, never at once. */
-async function windowOn(store: FakeStore) {
-  vi.doMock("./media", async (real) => ({ ...(await real<object>()), prepare: asItIs }));
-  const { data, host } = await openWindow(store);
-  const [exporter, kv, memories, story, turnRoot] = await Promise.all([
-    import("./export"), import("./kv"), import("./memories"), import("./story"), import("./turnRoot"),
-  ]);
-  const calls: { call: Call; key: string }[] = [];
-  const w = { data, host, exporter, kv, memories, story, turnRoot, calls, store, s: server(store), hook: null as Hook | null };
-  host.beforeCall = async (call, key) => {
-    calls.push({ call, key });
-    await w.hook?.(call, key);
-  };
-  return w;
-}
-
-type Win = Awaited<ReturnType<typeof windowOn>>;
-
-const count = (w: Win, call: Call, key: RegExp) => w.calls.filter((c) => c.call === call && key.test(c.key)).length;
-const writes = (w: Win) => w.calls.filter((c) => c.call === "set" || c.call === "delete").map((c) => c.key);
-
-/** Everything an export reads, as the file holds it, and what it says of it. `at`: called at each
- *  line, before the next is asked for. */
-async function taken(w: Win, options: { signal?: AbortSignal; at?: (line: ExportRecord) => void } = {}) {
-  const steps: Progress[] = [];
-  const reading = w.exporter.collect((at) => steps.push(at), options.signal);
-  const lines: ExportRecord[] = [];
-  for (;;) {
-    const next = await reading.next();
-    if (!next.done) {
-      lines.push(JSON.parse(line(next.value)) as ExportRecord);
-      options.at?.(next.value);
-      continue;
-    }
-    expect(flaws(lines)).toEqual([]);
-    const { counts } = next.value;
-    expect(counts).toEqual(Object.fromEntries(Object.keys(counts).map((kind) => [kind, lines.filter((l) => l.kind === kind).length])));
-    return { lines, steps, said: next.value };
-  }
-}
-
-/** Another window on the same store, which knows none of what the first one wrote. */
-const anew = (w: Win) => windowOn(w.store);
-
-/** The lines of one kind. */
-const of = <K extends ExportRecord["kind"]>(lines: ExportRecord[], kind: K) =>
-  lines.filter((l): l is Extract<ExportRecord, { kind: K }> => l.kind === kind);
-
-const NOW = "2026-11-12T10:00:00+00:00";
-/** What stands for a date that is not told. */
-const UNTOLD = "1970-01-01T00:00:00+00:00";
-const GONE = "f".repeat(32);
-
-function card(over: Partial<CharacterInput> = {}): CharacterInput {
-  return {
-    kind: "character", name: "Vane", tagline: "", description: "", personality: "", scenario: "",
-    greeting: "", alternate_greetings: [], example_dialogues: "", system_prompt: "",
-    post_history_instructions: "", creator_notes: "", tags: [], creator: "", character_version: "",
-    nickname: "", character_note: "", character_note_depth: 4, character_note_role: "system",
-    creator_notes_multilingual: {}, card_rules: 2, ...over,
-  };
-}
-
-const entry = (n: number, over: Partial<LoreEntryInput> = {}): LoreEntryInput => ({ ...newLoreEntry([`key ${n}`], `Entry ${n}.`), ...over });
-
-const picture = (words: string, type = "image/png") => new File([words], "a.png", { type });
-/** The name of an image in the file, worked out apart from the edition. */
-const printOf = (words: string) => createHash("sha256").update(words).digest("hex");
-const base64 = (words: string) => Buffer.from(words).toString("base64");
-
-/** A window on a store that holds one card. */
-async function scene(over: Partial<CharacterInput> = {}) {
-  const w = await windowOn(new FakeStore());
-  return { w, card: (await w.data.characters.create(card(over))).id };
-}
-
-const message = (w: Win, position: number, over: Partial<StoredMessage> = {}): StoredMessage => ({
-  id: w.kv.id32(), role: position % 2 ? "user" : "assistant", variants: [`Turn ${position}.`], active_index: 0,
-  position, meta: {}, created_at: NOW, ...over,
-});
-/** Turns 0 to `last`. */
-const turns = (w: Win, last: number) => Array.from({ length: last + 1 }, (_, n) => message(w, n));
-
-const fact = (w: Win, content: string, over: Partial<StoredFact> = {}): StoredFact => ({
-  id: w.kv.id32(), content, source_position: 1, is_pinned: false, source: "auto", created_at: NOW, previous_content: null,
-  corrected_at: null, ...over,
-});
-/** So many facts of 300 characters, numbered from `from`. */
-const facts = (w: Win, many: number, from = 0) => Array.from({ length: many }, (_, i) => fact(w, `${from + i}:`.padEnd(300, "f")));
-const rows = (...positions: number[]) => positions.map((p) => ({ p, t: 0, k: "" }));
-const texts = (...positions: number[]): Texts => new Map(positions.map((p) => [p, { text: `Told to ${p}.`, own: "" }]));
-
-/** A conversation with these messages and this memory, written as conversations.ts writes one. */
-async function told(
-  w: Win, character: string, messages: StoredMessage[], over: Partial<Fields> = {}, memory: Partial<StoredMemory> = {}, of: Texts = new Map(),
-) {
-  const id = w.kv.id32();
-  await Promise.all([w.memories.seed(id, { ...w.memories.empty(), ...memory }, of), w.turnRoot.seed(id)]);
-  await w.story.create(id, {
-    character_id: character, persona_id: null, title: "", author_note: "", model: null, client_id: null, forked_from: null,
-    wallpaper: null, wallpaper_opacity: 0.25, backdrop: "auto", backdrop_strength: null, play_style: "balanced",
-    play_overrides: null, created_at: NOW, updated_at: NOW, ...over,
-  }, messages);
-  return id;
-}
+// What an export reads of the storage, written there as the interface writes it.
 
 describe("the settings", () => {
   test("what the person set comes out, and the default where they set nothing", async () => {
@@ -254,6 +104,12 @@ describe("the images", () => {
     w.calls.length = 0;
     expect(of((await taken(w)).lines, "conversation").map((c) => c.wallpaper)).toEqual([name, name]);
     expect(count(w, "get", /^media\//)).toBe(1);
+    // Whichever of them is read first, the picture comes before the first line that names it.
+    for (const late of [source.id, branch.id]) {
+      w.hook = (call, key) => (call === "get" && key === `c/${late}` ? new Promise((resolve) => setTimeout(resolve, 20)) : undefined);
+      expect((await taken(w)).lines.filter((l) => l.kind === "image" || l.kind === "conversation").map((l) => l.kind)).toEqual(["image", "conversation", "conversation"]);
+    }
+    w.hook = null;
     await w.s.drop(`media/${wallpaper.media}`);
     expect((await taken(w)).said.images_missing).toBe(1);
   });
@@ -377,7 +233,9 @@ describe("a card", () => {
     await told(w, marked.id, turns(w, 0));
     await told(w, GONE, turns(w, 0));
     await w.s.edit(`char/${marked.id}`, (root) => Object.assign(root, { deleting: true }));
+    w.calls.length = 0;
     const { lines, said } = await taken(w);
+    expect(count(w, "get", /^c\//)).toBe(1);
     expect(of(lines, "character").map((c) => c.id)).toEqual([id]);
     expect(of(lines, "conversation").map((c) => c.id)).toEqual([kept]);
     // Nobody is told of what the interface no longer shows.
@@ -574,7 +432,7 @@ describe("a memory", () => {
     return convo;
   }
 
-  test("one that owes its story what changed settles it first, as the next reply would; one that owes nothing is read once, and nothing is written", async () => {
+  test("one that owes its story what changed is taken back beside it, as the next opening would; in the storage, nothing is written", async () => {
     const { w, card: id } = await scene();
     const convo = await owing(w, id);
     w.calls.length = 0;
@@ -583,21 +441,24 @@ describe("a memory", () => {
     expect(of(lines, "fact").map((f) => f.content)).toEqual(["Of the first turn."]);
     expect(of(lines, "conversation")[0].memory).toEqual({ position: 0, summary: "Mine.", summary_own: "Mine." });
     expect(of(lines, "summary")).toMatchObject([{ position: 0, summary: "Mine.", typed: 2, own: "Mine." }]);
-    expect(writes(w).filter((key) => key === `f/${convo}`)).toHaveLength(1);
-    w.calls.length = 0;
-    expect((await taken(w)).lines).toEqual(lines);
     expect([count(w, "get", /^f\//), writes(w)]).toEqual([1, []]);
+    // The same as an export of the storage once a reply has settled it there.
+    await w.memories.settleOwed(convo, (await w.story.head(convo))!.story);
+    expect((await taken(w)).lines).toEqual(lines);
   });
 
-  test("a storage too full to be written gives the same export", async () => {
+  test("one that has read past the end of its story goes back to it, as the next opening would", async () => {
     const { w, card: id } = await scene();
-    await owing(w, id);
-    const dump = w.store.dump();
-    const full = FakeStore.load(dump);
-    full.quota = 0;
-    const { lines } = await taken(await windowOn(full));
-    expect(of(lines, "conversation")[0].memory.position).toBe(0);
-    expect(lines).toEqual((await taken(await windowOn(FakeStore.load(dump)))).lines);
+    const convo = await told(w, id, turns(w, 3), {}, {
+      facts: [fact(w, "Of the first turn."), fact(w, "Of the eighth.", { source_position: 8 })], rows: rows(2, 9), position: 9, summary: "Told to 9.",
+    }, texts(2, 9));
+    const { lines, said } = await taken(w);
+    await w.data.conversations.get(convo);
+    await w.kv.idle();
+    expect((await w.s.value<StoredMemory>(`f/${convo}`)).position).toBe(2);
+    expect((await taken(w)).lines).toEqual(lines);
+    expect(of(lines, "conversation")[0]).toMatchObject({ memory: { position: 2, summary: "Told to 2." }, incomplete: false });
+    expect([of(lines, "fact").length, of(lines, "summary").map((s) => s.position), said.incomplete.conversations]).toEqual([1, [2], []]);
   });
 
   test("one that lacks a text, a slice or its root is told, and what is left comes out", async () => {
@@ -616,7 +477,7 @@ describe("a memory", () => {
     expect(of(noSlice, "conversation")[0].incomplete).toBe(true);
     expect(of(noSlice, "fact").map((f) => f.content)).toEqual(["The last."]);
 
-    // It owes its story too: settled on what is left, and nothing is written over what is missing.
+    // It owes its story too: taken back with what is left.
     const root = await w.s.value(`f/${convo}`);
     await w.story.edit(convo, of(noSlice, "message")[1].id, 1, (m) => ({ ...m, variants: ["Rewritten."] }));
     const owed = (await taken(await anew(w))).lines;
@@ -757,16 +618,40 @@ describe("what a storage written by hand holds", () => {
     // A page under a name no key can have.
     await w.s.edit<{ pages: object[]; tail: object[] }>(`c/${misnamed}`, (root) => root.pages.push({ n: "n".repeat(200), f: 0, l: 0, at: NOW }));
     await w.s.put(`f/${kept}`, { facts: 3 });
+    // One whose line of the listing says nothing, as a root written before it did.
+    const unlisted = await told(w, id, turns(w, 0));
+    w.store.apply("set", { key: `c/${unlisted}`, value: { id: unlisted } });
     const { lines, said } = await taken(w);
     expect(lines.map((l) => l.kind)).toEqual(["settings", "character", "conversation", "message"]);
     expect(of(lines, "conversation")[0]).toMatchObject({ id: kept, incomplete: true });
-    expect(said.unread.conversations.sort()).toEqual([lost, misnamed, orphan].sort());
+    expect(said.unread.conversations.sort()).toEqual([lost, misnamed, orphan, unlisted].sort());
     expect([said.unread.personas, said.unread.characters]).toEqual([[persona.id], [unreadable.id]]);
+  });
+
+  test("a conversation whose line of the listing says nothing of its card comes out, unless its card is gone", async () => {
+    const { w, card: id } = await scene();
+    const [kept, gone] = [await told(w, id, turns(w, 0)), await told(w, GONE, turns(w, 0))];
+    for (const key of [`c/${kept}`, `c/${gone}`]) w.store.apply("set", { key, value: await w.s.value(key) });
+    const { lines, said } = await taken(w);
+    expect(of(lines, "conversation").map((c) => c.id)).toEqual([kept]);
+    expect(said.unread.conversations).toEqual([]);
+  });
+
+  test("a picture and a summary under names no key can have are missing, and what names them comes out", async () => {
+    const { w, card: id } = await scene();
+    const convo = await told(w, id, turns(w, 2), {}, { facts: [fact(w, "One.")], rows: rows(1, 2), position: 2 }, texts(1, 2));
+    await w.s.edit(`char/${id}`, (root) => Object.assign(root, { avatar: { media: "n".repeat(200) } }));
+    await w.s.edit<StoredMemory>(`f/${convo}`, (root) => Object.assign(root.rows[0], { k: "n".repeat(200) }));
+    const { lines, said } = await taken(await anew(w));
+    expect(of(lines, "character")[0]).toMatchObject({ avatar: null, incomplete: false });
+    expect(said.images_missing).toBe(1);
+    expect(of(lines, "conversation")[0]).toMatchObject({ id: convo, incomplete: true });
+    expect([of(lines, "message").length, of(lines, "fact").length]).toEqual([3, 1]);
   });
 });
 
 describe("the reading", () => {
-  test("each thing is read once, and a card's root twice at the most", async () => {
+  test("each thing is read once, and nothing is written", async () => {
     const { w, card: id } = await scene({ greeting: "Welcome." });
     await w.data.characters.update(id, { lore_entries: [entry(1)], card: { text: "{}", format: "json", other_text: null, read: { ...card(), lore_entries: [] } } });
     await w.data.characters.uploadAvatar(id, picture("Vane"));
@@ -787,7 +672,7 @@ describe("the reading", () => {
       return times;
     };
     const first = read(fresh.calls);
-    expect(Object.fromEntries([...first].filter(([, n]) => n > 1))).toEqual({ [`char/${id}`]: 2 });
+    expect(Object.fromEntries([...first].filter(([, n]) => n > 1))).toEqual({});
     expect([...first.keys()].map((key) => key.split("/")[0]).sort()).toEqual(
       ["c", "card", "card", "char", "f", "ff", "fs", "lore", "m", "media", "set", ...Array((await w.s.keys(`v/${convo}/`)).length).fill("v")].sort(),
     );
@@ -795,7 +680,7 @@ describe("the reading", () => {
     await w.s.drop(leaf);
     fresh.calls.length = 0;
     await taken(fresh);
-    expect(Object.fromEntries([...read(fresh.calls)].filter(([, n]) => n > 1))).toEqual({ [`char/${id}`]: 2, [`c/${convo}`]: 2, [leaf]: 2 });
+    expect(Object.fromEntries([...read(fresh.calls)].filter(([, n]) => n > 1))).toEqual({ [`c/${convo}`]: 2, [leaf]: 2 });
   });
 
   test("nothing read for an export stays in the page, and what was there does", async () => {
@@ -808,7 +693,7 @@ describe("the reading", () => {
       ];
       convos.push(await told(writer, id, messages, {}, { facts: facts(writer, 100), rows: rows(2), position: 2 }, texts(2)));
     }
-    // One of them owes its story, and is written as it is read.
+    // One of them owes its story: what it remembers is from after the change, and no text of it is read.
     const { messages } = (await writer.story.read(convos[7]))!;
     await writer.story.edit(convos[7], messages[1].id, 1, (m) => ({ ...m, variants: ["q".repeat(90_000)] }));
     const w = await anew(writer);
@@ -831,22 +716,22 @@ describe("the reading", () => {
     expect(await asked()).toEqual([[]]);
     convos.splice(0, 1, ...opened);
     const kinds = (await asked()).map((keys) => keys.map((key) => key.split("/")[0]).sort());
-    const memory = kinds[6];
-    expect(kinds.filter((_, n) => n !== 6)).toEqual(Array(48).fill(["ff", "fs", "m", "v"]));
-    expect(memory.filter((kind) => kind === "m" || kind === "v")).toEqual(["m", "v"]);
+    expect(kinds).toEqual(Array.from({ length: 49 }, (_, n) => (n === 6 ? ["ff", "m", "v"] : ["ff", "fs", "m", "v"])));
   }, 60_000);
 
   test("a root read for an export is not kept either, and no message is told as one the page knows", async () => {
     const { w: writer, card: id } = await scene();
     const messages = turns(writer, 1);
     const convo = await told(writer, id, messages);
+    const persona = await writer.data.personas.create({ name: "Alex", description: "", is_default: false });
     const w = await anew(writer);
     await taken(w);
     await expect(w.story.locate(messages[0].id)).rejects.toMatchObject({ kind: "not_found" });
-    const items = [...(await w.kv.listKeys(`c/${convo}`)), ...(await w.kv.listKeys(`f/${convo}`))];
+    const roots = [`c/${convo}`, `f/${convo}`, `per/${persona.id}`, `char/${id}`];
+    const items = (await Promise.all(roots.map((key) => w.kv.listKeys(key)))).flat();
     w.calls.length = 0;
     for (const item of items) await w.kv.readAt(item);
-    expect(w.calls.map((c) => c.key)).toEqual([`c/${convo}`, `f/${convo}`]);
+    expect(w.calls.map((c) => c.key)).toEqual(roots);
   });
 
   test("it says how far it is, after each persona, card and conversation", async () => {
@@ -871,27 +756,94 @@ describe("the reading", () => {
     expect(read.at(-1)).toBe(10);
   });
 
-  test("a signal stops it between two reads, and nothing more is asked for", async () => {
+  /** A storage where something is left to ask for under every key, whatever is on the wire. */
+  async function full() {
     const { w, card: id } = await scene();
-    for (let n = 0; n < 3; n++) await told(w, id, turns(w, 0));
-    const stop = new AbortController();
+    const huge = (n: number) => Array.from({ length: n }, (_, i) => `${i}:`.padEnd(180_000, "h"));
+    for (let n = 0; n < 5; n++) await w.data.personas.create({ name: `P${n}`, description: "", is_default: false });
+    for (const { id: persona } of await w.data.personas.list()) await w.data.personas.uploadAvatar(persona, picture(persona));
+    await w.data.characters.update(id, {
+      lore_entries: huge(8).map((content, n) => entry(n, { content })), creator_notes_multilingual: Object.fromEntries(huge(8).map((text, n) => [`l${n}`, text])),
+      alternate_greetings: huge(8), card: { text: huge(8).join(""), format: "json", other_text: null, read: { ...card(), lore_entries: [] } },
+    });
+    for (let n = 0; n < 5; n++) await w.data.characters.create(card({ name: `C${n}` }));
+    for (let n = 0; n < 5; n++) {
+      const convo = await told(w, id, [
+        ...turns(w, 7).map((m, i) => ({ ...m, variants: [huge(8)[i]] })), message(w, 8, { variants: huge(8), active_index: 7 }),
+      ], {}, { facts: facts(w, 100), rows: rows(...Array.from({ length: 60 }, (_, p) => p)) }, texts(...Array.from({ length: 60 }, (_, p) => p)));
+      await w.data.conversations.setWallpaper(convo, picture(convo));
+    }
+    // A second page of each listing, of names that are nobody's.
+    for (const under of ["c", "per", "char", "t"]) for (let n = 0; n < 500; n++) w.store.apply("set", { key: `${under}/none-${n}`, value: {} });
+    return w.store.dump();
+  }
+
+  test("a signal stops it at once wherever it is, with its reason, and nothing more is asked for", { timeout: 60_000 }, async () => {
+    const dump = await full();
     const why = new Error("Stopped.");
-    let asked = 0;
-    w.calls.length = 0;
-    w.hook = (call, key) => {
-      if (call !== "get" || !key.startsWith("c/")) return;
+    for (const stage of [
+      "list c/", "list per/", "list char/", "list t/", "get set/", "get per/", "get char/", "get lore/", "get notes/", "get greet/", "get card/",
+      "get media/", "get f/", "get ff/", "get fs/", "get c/", "get m/", "get v/",
+    ]) {
+      const w = await windowOn(FakeStore.load(dump));
+      await w.data.settings.get();
+      let open!: () => void;
+      const closed = new Promise<void>((resolve) => (open = resolve));
+      w.hook = async (call, key) => {
+        if (`${call} ${key}`.startsWith(stage)) await closed;
+      };
+      const stop = new AbortController();
+      const reading = taken(w, { signal: stop.signal }).then(() => "ended", (error: unknown) => error);
+      await vi.waitFor(() => expect(w.calls.some(({ call, key }) => `${call} ${key}`.startsWith(stage)), stage).toBe(true), { interval: 1 });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const asked = w.calls.length;
       stop.abort(why);
-      asked = w.calls.length;
-    };
-    const lines: ExportRecord[] = [];
-    await expect(taken(w, { signal: stop.signal, at: (line) => lines.push(line) })).rejects.toBe(why);
-    expect(lines.map((l) => l.kind)).toEqual(["settings", "character"]);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(w.calls).toHaveLength(asked);
-    // Already stopped, it reads nothing.
+      // With no answer to what is on its way.
+      expect(await Promise.race([reading, new Promise((resolve) => setTimeout(() => resolve("goes on"), 50))]), stage).toBe(why);
+      open();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(w.calls.slice(asked), stage).toEqual([]);
+    }
+  });
+
+  test("a signal stops it between two lines, and one already stopped reads nothing", async () => {
+    const { w, card: id } = await scene();
+    await told(w, id, turns(w, 5));
+    const why = new Error("Stopped.");
+    const stop = new AbortController();
+    const given: string[] = [];
+    await expect(taken(w, { signal: stop.signal, at: (line) => given.push(line.kind) === 4 && stop.abort(why) })).rejects.toBe(why);
+    expect(given).toEqual(["settings", "character", "conversation", "message"]);
     w.calls.length = 0;
     await expect(taken(w, { signal: AbortSignal.abort(why) })).rejects.toBe(why);
     expect(w.calls).toEqual([]);
+  });
+
+  test("each line is given once the one before is taken, and one that cannot be taken stops it, with all it had asked for ahead", async () => {
+    const { w, card: id } = await scene();
+    for (let n = 0; n < 8; n++) await told(w, id, turns(w, 1).map((m) => ({ ...m, variants: ["p".repeat(90_000)] })));
+    let taking = 0;
+    const most: number[] = [];
+    await taken(w, { at: async () => {
+      most.push(++taking);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      taking--;
+    } });
+    expect(new Set(most)).toEqual(new Set([1]));
+    // The second conversation is waited for while the first is given: its pages are still to ask for.
+    const fresh = await anew(w);
+    const [, second] = await fresh.s.keys("c/");
+    let open!: () => void;
+    const closed = new Promise<void>((resolve) => (open = resolve));
+    fresh.hook = (call, key) => (call === "get" && key === second ? closed : undefined);
+    const full = new Error("No room for it.");
+    await expect(taken(fresh, { at: (line) => {
+      if (line.kind === "conversation") throw full;
+    } })).rejects.toBe(full);
+    const asked = fresh.calls.length;
+    open();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fresh.calls.slice(asked)).toEqual([]);
   });
 
   test("no answer from the storage stops it: what could not be asked for is never told as missing", async () => {

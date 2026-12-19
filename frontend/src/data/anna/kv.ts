@@ -110,17 +110,26 @@ const AT_ONCE = 40;
  *  listing, a root or a creation, a deletion), which the storage would answer at once, would wait
  *  behind it, or be given up. */
 const LEAVES_AT_ONCE = 32;
+/** The reads of a reader of everything (`Reading.passing`) hold places of those thirty-two too, and no
+ *  more than these at once. On a slow link, all that is on the wire is carried before what the page
+ *  asks for next: a value is two seconds of a link of 1 Mbit/s, and a page that writes a reply must get
+ *  its beat through well within the minute after which another window takes it over (`ALIVE_MS`). Four
+ *  values on their way are all that a link of 100 Mbit/s carries in the time of an answer. The texts of
+ *  a memory's lines, a few kilobytes each and the most numerous of the leaves, are `light`: they take
+ *  what is left of the thirty-two. */
+export const PASSING_AT_ONCE = 4;
 
-type Lane = "leaf" | "other";
-let onTheWire = 0;
-let leavesOnTheWire = 0;
-const waiting: Record<Lane, (() => void)[]> = { leaf: [], other: [] };
+type Lane = "leaf" | "passing" | "light" | "other";
+const onTheWire: Record<Lane, number> = { leaf: 0, passing: 0, light: 0, other: 0 };
+const waiting: Record<Lane, (() => void)[]> = { leaf: [], passing: [], light: [], other: [] };
 
-/** Lets in whoever may go: what is not a leaf first, then leaves while they hold fewer than their
- *  share. */
+/** Lets in whoever may go: what the page asks for first, then its leaves, then the reads in passing. */
 function admit(): void {
-  while (onTheWire < AT_ONCE) {
-    const next = waiting.other.shift() ?? (leavesOnTheWire < LEAVES_AT_ONCE ? waiting.leaf.shift() : undefined);
+  for (;;) {
+    const { leaf, passing, light, other } = onTheWire;
+    if (leaf + passing + light + other >= AT_ONCE) return;
+    const next = waiting.other.shift() ?? (leaf + passing + light >= LEAVES_AT_ONCE ? undefined
+      : waiting.leaf.shift() ?? (passing < PASSING_AT_ONCE ? waiting.passing.shift() : undefined) ?? waiting.light.shift());
     if (!next) return;
     next();
   }
@@ -130,14 +139,12 @@ function admit(): void {
 function place(lane: Lane): Promise<() => void> {
   return new Promise((resolve) => {
     waiting[lane].push(() => {
-      onTheWire++;
-      if (lane === "leaf") leavesOnTheWire++;
+      onTheWire[lane]++;
       let given = false;
       resolve(() => {
         if (given) return;
         given = true;
-        onTheWire--;
-        if (lane === "leaf") leavesOnTheWire--;
+        onTheWire[lane]--;
         admit();
       });
     });
@@ -288,8 +295,8 @@ function takeLine(): Promise<() => void> {
 
 /** `held`: the caller holds a place for this read already. `passing`: the root is not kept here, but
  *  for a newer value of one that is. */
-async function rawRead(key: string, gone?: () => boolean, held = false, passing = false): Promise<Kept | null> {
-  const got = await replayed((s) => s.get({ key }), gone, "other", held);
+async function rawRead(key: string, gone?: () => boolean, held = false, passing = false, lane: Lane = "other"): Promise<Kept | null> {
+  const got = await replayed((s) => s.get({ key }), gone, lane, held);
   if (!got.exists) {
     cache.delete(key);
     return null;
@@ -351,19 +358,30 @@ export function asked<T>(work: (gone: () => boolean) => Promise<T>, asking?: Ask
 }
 
 /** For the opening only, which every other call waits for. */
-export async function readBeforeOpening<T>(key: string, gone?: () => boolean, passing = false): Promise<{ value: T; etag: string } | null> {
-  const kept = await rawRead(key, gone, false, passing);
+export async function readBeforeOpening<T>(key: string, gone?: () => boolean): Promise<{ value: T; etag: string } | null> {
+  const kept = await rawRead(key, gone);
   return kept ? { value: strip(kept.value) as T, etag: kept.etag } : null;
 }
 
-/** Always asks the server. The value is frozen, and its shape checked. `passing`: for a reader of
- *  every root, as `readAt` has it. */
-export async function read<T>(
-  key: string, asking?: Asking, options: { passing?: boolean } = {},
-): Promise<{ value: T; etag: string } | null> {
+/** How something is read. `passing`: by a reader of everything, as an export is, and one at a time for
+ *  each thing it reads: its calls let the others of the page go ahead, this page keeps no root of it,
+ *  but for a newer value of one it has, and the leaves of that one thing are kept in the map, its own:
+ *  looked at again for what was missing, only that is asked for. */
+export type Reading = Asking & { passing?: Map<string, unknown> };
+
+/** Always asks the server, but for a leaf read in passing already. The value is frozen, and its shape
+ *  checked. */
+export async function read<T>(key: string, asking?: Reading): Promise<{ value: T; etag: string } | null> {
+  const passing = asking?.passing;
   return asked(async (gone) => {
     await opened();
-    return readBeforeOpening<T>(key, gone, options.passing);
+    if (!passing) return readBeforeOpening<T>(key, gone);
+    const known = passing.get(key) as { value: T; etag: string } | undefined;
+    if (known) return known;
+    const kept = await rawRead(key, gone, false, true, key.startsWith("fs/") ? "light" : "passing");
+    const got = kept && { value: strip(kept.value) as T, etag: kept.etag };
+    if (got && isLeaf(key)) passing.set(key, got);
+    return got;
   }, asking);
 }
 

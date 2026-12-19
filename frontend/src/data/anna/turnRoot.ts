@@ -296,10 +296,11 @@ export async function release(id: string, runId: string, last: TurnRoot["last"])
   return ok;
 }
 
-/** The conversations whose root names a turn under way, by one listing. */
-export async function running(): Promise<Set<string>> {
+/** The conversations whose root names a turn under way, by one listing. `gone`: nobody waits for them
+ *  any longer. */
+export async function running(gone?: () => boolean): Promise<Set<string>> {
   const out = new Set<string>();
-  for (const line of await kv.listKeys("t/")) {
+  for (const line of await kv.listKeys("t/", gone)) {
     if (/^t\/[^/]+$/.test(line.key) && typeof line.metadata.run === "string") out.add(line.key.slice(2));
   }
   return out;
