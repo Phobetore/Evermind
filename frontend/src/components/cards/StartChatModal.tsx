@@ -156,7 +156,9 @@ export function StartChatModal({
                     }}
                   />
                 </label>
-                <p id={nameHint} className="mt-1 text-xs leading-relaxed text-mist-dim">
+                {/* The card's name is in it, whatever its author typed: a long word is cut rather
+                    than run past the screen. */}
+                <p id={nameHint} className="mt-1 text-xs leading-relaxed text-mist-dim [overflow-wrap:anywhere]">
                   {t("cards.startChatModal.nameHint", { name: speakingName(character) })}
                 </p>
                 <p id={nameKept} className="mt-1 text-xs leading-relaxed text-mist-dim">

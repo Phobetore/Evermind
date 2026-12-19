@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
-import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, openPanel, rootAt, t, wordPieces } from "./fixtures";
+import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, openPanel, rootAt, t, withPortrait, wordPieces } from "./fixtures";
 
 /**
  * The pages that did not fit a small phone at a very large text size: 320 by 640, with a root of
@@ -41,6 +41,60 @@ for (const locale of LOCALES) {
 }
 
 for (const locale of [...LOCALES, "es"] as const) {
+  // Every part opened: the folds read whole (their button then says "Show less", longer in German
+  // and Spanish), the export's formats, what the model reads and its two ways of showing it.
+  test(`a character's page with every part opened fits a phone at either text size, in ${locale}`, async ({ context, request }) => {
+    const long = "She keeps the lamp lit through every storm, and counts the ships that never come back.\n\n".repeat(20);
+    const card = await makeCharacter(request, {
+      name: "Ilse",
+      tagline: "Keeper of the north light",
+      tags: ["Mystery", "Drama", "Romance"],
+      creator: "Mara Quill",
+      creator_notes: long,
+      creator_notes_multilingual: { fr: "Bonjour" },
+      greeting: long,
+      alternate_greetings: ["The second."],
+      description: "{{char}} counts the ships.",
+    });
+    await withPortrait(request, card.id);
+    const convo = await (await request.post(`${API}/api/conversations`, { data: { character_id: card.id } })).json();
+    await chat(request, { conversation_id: convo.id, mode: "send", content: "Tell me." });
+    await request.patch(`${API}/api/conversations/${convo.id}`, { data: { title: "An evening" } });
+    // The text size set before the page loads, as a phone's system setting is: a page of its own
+    // for each size, opened afresh.
+    for (const root of ["16px", "32px"]) {
+      for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+        const page = await context.newPage();
+        await inLocale(page, locale);
+        await page.addInitScript(rootAt, root);
+        await page.setViewportSize(size);
+        await page.goto(`/#/characters/${card.id}`);
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
+        const main = page.locator("main");
+        await expect(main.getByRole("button", { name: "An evening" })).toBeVisible();
+
+        await main.getByRole("button", { name: t("characters.detail.export", undefined, locale), exact: true }).click();
+        // The opening folds in every language; the presentation only where its main text is shown,
+        // as French has a text of its own here.
+        const more = main.getByRole("button", { name: t("ui.folded.more", undefined, locale), exact: true });
+        const folds = locale === "fr" ? 1 : 2;
+        await expect(more).toHaveCount(folds);
+        for (let left = folds; left > 0; left--) await more.first().click();
+        await expect(main.getByRole("button", { name: t("ui.folded.less", undefined, locale), exact: true })).toHaveCount(folds);
+        await main.locator("summary").click();
+        await expect(main.getByRole("button", { name: t("characters.detail.modelReadsAsWritten", undefined, locale), exact: true })).toBeVisible();
+
+        // The name's heading clips on purpose what marks stacked on a letter would paint past it,
+        // and so reads as a box that hides: the name itself is drawn whole.
+        const found = (await misfits(page, "main", { words: true, syllables: true })).filter(
+          (line) => line !== 'the words "Ilse" are hidden by their box',
+        );
+        expect.soft(found, `at ${size.width}px, root ${root}`).toEqual([]);
+        await page.close();
+      }
+    }
+  });
+
   test(`the list of conversations behind its window of deletion fits, in ${locale}`, async ({ page, request }) => {
     const { convo } = await characterWithConversation(request);
     await large(page, locale);
