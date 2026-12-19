@@ -233,6 +233,23 @@ def _still(stats: dict, first: int) -> float:
     return stats["parts"]["card"] / stats["used_tokens"]
 
 
+def _goes_on(messages: list[dict], call: dict, way: dict) -> bool:
+    """Whether a prompt begins as the last one its server counted in the story did, the version
+    being written again included: of the same AI and model, under the same way, which rereads as
+    many messages. The first of a story, of an AI or of a way does not: next to nothing of it can
+    be in a cache yet. A reply stored before its way was is judged by what it reread."""
+    for message in reversed(messages):
+        meta = message.get("meta") or {}
+        usage, context = meta.get("usage"), meta.get("context")
+        if (message["role"] == "assistant" and isinstance(usage, dict)
+                and isinstance(context, dict)):
+            return (usage.get("model_id") == call["model_id"]
+                    and usage.get("model") == call["model"]
+                    and context.get("history_limit") == way["history_limit"]
+                    and context.get("way", way["id"]) == way["id"])
+    return False
+
+
 def _cut_short(message: dict) -> list[int]:
     """Which versions of a reply were cut short, by their index."""
     return (message.get("meta") or {}).get("interrupted") or []
@@ -767,7 +784,7 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
         "tokens_per_s": round(completion_tokens / gen_seconds, 1) if gen_seconds > 0.2 else None,
     }
     context = {key: payload.stats[key] for key in _CONTEXT_SHOWN}
-    context.update(reply_room=call["reserve"], history_limit=way["history_limit"])
+    context.update(reply_room=call["reserve"], history_limit=way["history_limit"], way=way["id"])
     ending = {"perf": perf, "context": context}
     if kept is not None:
         # Stopped for repeating itself: neither cut short by anyone nor at its ceiling, even when
@@ -785,7 +802,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             length=None if at_ceiling or continue_mode else way["reply_length"],
             visible="".join(chunks),
             earlier=_counted_before(messages, call, target),
-            still=_still(payload.stats, history[0]["position"] if history else 0))
+            still=_still(payload.stats, history[0]["position"] if history else 0),
+            anew=not _goes_on(messages, call, way))
         if counts := learning.counts_of(figures.usage):
             ending["usage"] = {"prompt": counts[0], "completion": counts[1],
                                "model_id": call["model_id"], "model": call["model"]}

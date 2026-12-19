@@ -1,5 +1,6 @@
 """What a server reads again from its cache: the share of it each length of reply showed, learned
-from whole replies alone, and said only once a server spoke of it.
+from whole replies alone, and said only once a server spoke of it. A reply whose prompt begins as no
+other did says little of those that follow: it counts only until one of them does.
 
 The story is fixtures/cached_story.json, ten replies played here one turn at a time; the page's
 tests read the same file."""
@@ -16,7 +17,7 @@ from .conftest import send
 from .helpers import add_model
 from .test_learning import a_story, answer, row_of, set_row
 from .test_memory_room import chunk, finish
-from .test_my_ais_api import HOSTED, Model, conversation_on, model_of
+from .test_my_ais_api import HOSTED, Model, conversation_on, model_of, open_db
 from .test_ways_api import no_memory_pass
 
 STORY = json.loads((Path(__file__).parent / "fixtures" / "cached_story.json")
@@ -43,6 +44,18 @@ async def stored(ai_id: str) -> dict:
 
 async def cached_by_length(client, ai_id: str) -> dict:
     return (await model_of(client, ai_id))["reply_cached"]
+
+
+async def silent_at(client, ai_id: str) -> list[str]:
+    """The lengths its server answered at without a word of its cache."""
+    said = (await model_of(client, ai_id))["cache_silent"]
+    assert list(said) == ["short", "medium", "long"]
+    return [length for length, silent in said.items() if silent is not False]
+
+
+async def change(client, convo: dict, **body) -> None:
+    resp = await client.patch(f"/api/conversations/{convo['id']}", json=body)
+    assert resp.status_code == 200, resp.text
 
 
 async def test_the_story_teaches_what_its_file_says(client, monkeypatch):
@@ -82,8 +95,8 @@ def test_what_came_from_the_cache_is_read_from_either_shape():
 
 async def test_the_share_is_of_the_tokens_not_of_the_replies(client, monkeypatch):
     ai, convo = await a_story(client)
-    replying(monkeypatch, usage_of(1000, 0), usage_of(3000, 3000))
-    for _ in range(2):
+    replying(monkeypatch, usage_of(500, 0), usage_of(1000, 0), usage_of(3000, 3000))
+    for _ in range(3):
         assert await send(client, convo["id"]) is None
     # 3,000 of 4,000 read; the shares of the two replies would make a half.
     assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.75}
@@ -94,18 +107,43 @@ async def test_the_share_follows_the_last_replies_as_their_length_does(client, m
     long_ago = {"prompt": {"avg": 1000, "n": 20}, "cached": {"avg": 0, "n": 20}}
     await set_row(ai["id"], reply_tokens_avg=json.dumps({"read": {"medium": long_ago}}))
     replying(monkeypatch, usage_of(1000, 1000))
-    assert await send(client, convo["id"]) is None
+    for _ in range(2):
+        assert await send(client, convo["id"]) is None
     assert (await cached_by_length(client, ai["id"]))["medium"] == 0.125
 
 
 async def test_a_server_that_says_nothing_of_its_cache_teaches_no_share(client, monkeypatch):
+    """That it answered and said nothing is kept: it is not an AI yet to be played at this length."""
     ai, convo = await a_story(client)
+    assert await silent_at(client, ai["id"]) == []
     replying(monkeypatch, usage_of(1000, None), {**usage_of(1000, None),
                                                  "prompt_tokens_details": None})
     for _ in range(2):
         assert await send(client, convo["id"]) is None
-    assert await stored(ai["id"]) == {"medium": {"avg": 100, "n": 2}}
+    assert await stored(ai["id"]) == {"medium": {"avg": 100, "n": 2},
+                                      "read": {"medium": {"silent": True}}}
     assert await cached_by_length(client, ai["id"]) == NOTHING
+    assert await silent_at(client, ai["id"]) == ["medium"]
+
+
+async def test_a_server_that_counts_nothing_at_all_is_silent_on_its_cache(client, monkeypatch):
+    ai, convo = await a_story(client)
+    await set_row(ai["id"], reply_tokens_avg=json.dumps({"long": {"avg": 700, "n": 3}}))
+    Model(answer("*She nods.*")).serve(monkeypatch)
+    assert await send(client, convo["id"]) is None
+    assert await stored(ai["id"]) == {"long": {"avg": 700, "n": 3},
+                                      "read": {"medium": {"silent": True}}}
+    assert await silent_at(client, ai["id"]) == ["medium"]
+    assert (await model_of(client, ai["id"]))["usage_seen"] is False
+
+
+async def test_a_server_that_speaks_of_its_cache_at_last_is_silent_no_more(client, monkeypatch):
+    ai, convo = await a_story(client)
+    replying(monkeypatch, usage_of(1000, None), usage_of(1000, 700))
+    for _ in range(2):
+        assert await send(client, convo["id"]) is None
+    assert await silent_at(client, ai["id"]) == []
+    assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.7}
 
 
 async def test_a_reply_that_says_nothing_of_the_cache_leaves_the_share_as_it_was(
@@ -114,10 +152,9 @@ async def test_a_reply_that_says_nothing_of_the_cache_leaves_the_share_as_it_was
     replying(monkeypatch, usage_of(1000, 800), usage_of(1000, None))
     for _ in range(2):
         assert await send(client, convo["id"]) is None
-    averages = await stored(ai["id"])
-    assert averages["read"] == {"medium": {"prompt": {"avg": 1000, "n": 1},
-                                           "cached": {"avg": 800, "n": 1}}}
-    assert averages["medium"]["n"] == 2
+    assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.8}
+    assert await silent_at(client, ai["id"]) == []
+    assert (await stored(ai["id"]))["medium"]["n"] == 2
 
 
 async def test_a_server_that_counts_only_what_it_read_teaches_its_share(client, monkeypatch):
@@ -131,11 +168,10 @@ async def test_a_server_that_counts_only_what_it_read_teaches_its_share(client, 
 
 async def test_no_more_came_from_the_cache_than_was_read(client, monkeypatch):
     ai, convo = await a_story(client)
-    replying(monkeypatch, usage_of(1000, 5000), usage_of(1000, 500))
-    assert await send(client, convo["id"]) is None
-    assert (await cached_by_length(client, ai["id"]))["medium"] == 1
-    assert await send(client, convo["id"]) is None
-    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.75
+    replying(monkeypatch, usage_of(1000, 5000), usage_of(1000, 5000), usage_of(1000, 500))
+    for share in (1, 1, 0.75):
+        assert await send(client, convo["id"]) is None
+        assert (await cached_by_length(client, ai["id"]))["medium"] == share
 
 
 async def test_a_reply_cut_at_its_ceiling_or_continued_teaches_no_share(client, monkeypatch):
@@ -147,20 +183,94 @@ async def test_a_reply_cut_at_its_ceiling_or_continued_teaches_no_share(client, 
     # What is stored, too: what has no length of its own is kept under no name at all.
     assert await send(client, convo["id"]) is None
     assert await cached_by_length(client, ai["id"]) == NOTHING
+    assert await silent_at(client, ai["id"]) == []
     assert "read" not in await stored(ai["id"])
     assert await send(client, convo["id"]) is None
     assert await send(client, convo["id"], mode="continue") is None
     assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.2}
-    assert (await stored(ai["id"]))["read"] == {"medium": {"prompt": {"avg": 1000, "n": 1},
-                                                           "cached": {"avg": 200, "n": 1}}}
+    read = (await stored(ai["id"]))["read"]
+    assert list(read) == ["medium"]
+    assert read["medium"]["prompt"] == {"avg": 1000, "n": 1}
 
 
 async def test_a_reply_written_again_teaches_its_share(client, monkeypatch):
     ai, convo = await a_story(client)
     replying(monkeypatch, usage_of(1000, 0), usage_of(1000, 900))
     assert await send(client, convo["id"]) is None
-    assert await send(client, convo["id"], content=None, mode="regenerate") is None
-    assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.45}
+    for _ in range(2):
+        # Its prompt begins as that of the version it replaces, the first of the story too.
+        assert await send(client, convo["id"], content=None, mode="regenerate") is None
+        assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.9}
+    assert (await stored(ai["id"]))["read"]["medium"]["prompt"]["n"] == 2
+
+
+async def test_the_first_reply_of_a_story_teaches_only_until_the_second(client, monkeypatch):
+    """Nothing of it is in a cache yet: said of an AI that showed nothing else, as what it was just
+    charged, and out of the average once a reply goes on from another."""
+    ai, convo = await a_story(client)
+    replying(monkeypatch, usage_of(1000, 0), usage_of(2000, 1800), usage_of(2000, 1600),
+             usage_of(1000, 0), usage_of(2000, 1700))
+    shares = []
+    for story in (convo, convo, convo, *[await conversation_on(client, ai["id"])] * 2):
+        assert await send(client, story["id"]) is None
+        shares.append((await cached_by_length(client, ai["id"]))["medium"])
+    # The second story's first reply moves nothing; its second does.
+    assert shares == [0, 0.9, 0.85, 0.85, 0.85]
+    assert (await stored(ai["id"]))["read"]["medium"]["prompt"] == {"avg": 2000, "n": 3}
+
+
+async def a_story_under_way(client, monkeypatch, *then: dict) -> tuple[dict, dict]:
+    """A story whose medium replies showed nine tenths of it in the cache, then ``then``."""
+    ai, convo = await a_story(client)
+    replying(monkeypatch, usage_of(1000, 0), usage_of(1000, 900), *then)
+    for _ in range(2):
+        assert await send(client, convo["id"]) is None
+    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.9
+    return ai, convo
+
+
+@pytest.mark.parametrize("body", [{"play_overrides": {"history_limit": 40}}, "another way"])
+async def test_the_first_reply_under_another_way_teaches_nothing_of_the_next(
+        client, monkeypatch, body):
+    ai, convo = await a_story_under_way(client, monkeypatch, usage_of(1000, 0), usage_of(1000, 300))
+    if body == "another way":
+        # One that asks the same length and rereads as much: another way all the same.
+        copy = await client.post("/api/ways", json={"from": "balanced", "name": "Mine"})
+        assert copy.status_code == 201, copy.text
+        body = {"play_style": copy.json()["id"]}
+    await change(client, convo, **body)
+    assert await send(client, convo["id"]) is None
+    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.9
+    # A cold reply that follows another under the same way comes back, and is charged: it counts.
+    assert await send(client, convo["id"]) is None
+    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.6
+
+
+async def test_the_first_reply_back_from_another_ai_teaches_nothing_of_the_next(
+        client, monkeypatch):
+    ai, convo = await a_story_under_way(client, monkeypatch, usage_of(1000, 100),
+                                        usage_of(1000, 0), usage_of(1000, 300))
+    other = await add_model(client, base_url=HOSTED, model="other", name="Other")
+    for each in (other, ai):
+        await change(client, convo, model_id=each["id"])
+        assert await send(client, convo["id"]) is None
+    assert await cached_by_length(client, other["id"]) == {**NOTHING, "medium": 0.1}
+    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.9
+    assert await send(client, convo["id"]) is None
+    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.6
+
+
+async def test_a_reply_stored_before_its_way_was_goes_on_if_it_reread_as_much(client, monkeypatch):
+    """As 3.13.0 left it: how many messages it reread, not under which way."""
+    ai, convo = await a_story_under_way(client, monkeypatch, usage_of(1000, 300))
+    conn = await open_db()
+    try:
+        await conn.execute("UPDATE messages SET meta = json_remove(meta, '$.context.way')")
+        await conn.commit()
+    finally:
+        await conn.close()
+    assert await send(client, convo["id"]) is None
+    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.6
 
 
 async def test_once_the_oldest_messages_are_left_out_the_share_is_of_the_card(client, monkeypatch):
@@ -174,7 +284,8 @@ async def test_once_the_oldest_messages_are_left_out_the_share_is_of_the_card(cl
         return await after(*args, **kwargs)
 
     monkeypatch.setattr(learning, "after_whole_reply", noted)
-    replying(monkeypatch, usage_of(1000, 900), usage_of(1000, 100), usage_of(1000, 990))
+    replying(monkeypatch, usage_of(1000, 900), usage_of(1000, 700), usage_of(1000, 100),
+             usage_of(1000, 990))
     # Every message sent: all of it reads the same but its end.
     assert await send(client, convo["id"]) is None
     assert told == [1.0]
@@ -184,7 +295,8 @@ async def test_once_the_oldest_messages_are_left_out_the_share_is_of_the_card(cl
                               json={"play_overrides": {"history_limit": 2, "reply_length": "long"}})
     assert resp.status_code == 200, resp.text
     assert await send(client, convo["id"]) is None
-    still = told[1]
+    assert await send(client, convo["id"]) is None
+    still = told[2]
     assert 0.1 < still < 1
     assert (await cached_by_length(client, ai["id"]))["long"] == pytest.approx(0.1 / still, abs=1e-3)
     # More than the card, as its server counted: all of the card, and no more.
@@ -192,7 +304,7 @@ async def test_once_the_oldest_messages_are_left_out_the_share_is_of_the_card(cl
     assert read["prompt"]["avg"] == pytest.approx(1000 * still)
     assert await send(client, convo["id"]) is None
     read = (await stored(ai["id"]))["read"]["long"]
-    assert read["cached"]["avg"] == pytest.approx((100 + 1000 * told[2]) / 2)
+    assert read["cached"]["avg"] == pytest.approx((100 + 1000 * told[3]) / 2)
 
 
 async def test_a_greeting_moved_into_the_card_is_no_message_left_out(client, monkeypatch):
@@ -239,6 +351,26 @@ async def test_what_is_stored_and_cannot_be_read_says_nothing(client, damaged):
     ai = await add_model(client, base_url=HOSTED)
     await set_row(ai["id"], reply_tokens_avg=damaged)
     assert await cached_by_length(client, ai["id"]) == NOTHING
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity"])
+async def test_an_average_that_is_no_number_is_none_and_heals(client, monkeypatch, number):
+    """JSON reads them back as written, and no reply averaged with one would move it again."""
+    ai, convo = await a_story(client)
+    bad = f'{{"avg": {number}, "n": 3}}'
+    await set_row(ai["id"], reasons=1, reply_tokens_avg=(
+        f'{{"medium": {bad}, "long": {bad}, "thinking": {bad},'
+        f' "read": {{"medium": {{"prompt": {bad}, "cached": {bad}}}}}}}'))
+    ai_now = await model_of(client, ai["id"])
+    assert ai_now["reply_tokens"] == NOTHING and ai_now["reply_cached"] == NOTHING
+    assert ai_now["thinking_tokens"] is None and ai_now["thinking_measured"] is False
+    replying(monkeypatch, usage_of(1000, 100), usage_of(1000, 400))
+    for _ in range(2):
+        assert await send(client, convo["id"]) is None
+    ai_now = await model_of(client, ai["id"])
+    assert ai_now["reply_tokens"] == {**NOTHING, "medium": 100}
+    assert ai_now["reply_cached"] == {**NOTHING, "medium": 0.4}
+    assert ai_now["thinking_measured"] is True
 
 
 @pytest.mark.parametrize("read", [{"medium": [1], "long": 4}, 3, [1], "a", None])

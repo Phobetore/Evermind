@@ -5,6 +5,7 @@ so that what a prompt keeps for the reply and what the server is told never drif
 """
 
 import json
+import math
 from dataclasses import dataclass
 from typing import Literal
 
@@ -55,8 +56,9 @@ def reply_room(conversation: dict | None, settings: dict) -> int | None:
 def reply_averages(model: dict) -> dict:
     """What its whole replies measured (reply_tokens_avg): by length, and its thinking, each
     {"avg", "n"}; under "read", by length too, what a cache could hold of the "prompt" its
-    server read and how much of that was "cached", each the same. Empty when nothing was, or what
-    is stored cannot be read."""
+    server read and how much of that was "cached", each the same ("anew": of one reply alone, whose
+    prompt no cache could hold yet), or "silent" when the server answered without a word of it.
+    Empty when nothing was, or what is stored cannot be read."""
     try:
         averages = json.loads(model.get("reply_tokens_avg") or "{}")
     except ValueError:
@@ -64,14 +66,45 @@ def reply_averages(model: dict) -> dict:
     return averages if isinstance(averages, dict) else {}
 
 
+def average_of(entry: object) -> float | None:
+    """What one of the averages above says; None until a reply has measured it. NaN and Infinity,
+    which JSON reads back as they were written, are none: no later reply would move them."""
+    if (isinstance(entry, dict) and isinstance(entry.get("n"), int) and entry["n"] >= 1
+            and isinstance(entry.get("avg"), int | float) and math.isfinite(entry["avg"])):
+        return entry["avg"]
+    return None
+
+
+def cached_share(averages: dict, length: str) -> float | None:
+    """The share (0 to 1) of what the server's cache could hold of its replies' prompts of that
+    length that came from it; None until one has said so. Of the tokens, not of the replies: a
+    long prompt weighs as it is charged."""
+    reads = averages.get("read")
+    read = reads.get(length) if isinstance(reads, dict) else None
+    if not isinstance(read, dict):
+        return None
+    prompt, cached = average_of(read.get("prompt")), average_of(read.get("cached"))
+    if not prompt or cached is None:
+        return None
+    share = round(cached / prompt, 4)
+    return share if 0 <= share <= 1 else None
+
+
+def cache_silent(averages: dict, length: str) -> bool:
+    """Whether its server answered at that length without a word of its cache, and never with one:
+    its share is not waiting for a reply, it is not to be known."""
+    reads = averages.get("read")
+    read = reads.get(length) if isinstance(reads, dict) else None
+    return isinstance(read, dict) and read.get("silent") is True
+
+
 def thinking_allowance(model: dict) -> int:
     """What a model that reasons is given on top of the reply: THINKING_ALLOWANCE until a reply
     has measured its thinking, then twice what it took on average, never under THINKING_FLOOR."""
-    thinking = reply_averages(model).get("thinking")
-    if (isinstance(thinking, dict) and isinstance(thinking.get("n"), int) and thinking["n"] >= 1
-            and isinstance(thinking.get("avg"), int | float)):
-        return max(THINKING_FLOOR, round(THINKING_HEADROOM * thinking["avg"]))
-    return THINKING_ALLOWANCE
+    thinking = average_of(reply_averages(model).get("thinking"))
+    if thinking is None:
+        return THINKING_ALLOWANCE
+    return max(THINKING_FLOOR, round(THINKING_HEADROOM * thinking))
 
 
 def margin_for(model: dict, window: int) -> int:

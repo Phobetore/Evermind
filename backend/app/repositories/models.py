@@ -56,32 +56,10 @@ def is_free(model: dict, service: dict) -> bool:
             and _price(model, "price_out", "price_own_out") == 0)
 
 
-def _average(average) -> float | None:
-    """What its replies measured; None until one has."""
-    if (isinstance(average, dict) and isinstance(average.get("n"), int) and average["n"] >= 1
-            and isinstance(average.get("avg"), int | float)):
-        return average["avg"]
-    return None
-
-
 def _measured(average) -> int | None:
     """A length its replies measured, rounded; None until one has."""
-    measured = _average(average)
+    measured = ai_call.average_of(average)
     return None if measured is None else round(measured)
-
-
-def _cached(reads, length: str) -> float | None:
-    """The share (0 to 1) of what the server's cache could hold of its replies' prompts of that
-    length that came from it; None until one has said so. Of the tokens, not of the replies: a
-    long prompt weighs as it is charged."""
-    read = reads.get(length) if isinstance(reads, dict) else None
-    if not isinstance(read, dict):
-        return None
-    prompt, cached = _average(read.get("prompt")), _average(read.get("cached"))
-    if not prompt or cached is None:
-        return None
-    share = round(cached / prompt, 4)
-    return share if 0 <= share <= 1 else None
 
 
 def to_out(model_row, service_row, conversation_count: int = 0,
@@ -130,7 +108,11 @@ def to_out(model_row, service_row, conversation_count: int = 0,
         "reply_tokens": {length: _measured(averages.get(length)) for length in ways.REPLY_ROOM},
         # By length, as each way sends its own prompt: what the cache holds of one, it does not
         # of another.
-        "reply_cached": {length: _cached(averages.get("read"), length)
+        "reply_cached": {length: ai_call.cached_share(averages, length)
+                         for length in ways.REPLY_ROOM},
+        # A share not known is said apart: of a length not answered at, or of a server that does
+        # not speak of its cache, of which no reply will say more.
+        "cache_silent": {length: ai_call.cache_silent(averages, length)
                          for length in ways.REPLY_ROOM},
         "thinking_allowance": ai_call.thinking_allowance(model),
         "thinking_measured": _measured(averages.get("thinking")) is not None,
