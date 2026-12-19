@@ -159,6 +159,21 @@ describe("the root of a turn", () => {
   });
 });
 
+test("a root that holds a broken turn is read as one with none, and that turn is not taken over", async () => {
+  const store = new FakeStore();
+  const { root } = await windowOn(store);
+  await root.seed(ID);
+  const seen = record("elsewhere", "elsewhere");
+  const { storage } = new FakeHost(store);
+  const last = { kind: "model_error", message: "Failed.", mode: "send" as const };
+  await storage.set({ key: `t/${ID}`, value: { turn: seen, last }, metadata: { run: seen.run_id } });
+  expect((await root.read(ID))!.root).toMatchObject({ turn: seen, last });
+  await storage.set({ key: `t/${ID}`, value: { turn: { ...seen, partial: null }, last }, metadata: { run: seen.run_id } });
+  expect((await root.read(ID))!.root).toEqual({ turn: null, last });
+  expect(await root.takeOver(ID, seen)).toBeNull();
+  expect((await value(store, `t/${ID}`)).turn).toEqual({ ...seen, partial: null });
+});
+
 describe("whether the page of a turn is gone", () => {
   test("this page's own turn is gone at once when it holds nothing of it", async () => {
     const store = new FakeStore();

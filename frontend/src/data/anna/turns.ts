@@ -1180,7 +1180,7 @@ async function rootNow(id: string, asking?: Asking): Promise<{ root: TurnRoot; e
   const got = await kv.readListed<TurnRoot>(keys.turn(id), asking);
   if (!got) return null;
   const line = await kv.listed(keys.turn(id), asking);
-  return { root: got.value, etag: got.etag, updatedAt: line ? line.updated_at : null };
+  return { root: root.sound(got.value), etag: got.etag, updatedAt: line ? line.updated_at : null };
 }
 
 /** A turn led by another page, followed by its root: a listing at each beat, the root read again
@@ -1210,7 +1210,7 @@ async function followRoot(id: string, onEvent: (event: TurnEvent) => void, signa
       continue;
     }
     const now = await kv.read<TurnRoot>(keys.turn(id));
-    const turn = now?.value.turn;
+    const turn = now && root.sound(now.value).turn;
     // Its root says only now which message it writes into: whoever asks again is told that message.
     if (!now || !turn || turn.run_id !== seen.run_id || messageOf(turn) !== messageOf(seen)) break;
     etag = now.etag;

@@ -73,6 +73,42 @@ const meta = (value: TurnRoot) =>
     ? { run: value.turn.run_id, reply: value.turn.reply_id, page: value.turn.page, window: value.turn.window }
     : { run: null };
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isText = (value: unknown) => typeof value === "string";
+const isTextOrNull = (value: unknown) => value === null || isText(value);
+const isPlaceOrNull = (value: unknown) => value === null || Number.isInteger(value);
+const isMode = (value: unknown) => value === "send" || value === "regenerate" || value === "continue";
+
+/** Whether this is a turn as this edition reads one, each of its fields. */
+function isTurn(turn: unknown): turn is TurnRecord {
+  if (!isObject(turn)) return false;
+  const { base, names } = turn;
+  return isMode(turn.mode) && Number.isInteger(turn.beat)
+    && [turn.reply_id, turn.run_id, turn.model, turn.partial, turn.page, turn.window].every(isText)
+    && [turn.client_id, turn.session, turn.stream_id].every(isTextOrNull)
+    && (turn.seconds === undefined || typeof turn.seconds === "number")
+    && (turn.thinking === undefined || typeof turn.thinking === "boolean")
+    && Array.isArray(turn.cut_at) && turn.cut_at.every(isText)
+    && isObject(names) && isText(names.char) && isText(names.user)
+    && isObject(base) && Number.isInteger(base.index)
+    && [base.target, base.answering].every(isTextOrNull) && [base.at, base.answering_at].every(isPlaceOrNull);
+}
+
+/** Whether this is the end of a turn as this edition tells one. */
+const isEnd = (last: unknown): last is NonNullable<TurnRoot["last"]> =>
+  isObject(last) && isText(last.kind) && isText(last.message) && isMode(last.mode)
+  && [last.reason, last.resource, last.unwritten].every((field) => field === undefined || isTextOrNull(field));
+
+/** The root with what it holds that can be read: a turn written by hand or broken is no turn, and
+ *  the next one is written in its place, as an end that cannot be read is none. The story beside it is
+ *  whole, and opens. */
+export function sound(root: TurnRoot): TurnRoot {
+  const turn = root.turn === null || isTurn(root.turn);
+  const last = root.last === null || isEnd(root.last);
+  return turn && last ? root : { turn: turn ? root.turn : null, last: last ? root.last : null };
+}
+
 const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
 
@@ -91,7 +127,7 @@ export async function read(id: string, asking?: Asking): Promise<{ root: TurnRoo
   const got = await kv.read<TurnRoot>(keys.turn(id), asking);
   if (!got) return null;
   const line = await kv.listed(keys.turn(id), asking);
-  return { root: got.value, etag: got.etag, updatedAt: line ? line.updated_at : null };
+  return { root: sound(got.value), etag: got.etag, updatedAt: line ? line.updated_at : null };
 }
 
 /** Takes the turn when no turn is in the root. */
@@ -100,8 +136,9 @@ export async function claim(id: string, record: TurnRecord): Promise<{ claimed: 
   const done = await kv.update<TurnRoot>(keys.turn(id), (now) => {
     running = null;
     if (!now) throw notFound();
-    if (now.turn) {
-      running = now.turn;
+    const { turn } = sound(now);
+    if (turn) {
+      running = turn;
       return undefined;
     }
     return { turn: record, last: null };
@@ -133,7 +170,8 @@ export async function beat(
         out = "gone";
         return undefined;
       }
-      const turn = now.turn;
+      const root = sound(now);
+      const turn = root.turn;
       // A change of run names the turn by either id: sent again after its answer was lost, it finds
       // the root naming the new one already.
       const named = turn && (turn.run_id === runId || (change.run_id !== undefined && turn.run_id === change.run_id));
@@ -145,7 +183,7 @@ export async function beat(
         out = "lost";
         return undefined;
       }
-      return { ...now, turn: { ...turn, ...change, beat: turn.beat + 1 } };
+      return { ...root, turn: { ...turn, ...change, beat: turn.beat + 1 } };
     }, { meta });
   } catch (error) {
     if (kindOf(error) === "not_found") out = "gone";
@@ -194,10 +232,11 @@ export async function takeOver(id: string, seen: TurnRecord): Promise<TurnRecord
   let got: TurnRecord | null = null;
   await kv.update<TurnRoot>(keys.turn(id), (now) => {
     got = null;
-    const turn = now?.turn;
-    if (!now || !turn || turn.run_id !== seen.run_id || turn.beat !== seen.beat) return undefined;
+    const root = now && sound(now);
+    const turn = root?.turn;
+    if (!turn || turn.run_id !== seen.run_id || turn.beat !== seen.beat) return undefined;
     got = { ...turn, page: PAGE, window: WINDOW(), beat: turn.beat + 1 };
-    return { ...now, turn: got };
+    return { ...root, turn: got };
   }, { meta });
   return got;
 }

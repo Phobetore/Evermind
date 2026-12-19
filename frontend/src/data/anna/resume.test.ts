@@ -726,3 +726,77 @@ describe("a reply taken back by the next window", () => {
     expect(store.model.runs).toHaveLength(1);
   });
 });
+
+describe("a root of a turn written by hand, or broken", () => {
+  const TURN = {
+    client_id: null, mode: "send", reply_id: "r".repeat(32),
+    base: { target: null, at: null, index: 0, answering: "a".repeat(32), answering_at: 1 },
+    session: null, run_id: "u".repeat(32), stream_id: null, model: "m", names: { char: "Ana", user: "Alex" }, cut_at: ["\nAlex:"],
+    partial: "Some.", seconds: 1.5, thinking: false, beat: 0, page: "elsewhere", window: "elsewhere",
+  };
+  const END = { kind: "model_error", message: "Failed.", mode: "send" };
+  const put = (store: FakeStore, id: string, value: unknown) =>
+    server(store).set({ key: `t/${id}`, value, metadata: { run: "u".repeat(32), reply: "r".repeat(32), page: "elsewhere", window: "elsewhere" } });
+
+  test("a root as this edition writes it is read, its turn and its end", async () => {
+    const { store, id } = await scene();
+    await put(store, id, { turn: TURN, last: null });
+    const b = await windowOn(store);
+    expect(await b.data.turns.state(id)).toMatchObject({ running: true, text: "Some." });
+    for (const last of [END, { ...END, reason: "filter", resource: "conversation", unwritten: null }]) {
+      await put(store, id, { turn: null, last });
+      expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: last });
+    }
+    // From before turns said how long they ran and whether their model reasons.
+    const { seconds, thinking, ...before } = TURN;
+    void [seconds, thinking];
+    await put(store, id, { turn: before, last: null });
+    expect(await b.data.turns.state(id)).toMatchObject({ running: true, text: "Some." });
+  });
+
+  test.each<[string, unknown]>([
+    ["a turn that only names its run", { turn: { run_id: "x" }, last: null }],
+    ["a turn whose words are gone", { turn: { ...TURN, partial: null }, last: null }],
+    ["a turn and an end both broken", { turn: { run_id: 5, partial: null }, last: { kind: 42 } }],
+    ["an end broken", { turn: null, last: { kind: 42, message: {} } }],
+    ...["client_id", "mode", "reply_id", "base", "session", "run_id", "stream_id", "model", "names", "cut_at", "partial", "seconds", "thinking",
+      "beat", "page", "window"].map((field): [string, unknown] => [`a turn whose ${field} is of another kind`, { turn: { ...TURN, [field]: { odd: 1 } }, last: null }]),
+    ...["target", "at", "index", "answering", "answering_at"].map((field): [string, unknown] =>
+      [`a turn whose base has an odd ${field}`, { turn: { ...TURN, base: { ...TURN.base, [field]: [] } }, last: null }]),
+    ...["char", "user"].map((field): [string, unknown] => [`a turn with an odd name, ${field}`, { turn: { ...TURN, names: { ...TURN.names, [field]: 3 } }, last: null }]),
+    ["a turn with an odd mark", { turn: { ...TURN, cut_at: [3] }, last: null }],
+    ...["kind", "message", "mode", "reason", "resource", "unwritten"].map((field): [string, unknown] =>
+      [`an end whose ${field} is of another kind`, { turn: null, last: { ...END, [field]: { odd: 1 } } }]),
+  ])("is no turn, the story opens, and the next message gets its reply: %s", async (_, value) => {
+    const { store, a, id } = await scene();
+    await put(store, id, value);
+    const b = await windowOn(store);
+    expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: null });
+    expect((await b.data.conversations.get(id)).messages!.map((m) => m.content)).toEqual(["Welcome."]);
+    let over = false;
+    void b.data.turns.follow(id, (event) => (over ||= "end" in event));
+    await until(() => over, 10 * SECOND);
+    store.model.queue("run", { pieces: ["Fresh bread."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello?", "Fresh bread."]);
+  });
+
+  test("a root that breaks under the page that writes a reply ends its turn there, and the story is as it was", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(40), every: 500 });
+    await send(a, id, "Talk.");
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    const b = await windowOn(store);
+    let over = false;
+    void b.data.turns.follow(id, (event) => (over ||= "end" in event));
+    await vi.advanceTimersByTimeAsync(SECOND);
+    const root = await rootOf(store, id);
+    // Its listing still names the run: only the value says that it broke.
+    await server(store).set({ key: `t/${id}`, value: { ...root, turn: { ...root.turn, partial: null } }, metadata: { run: root.turn!.run_id } });
+    await until(() => over, MINUTE);
+    expect(await b.data.turns.state(id)).toMatchObject({ running: false });
+    await until(async () => (await a.data.turns.state(id)).running === false, MINUTE);
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Talk."]);
+  });
+});
