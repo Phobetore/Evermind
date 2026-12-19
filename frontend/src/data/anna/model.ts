@@ -329,7 +329,8 @@ class Reading {
   end(): ModelEvent {
     const text = this.text.length >= this.shown.length ? this.text : this.shown;
     const why = text === "" ? unwritten({ text, thought: 0, stop: this.stop }) : null;
-    return why ? { type: "failed", error: why } : { type: "done", stop: this.stop, usage: this.usage, model: this.model };
+    const said = { stop: this.stop, usage: this.usage, model: this.model };
+    return why ? { type: "failed", error: why, ...said } : { type: "done", ...said };
   }
 }
 

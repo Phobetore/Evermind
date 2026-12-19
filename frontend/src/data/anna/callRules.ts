@@ -153,20 +153,34 @@ export type Heard = {
   named?: boolean;
 };
 
-/** The end of a plain call that threw. Its answer comes whole or not at all: a code is a refusal.
- *  With none the answer was lost, and the host may have written it, and taken its Energy. */
+/** The end of a plain call that threw. Its answer comes whole or not at all: a code is a refusal, but
+ *  one that only says the answer was lost. Then, as with none, the host may have written it, and
+ *  taken its Energy. */
 export const thrown = (error: DataError): CallEnd =>
   ({ type: "failed", error, ...(codeOf(error.cause) === null ? {} : { atStart: true as const }) });
 
 /** The kinds an end with no words is told as: the model was done, and nothing failed. */
 const WORDLESS = ["model_only_thought", "model_withheld"];
 
+/** The words the host turns a call away with before any model is asked: no credit for it, too many
+ *  calls, its own line given up. They come at the start, or in the stream in place of a first word. */
+const TURNED_AWAY = ["quota_exceeded", "rate_limited", "queue_timeout"];
+/** Codes that say no more than that the answer did not come: a wait given up, a call aborted, a link
+ *  cut, or a number the platform gives no name. The numbers of a call it does not know are refusals. */
+const LOST = /timeout|timed_out|abort|network|^code (?!-3260[0-2]$)/;
+
+/** The host's word for why a call failed: its code, or the name of the frame that ended it. */
+const wordOf = (cause: unknown): string =>
+  codeOf(cause) ?? (isRecord(cause) && typeof cause.event === "string" ? cause.event : "");
+
 /** What ended the call, for `outcomeOf`: a refusal before a word has a status, for which the kind of
- *  the refusal stands, as the host gives no number. A code that came once the host had begun has none:
- *  what was written until then was paid for. */
-export function errorOf({ end }: Heard): CallError {
+ *  the refusal stands, as the host gives no number. Any other failure has none: what was read and
+ *  written until then was paid for, or may have been. */
+export function errorOf({ text, end }: Heard): CallError {
   if (end?.type !== "failed" || WORDLESS.includes(end.error.kind ?? "")) return null;
-  return { status: end.atStart ? end.error.kind ?? "model_error" : null };
+  const word = wordOf(end.error.cause);
+  const refused = text === "" && (TURNED_AWAY.includes(word) || (end.atStart === true && !LOST.test(word)));
+  return { status: refused ? end.error.kind ?? "model_error" : null };
 }
 
 /** The host knows nothing of the run and had said nothing of it: it never left the page. Of any other

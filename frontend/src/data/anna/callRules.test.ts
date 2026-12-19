@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { DataError } from "../errors";
 import { costOf, errorOf, figuresOf, moneyOf, outcomeOf, pricingOf, thrown, tokensOf, type CallFigures, type Heard, type PricedModel } from "./callRules";
 import { useHost } from "./host";
-import { complete, openSession, replay, runTurn, stream, type ModelEvent } from "./model";
+import { complete, failureOf, openSession, replay, runTurn, stream, type ModelEvent } from "./model";
 import { FakeHost, FakeStore } from "./fake/store";
 import type { Script } from "./fake/model";
 
@@ -138,10 +138,11 @@ describe("a call answered", () => {
   test("an end with no words is empty, not failed: it was read, thought about and paid for", async () => {
     for (const script of [{ pieces: [], stop: "maxTokens" }, { pieces: [], stop: "contentFilter" }, { pieces: [] }] as Script[]) {
       const usage = { prompt: 2_091, completion: 83 };
-      for (const call of [completed, streamed]) {
-        expect(left(await call({ ...script, usage })), JSON.stringify(script)).toMatchObject({ outcome: "empty", counted: "server", cost: 0.303354 });
+      for (const call of [completed, streamed, turn]) {
+        const said = await call({ ...script, usage });
+        expect(left(said), JSON.stringify(script)).toMatchObject({ outcome: "empty", counted: "server", cost: 0.303354 });
+        expect(figuresOf(said).cut).toBe(script.stop === "maxTokens");
       }
-      expect(left(await turn({ ...script, usage })), JSON.stringify(script)).toMatchObject({ outcome: "empty" });
     }
   });
 });
@@ -162,7 +163,33 @@ describe("a call that did not end", () => {
     for (const call of [turn, streamed]) expect(left(await call(script))).toEqual({ outcome: "failed", ...estimated(11) });
   });
 
-  test("a code in place of the first piece is failed too: the host had begun", async () => {
+  test("no credit, too many calls or the host's line given up, in place of a first word, is a refusal: no model was asked", async () => {
+    for (const code of ["APP_QUOTA_EXCEEDED", "rate_limited", "queue_timeout"]) {
+      const script = { pieces: ["x".repeat(35)], fail: { code, after: 0 } };
+      for (const call of [turn, streamed]) {
+        expect(left(await call(script)), code).toEqual({ outcome: "refused", ...NOTHING });
+      }
+      // After one, what came was written.
+      for (const call of [turn, streamed]) {
+        expect(left(await call({ ...script, fail: { code, after: 1 } })), code).toEqual({ outcome: "failed", ...estimated(11) });
+      }
+    }
+  });
+
+  test("a code that only says the answer did not come is no refusal: it may have been written", async () => {
+    const lost = [
+      "timeout", "host_timeout", "timed_out", "network_error", "aborted", 504, -32001, -32000, 23, 20, 19,
+    ];
+    for (const code of [...lost, "invalid_request", "permission_denied", "provider_error", -32601, -32602]) {
+      const end = { outcome: lost.includes(code) ? "failed" : "refused", ...(lost.includes(code) ? estimated(0) : NOTHING) };
+      const error = Object.assign(new Error("No."), { code });
+      expect(left({ text: "", end: thrown(failureOf(error)!) }), String(code)).toEqual(end);
+      host.llm.stream = () => ({ [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(error) }) });
+      expect(left(await heard(stream(plain, signal()))), String(code)).toEqual(end);
+    }
+  });
+
+  test("another code in place of the first piece is failed: the model may have begun", async () => {
     const script = { pieces: [], fail: { code: "APP_PROVIDER_ERROR", after: 0 } };
     for (const call of [turn, streamed]) expect(left(await call(script))).toEqual({ outcome: "failed", ...estimated(0) });
   });
@@ -209,5 +236,9 @@ describe("an amount", () => {
     for (const [read, wrote, money] of [[1_500, 229, 0.286245], [1_507, 85, 0.228828]]) {
       expect(moneyOf(tokens(read, wrote), pricingOf(LISTED))).toBe(money);
     }
+    // With a cache, whose amounts are added one by one after the rest of what was read.
+    const cached = { ...tokens(2_933, 671), cached: 211, cache_write: 738 };
+    const prices = pricingOf({ price_in: 2.44, price_out: 1.01, price_cache_read: 0.49, price_cache_write: 2.47 });
+    expect(moneyOf(cached, prices)).toBe(0.007444920000000001);
   });
 });
