@@ -556,7 +556,7 @@ export async function shownCard(value: CardRoot, options: { whole: boolean; aski
 /** One entry as the engine is handed it: every key present, never null. What an entry was kept
  *  without takes the server's default, except its order, which is its rank in the lorebook, as the
  *  server's migration gave it. */
-function entryOf(raw: unknown, rank: number): LoreEntry {
+export function entryOf(raw: unknown, rank: number): LoreEntry {
   const e = isObject(raw) ? raw : {};
   const flag = (name: keyof typeof NEW_LORE_ENTRY) =>
     typeof e[name] === "boolean" ? (e[name] as boolean) : (NEW_LORE_ENTRY[name] as boolean);
@@ -758,9 +758,10 @@ async function search(text: string, asking?: Asking): Promise<string[]> {
   })));
 }
 
-/** A slice found missing is looked for once more on a fresh read of the root: another window may
- *  have replaced the set. Missing still, the card opens without it, and says so. */
-async function get(id: string): Promise<CharacterWithLore> {
+/** The card with all it keeps put back together, but its portrait, which `avatar` names. A slice
+ *  found missing is looked for once more on a fresh read of the root: another window may have
+ *  replaced the set. Missing still, the card opens without it, and says so. */
+export async function wholeCard(id: string): Promise<{ card: CharacterWithLore; avatar: Stored | null }> {
   if (!isId(id)) throw notFound();
   for (let pass = 1; ; pass++) {
     const [root, listing] = await Promise.all([kv.read<CardRoot>(keys.character(id)), kv.listKeys(`card/${id}/`)]);
@@ -773,13 +774,20 @@ async function get(id: string): Promise<CharacterWithLore> {
     const cardWhole = !card || listed(id, card, new Set(listing.map((item) => item.key)));
     const complete = lore.complete && notes.complete && greetings.complete && cardWhole;
     if (!complete && pass === 1) continue;
-    const shown: CharacterWithLore = { ...(await shownCard(value, { whole: true })), lore_entries: lore.entries };
+    const shown: CharacterWithLore = { ...(await shownCard(value, { whole: false })), lore_entries: lore.entries };
     if (value.notes) shown.creator_notes_multilingual = notes.value;
     if (value.greet) Object.assign(shown, greetings.value);
     if (!cardWhole) shown.has_card = false;
     if (!complete) shown.incomplete = true;
-    return shown;
+    return { card: shown, avatar: value.avatar ?? null };
   }
+}
+
+async function get(id: string): Promise<CharacterWithLore> {
+  const { card, avatar } = await wholeCard(id);
+  const url = avatar && (await wholeImage(avatar.media));
+  // Its small copy stands in for a portrait that is not there.
+  return url ? { ...card, avatar_url: url, avatar_thumb_url: url, avatar_backdrop_url: url } : card;
 }
 
 /** The card and its lorebook as a prompt reads them: no portrait. Null when it is gone, or marked
