@@ -8,6 +8,17 @@ export function isCutShort(message: Pick<Message, "meta" | "active_index">): boo
   return Array.isArray(marks) && marks.includes(message.active_index);
 }
 
+/** Whether the end of a turn whose window was closed still speaks of the story's newest message: the
+ *  reply it cut short, or the message it left as it was (`unwritten`), the person's with no reply or
+ *  the reply no new words were written of. Kept until a newer turn ends, it says nothing of a story
+ *  cut back past them since. */
+export function closedWindowSpeaksOf(
+  unwritten: string | null | undefined, newest: Pick<Message, "id" | "meta" | "active_index"> | undefined,
+): boolean {
+  if (!newest) return false;
+  return unwritten ? newest.id === unwritten : isCutShort(newest);
+}
+
 /** Whether the version of a reply on screen was cut by the connection's max tokens rather than by
  *  anyone: the server marks such a version by its index. */
 export function isCutAtCeiling(message: Pick<Message, "meta" | "active_index">): boolean {

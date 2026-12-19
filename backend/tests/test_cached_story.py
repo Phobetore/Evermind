@@ -13,7 +13,7 @@ import pytest
 from app.prompting.tokens import cached_of
 from app.services import chat_service, learning
 
-from .conftest import send
+from .conftest import messages_of, send
 from .helpers import add_model
 from .test_learning import a_story, answer, row_of, set_row
 from .test_memory_room import chunk, finish
@@ -300,17 +300,51 @@ async def test_the_first_reply_back_from_another_ai_teaches_nothing_of_the_next(
     assert (await cached_by_length(client, ai["id"]))["medium"] == 0.6
 
 
-async def test_a_reply_stored_before_its_way_was_goes_on_if_it_reread_as_much(client, monkeypatch):
-    """As 3.13.0 left it: how many messages it reread, not under which way."""
-    ai, convo = await a_story_under_way(client, monkeypatch, usage_of(1000, 300))
+@pytest.mark.parametrize("mode", ["send", "regenerate", "continue"])
+async def test_every_reply_keeps_the_way_it_was_written_under(client, monkeypatch, mode):
+    _, convo = await a_story_under_way(client, monkeypatch, usage_of(1000, 300))
+    await change(client, convo, play_style="immersive")
+    assert await send(client, convo["id"], mode=mode) is None
+    ways = [m["meta"]["context"]["way"] for m in await messages_of(client, convo["id"])
+            if "context" in (m["meta"] or {})]
+    assert ways == (["balanced", "balanced", "immersive"] if mode == "send"
+                    else ["balanced", "immersive"])
+
+
+@pytest.mark.parametrize("stored_as, anew, share", [
+    pytest.param("json_remove(meta, '$.context.way')", [False, False, False], 0.45,
+                 id="as 3.13.0 left it, having reread as much"),
+    pytest.param("json_set(meta, '$.context.way', NULL)", [False, False, False], 0.45,
+                 id="said to be none"),
+    pytest.param("json_remove(json_set(meta, '$.context.history_limit', 6), '$.context.way')",
+                 [True, False, False], 0.5, id="having reread less"),
+    pytest.param("json_remove(json_set(meta, '$.usage.model_id', 'x'), '$.context.way')",
+                 [True, False, False], 0.5, id="come from elsewhere, no AI of this server's"),
+])
+async def test_a_story_whose_ways_are_not_known_is_a_first_at_most_once(
+        client, monkeypatch, stored_as, anew, share):
+    """What its replies do not say is not taken for another way at every reply: the first written
+    here says its own, and the next is judged by that one."""
+    ai, convo = await a_story_under_way(client, monkeypatch, *[usage_of(1000, 300)] * 3)
     conn = await open_db()
     try:
-        await conn.execute("UPDATE messages SET meta = json_remove(meta, '$.context.way')")
+        await conn.execute(f"UPDATE messages SET meta = {stored_as} WHERE role = 'assistant'"
+                           " AND json_extract(meta, '$.usage.prompt') IS NOT NULL")
         await conn.commit()
     finally:
         await conn.close()
-    assert await send(client, convo["id"]) is None
-    assert (await cached_by_length(client, ai["id"]))["medium"] == 0.6
+    told, after = [], learning.after_whole_reply
+
+    async def noted(*args, **kwargs):
+        told.append(kwargs["anew"])
+        return await after(*args, **kwargs)
+
+    monkeypatch.setattr(learning, "after_whole_reply", noted)
+    for _ in range(3):
+        assert await send(client, convo["id"]) is None
+    assert told == anew
+    # Nine tenths known of one reply, then each that is no first counts its three tenths.
+    assert (await cached_by_length(client, ai["id"]))["medium"] == share
 
 
 async def test_once_the_oldest_messages_are_left_out_the_share_is_of_the_card(client, monkeypatch):

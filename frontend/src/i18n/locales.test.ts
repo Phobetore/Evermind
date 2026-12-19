@@ -164,7 +164,7 @@ describe("an edition's own wording", () => {
 
   // What the browser edition alone says: its own variants, and what its storage refuses.
   const own = (locale: object) => flatten(locale).filter(([key]) =>
-    key.endsWith(MARK) || /^errors\.(incomplete|valueTooLarge|tooLargeToKeep\..+|storageFull|storageBusy|conflict|schema|unavailable)$/.test(key));
+    key.endsWith(MARK) || /^errors\.(incomplete|valueTooLarge|tooLargeToKeep\..+|storageFull|storageBusy|conflict|schema|unavailable|windowClosed)$/.test(key));
 
   // This edition has no server of its own, no services, no keys and no prices in dollars.
   const elsewhere = {
@@ -179,12 +179,6 @@ describe("an edition's own wording", () => {
     expect(said.length).toBeGreaterThan(0);
     const pattern = elsewhere[name as keyof typeof elsewhere];
     expect(said.filter(([, v]) => pattern.test(String(v))).map(([k]) => k)).toEqual([]);
-  });
-
-  it.each(Object.entries(languages))("calls a card's greetings what the card's page calls them, in %s", (_name, locale) => {
-    const entries = new Map(flatten(locale));
-    const word = String(entries.get("characters.detail.openingHeading")).toLowerCase();
-    expect(String(entries.get("errors.tooLargeToKeep.greetings")).toLowerCase()).toContain(word);
   });
 
   it("says vous in French", () => {

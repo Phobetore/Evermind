@@ -978,6 +978,5488 @@
     ]
    },
    "expected": "(2) (2)"
+  },
+  {
+   "fn": "whole_characters",
+   "name": "text with no half character passes as it came",
+   "input": {
+    "pieces": [
+     "Hello",
+     ", world."
+    ]
+   },
+   "expected": {
+    "out": [
+     "Hello",
+     ", world."
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "an emoji split between two pieces comes out whole in the second",
+   "input": {
+    "pieces": [
+     "a\ud83d",
+     "\ude00b"
+    ]
+   },
+   "expected": {
+    "out": [
+     "a",
+     "😀b"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a low half alone in the middle of a piece becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "x\ude00y"
+    ]
+   },
+   "expected": {
+    "out": [
+     "x�y"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a high half alone in the middle of a piece becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "x\ud83dy"
+    ]
+   },
+   "expected": {
+    "out": [
+     "x�y"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a low half that opens a piece with nothing held becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "\ude00 then"
+    ]
+   },
+   "expected": {
+    "out": [
+     "� then"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a high half followed by another high half: the first becomes U+FFFD",
+   "input": {
+    "pieces": [
+     "\ud83d",
+     "😀!"
+    ]
+   },
+   "expected": {
+    "out": [
+     "",
+     "�😀!"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a high half still held when the text ends is dropped",
+   "input": {
+    "pieces": [
+     "ok\ud83d"
+    ]
+   },
+   "expected": {
+    "out": [
+     "ok"
+    ],
+    "dropped": "\ud83d"
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a piece that is only a high half lets out nothing until the next",
+   "input": {
+    "pieces": [
+     "\ud83d",
+     "\ude00"
+    ]
+   },
+   "expected": {
+    "out": [
+     "",
+     "😀"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a family emoji cut between its joined characters passes untouched",
+   "input": {
+    "pieces": [
+     "👩\u200d",
+     "👩\u200d👧"
+    ]
+   },
+   "expected": {
+    "out": [
+     "👩\u200d",
+     "👩\u200d👧"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a flag cut inside its second letter comes out whole",
+   "input": {
+    "pieces": [
+     "🇫\ud83c",
+     "\uddf7 Paris"
+    ]
+   },
+   "expected": {
+    "out": [
+     "🇫",
+     "🇷 Paris"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "a skin tone cut between its two halves comes out whole",
+   "input": {
+    "pieces": [
+     "👋\ud83c",
+     "\udffd hi"
+    ]
+   },
+   "expected": {
+    "out": [
+     "👋",
+     "🏽 hi"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "an empty piece lets out nothing and holds nothing",
+   "input": {
+    "pieces": [
+     ""
+    ]
+   },
+   "expected": {
+    "out": [
+     ""
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "an empty piece keeps a held half held",
+   "input": {
+    "pieces": [
+     "a\ud83d",
+     "",
+     "\ude00"
+    ]
+   },
+   "expected": {
+    "out": [
+     "a",
+     "",
+     "😀"
+    ],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "whole_characters",
+   "name": "no piece at all",
+   "input": {
+    "pieces": []
+   },
+   "expected": {
+    "out": [],
+    "dropped": ""
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer with words is written",
+   "input": {
+    "text": "Hello.",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer with words is written even if it thought and ran out of room",
+   "input": {
+    "text": "Hi",
+    "thought": 12,
+    "stop": "length"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of blanks that reasoned only thought",
+   "input": {
+    "text": "  \n",
+    "thought": 5,
+    "stop": "stop"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer that ran out of room only thought",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "length"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer stopped by a word of the server's was withheld",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter"
+   },
+   "expected": {
+    "kind": "model_withheld",
+    "reason": "content_filter"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer the host stopped by its filter was withheld",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "contentFilter"
+   },
+   "expected": {
+    "kind": "model_withheld",
+    "reason": "contentFilter"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer that simply stopped gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer that ended its turn gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "end_turn"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer at a stop sequence gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop_sequence"
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an empty answer with no stop gives no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of an information separator that reasoned only thought: Python strips it",
+   "input": {
+    "text": "\u001c",
+    "thought": 3,
+    "stop": null
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a next-line mark that ran out of room only thought: Python strips it",
+   "input": {
+    "text": "\u0085",
+    "thought": 0,
+    "stop": "length"
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a next-line mark that reasoned only thought",
+   "input": {
+    "text": "\u0085",
+    "thought": 3,
+    "stop": null
+   },
+   "expected": {
+    "kind": "model_only_thought"
+   }
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a byte order mark that reasoned is written: Python keeps it",
+   "input": {
+    "text": "\ufeff",
+    "thought": 3,
+    "stop": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "unwritten",
+   "name": "an answer of a byte order mark that ran out of room is written: Python keeps it",
+   "input": {
+    "text": "\ufeff",
+    "thought": 0,
+    "stop": "length"
+   },
+   "expected": null
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message of spaces is refused",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "   \n ",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "empty_message",
+     "message": "Empty message."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message with no content is refused",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "empty_message",
+     "message": "Empty message."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a new message is added, waiting for its reply, and titles the conversation",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "  *waves* Good evening.  ",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "*waves* Good evening.",
+     "meta": {
+      "unanswered": true
+     }
+    },
+    "title": "Good evening.",
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a narrated message keeps its mode and its client id, and gives no title",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "The rain falls.",
+    "client_id": "c-9",
+    "message_mode": "narrate"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "The rain falls.",
+     "meta": {
+      "unanswered": true,
+      "mode": "narrate",
+      "client_id": "c-9"
+     }
+    },
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "an out-of-character message gives no title",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "(brb)",
+    "client_id": null,
+    "message_mode": "ooc"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "(brb)",
+     "meta": {
+      "unanswered": true,
+      "mode": "ooc"
+     }
+    },
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message whose title is only markup gives an empty title",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "**",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "**",
+     "meta": {
+      "unanswered": true
+     }
+    },
+    "title": "",
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message sent again and still the last gets its reply written",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     }
+    ],
+    "mode": "send",
+    "content": "Hi.",
+    "client_id": "c-1",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": "u1",
+    "adds": null,
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message sent again and already followed is given back, with no turn",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "Hi.",
+    "client_id": "c-1",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": "u1",
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a client id that names no message adds the message",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "Again.",
+    "client_id": "c-2",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "Again.",
+     "meta": {
+      "unanswered": true,
+      "client_id": "c-2"
+     }
+    },
+    "title": "Again.",
+    "target": null,
+    "index": 0,
+    "history": 3,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "no client id never finds a message sent before",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u",
+      "role": "user",
+      "variants": [
+       "x"
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     }
+    ],
+    "mode": "send",
+    "content": "x",
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "x",
+     "meta": {
+      "unanswered": true
+     }
+    },
+    "title": "x",
+    "target": null,
+    "index": 0,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a message sent on an empty story is added",
+   "input": {
+    "messages": [],
+    "mode": "send",
+    "content": "Hello.",
+    "client_id": "c-3",
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": {
+     "content": "Hello.",
+     "meta": {
+      "unanswered": true,
+      "client_id": "c-3"
+     }
+    },
+    "title": "Hello.",
+    "target": null,
+    "index": 0,
+    "history": 0,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "nothing to regenerate in an empty story",
+   "input": {
+    "messages": [],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_regenerate",
+     "message": "Nothing to regenerate."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "regenerating a reply gives it a version, its history without it",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "a1",
+    "index": 2,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "regenerating after the person's message writes the reply it is missing",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": "u1",
+    "adds": null,
+    "title": null,
+    "target": null,
+    "index": 0,
+    "history": 2,
+    "continue_line": null
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a greeting alone cannot be regenerated",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_regenerate",
+     "message": "Nothing to regenerate: send a message first."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "two replies and no message of the person's cannot be regenerated",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a0",
+      "role": "assistant",
+      "variants": [
+       "More."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     }
+    ],
+    "mode": "regenerate",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_regenerate",
+     "message": "Nothing to regenerate: send a message first."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "continuing a reply extends the version shown, with the line that asks for more",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "First.",
+       "Second."
+      ],
+      "active_index": 1,
+      "position": 2,
+      "meta": {}
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "a1",
+    "index": 1,
+    "history": 3,
+    "continue_line": {
+     "role": "user",
+     "variants": [
+      "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     ],
+     "position": 3
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a greeting alone can be continued",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "g",
+    "index": 0,
+    "history": 1,
+    "continue_line": {
+     "role": "user",
+     "variants": [
+      "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     ],
+     "position": 1
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "the person's message cannot be continued",
+   "input": {
+    "messages": [
+     {
+      "id": "g",
+      "role": "assistant",
+      "variants": [
+       "Hello there."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hi."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "client_id": "c-1"
+      }
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_continue",
+     "message": "Nothing to continue: the last message is not a reply."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "nothing to continue in an empty story",
+   "input": {
+    "messages": [],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "nothing_to_continue",
+     "message": "Nothing to continue: the last message is not a reply."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a reply whose text repeats itself is not continued",
+   "input": {
+    "messages": [
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hello"
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "She waits by the door. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. The rain falls on the roof, and the rain falls on the road. "
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "reply_repeats",
+     "message": "This reply repeats itself: write it again rather than continue it."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "a version stopped for repeating itself is not continued",
+   "input": {
+    "messages": [
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hello"
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "One.",
+       "Two."
+      ],
+      "active_index": 1,
+      "position": 1,
+      "meta": {
+       "repeated": {
+        "1": {
+         "model_id": "ai-1",
+         "sent": "Two."
+        }
+       }
+      }
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "refused": {
+     "kind": "reply_repeats",
+     "message": "This reply repeats itself: write it again rather than continue it."
+    }
+   }
+  },
+  {
+   "fn": "turn_shape",
+   "name": "another version than the one stopped for repeating itself is continued",
+   "input": {
+    "messages": [
+     {
+      "id": "u1",
+      "role": "user",
+      "variants": [
+       "Hello"
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "a1",
+      "role": "assistant",
+      "variants": [
+       "One.",
+       "Two."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "repeated": {
+        "1": {
+         "model_id": "ai-1",
+         "sent": "Two."
+        }
+       }
+      }
+     }
+    ],
+    "mode": "continue",
+    "content": null,
+    "client_id": null,
+    "message_mode": "say"
+   },
+   "expected": {
+    "joins": null,
+    "answering": null,
+    "adds": null,
+    "title": null,
+    "target": "a1",
+    "index": 0,
+    "history": 2,
+    "continue_line": {
+     "role": "user",
+     "variants": [
+      "[Your previous reply was cut off. Write only what comes next, as if your words were glued to its last word: do not repeat any of it, do not start a new reply, and use the capitals and punctuation that fit where it stopped.]"
+     ],
+     "position": 2
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a new reply as it arrives is cut short",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Hel",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "Hel"
+    ],
+    "active_index": 0,
+    "meta": {
+     "interrupted": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a new reply whole carries its ending and no mark",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Hello.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "Hello."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version, whole: the others keep their marks, the counts go",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Three.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Three."
+    ],
+    "active_index": 2,
+    "meta": {
+     "kept": "yes",
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "interrupted": [
+      0
+     ],
+     "ceiling": {
+      "0": 512
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version as it arrives is cut short, and what was read whole stays",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Thr",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Thr"
+    ],
+    "active_index": 2,
+    "meta": {
+     "truncated": {
+      "version": 0
+     },
+     "kept": "yes",
+     "interrupted": [
+      0,
+      2
+     ],
+     "ceiling": {
+      "0": 512
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a continuation is written after the version it goes on with",
+   "input": {
+    "target": {
+     "id": "a",
+     "role": "assistant",
+     "variants": [
+      "Hello"
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {}
+    },
+    "index": 0,
+    "body": " world.",
+    "existing": "Hello",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "Hello world."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "what a continuation adds is written as it is given",
+   "input": {
+    "target": {
+     "id": "a",
+     "role": "assistant",
+     "variants": [
+      "Hello "
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {}
+    },
+    "index": 0,
+    "body": "world.",
+    "existing": "Hello ",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "Hello world."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version continued whole loses its marks of cut short and of ceiling",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 0,
+    "body": " And on.",
+    "existing": "One.",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One. And on.",
+     "Two."
+    ],
+    "active_index": 0,
+    "meta": {
+     "kept": "yes",
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version cut at the ceiling that was sent says it",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Again",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 700,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 0,
+     "model_id": "ai-1"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Again"
+    ],
+    "active_index": 2,
+    "meta": {
+     "kept": "yes",
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "interrupted": [
+      0
+     ],
+     "ceiling": {
+      "0": 512,
+      "2": 700
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      },
+      "2": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version cut at the ceiling with none sent says none",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Long",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": null,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 0,
+     "model_id": "ai-1"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "Long"
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": null
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a short reply cut after thinking was cut by its thinking",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "Hm.",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 300,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 1500,
+     "model_id": "ai-1"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "Hm."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": 300
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": true,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a long reply cut after thinking was not cut by it",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 300,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 1500,
+     "model_id": "ai-1"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": 300
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a continuation cut after thinking counts the whole version",
+   "input": {
+    "target": {
+     "id": "a",
+     "role": "assistant",
+     "variants": [
+      "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {}
+    },
+    "index": 0,
+    "body": " zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "existing": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": true,
+    "sent": 300,
+    "cut": {
+     "mode": "auto",
+     "length": "medium",
+     "thought": 9,
+     "model_id": "ai-1"
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "ceiling": {
+      "0": 300
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "medium",
+       "thought": false,
+       "model_id": "ai-1"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version cut short keeps the other versions' ceilings",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One.",
+      "Two."
+     ],
+     "active_index": 1,
+     "position": 2,
+     "meta": {
+      "interrupted": [
+       0
+      ],
+      "usage": {
+       "prompt": 10
+      },
+      "truncated": {
+       "version": 0
+      },
+      "ceiling": {
+       "0": 512
+      },
+      "cut": {
+       "0": {
+        "mode": "auto",
+        "length": "long",
+        "thought": false,
+        "model_id": "ai-0"
+       }
+      },
+      "kept": "yes"
+     }
+    },
+    "index": 2,
+    "body": "Th",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two.",
+     "Th"
+    ],
+    "active_index": 2,
+    "meta": {
+     "truncated": {
+      "version": 0
+     },
+     "kept": "yes",
+     "interrupted": [
+      0,
+      2
+     ],
+     "ceiling": {
+      "0": 512
+     },
+     "cut": {
+      "0": {
+       "mode": "auto",
+       "length": "long",
+       "thought": false,
+       "model_id": "ai-0"
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a short reply of characters beyond the basic plane cut after thinking counts them as characters",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 700,
+    "cut": {
+     "length": "medium",
+     "mode": "auto",
+     "model_id": "ai-1",
+     "thought": 5
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    "active_index": 0,
+    "meta": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "0": 700
+     },
+     "cut": {
+      "0": {
+       "length": "medium",
+       "mode": "auto",
+       "model_id": "ai-1",
+       "thought": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a short reply of flags counts each flag as the two characters it is",
+   "input": {
+    "target": null,
+    "index": 0,
+    "body": "🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷",
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     }
+    },
+    "at_ceiling": true,
+    "sent": 700,
+    "cut": {
+     "length": "medium",
+     "mode": "auto",
+     "model_id": "ai-1",
+     "thought": 5
+    },
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷🇫🇷"
+    ],
+    "active_index": 0,
+    "meta": {
+     "context": {
+      "used_tokens": 900
+     },
+     "perf": {
+      "first_token_seconds": 0.2,
+      "gen_seconds": 1.5,
+      "tokens_per_s": 40.0
+     },
+     "ceiling": {
+      "0": 700
+     },
+     "cut": {
+      "0": {
+       "length": "medium",
+       "mode": "auto",
+       "model_id": "ai-1",
+       "thought": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "the eleventh version cut short is marked after the others, in the order of numbers",
+   "input": {
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "position": 2,
+     "active_index": 9,
+     "variants": [
+      "Version 0.",
+      "Version 1.",
+      "Version 2.",
+      "Version 3.",
+      "Version 4.",
+      "Version 5.",
+      "Version 6.",
+      "Version 7.",
+      "Version 8.",
+      "Version 9."
+     ],
+     "meta": {
+      "interrupted": [
+       2,
+       9
+      ]
+     }
+    },
+    "index": 10,
+    "body": "Elev",
+    "existing": "",
+    "continue_mode": false,
+    "ending": null,
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "Version 0.",
+     "Version 1.",
+     "Version 2.",
+     "Version 3.",
+     "Version 4.",
+     "Version 5.",
+     "Version 6.",
+     "Version 7.",
+     "Version 8.",
+     "Version 9.",
+     "Elev"
+    ],
+    "active_index": 10,
+    "meta": {
+     "interrupted": [
+      2,
+      9,
+      10
+     ]
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a new reply stopped for repeating itself says by whom and what is sent of it",
+   "input": {
+    "index": 0,
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": null,
+    "body": "She waits. The rain falls.",
+    "repeated": {
+     "model_id": "ai-1",
+     "sent": "She waits."
+    }
+   },
+   "expected": {
+    "variants": [
+     "She waits. The rain falls."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "repeated": {
+      "0": {
+       "model_id": "ai-1",
+       "sent": "She waits."
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "one more version keeps the mark of another stopped for repeating itself",
+   "input": {
+    "index": 1,
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {
+      "repeated": {
+       "0": {
+        "model_id": "ai-1",
+        "sent": "She waits."
+       }
+      }
+     }
+    },
+    "body": "Two.",
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two."
+    ],
+    "active_index": 1,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "repeated": {
+      "0": {
+       "model_id": "ai-1",
+       "sent": "She waits."
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a version continued loses its own mark of a repeat",
+   "input": {
+    "index": 0,
+    "existing": "One.",
+    "continue_mode": true,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {
+      "repeated": {
+       "0": {
+        "model_id": "ai-1",
+        "sent": "She waits."
+       }
+      }
+     }
+    },
+    "body": " And on.",
+    "repeated": null
+   },
+   "expected": {
+    "variants": [
+     "One. And on."
+    ],
+    "active_index": 0,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    }
+   }
+  },
+  {
+   "fn": "saved_version",
+   "name": "a mark of repeats that is no object marks no version",
+   "input": {
+    "index": 1,
+    "existing": "",
+    "continue_mode": false,
+    "ending": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     }
+    },
+    "at_ceiling": false,
+    "sent": null,
+    "cut": null,
+    "target": {
+     "id": "a1",
+     "role": "assistant",
+     "variants": [
+      "One."
+     ],
+     "active_index": 0,
+     "position": 1,
+     "meta": {
+      "repeated": [
+       0
+      ]
+     }
+    },
+    "body": "Two.",
+    "repeated": {
+     "model_id": "ai-1",
+     "sent": "She waits."
+    }
+   },
+   "expected": {
+    "variants": [
+     "One.",
+     "Two."
+    ],
+    "active_index": 1,
+    "meta": {
+     "perf": {
+      "gen_seconds": 1.5,
+      "first_token_seconds": 0.2,
+      "tokens_per_s": 40.0
+     },
+     "context": {
+      "used_tokens": 900
+     },
+     "repeated": {
+      "1": {
+       "model_id": "ai-1",
+       "sent": "She waits."
+      }
+     }
+    }
+   }
+  },
+  {
+   "fn": "fold_again",
+   "name": "a silent model on a story opening on the greeting is asked again",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": true
+  },
+  {
+   "fn": "fold_again",
+   "name": "a refusal in the stream is asked again too",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": false,
+    "refused": true,
+    "first_role": "assistant"
+   },
+   "expected": true
+  },
+  {
+   "fn": "fold_again",
+   "name": "asked again once only",
+   "input": {
+    "folded": true,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not once it wrote",
+   "input": {
+    "folded": false,
+    "wrote": true,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a continuation",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": true,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a turn stopped",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": true,
+    "silent": true,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a model that said why it wrote nothing",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": false,
+    "refused": false,
+    "first_role": "assistant"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a story that opens on the person",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": "user"
+   },
+   "expected": false
+  },
+  {
+   "fn": "fold_again",
+   "name": "not a prompt with no message",
+   "input": {
+    "folded": false,
+    "wrote": false,
+    "continue_mode": false,
+    "stopped": false,
+    "silent": true,
+    "refused": false,
+    "first_role": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply with words is saved whole",
+   "input": {
+    "text": "Hello.",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": true
+   },
+   "expected": {
+    "saved": "whole",
+    "failure": null,
+    "unanswered": null
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a turn stopped keeps its words, cut short",
+   "input": {
+    "text": "Hel",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": true,
+    "continue_mode": false,
+    "wrote": true,
+    "said": true
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": null,
+    "unanswered": null
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a turn stopped before a word leaves the message waiting no more",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": true,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": null,
+    "unanswered": "cleared"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a failure keeps the words that came, cut short",
+   "input": {
+    "text": "Hel",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": "model_error",
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": true
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": {
+     "kind": "model_error"
+    },
+    "unanswered": null
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a failure before a word marks the message with it",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": "model_error",
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": {
+     "kind": "model_error"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a turn stopped is not a failure, whatever its server said",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": "model_error",
+    "stopped": true,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": "cut",
+    "failure": null,
+    "unanswered": "cleared"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written after thinking",
+   "input": {
+    "text": "",
+    "thought": 1200,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_only_thought"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written at the ceiling",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "length",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_only_thought"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written, the server's word withheld it",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written and no clue: an empty reply",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "nothing written and no end at all: an empty reply",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": null,
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation that adds nothing says so, and marks nothing",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation that thought and wrote nothing is told so",
+   "input": {
+    "text": "",
+    "thought": 5,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": false,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_only_thought"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation that only said its reply again added nothing, however long it thought",
+   "input": {
+    "text": "",
+    "thought": 900,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": true,
+    "said": true
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply of blanks after thinking did not only think: it is empty",
+   "input": {
+    "text": "",
+    "thought": 900,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a continuation of blanks after thinking added nothing",
+   "input": {
+    "text": "",
+    "thought": 900,
+    "stop": "stop",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply of blanks at its ceiling did not only think: it is empty",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "length",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_empty"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "a reply of blanks its server withheld is withheld",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": false,
+    "wrote": true,
+    "said": false
+   },
+   "expected": {
+    "saved": null,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    },
+    "unanswered": "failure"
+   }
+  },
+  {
+   "fn": "turn_outcome",
+   "name": "more of a reply that only said its end again, then was withheld, added nothing",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": true,
+    "said": true
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "with no usage the words are estimated",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": null,
+    "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 23.2
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "what the server counted as completion_tokens",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": {
+     "completion_tokens": 90
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 36.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "what the server counted as output_tokens",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": {
+     "output_tokens": 70
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 28.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a count of zero falls back on the estimate",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.5,
+    "now": 13.0,
+    "usage": {
+     "completion_tokens": 0,
+     "output_tokens": 0
+    },
+    "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+   },
+   "expected": {
+    "gen_seconds": 3.0,
+    "first_token_seconds": 0.5,
+    "tokens_per_s": 23.2
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a generation of a tenth of a second has no speed",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.0,
+    "now": 10.1,
+    "usage": {
+     "completion_tokens": 5
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 0.1,
+    "first_token_seconds": 0.0,
+    "tokens_per_s": null
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "an exact half rounds to the even digit",
+   "input": {
+    "started_at": 0.0,
+    "first_token_at": null,
+    "now": 0.125,
+    "usage": {
+     "completion_tokens": 5
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 0.12,
+    "first_token_seconds": 0.12,
+    "tokens_per_s": null
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a speed on an exact half rounds to the even digit",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": 10.0,
+    "now": 14.0,
+    "usage": {
+     "completion_tokens": 1
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 4.0,
+    "first_token_seconds": 0.0,
+    "tokens_per_s": 0.2
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a time that only looks like a half rounds as it is stored",
+   "input": {
+    "started_at": 0.0,
+    "first_token_at": null,
+    "now": 1.005,
+    "usage": null,
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 1.0,
+    "first_token_seconds": 1.0,
+    "tokens_per_s": 5.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "with no first piece the times run from the start",
+   "input": {
+    "started_at": 10.0,
+    "first_token_at": null,
+    "now": 12.5,
+    "usage": {
+     "completion_tokens": 50
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 2.5,
+    "first_token_seconds": 2.5,
+    "tokens_per_s": 20.0
+   }
+  },
+  {
+   "fn": "turn_perf",
+   "name": "a first piece at time zero counts as none",
+   "input": {
+    "started_at": 5.0,
+    "first_token_at": 0.0,
+    "now": 7.0,
+    "usage": {
+     "completion_tokens": 50
+    },
+    "text": "A few words here."
+   },
+   "expected": {
+    "gen_seconds": 2.0,
+    "first_token_seconds": 2.0,
+    "tokens_per_s": 25.0
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "waiting no more takes the mark away",
+   "input": {
+    "meta": {
+     "unanswered": true,
+     "client_id": "c"
+    },
+    "why": null
+   },
+   "expected": {
+    "client_id": "c"
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "waiting replaces the mark before",
+   "input": {
+    "meta": {
+     "unanswered": {
+      "kind": "x"
+     },
+     "mode": "ooc"
+    },
+    "why": true
+   },
+   "expected": {
+    "mode": "ooc",
+    "unanswered": true
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "a failure is the mark",
+   "input": {
+    "meta": {
+     "client_id": "c"
+    },
+    "why": {
+     "kind": "model_error",
+     "message": "m"
+    }
+   },
+   "expected": {
+    "client_id": "c",
+    "unanswered": {
+     "kind": "model_error",
+     "message": "m"
+    }
+   }
+  },
+  {
+   "fn": "unanswered_meta",
+   "name": "a message with no mark keeps none",
+   "input": {
+    "meta": {
+     "mode": "narrate"
+    },
+    "why": null
+   },
+   "expected": {
+    "mode": "narrate"
+   }
+  },
+  {
+   "fn": "title_given",
+   "name": "a conversation with no title takes the message's",
+   "input": {
+    "current": null,
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a conversation with an empty title takes the message's",
+   "input": {
+    "current": "",
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a conversation with a blank title takes the message's",
+   "input": {
+    "current": "  \n",
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a title of a unit separator is blank",
+   "input": {
+    "current": "\u001f",
+    "title": "Hello there"
+   },
+   "expected": "Hello there"
+  },
+  {
+   "fn": "title_given",
+   "name": "a title of a byte order mark is not blank",
+   "input": {
+    "current": "\ufeff",
+    "title": "Hello there"
+   },
+   "expected": null
+  },
+  {
+   "fn": "title_given",
+   "name": "a conversation with a title keeps it",
+   "input": {
+    "current": "Our story",
+    "title": "Hello there"
+   },
+   "expected": null
+  },
+  {
+   "fn": "title_given",
+   "name": "a message that brings no title gives none",
+   "input": {
+    "current": null,
+    "title": null
+   },
+   "expected": null
+  },
+  {
+   "fn": "title_given",
+   "name": "a message whose title is empty gives it",
+   "input": {
+    "current": "",
+    "title": ""
+   },
+   "expected": ""
+  },
+  {
+   "fn": "turn_context",
+   "name": "the prompt's figures are kept, and what only the turn reads is not",
+   "input": {
+    "stats": {
+     "used_tokens": 1200,
+     "budget": 6000,
+     "context_size": 8192,
+     "messages_included": 7,
+     "messages_total": 9,
+     "lore_matched": 2,
+     "oldest_visible": 3,
+     "fact_positions": [
+      1,
+      null
+     ],
+     "fact_ids": [
+      "f1",
+      "f2"
+     ],
+     "parts": {
+      "card": 400,
+      "reminders": 50,
+      "history": 750
+     }
+    },
+    "reserve": 1024,
+    "history_limit": 24
+   },
+   "expected": {
+    "used_tokens": 1200,
+    "budget": 6000,
+    "context_size": 8192,
+    "messages_included": 7,
+    "messages_total": 9,
+    "lore_matched": 2,
+    "parts": {
+     "card": 400,
+     "reminders": 50,
+     "history": 750
+    },
+    "fact_ids": [
+     "f1",
+     "f2"
+    ],
+    "reply_room": 1024,
+    "history_limit": 24
+   }
+  },
+  {
+   "fn": "turn_context",
+   "name": "the room is what the prompt kept, and no limit is zero",
+   "input": {
+    "stats": {
+     "used_tokens": 1200,
+     "budget": 6000,
+     "context_size": 8192,
+     "messages_included": 7,
+     "messages_total": 9,
+     "lore_matched": 2,
+     "oldest_visible": 3,
+     "fact_positions": [
+      1,
+      null
+     ],
+     "fact_ids": [
+      "f1",
+      "f2"
+     ],
+     "parts": {
+      "card": 400,
+      "reminders": 50,
+      "history": 750
+     }
+    },
+    "reserve": 300,
+    "history_limit": 0
+   },
+   "expected": {
+    "used_tokens": 1200,
+    "budget": 6000,
+    "context_size": 8192,
+    "messages_included": 7,
+    "messages_total": 9,
+    "lore_matched": 2,
+    "parts": {
+     "card": 400,
+     "reminders": 50,
+     "history": 750
+    },
+    "fact_ids": [
+     "f1",
+     "f2"
+    ],
+    "reply_room": 300,
+    "history_limit": 0
+   }
+  },
+  {
+   "fn": "joins_turn",
+   "name": "the same message sent again joins the turn",
+   "input": {
+    "running_mode": "send",
+    "running_client_id": "c-1",
+    "mode": "send",
+    "client_id": "c-1"
+   },
+   "expected": true
+  },
+  {
+   "fn": "joins_turn",
+   "name": "a message sent with no client id never joins",
+   "input": {
+    "running_mode": "send",
+    "running_client_id": null,
+    "mode": "send",
+    "client_id": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "joins_turn",
+   "name": "another message is refused",
+   "input": {
+    "running_mode": "send",
+    "running_client_id": "c-1",
+    "mode": "send",
+    "client_id": "c-2"
+   },
+   "expected": false
+  },
+  {
+   "fn": "joins_turn",
+   "name": "another mode is refused",
+   "input": {
+    "running_mode": "regenerate",
+    "running_client_id": null,
+    "mode": "continue",
+    "client_id": null
+   },
+   "expected": false
+  },
+  {
+   "fn": "joins_turn",
+   "name": "the same regeneration asked again joins",
+   "input": {
+    "running_mode": "regenerate",
+    "running_client_id": null,
+    "mode": "regenerate",
+    "client_id": null
+   },
+   "expected": true
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "the host's model: the way's room is sent and kept",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 1024,
+    "reserve": 1024
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "the host's model under a way that leaves the room to it: none sent",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": null,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "a room past half the window is cut to it, sent and kept",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 12000,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 8192,
+    "reserve": 8192
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "an openai family is sent none",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "openai",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 1024
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "anthropic under a way that leaves the room is sent its floor",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": true,
+    "room": null,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 4096,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "anthropic is sent at least its floor",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": true,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 4096,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "a model that reasons is sent none and kept room for its thinking",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": 1,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "anthropic that reasons is sent its room and thinking",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": 1,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": true,
+    "room": 4000,
+    "window": 32768,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 7072,
+    "reserve": 7072
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "a ceiling set by hand is sent whole, past half the window",
+   "input": {
+    "model": {
+     "reply_cap_mode": "fixed",
+     "reply_cap_tokens": 9000,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 1000,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 9000,
+    "reserve": 9000
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "an AI sent no ceiling keeps 1024",
+   "input": {
+    "model": {
+     "reply_cap_mode": "unsent",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 2048,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 1024
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "what the model writes at most caps what is sent",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": 500
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": 1024,
+    "window": 16384,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": 500,
+    "reserve": 500
+   }
+  },
+  {
+   "fn": "reply_ceiling",
+   "name": "with no window counted, nothing is halved",
+   "input": {
+    "model": {
+     "reply_cap_mode": "auto",
+     "reply_cap_tokens": null,
+     "reasons": null,
+     "output_read": null
+    },
+    "family": "generic",
+    "anthropic": false,
+    "room": null,
+    "window": null,
+    "allowance": 3072
+   },
+   "expected": {
+    "sent": null,
+    "reserve": 4096
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "nothing has come yet",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "words that may be the reply's end said again are held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the same words are shown joined once nothing more comes",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui",
+    "sure": true
+   },
+   "expected": {
+    "added": " \"comme un homme qui",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the reply's end said again is left out once more words come",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "\"comme un homme qui compte ses sous.",
+    "sure": false
+   },
+   "expected": {
+    "added": " ses sous.",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a start that says nothing again is shown at once",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "Puis il les",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il les",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a space at the end is not shown yet",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "Puis il les ",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il les",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "nothing but a quote yet is held",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "« ",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the quote that closes a repeat is left out, with the space before it",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "« comme un homme qui compte ses sous. » Puis",
+    "sure": false
+   },
+   "expected": {
+    "added": " ses sous. Puis",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "the reply's end said again and nothing more adds nothing",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "...comme un homme qui compte",
+    "sure": true
+   },
+   "expected": {
+    "added": "",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking tag still arriving is neither shown nor said",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<thi",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking being written is said and never shown",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": " <think>Il faut qu'il compte",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": true
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking being written is never shown, even once nothing more comes",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<think>Il faut qu'il compte",
+    "sure": true
+   },
+   "expected": {
+    "added": null,
+    "thinking": true
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "what follows a thinking is shown joined, and the thinking is no longer said",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<think>Il faut qu'il compte encore.</think>\nPuis il les range",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il les range",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a thinking closed with nothing after it yet is still said",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "raw": "<think>Il compte.</think>",
+    "sure": false
+   },
+   "expected": {
+    "added": null,
+    "thinking": true
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "more of a version with nothing in it is shown as it comes",
+   "input": {
+    "existing": "",
+    "raw": "Il entre",
+    "sure": false
+   },
+   "expected": {
+    "added": "Il entre",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "a reply that ends on a space takes no second one",
+   "input": {
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte ",
+    "raw": " Puis il part",
+    "sure": false
+   },
+   "expected": {
+    "added": " Puis il part",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "continuation_shown",
+   "name": "an emoji at the join is never cut",
+   "input": {
+    "existing": "Il sourit 🙂",
+    "raw": "🙂 Puis il part",
+    "sure": false
+   },
+   "expected": {
+    "added": " 🙂 Puis il part",
+    "thinking": false
+   }
+  },
+  {
+   "fn": "text_added",
+   "name": "a reply without its name, its blanks at the end and the person's line",
+   "input": {
+    "raw": "Ana: Du pain frais.  \nAlex: Merci.\n",
+    "existing": "",
+    "continue_mode": false,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": "Du pain frais."
+  },
+  {
+   "fn": "text_added",
+   "name": "a reply without the thinking written before it",
+   "input": {
+    "raw": "<think>Du pain ?</think> Oui, du pain.",
+    "existing": "",
+    "continue_mode": false,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": "Oui, du pain."
+  },
+  {
+   "fn": "text_added",
+   "name": "a reply that only thought adds nothing",
+   "input": {
+    "raw": "<think>Du pain ?",
+    "existing": "",
+    "continue_mode": false,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply, joined by a space",
+   "input": {
+    "raw": "Puis il les range. ",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " Puis il les range."
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply without what it says again",
+   "input": {
+    "raw": "\"comme un homme qui compte ses sous. Puis il les range.",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " ses sous. Puis il les range."
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply that only says it again adds nothing",
+   "input": {
+    "raw": "comme un homme qui compte",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "text_added",
+   "name": "more of a reply whose name opens it",
+   "input": {
+    "raw": "Ana: ses sous.",
+    "existing": "Il fait tinter les pièces dans sa paume, comme un homme qui compte",
+    "continue_mode": true,
+    "char_name": "Ana",
+    "user_name": "Alex"
+   },
+   "expected": " ses sous."
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a healthy reply is not stopped",
+   "input": {
+    "existing": "",
+    "added": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord."
+   },
+   "expected": null
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a reply that repeats itself keeps what came before and its first time",
+   "input": {
+    "existing": "",
+    "added": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés."
+   },
+   "expected": {
+    "kept": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "sent": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord."
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a reply that repeats itself from its start keeps its first time, and that is sent",
+   "input": {
+    "existing": "",
+    "added": "Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,"
+   },
+   "expected": {
+    "kept": "Elle frappe",
+    "sent": "Elle frappe"
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "more of a reply that repeats itself is cut, never the reply",
+   "input": {
+    "existing": "She opens the door",
+    "added": " *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés."
+   },
+   "expected": {
+    "kept": " *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "sent": "She opens the door *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord."
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a repeat placed inside the reply keeps nothing of what is added",
+   "input": {
+    "existing": "Elle frappe, elle frappe",
+    "added": " elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe, elle frappe,"
+   },
+   "expected": {
+    "kept": "",
+    "sent": "Elle frappe"
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a repeat that begins with what is added keeps nothing of it",
+   "input": {
+    "existing": "*Elle frappe à la porte.*",
+    "added": " Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,"
+   },
+   "expected": {
+    "kept": "",
+    "sent": "*Elle frappe à la porte.*"
+   }
+  },
+  {
+   "fn": "stopped_at_repeat",
+   "name": "a repeat after an emoji is cut at a whole character",
+   "input": {
+    "existing": "",
+    "added": "Elle sourit 🙂. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés."
+   },
+   "expected": {
+    "kept": "Elle sourit 🙂. Elle nous a appelés.",
+    "sent": "Elle sourit 🙂."
+   }
+  },
+  {
+   "fn": "also_answered",
+   "name": "the only message since the last reply answers no other",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m1"
+   },
+   "expected": []
+  },
+  {
+   "fn": "also_answered",
+   "name": "every message left without its reply since the last one, the newest first",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": {
+        "kind": "model_empty"
+       }
+      }
+     },
+     {
+      "id": "m2",
+      "role": "user",
+      "variants": [
+       "Message 2."
+      ],
+      "active_index": 0,
+      "position": 2,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "variants": [
+       "Message 3."
+      ],
+      "active_index": 0,
+      "position": 3,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m3"
+   },
+   "expected": [
+    "m2",
+    "m1"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "one that no longer waits is passed over, and those before it are not",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "assistant",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {}
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m2",
+      "role": "user",
+      "variants": [
+       "Message 2."
+      ],
+      "active_index": 0,
+      "position": 2,
+      "meta": {
+       "client_id": "c"
+      }
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "variants": [
+       "Message 3."
+      ],
+      "active_index": 0,
+      "position": 3,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m3"
+   },
+   "expected": [
+    "m1"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "a mark from before the last reply stays",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "user",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m1",
+      "role": "assistant",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {}
+     },
+     {
+      "id": "m2",
+      "role": "user",
+      "variants": [
+       "Message 2."
+      ],
+      "active_index": 0,
+      "position": 2,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m3",
+      "role": "user",
+      "variants": [
+       "Message 3."
+      ],
+      "active_index": 0,
+      "position": 3,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m3"
+   },
+   "expected": [
+    "m2"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "a story with no reply yet, to its first message",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "user",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": {
+       "unanswered": true
+      }
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m1"
+   },
+   "expected": [
+    "m0"
+   ]
+  },
+  {
+   "fn": "also_answered",
+   "name": "a message with no meta waits for nothing",
+   "input": {
+    "history": [
+     {
+      "id": "m0",
+      "role": "user",
+      "variants": [
+       "Message 0."
+      ],
+      "active_index": 0,
+      "position": 0,
+      "meta": null
+     },
+     {
+      "id": "m1",
+      "role": "user",
+      "variants": [
+       "Message 1."
+      ],
+      "active_index": 0,
+      "position": 1,
+      "meta": {
+       "unanswered": true
+      }
+     }
+    ],
+    "answering": "m1"
+   },
+   "expected": []
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version with no mark keeps the meta as it is",
+   "input": {
+    "meta": {
+     "perf": {
+      "gen_seconds": 1
+     }
+    },
+    "index": 0
+   },
+   "expected": {
+    "perf": {
+     "gen_seconds": 1
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version cut at its ceiling loses that mark and why",
+   "input": {
+    "meta": {
+     "ceiling": {
+      "0": 1024,
+      "1": null
+     },
+     "cut": {
+      "0": {
+       "mode": "auto"
+      },
+      "1": {
+       "mode": "fixed"
+      }
+     },
+     "perf": {
+      "gen_seconds": 1
+     }
+    },
+    "index": 0
+   },
+   "expected": {
+    "perf": {
+     "gen_seconds": 1
+    },
+    "ceiling": {
+     "1": null
+    },
+    "cut": {
+     "1": {
+      "mode": "fixed"
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version stopped for repeating itself loses that mark",
+   "input": {
+    "meta": {
+     "repeated": {
+      "1": {
+       "model_id": "m",
+       "sent": "Elle frappe"
+      }
+     }
+    },
+    "index": 1
+   },
+   "expected": {}
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "the marks of the other versions stay",
+   "input": {
+    "meta": {
+     "repeated": {
+      "0": {
+       "model_id": "m",
+       "sent": "Elle frappe"
+      },
+      "2": {
+       "model_id": "m",
+       "sent": "Elle frappe"
+      }
+     }
+    },
+    "index": 2
+   },
+   "expected": {
+    "repeated": {
+     "0": {
+      "model_id": "m",
+      "sent": "Elle frappe"
+     }
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "a version cut short by a stop or a failure stays so",
+   "input": {
+    "meta": {
+     "interrupted": [
+      0,
+      1
+     ]
+    },
+    "index": 1
+   },
+   "expected": {
+    "interrupted": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "what was read of the words sent goes with the version it names",
+   "input": {
+    "meta": {
+     "truncated": {
+      "read": 900,
+      "window": 4096,
+      "version": 1
+     }
+    },
+    "index": 1
+   },
+   "expected": {}
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "what was read of another version stays",
+   "input": {
+    "meta": {
+     "truncated": {
+      "read": 900,
+      "window": 4096,
+      "version": 0
+     }
+    },
+    "index": 1
+   },
+   "expected": {
+    "truncated": {
+     "read": 900,
+     "window": 4096,
+     "version": 0
+    }
+   }
+  },
+  {
+   "fn": "rewritten_meta",
+   "name": "no meta at all",
+   "input": {
+    "meta": null,
+    "index": 0
+   },
+   "expected": {}
+  },
+  {
+   "fn": "repeat_check_chars",
+   "name": "how often a reply in progress is looked at",
+   "input": {},
+   "expected": 200
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a reply's ceiling is the pen's room at most",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 1024,
+     "reasons": null
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a room just over the pen's is cut to it",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 512,
+     "reasons": 0
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "anthropic's floor is only there because it refuses a request with none",
+   "input": {
+    "call": {
+     "provider": "anthropic",
+     "max_tokens": 4096,
+     "reasons": 0
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "the pen's own room, sent as it is",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 500,
+     "reasons": null
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a lower ceiling stays its own",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 200,
+     "reasons": null
+    }
+   },
+   "expected": 200
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a model that reasons keeps a reply's",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": 5120,
+     "reasons": 1
+    }
+   },
+   "expected": 5120
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a model that reasons and is sent none is sent none",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": null,
+     "reasons": 1
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "none sent: none for the pen either",
+   "input": {
+    "call": {
+     "provider": "openai-compatible",
+     "max_tokens": null,
+     "reasons": null
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "a service not named, as one that is not anthropic's",
+   "input": {
+    "call": {
+     "max_tokens": null,
+     "reasons": 0
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "anthropic is always sent one",
+   "input": {
+    "call": {
+     "provider": "anthropic",
+     "max_tokens": null,
+     "reasons": null
+    }
+   },
+   "expected": 500
+  },
+  {
+   "fn": "pen_ceiling",
+   "name": "anthropic's model that reasons keeps none",
+   "input": {
+    "call": {
+     "provider": "anthropic",
+     "max_tokens": null,
+     "reasons": 1
+    }
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a healthy pen is not stopped",
+   "input": {
+    "typed": "",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "nothing written yet",
+   "input": {
+    "typed": "",
+    "raw": "",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a pen that repeats itself keeps what came before and its first time",
+   "input": {
+    "typed": "",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a pen that repeats itself is read without its name and the thinking before it",
+   "input": {
+    "typed": "",
+    "raw": "<think>Voyons.</think>Alex: *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "thinking that loops is no word of the pen's",
+   "input": {
+    "typed": "",
+    "raw": "<think>*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "the other's line that loops is no word of the pen's",
+   "input": {
+    "typed": "",
+    "raw": "*Je souris.*\nSerana: *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "after what is typed, only what the pen adds is cut",
+   "input": {
+    "typed": "*Je ramasse la lettre.* ",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "after what is typed with no space at its end, the one that goes between is the pen's",
+   "input": {
+    "typed": "*Je ramasse la lettre.*",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": " *Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "what the pen says again of what is typed is no part of what it adds",
+   "input": {
+    "typed": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "raw": "Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": " Elle nous a appelés."
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a repeat placed in what is typed keeps nothing of what the pen adds",
+   "input": {
+    "typed": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "raw": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": ""
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "a refrain typed is no repeat while the pen goes elsewhere",
+   "input": {
+    "typed": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "raw": "*Je me tais.*",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": null
+  },
+  {
+   "fn": "pen_stopped_at_repeat",
+   "name": "an emoji typed counts for one character, whatever holds it",
+   "input": {
+    "typed": "Viens 😁 ",
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés."
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "words are given without the name before them nor the other's line",
+   "input": {
+    "raw": "Alex: Je prends le pain. \nSerana: Merci.",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "Je prends le pain.",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "a pen cut at its room is given as it came",
+   "input": {
+    "raw": "*Je souris et",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Je souris et",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "words after thinking counted are given, and teach that the model reasons",
+   "input": {
+    "raw": "*Je souris.*",
+    "thought": 40,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Je souris.*",
+    "reasons": true,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "words after thinking written teach nothing",
+   "input": {
+    "raw": "<think>Voyons.</think>*Je souris.*",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Je souris.*",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written after thinking counted: it only thought, and reasons",
+   "input": {
+    "raw": "",
+    "thought": 40,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "a room of the pen's own that ran out without a word was spent thinking, and teaches it",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "a ceiling that is a reply's own, run out without a word, teaches nothing",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": false,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written by a model that ended on its own is an empty pen",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written and no end at all is an empty pen",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": null,
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "thinking written up to the room, never closed: it only thought, and reasons",
+   "input": {
+    "raw": "<think>Voyons, je pèse",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "thinking written and closed as the room ran out: it only thought, and reasons",
+   "input": {
+    "raw": "<think>Voyons.</think>\n",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "thinking written by a model that ended on its own is an empty pen",
+   "input": {
+    "raw": "<think>Voyons.</think>",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "blanks up to the room are words of no use, not thinking",
+   "input": {
+    "raw": "  \n\n  ",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "blanks after thinking counted: it wrote, and reasons all the same",
+   "input": {
+    "raw": "  \n",
+    "thought": 40,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": true,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "the other's line up to the room is never given, and is no thinking",
+   "input": {
+    "raw": "\nSerana: Elle parle encore…",
+    "thought": 0,
+    "stop": "length",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "its name alone is an empty pen",
+   "input": {
+    "raw": "Alex:",
+    "thought": 0,
+    "stop": "stop",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing written, the server's word withheld it",
+   "input": {
+    "raw": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "blanks its server withheld still name its word",
+   "input": {
+    "raw": "  \n",
+    "thought": 0,
+    "stop": "content_filter",
+    "kept": null,
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "stopped for repeating itself, it gives what is kept",
+   "input": {
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "thought": 0,
+    "stop": null,
+    "kept": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés.",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "three words kept are given",
+   "input": {
+    "raw": "Un. Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,",
+    "thought": 0,
+    "stop": "length",
+    "kept": "Un. Elle frappe",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "Un. Elle frappe",
+    "reasons": false,
+    "failure": null
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "two words kept are an empty pen, however its server ended it",
+   "input": {
+    "raw": "Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,",
+    "thought": 0,
+    "stop": "length",
+    "kept": "Elle frappe",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "nothing kept is an empty pen",
+   "input": {
+    "raw": "Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. ",
+    "thought": 0,
+    "stop": "content_filter",
+    "kept": "",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "marks and spaces are no words of what is kept",
+   "input": {
+    "raw": "Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe, Elle frappe,",
+    "thought": 0,
+    "stop": null,
+    "kept": "*… — Elle frappe !*",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "",
+    "reasons": false,
+    "failure": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "pen_outcome",
+   "name": "stopped for repeating itself after thinking counted, it teaches that the model reasons",
+   "input": {
+    "raw": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés. Elle nous a appelés. Elle nous a aidés.",
+    "thought": 40,
+    "stop": null,
+    "kept": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "own_room": true,
+    "char_name": "Alex",
+    "user_name": "Serana"
+   },
+   "expected": {
+    "text": "*Elle pose la lettre sur la table et regarde un long moment la pluie contre la vitre.* Vous voulez savoir ce qui s'est passé cette nuit-là ? Je vais vous le dire, mais pas tout, pas encore. Asseyez-vous d'abord.",
+    "reasons": true,
+    "failure": null
+   }
   }
  ]
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { openingGreetings, type GreetingCard } from "@/engine";
+import type { Memory } from "@/types";
 import type { CharacterInput, ConversationPatch, OriginalCard } from "../types";
 import { fakePrepare } from "./fake/media";
 import { FakeHost, FakeStore, type Call } from "./fake/store";
@@ -92,7 +93,7 @@ const newId = () => (++next).toString(16).padStart(32, "0");
 /** A time as the server writes it, `s` seconds after ten. */
 const at = (s: number) => new Date(Date.UTC(2026, 10, 12, 10, 0, s)).toISOString().slice(0, 19) + "+00:00";
 
-const start = (w: Win, characterId: string, over: { persona_id?: string | null; client_id?: string } = {}) =>
+const start = (w: Win, characterId: string, over: { persona_id?: string | null; client_id?: string; opening?: number } = {}) =>
   w.data.conversations.create({ character_id: characterId, persona_id: null, model_id: null, ...over });
 
 /** A message added to the story, as a turn adds one. */
@@ -198,6 +199,37 @@ describe("conversations, as the server treats them", () => {
     });
   }
 
+  test("a conversation starts on the opening it was started from", async () => {
+    const { w, id } = await aCard({ greeting: "*She stirs.* Hello {{user}}.", alternate_greetings: ["", "The lamp is lit.", "Rain."] });
+    const started = async (asked: { opening?: number } = {}) => {
+      const [first] = (await start(w, id, asked)).messages!;
+      expect(first.variants).toEqual(["*She stirs.* Hello User.", "The lamp is lit.", "Rain."]);
+      return [first.active_index, first.content];
+    };
+    // Its rank on the card, the blank one counted: the blank one is no version of the message.
+    expect(await started({ opening: 2 })).toEqual([1, "The lamp is lit."]);
+    expect(await started({ opening: 3 })).toEqual([2, "Rain."]);
+    expect(await started({ opening: 0 })).toEqual([0, "*She stirs.* Hello User."]);
+    // Nothing asked, a blank opening, or one the card does not have: the first.
+    for (const asked of [{}, { opening: 1 }, { opening: 9 }, { opening: -1 }]) {
+      expect(await started(asked), JSON.stringify(asked)).toEqual([0, "*She stirs.* Hello User."]);
+    }
+  });
+
+  test("the opening it starts on is the one kept in the message when the card and the story keep their greetings apart", async () => {
+    const greeting = (letter: string) => `${letter} `.padEnd(80_000, letter);
+    const { store, w, id } = await aCard({ greeting: greeting("A"), alternate_greetings: ["B", "C", "D"].map(greeting) });
+    expect(await server(store).keys(`greet/${id}/`)).not.toEqual([]);
+    const made = await start(w, id, { opening: 2 });
+    const [first] = made.messages!;
+    expect([first.active_index, first.content]).toEqual([2, greeting("C")]);
+    // The others beside it, whole, and one of them apart: the four do not fit in one message.
+    expect((await server(store).keys(`v/${made.id}/`)).length).toBeGreaterThan(0);
+    const whole = await w.story.readWhole(made.id);
+    expect(whole!.messages[0].variants).toEqual(["A", "B", "C", "D"].map(greeting));
+    expect((await w.data.messages.update(first.id, { active_index: 0 })).content).toBe(greeting("A"));
+  });
+
   test("a conversation starts with an empty title, summary and author note", async () => {
     const { w, id } = await aCard();
     const made = await start(w, id);
@@ -236,6 +268,111 @@ describe("conversations, as the server treats them", () => {
     expect((await w.data.conversations.list()).map((x) => x.id)).toContain(elsewhere.id);
   });
 
+  /** The reply at 1 of `convo` written again, or carried on, by the turn's own write. */
+  const writtenAgain = (w: Win, convo: string, reply: string, s: number, how: { continues?: boolean; whole?: boolean } = {}) =>
+    w.story.writeVersion(convo, {
+      key: newId(), target: { id: reply, at: 1, index: 0 }, continues: how.continues ?? false, now: at(s),
+      reply: { body: " *She smiles.*", ending: how.whole === false ? null : {}, atCeiling: false, sent: null, cut: null },
+    });
+
+  test("a reply written again or carried on moves its conversation up", async () => {
+    fakeClock();
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const first = await start(w, id);
+    const second = await start(w, id);
+    const ofFirst = await say(w, first.id, "*She nods.*", { role: "assistant", created_at: at(1) });
+    const ofSecond = await say(w, second.id, "*She nods.*", { role: "assistant", created_at: at(2) });
+    const listed = async () => {
+      const list = await w.data.conversations.list();
+      return { order: list.map((c) => (c.id === first.id ? "first" : "second")), at: list[0].active_at };
+    };
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(2) });
+
+    // One cut short is no whole reply: it moves nothing.
+    await writtenAgain(w, first.id, ofFirst.id, 10, { whole: false });
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(2) });
+
+    await writtenAgain(w, first.id, ofFirst.id, 20);
+    expect(await listed()).toEqual({ order: ["first", "second"], at: at(20) });
+    await writtenAgain(w, second.id, ofSecond.id, 30, { continues: true });
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(30) });
+
+    // The message keeps the date it was first written on, and a change of the fields moves nothing.
+    pass(100_000);
+    await w.data.conversations.update(first.id, { title: "Renamed" });
+    expect(await listed()).toEqual({ order: ["second", "first"], at: at(30) });
+    expect((await w.data.conversations.list())[0].last_message_at).toBe(at(2));
+    // A branch is of the moment it was made: no reply was written again in it.
+    const branch = await w.data.messages.branch(ofSecond.id);
+    expect((await w.data.conversations.list()).find((c) => c.id === branch.id)!.active_at).toBe(branch.created_at);
+    // That reply deleted since, its conversation is still of the moment it was carried on.
+    await w.data.messages.removeFrom(ofSecond.id);
+    const left = (await w.data.conversations.list()).find((c) => c.id === second.id)!;
+    expect([left.message_count, left.last_message_at, left.active_at]).toEqual([1, second.messages![0].created_at, at(30)]);
+  });
+
+  test("each conversation says the moment it is placed by", async () => {
+    fakeClock();
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const made = await start(w, id);
+    expect((await w.data.conversations.list())[0].active_at).toBe(made.created_at);
+    await say(w, made.id, "one", { created_at: at(7) });
+    const [shown] = await w.data.conversations.list();
+    expect(shown.active_at).toBe(at(7));
+    const [byCard] = await w.data.conversations.list({ character_id: id });
+    expect(byCard.active_at).toBe(shown.active_at);
+  });
+
+  test("each conversation counts its messages and the facts its panel shows", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    const other = await start(w, id);
+    const facts: Memory[] = [];
+    for (const content of ["A.", "B.", "C.", "D."]) facts.push(await w.data.memories.create(told.id, { content }));
+    await w.data.memories.remove(facts[0].id);
+    // Found out of date, as a pass leaves it.
+    const memories = await import("./memories");
+    await memories.changeMemory(told.id, async (now) => ({ memory: { ...now, facts: memories.outdate(now.facts, facts[1].id, 0) } }));
+
+    const counts = async (window = w) => new Map((await window.data.conversations.list()).map((c) => [c.id, [c.message_count, c.fact_count]]));
+    expect(await counts()).toEqual(new Map([[told.id, [1, 2]], [other.id, [1, 0]]]));
+    await w.data.memories.restore!(facts[0].id);
+    expect((await counts()).get(told.id)).toEqual([1, 3]);
+    // A branch counts its own copies.
+    const branch = await w.data.messages.branch(told.messages![0].id);
+    expect((await counts()).get(branch.id)).toEqual([1, 3]);
+
+    // However many its memory keeps apart from its root.
+    for (let n = 0; n < 20; n++) await w.data.memories.create(other.id, { content: `${n} `.padEnd(1_900, "x") });
+    expect((await server(store).value<StoredMemory>(`f/${other.id}`))!.sliced).not.toEqual([]);
+    expect((await counts(await windowOn(store))).get(other.id)).toEqual([1, 20]);
+  });
+
+  test("a memory that does not say how many facts it holds leaves them out of the list, until it is written again", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const made = await start(w, id);
+    await w.data.memories.create(made.id, { content: "A." });
+    // As it was kept before it said so: the platform wipes what a write does not say again.
+    await server(store).put(`f/${made.id}`, (await server(store).value(`f/${made.id}`))!);
+    const v = await windowOn(store);
+    expect((await v.data.conversations.list())[0]).not.toHaveProperty("fact_count");
+    await v.data.memories.create(made.id, { content: "B." });
+    expect((await v.data.conversations.list())[0].fact_count).toBe(2);
+  });
+
+  test("the list asks for one listing of each kind, however many conversations there are, and reads none of them", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    for (let n = 0; n < 5; n++) {
+      const made = await start(w, id);
+      await w.data.memories.create(made.id, { content: "A." });
+    }
+    const v = await windowOn(store);
+    await v.data.conversations.list();
+    v.calls.length = 0;
+    expect(await v.data.conversations.list()).toHaveLength(5);
+    expect(v.calls.map((c) => `${c.call} ${c.key}`).sort()).toEqual(["list c/", "list char/", "list f/", "list per/"]);
+  });
+
   test("a conversation read has its card, its messages or not, its backdrop, its revision and the state of its memory", async () => {
     const { store, w, id } = await aCard({ name: "Ren", greeting: "Hello." });
     const made = await start(w, id);
@@ -251,10 +388,12 @@ describe("conversations, as the server treats them", () => {
     await w.kv.idle();
     const memory = (await server(store).value<StoredMemory>(`f/${made.id}`))!;
     await server(store).put(`f/${made.id}`, {
-      ...memory, summary: "So far.", running: { since: "2026-11-12T10:00:00" }, error: { error: "No model.", kind: "x" },
+      ...memory, summary: "So far.", running: { since: new Date().toISOString().replace("Z", ""), op: "consolidate", page: "p" },
+      failed: { pass: { error: "No model.", kind: "x", operation: "pass" }, last: "pass" },
     });
     expect(await w.data.conversations.get(made.id)).toMatchObject({
-      memory_running: true, memory_error: { error: "No model.", kind: "x" }, summary: "So far.",
+      memory_running: true, memory_operation: "consolidate", memory_error: { error: "No model.", kind: "x", operation: "pass" },
+      summary: "So far.",
     });
     await expect(w.data.conversations.get("b".repeat(32))).rejects.toMatchObject(missing("conversation"));
     await expect(w.data.conversations.withoutMessages("x/y")).rejects.toMatchObject(missing("conversation"));
@@ -443,18 +582,22 @@ describe("conversations, as the server treats them", () => {
     expect((await w.data.conversations.get(made.id)).messages![0].variants.map((v) => v.length)).toEqual([70_000, 79_000]);
   });
 
-  test("greetings that grow past 200 KB once the names are put in lose their last variants, not the first", async () => {
+  test("greetings that grow past 200 KB once the names are put in are all kept, those the message cannot hold apart", async () => {
     const name = "N".repeat(20);
     const greeting = (letter: string) => `${letter} ${"{{char}} ".repeat(4_000)}`;
     const { w, id } = await aCard({ name, greeting: greeting("A"), alternate_greetings: ["B", "C", "D"].map(greeting) });
     const made = await start(w, id);
     const [first] = made.messages!;
-    expect(first.variants.map((v) => v[0])).toEqual(["A", "B"]);
+    expect(first.variants).toHaveLength(4);
     expect(first.variants[0]).toBe(`A ${`${name} `.repeat(4_000)}`);
     const { content, conversation_id, ...kept } = first;
     void content;
     void conversation_id;
     expect(sizeOf(kept)).toBeLessThanOrEqual(MESSAGE_MAX);
+    const story = await import("./story");
+    const whole = await story.readWhole(made.id);
+    expect(whole!.messages[0].variants.map((v) => v[0])).toEqual(["A", "B", "C", "D"]);
+    expect((await w.data.messages.update(first.id, { active_index: 3 })).content).toBe(`D ${`${name} `.repeat(4_000)}`);
   });
 
   test("a title with a lone surrogate is refused, and nothing is written", async () => {
@@ -505,6 +648,69 @@ describe("conversations, as the server treats them", () => {
     // A conversation always has its memory: one a reader found missing is mended.
     await v.kv.idle();
     expect(await server(store).value(`f/${made.id}`)).not.toBeNull();
+  });
+});
+
+describe("the persona a conversation is played as", () => {
+  /** Two personas, the first marked, and a conversation started as it. */
+  async function played() {
+    const { store, w, id } = await aCard({ greeting: "Hello {{user}}." });
+    const alex = await w.data.personas.create({ name: "Alex", description: "", is_default: true });
+    const morgan = await w.data.personas.create({ name: "Morgan", description: "", is_default: false });
+    const made = await start(w, id);
+    expect(made.persona_id).toBe(alex.id);
+    const prompt = await import("./prompt");
+    /** The name the next prompt gives the person. */
+    const named = async () => prompt.names(await prompt.readInputs(made.id)).user;
+    return { store, w, alex, morgan, convo: made.id, named };
+  }
+
+  test("a conversation played as another persona names it from the next reply", async () => {
+    const { w, morgan, convo, named } = await played();
+    expect((await w.data.conversations.update(convo, { persona_id: morgan.id })).persona_id).toBe(morgan.id);
+    expect(await named()).toBe("Morgan");
+    expect((await w.data.conversations.list())[0].persona_id).toBe(morgan.id);
+    // What is written keeps the name it was written with.
+    expect((await w.data.conversations.get(convo)).messages![0].content).toBe("Hello Alex.");
+  });
+
+  test("no persona asked for on purpose plays as user when none is marked", async () => {
+    const { w, alex, convo, named } = await played();
+    await w.data.personas.update(alex.id, { is_default: false });
+    expect((await w.data.conversations.update(convo, { persona_id: null })).persona_id).toBeNull();
+    expect(await named()).toBe("User");
+  });
+
+  test("a change that does not name the persona leaves it", async () => {
+    const { w, alex, convo } = await played();
+    expect(await w.data.conversations.update(convo, { title: "Crypt run" })).toMatchObject({ persona_id: alex.id, title: "Crypt run" });
+    expect((await w.data.conversations.update(convo, { title: "Again", persona_id: undefined })).persona_id).toBe(alex.id);
+  });
+
+  test("a persona that is not there is refused and nothing is written", async () => {
+    const { w, alex, convo } = await played();
+    w.calls.length = 0;
+    for (const gone of ["b".repeat(32), "gone"]) {
+      await expect(w.data.conversations.update(convo, { persona_id: gone, title: "Crypt run", summary: "They met." }), gone)
+        .rejects.toMatchObject({ ...missing("persona"), status: 404, message: "Persona not found." });
+      // A conversation that is not there either is what is told, as the server looks for it first.
+      await expect(w.data.conversations.update("c".repeat(32), { persona_id: gone })).rejects.toMatchObject(missing("conversation"));
+    }
+    expect(writes(w)).toEqual([]);
+    expect(await w.data.conversations.get(convo)).toMatchObject({ persona_id: alex.id, title: "", summary: "" });
+  });
+
+  test("a persona deleted while the change is made is not written", async () => {
+    const { store, w, alex, morgan, convo } = await played();
+    let looked = 0;
+    w.after = async (call, key) => {
+      // Deleted by another window between the first look and the write.
+      if (call === "list" && key === `per/${morgan.id}` && ++looked === 1) await server(store).drop(key);
+    };
+    await expect(w.data.conversations.update(convo, { persona_id: morgan.id, title: "Crypt run" })).rejects.toMatchObject(missing("persona"));
+    expect(looked).toBeGreaterThan(1);
+    w.after = null;
+    expect(await w.data.conversations.get(convo)).toMatchObject({ persona_id: alex.id, title: "" });
   });
 });
 
@@ -920,7 +1126,7 @@ async function story(w: Win, id: string, texts: string[], over: Partial<StoredMe
 }
 
 describe("a branch", () => {
-  test("a branch copies the fields and the messages up to its own, with new ids, the same positions and dates, and a meta without unanswered or client_id", async () => {
+  test("a branch copies the fields and the messages up to its own, with new ids, the same positions and dates, and a meta without the failure or the client_id of a message", async () => {
     fakeClock();
     const { w, id } = await aCard({ greeting: "Hello." });
     const ada = await w.data.personas.create({ name: "Ada", description: "", is_default: true });
@@ -935,7 +1141,7 @@ describe("a branch", () => {
     const at2 = before.messages![2];
     const branch = await w.data.messages.branch(at2.id);
     expect(branch).toMatchObject({
-      character_id: id, persona_id: ada.id, title: "Night", author_note: "Rain.", wallpaper_opacity: 0.4,
+      character_id: id, persona_id: ada.id, title: "Night (2)", author_note: "Rain.", wallpaper_opacity: 0.4,
       summary: "So far.", forked_from: source.id, model_id: null, model_lost: null,
     });
     expect(branch.id).not.toBe(source.id);
@@ -947,10 +1153,151 @@ describe("a branch", () => {
       expect(m.id).not.toBe(before.messages![i].id);
       expect(m.conversation_id).toBe(branch.id);
     }
-    expect(branch.messages![2].meta).toEqual({ mode: "ooc" });
+    expect(branch.messages!.slice(1).map((m) => m.meta)).toEqual([{ mode: "ooc" }, { mode: "ooc", unanswered: { kind: "branch_end" } }]);
     expect(await w.data.conversations.get(source.id)).toMatchObject({
       messages: before.messages, title: "Night", summary: "So far.",
     });
+  });
+
+  test("a branch takes its story's title and the first number no conversation of it holds", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const branchAt = async (convo: string) => w.data.messages.branch((await w.data.conversations.get(convo)).messages![0].id);
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+
+    const first = await branchAt(told.id);
+    const second = await branchAt(told.id);
+    const ofTheFirst = await branchAt(first.id);
+    expect([first.title, second.title, ofTheFirst.title]).toEqual(["Crypt run (2)", "Crypt run (3)", "Crypt run (4)"]);
+
+    const other = await start(w, id);
+    await w.data.conversations.update(other.id, { title: "Crypt run" });
+    expect((await branchAt(other.id)).title).toBe("Crypt run (2)");
+    // The conversation the story began as deleted, its branches are still one story.
+    await w.data.conversations.remove(told.id);
+    expect((await branchAt(first.id)).title).toBe("Crypt run (5)");
+  });
+
+  test("a branch is numbered among the titles as they are then, those another window gave too", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    await w.data.conversations.list();
+    const v = await windowOn(store);
+    const theirs = (await v.data.conversations.get(told.id)).messages![0].id;
+    expect((await v.data.messages.branch(theirs)).title).toBe("Crypt run (2)");
+    expect((await w.data.messages.branch(theirs)).title).toBe("Crypt run (3)");
+  });
+
+  test("two branches asked for together in one page are not given the same number, and one that fails holds up none", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await story(w, id, ["one", "two"]);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    const made = await Promise.all(told.messages!.map((m) => w.data.messages.branch(m.id)));
+    expect(made.map((branch) => branch.title).sort()).toEqual(["Crypt run (2)", "Crypt run (3)", "Crypt run (4)"]);
+
+    let refused = 0;
+    w.before = (call, key) => {
+      if (call === "set" && key.startsWith("c/") && refused++ === 0) w.host.failNext("set", "quota_exceeded");
+    };
+    const settled = await Promise.allSettled(told.messages!.map((m) => w.data.messages.branch(m.id)));
+    expect(settled.map((s) => s.status).sort()).toEqual(["fulfilled", "fulfilled", "rejected"]);
+    const titles = settled.flatMap((s) => (s.status === "fulfilled" ? [s.value.title] : []));
+    expect(titles.sort()).toEqual(["Crypt run (5)", "Crypt run (6)"]);
+  });
+
+  /** The locks the windows of one browser share: one holder at a time, in the order they ask. */
+  function locksOf(how: "lends" | "refuses" | "keeps" = "lends") {
+    let last: Promise<unknown> = how === "keeps" ? new Promise(() => {}) : Promise.resolve();
+    const request = (_name: string, { signal }: { signal: AbortSignal }, work: () => Promise<unknown>) => {
+      if (how === "refuses") return Promise.reject(new DOMException("No lock in this frame.", "SecurityError"));
+      const given = new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+        void last.then(resolve);
+      });
+      const done = given.then(work);
+      last = done.catch(() => {});
+      return done;
+    };
+    Object.defineProperty(globalThis.navigator, "locks", { value: { request }, configurable: true });
+  }
+
+  test("two windows of one browser that branch a story at the same instant give each branch a number of its own", async () => {
+    const { store, w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    const v = await windowOn(store);
+    await v.data.conversations.get(told.id);
+    locksOf();
+    const greeting = told.messages![0].id;
+    for (const numbers of [["Crypt run (2)", "Crypt run (3)"], ["Crypt run (4)", "Crypt run (5)"]]) {
+      const made = await Promise.all([w, v].map((one) => one.data.messages.branch(greeting)));
+      expect(made.map((branch) => branch.title).sort()).toEqual(numbers);
+    }
+    // One refused lets the next one go, and is not written a second time.
+    const sets = () => w.calls.filter((c) => c.call === "set" && c.key.startsWith("c/")).length;
+    const before = sets();
+    w.before = (call, key) => {
+      if (call === "set" && key.startsWith("c/")) w.host.failNext("set", "quota_exceeded");
+    };
+    const settled = await Promise.allSettled([w, v].map((one) => one.data.messages.branch(greeting)));
+    expect(settled.map((s) => s.status)).toEqual(["rejected", "fulfilled"]);
+    expect(sets() - before).toBe(1);
+  });
+
+  test.each(["refuses", "keeps"] as const)("a browser that %s its lock holds up no branch for long", async (how) => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await w.data.conversations.update(told.id, { title: "Crypt run" });
+    locksOf(how);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      expect(ms).toBe(10_000);
+      const over = new AbortController();
+      setTimeout(() => over.abort(new DOMException("Too long.", "TimeoutError")), 1);
+      return over.signal;
+    });
+    try {
+      expect((await w.data.messages.branch(told.messages![0].id)).title).toBe("Crypt run (2)");
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  test("a branch of a story without a title has none, and lists nothing to number it", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await story(w, id, []);
+    w.calls.length = 0;
+    expect((await w.data.messages.branch(told.messages![0].id)).title).toBe("");
+    expect(w.calls.filter((c) => c.call === "list" && c.key === "c/")).toEqual([]);
+  });
+
+  test("a branch that ends on the person's message says so until its reply", async () => {
+    const { w, id } = await aCard({ greeting: "Hello." });
+    const told = await start(w, id);
+    await say(w, told.id, "First turn.", { meta: { client_id: "k" } });
+    await say(w, told.id, "Reply.", { role: "assistant" });
+    await say(w, told.id, "Second turn.", { meta: { unanswered: { kind: "model_empty", message: "Nothing." } } });
+    const { messages } = await w.data.conversations.get(told.id);
+
+    const onAFailure = await w.data.messages.branch(messages![3].id);
+    const onTheirs = await w.data.messages.branch(messages![1].id);
+    const onAReply = await w.data.messages.branch(messages![2].id);
+    for (const branch of [onAFailure, onTheirs]) {
+      expect(branch.messages!.at(-1)!.meta).toEqual({ unanswered: { kind: "branch_end" } });
+      expect(branch.messages!.slice(0, -1).some((m) => "unanswered" in m.meta!)).toBe(false);
+    }
+    expect(onAReply.messages!.some((m) => "unanswered" in m.meta!)).toBe(false);
+    // The story's own marks stay where they were.
+    expect((await w.data.conversations.get(told.id)).messages!.map((m) => m.meta)).toEqual(messages!.map((m) => m.meta));
+
+    // Asked for as Retry asks: the reply comes, and the mark goes with it.
+    await w.story.writeTurn(onTheirs.id, {
+      key: newId(), answering: { id: onTheirs.messages![1].id, at: 1, unanswered: null }, now: at(9),
+      reply: { body: "Reply.", ending: {}, atCeiling: false, sent: null, cut: null },
+    });
+    const after = (await w.data.conversations.get(onTheirs.id)).messages!;
+    expect(after.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
+    expect(after[1].meta).toEqual({});
   });
 
   test("asked twice with one client_id, a branch is made once", async () => {

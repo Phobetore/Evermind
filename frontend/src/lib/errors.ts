@@ -18,7 +18,6 @@ export interface Failure {
  *  Read before `KIND_KEYS`: a resource this version does not know gets `errors.valueTooLarge`. */
 const TOO_LARGE_KEYS: Record<string, string> = {
   card: "errors.tooLargeToKeep.card",
-  greetings: "errors.tooLargeToKeep.greetings",
   portrait: "errors.tooLargeToKeep.portrait",
   lore_entry: "errors.tooLargeToKeep.lore_entry",
   message: "errors.tooLargeToKeep.message",
@@ -113,6 +112,10 @@ const KIND_KEYS: Record<string, string> = {
   conflict: "errors.conflict",
   schema: "errors.schema",
   unavailable: "errors.unavailable",
+  // The browser edition's: a reply whose window was closed longer than the host keeps what it wrote,
+  // and a memory that waits for a part of its story that could not be read.
+  window_closed: "errors.windowClosed",
+  story_incomplete: "errors.storyIncomplete",
 };
 
 /** What a "not_found" did not find. A resource this version has never heard of
@@ -137,6 +140,8 @@ export function describeFailure(failure: Failure, t: Translate): string {
     if (typeof params.place === "number") return t("errors.tooLargeToKeep.lore_entry_place", params);
   }
   if (kind === "value_too_large" && resource && Object.hasOwn(TOO_LARGE_KEYS, resource)) return t(TOO_LARGE_KEYS[resource]);
+  // The window closed was updating the memory, not writing a reply.
+  if (kind === "window_closed" && resource === "memory") return t("errors.windowClosedMemory");
   // Read as the table for sizes is: a kind or a resource named like something every object has
   // (`constructor`) is not in the table.
   const known = kind && Object.hasOwn(KIND_KEYS, kind) ? KIND_KEYS[kind] : undefined;

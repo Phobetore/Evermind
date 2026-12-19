@@ -14,7 +14,7 @@ import { data, DataError, type AssistField, type AssistState, type CharacterInpu
 import { useT } from "@/i18n/useT";
 import {
   addedSince, addedToAFullCard, clientIdFor, describeOutcome, fieldsToTake, follow, forgetJob, forgetJobIds, jobIdsOf, keepJobId,
-  moveJob, nothingMissing, outcome, rememberJob, rememberedJob, scopeOf, withoutTwins,
+  moveJob, nothingMissing, outcome, rememberJob, rememberedJob, scopeOf, toldOf, withoutTwins,
 } from "@/lib/assist";
 import { cardFile, findOriginal, rereadPlan, type ExportWarning, type FoundCard, type RereadMode } from "@/lib/cards";
 import { draftHeld, newLoreEntry, NO_LORE_DRAFT, readLoreDraft, type LoreDraft } from "@/lib/loreEntry";
@@ -169,7 +169,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const scopeNow = useCallback(() => scopeOf(initial?.id || created.current), [initial?.id]);
   // A start whose answer was lost, which may have begun a job: asked again for the same brief, it is that
   // job, which was told of the book as it was then.
-  const lostStart = useRef<{ clientId: string; brief: string; told: string[][] } | null>(null);
+  const lostStart = useRef<{ clientId: string; brief: string; told: string[] } | null>(null);
 
   useEffect(() => {
     data.connections?.models.list().then(setAis).catch(() => {});
@@ -194,7 +194,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
   const settled = useRef("");
   const here = useRef(false);
   const job = useRef("");
-  // The entries of the book the job was told of, by their keywords: any other was typed since.
+  // The entries of the book the job was told of: any other was typed since.
   const told = useRef(remembered?.told ?? []);
   // What the callbacks below need of the page as it is now, without being made again for it.
   const latest = useRef({ t, kind: draft.kind, draft, loreEntries, loreDraft });
@@ -331,7 +331,7 @@ export function CharacterForm({ initial, onReload, reloaded = false }: {
     const clientId = clientIdFor(lostStart.current, brief);
     const toldNow = lostStart.current?.clientId === clientId
       ? lostStart.current.told
-      : loreEntries.map((entry) => entry.keys);
+      : toldOf(loreEntries);
     try {
       const existing: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(draft)) {

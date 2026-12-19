@@ -5,6 +5,7 @@ import en from "@/i18n/locales/en.json";
 import es from "@/i18n/locales/es.json";
 import fr from "@/i18n/locales/fr.json";
 import { translate } from "@/i18n/translate";
+import { translatorFor } from "@/i18n/variant";
 import { describeError, describeFailure, isAdvice } from "./errors";
 
 /** A translator that shows which key and which values it was asked for, so that
@@ -93,7 +94,7 @@ describe("what the storage of the Anna edition refuses", () => {
   });
 
   test.each([
-    "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona", "settings",
+    "card", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona", "settings",
   ] as const)(
     "a refusal for size says what is too large, in every language: %s",
     (resource) => {
@@ -366,10 +367,11 @@ describe("the sentences exist", () => {
     "not_arrived",
     "not_found", "text_too_long", "text_too_short", "brief_too_long", "card_too_long",
     "context_too_small", "value_too_large", "storage_full", "conflict", "schema", "unavailable",
+    "window_closed", "story_incomplete",
     "branch_end",
   ];
   const tooLarge = [
-    "card", "greetings", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",
+    "card", "portrait", "lore_entry", "message", "memory", "conversation", "story", "persona",
     "settings", "unknown",
   ];
   const resources = [
@@ -385,6 +387,7 @@ describe("the sentences exist", () => {
       describeError(new DataError("words", { kind: "value_too_large", resource }), record);
     }
     describeError(new DataError("words", { kind: "rate_limited", resource: "storage" }), record);
+    describeError(new DataError("words", { kind: "window_closed", resource: "memory" }), record);
     describeError(new DataError("words", { status: 422 }), record);
     describeError(new DataError("words", { status: 404 }), record);
     describeError(new DataError("words", { status: 500 }), record);
@@ -413,6 +416,38 @@ describe("an answer a model's server withheld", () => {
       (k, vars) => translate(locale, k, vars));
     expect(sentence).toContain("content_filter");
     expect(sentence).not.toContain("errors.");
+  });
+});
+
+describe("what the host's models fail by, in the browser edition", () => {
+  const kinds = [
+    "model_no_credit", "model_error", "model_rate_limited", "model_connection_lost", "model_withheld",
+    "model_only_thought", "model_no_text", "model_empty", "window_closed",
+  ];
+  // Where the self-hosted edition sends the person to change an AI, a page this edition has not.
+  const elsewhere = { en: "My AIs", fr: "Mes IA", de: "Meine KIs", es: "Mis IA" };
+
+  test("a window closed too long has its own sentence", () => {
+    expect(describeError(new DataError("words", { kind: "window_closed" }), t)).toBe('errors.windowClosed {"message":"words"}');
+  });
+
+  test.each(["en", "fr", "de", "es"] as const)("in %s, a memory whose window closed, and one that waits for its story, are said as such", (locale) => {
+    const say = translatorFor(locale, "anna");
+    const closed = describeFailure({ kind: "window_closed", message: "words", resource: "memory" }, say);
+    expect(closed).toBe(translate(locale, "errors.windowClosedMemory"));
+    expect(closed).not.toBe(describeFailure({ kind: "window_closed", message: "words" }, say));
+    expect(describeFailure({ kind: "story_incomplete", message: "words" }, say)).toBe(translate(locale, "errors.storyIncomplete"));
+  });
+
+  test.each(["en", "fr", "de", "es"] as const)("in %s, each is said without a word of the host's, and leads nowhere this edition has not", (locale) => {
+    const say = translatorFor(locale, "anna");
+    for (const kind of kinds) {
+      const sentence = describeError(new DataError("the host's own words", { kind, reason: "contentFilter" }), say);
+      expect(sentence, kind).not.toContain("the host's own words");
+      expect(sentence, kind).not.toContain("contentFilter");
+      expect(sentence, kind).not.toContain(elsewhere[locale]);
+      expect(sentence, kind).not.toMatch(/errors\.|\{/);
+    }
   });
 });
 

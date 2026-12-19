@@ -14,7 +14,9 @@ This update asks for a restart and a reload of your pages, nothing more: the
 database does not change. Read it to know what changes.
 
 - **Reload Evermind on every device that had it open**, a phone above all.
-- **No request sent to an AI changes.**
+- **No request sent to an AI changes**, but for the first reply of a model
+  whose name you type: Evermind now knows from the start how much it reads at
+  once, so that reply can be sent more of a long story.
 - **The estimates count what a service rereads from its cache.** From one reply
   to the next, most of a story has not changed, and many services charge that
   part much less. The estimates priced all of it as new text, and could say
@@ -46,10 +48,19 @@ database does not change. Read it to know what changes.
   what they wrote.** One ratio stood for both, and on a long story, nearly all
   of it reading, it could push the estimate the wrong way. When your replies do
   not tell the two apart, the one ratio still serves.
+- **An AI whose service says what a reply cost, but nothing of its cache, is
+  priced too low once a story is long**, as in 3.13.0. While the whole story is
+  sent, its replies are charged less than its price because of a cache nobody
+  tells Evermind about, and the estimates follow. Once the story is longer than
+  what its way rereads, that cache holds only the card, and a reply can cost
+  nearly twice what is said, until enough of the AI's last hundred replies are of
+  such a story.
 - **An AI's page and its line in My AIs say so**, under the estimate: "As
   long as the AI rereads the whole story, about 72% of what it rereads is
   charged less, going by your last medium replies." It is said from 5%, for the
   way offered to new conversations.
+- **The browser edition learns nothing of a cache** as long as the platform it
+  runs on says nothing of one. Nothing changes there.
 - **What does not change**: the amounts in Spending and what a hundred replies
   cost once measured, which are what you were charged; and every estimate of an
   AI whose service reports neither what a reply cost nor its cache. A price you
@@ -150,8 +161,7 @@ database does not change. Read it to know what changes.
 - **Deleting says what goes.** A conversation's window counts its messages and
   its memory (the facts in force, and its summary); "Delete from here" says how
   many messages follow, and that the memory goes back to what it knew then; a
-  card's window counts its conversations. The browser edition, which counts no
-  facts, asks about a conversation it deletes alone.
+  card's window counts its conversations.
 - **A conversation on a narrow screen**: where the column is narrow for the
   size of the text, the avatar and the name go above a message and its text
   takes the whole width. Where the header is narrow (a screen of about 350

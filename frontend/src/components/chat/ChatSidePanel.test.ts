@@ -62,6 +62,13 @@ test("a failure found on opening is told, with a way to try again", () => {
   expect(button(html, "Try again")).toEqual({ disabled: false, spinning: false });
 });
 
+test("a Remember whose window closed before its answer is told as the memory's, not as a reply's", () => {
+  const html = opened({ memory_error: { error: "words", kind: "window_closed", operation: "extract" } });
+  expect(html).toContain("The window that was updating the memory was closed before it was done. Nothing was kept; try again.");
+  expect(html).not.toContain("writing this reply");
+  expect(button(html, "Try again")).toEqual({ disabled: false, spinning: false });
+});
+
 test("a failure of a model that reasons is told in its own words, with a way to try again", () => {
   const withheld = opened({
     memory_error: { error: "The model's server withheld the answer.", kind: "model_withheld", reason: "content_filter" },

@@ -39,7 +39,7 @@ describe("the contract", () => {
   test("offers what the contract names, and nothing else", () => {
     expect(Object.keys(data).sort()).toEqual([
       "access", "characters", "connections", "conversations", "device", "edition", "file", "library",
-      "memories", "messages", "personas", "remoteImages", "settings", "spending", "turns", "updates", "ways",
+      "memories", "messages", "patience", "personas", "remoteImages", "settings", "spending", "turns", "updates", "ways",
     ]);
   });
 });
@@ -105,7 +105,7 @@ describe("what is sent", () => {
   test("the conversations are searched past any cache, the words encoded, under the signal given", async () => {
     const { signal } = new AbortController();
     replies.push(json([{ id: "v1", position: 3, excerpt: "a key & a door" }]));
-    await expect(data.conversations.search?.("key & door?", { signal })).resolves.toEqual([
+    await expect(data.conversations.search("key & door?", { signal })).resolves.toEqual([
       { id: "v1", position: 3, excerpt: "a key & a door" },
     ]);
     expect(calls[0].url).toBe("api/conversations/search?q=key%20%26%20door%3F");
@@ -294,7 +294,7 @@ describe("what is sent", () => {
   test("asks which cards were read from a file of this text, the text in the body", async () => {
     const found = [{ id: "c1", name: "Vane", created_at: "2026-12-01T10:00:00+00:00" }];
     replies.push(json(found));
-    await expect(data.characters.sameCard!('{"name": "Vane"}')).resolves.toEqual(found);
+    await expect(data.characters.sameCard('{"name": "Vane"}')).resolves.toEqual(found);
     expect(calls[0]).toMatchObject({ url: "api/characters/same-card", init: { method: "POST" } });
     expect(JSON.parse(calls[0].init.body as string)).toEqual({ text: '{"name": "Vane"}' });
   });

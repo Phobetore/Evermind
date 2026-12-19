@@ -96,7 +96,6 @@
     "factCount_one": "{count} fact",
     "untitled": "Untitled",
     "searchPlaceholder": "Titles, characters, messages…",
-    "searchPlaceholder@anna": "Titles, characters…",
     "searchingMessages": "Searching the messages…",
     "noMatch": "No conversation holds these words.",
     "noTitleMatch": "No title or character holds these words.",
@@ -330,6 +329,7 @@
         "extractTitle": "Read the latest messages now: record new facts and update the summary",
         "extractButton": "Remember",
         "description": "What the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their message is older than the last messages it reads, the most useful first, as many as fit. Pin a fact to have it always sent. Press a fact to correct it: a fact you corrected or wrote stays yours, and the memory no longer changes it.",
+        "description@anna": "What the character must not contradict. With each reply the model is sent your pinned facts, always, and the others once their message is older than the last messages it reads, the newest first, as many as fit. Pin a fact to have it always sent. Press a fact to correct it: a fact you corrected or wrote stays yours, and the memory no longer changes it.",
         "pinTitle": "Pin (always sent)",
         "unpinTitle": "Unpin",
         "messageBadge": "message {number}",
@@ -399,7 +399,6 @@
     "modelSilent": {
       "title": "No answer from the model.",
       "hint": "The AI server behind this conversation may not be running.",
-      "hint@anna": "It may be unavailable for the moment. Try again shortly.",
       "settingsLink": "My AIs",
       "retry": "Try again"
     },
@@ -589,9 +588,11 @@
       "statusWriting": "Writing: {field}…",
       "statusBetween": "Writing the card…",
       "connectionWait": "Waiting for the connection… the card keeps being written meanwhile.",
+      "connectionWait@anna": "Waiting for the connection…",
       "missing": "Still missing: {fields}. Press Generate again to write only what is missing.",
       "missingCut": "The model ran out of room before the end. Missing: {fields}. Press Generate again to write only what is missing.",
       "missingStopped": "Stopped before the end. Missing: {fields}. Press Generate again to write only what is missing.",
+      "windowClosed": "The window that was writing this card was closed or reloaded before it was done: the fields that were complete are kept.",
       "missingUnread": "Part of what the AI wrote could not be read. Missing: {fields}. Press Generate again to write only what is missing.",
       "allFilled": "Everything is filled in: the AI will only suggest more lorebook entries.",
       "addedLore_one": "Added: {count} lorebook entry. No field changed.",
@@ -762,7 +763,6 @@
     "valueTooLarge": "This is too large to be kept. Shorten it, then try again.",
     "tooLargeToKeep": {
       "card": "This card is too large to be kept. Shorten its longest fields, such as the description or the scenario.",
-      "greetings": "The openings of this card are too long to be kept together. Shorten some of them, or remove a few.",
       "portrait": "This image is too large to be kept. Choose a smaller one.",
       "lore_entry": "A lorebook entry is too long to be kept. Shorten its text.",
       "lore_entry_keywords": "The lorebook entry with the keywords “{keywords}” is too long to be kept. Shorten its text.",
@@ -779,6 +779,17 @@
     "conflict": "This was being changed somewhere else at the same time. Nothing was saved. Try again.",
     "schema": "What is saved here was written by another version of Evermind, or cannot be read. Nothing was changed.",
     "unavailable": "This is not available in this edition yet.",
+    "windowClosed": "The window that was writing this reply was closed too long for it to be read back.",
+    "windowClosedMemory": "The window that was updating the memory was closed before it was done. Nothing was kept; try again.",
+    "storyIncomplete": "A part of this story could not be read. The memory waits until it can be read again; nothing was changed.",
+    "modelError@anna": "The model could not write this reply. Try again in a moment.",
+    "modelNoCredit@anna": "You do not have enough Energy left for this reply. Nothing else is lost: try again once you have more.",
+    "modelRateLimited@anna": "Anna's models are being asked too often right now. Try again in a moment.",
+    "modelNetworkError@anna": "The model took too long to answer, or the link to it was lost. Try again.",
+    "modelOnlyThought@anna": "The model spent its whole answer thinking and wrote nothing. Try again.",
+    "modelWithheld@anna": "The model held this reply back. Try again, or put your message another way.",
+    "modelNoText@anna": "The model wrote nothing. Try again.",
+    "modelEmpty@anna": "The model gave an empty reply. Try again.",
     "offline": "This device is offline.",
     "notSent": "This message was not sent. Press Send to send it again.",
     "invalid": "Evermind could not accept this: something in it is missing or not valid.",
@@ -788,6 +799,9 @@
     "briefTooLong": "This text is too long for this model: with the assistant's instructions, what the card already holds and room for its answer, it needs about {needed:grouped} tokens, and this AI reads {context:grouped} at a time. Shorten it, raise its reading capacity in My AIs, under Advanced, if the model can take more, or choose an AI that reads more.",
     "cardTooLong": "What this card already holds is too long for this model: with the assistant's instructions and room for its answer, it needs about {needed:grouped} tokens, and this AI reads {context:grouped} at a time. Shorten the card's longest fields, raise its reading capacity in My AIs, under Advanced, if the model can take more, or choose an AI that reads more.",
     "contextTooSmall": "This model's reading capacity is too small for the card assistant: its instructions and room for a card alone need about {needed:grouped} tokens, and this AI reads {context:grouped} at a time. Raise its reading capacity in My AIs, under Advanced, if the model can take more, or choose an AI that reads more.",
+    "briefTooLong@anna": "This text is too long for the model: with the assistant's instructions, what the card already holds and room for its answer, it needs about {needed:grouped} tokens, and the model reads {context:grouped} at a time. Shorten it.",
+    "cardTooLong@anna": "What this card already holds is too long for the model: with the assistant's instructions and room for its answer, it needs about {needed:grouped} tokens, and the model reads {context:grouped} at a time. Shorten the card's longest fields.",
+    "contextTooSmall@anna": "The model reads too little at a time for the card assistant: its instructions and room for a card alone need about {needed:grouped} tokens, and the model reads {context:grouped} at a time. The assistant cannot write a card for now.",
     "locked": "Your session has ended. Sign in again.",
     "wrongPassword": "Access denied.",
     "tooLarge": "Too long to be the password, or a reverse proxy passed it on without saying its length.",
@@ -1309,9 +1323,12 @@
     "title": "Ways to play",
     "summary": {
       "light": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty: for a small AI or a tight budget.",
+      "light@anna": "Short replies, rereads the last 16 messages, reminders kept to the essentials. Quick and thrifty.",
       "balanced": "Replies of 1 to 3 paragraphs, rereads the last 24 messages. Evermind's original setting, figure for figure.",
       "immersive": "Long replies, rereads the last 60 messages, more reminders. For AIs that read a lot at once.",
-      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI."
+      "immersive@anna": "Long replies, more reminders. Rereads the last 60 messages, as many of them as the AI can read at once.",
+      "maximum": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the dearest on a paid AI.",
+      "maximum@anna": "Rereads the whole story, as much as the AI can read at once. Long replies, rich reminders. The most faithful, and the one that takes the most Energy."
     },
     "defaultTag": "Default",
     "modified": "Modified",
@@ -1325,6 +1342,7 @@
       "reading": "the last {count:grouped} messages",
       "reading_one": "the last message",
       "readingAll": "the whole story",
+      "readingAll@anna": "the whole story (as much as the AI can read at once)",
       "reminders": {
         "essential": "reminders kept to the essentials",
         "normal": "normal reminders",
@@ -1415,7 +1433,8 @@
       "untold": "{name} does not say how much it reads at once: what it would reread cannot be shown.",
       "askedOnly": "Rereads up to {count:grouped} messages.",
       "askedOnly_one": "Rereads up to {count:grouped} message.",
-      "askedAll": "Rereads the whole story."
+      "askedAll": "Rereads the whole story.",
+      "askedAll@anna": "Rereads the whole story, as much as the AI can read at once."
     },
     "chip": {
       "aria": "Way to play: {label}. Change.",

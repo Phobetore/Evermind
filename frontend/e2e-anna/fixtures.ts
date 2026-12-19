@@ -1,10 +1,18 @@
 import { expect, type Page } from "@playwright/test";
-import { LOCALE, STORE } from "./keys";
+import type { ModelCall, Script } from "../src/data/anna/fake/model";
+import { AHEAD, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
+
+/** Settled once the edition runs in this page, and the stand-in of the platform with it: the page asks
+ *  for that one once it runs, and the store may have to wait for another tab. */
+async function loaded(page: Page): Promise<void> {
+  await expect(page.locator("html[data-edition=evermind-anna-edition]")).toBeAttached();
+  await page.waitForFunction(() => !!window.evermindFake);
+}
 
 /** The edition at a route of its own: the routes live after the "#". */
 export async function open(page: Page, route = "/"): Promise<void> {
   await page.goto(`/#${route}`);
-  await expect(page.locator("html[data-edition=evermind-anna-edition]")).toBeAttached();
+  await loaded(page);
 }
 
 type Seed = NonNullable<Window["evermindSeed"]>;
@@ -13,7 +21,8 @@ type Seed = NonNullable<Window["evermindSeed"]>;
  *  waits for what it left to be written: seeding goes through the store, never the interface. */
 export async function seed<T, A>(page: Page, make: (seed: Seed, arg: A) => Promise<T>, arg?: A): Promise<T> {
   await page.goto("/seed.html");
-  await page.waitForFunction(() => !!window.evermindSeed);
+  // The fake host too, which a test may script before anything is asked of the store.
+  await page.waitForFunction(() => !!window.evermindSeed && !!window.evermindFake);
   return page.evaluate(
     async ({ source, arg }) => {
       const seeded = window.evermindSeed!;
@@ -121,7 +130,8 @@ export async function conversationWith(page: Page, said: string[], fields: Recor
     for (const [n, content] of said.entries()) {
       const message = {
         id: crypto.randomUUID().replace(/-/g, ""), role: n % 2 ? "assistant" : "user", variants: [content],
-        active_index: 0, meta: {}, created_at: new Date().toISOString().slice(0, 19),
+        // With its zone, as the edition writes it: without, the list reads it as this computer's time.
+        active_index: 0, meta: {}, created_at: new Date().toISOString().slice(0, 19) + "+00:00",
       };
       await story.append(id, message as never, message.id);
     }
@@ -143,4 +153,95 @@ export function withPortrait(page: Page, characterId: string) {
     const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), "image/png"));
     return data.characters.uploadAvatar(id, new File([blob], "portrait.png", { type: "image/png" }));
   }, characterId);
+}
+
+/** A page on the edition's origin, where its store can be reached: a new tab is on none. */
+async function onOrigin(page: Page): Promise<void> {
+  if (page.url() === "about:blank") await page.goto("/seed.html");
+}
+
+/** What the stand-in of the host's models answers next to calls of this kind, after what it was
+ *  given already. A reply ("run"), a memory pass ("complete") and a card or the pen ("stream") each
+ *  take from a line of their own: a pass that starts while a reply is written never takes the
+ *  reply's. Given at once to an edition open in this tab, otherwise to the next one opened. */
+export async function scriptModel(page: Page, kind: ModelCall, scripts: Script[]): Promise<void> {
+  await onOrigin(page);
+  await page.evaluate(({ key, kind, scripts }) => {
+    const fake = window.evermindFake;
+    if (fake) return fake.change(() => fake.store.model.queue(kind, ...scripts));
+    const waiting = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown[]>;
+    waiting[kind] = [...(waiting[kind] ?? []), ...scripts];
+    localStorage.setItem(key, JSON.stringify(waiting));
+  }, { key: MODEL, kind, scripts });
+}
+
+/** How long the stand-in keeps a turn's frames and a closed window's sessions, for the pages opened
+ *  after this: at zero, nothing of a turn can be read back once its window is gone. */
+export async function keep(page: Page, values: { framesKeptMs?: number; sessionsKeptMs?: number }): Promise<void> {
+  await onOrigin(page);
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [KEEP, JSON.stringify(values)]);
+}
+
+/** The host's clock put `ms` further ahead of the page's, for the pages opened after this: a turn
+ *  or a card whose window went then looks as old as it would after that long, without the wait. */
+export async function later(page: Page, ms: number): Promise<void> {
+  await onOrigin(page);
+  await page.evaluate(({ key, ms }) => {
+    const was = Number(localStorage.getItem(key) ?? window.evermindFake?.store.ahead ?? 0) || 0;
+    localStorage.setItem(key, String(was + ms));
+  }, { key: AHEAD, ms });
+}
+
+/** A new tab on the same store, at the address `page` shows. With `sameWindow`, the host knows it
+ *  as the window of `page`, as two tabs it shows as one window. */
+export async function openTab(page: Page, options: { sameWindow?: boolean } = {}): Promise<Page> {
+  const tab = await page.context().newPage();
+  if (options.sameWindow) {
+    const id = await page.evaluate((key) => sessionStorage.getItem(key), WINDOW);
+    await tab.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [WINDOW, id ?? ""]);
+  }
+  await tab.goto(page.url());
+  await loaded(tab);
+  return tab;
+}
+
+/** Closes the window of `page`, then opens another on the same store, at the address it showed.
+ *  `after`: the host's clock is that much later when the next window opens. */
+export async function closeWindow(page: Page, options: { after?: number } = {}): Promise<Page> {
+  const url = page.url();
+  const context = page.context();
+  if (options.after) await later(page, options.after);
+  // Left before it is closed, so that the page hears itself go, as a closed window's page does.
+  await page.goto("about:blank");
+  await page.close();
+  const next = await context.newPage();
+  await next.goto(url);
+  await loaded(next);
+  return next;
+}
+
+/** How many turns the host was sent, by every window: a reply asked twice counts two. */
+export function hostRuns(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const { store } = window.evermindFake!;
+    store.pull();
+    return store.model.runs.length;
+  });
+}
+
+/** The value the store holds under `key` now, or null. */
+export async function stored<T>(page: Page, key: string): Promise<T | null> {
+  const dump = await page.evaluate((name) => localStorage.getItem(name), STORE);
+  const entries = new Map((JSON.parse(dump ?? '{"entries":[]}') as { entries: [string, Entry][] }).entries);
+  return (entries.get(key)?.value as T | undefined) ?? null;
+}
+
+/** The keys of the store under `prefix` now. */
+export async function storedUnder(page: Page, prefix: string): Promise<string[]> {
+  return (await storedKeys(page)).filter((key) => key.startsWith(prefix));
+}
+
+/** The root of this conversation's turn, as the store holds it now. */
+export function turnRoot(page: Page, conversationId: string) {
+  return stored<{ turn: { partial: string; stream_id: string | null; page: string } | null }>(page, `t/${conversationId}`);
 }

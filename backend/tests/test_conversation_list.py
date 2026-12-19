@@ -66,6 +66,24 @@ async def test_a_reply_written_again_or_carried_on_moves_its_conversation_up(cli
     assert await order(client, ("first", first), ("second", second)) == ["second", "first"]
 
 
+async def test_a_reply_written_again_then_deleted_leaves_its_conversation_where_it_moved_it(
+        client, monkeypatch):
+    ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore")
+    convo = await conversation_on(client, ai["id"])
+    model = Model(writing("*She nods.*")).serve(monkeypatch)
+    await send(client, convo["id"])
+    talked_at(convo, "2026-11-12T10:00:01+00:00")
+    model.answers = [writing("*She smiles.*")]
+    await send(client, convo["id"], mode="regenerate")
+    [regenerated] = await recorded("regenerate")
+
+    reply = (await client.get(f"/api/conversations/{convo['id']}")).json()["messages"][-1]
+    assert (await client.delete(f"/api/messages/{reply['id']}")).status_code == 204
+    [left] = await listed(client)
+    assert (left["last_message_at"], left["active_at"]) == (
+        "2026-11-12T10:00:01+00:00", regenerated["ended_at"])
+
+
 async def test_each_conversation_says_the_moment_it_is_placed_by(client, monkeypatch):
     ai = await add_model(client, base_url=HOSTED, model="aurore", name="Aurore")
     convo = await conversation_on(client, ai["id"])

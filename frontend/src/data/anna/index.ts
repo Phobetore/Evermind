@@ -20,6 +20,9 @@ if (typeof document !== "undefined") document.documentElement.dataset.edition = 
  *  platform brings its own models and its own accounts, and updates the app itself. */
 export const data: DataSource = {
   edition: "anna",
+  // A turn reads a conversation's roots, a story and a memory of up to 250 KB each: a minute on a
+  // phone's link.
+  patience: 60_000,
   // Images of other sites are blocked by the platform.
   remoteImages: false,
   characters,

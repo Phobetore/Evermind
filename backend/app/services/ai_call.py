@@ -68,10 +68,13 @@ def reply_averages(model: dict) -> dict:
 
 def average_of(entry: object) -> float | None:
     """What one of the averages above says; None until a reply has measured it. NaN and Infinity,
-    which JSON reads back as they were written, are none: no later reply would move them."""
-    if (isinstance(entry, dict) and isinstance(entry.get("n"), int) and entry["n"] >= 1
-            and isinstance(entry.get("avg"), int | float) and math.isfinite(entry["avg"])):
-        return entry["avg"]
+    which JSON reads back as they were written, are none: no later reply would move them. Nor is
+    true or false a number."""
+    average, n = (entry.get("avg"), entry.get("n")) if isinstance(entry, dict) else (None, None)
+    if isinstance(average, bool) or isinstance(n, bool):
+        return None
+    if isinstance(n, int) and n >= 1 and isinstance(average, int | float) and math.isfinite(average):
+        return average
     return None
 
 
