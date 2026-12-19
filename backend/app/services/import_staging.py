@@ -96,6 +96,11 @@ NAMED_MAX = 20
 # What a message or a fact takes in the indexes of the database, which the staged tables do not have:
 # 95 bytes as measured on 300,000 messages of one word.
 _INDEXED = 128
+# What is noted of a thing or of a summary once all are read, at the most: its ids, its print and the
+# indexes it is found by. The line it came as may be shorter.
+_NOTED = 384
+# The least a file takes on a disk, however small it is.
+_BLOCK = 4096
 # How many steps of SQLite go by between two looks at whether the import was given up.
 _STEPS = 20_000
 
@@ -111,12 +116,15 @@ CREATE TABLE known (
 CREATE TABLE facts (
   conversation_id TEXT, source_id TEXT, new_id TEXT,
   PRIMARY KEY (conversation_id, source_id)) WITHOUT ROWID;
-CREATE TABLE naming (message INTEGER PRIMARY KEY);
+CREATE TABLE naming (
+  conversation_id TEXT, message INTEGER, PRIMARY KEY (conversation_id, message)) WITHOUT ROWID;
 CREATE TABLE played (source_id TEXT PRIMARY KEY, here TEXT);
 CREATE TABLE pictures (id TEXT PRIMARY KEY, extension TEXT, size INTEGER, name TEXT);
 CREATE TABLE relied (kind TEXT, id TEXT, fields TEXT, PRIMARY KEY (kind, id));
 CREATE TABLE files (name TEXT PRIMARY KEY);
 """
+# What a conversation is tied to, and where it says so.
+_TIES = (("character", "character_id"), ("persona", "persona_id"))
 _KNOWN = """
 SELECT kind, source_id, local_id, print, CASE kind
   WHEN 'character' THEN EXISTS (SELECT 1 FROM characters WHERE id = local_id)
@@ -206,12 +214,16 @@ def _files(folder: Path) -> list[str]:
         raise
 
 
+# More than SQLite stores in one value, or than Python hands it.
+_TOO_LARGE = (sqlite3.DataError, OverflowError)
+
+
 @contextlib.contextmanager
 def _refusals() -> Iterator[None]:
     """What SQLite and the disk refuse, by the name a person is told."""
     try:
         yield
-    except sqlite3.DataError:
+    except _TOO_LARGE:
         raise AppError("This export is damaged.", kind=IMPORT_DAMAGED) from None
     except sqlite3.OperationalError as error:
         if error.sqlite_errorcode == sqlite3.SQLITE_FULL:
@@ -232,6 +244,10 @@ def _home() -> Iterator[sqlite3.Connection]:
     with contextlib.closing(
             sqlite3.connect(db_path(), timeout=BUSY_TIMEOUT_S, isolation_level=None)) as db:
         db.execute("PRAGMA query_only = ON")
+        if hasattr(db, "setconfig"):  # Python 3.12
+            # The last connection to close writes the journal into the database, and has every other wait:
+            # that is left to the person's own.
+            db.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE)
         db.execute("BEGIN")
         yield db
 
@@ -262,14 +278,16 @@ class _Staging:
         with contextlib.closing(self.reading.lines()) as lines:
             for line, held in lines:
                 longest = max(longest, self.reading.size)
-                self.room.take(self.reading.size)
+                self.room.take(max(self.reading.size, _BLOCK if line.kind == "image" else 0))
                 try:
                     getattr(self, f"_{line.kind}")(line, held)
-                except sqlite3.DataError:
+                except _TOO_LARGE:
                     raise self.reading.unkept(held) from None
         self.header = self.reading.header
-        # A row that changes is written again beside itself, before its place is free for the next.
-        self.room.take(longest)
+        # A row that changes is written again beside itself, before its place is free for the next:
+        # that much is left for it until the last of them is.
+        self.room.owed += longest
+        self.room.take(_NOTED * sum(map(self._count, ("items", "memory_summaries", "pictures"))))
         self._know()
         self._choose()
         self._play(labels)
@@ -277,9 +295,7 @@ class _Staging:
         self._bound()
         self._name_facts()
         self._name_pictures()
-        self.db.execute(
-            "INSERT INTO imported_ids (store_id, kind, source_id, local_id, print) SELECT ?, kind,"
-            " source_id, new_id, print FROM items WHERE fate <> 'same'", (self.header.store,))
+        self._note_what_comes()
         theirs = self.settings
         prepared = Prepared(
             folder=self.folder, export_id=self.header.export, store_id=self.header.store,
@@ -388,7 +404,8 @@ class _Staging:
             "variants": dumps(line.variants), "active_index": line.active_index, "meta": dumps(meta),
             "created_at": line.created_at})
         if _facts_named(meta):
-            self.db.execute("INSERT INTO naming (message) VALUES (?)", (message,))
+            self.db.execute("INSERT INTO naming (conversation_id, message) VALUES (?, ?)",
+                            (story.id, message))
 
     def _fact(self, line: ex.FactLine, held: dict) -> None:
         story, made = self._story(line.conversation), new_id()
@@ -419,6 +436,7 @@ class _Staging:
         self.db.execute("CREATE UNIQUE INDEX items_new ON items(new_id)")
         self.db.execute("CREATE INDEX summaries_of ON memory_summaries(conversation_id, position)")
         with _home() as home:
+            # No more than these take in the database, and the room of its copy is left.
             self.db.executemany("INSERT INTO known VALUES (?, ?, ?, ?, ?)",
                                 home.execute(_KNOWN, (self.header.store,)))
             self.settings_here = settings_repo.from_rows(home.execute(settings_repo.STORED))
@@ -438,15 +456,17 @@ class _Staging:
         self._decide("TRUE")
         self._leave_out("conversation", conversations="id", messages="conversation_id",
                         memories="conversation_id", memory_summaries="conversation_id")
-        # None of its own: it played the default one of its edition. Left at none, it would play the
-        # one marked here. With no default there, that is all that is left to it, and the preview says so.
+        # Named from here on by the id each thing has if it comes: one of the file may be of any length.
+        # With no persona of its own, a conversation played the default one of its edition. Left at none,
+        # it would play the one marked here. With no default there, that is all that is left to it, and
+        # the preview says so.
+        named = "(SELECT new_id FROM items WHERE kind = '{}' AND source_id = {})"
         self.db.execute(
-            "UPDATE conversations SET persona_id = (SELECT source_id FROM items WHERE kind = 'persona'"
-            " AND source_id = ?) WHERE persona_id IS NULL"
-            " OR persona_id NOT IN (SELECT source_id FROM items WHERE kind = 'persona')",
-            (self.settings.default_persona,))
-        for kind, column in (("character", "character_id"), ("persona", "persona_id")):
-            self._come_again(kind, f"source_id IN (SELECT {column} FROM conversations)")
+            f"UPDATE conversations SET character_id = {named.format('character', 'character_id')},"
+            f" persona_id = COALESCE({named.format('persona', 'persona_id')}, ?)",
+            (self._id_if_it_comes("persona", self.settings.default_persona),))
+        for kind, column in _TIES:
+            self._come_again(kind, f"new_id IN (SELECT {column} FROM conversations)")
         self._leave_out("character", characters="id", character_cards="character_id",
                         lore_entries="character_id")
         self._leave_out("persona", personas="id")
@@ -479,6 +499,7 @@ class _Staging:
         styles = self.settings.play_styles.model_dump()
         as_own: dict[str, dict] = {}
         for source, in self.db.execute("SELECT DISTINCT play_style FROM conversations"):
+            self.room.take(2 * len(source))
             way = ways.way_of(styles, source, self.settings.default_play_style)
             if way["built_in"] and self._plays_alike(way):
                 self.db.execute("INSERT OR IGNORE INTO relied VALUES ('built_in', ?, ?)",
@@ -517,10 +538,9 @@ class _Staging:
 
     def _tie(self) -> None:
         """What a conversation names, by what it is called here."""
-        for kind, column in (("character", "character_id"), ("persona", "persona_id")):
-            self.db.execute(
-                f"UPDATE conversations SET {column} = (SELECT here FROM items WHERE kind = ?"
-                f" AND source_id = conversations.{column}) WHERE {column} IS NOT NULL", (kind,))
+        for kind, column in _TIES:
+            self.db.execute(f"UPDATE conversations SET {column} = (SELECT here FROM items"
+                            f" WHERE new_id = conversations.{column}) WHERE {column} IS NOT NULL")
             self.db.execute(
                 "INSERT INTO relied (kind, id) SELECT kind, here FROM items WHERE kind = ?"
                 f" AND fate = 'same' AND here IN (SELECT {column} FROM conversations)", (kind,))
@@ -564,27 +584,39 @@ class _Staging:
                 " WHERE conversation_id = ? AND position = ?", (last, conversation, newest))
         # The newest summary is where the memory has read to, and everything that cuts a story counts
         # on it: one that was lost is written again from the conversation, which holds it too.
+        lost = ("conversations WHERE (memory_position > 0 OR summary <> '') AND NOT EXISTS"
+                f" (SELECT 1 FROM {of} conversations.id AND position >= memory_position)")
+        self.room.take(self._weight("summary", lost) + self._weight("summary_own", lost))
         self.db.execute(
             "INSERT INTO memory_summaries (conversation_id, position, summary, typed, own)"
-            " SELECT id, memory_position, summary, summary_own <> '' AND summary_own = summary, summary_own"
-            " FROM conversations WHERE (memory_position > 0 OR summary <> '') AND NOT EXISTS"
-            f" (SELECT 1 FROM {of} conversations.id AND position >= memory_position)")
+            " SELECT id, memory_position, summary, summary_own <> '' AND summary_own = summary,"
+            f" summary_own FROM {lost}")
 
     def _name_facts(self) -> None:
         """A reply names the facts it was sent with by their new ids, and one that is not there, no more.
         They come after the messages, so this waits for the last line, and goes by one conversation after
-        another: the facts of one are all that is held at once."""
+        another, however their messages came: the facts of one are read once, and are all that is held."""
         of, names = None, {}
-        for message, conversation, held in self.db.execute(
-                "SELECT message, conversation_id, meta FROM naming"
-                " JOIN messages ON messages.rowid = message ORDER BY message"):
+        for conversation, message, held in self.db.execute(
+                "SELECT naming.conversation_id, message, meta FROM naming"
+                " JOIN messages ON messages.rowid = message ORDER BY naming.conversation_id, message"):
             if conversation != of:
                 of, names = conversation, dict(self.db.execute(
                     "SELECT source_id, new_id FROM facts WHERE conversation_id = ?", (conversation,)))
             meta = loads_object(held)
             meta["context"]["fact_ids"] = [names[name] for name in _facts_named(meta)
                                            if isinstance(name, str) and name in names]
-            self.db.execute("UPDATE messages SET meta = ? WHERE rowid = ?", (dumps(meta), message))
+            # Longer than it was, by as much as there are names and as they were short.
+            named = dumps(meta)
+            self.room.take(len(named))
+            self.db.execute("UPDATE messages SET meta = ? WHERE rowid = ?", (named, message))
+
+    def _note_what_comes(self) -> None:
+        """What is remembered of this import, for the next one of the same storage."""
+        store, coming = self.header.store, "items WHERE fate <> 'same'"
+        self.room.take(self._weight("source_id", coming) + len(store) * self._count(coming))
+        self.db.execute("INSERT INTO imported_ids (store_id, kind, source_id, local_id, print)"
+                        f" SELECT ?, kind, source_id, new_id, print FROM {coming}", (store,))
 
     # --- The pictures.
 
@@ -625,6 +657,11 @@ class _Staging:
 
     # --- What is said of it.
 
+    def _id_if_it_comes(self, kind: str, source_id: str | None) -> str | None:
+        row = self.db.execute("SELECT new_id FROM items WHERE kind = ? AND source_id = ?",
+                              (kind, source_id)).fetchone()
+        return row and row[0]
+
     def _arriving(self, kind: str, source_id: str | None) -> str | None:
         """The id it comes under, when it comes."""
         row = self.db.execute(
@@ -634,6 +671,12 @@ class _Staging:
 
     def _count(self, sql: str) -> int:
         return self.db.execute(f"SELECT COUNT(*) FROM {sql}").fetchone()[0]
+
+    def _weight(self, column: str, sql: str) -> int:
+        """How many bytes the texts of a column have, all together."""
+        # As a blob: the length of a text stops at the first NUL it holds.
+        return self.db.execute(
+            f"SELECT COALESCE(SUM(LENGTH(CAST({column} AS BLOB))), 0) FROM {sql}").fetchone()[0]
 
     def _preview(self) -> dict[str, Any]:
         """What a page says before anything is written: numbers, dates and names, never sentences."""

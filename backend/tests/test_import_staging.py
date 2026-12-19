@@ -364,6 +364,30 @@ def test_a_fact_that_is_not_there_is_named_no_more():
     assert told and all(names == [mine] for names in told)
 
 
+def test_the_facts_of_a_conversation_are_read_once_however_its_messages_come(monkeypatch):
+    reply, fact = of_kind("message")[2], of_kind("fact")[0]
+    lines, asked = [*LINES], []
+    for n in range(40):
+        of = {"conversation": ("id-24", "id-29")[n % 2]}
+        lines += ({**fact, **of, "id": f"f-{n}", "content": f"Fact {n}."},
+                  {**reply, **of, "id": f"m-{n}", "position": 9 + n, "meta": {"context": {"fact_ids": [f"f-{n}", f"f-{n - 1}"]}}})
+    files, connect = received(whole(lines)), sqlite3.connect
+
+    def traced(path, *given, **more):
+        db = connect(path, *given, **more)
+        db.set_trace_callback(asked.append)
+        return db
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite3, "connect", traced)
+        prepared = staging.prepare(*files)
+    assert sum("FROM facts" in question for question in asked) == 3  # and the one of the sample
+    facts = {row["id"]: row["content"] for row in held(prepared, "memories")}
+    for row in held(prepared, "messages")[-40:]:
+        # Its own, and not the one before, which is of the other conversation.
+        assert [facts[name] for name in json.loads(row["meta"])["context"]["fact_ids"]] == [f"Fact {row['position'] - 9}."]
+
+
 @pytest.mark.parametrize("context", [None, 3, [], {"fact_ids": None}, {"fact_ids": "id-14"}, {"fact_ids": {}}])
 def test_a_context_that_is_none_of_ours_stays_as_it_is(context):
     prepared = staged(changed("message", 2, meta={"context": context, "perf": [1.5]}))
@@ -416,6 +440,13 @@ def test_one_with_no_default_there_plays_the_one_marked_here_and_the_preview_cou
     assert personas_of(prepared) == ["Tomas", None, None]
     told = prepared.preview["played_as"]
     assert told["conversations"] == 2 and told["persona"].startswith("Alex Alex") and len(told["persona"]) <= 80
+
+
+def test_of_two_marked_here_the_first_made_is_the_one_they_play():
+    """As for every conversation here (personas.get_default)."""
+    for name, made in (("Later", "2026-02-01"), ("First", "2026-01-01"), ("Last", "2026-03-01")):
+        do("INSERT INTO personas (id, name, is_default, created_at, updated_at) VALUES (?, ?, 1, ?, ?)", name, name, made, made)
+    assert staged(changed("settings", default_persona=None)).preview["played_as"]["persona"] == "First"
 
 
 def test_a_branch_names_the_conversation_it_came_from_by_what_it_is_called_here():
@@ -572,6 +603,13 @@ def test_only_one_summary_is_left_at_the_last_message():
         (first["position"], first["summary"]), (4, newest["summary"])]
 
 
+def test_a_summary_past_where_the_memory_has_read_is_enough():
+    """What is there of it is kept as it is, and nothing is put beside it."""
+    memory = {"position": 5, "summary": "He came in.", "summary_own": ""}
+    prepared = staged(changed("conversation", memory=memory))
+    assert [row["position"] for row in held(prepared, "memory_summaries")] == [2, 4, 6, 0]
+
+
 def test_the_summary_a_memory_has_read_to_is_there_again_when_it_was_lost():
     conversation = of_kind("conversation")[0]
     lines = [line for line in LINES if line["kind"] != "summary"]
@@ -685,9 +723,21 @@ def test_a_conversation_has_changed_when_anything_of_it_has(kind, n, fields):
     row, = held(prepared, "conversations")
     # It is tied to what came before, which is not brought again.
     assert (row["character_id"], row["persona_id"], row["play_style"]) == (local["id-7"], local["id-5"], local["id-3"])
-    assert {(r["kind"], r["id"]) for r in held(prepared, "relied")} == {
-        ("character", local["id-7"]), ("persona", local["id-5"]), ("way", local["id-3"])}
+    assert {(r["kind"], r["id"], r["fields"]) for r in held(prepared, "relied")} == {
+        ("character", local["id-7"], None), ("persona", local["id-5"], None), ("way", local["id-3"], None)}
     write(prepared)
+
+
+def test_a_built_in_way_relied_on_says_how_it_plays_here():
+    """Changed here before the import is written, the conversation would play otherwise."""
+    set_here(play_styles={"overrides": {"immersive": {"history_limit": 70, "lore_cap": None}}, "custom": []})
+    lines = playing("maximum", "immersive", "maximum", play_styles={
+        "overrides": {"immersive": {"history_limit": 70, "lore_cap": None}}, "custom": []})
+    relied = [row for row in held(staged(lines), "relied") if row["kind"] == "built_in"]
+    assert {row["id"]: json.loads(row["fields"]) for row in relied} == {
+        "maximum": ways.BUILT_IN["maximum"], "immersive": {**ways.BUILT_IN["immersive"], "history_limit": 70, "lore_cap": None}}
+    # One that comes as a way of the person's own asks nothing of the one that is here.
+    assert [row for row in held(staged(playing("light", "light", "light")), "relied") if row["kind"] == "built_in"] == []
 
 
 def delete_here(kind: str, source_id: str) -> None:
@@ -757,9 +807,10 @@ def test_a_built_in_way_that_came_is_found_again():
     prepared = staged(lines)
     assert [way["history_limit"] for way in prepared.ways] == [21]
     assert moving(prepared)["ways"] == (0, 2, 1)
-    # Deleted here since, and played by what comes.
+    # Deleted here since, it is here no more; and it comes again when it is played by what comes.
     delete_here("way", "light")
     lines = playing("light", "light", "light")
+    assert staged(lines).preview["settings_kept"]["built_in_ways"] == 2
     of_kind("conversation", lines)[0]["title"] = "The storm"
     assert [way["name"] for way in staged(lines).ways] == ["Light (Anna)"]
 
@@ -844,6 +895,9 @@ def test_the_default_persona_is_marked_only_where_there_is_none_at_all():
     write(prepared)
     assert [row["name"] for row in here("SELECT name FROM personas WHERE is_default = 1")] == ["Tomas"]
     assert "default_persona" not in staged().preview["settings_kept"]
+    # It came: there is none to mark again, even where there is no persona any more.
+    do("DELETE FROM personas")
+    assert staged().default_persona is None
 
 
 def test_personas_here_and_none_marked_is_a_choice_that_stays():
@@ -880,6 +934,19 @@ def test_the_preview_of_the_sample():
     assert prepared.preview["facts"] == len([f for f in of_kind("fact") if not (f["forgotten_at"] or f["outdated_at"])])
 
 
+def test_the_weight_told_is_of_what_comes_its_pictures_included():
+    data = base64.b64decode(of_kind("image")[0]["data"]) + bytes(3_000_000)
+    picture = {**of_kind("image")[0], "id": hashlib.sha256(data).hexdigest(), "data": base64.b64encode(data).decode()}
+    lines = [*LINES, picture]
+    without = staged(lines)
+    shown = staged([line if line["kind"] != "persona" else {**line, "avatar": picture["id"]} for line in lines])
+    assert 0 < without.preview["bytes"] < 400_000
+    assert 3_000_000 < shown.preview["bytes"] < 3_400_000
+    # And none of them is kept a second time in the folder, whether it came or not.
+    assert [path.name for path in shown.folder.iterdir() if path.is_dir()] == []
+    assert [path.name for path in without.folder.iterdir() if path.is_dir()] == []
+
+
 def test_the_preview_says_when_this_storage_was_last_imported():
     brought()
     brought(changed("persona", name="Irene"))
@@ -896,6 +963,12 @@ def test_what_is_incomplete_is_named_for_so_many_and_counted_for_all():
     assert [len(told[kind]["named"]) for kind in ("characters", "conversations")] == [staging.NAMED_MAX] * 2
     assert told["conversations"]["named"][1] == {"name": "Night 0", "character": "The ferryman", "versions_lost": False}
     assert all(len(named["name"]) <= 80 and "\t" not in named["name"] for named in told["characters"]["named"])
+
+
+def test_versions_lost_alone_are_told_too():
+    told = staged(changed("conversation", versions_lost=True)).preview["incomplete"]["conversations"]
+    assert told["count"] == 2
+    assert told["named"][0] == {"name": "The night of the storm", "character": "The Tide House", "versions_lost": True}
 
 
 # --- What it cannot keep.
@@ -919,6 +992,25 @@ def test_a_line_the_database_cannot_store_is_damage_and_told_as_one(monkeypatch)
         files = received(whole(changed(kind, n, **fields)))
         assert refusal(lambda files=files: staging.prepare(*files)) == {"kind": "import_damaged", "part": 1, **told}
         assert left_by_nothing(before)
+
+
+def test_a_text_longer_than_python_hands_over_is_damage_as_well(monkeypatch):
+    """Past 2^31 bytes, sqlite3 refuses it before SQLite does, by another name."""
+    def refusing(real, when):
+        def put(self, *given):
+            if when(*given):
+                raise OverflowError("string longer than INT_MAX bytes")
+            return real(self, *given)
+        return put
+
+    for method, when, told in (
+            ("_put", lambda table, row: table == "memories", {"part": 1, "what": "fact", "name": "The night of the storm"}),
+            ("_name_facts", lambda: True, {})):
+        files = received(whole(LINES))
+        with monkeypatch.context() as patched:
+            patched.setattr(staging._Staging, method, refusing(getattr(staging._Staging, method), when))
+            assert refusal(lambda files=files: staging.prepare(*files)) == {"kind": "import_damaged", **told}
+        assert left_by_nothing(set())
 
 
 def test_a_line_that_grows_past_what_the_database_stores_is_damage_too(monkeypatch):
@@ -951,6 +1043,11 @@ def test_a_damaged_export_leaves_nothing_whenever_that_is_found():
 # --- The room on the disk.
 
 
+def used() -> int:
+    """What is written on the disk, where a file takes whole blocks."""
+    return sum(-(-path.stat().st_size // 4096) * 4096 for path in data_dir().rglob("*") if path.is_file())
+
+
 class Disk:
     """A disk of so many bytes, less what is written on it meanwhile."""
 
@@ -959,8 +1056,7 @@ class Disk:
 
     def __call__(self, folder) -> shutil._ntuple_diskusage:
         self.looks += 1
-        used = sum(path.stat().st_size for path in Path(data_dir()).rglob("*") if path.is_file())
-        return shutil._ntuple_diskusage(10**12, used, self.left - used)
+        return shutil._ntuple_diskusage(10**12, used(), self.left - used())
 
 
 @pytest.fixture()
@@ -971,10 +1067,6 @@ def disk(monkeypatch):
         return made
 
     return of
-
-
-def used() -> int:
-    return sum(path.stat().st_size for path in data_dir().rglob("*") if path.is_file())
 
 
 def large(mib: int) -> list[dict]:
@@ -1016,6 +1108,96 @@ def test_a_long_line_is_left_room_to_be_written_twice(disk, monkeypatch):
     assert refusal(lambda: staging.prepare(*files)) == {"kind": "import_no_room"}
 
 
+def stories(many: int, **more) -> list[dict]:
+    """The sample, and conversations with no message."""
+    return [*LINES, *({**of_kind("conversation")[2], "id": f"story-{n}", **more} for n in range(many))]
+
+
+def long_id(n: int) -> str:
+    """With a NUL near its start, where SQLite ends the length of a text."""
+    return f"{n}\0".ljust(100_000, "x")
+
+
+def many_names() -> bytes:
+    """A fact called by a letter, named by a reply as many times as it can hold."""
+    of = {"conversation": "id-29"}
+    reply = {**of_kind("message")[2], **of, "meta": {"context": {"fact_ids": ["a"] * 20_000}}}
+    return whole([*LINES, {**of_kind("fact")[0], **of, "id": "a"},
+                  *({**reply, "id": f"m-{n}", "position": 9 + n} for n in range(8))])
+
+
+# What is written once the last line has come: each is far more than the line it is drawn from, or than
+# the longest of them.
+GROWING = {
+    "the names of the facts": many_names,
+    "the indexes": lambda: whole(stories(1) + [
+        {**of_kind("summary")[0], "conversation": "story-0", "position": n, "summary": ""} for n in range(40_000)]),
+    "the ids remembered": lambda: whole([
+        *LINES, *({**of_kind("persona")[0], "id": long_id(n)} for n in range(30))]),
+    "the storage remembered": lambda: whole([
+        *LINES, *({**of_kind("persona")[0], "id": f"p-{n}"} for n in range(30))]).replace(
+            f'"store":"{STORE}"'.encode(), f'"store":{json.dumps(long_id(0))}'.encode(), 1),
+    "the ways that are gone": lambda: whole(
+        [line for n in range(30) for line in stories(1, play_style=long_id(n), id=f"s-{n}")[len(LINES):]] + LINES),
+    "the summaries written again": lambda: whole(stories(30, memory={
+        "position": 5, "summary": long_id(1), "summary_own": long_id(1)})),
+    "the default persona": lambda: whole([
+        line if line["kind"] != "settings" else {**line, "default_persona": long_id(0)} for line in stories(30)]
+        + [{**of_kind("persona")[0], "id": long_id(0)}]),
+}
+
+
+@pytest.mark.parametrize("what", GROWING)
+def test_what_grows_once_all_is_read_does_not_go_past_what_is_left(disk, monkeypatch, what):
+    monkeypatch.setattr(disk_room, "SPARE", 1_000_000)
+    monkeypatch.setattr(disk_room, "STEP", 100_000)
+    data, room, left = GROWING[what](), disk(10**12), []
+    files = received(data)
+    lines, connect, undo = importer.ExportReading.lines, sqlite3.connect, staging.undo
+
+    def then_full(reading):
+        yield from lines(reading)
+        # The lines are in, and there is room for the copy of the database and the longest line again.
+        longest = max(map(len, data.split(b"\n")))
+        room.left = used() + disk_room.SPARE + staging._size_of_home() + longest + 200_000
+
+    def at_once(path, *given, **more):
+        db = connect(path, *given, **more)
+        db.execute("PRAGMA cache_size = 10")  # what is written is on the disk, not waiting in the memory
+        return db
+
+    monkeypatch.setattr(importer.ExportReading, "lines", then_full)
+    monkeypatch.setattr(sqlite3, "connect", at_once)
+    monkeypatch.setattr(staging, "undo", lambda folder: left.append(room.left - used()) or undo(folder))
+    assert refusal(lambda: staging.prepare(*files))["kind"] == "import_no_room"
+    assert left[0] > disk_room.SPARE - 2 * disk_room.STEP
+
+
+def test_a_picture_takes_a_block_of_the_disk_however_small_it_is(disk, monkeypatch):
+    monkeypatch.setattr(disk_room, "SPARE", 1_000_000)
+    monkeypatch.setattr(disk_room, "STEP", 100_000)
+    lines = list(LINES)
+    for n in range(700):
+        data = base64.b64decode(of_kind("image")[0]["data"]) + bytes([n % 256, n // 256])
+        lines.append({**of_kind("image")[0], "id": hashlib.sha256(data).hexdigest(), "data": base64.b64encode(data).decode()})
+    files, undo, left = received(whole(lines)), staging.undo, []
+    room = disk(used() + disk_room.SPARE + staging._size_of_home() + 1_000_000)
+    monkeypatch.setattr(staging, "undo", lambda folder: left.append(room.left - used()) or undo(folder))
+    assert refusal(lambda: staging.prepare(*files)) == {"kind": "import_no_room"}
+    assert left[0] > disk_room.SPARE - 2 * disk_room.STEP
+
+
+def test_what_is_taken_is_counted_once(disk, monkeypatch):
+    """Once it is written, it is no longer in what is left."""
+    monkeypatch.setattr(disk_room, "STEP", 1000)
+    room, left = disk_room.Room(data_dir()), disk(used() + disk_room.SPARE + 10_000)
+    for _ in range(10):
+        room.take(1000)
+        left.left -= 1000
+    with pytest.raises(AppError):
+        room.take(1000)
+
+
 def test_room_made_meanwhile_is_seen_before_it_is_refused(disk):
     room, left = disk_room.Room(data_dir(), owed=500), disk(used() + disk_room.SPARE + 1000)
     room.take(400)
@@ -1044,6 +1226,21 @@ def test_what_writing_it_takes_is_counted_and_what_is_lacking_is_said(disk, monk
     # So much freed, and it is ready.
     files, room.left = received(data), room.left + told["to_free"] + 4096
     assert staging.prepare(*files).owed == prepared.owed
+
+
+def test_writing_an_import_takes_no_more_than_was_said():
+    """The copy of the database, the journal and the database itself, where the messages are the least
+    there is to each: their indexes weigh as much as they do."""
+    message = {**of_kind("message")[1], "conversation": "id-29", "variants": ["Yes."], "meta": {}}
+    prepared = staged([*LINES, *({**message, "id": f"m-{n}", "position": n + 1} for n in range(20_000))])
+    weight = staging._size_of_home()
+    with contextlib.closing(sqlite3.connect(db_path())) as db:
+        db.execute("SELECT 1 FROM personas").fetchone()  # the journal stays while it is read
+        write(prepared)
+        journal = db_path().with_name(f"{db_path().name}-wal").stat().st_size
+        assert staging._size_of_home() == db_path().stat().st_size + journal > journal > 4_000_000
+        taken = staging._size_of_home() - weight
+    assert weight + taken <= prepared.owed < weight + 1.3 * taken
 
 
 def test_a_journal_gone_since_it_was_seen_weighs_nothing(monkeypatch):
@@ -1254,6 +1451,7 @@ def test_a_list_left_before_it_was_whole_is_undone_wherever_it_was_cut(monkeypat
         (folder / staging.STAGED).write_bytes(whole_one[:size])
         assert staging.undo(folder) and not folder.exists(), size
 
+
 @pytest.mark.parametrize("code", [sqlite3.SQLITE_BUSY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR_READ])
 def test_a_list_that_cannot_be_read_for_now_is_no_empty_list(monkeypatch, code):
     """Taken for one, the folder would go, and nothing would name its pictures any more."""
@@ -1347,6 +1545,37 @@ def test_no_file_is_held_however_it_ends(monkeypatch, ending):
 # --- Beside a person who goes on playing.
 
 
+def test_the_database_is_read_as_it_is_at_one_moment(monkeypatch):
+    """A persona deleted between two questions is in the answer to both."""
+    persona_here("Alex", marked=True)
+    files, read = received(whole(changed("settings", default_persona=None))), settings_repo.from_rows
+
+    def meanwhile(rows):
+        do("DELETE FROM personas")
+        return read(rows)
+
+    monkeypatch.setattr(staging.settings_repo, "from_rows", meanwhile)
+    prepared = staging.prepare(*files)
+    assert here("SELECT * FROM personas") == []
+    assert prepared.preview["played_as"] == {"persona": "Alex", "conversations": 2}
+
+
+@pytest.mark.skipif(not hasattr(sqlite3.Connection, "setconfig"), reason="Python 3.12 is the first to let it")
+def test_the_journal_is_left_to_the_person_s_own_connections():
+    """The last to close writes it into the database, which then waits for nobody but itself."""
+    with staging._home() as home, contextlib.closing(sqlite3.connect(db_path())) as db:
+        home.execute("SELECT * FROM settings").fetchall()
+        db.execute("INSERT INTO settings (key, value) VALUES ('meanwhile', '1')")
+        db.commit()
+    journal = db_path().with_name(f"{db_path().name}-wal")
+    assert journal.exists() and journal.stat().st_size
+
+
+def test_the_database_cannot_be_written_to_from_here():
+    with staging._home() as home, pytest.raises(sqlite3.OperationalError, match="readonly"):
+        home.execute("DELETE FROM settings")
+
+
 def test_a_person_writes_even_while_their_database_is_read(monkeypatch):
     read, written_then = settings_repo.from_rows, []
 
@@ -1370,7 +1599,7 @@ async def test_the_server_answers_and_writes_while_a_long_export_is_made_ready()
     written_meanwhile = 0
 
     def play() -> None:
-        with contextlib.closing(sqlite3.connect(db_path(), timeout=0)) as db:  # it waits for nobody
+        with contextlib.closing(sqlite3.connect(db_path(), timeout=5)) as db:
             db.execute("INSERT INTO settings (key, value) VALUES (?, '1')", (f"k{written_meanwhile}",))
             db.commit()
 
