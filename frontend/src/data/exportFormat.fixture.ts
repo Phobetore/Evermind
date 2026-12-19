@@ -34,7 +34,12 @@ export const byName = (check: Check): Check => (value) =>
 export const one = (...allowed: unknown[]): Check => (value) => allowed.includes(value);
 /** One of the words of V, each of them named: one V gains is missing here, and this file does not compile. */
 const word = <V extends string>(allowed: Record<V, true>): Check => (value) => typeof value === "string" && Object.hasOwn(allowed, value);
-const date: Check = (value) => typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/.test(value);
+/** A moment there is, from the year 1 on. */
+const date: Check = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/.test(value) || value.startsWith("0000")) return false;
+  const ms = Date.parse(value);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
+};
 const pair = (first: Check, second: Check): Check => (value) =>
   Array.isArray(value) && value.length === 2 && first(value[0]) && second(value[1]);
 /** Any value of JSON a database can store, as a meta holds. */

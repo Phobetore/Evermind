@@ -26,7 +26,8 @@ const countOrNull = (value: unknown) => (value === null || value === undefined ?
 /** A name of at least one character, `most` at the most. */
 const named = (name: string, otherwise: string, most = 200) => [...(name || otherwise)].slice(0, most).join("");
 
-const DATE = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?$/;
+/** From the year 1 on: the calendar of a self-hosted Evermind has no year 0. */
+const DATE = /^(?!0000)(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?$/;
 /** What a date that tells no moment is written as: always the same, so that an item which has one
  *  keeps its print from one export to the next. */
 const UNTOLD = "1970-01-01T00:00:00+00:00";

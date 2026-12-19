@@ -695,6 +695,9 @@ describe("what a storage written by hand holds", () => {
     const { w, card: id } = await scene();
     const persona = await w.data.personas.create({ name: "Alex", description: "", is_default: false });
     await w.s.edit(`per/${persona.id}`, (root) => Object.assign(root, { created_at: "2026-11-12T10:00:00.354102", updated_at: "yesterday" }));
+    // The year 0, which Python's calendar does not have, said so or come to in UTC.
+    const early = await w.data.personas.create({ name: "Ana", description: "", is_default: false });
+    await w.s.edit(`per/${early.id}`, (root) => Object.assign(root, { created_at: "0000-05-01T10:00:00", updated_at: "0001-01-01T00:00:00+05:00" }));
     await w.s.edit(`char/${id}`, (root) => {
       root.created_at = "2026-11-12T10:00:00.999Z";
       delete root.updated_at;
@@ -702,7 +705,8 @@ describe("what a storage written by hand holds", () => {
     const convo = await told(w, id, [message(w, 0, { created_at: "2026-11-12T12:00:00+02:00" })], { created_at: "2026-13-45T10:00:00+00:00" },
       { facts: [fact(w, "Forgotten.", { forgotten_at: "" }), fact(w, "In force.")] });
     const { lines } = await taken(w);
-    expect(of(lines, "persona")[0]).toMatchObject({ created_at: NOW, updated_at: UNTOLD });
+    expect(of(lines, "persona").find((p) => p.name === "Alex")).toMatchObject({ created_at: NOW, updated_at: UNTOLD });
+    expect(of(lines, "persona").find((p) => p.name === "Ana")).toMatchObject({ created_at: UNTOLD, updated_at: UNTOLD });
     expect(of(lines, "character")[0]).toMatchObject({ created_at: NOW, updated_at: UNTOLD });
     expect(of(lines, "conversation")[0]).toMatchObject({ id: convo, created_at: UNTOLD, updated_at: NOW });
     expect(of(lines, "message")[0].created_at).toBe(NOW);

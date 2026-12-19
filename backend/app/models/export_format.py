@@ -12,9 +12,11 @@ import json
 import math
 from collections import defaultdict
 from collections.abc import Hashable, Iterable
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     ConfigDict,
     Field,
     TypeAdapter,
@@ -68,9 +70,20 @@ _AS_WRITTEN = ConfigDict(extra="forbid", strict=True)
 
 Id = Annotated[str, Field(min_length=1)]
 ImageId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+def _there_is_one(moment: str) -> str:
+    # A thirteenth month is not read, and a 24th hour, which some releases of Python read, is not
+    # written back: it is the first of the next day.
+    if datetime.fromisoformat(moment).isoformat() != moment:
+        raise ValueError("there is no such moment")
+    return moment
+
+
 # [0-9], as \d takes the digits of every script.
 Moment = Annotated[str, Field(
-    pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00$")]
+    pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00$"),
+    AfterValidator(_there_is_one)]
 
 
 def _as_asked(request: type[Input], name: str):

@@ -112,7 +112,8 @@ The types are these:
   Positions count the messages of a conversation from 0;
 - a **number** is never `NaN` nor an infinity, which some JSON writers let through and no page
   can read back. This holds at any depth of `meta` too;
-- a **date** is in UTC, to the second, always as `2026-12-05T21:04:09+00:00`.
+- a **date** is a moment there is, from the year 1 on, in UTC and to the second, always as
+  `2026-12-05T21:04:09+00:00`.
 
 The browser edition has always written its dates in that form. Its exporter rewrites what could
 still come in another, so that none is ever in a file:
