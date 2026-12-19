@@ -33,6 +33,7 @@ frontend/  Vite + React 19 + Tailwind v4, a single-page app routed by hash
   src/i18n/        homemade i18n: JSON dictionaries + useT() hook (en, fr, de, es)
   e2e/             Playwright tests, run against the real server
   e2e-anna/        the browser edition's, run with no server
+  probe/           a page that measures the platform, in its own build only
 integrations/anna/ the browser edition's package for the Anna platform: manifest,
            the platform's limits, and what lays out and checks the package
 library/   starter cards shipped with the repo
@@ -415,6 +416,41 @@ story.
 was found on the platform, or in its tool, that day: the frame's sandbox, which
 differs from the documented one, and the version of the tool `known-warnings.json`
 was written against.
+
+#### The probe
+
+What the platform does that its documentation does not say (which way of
+turning thinking off it takes, what unit its prompt limit counts, how long a
+session's frames are kept, how it refuses a call it could not pay, how fast its
+storage is) is measured with a probe: the whole edition plus a page at
+`#/probe`, with one button for each measure. It lives in `frontend/probe/`,
+outside `src/`, and only `npm run build:anna:probe` (into
+`frontend/dist-anna-probe`) carries it; every other build gets an empty list of
+routes from `src/probeOff.ts`. The probe marks the page
+`evermind-platform-probe`: CI checks that mark is in the probe's build and in
+neither edition's, and `pack.mjs` lays a bundle carrying it out only with
+`--probe`, and refuses `--probe` on a bundle without it. Push it only to your own
+private draft, never in a package you publish, and push the edition again when
+you are done.
+
+```bash
+(cd frontend && npm run build:anna:probe)
+(cd integrations/anna && node pack.mjs --bundle ../../frontend/dist-anna-probe --probe --slug <your-slug> --name <name> --category <category>)
+```
+
+The probe reaches the host only through `connect()` and the edition's modules,
+and its tests forbid it to name the platform's SDK. A measure that calls a
+model spends your credits, so it never sends at the first click: it shows its
+worst cost (the list's prices for what it sends and for its longest answer,
+times 1.5), and a second click sends it. Nothing is sent before a ceiling for
+the session is set (two clicks), nor past it, nor if the balance would fall
+under 200; what was spent is read from the balance, so what the edition spends
+between two measures counts too. The one measure that may pass the ceiling is
+`quotaShape`, and only when the host is certain to refuse it before any model
+runs. The page shows each measure's name and state; what it found goes to the
+console, one `[probe]` line of JSON each, and under the `probe/` keys of the
+app's storage. "Empty the store" removes every key of the app, after a second
+click.
 
 ## Main API surface
 
