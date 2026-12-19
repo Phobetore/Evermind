@@ -56,6 +56,16 @@ async function* ahead<I, T>(items: readonly I[], read: (item: I) => Promise<T>):
   }
 }
 
+/** A storage that gives no answer, or asks to slow down, is waited for, as an export is minutes of reading
+ *  and a phone loses its link for less: asked one small thing again and again, for five minutes with what
+ *  `kv` tries by itself. Counted in tries: a phone that slept meanwhile has asked for nothing. */
+const LOST_PAUSE_MS = 5_000;
+const LOST_TRIES = 40;
+/** How many times one thing is read again with nothing more of it coming, though the storage answers. */
+const READ_AGAIN = 3;
+
+const isLater = (error: unknown) => kindOf(error) === "network" || kindOf(error) === "rate_limited";
+
 /** Gives the page its turn. By a message, as a page in the background has its timers held back to one
  *  a second, then one a minute. */
 export const breath = () => new Promise<void>((resolve) => {
@@ -118,7 +128,8 @@ async function naming(signal?: AbortSignal): Promise<Omit<ExportHeader, "part">>
 
 /** Reads everything, and gives `take` the lines of an export in the order the format has them, each once
  *  the one before was taken; then tells what was read, and what could not be. `signal` stops it with its
- *  reason, as `take` and a storage that gives no answer stop it with theirs: nothing is asked for after. */
+ *  reason, as `take` stops it with its own, and a storage that gives no answer for minutes: nothing is
+ *  asked for after. */
 export async function collect(
   take: (line: ExportRecord) => unknown, onProgress: (at: ExportProgress) => void, signal?: AbortSignal,
 ): Promise<ExportReport> {
@@ -138,8 +149,6 @@ export async function collect(
 async function reading(
   take: (line: ExportRecord) => unknown, onProgress: (at: ExportProgress) => void, signal: AbortSignal,
 ): Promise<ExportReport> {
-  /** For one thing read: what it reads is kept for it alone. */
-  const inPassing = (): kv.Reading => ({ signal, passing: new Map() });
   const said: ExportReport = {
     counts: { settings: 0, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 },
     incomplete: { characters: [], conversations: [] }, unread: { personas: [], characters: [], conversations: [] },
@@ -158,12 +167,58 @@ async function reading(
       .map((item) => ({ id: item.key.slice(prefix.length), metadata: item.metadata })).filter(({ id }) => isId(id));
   const conversations = await listed("c/");
   const [people, cards, writing, app] = await Promise.all([
-    listed("per/"), listed("char/"), kv.asked((gone) => turnRoot.running(gone), { signal }), kv.read<App>(keys.settings, inPassing()),
+    listed("per/"), listed("char/"), kv.asked((gone) => turnRoot.running(gone), { signal }),
+    kv.read<App>(keys.settings, { signal, passing: new Map() }),
   ]);
-  let done = 0;
-  const step = (stage: ExportProgress["stage"], by = 1) =>
-    onProgress({ done: (done += by), total: people.length + cards.length + conversations.length, stage });
-  step("personas", 0);
+  const at: ExportProgress = { done: 0, total: people.length + cards.length + conversations.length, stage: "personas" };
+  const tell = (more: Partial<ExportProgress>) => {
+    Object.assign(at, more);
+    if (!signal.aborted) onProgress({ ...at });
+  };
+  const step = (stage: ExportProgress["stage"]) => tell({ stage, done: at.done + 1 });
+  tell({});
+
+  /** The wait for the storage, one for all that is being read. */
+  let back: Promise<void> | null = null;
+  async function waited(): Promise<void> {
+    tell({ waiting: true });
+    try {
+      for (let tries = 1; ; tries++) {
+        await kv.asked(() => new Promise<void>((resolve) => setTimeout(resolve, LOST_PAUSE_MS)), { signal });
+        try {
+          await kv.listed(keys.settings, { signal });
+          return;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          // Another refusal is an answer.
+          if (!isLater(error)) return;
+          if (tries === LOST_TRIES) throw error;
+        }
+      }
+    } finally {
+      back = null;
+      tell({ waiting: undefined });
+    }
+  }
+  /** Reads one thing, and again once the storage answers when it stopped answering: what was read of it
+   *  is kept for it alone (`kv.Reading`), and only the rest is asked for. */
+  async function patient<T>(read: (asking: kv.Reading) => Promise<T>): Promise<T> {
+    const asking = { signal, passing: new Map<string, unknown>() };
+    let had = 0;
+    for (let left = READ_AGAIN; ; left--) {
+      try {
+        return await read(asking);
+      } catch (error) {
+        if (signal.aborted || !isLater(error)) throw error;
+        if (asking.passing.size > had) {
+          had = asking.passing.size;
+          left = READ_AGAIN;
+        }
+        if (left === 0) throw error;
+        await (back ??= waited());
+      }
+    }
+  }
 
   const pictures = new Pictures();
   const pictured = async (picture: Picture) => {
@@ -178,8 +233,8 @@ async function reading(
   await give(settingsLine(values, ways, people.some(({ id }) => id === offered) ? offered : null));
 
   const personas = new Set<string>();
-  for await (const [{ id }, read] of ahead(people, ({ id }) => unlessUnreadable(() =>
-    pictures.with(inPassing(), async (asking) => (await kv.read<PersonaRoot>(keys.persona(id), asking))?.value ?? null, (root) => root.avatar)))) {
+  for await (const [{ id }, read] of ahead(people, ({ id }) => unlessUnreadable(() => patient((from) =>
+    pictures.with(from, async (asking) => (await kv.read<PersonaRoot>(keys.persona(id), asking))?.value ?? null, (root) => root.avatar))))) {
     if (read === "unreadable") said.unread.personas.push(id);
     else if (read) {
       personas.add(id);
@@ -190,8 +245,8 @@ async function reading(
 
   /** The cards of the file, with their names. */
   const characters = new Map<string, string>();
-  for await (const [{ id }, read] of ahead(cards, ({ id }) => unlessUnreadable(() =>
-    pictures.with(inPassing(), (asking) => wholeCard(id, asking, { withFile: true }), ({ avatar }) => avatar)))) {
+  for await (const [{ id }, read] of ahead(cards, ({ id }) => unlessUnreadable(() => patient((from) =>
+    pictures.with(from, (asking) => wholeCard(id, asking, { withFile: true }), ({ avatar }) => avatar))))) {
     if (read === "unreadable") said.unread.characters.push(id);
     else if (read) {
       const { card, file } = read.got;
@@ -203,13 +258,13 @@ async function reading(
     step("characters");
   }
 
-  const readConversation = (id: string) => pictures.with(inPassing(), async (asking) => {
+  const readConversation = (id: string) => patient((from) => pictures.with(from, async (asking) => {
     // The memory before the story, as a pass reads it: every change it took into account is then in
     // the story read, and it tells no message the story lacks.
     const was = await remembered(id, asking);
     const got = await story.readWhole(id, asking);
     return got && { ...got, memory: await settled(id, was, got.story, asking) };
-  }, (got) => got.story.wallpaper);
+  }, (got) => got.story.wallpaper));
   /** The ids given to the messages and to the facts, of the whole file. */
   const used = { messages: new Set<string>(), facts: new Set<string>() };
   // Its title and its card, which its line in the listing names; one written without says them once read.

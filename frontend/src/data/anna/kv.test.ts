@@ -2191,6 +2191,21 @@ describe("the cache, and lists", () => {
     expect(await a.kv.readAt<Doc>({ ...now, etag: "another" })).toBeNull();
   });
 
+  test("a read in passing that nobody answers is given up after five minutes, and asked for again by who reads; a page's own is waited for", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await a.kv.update<Doc>("doc/k", () => ({ n: 1 }), { create: true });
+    timers((ms) => (ms === 5 * MINUTE ? 50 : ms === 20 * MINUTE ? 60_000 : ms));
+    a.calls.length = 0;
+    a.hook = () => new Promise(() => {});
+    expect(await outcome(a.kv.read("doc/k", { passing: new Map() }))).toMatchObject({ error: { kind: "network" } });
+    expect(await outcome(a.kv.read("fs/k/1", { passing: new Map() }))).toMatchObject({ error: { kind: "network" } });
+    expect(a.calls).toHaveLength(2);
+    expect(await outcome(a.kv.read("doc/k"))).toBe("pending");
+    a.hook = null;
+    expect((await a.kv.read<Doc>("doc/k", { passing: new Map() }))!.value.n).toBe(1);
+  });
+
   test("a root read in passing is not kept, but for a newer value of one this page holds", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

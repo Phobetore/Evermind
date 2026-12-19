@@ -237,11 +237,13 @@ export interface SheetForm { decimal: "point" | "comma" }
 /** What a line of Spending is a line of. */
 export type Cut = "model" | "card" | "conversation" | "use";
 
-/** How far an export is: how many personas, cards and conversations are read, of how many. */
+/** How far an export is: how many personas, cards and conversations are read, of how many. `waiting`:
+ *  the storage gives no answer for now, and the reading goes on by itself once it does. */
 export interface ExportProgress {
   done: number;
   total: number;
   stage: "personas" | "characters" | "conversations";
+  waiting?: boolean;
 }
 
 /** A conversation an export has something to say of, by what its line of the list shows: its title,

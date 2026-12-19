@@ -93,6 +93,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 const TEN_SECONDS = 10_000;
 const FIVE_SECONDS = 5_000;
+const FIVE_MINUTES = 5 * 60_000;
 const TWENTY_MINUTES = 20 * 60_000;
 
 /** Older than `ms`. A clock that was set back makes nothing younger: an age it cannot give is one
@@ -154,16 +155,22 @@ function place(lane: Lane): Promise<() => void> {
   });
 }
 
-/** One call to the storage, its place already held. Nobody answering it within twenty minutes is
- *  nobody answering it: an error without a code, an outcome nobody knows, so that nothing waits for
- *  ever on a call that hangs. */
-async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>): Promise<T> {
+/** A call that hangs: an outcome nobody knows. */
+class Unanswered extends Error {}
+
+/** How long a call is waited for. One read in passing has three others beside it at most, and a link
+ *  that does not carry four values in five minutes carries no export; a page's own may have forty. */
+const withinOf = (lane: Lane) => (lane === "passing" || lane === "light" ? FIVE_MINUTES : TWENTY_MINUTES);
+
+/** One call to the storage, its place already held. Nobody answering it `within` so long is nobody
+ *  answering it: an error without a code, so that nothing waits for ever on a call that hangs. */
+async function onTheLine<T>(s: AnnaStorage, call: (s: AnnaStorage) => Promise<T>, within = TWENTY_MINUTES): Promise<T> {
   let late: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       call(s),
       new Promise<never>((_, reject) => {
-        late = setTimeout(() => reject(new Error("No answer from the storage in twenty minutes.")), TWENTY_MINUTES);
+        late = setTimeout(() => reject(new Unanswered("No answer from the storage in all this time.")), within);
       }),
     ]);
   } finally {
@@ -183,7 +190,7 @@ async function sent<T>(
   const giveBack = await place(lane);
   try {
     if (gone?.()) throw failed("network", "Nobody waits for the answer any longer.");
-    return await onTheLine(s, call);
+    return await onTheLine(s, call, withinOf(lane));
   } finally {
     giveBack();
   }
@@ -192,7 +199,8 @@ async function sent<T>(
 /** A read, a listing, a leaf or a delete, played again as it is after an unknown outcome or a
  *  request to slow down: doing it twice changes nothing. Six times at most, and not once more when
  *  `gone` says that nobody waits for the answer any longer. It is asked again after the pause:
- *  somebody may have come to wait for it meanwhile. */
+ *  somebody may have come to wait for it meanwhile. A read in passing that hung is not: who reads so
+ *  much waits for the storage as a whole, and asks again itself. */
 async function replayed<T>(
   call: (s: AnnaStorage) => Promise<T>,
   gone?: () => boolean,
@@ -207,6 +215,7 @@ async function replayed<T>(
       const code = codeOf(error);
       if (code !== null && code !== "rate_limited") throw error;
       slowedDown = code === "rate_limited";
+      if (error instanceof Unanswered && withinOf(lane) === FIVE_MINUTES) break;
       if (attempt < 6) await pause(200 * attempt);
       if (gone?.()) break;
     }

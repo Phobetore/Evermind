@@ -1028,20 +1028,125 @@ describe("the reading", () => {
     expect(fresh.calls.slice(asked)).toEqual([]);
   });
 
-  test("no answer from the storage stops it: what could not be asked for is never told as missing", async () => {
-    const { w, card: id } = await scene();
-    await told(w, id, turns(w, 0));
-    w.hook = (call, key) => {
-      if (call === "get" && key.startsWith("f/")) w.host.failNext("get", "transport");
-    };
+  /** `work`, its timers made to run at once. `at.ms`: how long it has been by them. */
+  async function hurried<T>(at: { ms: number }, work: () => Promise<T>): Promise<T> {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const reading = expect(taken(w)).rejects.toMatchObject({ kind: "network" });
-      await vi.advanceTimersByTimeAsync(10_000);
-      await reading;
+      let over = false;
+      const mine = work().finally(() => (over = true));
+      mine.catch(() => {});
+      for (; !over; at.ms += 250) {
+        await vi.advanceTimersByTimeAsync(250);
+        // What has no timer, as the turn given to the page, goes on by itself.
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      return await mine;
     } finally {
       vi.useRealTimers();
     }
+  }
+
+  test("a storage that stops answering is waited for, wherever the reading is, and only what is left is asked for", { timeout: 120_000 }, async () => {
+    const dump = await full();
+    const whole = (await taken(await windowOn(FakeStore.load(dump)))).lines;
+    for (const stage of ["get per/", "get media/", "get char/", "get lore/", "get f/", "get fs/", "get c/", "get m/", "get v/"]) {
+      for (const code of ["transport", "rate_limited"]) {
+        const w = await windowOn(FakeStore.load(dump));
+        await w.data.settings.get();
+        const at = { ms: 0 };
+        let since = Infinity;
+        let reached = 0;
+        w.hook = (call, key) => {
+          // At the third, so that something of that kind was read before.
+          if (`${call} ${key}`.startsWith(stage) && ++reached === 3) since = at.ms;
+          if (at.ms - since >= 0 && at.ms - since < 120_000) w.host.failNext(call, code);
+        };
+        const answered: string[] = [];
+        w.host.afterCall = (call, key) => void (call === "get" && answered.push(key));
+        w.calls.length = 0;
+        const { lines, steps } = await hurried(at, () => taken(w));
+        expect(lines, stage).toEqual(whole);
+        // One wait for all that was being read: two minutes of it, at six tries every eight seconds.
+        expect(count(w, "list", /^set\/app/), stage).toBeLessThan(100);
+        expect(since, stage).toBeLessThan(Infinity);
+        const leaves = answered.filter((key) => /^(media|lore|notes|greet|card|ff|fs|m|v)\//.test(key));
+        expect(leaves.length, stage).toBe(new Set(leaves).size);
+        // Said while it waits, and no longer once it reads again.
+        expect(steps.some(({ waiting }) => waiting), stage).toBe(true);
+        expect(steps.at(-1), stage).toEqual({ done: steps.at(-1)!.total, total: steps.at(-1)!.total, stage: "conversations" });
+        expect(steps.map(({ done }) => done), stage).toEqual(steps.map(({ done }) => done).sort((a, b) => a - b));
+      }
+    }
+  });
+
+  test("a link lost again and again brings it all, as long as something comes each time", { timeout: 30_000 }, async () => {
+    const { w, card: id } = await scene();
+    const said = Array.from({ length: 12 }, (_, n) => `${n}:`.padEnd(180_000, "p"));
+    await told(w, id, turns(w, 11).map((m, n) => ({ ...m, variants: [said[n]] })));
+    const fresh = await anew(w);
+    // One page comes, then nothing for ten seconds: more cuts than a thing that never comes is asked for.
+    const at = { ms: 0 };
+    let until = 0;
+    let came = 0;
+    fresh.hook = (call, key) => {
+      if (at.ms < until) fresh.host.failNext(call, "transport");
+      else if (call === "get" && key.startsWith("m/") && ++came) until = at.ms + 10_000;
+    };
+    const { lines } = await hurried(at, () => taken(fresh));
+    expect(of(lines, "message").map((m) => m.variants[0])).toEqual(said);
+    expect(came).toBeGreaterThan(5);
+  });
+
+  test("one that gives no answer for five minutes stops it: what could not be asked for is never told as missing", async () => {
+    const { w, card: id } = await scene();
+    await told(w, id, turns(w, 0));
+    const at = { ms: 0 };
+    let since = Infinity;
+    w.hook = (call, key) => {
+      if (since === Infinity && key.startsWith("f/")) since = at.ms;
+      if (since < Infinity) w.host.failNext(call, "transport");
+    };
+    await expect(hurried(at, () => taken(w))).rejects.toMatchObject({ kind: "network" });
+    expect(at.ms - since).toBeGreaterThan(5 * 60_000);
+    expect(at.ms - since).toBeLessThan(6 * 60_000);
+  });
+
+  test("a storage that answers all but one thing is not waited for", async () => {
+    const { w, card: id } = await scene();
+    await told(w, id, turns(w, 0));
+    const at = { ms: 0 };
+    w.hook = (call, key) => {
+      if (call === "get" && key.startsWith("f/")) w.host.failNext("get", "transport");
+    };
+    await expect(hurried(at, () => taken(w))).rejects.toMatchObject({ kind: "network" });
+    expect(at.ms).toBeLessThan(60_000);
+  });
+
+  test("a stop is heard at once while it waits, and nothing more is asked for", async () => {
+    const { w, card: id } = await scene();
+    await told(w, id, turns(w, 0));
+    let lost = false;
+    w.hook = (call, key) => {
+      if ((lost ||= key.startsWith("f/"))) w.host.failNext(call, "transport");
+    };
+    const why = new Error("Stopped.");
+    const stop = new AbortController();
+    const steps: (boolean | undefined)[] = [];
+    let asked = 0;
+    await hurried({ ms: 0 }, async () => {
+      await expect(w.exporter.collect(() => {}, ({ waiting }) => {
+        steps.push(waiting);
+        if (waiting) setTimeout(() => {
+          asked = w.calls.length;
+          stop.abort(why);
+        }, 1_000);
+      }, stop.signal)).rejects.toBe(why);
+      await new Promise((resolve) => setTimeout(resolve, 60_000));
+    });
+    expect(asked).toBeGreaterThan(0);
+    expect(w.calls).toHaveLength(asked);
+    // Nobody is told of the end of a wait nobody has any more.
+    expect(steps.at(-1)).toBe(true);
   });
 
   test("the page gets its turn between two conversations", async () => {

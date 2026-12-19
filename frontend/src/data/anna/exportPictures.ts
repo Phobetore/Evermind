@@ -52,8 +52,13 @@ export class Pictures {
   private async of(stored: Stored | null | undefined, asking: kv.Reading): Promise<Picture> {
     const name = typeof stored?.media === "string" && stored.media ? stored.media : null;
     if (!name) return { name: null, id: null, line: null };
-    if (!this.known.has(name)) this.known.set(name, lineOf(name, asking).then((line) => ({ id: line?.id ?? null, line })));
-    return { name, ...(await this.known.get(name)!) };
+    let read = this.known.get(name);
+    if (!read) {
+      this.known.set(name, (read = lineOf(name, asking).then((line) => ({ id: line?.id ?? null, line }))));
+      // One the storage gave no answer for is asked for again by who comes back for it.
+      read.catch(() => this.known.delete(name));
+    }
+    return { name, ...(await read) };
   }
 
   /** What `read` gives, with the picture its root names. When that picture is not there, all of it is
