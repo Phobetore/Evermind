@@ -574,10 +574,9 @@ for (const locale of ["en", "fr", "de", "es"]) {
           await expect(report.getByText(say(line), { exact: true })).toBeVisible();
         }
         expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${root}px`);
-        // The window scrolls: what is under its edge is reached, what is past its side is not. And a
-        // word of a sentence may be cut at the end of its line.
+        // A word of a sentence may be cut at the end of its line.
         const past = (await misfits(page, "dialog", { words: true }))
-          .filter((line) => !/are hidden by their box$|broken in the middle/.test(line));
+          .filter((line) => !line.includes("broken in the middle"));
         expect.soft(past, `${size.width}px`).toEqual([]);
       }
     } finally {
