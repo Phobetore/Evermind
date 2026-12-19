@@ -107,15 +107,13 @@ test("Remember reads the newest turns, and Condense merges the older facts into 
       }
     };
     const queue = (script: unknown) => {
-      const { store, save } = window.evermindFake!;
-      store.pull();
-      store.model.queue("complete", script as never);
-      save();
+      const { store, change } = window.evermindFake!;
+      return change(() => store.model.queue("complete", script as never));
     };
-    queue(answer(nine, "So far."));
+    await queue(answer(nine, "So far."));
     await data.memories.extract(id);
     await talk(["And then?", "Then the boat."]);
-    queue(answer([], "Then."));
+    await queue(answer([], "Then."));
     await data.memories.extract(id);
     await talk(["And after?", "The storm."]);
   }, { id: convo.id, nine });

@@ -10,6 +10,9 @@ export const MODEL = "anna-e2e:model";
 export const KEEP = "anna-e2e:keep";
 /** Ms the server's clock is ahead of the page's. */
 export const AHEAD = "anna-e2e:ahead";
+/** Before the id of a window whose page went: when it did, by the server's clock, until a tab notes it
+ *  in the store. */
+export const CLOSED = "anna-e2e:closed:";
 /** In the test page's sessionStorage: the id of its window, kept across a reload, new in a new
  *  tab. An imitation of the host's: the edition never reads it. */
 export const WINDOW = "anna-e2e:window";

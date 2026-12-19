@@ -161,13 +161,7 @@ export async function scriptModel(page: Page, kind: ModelCall, scripts: Script[]
   await onOrigin(page);
   await page.evaluate(({ key, kind, scripts }) => {
     const fake = window.evermindFake;
-    if (fake) {
-      // Read again first: another tab may have taken a script since this one last looked.
-      fake.store.pull();
-      fake.store.model.queue(kind, ...scripts);
-      fake.save();
-      return;
-    }
+    if (fake) return fake.change(() => fake.store.model.queue(kind, ...scripts));
     const waiting = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown[]>;
     waiting[kind] = [...(waiting[kind] ?? []), ...scripts];
     localStorage.setItem(key, JSON.stringify(waiting));

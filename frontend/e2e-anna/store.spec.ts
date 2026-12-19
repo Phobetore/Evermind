@@ -16,6 +16,54 @@ test("a store of a version this build does not know shows why, not a blank page"
   await changeStore(page, (entries) => expect(entries.get("meta/schema")!.value).toEqual({ version: 2 }));
 });
 
+test("two tabs that write at the same instant lose nothing of each other, and one that goes meanwhile is noted", async ({ page, context }) => {
+  const a = await tab(page);
+  const b = await tab(await context.newPage());
+  const write = (one: Page, name: string) => one.evaluate(async (name) => {
+    const { host } = window.evermindFake!;
+    for (let i = 0; i < 40; i++) await host.storage.set({ key: `probe/${name}-${i}`, value: i });
+  }, name);
+  const c = await tab(await context.newPage());
+  const gone = await c.evaluate(() => window.evermindFake!.host.id);
+  await Promise.all([write(a, "a"), write(b, "b"), c.goto("about:blank")]);
+  expect((await storedKeys(a)).filter((key) => key.startsWith("probe/"))).toHaveLength(80);
+  // Its sessions die some time after: the host heard it go.
+  await write(a, "after");
+  expect(await a.evaluate(() => JSON.parse(window.evermindFake!.store.dump()).model.closedAt)).toEqual([[gone, expect.any(Number)]]);
+});
+
+test("a conversation whose turn's record is broken opens on its story, and its next message gets its reply", async ({ page }) => {
+  const convo = await makeConversation(page);
+  for (const value of [{ turn: { run_id: "x" }, last: null }, { turn: { run_id: 5, partial: null }, last: { kind: 42 } }]) {
+    await open(page, "/");
+    await changeStore(page, (entries) => entries.set(`t/${convo.id}`, entry(value)));
+    await open(page, `/chat/${convo.id}`);
+    await page.reload();
+    await expect(page.locator("[data-message-id]").first()).toContainText("The door was already open.");
+    await expect(page.getByText("Something went wrong.")).toHaveCount(0);
+    const replies = page.locator(".msg-body").filter({ hasText: "Hello." });
+    const before = await replies.count();
+    await page.locator("textarea").first().fill("Who is there?");
+    await page.getByTitle("Send", { exact: true }).click();
+    await expect(replies).toHaveCount(before + 1);
+  }
+});
+
+test("a message refused by a full storage says why, and its words stay in the box", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await open(page, `/chat/${convo.id}`);
+  await page.evaluate(() => {
+    const { store, change } = window.evermindFake!;
+    return change(() => (store.quota = 1));
+  });
+  const box = page.locator("textarea").first();
+  await box.fill("Who is there?");
+  await page.getByTitle("Send", { exact: true }).click();
+  await expect(page.getByText("Your storage is full.").first()).toBeVisible();
+  await expect(box).toHaveValue("Who is there?");
+  await expect(page.locator("[data-message-id]")).toHaveCount(1);
+});
+
 test("what an interrupted write left two days ago is gone after the app is opened", async ({ page }) => {
   const convo = await makeConversation(page);
   const DAY = 24 * 60 * 60 * 1000;

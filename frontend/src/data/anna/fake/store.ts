@@ -113,8 +113,9 @@ export class FakeStore {
   /** When set, each call waits for the test to let it through. */
   hold = false;
   /** Where the store is kept when several pages share it, as the tabs of a browser test do: read
-   *  again before each call has its effect, written after each call that may have changed it. */
-  shared: { read(): string | null; write(dump: string): void } | null = null;
+   *  again before each call has its effect, written after each call that may have changed it.
+   *  `alone`: runs that with no other page between the two, as a server takes one call at a time. */
+  shared: { read(): string | null; write(dump: string): void; alone?<T>(work: () => T): Promise<T> } | null = null;
   /** The text last read from `shared` or written to it. */
   private synced: string | null = null;
 
@@ -219,6 +220,13 @@ export class FakeStore {
       // A refused call may have changed things too: a script taken off its line, a session named.
       if (call !== "get" && call !== "list") this.push();
     }
+  }
+
+  /** @internal `apply`, with no other page of a shared store between what it reads and what it
+   *  writes. At once where nothing is shared. */
+  alone(call: Call, args: Record<string, unknown>, window: string): unknown {
+    const work = () => this.apply(call, args, window);
+    return this.shared?.alone && call !== "get" && call !== "list" ? this.shared.alone(work) : work();
   }
 
   private applied(call: Call, args: Record<string, unknown>, window: string): unknown {
@@ -463,7 +471,8 @@ export class FakeHost implements AnnaHost {
     let result: unknown;
     let error: unknown = null;
     try {
-      result = this.store.apply(call, args, this.id);
+      const applied = this.store.alone(call, args, this.id);
+      result = applied instanceof Promise ? await applied : applied;
     } catch (e) {
       error = e;
     }
