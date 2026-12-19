@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { sumUp } from "./amounts";
+import { Sum, sumUp, type Exact } from "./amounts";
 import { prng } from "./fake/storm";
 
 /** What calls cost at prices with decimals, from a seed: a few, or a year of them. */
@@ -36,6 +36,24 @@ describe("amounts added up", () => {
       expect(sumUp(shuffled), `seed ${seed}`).toBe(sumUp(amounts));
       expect(sumUp([...amounts].sort((a, b) => a - b)), `seed ${seed}`).toBe(sumUp([...amounts].sort((a, b) => b - a)));
     }
+  });
+
+  test("come to the same once some were added up apart and kept, where rounded sums of them do not", () => {
+    let off = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const amounts = drawn(seed);
+      const keys: Exact[] = [];
+      for (let from = 0; from < amounts.length; from += 7) {
+        const key = new Sum();
+        for (const amount of amounts.slice(from, from + 7)) key.add(amount);
+        keys.push(JSON.parse(JSON.stringify(key.exact)));
+      }
+      const all = new Sum();
+      for (const key of keys) all.addExact(key);
+      expect(all.total, `seed ${seed}`).toBe(trueSum(amounts));
+      if (sumUp(keys.map(([sum]) => sum)) !== trueSum(amounts)) off++;
+    }
+    expect(off).toBeGreaterThan(0);
   });
 
   test("come to nothing when there is none", () => {

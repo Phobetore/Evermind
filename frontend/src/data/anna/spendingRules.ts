@@ -8,9 +8,9 @@ import type {
   SpendingModelLine, SpendingRest, SpendingUse, SpentTotal,
 } from "@/types";
 import type { Cut } from "../types";
-import { Sum, sumUp } from "./amounts";
+import { NOTHING, Sum, sumUp, type Exact } from "./amounts";
 import { serverMs } from "./clock";
-import { ENERGY, RUNNING_AT_MOST_MS, type Line } from "./spendLines";
+import { ENERGY, RUNNING_AT_MOST_MS, type Line, type State } from "./spendLines";
 
 /** Up to a month goes by day; beyond, a day would be too thin a bar on a phone. */
 const DAYS_BY_DAY = 31;
@@ -27,7 +27,7 @@ const SERVICE = "Anna";
 const DAY_MS = 86_400_000;
 // Days are counted on UTC's calendar, which has no day of 23 or 25 hours.
 const utc = (day: string) => Date.parse(`${day}T00:00:00Z`);
-const daysAfter = (day: string, days: number) => new Date(utc(day) + days * DAY_MS).toISOString().slice(0, 10);
+export const daysAfter = (day: string, days: number) => new Date(utc(day) + days * DAY_MS).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) => (utc(to) - utc(from)) / DAY_MS;
 
 /** A zone, and how far its clocks are from UTC through each day of UTC, in milliseconds; null for a
@@ -104,7 +104,7 @@ export type Since = { at: string; day: string };
 
 /** When counting began as it was noted, or an older call still kept, even one still running; never
  *  later than now, for a clock set back. */
-export function sinceOf(lines: readonly Line[], noted: string | null, now: string, zone: string): Since {
+export function sinceOf(lines: readonly Pick<Line, "started_at">[], noted: string | null, now: string, zone: string): Since {
   const at = lines.reduce((oldest, line) => (line.started_at < oldest ? line.started_at : oldest), noted !== null && noted < now ? noted : now);
   return { at, day: dayOf(at, zone) };
 }
@@ -152,16 +152,52 @@ export type Things = {
   models: ReadonlyMap<string, { name: string; service_name: string; model: string | null }>;
 };
 
+/** Some calls alike in all that a sum tells apart: one call, or those of a key added up together when
+ *  it was written. Every sum is made of them, so that a period read from the keys' own sums is the one
+ *  its lines would make. */
+export type Tally = {
+  day: string;
+  use: SpendingUse; state: State;
+  model_id: string; card_id: string | null; conversation_id: string | null;
+  /** The writing of a card not saved yet. */
+  draft: boolean;
+  calls: number; retried: number; tokens_in: number; tokens_out: number;
+  /** What they cost, and of it what the host said and what was worked out from counts that are
+   *  themselves estimated. */
+  cost: Exact; reported: Exact; estimated: Exact;
+  /** When the latest of them began, and the names copied then. */
+  last: string;
+  model_name: string | null; card_name: string | null; card_kind: Kind | null;
+  conversation_title: string | null; conversation_card: string | null;
+};
+
 const spentOn = (line: Line): number => line.cost ?? 0;
-/** A price that came to exactly nothing: never an amount. */
-const isFree = (line: Line) => line.cost_source !== "none" && spentOn(line) === 0;
-/** Read something, and no price for it. A refusal read nothing. */
-const isUnpriced = (line: Line) => line.cost_source === "none" && line.outcome !== "refused";
-/** The writing of a card not saved yet. */
-const isDraft = (line: Line) => line.card_id === null && line.purpose === "card" && line.job_id !== null;
-const isReply = (line: Line) => line.purpose === "reply" || line.purpose === "regenerate" || line.purpose === "continue";
+const REPLIES: readonly SpendingUse[] = ["reply", "regenerate", "continue"];
+const isReply = ({ use }: { use: SpendingUse }) => REPLIES.includes(use);
 /** A memory pass and a condensation are both memory. */
-const useOf = (line: Line): SpendingUse => (line.purpose === "consolidation" ? "memory" : line.purpose);
+const usedFor = (line: Line): SpendingUse => (line.purpose === "consolidation" ? "memory" : line.purpose);
+
+function stateOf(line: Line): State {
+  if (line.cost_source === "none") return line.outcome === "refused" ? "refused" : "unpriced";
+  return spentOn(line) === 0 ? "free" : "paid";
+}
+
+/** One call, as the sums count it. */
+export function tallyOf(line: Line): Tally {
+  const cost: Exact = [spentOn(line), 0];
+  return {
+    day: line.day,
+    use: usedFor(line), state: stateOf(line),
+    model_id: line.model_id, card_id: line.card_id, conversation_id: line.conversation_id,
+    draft: line.card_id === null && line.purpose === "card" && line.job_id !== null,
+    calls: 1, retried: line.attempt >= 1 ? 1 : 0, tokens_in: line.tokens_in, tokens_out: line.tokens_out,
+    cost, reported: line.cost_source === "reported" ? cost : NOTHING,
+    estimated: line.cost_source === "computed" && line.tokens_source !== "server" ? cost : NOTHING,
+    last: line.started_at,
+    model_name: line.model_name, card_name: line.card_name, card_kind: line.card_kind,
+    conversation_title: line.conversation_title, conversation_card: line.card_name,
+  };
+}
 
 /** An amount to the millionth, as the server rounds it: one half way goes to the even digit. */
 const rounded = (amount: number) => pyRound(amount, 6);
@@ -171,44 +207,42 @@ type Added = {
   cost: number; calls: number; replies: number; retried: number; free: number;
   unpriced: number; unpriced_in: number; unpriced_out: number; tokens_in: number; tokens_out: number;
   /** The latest of them, whose copied names are the ones shown; null when there is none. */
-  latest: Line | null;
+  latest: Tally | null;
 };
 
-function sumOf(lines: readonly Line[]): Added {
+function sumOf(tallies: readonly Tally[]): Added {
   const cost = new Sum();
   const sum: Added = {
-    cost: 0, calls: lines.length, replies: 0, retried: 0, free: 0, unpriced: 0, unpriced_in: 0, unpriced_out: 0, tokens_in: 0, tokens_out: 0,
-    latest: null,
+    cost: 0, calls: 0, replies: 0, retried: 0, free: 0, unpriced: 0, unpriced_in: 0, unpriced_out: 0, tokens_in: 0, tokens_out: 0, latest: null,
   };
-  for (const line of lines) {
-    cost.add(spentOn(line));
-    sum.tokens_in += line.tokens_in;
-    sum.tokens_out += line.tokens_out;
-    if (isReply(line)) sum.replies++;
-    if (line.attempt >= 1) sum.retried++;
-    if (isFree(line)) sum.free++;
-    if (isUnpriced(line)) {
-      sum.unpriced++;
-      sum.unpriced_in += line.tokens_in;
-      sum.unpriced_out += line.tokens_out;
+  for (const tally of tallies) {
+    cost.addExact(tally.cost);
+    sum.calls += tally.calls;
+    sum.retried += tally.retried;
+    sum.tokens_in += tally.tokens_in;
+    sum.tokens_out += tally.tokens_out;
+    if (isReply(tally)) sum.replies += tally.calls;
+    if (tally.state === "free") sum.free += tally.calls;
+    if (tally.state === "unpriced") {
+      sum.unpriced += tally.calls;
+      sum.unpriced_in += tally.tokens_in;
+      sum.unpriced_out += tally.tokens_out;
     }
-    if (sum.latest === null || line.started_at > sum.latest.started_at) sum.latest = line;
+    if (sum.latest === null || tally.last > sum.latest.last) sum.latest = tally;
   }
   return { ...sum, cost: cost.total };
 }
 
-const spentBy = (lines: readonly Line[], counts: (line: Line) => boolean): number => rounded(sumOf(lines.filter(counts)).cost);
-
 /** The calls of one thing: its id, what they add up to, and the latest of them. */
-type Group<K> = Added & { id: K; latest: Line };
+type Group<K> = Added & { id: K; latest: Tally };
 
-function groupsOf<K>(lines: readonly Line[], idOf: (line: Line) => K): Group<K>[] {
-  const own = new Map<K, Line[]>();
-  for (const line of lines) {
-    const id = idOf(line);
+function groupsOf<K>(tallies: readonly Tally[], idOf: (tally: Tally) => K): Group<K>[] {
+  const own = new Map<K, Tally[]>();
+  for (const tally of tallies) {
+    const id = idOf(tally);
     const kept = own.get(id);
-    if (kept) kept.push(line);
-    else own.set(id, [line]);
+    if (kept) kept.push(tally);
+    else own.set(id, [tally]);
   }
   return [...own].map(([id, its]) => ({ ...sumOf(its), id }) as Group<K>);
 }
@@ -225,8 +259,9 @@ function byId(a: string | null, b: string | null): number {
   return a.length - b.length;
 }
 
-const byStart = (a: Line, b: Line) => (a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0);
-const latestFirst = (a: Group<unknown>, b: Group<unknown>) => byStart(b.latest, a.latest);
+const inTime = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const byStart = (a: Line, b: Line) => inTime(a.started_at, b.started_at);
+const latestFirst = (a: Group<unknown>, b: Group<unknown>) => inTime(b.latest.last, a.latest.last);
 
 /** By what was spent, to the last bit, then by how often, then the latest first: the same order each
  *  time. */
@@ -238,7 +273,7 @@ const dearestFirst = (groups: Group<string>[]): Group<string>[] =>
   groups.sort((a, b) => b.cost - a.cost || latestFirst(a, b) || byId(a.id, b.id));
 
 /** The name of a model, its service, and whether it is gone, by its latest call. */
-function modelOf(latest: Line, things: Things): { name: string | null; service: string; deleted: boolean } {
+function modelOf(latest: Tally, things: Things): { name: string | null; service: string; deleted: boolean } {
   const today = things.models.get(latest.model_id);
   return { name: today?.name ?? latest.model_name, service: today?.service_name ?? SERVICE, deleted: today === undefined };
 }
@@ -252,16 +287,16 @@ function cutAt<K>(groups: Group<K>[], listed: number): [Group<K>[], SpendingRest
     : null];
 }
 
-function usesOf(lines: readonly Line[]): Spending["uses"] {
-  return groupsOf(lines, useOf)
+function usesOf(tallies: readonly Tally[]): Spending["uses"] {
+  return groupsOf(tallies, (tally) => tally.use)
     .sort((a, b) => b.cost - a.cost || b.calls - a.calls || byId(a.id, b.id))
     .map((g) => [g.id, rounded(g.cost), g.calls, g.retried, g.unpriced, g.unpriced_in, g.unpriced_out, g.free]);
 }
 
-function cardsOf(lines: readonly Line[], things: Things, listed: number): [Spending["cards"], SpendingRest | null] {
+function cardsOf(tallies: readonly Tally[], things: Things, listed: number): [Spending["cards"], SpendingRest | null] {
   // A draft of a card not saved yet has no card: all of them are one line, "New card".
-  const ofCards = lines.filter((line) => line.card_id !== null || isDraft(line));
-  const [dearest, rest] = cutAt(ranked(groupsOf(ofCards, (line) => line.card_id)), listed);
+  const ofCards = tallies.filter((tally) => tally.card_id !== null || tally.draft);
+  const [dearest, rest] = cutAt(ranked(groupsOf(ofCards, (tally) => tally.card_id)), listed);
   return [dearest.map((g) => {
     const card = g.id === null ? undefined : things.characters.get(g.id);
     return [
@@ -271,55 +306,61 @@ function cardsOf(lines: readonly Line[], things: Things, listed: number): [Spend
   }), rest];
 }
 
-function conversationsOf(lines: readonly Line[], things: Things, listed: number): [Spending["conversations"], SpendingRest | null] {
-  const own = lines.filter((line) => line.conversation_id !== null);
-  const [dearest, rest] = cutAt(ranked(groupsOf(own, (line) => line.conversation_id!)), listed);
+function conversationsOf(tallies: readonly Tally[], things: Things, listed: number): [Spending["conversations"], SpendingRest | null] {
+  const own = tallies.filter((tally) => tally.conversation_id !== null);
+  const [dearest, rest] = cutAt(ranked(groupsOf(own, (tally) => tally.conversation_id!)), listed);
   return [dearest.map((g) => {
     const conversation = things.conversations.get(g.id);
     const card = conversation && things.characters.get(conversation.character_id);
     return [
-      g.id, conversation?.title ?? g.latest.conversation_title, card?.name ?? g.latest.card_name, rounded(g.cost), g.calls,
+      g.id, conversation?.title ?? g.latest.conversation_title, card?.name ?? g.latest.conversation_card, rounded(g.cost), g.calls,
       g.unpriced, g.unpriced_in, g.unpriced_out, g.free === g.calls, conversation === undefined,
     ];
   }), rest];
 }
 
-/** Where the money of some calls comes from. */
-const sourcesOf = (lines: readonly Line[]): Spending["sources"] => ({
-  reported: spentBy(lines, (line) => line.cost_source === "reported"),
-  computed_read: spentBy(lines, (line) => line.cost_source === "computed"),
-  // Nobody types a price here.
+const addedUp = (amounts: Exact[]): number => rounded(sumUp(amounts.flat()));
+const less = ([amount, rest]: Exact): Exact => [-amount, -rest];
+
+/** Where the money of some calls comes from: the host said it, or it was worked out at the price of its
+ *  list. Nobody types a price here. */
+const sourcesOf = (tallies: readonly Tally[]): Spending["sources"] => ({
+  reported: addedUp(tallies.map((tally) => tally.reported)),
+  computed_read: addedUp(tallies.flatMap((tally) => [tally.cost, less(tally.reported)])),
   computed_typed: 0,
-  estimated: spentBy(lines, (line) => line.cost_source === "computed" && line.tokens_source !== "server"),
+  estimated: addedUp(tallies.map((tally) => tally.estimated)),
 });
 
 /** The bars of a period: the replies, and the rest. */
-function barsOf(lines: readonly Line[], { step, buckets }: Period): Spending["series"]["points"] {
+function barsOf(tallies: readonly Tally[], { step, buckets }: Period): Spending["series"]["points"] {
   const bars = buckets.map(() => ({ replies: new Sum(), other: new Sum() }));
-  for (const line of lines) {
-    const bar = bars[Math.floor(daysBetween(buckets[0][0], line.day) / (step === "day" ? 1 : 7))];
-    (isReply(line) ? bar.replies : bar.other).add(spentOn(line));
+  for (const tally of tallies) {
+    const bar = bars[Math.floor(daysBetween(buckets[0][0], tally.day) / (step === "day" ? 1 : 7))];
+    (isReply(tally) ? bar.replies : bar.other).addExact(tally.cost);
   }
   return bars.map(({ replies, other }, n) => [buckets[n][0], rounded(replies.total), rounded(other.total)]);
 }
 
-const within = ([first, last]: Days) => (line: Line) => line.day >= first && line.day <= last;
+const within = ([first, last]: Days) => ({ day }: { day: string }) => day >= first && day <= last;
 /** A call under way is not counted until it ends. */
 const isOver = (line: Line) => line.outcome !== "running";
+const talliesOf = (lines: readonly Line[]): Tally[] => lines.filter(isOver).map(tallyOf);
 
 /** The sums of a period. The filter of one model narrows the uses, the characters and the
  *  conversations, and gives its own total; the total, the period before, the bars, the models and the
  *  free ones always count everything. */
-export function summaryOf(lines: readonly Line[], things: Things, period: Period, model: string | null, listed = LISTED): Spending {
-  const over = lines.filter(isOver);
+export const summaryOf = (lines: readonly Line[], things: Things, period: Period, model: string | null, listed = LISTED): Spending =>
+  summaryOfTallies(talliesOf(lines), things, period, model, listed);
+
+export function summaryOfTallies(over: readonly Tally[], things: Things, period: Period, model: string | null, listed = LISTED): Spending {
   const counted = over.filter(within(period.covers));
   const all = sumOf(counted);
-  const outside = sumOf(counted.filter((line) => !isReply(line)));
+  const outside = sumOf(counted.filter((tally) => !isReply(tally)));
   // None for days that end before counting began: nothing of them was ever counted, and "nothing"
   // would not be true.
   const before = period.previous !== null && period.covers[0] > period.since.day ? sumOf(over.filter(within(period.previous))) : null;
-  const own = model === null ? counted : counted.filter((line) => line.model_id === model);
-  const modelsOf = (some: Line[]) => groupsOf(some, (line) => line.model_id);
+  const own = model === null ? counted : counted.filter((tally) => tally.model_id === model);
+  const modelsOf = (some: Tally[]) => groupsOf(some, (tally) => tally.model_id);
   const [cards, cards_rest] = cardsOf(own, things, listed);
   const [conversations, conversations_rest] = conversationsOf(own, things, listed);
   return {
@@ -332,12 +373,12 @@ export function summaryOf(lines: readonly Line[], things: Things, period: Period
     outside_replies: { cost: rounded(outside.cost), calls: outside.calls, unpriced_calls: outside.unpriced, free_calls: outside.free },
     uses: usesOf(own),
     series: { step: period.step, points: barsOf(counted, period) },
-    models: dearestFirst(modelsOf(counted.filter((line) => !isFree(line)))).map((g) => {
+    models: dearestFirst(modelsOf(counted.filter((tally) => tally.state !== "free"))).map((g) => {
       const { name, service, deleted } = modelOf(g.latest, things);
       // No key of one's own here, and nobody else who bills a part of a call.
       return [g.id, name, service, rounded(g.cost), 0, null, g.calls, g.replies, g.tokens_in, g.tokens_out, g.unpriced, deleted];
     }),
-    free: modelsOf(counted.filter(isFree))
+    free: modelsOf(counted.filter((tally) => tally.state === "free"))
       .sort((a, b) => b.tokens_in - a.tokens_in || latestFirst(a, b) || byId(a.id, b.id))
       .map((g) => {
         const { name, service } = modelOf(g.latest, things);
@@ -354,26 +395,30 @@ export type TotalAsked = { model?: string; card?: string; conversation?: string;
 
 /** What one model, one character or one conversation cost, for the line on its own page. `free`: it was
  *  called, and never for money. */
-export function totalOf(lines: readonly Line[], { model, card, conversation, days, today }: TotalAsked): SpentTotal {
+export const totalOf = (lines: readonly Line[], asked: TotalAsked): SpentTotal => totalOfTallies(talliesOf(lines), asked);
+
+export function totalOfTallies(over: readonly Tally[], { model, card, conversation, days, today }: TotalAsked): SpentTotal {
   const first = days === 30 ? daysAfter(today, -29) : "";
-  const sum = sumOf(lines.filter((line) => isOver(line) && line.day >= first
-    && (model === undefined || line.model_id === model)
-    && (card === undefined || line.card_id === card)
-    && (conversation === undefined || line.conversation_id === conversation)));
+  const sum = sumOf(over.filter((tally) => tally.day >= first
+    && (model === undefined || tally.model_id === model)
+    && (card === undefined || tally.card_id === card)
+    && (conversation === undefined || tally.conversation_id === conversation)));
   return { total: rounded(sum.cost), currency: ENERGY, calls: sum.calls, unpriced_calls: sum.unpriced, free: sum.calls > 0 && sum.free === sum.calls };
 }
 
 /** The uses of a detail, which says what had no price by its count alone. */
-const usesInDetail = (lines: readonly Line[]): SpendingDetailOfModel["uses"] =>
-  usesOf(lines).map(([use, cost, calls, retried, unpriced, , , free]) => [use, cost, calls, retried, unpriced, free]);
+const usesInDetail = (tallies: readonly Tally[]): SpendingDetailOfModel["uses"] =>
+  usesOf(tallies).map(([use, cost, calls, retried, unpriced, , , free]) => [use, cost, calls, retried, unpriced, free]);
 
 /** The models that served some calls, the dearest first. */
-const modelsIn = (lines: readonly Line[], things: Things): SpendingModelLine[] =>
-  dearestFirst(groupsOf(lines, (line) => line.model_id))
+const modelsIn = (tallies: readonly Tally[], things: Things): SpendingModelLine[] =>
+  dearestFirst(groupsOf(tallies, (tally) => tally.model_id))
     .map((g) => [g.id, modelOf(g.latest, things).name, rounded(g.cost), g.calls, g.unpriced, g.free === g.calls]);
 
 /** A whole reply whose cost is known. */
-const isMeasured = (line: Line) => isReply(line) && line.outcome === "whole" && line.cost_source !== "none";
+const isMeasured = (line: Line) => isReply({ use: usedFor(line) }) && line.outcome === "whole" && line.cost_source !== "none";
+/** What some calls cost, each counted once. */
+const costOfAll = (lines: readonly Line[]) => sumUp(lines.map(spentOn));
 
 /** What a model's last 100 whole replies cost, made a hundred, from 20 of them, whenever they were
  *  written; null for a model that is gone. One written under an id the model no longer goes by was
@@ -385,12 +430,13 @@ function per100Of(lines: readonly Line[], key: string, things: Things): Per100 |
     .filter((line) => line.model_id === key && isMeasured(line) && (today.model === null || line.model_asked === today.model))
     .sort((a, b) => byStart(b, a)).slice(0, MEASURED_OVER);
   if (replies.length < MEASURED_FROM) return null;
-  return { cost: rounded((sumOf(replies).cost * 100) / replies.length), n: replies.length, typed: false };
+  return { cost: rounded((costOfAll(replies) * 100) / replies.length), n: replies.length, typed: false };
 }
 
 function detailOfModel(lines: readonly Line[], own: Line[], things: Things, key: string, listed: number): SpendingDetailOfModel {
-  const sum = sumOf(own);
-  const [cards, cards_rest] = cardsOf(own, things, listed);
+  const tallies = own.map(tallyOf);
+  const sum = sumOf(tallies);
+  const [cards, cards_rest] = cardsOf(tallies, things, listed);
   const { name, service, deleted } = modelOf(sum.latest!, things);
   return {
     name, service_name: service, deleted,
@@ -399,14 +445,14 @@ function detailOfModel(lines: readonly Line[], own: Line[], things: Things, key:
     per100: per100Of(lines, key, things),
     cost: rounded(sum.cost), calls: sum.calls, unpriced_calls: sum.unpriced,
     tokens: { in: sum.tokens_in, out: sum.tokens_out, cached: 0, reasoning: own.reduce((all, line) => all + (line.tokens_reasoning ?? 0), 0) },
-    sources: sourcesOf(own),
-    uses: usesInDetail(own),
+    sources: sourcesOf(tallies),
+    uses: usesInDetail(tallies),
     cards: cards.map(([id, card, kind, cost, calls, unpriced, , , free, gone]) => [id, card, kind, cost, calls, unpriced, free, gone]),
     cards_rest,
   };
 }
 
-function detailOfCard(own: Line[], things: Things, key: string, listed: number): SpendingDetailOfCard {
+function detailOfCard(own: Tally[], things: Things, key: string, listed: number): SpendingDetailOfCard {
   const sum = sumOf(own);
   const card = things.characters.get(key);
   const [conversations, conversations_rest] = conversationsOf(own, things, listed);
@@ -423,48 +469,50 @@ function detailOfCard(own: Line[], things: Things, key: string, listed: number):
 /** What a reply cost in the first tenth of a story and in the last, from 10 of them. A tenth that does
  *  not come out even takes one more at the start and none at the end, as SQLite cuts them. */
 function growthOf(own: readonly Line[]): SpendingDetailOfConversation["growth"] {
-  const replies = own.filter((line) => isMeasured(line) && !isFree(line)).sort(byStart);
+  const replies = own.filter((line) => isMeasured(line) && stateOf(line) !== "free").sort(byStart);
   if (replies.length < 10) return null;
-  const mean = (some: Line[]) => rounded(sumOf(some).cost / some.length);
+  const mean = (some: Line[]) => rounded(costOfAll(some) / some.length);
   return { first: mean(replies.slice(0, Math.ceil(replies.length / 10))), last: mean(replies.slice(-Math.floor(replies.length / 10))) };
 }
 
 function detailOfConversation(own: Line[], things: Things, key: string): SpendingDetailOfConversation {
-  const sum = sumOf(own);
+  const tallies = own.map(tallyOf);
+  const sum = sumOf(tallies);
   const conversation = things.conversations.get(key);
   return {
     title: conversation?.title ?? sum.latest!.conversation_title,
-    card_name: (conversation && things.characters.get(conversation.character_id)?.name) ?? sum.latest!.card_name,
+    card_name: (conversation && things.characters.get(conversation.character_id)?.name) ?? sum.latest!.conversation_card,
     deleted: conversation === undefined,
     cost: rounded(sum.cost), calls: sum.calls, unpriced_calls: sum.unpriced,
-    models: modelsIn(own, things), uses: usesInDetail(own), growth: growthOf(own),
+    models: modelsIn(tallies, things), uses: usesInDetail(tallies), growth: growthOf(own),
   };
 }
 
-function detailOfUse(own: Line[], things: Things): SpendingDetailOfUse {
+function detailOfUse(own: Tally[], things: Things): SpendingDetailOfUse {
   const [[use, cost, calls, retried, unpriced_calls, unpriced_tokens_in, unpriced_tokens_out]] = usesOf(own);
   return { use, cost, calls, retried, unpriced_calls, unpriced_tokens_in, unpriced_tokens_out, models: modelsIn(own, things) };
 }
 
-/** One line of the page opened; null when it has no call in the period. `key` is the id of what it is
- *  a line of; for a card, "" is the line of the drafts of cards not saved yet. */
+/** A character or a use opened, which no call has to be read one by one for; null when it has no call in
+ *  the period. `key` is the id of what it is a line of; for a card, "" is the line of the drafts of
+ *  cards not saved yet. */
+export function detailOfTallies(
+  over: readonly Tally[], things: Things, cut: "card" | "use", key: string, period: Period, listed = LISTED_IN_DETAIL,
+): SpendingDetailOfCard | SpendingDetailOfUse | null {
+  const isOf = (tally: Tally) => (cut === "use" ? tally.use === key : key === "" ? tally.draft : tally.card_id === key);
+  const own = over.filter((tally) => within(period.covers)(tally) && isOf(tally));
+  if (own.length === 0) return null;
+  return cut === "use" ? detailOfUse(own, things) : detailOfCard(own, things, key, listed);
+}
+
+/** One line of the page opened; null when it has no call in the period. */
 export function detailOf(
   lines: readonly Line[], things: Things, cut: Cut, key: string, period: Period, listed = LISTED_IN_DETAIL,
 ): SpendingDetail | null {
-  const isOf: Record<Cut, (line: Line) => boolean> = {
-    model: (line) => line.model_id === key,
-    card: (line) => (key === "" ? isDraft(line) : line.card_id === key),
-    conversation: (line) => line.conversation_id === key,
-    use: (line) => useOf(line) === key,
-  };
-  const own = lines.filter((line) => isOver(line) && within(period.covers)(line) && isOf[cut](line));
+  if (cut === "card" || cut === "use") return detailOfTallies(talliesOf(lines), things, cut, key, period, listed);
+  const own = lines.filter((line) => isOver(line) && within(period.covers)(line) && (cut === "model" ? line.model_id : line.conversation_id) === key);
   if (own.length === 0) return null;
-  switch (cut) {
-    case "model": return detailOfModel(lines, own, things, key, listed);
-    case "card": return detailOfCard(own, things, key, listed);
-    case "conversation": return detailOfConversation(own, things, key);
-    case "use": return detailOfUse(own, things);
-  }
+  return cut === "model" ? detailOfModel(lines, own, things, key, listed) : detailOfConversation(own, things, key);
 }
 
 /** The columns of the file: those of the server's, in its order, so that a program that reads one
@@ -561,19 +609,23 @@ export const forgetOf = (lines: readonly Line[], things: Pick<Things, "conversat
 export const claimOf = (lines: readonly Line[], job_ids: readonly string[], card_id: string, name: string, kind: Kind) =>
   rewritten(lines, (line) => line.card_id === null && line.job_id !== null && job_ids.includes(line.job_id), { card_id, card_name: name, card_kind: kind });
 
-/** A line left running for longer than any call lasts, its page closed before its end, read as a server
- *  writes at its start one left by a process that was killed: stopped, its prompt as it was estimated
- *  then and at the price copied then, and nothing known of what came. When it ended is not known: its
- *  start stands for it. Whatever adds the lines up, opens, exports or clears them reads them so.
+/** Whether a call still running has been so for longer than any lasts: its page closed before its end.
  *
  *  Both clocks in milliseconds. Its age is told by the host's time when it began, and by the device's
  *  clock, which may have been set since, only when that was not told. While the host's time now is not
  *  known, null, it is not called old on a guess. */
+export function isLeft({ started_at, server_at }: Pick<Line, "started_at" | "server_at">, serverNow: number | null, deviceNow: number): boolean {
+  const began = serverMs(server_at);
+  const age = began === null ? deviceNow - Date.parse(started_at) : serverNow === null ? 0 : serverNow - began;
+  return age >= RUNNING_AT_MOST_MS;
+}
+
+/** A line left running, read as a server writes at its start one left by a process that was killed:
+ *  stopped, its prompt as it was estimated then and at the price copied then, and nothing known of what
+ *  came. When it ended is not known: its start stands for it. Whatever adds the lines up, opens, exports
+ *  or clears them reads them so; what is written back is the line as it was kept. */
 export function staleOf(line: Line, serverNow: number | null, deviceNow: number): Line {
-  if (line.outcome !== "running") return line;
-  const began = serverMs(line.server_at);
-  const age = began === null ? deviceNow - Date.parse(line.started_at) : serverNow === null ? 0 : serverNow - began;
-  if (age < RUNNING_AT_MOST_MS) return line;
+  if (line.outcome !== "running" || !isLeft(line, serverNow, deviceNow)) return line;
   const cost = line.price_source === null || line.price_in === null ? null : (line.tokens_in * line.price_in) / 1e6;
   return {
     ...line, outcome: "stopped", ended_at: line.started_at, tokens_out: 0, tokens_source: "estimated",

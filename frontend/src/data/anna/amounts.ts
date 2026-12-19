@@ -1,3 +1,8 @@
+/** A sum as a key keeps it: the number nearest it, and what that number leaves out. The two are exactly
+ *  what was added, so that the sums of several keys come to the sum of all their amounts. */
+export type Exact = readonly [sum: number, rest: number];
+export const NOTHING: Exact = [0, 0];
+
 /** Amounts added up as SQLite adds them, by the way of Kahan, Babuska and Neumaier: what each addition
  *  drops is kept apart, and given back at the end. A plain sum drops the last bit of an amount now and
  *  then, so that 0.1, 0.2 and 0.3 come to more read one way than the other; and an amount half way
@@ -17,8 +22,18 @@ export class Sum {
     this.whole = next;
   }
 
+  addExact([sum, rest]: Exact): void {
+    this.add(sum);
+    if (rest !== 0) this.add(rest);
+  }
+
   get total(): number {
     return this.whole + this.dropped;
+  }
+
+  get exact(): Exact {
+    const sum = this.total;
+    return [sum, this.whole - sum + this.dropped];
   }
 }
 
