@@ -20,10 +20,13 @@ import {
 /** An instant as a line writes it, and a server its rows. */
 const instant = (ms: number) => new Date(ms).toISOString().replace("Z", "+00:00");
 
+/** This device's zone, by its name. */
+export const zoneHere = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+
 /** The time now as a line writes it, and the day it is on this device. */
 export function nowHere(): { at: string; day: string } {
   const at = instant(now());
-  return { at, day: dayOf(at, Intl.DateTimeFormat().resolvedOptions().timeZone ?? "") };
+  return { at, day: dayOf(at, zoneHere()) };
 }
 
 /** How long the host's time is waited for: what asked for it does without. */
@@ -135,11 +138,15 @@ function monthsOf(first: string, last: string): string[] {
   }
 }
 
-/** The keys of every month from one day to another; every key when `first` is null. By a listing a
- *  month, and no value read. */
+/** The most months listed one by one: past two years, most of them would be empty. */
+const MONTHS_APART = 24;
+
+/** The keys of every month from one day to another; every key when `first` is null, or years before. By a
+ *  listing a month, and no value read. */
 export async function listPeriod(first: string | null, last: string): Promise<DayKey[]> {
-  if (first === null) return listedUnder("spend/");
-  return (await Promise.all(monthsOf(first, last).map((month) => listedUnder(`spend/${month}-`)))).flat();
+  const months = first === null ? [] : monthsOf(first, last);
+  if (first === null || months.length > MONTHS_APART) return listedUnder("spend/");
+  return (await Promise.all(months.map((month) => listedUnder(`spend/${month}-`)))).flat();
 }
 
 /** The lines of these keys. Those no longer there are left out, and those nobody can read. */
@@ -319,12 +326,21 @@ async function keyOf(line: Line): Promise<{ key: string; running: boolean } | nu
  *  before which they all were, and when that was. */
 type Noted = { since: string; all?: string; part?: { at: string; before: string } };
 
+const readNoted = async (): Promise<Partial<Noted>> => (await orNone(kv.read<Noted>(keys.spending), null))?.value ?? {};
+
+/** Since when calls are counted: as it was noted, or since the oldest of those kept, of which the first key
+ *  of all tells when and on which day. A clear of the days before one leaves calls older than its note. */
+export async function countedFrom(): Promise<{ at: string | null; day: string | null }> {
+  const [{ since }, first] = await Promise.all([readNoted(), kv.firstUnder("spend/")]);
+  const { oldest } = (first?.metadata ?? {}) as Partial<DayMeta>;
+  return { at: [since, oldest].filter((at) => typeof at === "string").sort()[0] ?? null, day: first?.key.split("/")[1] ?? null };
+}
+
 /** Whether a line found nowhere is one that a clear took, which its end must not bring back: this page had
  *  ended it already; or it takes over a call that a clear since its beginning covers. */
 async function wasCleared({ id, started_at, day }: Line, { over }: Ending): Promise<boolean> {
   if (ended.has(id) || !over) return ended.has(id);
-  const noted = await orNone(kv.read<Noted>(keys.spending), null);
-  const { all, part } = noted?.value ?? {};
+  const { all, part } = await readNoted();
   return (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
 }
 

@@ -149,7 +149,7 @@ test("a branch is told apart from its story by its number, and one that stops at
   await expect(row(convo.id)).not.toContainText("(2)");
 });
 
-test("deleting a conversation says what goes with it, its messages and the facts of its memory", async ({ page }) => {
+test("deleting a conversation says what goes with it, its messages and the facts of its memory, and that what it cost stays", async ({ page }) => {
   const convo = await conversationWith(page, ["Tell me.", "Nothing to tell."]);
   await seed(page, async ({ data }, id) => {
     for (const content of ["She keeps the key.", "The ferry runs on Tuesdays."]) await data.memories.create(id, { content });
@@ -161,18 +161,18 @@ test("deleting a conversation says what goes with it, its messages and the facts
 
   const box = page.getByRole("alertdialog");
   await expect(box).toHaveAccessibleName(/^Delete the conversation /);
-  await expect(box).toHaveAccessibleDescription("Its 3 messages and its memory (2 facts, its summary) will be erased for good.");
+  await expect(box).toHaveAccessibleDescription("Its 3 messages and its memory (2 facts, its summary) will be erased for good. Its spending stays in Spending, under its name.");
   await answer(page, false);
   await expect(row).toBeVisible();
 
-  // A memory kept as it was before it said how many: the window asks about the conversation alone.
+  // A memory kept as it was before it said how many: the window does not count what goes.
   await changeStore(page, (entries) => {
     entries.get(`f/${convo.id}`)!.metadata = {};
   });
   await page.reload();
   await remove();
   await expect(box).toHaveAccessibleName(/^Delete the conversation /);
-  await expect(box).toHaveAccessibleDescription("");
+  await expect(box).toHaveAccessibleDescription("Its spending stays in Spending, under its name.");
   await answer(page, true);
   await expect(row).toHaveCount(0);
   await expect.poll(() => storedUnder(page, `c/${convo.id}`)).toEqual([]);

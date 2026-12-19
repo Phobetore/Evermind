@@ -41,7 +41,6 @@ describe("what this edition does not keep yet", () => {
     expect(data.edition).toBe("anna");
     expect(data.remoteImages).toBe(false);
     expect(data.connections).toBeUndefined();
-    expect(data.spending).toBeUndefined();
     expect(data.access).toBeUndefined();
     expect(data.updates).toBeUndefined();
   });

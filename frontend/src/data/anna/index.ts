@@ -3,6 +3,7 @@ import { EDITION_MARK } from "./host";
 import { characters } from "./characters";
 import { personas } from "./personas";
 import { settings } from "./settings";
+import { spending } from "./spending";
 import { file, library } from "./library";
 import { messages } from "./messages";
 import { memories } from "./memories";
@@ -36,6 +37,7 @@ export const data: DataSource = {
   device,
   turns,
   ways,
+  spending,
 };
 
 startSweep();

@@ -455,6 +455,13 @@ export async function readAt<T>(
   return got ? { value: strip(got.value) as T, etag: got.etag } : null;
 }
 
+/** The line of the first key under the prefix, in the order of the keys; null when there is none. */
+export async function firstUnder(prefix: string): Promise<Listed | null> {
+  await opened();
+  const { items: [item] } = await replayed((s) => s.list({ prefix, limit: 1 }));
+  return item ? { ...item, metadata: item.metadata ?? {} } : null;
+}
+
 /** Every value under the prefix: only those whose etag changed since this page last saw them are
  *  read again. What is no longer listed is no longer kept. `asking` bounds the whole of it. */
 export async function readAll<T>(prefix: string, asking?: Asking): Promise<{ key: string; value: T; etag: string }[]> {

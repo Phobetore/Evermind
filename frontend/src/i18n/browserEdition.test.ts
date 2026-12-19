@@ -35,7 +35,7 @@ const NEVER: Record<string, RegExp> = {
   "no search by meaning": /^ways\.(exact\.passages|unavailable$)/,
   // Each failure this edition can name is read from its code below.
   "no model's server that could not be reached, refused a key or a name":
-    /^(chat\.modelSilent\.|chat\.unreplied\.hostedHint$|errors\.(noConnection|modelUnreachable|modelAuthRefused|modelNotFound|modelTooLong|keyNeeded|serviceInUse|badPeriod|notFound\.(connection|model))$)/,
+    /^(chat\.modelSilent\.|chat\.unreplied\.hostedHint$|errors\.(noConnection|modelUnreachable|modelAuthRefused|modelNotFound|modelTooLong|keyNeeded|serviceInUse|notFound\.(connection|model))$)/,
   // A reply that only thought carries no ceiling here, and one cut says which room it filled.
   "no ceiling told of a reply": /^chat\.(unreplied\.thought|message\.cutAtCeiling(Unset)?)$/,
 };

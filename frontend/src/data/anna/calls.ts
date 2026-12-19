@@ -15,6 +15,7 @@ import { count, neverHad, NO_USAGE, STOPPED_FOR_LENGTH, type ModelEvent } from "
 import type { TurnInputs } from "./prompt";
 import { ENERGY, type Line, type Purpose } from "./spendLines";
 import { begin, end, LANDED_SOON_MS, nowHere } from "./spendStore";
+import { onItsWay } from "./spentHere";
 import type { Asked, TurnRecord, TurnRoot } from "./turnRoot";
 
 /** What a call serves, copied onto its line as it begins. */
@@ -89,6 +90,13 @@ const unknownToHost = (session: string, run: string): Promise<boolean> =>
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Does what is left to write of a call that is over, which whoever reads Spending next waits for a while. */
+function writes(work: () => Promise<unknown>): void {
+  const going = work();
+  onItsWay(going);
+  kv.later(() => going);
+}
+
 function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, taken: Taken | null): Recording {
   let text = taken?.text ?? "";
   let named = taken?.named ?? false;
@@ -150,7 +158,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       if (over) return;
       over = true;
       const ending = whole(how);
-      kv.later(async () => {
+      writes(async () => {
         const { line, heard, sent } = await ending;
         // Its own page ends a line where it put it down, when that was soon after the call began: another
         // looks for it only after that, be it another tab of the same window, which need not wait for a turn
@@ -169,7 +177,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
     discarded() {
       thrownAway = true;
       // Said again only once its end is written: before, that end says it.
-      if (written) kv.later(async () => end({ ...(await written!), outcome: "discarded" }));
+      if (written) writes(async () => end({ ...(await written!), outcome: "discarded" }));
     },
   };
 }

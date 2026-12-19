@@ -240,9 +240,10 @@ const printOf = async (text: string): Promise<Print> => ({ size: text.length, ha
 
 /** What a listing says of a card, written in the metadata of `char/{id}` with every write of the
  *  root, as the platform wipes what a write leaves out: the print of the file it was read from, null
- *  when it was read from none. Left out where the root does not know it. */
+ *  when it was read from none. Left out where the root does not know it. And that its deletion has begun,
+ *  for whoever asks which cards are there without reading one. */
 const withLine = {
-  meta: ({ card, deleting }: CardRoot) => (!card || deleting ? { file: null } : card.print ? { file: card.print } : {}),
+  meta: ({ card, deleting }: CardRoot) => (deleting ? { file: null, deleting } : !card ? { file: null } : card.print ? { file: card.print } : {}),
 };
 
 /** A copy with every object's keys sorted: a print must not depend on the order they were given in. */

@@ -2534,6 +2534,18 @@ describe("the cache, and lists", () => {
     await expect(a.kv.readAll("char/")).rejects.toMatchObject(schema);
   });
 
+  test("the first key under a prefix is listed alone", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const { storage } = server(store);
+    for (const key of ["docs/b", "docs/a", "doc"]) await storage.set({ key, value: { v: 1 }, metadata: key === "docs/a" ? { n: "a" } : undefined });
+    const list = vi.spyOn(a.host.storage, "list");
+    expect(await a.kv.firstUnder("docs/")).toMatchObject({ key: "docs/a", metadata: { n: "a" } });
+    expect(await a.kv.firstUnder("docs/b")).toMatchObject({ key: "docs/b", metadata: {} });
+    expect(await a.kv.firstUnder("nothing/")).toBeNull();
+    expect(list.mock.calls.map(([asked]) => asked.limit)).toEqual([1, 1, 1]);
+  });
+
   test("listKeys asks for pages of 500", async () => {
     const store = new FakeStore();
     const elsewhere = server(store);

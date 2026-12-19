@@ -4,7 +4,7 @@
 import type { Spending, SpendingDetailOfCard, SpendingDetailOfModel, SpendingDetailOfUse, SpentTotal } from "@/types";
 import type { Exact } from "./amounts";
 import {
-  detailOfTallies, sinceOf, staleOf, summaryOfTallies, tallyOf, totalOfTallies,
+  detailOfTallies, isLeft, isReply, sinceOf, staleOf, summaryOfTallies, tallyOf, totalOfTallies,
   type Period, type Since, type Tally, type Things, type TotalAsked,
 } from "./spendingRules";
 import { DRAFTS, ENERGY, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall } from "./spendLines";
@@ -75,24 +75,59 @@ export function linesIn(roots: readonly DayRoot[], clocks: Clocks): Line[] {
     .map((line) => staleOf(line, clocks.server, clocks.device));
 }
 
+/** The names the latest call of each thing copied, by its id. */
+function latestNamed(metas: readonly DayMeta[], idOf: (named: Named) => string | null): Map<string, Named> {
+  const latest = new Map<string, { at: string; names: Named }>();
+  for (const meta of metas) {
+    const named = namesIn(meta);
+    for (const [at, names] of [
+      ...meta.g.map((g) => [g[14], named(g[2], g[3], g[4], 0)] as const), ...meta.running.map((r) => [r[1], named(r[6], r[7], r[8], 0)] as const),
+    ]) {
+      const id = idOf(names);
+      const known = id === null ? undefined : latest.get(id);
+      if (id !== null && (!known || at > known.at)) latest.set(id, { at, names });
+    }
+  }
+  return new Map([...latest].map(([id, { names }]) => [id, names]));
+}
+
 /** The models that served the calls of these keys, as what is there today: none is ever deleted here,
  *  where nobody has a list of their own. Each has the name its latest call copied, or its own id when
  *  the host's list gave it none. */
-export function modelsServed(metas: readonly DayMeta[]): Things["models"] {
-  const latest = new Map<string, { at: string; name: string | null }>();
-  for (const { model_id, model_name, last } of metas.flatMap((meta) => {
-    const named = namesIn(meta);
-    return [...meta.g.map((g) => ({ ...named(g[2], -1, -1, 0), last: g[14] })), ...meta.running.map((r) => ({ ...named(r[6], -1, -1, 0), last: r[1] }))];
-  })) {
-    const known = latest.get(model_id);
-    if (!known || last > known.at) latest.set(model_id, { at: last, name: model_name });
-  }
-  return new Map([...latest].map(([id, { name }]) => [id, { name: name ?? id, service_name: "Anna", model: null }]));
+export const modelsServed = (metas: readonly DayMeta[]): Things["models"] =>
+  new Map([...latestNamed(metas, ({ model_id }) => model_id)].map(([id, { model_name }]) => [id, { name: model_name ?? id, service_name: "Anna", model: null }]));
+
+/** The cards these keys name that are `there` today, each by what its latest call copied: a listing of the
+ *  cards does not say how they are called, and none is read for it. */
+export const cardsThere = (metas: readonly DayMeta[], there: ReadonlySet<string>): Things["characters"] =>
+  new Map([...latestNamed(metas, ({ card_id }) => card_id)].filter(([id]) => there.has(id))
+    .map(([id, { card_name, card_kind }]) => [id, { name: card_name ?? "", kind: card_kind ?? "character" }]));
+
+/** When counting began, as it was noted, or an older call still kept; its day is never after the day of a
+ *  call, which may have been made where it was still the day before. */
+export function sinceFromMeta(metas: readonly DayMeta[], noted: string | null, now: string, zone: string): Since {
+  const since = sinceOf(metas.flatMap(({ oldest }) => (oldest === null ? [] : [{ started_at: oldest }])), noted, now, zone);
+  return { ...since, day: metas.reduce((least, { day, oldest }) => (oldest !== null && day < least ? day : least), since.day) };
 }
 
-/** When counting began, as it was noted, or an older call still kept. */
-export const sinceFromMeta = (metas: readonly DayMeta[], noted: string | null, now: string, zone: string): Since =>
-  sinceOf(metas.flatMap(({ oldest }) => (oldest === null ? [] : [{ started_at: oldest }])), noted, now, zone);
+/** Whether these keys have a call of a model, or of a conversation. */
+export const isNamed = ({ ids, g, running }: DayMeta, what: "model" | "conversation", id: string): boolean =>
+  g.some((group) => ids[group[what === "model" ? 2 : 4]] === id) || running.some((call) => ids[call[what === "model" ? 6 : 8]] === id);
+
+/** The most whole replies of a model whose cost is known that a key can hold: those cut short and those that
+ *  failed are added up with them. */
+export const repliesIn = ({ ids, g }: DayMeta, model: string): number => g.reduce((all, group) =>
+  (ids[group[2]] === model && isReply({ use: USES[group[1]] }) && ["paid", "free"].includes(STATES[group[0]]) ? all + group[6] : all), 0);
+
+/** What a clear would take: the calls made before the day `before`, or all of them, as clearOf counts them. */
+export function goingFromMeta(metas: readonly DayMeta[], before: string | null, clocks: Clocks): { calls: number; first: string | null; last: string | null } {
+  const ended = endedOf(metas);
+  const going = metas.filter(({ day }) => before === null || day < before);
+  const left = going.flatMap(({ running }) => running)
+    .filter(([id, started_at, server_at]) => !ended.has(id) && isLeft({ started_at, server_at }, clocks.server, clocks.device));
+  const began = [...going.flatMap(({ first, last }) => [first, last]), ...left.map(([, started_at]) => started_at)].filter((at) => at !== null).sort();
+  return { calls: going.reduce((all, { g }) => g.reduce((some, group) => some + group[6], all), left.length), first: began[0] ?? null, last: began.at(-1) ?? null };
+}
 
 /** What exists today besides the models, which the keys themselves say. */
 export type Alive = Omit<Things, "models">;

@@ -20,7 +20,7 @@ const LISTED = 50;
 const LISTED_IN_DETAIL = 12;
 /** What a hundred replies cost is measured from 20 replies whose price is known, over the last 100. */
 const MEASURED_FROM = 20;
-const MEASURED_OVER = 100;
+export const MEASURED_OVER = 100;
 /** The one service of this edition, where a server names the one its AI runs on. */
 const SERVICE = "Anna";
 
@@ -112,6 +112,11 @@ export function sinceOf(lines: readonly Pick<Line, "started_at">[], noted: strin
 /** Whole days, both ends counted. */
 export type Days = [first: string, last: string];
 
+/** As many days just before. */
+export function daysBefore([first, last]: Days): Days {
+  return [daysAfter(first, -daysBetween(first, last) - 1), daysAfter(first, -1)];
+}
+
 export type Period = {
   covers: Days;
   days: number;
@@ -139,7 +144,7 @@ export function periodOf(first: string | null, last: string, since: Since): Peri
     const end = daysAfter(day, width - 1);
     buckets.push([day, day < from ? from : day, end < last ? end : last]);
   }
-  return { covers: [from, last], days, previous: first === null ? null : [daysAfter(from, -days), daysAfter(from, -1)], step, buckets, since };
+  return { covers: [from, last], days, previous: first === null ? null : daysBefore([from, last]), step, buckets, since };
 }
 
 /** What is there today, by id: a thing shows its name of today; one deleted, the name copied on its
@@ -173,7 +178,7 @@ export type Tally = {
 
 const spentOn = (line: Line): number => line.cost ?? 0;
 const REPLIES: readonly SpendingUse[] = ["reply", "regenerate", "continue"];
-const isReply = ({ use }: { use: SpendingUse }) => REPLIES.includes(use);
+export const isReply = ({ use }: { use: SpendingUse }) => REPLIES.includes(use);
 /** A memory pass and a condensation are both memory. */
 const usedFor = (line: Line): SpendingUse => (line.purpose === "consolidation" ? "memory" : line.purpose);
 
@@ -429,7 +434,7 @@ const modelsIn = (tallies: readonly Tally[], things: Things): SpendingModelLine[
     .map((g) => [g.id, modelOf(g.latest, things).name, rounded(g.cost), g.calls, g.unpriced, g.free === g.calls]);
 
 /** A whole reply whose cost is known. */
-const isMeasured = (line: Line) => isReply({ use: usedFor(line) }) && line.outcome === "whole" && line.cost_source !== "none";
+export const isMeasured = (line: Line) => isReply({ use: usedFor(line) }) && line.outcome === "whole" && line.cost_source !== "none";
 /** What some calls cost, each counted once. */
 const costOfAll = (lines: readonly Line[]) => sumUp(lines.map(spentOn));
 
