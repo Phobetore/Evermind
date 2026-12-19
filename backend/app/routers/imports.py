@@ -1,5 +1,5 @@
 import aiosqlite
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from ..db import get_db
 from ..repositories import imports as repo
@@ -19,6 +19,12 @@ async def send_export(request: Request):
 async def list_imports(db: aiosqlite.Connection = Depends(get_db)):
     """Those that were done, the last one first."""
     return await repo.every(db)
+
+
+@router.get("/place", status_code=204)
+async def ask_for_a_place(size: int = Query(ge=0)):
+    """Whether files of that many bytes would be taken now, for a page to know before it sends them."""
+    await imports.ask_for_a_place(size)
 
 
 @router.get("/{import_id}")

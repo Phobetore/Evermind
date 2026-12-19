@@ -48,8 +48,8 @@ from .test_my_ais_api import HOSTED, add_model
 from .test_ways_api import no_memory_pass
 
 PAGE = Path(__file__).parents[2] / "docs" / "EXPORT-FORMAT.md"
-EVERY_ROUTE = [("POST", "/api/imports"), ("GET", "/api/imports"), ("GET", "/api/imports/x"),
-               ("POST", "/api/imports/x/confirm"), ("DELETE", "/api/imports/x")]
+EVERY_ROUTE = [("POST", "/api/imports"), ("GET", "/api/imports"), ("GET", "/api/imports/place?size=1"),
+               ("GET", "/api/imports/x"), ("POST", "/api/imports/x/confirm"), ("DELETE", "/api/imports/x")]
 
 
 @pytest.fixture(autouse=True)
@@ -464,8 +464,36 @@ async def test_one_import_at_a_time_and_the_second_is_told_which_the_first_is(cl
     await ready(client, *SAMPLE)
 
 
+async def test_a_page_asks_first_whether_its_files_would_be_taken(client, monkeypatch):
+    """A browser reads no answer before it has sent a whole body: told of it then, a person would have
+    waited for nothing, and on a slow link would be told that the connection was lost."""
+    async def asked(size) -> tuple[int, dict | None]:
+        resp = await client.get("/api/imports/place", params={"size": size})
+        return resp.status_code, resp.json() if resp.content else None
+
+    assert await asked(1_000_000) == (204, None)
+    assert left_by_nothing(set()) and nothing_under_way()
+    monkeypatch.setattr(disk_room.shutil, "disk_usage", Disk(
+        used() + disk_room.SPARE + staging.size_of_home() + 1_000_000))
+    assert await asked(900_000) == (204, None)
+    status, said = await asked(1_100_000)
+    assert (status, said["kind"]) == (400, "import_no_room") and "params" not in said
+
+
+async def test_a_page_that_lost_its_import_finds_it_by_asking_for_the_place(client):
+    said = await ready(client, *SAMPLE)
+    resp = await client.get("/api/imports/place", params={"size": 1})
+    assert (resp.status_code, resp.json()) == (
+        409, (await ask(client, *SAMPLE)).json()) and resp.json()["params"] == {"id": said["id"]}
+
+
+@pytest.mark.parametrize("query", ["", "?size=-1", "?size=much"])
+async def test_the_place_is_asked_for_with_a_size(client, query):
+    assert (await client.get(f"/api/imports/place{query}")).status_code == 422
+
+
 async def test_an_import_nobody_knows_is_not_found(client):
-    for method, url in EVERY_ROUTE[2:]:
+    for method, url in EVERY_ROUTE[3:]:
         resp = await client.request(method, url)
         assert (resp.status_code, resp.json()["resource"]) == (404, "import")
 

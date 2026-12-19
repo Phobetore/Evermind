@@ -503,10 +503,11 @@ under `/api/` does.
 | `POST /api/imports/{id}/confirm` | has an import that is `ready` written; answers 202 and where it is, as the route above does |
 | `DELETE /api/imports/{id}` | gives it up, as long as it was not confirmed; answers 204 once nothing is left of it |
 | `GET /api/imports` | lists the imports that were done, the last one first |
+| `GET /api/imports/place?size=…` | says whether files of that many bytes would be taken now: 204, or the refusal they would meet. It takes nothing |
 
 Nothing is written before the confirmation, and then all of it is, or nothing: an import that
-fails or is given up, at any moment, leaves the database and the images as they were. Between the
-two, the person goes on playing, and what they change is kept.
+fails or is given up, at any moment, leaves the database and the images as they were. The person
+goes on playing meanwhile, and what they change before they confirm is kept.
 
 ### Sending the files
 
@@ -516,10 +517,14 @@ in the page's language, as a JSON object by their ids, such as `{"balanced": "Ba
 A built-in way that comes as one of the person's own takes that name, or an English one without it.
 
 One import is under way at a time, from the first byte of its files to its end. The answer that
-another one is, or that the disk has no room, comes before the body is read. A body that stops
-coming, its connection closed or silent for a minute, leaves nothing, and the next is taken at
-once. Each file is written once, in the data folder (`imports/`), and never in the system's
-temporary folder.
+another one is, or that the disk has no room, comes before the body is read. A browser does not
+read it before it has sent everything, though, and on a slow link it finds its connection closed
+instead: a page asks `GET /api/imports/place` first, with the sum of the sizes of its files. A page
+that lost its import, reloaded for one, learns its id there too.
+
+A body that stops coming, its connection closed or silent for a minute, leaves nothing, and the
+next is taken at once. Each file is written once, in the data folder (`imports/`), and never in the
+system's temporary folder.
 
 ### Where an import is
 
@@ -572,7 +577,7 @@ Numbers, dates and names, never sentences:
 
 Every refusal and every failure has one of these names in its `kind`. Its `params` hold what a
 sentence is made of, and never a text of the person's but a name. The answer to `POST
-/api/imports` is one of the first five; the others, but for `import_moved_on`, are the `error` of an
+/api/imports` is one of the first five, and so is that of `GET /api/imports/place`; the others, but for `import_moved_on`, are the `error` of an
 import that `failed`.
 
 | `kind` | When | `params` |

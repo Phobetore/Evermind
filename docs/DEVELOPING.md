@@ -515,10 +515,11 @@ was written against.
   device's times); without `sheet`, it is the file a program reads: instants in
   UTC, decimal points, commas between the columns
 - `POST /api/imports`, `GET /api/imports/{id}`, `POST /api/imports/{id}/confirm`,
-  `DELETE /api/imports/{id}`, `GET /api/imports`: what a person had in the browser edition, taken
+  `DELETE /api/imports/{id}`, `GET /api/imports`, `GET /api/imports/place`: what a person had in the browser edition, taken
   in. [EXPORT-FORMAT.md](EXPORT-FORMAT.md#importing-over-the-api) has every state and every error.
   The form is read as it comes (`import_receiving.py`), not by FastAPI, so that a refusal does not
-  wait for a hundred megabytes, and each file is written once
+  wait for a hundred megabytes, and each file is written once. A browser reads no answer before it
+  has sent a whole body, so a page asks for the `place` first
 - `GET /api/library`: the cards in `library/`. The browser reads and writes card
   files itself (`frontend/src/lib/cards.ts`), and installs or imports a card by
   creating a character

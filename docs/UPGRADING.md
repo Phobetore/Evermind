@@ -54,9 +54,10 @@ when Evermind starts, and a copy of it is kept first, as
 - **For a program that calls the API:** `POST /api/imports` takes the files and
   answers the id of their import, `GET /api/imports/{id}` says where it is and
   what it brings, `POST /api/imports/{id}/confirm` writes it, `DELETE
-  /api/imports/{id}` gives it up, and `GET /api/imports` lists those that were
-  done. [EXPORT-FORMAT.md](EXPORT-FORMAT.md#importing-over-the-api) describes
-  them, with every way an import can end, and the file itself.
+  /api/imports/{id}` gives it up, `GET /api/imports` lists those that were done,
+  and `GET /api/imports/place?size=…` says whether one would be taken now.
+  [EXPORT-FORMAT.md](EXPORT-FORMAT.md#importing-over-the-api) describes them,
+  with every way an import can end, and the file itself.
 
 ## From 3.13.0 to 3.13.1
 

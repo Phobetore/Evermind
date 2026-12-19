@@ -33,7 +33,7 @@ from ..errors import (
 )
 from ..repositories.base import new_id
 from . import memory_service, turns
-from .import_receiving import receive, to_its_end
+from .import_receiving import receive, room_for, to_its_end
 from .import_staging import Prepared, clear, prepare, refusals, undo
 from .import_writing import write
 from .importer import ExportReading, Stopped
@@ -93,13 +93,30 @@ def _known(import_id: str) -> Import:
     return _jobs[import_id]
 
 
-async def start(request: Request) -> str:
-    """Takes the files of an export, and gives the id of their import once they are all here."""
+def _none_running() -> None:
     _forget()
-    # Before a byte of them is read, and with nothing awaited until the place is taken.
     if running := next((job for job in _jobs.values() if job.ended is None), None):
         raise AppError("Another import is not finished.", 409, kind=IMPORT_RUNNING,
                        params=None if running.state == RECEIVING else {"id": running.id})
+
+
+async def ask_for_a_place(size: int) -> None:
+    """Refuses what `start` would refuse of files of that size before it reads them. It tells it as soon,
+    but a browser reads no answer before it has sent the whole of a body, and on a slow link its
+    connection is closed before that (server.WAIT_SECONDS)."""
+    _none_running()
+    try:
+        await asyncio.to_thread(room_for, size)
+    except AppError:
+        raise
+    except Exception as error:  # noqa: BLE001
+        raise _told(error) from None
+
+
+async def start(request: Request) -> str:
+    """Takes the files of an export, and gives the id of their import once they are all here."""
+    # Before a byte of them is read, and with nothing awaited until the place is taken.
+    _none_running()
     job = Import(made := new_id(), data_dir() / "imports" / made)
     _jobs[job.id] = job
     try:

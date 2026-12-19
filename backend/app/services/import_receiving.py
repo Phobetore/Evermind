@@ -80,10 +80,14 @@ def _not_received(status: int = 400) -> AppError:
     return AppError("The files of the export did not all arrive.", status, kind=IMPORT_NOT_RECEIVED)
 
 
-def _make_room(folder: Path, size: int) -> None:
-    # The least an import of these files takes: they are still there as it is made ready, and room is
-    # left then for the copy of the database.
+def room_for(size: int) -> None:
+    """Refused when the disk has not the least an import of files of that size takes: they are still there
+    as it is made ready, and room is left then for the copy of the database."""
     Room(data_dir(), owed=size_of_home()).take(size)
+
+
+def _make_room(folder: Path, size: int) -> None:
+    room_for(size)
     folder.mkdir(parents=True)
 
 
