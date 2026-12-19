@@ -16,3 +16,5 @@ data
 **/playwright-report
 .e2e-data*
 **/.env*
+# The browser edition's package, laid out from a build: the image never needs it.
+integrations/anna/out

@@ -33,6 +33,8 @@ frontend/  Vite + React 19 + Tailwind v4, a single-page app routed by hash
   src/i18n/        homemade i18n: JSON dictionaries + useT() hook (en, fr, de, es)
   e2e/             Playwright tests, run against the real server
   e2e-anna/        the browser edition's, run with no server
+integrations/anna/ the browser edition's package for the Anna platform: manifest,
+           the platform's limits, and what lays out and checks the package
 library/   starter cards shipped with the repo
 data/      SQLite database + uploaded media + evermind.log (created at first run,
            never committed)
@@ -219,6 +221,15 @@ A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
 suite as "Anna edition".
 
+The preview serves every page with the platform's documented security policy
+(`integrations/anna/platform.json`), except `frame.html`, which stands for the
+platform's own page: it opens the edition in a frame with the sandbox measured on
+the platform. `e2e-anna/platform.spec.ts` holds the edition there: no refusal of
+the policy over a tour of its screens; in the frame, it opens, asks in its own
+dialog and downloads a card; its fonts and starter portraits are drawn; and its
+code never reads or writes the browser's storage or cookies, which the frame
+shares with the platform and its other apps.
+
 A story is played there as on a server: it starts on the opening shown, its persona
 changes in the panel, it is branched, searched, remembered and played by the same
 ways, and the same screens show it. What this edition has not is not drawn at all,
@@ -340,6 +351,70 @@ moved on before the next one opens), `keep` (how long the host keeps what can be
 read back) and `later`. Before a change to the replies is merged, play the storm
 at 5,000 seeds with the four commands under Tests: seeds 1 to 2,500 and 2,501 to
 5,000, each with slow links on odd seeds and then with fast links everywhere.
+
+### Packaging it for the platform
+
+`integrations/anna/` lays the edition out as the platform takes it, and checks it
+without an account. To try it on the platform yourself you need a developer
+account of your own there, Node 22 or later, and the platform's command-line tool
+at the version `platform.json` names under `cli` (`@anna-ai/cli`), installed by
+you, preferably on a machine or in a user account kept for it. That tool is in no
+file of this repository and never runs in CI.
+
+```bash
+# from the repository's root; each line comes back there
+(cd frontend && npm run build:anna)
+(cd integrations/anna && node --test)        # the package's own tests
+(cd integrations/anna && npm run check)      # checks frontend/dist-anna, lays it out in out/
+(cd integrations/anna && node pack.mjs --slug <your-slug> --name <name> --category <category>)
+(cd integrations/anna/out && anna-app validate --manifest manifest.json --bundle bundle --strict > validate.txt && node ../warnings.mjs validate.txt)
+(cd integrations/anna/out && anna-app login && anna-app apps push)
+```
+
+`pack.mjs` writes to `integrations/anna/out/` unless given `--out`; it refuses an
+`--out` that is its own folder or one above it, that holds the bundle it reads or
+lies inside it, or that is on another disk, before it clears anything.
+
+`pack.mjs` refuses, with a sentence for each reason, a bundle the platform would
+refuse or that is not this edition's: an inline script or an `on…` attribute, a
+`viewport` tag or a `<base>`, an address that is absolute or names a file the
+bundle lacks (in the page, body included, and in every `url()` of its sheets), a
+file of a type the platform does not take, over 10 MB or at a path of another
+form, more than 2,000 files or 50 MB, no `index.html`, no mark of the browser
+edition, or a call of the self-hosted server. It writes `out/manifest.json`,
+`out/bundle/`, and `out/app.json` only when given a slug, name and category: no
+slug, application id or account of anyone is kept in the repository, and
+`account.test.mjs` looks for the marks you give it in `ANNA_ACCOUNT_MARKS`
+(comma-separated). `app.json` carries no version: a push only replaces your app's
+private working draft, which the platform calls `0.0.0-draft`, visible to you
+alone. `apps publish` (which pushes and cuts a version) and `apps release` are
+not ways to try a change.
+
+The platform's `validate --strict` reads the manifest and the bundle without a
+network call, but it looks for host calls by a pattern that minified code never
+matches, so it says nothing about what the edition asks of the host:
+`src/data/anna/manifest.test.ts` does that, by calling every method of the one
+door to the host (`hostOf` in `host.ts`) through a recording stand-in and
+holding the manifest to exactly what was reached. The tool's warnings do not
+fail it; `warnings.mjs` does, for any warning `known-warnings.json` does not
+name with its reason, for any error, and for an output without the tool's
+closing line. The tool's output goes to `out/validate.txt`: when the tool itself
+fails, the command stops there, and that file says why. Neither check sees the
+host's real policy or its models.
+
+The manifest asks for text only: the host's models (`complete`, `stream`, and
+`catalog`, the list of models with their prices), its key-value storage, and
+agent sessions with no tool (`tools: []`; the edition also sends
+`allowed_tools: []` with every session and turn). It shows on desktop and phone,
+in one window that opens at 1,080 × 760, where the story and its panel sit side
+by side, and shrinks to 360 × 480, below which the writing box would cover the
+story.
+
+`platform.json` holds what the package is held to, each block with its `source`:
+`documented` is the platform's documentation as of `as_of`, `measured` is what
+was found on the platform, or in its tool, that day: the frame's sandbox, which
+differs from the documented one, and the version of the tool `known-warnings.json`
+was written against.
 
 ## Main API surface
 

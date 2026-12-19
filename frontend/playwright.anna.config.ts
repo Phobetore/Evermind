@@ -3,7 +3,9 @@ import { defineConfig } from "@playwright/test";
 /**
  * The Anna edition in a real browser. Its "server" lives in the page, so nothing runs here but a
  * static server for the build, with the platform's SDK replaced by a fake one (e2e-anna/sdk.ts)
- * that keeps the store in the page's localStorage. No Python, no model.
+ * that keeps the store in the page's localStorage. No Python, no model. In the edition's mode, the
+ * server sends the platform's security policy with every page but frame.html (vite.config.ts), so
+ * that what the platform would refuse fails here too.
  *
  * Every test has a browser context of its own, so a store of its own that starts empty: the
  * tests share nothing and run side by side.
@@ -36,7 +38,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: `npx vite preview --outDir dist-anna-e2e --host 127.0.0.1 --port ${PORT} --strictPort`,
+    command: `npx vite preview --mode anna --outDir dist-anna-e2e --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `${ANNA}/seed.html`,
     timeout: 30_000,
   },
