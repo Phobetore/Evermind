@@ -612,6 +612,20 @@ describe("a turn whose window closed", () => {
     expect(await linesOf(store)).toEqual([]);
   });
 
+  test.each(["APP_RATE_LIMITED", "APP_QUOTA_EXCEEDED"])("whose words are gone, known failed by its status alone (%s), was not turned away: it had written", async (code) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 100, firstAfter: 1_500, fail: { code, after: 50 } });
+    await send(a, id);
+    await until(() => rootOf(store, id).turn?.stream_id != null);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(8 * MINUTE);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await seen(b, id);
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "failed", tokens_source: "estimated", cost_source: "computed" }]);
+  });
+
   test("a second ask taken over is ended as the second", async () => {
     const { store, a, id } = await scene();
     a.before = (call, key) => (call === "set" && key.startsWith("spend/") && store.model.runs.length > 1 ? new Promise(() => {}) : undefined);

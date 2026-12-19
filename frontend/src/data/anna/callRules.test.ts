@@ -189,6 +189,17 @@ describe("a call that did not end", () => {
     }
   });
 
+  test.each(["APP_RATE_LIMITED", "APP_QUOTA_EXCEEDED", "APP_PROVIDER_ERROR"])("a run known failed by its status alone (%s) is no refusal: what it wrote was never read", async (code) => {
+    store.model.queue("run", { pieces: ["x".repeat(35), "never written"], fail: { code, after: 1 } });
+    store.model.framesKeptMs = 0;
+    const session = (await openSession(plain.system, null))!;
+    void host.agent.run({ app_session_uuid: session, content: "Hi.", run_id: "run-1" }, { firstFrameTimeoutMs: SECOND });
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    const said = await heard(replay({ session, runId: "run-1", streamId: null, after: "", signal: signal() }));
+    expect(said.end).toMatchObject({ type: "failed", unread: true });
+    expect(left(said)).toEqual({ outcome: "failed", ...estimated(0) });
+  });
+
   test("another code in place of the first piece is failed: the model may have begun", async () => {
     const script = { pieces: [], fail: { code: "APP_PROVIDER_ERROR", after: 0 } };
     for (const call of [turn, streamed]) expect(left(await call(script))).toEqual({ outcome: "failed", ...estimated(0) });

@@ -175,11 +175,12 @@ const wordOf = (cause: unknown): string =>
 
 /** What ended the call, for `outcomeOf`: a refusal before a word has a status, for which the kind of
  *  the refusal stands, as the host gives no number. Any other failure has none: what was read and
- *  written until then was paid for, or may have been. */
+ *  written until then was paid for, or may have been. So is one told by the run's status alone: no word of it
+ *  was read, whatever it wrote. */
 export function errorOf({ text, end }: Heard): CallError {
   if (end?.type !== "failed" || WORDLESS.includes(end.error.kind ?? "")) return null;
   const word = wordOf(end.error.cause);
-  const refused = text === "" && (TURNED_AWAY.includes(word) || (end.atStart === true && !LOST.test(word)));
+  const refused = text === "" && !end.unread && (TURNED_AWAY.includes(word) || (end.atStart === true && !LOST.test(word)));
   return { status: refused ? end.error.kind ?? "model_error" : null };
 }
 
