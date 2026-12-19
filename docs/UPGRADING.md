@@ -28,10 +28,11 @@ database does not change. Read it to know what changes.
   the card: the estimate counts no more than that. The figures in Settings are
   always of such a story. An estimate that says "up to" counts no cache at all:
   it is the most it can cost.
-- **The first reply of a story costs more than the estimate says**, and so does
-  the first one after you change the way to play or the AI: nothing of it is in
-  a cache yet. The estimate is of the replies that go on from it, so that first
-  one does not move it; but when it is all Evermind has seen at that length, the
+- **The first reply of a story can cost more than the estimate says**, and so
+  can the first one after you change the way to play or the AI: it does when the
+  service has not seen that beginning lately. The estimate is of the replies
+  that go on from it, so a first reply that found less in the cache than they do
+  does not move it; but when it is all Evermind has seen at that length, the
   estimate says what it was charged until the next reply. A reply that finds the
   cache empty for another reason, after a long pause or once the memory has
   added to what is sent, does count: that comes back.
@@ -56,6 +57,8 @@ database does not change. Read it to know what changes.
 - **My AIs opens fast again** with an AI whose service reports what each reply
   cost. 3.13.0 read every such call again for each AI on every visit: nearly
   three seconds with 8 AIs and 10,000 calls, a few milliseconds now.
+- **A model whose name you type has its price as soon as it is added**, when its
+  service lists one. It had none until its first reply.
 - **To go back to 3.13.0, start it on the same database and reload your pages**:
   it does not read what was learned of the cache, and leaves it there.
 - **For a program that calls the API:** what each AI carries, in `GET
