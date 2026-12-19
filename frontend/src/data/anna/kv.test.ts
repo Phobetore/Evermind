@@ -226,6 +226,35 @@ describe("races", () => {
 });
 
 describe("an unknown outcome", () => {
+  test("a write that will not wait longer for its turn is refused with nothing of it sent, and those behind it keep theirs", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await a.kv.update<Doc>("doc/k", () => ({ n: 0, list: [] }), { create: true });
+    const link = gate();
+    a.hook = (call) => (call === "set" ? link.closed : undefined);
+    const add = (what: string, turn?: number) => a.kv.update<Doc>("doc/k", (now) => ({ ...now!, list: [...now!.list!, what] }), { turn });
+    const first = add("first");
+    await vi.waitFor(() => expect(count(a, "set", "doc/k")).toBe(2));
+    const [given, removal] = await Promise.all([failureOf(add("given up", 30)), failureOf(a.kv.remove("doc/k", { turn: 30 }))]);
+    for (const failure of [given, removal]) {
+      expect(failure).toBeInstanceOf(a.kv.NotSent);
+      expect(failure).toMatchObject({ kind: "network" });
+    }
+    const behind = add("behind");
+    const patient = add("patient", 5_000);
+    // Nobody goes before the first is over, though two that were ahead of them left.
+    await wait(40);
+    expect(count(a, "set", "doc/k")).toBe(2);
+    link.open();
+    await Promise.all([first, behind, patient]);
+    expect((await server(store).value<Doc>("doc/k")).list).toEqual(["first", "behind", "patient"]);
+    expect(count(a, "delete", "doc/k")).toBe(0);
+    // One alone waits for nobody, however little it would.
+    a.hook = null;
+    await add("alone", 0);
+    expect((await server(store).value<Doc>("doc/k")).list).toHaveLength(4);
+  });
+
   test("a write whose answer was lost is found done at the next read: the change is not run again, and its leaves are checked", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

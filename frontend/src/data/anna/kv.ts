@@ -47,8 +47,9 @@ export type Listed = { key: string; etag: string; size_bytes: number; updated_at
 export type Leaf = (key: string, value: unknown) => Promise<void>;
 type Change<T> = (current: T | null, leaf: Leaf) => T | undefined | Promise<T | undefined>;
 /** `passing`: the root is not kept in memory, but for one this page holds already: for what rewrites
- *  many it will not read again. */
-type Options<T> = { create?: boolean; meta?: (value: T) => Meta; passing?: boolean };
+ *  many it will not read again. `turn`: how long, in ms, it waits behind this page's earlier writes of the
+ *  key, of which one that nobody answers takes twenty minutes; past it, it is `NotSent`. */
+type Options<T> = { create?: boolean; meta?: (value: T) => Meta; passing?: boolean; turn?: number };
 type Updated<T> = { before: T | null; after: T | null; changed: boolean };
 
 /** Thrown by a `change` that does not find a leaf its root names: read fresh, it may be there. */
@@ -56,6 +57,14 @@ export class Missing extends Error {}
 
 /** A fault of the code, not of the storage: it is never tried again, and never a `DataError`. */
 class Misuse extends Error {}
+
+/** A write refused before anything of it was sent: this page's earlier write of the same key had no answer
+ *  yet, and its caller would not wait longer. `network` to whoever does not ask further. */
+export class NotSent extends DataError {
+  constructor() {
+    super("The storage has not answered an earlier write.", { kind: "network" });
+  }
+}
 
 /** The storage codes Anna was measured to answer with. Anything else, with or without a code of its
  *  own, is a call whose outcome nobody knows. */
@@ -260,18 +269,31 @@ const cache = new Map<string, Kept>();
 /** One `update` or `remove` of a key at a time in this page: two would only race each other. */
 const turns = new Map<string, Promise<unknown>>();
 
-async function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
-  const before = turns.get(key) ?? Promise.resolve();
+async function inTurn<T>(key: string, work: () => Promise<T>, within?: number): Promise<T> {
+  const ahead = turns.get(key);
+  const before = ahead ?? Promise.resolve();
   let done!: () => void;
   const gate = new Promise<void>((resolve) => (done = resolve));
   const mine = before.then(() => gate);
   turns.set(key, mine);
-  await before;
+  const leave = () => {
+    if (turns.get(key) === mine) turns.delete(key);
+  };
+  if (ahead && within !== undefined) {
+    try {
+      await asked(() => before, { within });
+    } catch {
+      // Those that came after it still wait for the one ahead of it.
+      done();
+      void mine.then(leave);
+      throw new NotSent();
+    }
+  } else await before;
   try {
     return await work();
   } finally {
     done();
-    if (turns.get(key) === mine) turns.delete(key);
+    leave();
   }
 }
 
@@ -523,7 +545,7 @@ function weighed<T>(key: string, current: Kept | null, before: T | null, next: T
 
 /** For the opening only, which every other call waits for. */
 export function updateBeforeOpening<T>(key: string, change: Change<T>, options: Options<T> = {}): Promise<Updated<T>> {
-  return inTurn(key, () => attempts(key, change, options));
+  return inTurn(key, () => attempts(key, change, options), options.turn);
 }
 
 /** The update, step by step: the numbers in the comments are its steps. While an
@@ -837,8 +859,8 @@ export async function update<T>(key: string, change: Change<T>, options: Options
   return updateBeforeOpening(key, change, options);
 }
 
-/** False if the key was not there, or if `ifMatch` no longer matches. */
-export async function remove(key: string, options: { ifMatch?: string } = {}): Promise<boolean> {
+/** False if the key was not there, or if `ifMatch` no longer matches. `turn`: as for an update. */
+export async function remove(key: string, options: { ifMatch?: string; turn?: number } = {}): Promise<boolean> {
   await opened();
   return inTurn(key, async () => {
     let unanswered = false;
@@ -865,7 +887,7 @@ export async function remove(key: string, options: { ifMatch?: string } = {}): P
       }
     }
     throw failed("network", "No answer from the storage.");
-  });
+  }, options.turn);
 }
 
 const pending = new Set<Promise<void>>();
