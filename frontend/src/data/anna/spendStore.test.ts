@@ -243,6 +243,10 @@ describe("the end of a call", () => {
       expect(await endedBy({ ...UNPRICED, ...refused })).toMatchObject({ ...refused, price_in: 129, model_name: "Aurore" });
     });
 
+    test("but one that knows it, changed in the list since the call began, says it, and what it makes", async () => {
+      expect(await endedBy({ ...COUNTED, price_in: 300, price_out: 600, cost: 0.6771 })).toMatchObject({ price_in: 300, price_out: 600, cost: 0.6771 });
+    });
+
     test("takes neither for another model than the one the line names", async () => {
       expect(await endedBy({ ...COUNTED, ...UNPRICED, model_id: "model-2", model_served: "model-2" })).toMatchObject({ ...UNPRICED, model_id: "model-2" });
     });

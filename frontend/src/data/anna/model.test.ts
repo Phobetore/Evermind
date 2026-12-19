@@ -300,9 +300,9 @@ describe("a turn read live", () => {
       expect([store.model.runs.length, count("run"), count("runStatus")]).toEqual([1, 1, 2]);
     });
 
-    test("is lost when the host says so twice", async () => {
+    test("is lost when the host says so twice, three seconds apart: nobody is left to wait for long", async () => {
       const { state } = await held(MINUTE);
-      await vi.advanceTimersByTimeAsync(HELD_RUN_MS);
+      await vi.advanceTimersByTimeAsync(3 * SECOND);
       expect(state.events.map(kindOf)).toEqual(["model_connection_lost"]);
       expect(count("runStatus")).toBe(2);
     });
@@ -472,6 +472,27 @@ describe("a turn read live", () => {
     expect(count("runStatus")).toBe(1);
     for (let i = 0; i < 600 && !state.ended; i++) await vi.advanceTimersByTimeAsync(SECOND);
     expect(textOf(state.events)).toBe("a b c.");
+  });
+
+  test("the link coming back while nobody has answered the turn's own call leaves it the time to come", async () => {
+    vi.resetModules();
+    const target = new EventTarget();
+    vi.stubGlobal("addEventListener", target.addEventListener.bind(target));
+    (await import("./host")).useHost(host);
+    const fresh = await import("./model");
+    store.model.queue("run", { pieces: ["Here."] });
+    const session = (await fresh.openSession("s", null))!;
+    host.beforeCall = async (call) => {
+      calls.push(call);
+      if (call === "run") await new Promise((resolve) => setTimeout(resolve, 12 * SECOND));
+    };
+    const state = reader(fresh.runTurn({ session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    target.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(textOf(state.events)).toBe("Here.");
+    expect(last(state.events)).toMatchObject({ type: "done" });
+    expect([store.model.runs.length, count("runStatus")]).toEqual([1, 2]);
   });
 
   test("the stream is named by the first frame that carries its id, even one that ends it", async () => {
