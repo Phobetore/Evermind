@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { API } from "../playwright.config";
 import {
   answerLost, chat, conversation, conversationWithReply, ERROR_LINE, errorLine, inLocale, makeCharacter, misfits,
-  openPanel, panelCloser, settled, stopTurn, t,
+  openPanel, panelCloser, rootAt, settled, stopTurn, t,
 } from "./fixtures";
 
 /**
@@ -354,6 +354,30 @@ test("the start window's name, what it says under it and its button hold on a sm
     await expect(kept, locale).toBeInViewport();
     expect(await misfits(page, "dialog"), locale).toEqual([]);
     await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  }
+});
+
+test("a card's long name, in what the start window says under the name's box, stays within the window", async ({ page, request }) => {
+  await page.addInitScript(rootAt, "32px");
+  for (const name of ["Aurelianavanderwesthuizenkowalczykowna", "Wilhelmina Konstantinopolitanische von Hohenzollern"]) {
+    const character = await makeCharacter(request, { name });
+    for (const locale of ["en", "fr", "de", "es"]) {
+      await inLocale(page, locale);
+      for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(size);
+        await page.goto(`/#/characters/${character.id}?start=1`);
+        // A hash alone loads no page: loaded again, in the language just chosen.
+        await page.reload();
+        const said = t("cards.startChatModal.nameHint", { name }, locale);
+        await expect(page.getByRole("dialog").getByText(said)).toBeVisible();
+        // Past the screen or out of its box; not "hidden by their box", which the window, scrolling
+        // under very large text, makes of everything in it.
+        const out = (await misfits(page, "dialog", { words: true })).filter(
+          (line) => line.includes(said.slice(0, 40)) && !line.endsWith("are hidden by their box"),
+        );
+        expect.soft(out, `${name}, in ${locale}, at ${size.width}px`).toEqual([]);
+      }
+    }
   }
 });
 
