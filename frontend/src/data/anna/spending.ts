@@ -151,6 +151,8 @@ export const spending: Source = {
     };
     if (conversation !== undefined && days === "all") {
       return holding(conversation, async () => {
+        // What another page writes there from now on is how this one hears that it had a call for it.
+        await Promise.all([keys.turn(conversation), keys.memory(conversation)].map((key) => kv.readListed(key)));
         const { metas, clocks, total } = await read();
         return { total, ...underWay(metas, conversation, clocks) };
       });

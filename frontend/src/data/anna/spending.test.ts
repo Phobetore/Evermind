@@ -806,6 +806,24 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await truth(store, id)).toEqual(spent);
   });
 
+  test.each<[string, (a: Win, id: string, store: FakeStore) => Promise<unknown>]>([
+    ["replied", (a, id, store) => reply(store, a, id)],
+    ["remembered", async (a, id, store) => {
+      store.model.queue("complete", facts("Ana bakes bread."));
+      await settled(a.data.memories.extract(id));
+    }],
+  ])("a window that had read nothing but the total hears that another %s since", async (_, other) => {
+    const { store, a, id } = await scene();
+    for (let n = 0; n < 4; n++) await reply(store, a, id);
+    await quiet();
+    const b = await windowOn(store);
+    expect(await ask(b, id)).toMatchObject({ calls: 4 });
+    await other(a, id, store);
+    await quiet();
+    await reply(store, b, id);
+    expect(await carried(b, id)).toBeNull();
+  });
+
   test("is not said while another window has a call under way for it, which this one will not hear the end of", async () => {
     const { store, a, id } = await scene();
     await reply(store, a, id);

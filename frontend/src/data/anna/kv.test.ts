@@ -2276,9 +2276,23 @@ describe("the cache, and lists", () => {
       await other.set({ key: "doc/k", value: { n: 2 } });
       await a.kv.update<Doc>("doc/k", (now) => ({ n: now!.n + 1 }));
       expect(told).toHaveLength(2);
+      // Nothing to change by what it had: looked at again, it is another's.
+      await other.set({ key: "doc/k", value: { n: 7 } });
+      await a.kv.update<Doc>("doc/k", (now) => (now!.n === 7 ? undefined : now!));
+      expect(told).toHaveLength(3);
+      // Written between this page's read and its write.
+      await other.delete({ key: "doc/j" }).catch(() => {});
+      await other.set({ key: "doc/j", value: { n: 0 } });
+      a.hook = async (call, key) => {
+        if (call !== "set" || key !== "doc/j") return;
+        a.hook = null;
+        await other.set({ key, value: { n: 5 } });
+      };
+      await a.kv.update<Doc>("doc/j", (now) => ({ n: now!.n + 1 }));
+      expect(told).toEqual([...Array<string>(3).fill("doc/k"), "doc/j"]);
       await other.delete({ key: "doc/k" });
       expect(await a.kv.read("doc/k")).toBeNull();
-      expect(told).toHaveLength(3);
+      expect(told).toHaveLength(5);
     });
 
     test("is not one this page never had, nor one of its own writes, whose answer was lost or comes after that of a read", async () => {

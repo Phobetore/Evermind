@@ -590,6 +590,8 @@ async function attempted<T>(
   let missingOnce = false;
   let slowOnce = false;
   const passing = options.passing === true && !cache.has(key);
+  /** What the attempt before started from. */
+  let seen: Kept | null = null;
   // The leaves of an attempt that does not write its root go, but for the keys an attempt of
   // unknown outcome wrote too: those stay for as long as nobody knows.
   const drop = (leaves: Leaves) => dropLeaves(but(leaves, unknown.flatMap((u) => u.leaves)));
@@ -611,7 +613,10 @@ async function attempted<T>(
         // After an attempt nobody heard back from, a read that fails says nothing of that write:
         // `attempts` tells it as `network`.
         current = await rawRead(key, undefined, false, passing);
+        // But after an attempt nobody heard back from: that one may be what changed it.
+        if (seen && seen.etag !== current?.etag && !unsure()) foundChanged(key);
       }
+      seen = current;
 
       // 2. An attempt of this call whose outcome is unknown, found in the list of writes: it was
       // done, and is finished with its own leaves.
@@ -826,7 +831,6 @@ async function attempted<T>(
         if (error instanceof DataError) throw error;
         const code = codeOf(error);
         if (code === "precondition_failed") {
-          foundChanged(key);
           await drop(fresh);
           cache.delete(key);
           lastLost = true;
