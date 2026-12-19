@@ -233,6 +233,20 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      # The package as the platform takes it, checked by our own rules only: no account, no
+      # secret, and none of the platform's tools, which are run by hand before a push.
+      - name: Build the edition
+        working-directory: frontend
+        run: npm run build:anna
+
+      - name: Package tests
+        working-directory: integrations/anna
+        run: node --test
+
+      - name: Check the package
+        working-directory: integrations/anna
+        run: npm run check
+
       - name: Browser
         working-directory: frontend
         run: npx playwright install --with-deps chromium
