@@ -107,7 +107,9 @@ function CharacterDetail({ id }: { id: string }) {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-10">
+    // Margins that do not grow with very large text: on a small phone they would take the room the
+    // buttons' words need.
+    <div className="mx-auto max-w-4xl px-[min(1.5rem,24px)] py-10">
       <div className="flex flex-col gap-8 lg:flex-row animate-rise">
         <div className="shrink-0">
           <div className="relative mx-auto w-[min(14rem,100%)] overflow-hidden lg:w-56 rounded-2xl border border-ink-700 shadow-card lg:mx-0">
