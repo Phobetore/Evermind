@@ -5,7 +5,7 @@ import { begun, instant, kept, openPage, over, type Page } from "./fake/spendPag
 import { prng } from "./fake/storm";
 import { detailFromMeta, linesIn, modelsServed, sinceFromMeta, summaryFromMeta, totalFromMeta, type Clocks } from "./metaRules";
 import { detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
-import { DAY_ROOM, fitted, LINE_MAX, NAME_MAX, USAGE_RAW_MAX, type DayRoot, type Line } from "./spendLines";
+import { DAY_MOST, fitted, LINE_MAX, NAME_MAX, USAGE_RAW_MAX, type DayRoot, type Line } from "./spendLines";
 import { sumsOf } from "./spendStore";
 
 const HOUR = 3_600_000;
@@ -15,6 +15,27 @@ const START = Date.UTC(2026, 11, 5, 10);
 
 /** The clock the platform and the pages read; the pauses between attempts stay real. */
 const fakeClock = (at = START) => vi.useFakeTimers({ toFake: ["Date"], now: at });
+
+/** Every clock and every timer, moved by hand. */
+const slowClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: START });
+const settled = async () => {
+  for (let n = 0; n < 40; n++) await new Promise<void>((resolve) => setImmediate(resolve));
+};
+async function pass(ms: number) {
+  for (let left = ms; left > 0; left -= 1_000) await vi.advanceTimersByTimeAsync(Math.min(left, 1_000));
+  await settled();
+}
+/** The first call of the storage that `which` names is never answered, nor lands. */
+function hang(page: Page, call: "set" | "list", which: (key: string) => boolean) {
+  const storage = page.host.storage as unknown as Record<string, (a: { key?: string; prefix?: string }) => Promise<unknown>>;
+  const through = storage[call];
+  let hung = false;
+  storage[call] = (a) => {
+    if (hung || !which(a.key ?? a.prefix ?? "")) return through(a);
+    hung = true;
+    return new Promise(() => {});
+  };
+}
 
 /** The pauses between attempts, not waited for. */
 function hurried() {
@@ -59,7 +80,7 @@ describe("a line", () => {
 });
 
 describe("where a line goes", () => {
-  test("a day of 150 calls fits in one key, under 256 KB, and costs two writes a call with nothing read or listed", LONG, async () => {
+  test("an ordinary day fits in one key and a heavy one in three, for two writes a call and nothing read or listed but to make a key", LONG, async () => {
     fakeClock();
     const store = new FakeStore();
     const page = await openPage(store);
@@ -72,11 +93,14 @@ describe("where a line goes", () => {
       await page.kv.idle();
       // The first call of the page makes its key, and notes since when calls are counted.
       if (n === 0) page.calls.length = 0;
+      if (n === 49) expect((await kept(store)).map(({ root }) => Object.keys(root.lines).length)).toEqual([50]);
     }
     const keys = await kept(store);
-    expect(keys.map(({ root }) => Object.keys(root.lines).length)).toEqual([150]);
-    expect(page.kv.sizeOf(keys[0].root)).toBeLessThan(262_144);
-    expect([callsTo(page, "set"), callsTo(page, "get"), callsTo(page, "list")]).toEqual([149 * 2, 0, 0]);
+    expect(keys).toHaveLength(3);
+    expect(keys.reduce((all, { root }) => all + Object.keys(root.lines).length, 0)).toBe(150);
+    for (const { root } of keys) expect(page.kv.sizeOf(root)).toBeLessThanOrEqual(DAY_MOST);
+    // Read before it is created and once after: the key that was full is not read again.
+    expect([callsTo(page, "set"), callsTo(page, "get"), callsTo(page, "list")]).toEqual([149 * 2, 2 * 2, 0]);
   });
 
   test("a page creates only its own key: two windows that write the same day write two keys, and both lines count", async () => {
@@ -104,24 +128,27 @@ describe("where a line goes", () => {
     expect((await kept(store)).length).toBeGreaterThan(1);
     for (const line of lines) await page.spend.end(over(line, { model_id: long, model_name: long, model_served: long, usage_raw: { said: "x".repeat(490) } }));
     const keys = await kept(store);
-    for (const { root } of keys) expect(page.kv.sizeOf(root)).toBeLessThanOrEqual(page.kv.MAX_ROOT - DAY_ROOM);
+    for (const { root } of keys) expect(page.kv.sizeOf(root)).toBeLessThanOrEqual(DAY_MOST);
     expect(ids.map((id) => lineIn(keys, id).map(({ outcome }) => outcome))).toEqual(ids.map(() => ["whole"]));
     expect(keys.flatMap(({ root }) => root.taken)).toEqual([]);
   });
 
-  test("a key that has not DAY_ROOM left once it holds one more line takes none", async () => {
+  test("a key takes one more line while two of the largest there can be fit, the one it takes as it ends and the next, and no longer", async () => {
     fakeClock();
     const store = new FakeStore();
     const page = await openPage(store);
-    await page.spend.begin(begun("a1"));
-    const [{ key, root }] = await kept(store);
-    // As many calls as leave it room for one that began, but not for what must stay free after it.
-    const full = { ...root, lines: { ...root.lines } };
-    for (let n = 0; page.kv.sizeOf(full) < page.kv.MAX_ROOT - DAY_ROOM - 2_500; n++) full.lines[`b${n}`] = over(begun(`b${n}`));
-    await new FakeHost(store).storage.set({ key, value: full });
-    for (const id of ["c1", "c2"]) await page.spend.begin(begun(id));
-    const keys = await kept(store);
-    expect(keys.filter((each) => each.key !== key).map((each) => Object.keys(each.root.lines))).toEqual([["c1", "c2"]]);
+    let before = 0;
+    for (let n = 0; ; n++) {
+      const keys = await kept(store);
+      if (keys.length > 1) break;
+      if (keys.length) before = page.kv.sizeOf(keys[0].root);
+      const line = begun(`a${n}`);
+      await page.spend.begin(line);
+      await page.spend.end(over(line));
+    }
+    // One of these lines weighs some eight hundred bytes: the last taken, and the one that still left room.
+    expect(before + 2 * LINE_MAX).toBeGreaterThan(DAY_MOST);
+    expect(before + 2 * LINE_MAX - 2 * 900).toBeLessThanOrEqual(DAY_MOST);
   });
 
   test("a call is of the day its device was on as it began, wherever its end is", async () => {
@@ -324,6 +351,26 @@ describe("the end of a call", () => {
     expect(b.calls.filter(({ call }) => call === "list").map(({ key }) => key)).toEqual(["spend/2026-10-", "spend/2026-11-", "spend/2026-12-"]);
   });
 
+  test("looked for by a listing of three days, not of a month, when it began today", async () => {
+    fakeClock();
+    const page = await openPage(new FakeStore());
+    await page.spend.end(over(begun("a1")));
+    expect(page.calls.filter(({ call, key }) => call === "list" && key.startsWith("spend/")).map(({ key }) => key))
+      .toEqual(["spend/2026-12-04/", "spend/2026-12-05/", "spend/2026-12-06/"]);
+  });
+
+  test("an end asked for while its beginning is on its way waits for it, and looks for nothing", async () => {
+    const page = await openPage(new FakeStore());
+    await page.clock.serverTime();
+    await page.spend.begin(begun("a0"));
+    await page.kv.idle();
+    page.calls.length = 0;
+    const line = begun("a1");
+    void page.spend.begin(line);
+    await page.spend.end(over(line));
+    expect([callsTo(page, "set"), callsTo(page, "get"), callsTo(page, "list")]).toEqual([2, 0, 0]);
+  });
+
   test("an end leaves the names, the card and the beginning as they are kept, forgotten or claimed meanwhile", async () => {
     fakeClock();
     const store = new FakeStore();
@@ -411,6 +458,175 @@ describe("answers lost and a storage that fails", () => {
   });
 });
 
+describe("a write given up that lands after all", () => {
+  /** The writes of Spending that nobody answers, as many as `most`, kept to land later. */
+  function lose(page: Page, most: number) {
+    const { storage } = page.host;
+    const set = storage.set;
+    const lost: Parameters<typeof set>[0][] = [];
+    storage.set = (a) => {
+      if (!a.key.startsWith("spend/") || lost.length === most) return set(a);
+      lost.push(structuredClone(a));
+      return Promise.reject(new Error("No answer."));
+    };
+    return lost;
+  }
+
+  test("an end asked for before its beginning, its first write landing last, is one line", async () => {
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    const lost = lose(page, 1);
+    const line = begun("a1");
+    const ending = page.spend.end(over(line));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    // The price has come: its beginning goes, while its end waits to be tried again.
+    await page.spend.begin(line);
+    await ending;
+    const ended = async () => lineIn(await kept(store), "a1").filter(({ outcome }) => outcome !== "running");
+    expect(await ended()).toHaveLength(1);
+    await new FakeHost(store).storage.set(lost[0]);
+    expect(await counted(store)).toBe(1);
+    expect(await ended()).toHaveLength(1);
+  });
+
+  test("a beginning and an end nobody answered, both landing late, are one line", async () => {
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    const lost = lose(page, 2);
+    const line = begun("a1");
+    void page.spend.begin(line);
+    const ending = page.spend.end(over(line));
+    await vi.waitFor(() => expect(lost).toHaveLength(2));
+    // The beginning lands while its end waits to be tried again: it is not ended in its place.
+    await new FakeHost(store).storage.set(lost[0]);
+    await ending;
+    await new FakeHost(store).storage.set(lost[1]);
+    expect(await counted(store)).toBe(1);
+    expect(lineIn(await kept(store), "a1").filter(({ outcome }) => outcome !== "running")).toHaveLength(1);
+  });
+
+  test("nor is it ended a second time in the place of its beginning when that one is found among the lines", async () => {
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    const lost = lose(page, 2);
+    const [line, other] = [begun("a1"), begun("a2")];
+    void page.spend.begin(line);
+    const ending = page.spend.end(over(line));
+    await vi.waitFor(() => expect(lost).toHaveLength(2));
+    const { key, value } = lost[0];
+    const root = value as DayRoot;
+    // With a call of its conversation that ended, and no sums: its lines are read.
+    await new FakeHost(store).storage.set({ key, value: { ...root, lines: { ...root.lines, a2: over(other) } }, metadata: sumsOf({ ...root, lines: { a2: over(other) } }) as never });
+    await ending;
+    await new FakeHost(store).storage.set(lost[1]);
+    expect(lineIn(await kept(store), "a1").filter(({ outcome }) => outcome !== "running")).toHaveLength(1);
+  });
+});
+
+describe("a storage that does not answer", () => {
+  /** A call made and ended, then what is kept of it as time goes. */
+  async function made(page: Page, id: string) {
+    const line = begun(id);
+    void page.spend.begin(line);
+    await pass(3_000);
+    void page.spend.end(over(line));
+  }
+
+  test.each([["set", (key: string) => key === "meta/clock"], ["list", (key: string) => key === "meta/clock"]] as const)(
+    "a call is kept within a minute though the host's time never comes (%s)", async (call, which) => {
+      slowClock();
+      const store = new FakeStore();
+      const page = await openPage(store);
+      hang(page, call, which);
+      await made(page, "a1");
+      await pass(57_000);
+      expect(lineIn(await kept(store), "a1")[0]).toMatchObject({ outcome: "whole", server_at: null });
+    });
+
+  test("a call whose beginning is never answered is kept under another key within two minutes of its end", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    hang(page, "set", (key) => key.startsWith("spend/"));
+    await made(page, "a1");
+    await pass(117_000);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
+  test("an end that went elsewhere does not go as well where it had waited, though its beginning landed there meanwhile", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    const { storage } = page.host;
+    const set = storage.set;
+    let first = true;
+    storage.set = (a) => {
+      if (!first || !a.key.startsWith("spend/")) return set(a);
+      first = false;
+      // Once its end has looked for it, and waits behind it.
+      setTimeout(() => void new FakeHost(store).storage.set(structuredClone(a)), 70_000);
+      return new Promise(() => {});
+    };
+    await made(page, "a1");
+    await pass(30 * 60_000);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome).sort()).toEqual(["running", "whole"]);
+  });
+
+  test("the calls of a page whose key is never answered are kept under another within two minutes", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    hang(page, "set", (key) => key.startsWith("spend/"));
+    for (const id of ["a1", "a2", "a3"]) await made(page, id);
+    await pass(111_000);
+    const keys = await kept(store);
+    expect(keys).toHaveLength(1);
+    expect(Object.values(keys[0].root.lines).map(({ id, outcome }) => [id, outcome]).sort()).toEqual([["a1", "whole"], ["a2", "whole"], ["a3", "whole"]]);
+    // The next one goes there at once.
+    await made(page, "a4");
+    await pass(1_000);
+    expect(lineIn(await kept(store), "a4")[0].outcome).toBe("whole");
+    // Once the first is given up, nothing that waited behind it goes after all.
+    await pass(25 * 60_000);
+    expect((await kept(store)).map(({ key }) => key)).toEqual([keys[0].key]);
+  });
+
+  test("a name is taken away though a beginning never lands", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    await page.spend.begin(begun("a0"));
+    hang(page, "set", (key) => key.startsWith("spend/"));
+    // Of another day: the write that hangs does not hold the key the name is taken from.
+    void page.spend.begin(begun("a1", { day: "2026-12-04" }));
+    await settled();
+    let changed: number | null = null;
+    void page.spend.forget("conversation", "convo-1", NOBODY).then((n) => (changed = n));
+    await pass(12_000);
+    expect(changed).toBe(1);
+    expect(lineIn(await kept(store), "a0")[0].conversation_title).toBeNull();
+  });
+
+  test("a storage that refuses everything is given up, not asked again and again under new keys", async () => {
+    slowClock();
+    const page = await openPage(new FakeStore());
+    await page.kv.read("meta/schema");
+    page.before = (call) => page.host.failNext(call, "transport");
+    let done = false;
+    void page.spend.begin(begun("a1")).then(() => (done = true));
+    await pass(90_000);
+    expect(done).toBe(true);
+    expect(new Set(page.calls.filter(({ key }) => key.startsWith("spend/")).map(({ key }) => key)).size).toBe(1);
+  });
+});
+
 test("an end nobody answered is tried again under the same key, where it may still land", async () => {
   hurried();
   const store = new FakeStore();
@@ -483,14 +699,19 @@ describe("what a clear, a forget and a claim write", () => {
     const { store, page } = await twoDays();
     const ahead = begun("ahead", { day: "2026-12-04" });
     const other = await openPage(store);
+    vi.setSystemTime(START + 60_000);
+    let since: unknown;
     other.before = async (call) => {
       if (call !== "delete") return;
       other.before = null;
+      since = store.peek("meta/spending");
       // Between the listing and the deletion.
       await page.spend.begin(ahead);
     };
     expect(await other.spend.clear("2026-12-05")).toBe(1);
     expect((await kept(store)).map(({ root }) => Object.keys(root.lines).sort())).toEqual([["ahead"], ["done", "under"]]);
+    // Said before anything goes, for a page that would take over a call it no longer finds.
+    expect(since).toMatchObject({ since: instant(START + 60_000) });
   });
 
   test("a clear takes with a call the copy of it left running elsewhere, and does not count it", async () => {
@@ -503,6 +724,135 @@ describe("what a clear, a forget and a claim write", () => {
     expect(await b.spend.clear(null)).toBe(1);
     expect((await kept(store)).map(({ root }) => Object.keys(root.lines))).toEqual([["a2"]]);
     expect(await counted(store)).toBe(1);
+  });
+
+  test("a clear takes a call left running too long beside one still under way in the same key", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.spend.begin(begun("old"));
+    vi.setSystemTime(START + 2 * HOUR);
+    await page.spend.begin(begun("young"));
+    expect(await (await openPage(store)).spend.clear(null)).toBe(1);
+    expect((await kept(store)).map(({ root }) => Object.keys(root.lines))).toEqual([["young"]]);
+  });
+
+  test("a copy alone in its key, hours later, goes with the call it is a copy of, and is not counted", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    await b.spend.end(over(begun("a1")));
+    await a.spend.begin(begun("a1"));
+    vi.setSystemTime(START + 2 * HOUR);
+    expect(await (await openPage(store)).spend.clear(null)).toBe(1);
+    expect(await kept(store)).toEqual([]);
+  });
+
+  test("a call cleared does not come back when its page ends it once more", async () => {
+    const { store, page, lines } = await twoDays();
+    expect(await page.spend.clear(null)).toBe(2);
+    for (const line of [lines.old, lines.done, lines.under]) await page.spend.end(over(line, { outcome: "discarded" }));
+    await page.kv.idle();
+    expect((await kept(store)).flatMap(({ root }) => Object.values(root.lines).map(({ id, outcome }) => [id, outcome]))).toEqual([["under", "discarded"]]);
+  });
+
+  test("nor when another page takes it over the next day, ended or left running too long", async () => {
+    const { store, lines } = await twoDays();
+    vi.setSystemTime(START + 20 * HOUR);
+    const other = await openPage(store);
+    expect(await other.spend.clear(null)).toBe(3);
+    vi.setSystemTime(START + 24 * HOUR);
+    for (const line of [lines.done, lines.under]) await other.spend.end(over(line), { over: true });
+    expect(await kept(store)).toEqual([]);
+    // One that began after the clear is written, wherever its beginning went.
+    const later = begun("later");
+    await other.spend.end(over(later), { over: true });
+    expect(lineIn(await kept(store), "later").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
+  test("a call under way that could not be put down is written by its page, though everything was cleared meanwhile", async () => {
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    let down = true;
+    page.before = (call, key) => {
+      if (down && call === "set" && key.startsWith("spend/")) page.host.failNext("set", "transport");
+    };
+    await page.spend.begin(line);
+    down = false;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await page.spend.clear(null);
+    await page.spend.end(over(line));
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
+  test("a name taken away, or given, before a call could be put down is so on its line once it is", async () => {
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const draft = begun("a2", { purpose: "card", conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id: "job-1" });
+    const lines = [begun("a1"), draft];
+    let down = true;
+    page.before = (call, key) => {
+      if (down && call === "set" && key.startsWith("spend/")) page.host.failNext("set", "transport");
+    };
+    for (const line of lines) await page.spend.begin(line);
+    down = false;
+    expect(await page.spend.forget("conversation", "convo-1", NOBODY)).toBe(0);
+    expect(await page.spend.claim(["job-1"], "card-9", "Mira", "scenario")).toBe(0);
+    for (const line of lines) await page.spend.end(over(line));
+    // A call that began after keeps the name it copied.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await page.spend.begin(begun("a3"));
+    const keys = await kept(store);
+    expect(lineIn(keys, "a1")[0].conversation_title).toBeNull();
+    expect(lineIn(keys, "a2")[0]).toMatchObject({ card_id: "card-9", card_name: "Mira" });
+    expect(lineIn(keys, "a3")[0].conversation_title).toBe("At the inn");
+  });
+
+  test("a name that could not be taken away stays on the lines written after", async () => {
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    page.before = (call, key) => {
+      if (call === "list" && key === "spend/") page.host.failNext("list", "transport");
+    };
+    await expect(page.spend.forget("conversation", "convo-1", NOBODY)).rejects.toMatchObject({ kind: "network" });
+    await page.spend.end(over(line));
+    expect(lineIn(await kept(store), "a1")[0].conversation_title).toBe("At the inn");
+  });
+
+  test("a page keeps in memory none of the keys of others it took a name from", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    await a.spend.begin(begun("a1"));
+    expect(await b.spend.forget("conversation", "convo-1", NOBODY)).toBe(1);
+    b.calls.length = 0;
+    await b.kv.readListed((await kept(store))[0].key);
+    expect(callsTo(b, "get")).toBe(1);
+  });
+
+  test("a key nobody can read, with sums or without, keeps nothing else from being counted, renamed, ended or cleared", async () => {
+    const { store, page, lines } = await twoDays();
+    const { storage } = new FakeHost(store);
+    await storage.set({ key: "spend/2026-12-04/bad", value: { nothing: 1 } });
+    await storage.set({ key: "spend/2026-12-05/bad", value: { nothing: 1 }, metadata: { ...sumsOf({ day: "2026-12-05", w: "bad", lines: { gone: begun("gone"), other: over(begun("other")) }, taken: [] }) } as never });
+    const days = await page.spend.listPeriod(null, "");
+    expect(days.map(({ key }) => key).filter((key) => key.endsWith("bad"))).toEqual(["spend/2026-12-05/bad"]);
+    expect((await page.spend.readDays(days)).flatMap((root) => Object.keys(root.lines)).sort()).toEqual(["done", "old", "under"]);
+    expect(await page.spend.forget("conversation", "convo-1", NOBODY)).toBe(3);
+    const other = await openPage(store);
+    await other.spend.end(over(lines.under), { over: true });
+    await other.spend.end(over(begun("gone")), { over: true });
+    const metas = (await other.spend.listPeriod(null, "")).map(({ meta }) => meta);
+    expect(totalFromMeta(metas, { days: "all", today: "2026-12-31" }, { server: START + 5 * HOUR, device: START + 5 * HOUR }).calls).toBe(5);
+    expect(await other.spend.clear("2026-12-05")).toBe(1);
+    expect((await kept(store)).map(({ key }) => key).filter((key) => key.endsWith("bad"))).toEqual(["spend/2026-12-05/bad"]);
+    await other.spend.clear(null);
+    expect(await kept(store)).toEqual([]);
   });
 
   test("forgetting a card forgets her conversations' titles too, on the calls of another page, and says how many it changed", async () => {
@@ -527,6 +877,22 @@ describe("what a clear, a forget and a claim write", () => {
     const beginning = page.spend.begin(begun("a1"));
     await page.spend.forget("conversation", "convo-1", NOBODY);
     await beginning;
+    expect(lineIn(await kept(store), "a1")[0].conversation_title).toBeNull();
+  });
+
+  test("nor with one already sent when its name is taken away, though its page closes before its end", async () => {
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    let go!: () => void;
+    const held = new Promise<void>((resolve) => (go = resolve));
+    page.before = (call, key) => (call === "set" && key.startsWith("spend/") ? held : undefined);
+    const beginning = page.spend.begin(begun("a1"));
+    await vi.waitFor(() => expect(callsTo(page, "set")).toBe(1));
+    page.before = null;
+    const forgetting = page.spend.forget("conversation", "convo-1", NOBODY);
+    setTimeout(go, 50);
+    await Promise.all([beginning, forgetting]);
     expect(lineIn(await kept(store), "a1")[0].conversation_title).toBeNull();
   });
 
@@ -614,6 +980,13 @@ describe("what is read", () => {
     expect((await total()).calls).toBe(0);
     vi.setSystemTime(START + HOUR + 5_000);
     expect(await total()).toMatchObject({ calls: 1, total: 0.25 });
+  });
+
+  test("a model only a call left running names is served like any other", () => {
+    const line = begun("1", { day: "2026-12-05", started_at: "2026-12-05T10:00:00.000+00:00" });
+    const metas = [sumsOf({ day: "2026-12-05", w: "0", lines: { 1: line }, taken: [] })];
+    const { models } = summaryFromMeta(metas, NOBODY, periodOf("2026-12-05", "2026-12-05", { at: "", day: "2026-01-01" }), null, { server: null, device: START + 24 * HOUR });
+    expect(models.map((model) => [model[1], model.at(-1)])).toEqual([["Aurore", false]]);
   });
 
   test("the name of a model is the one its latest call copied, or its own id, and none is deleted", () => {

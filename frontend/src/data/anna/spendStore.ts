@@ -1,9 +1,10 @@
 /** Where the lines of Spending are kept: each page writes the calls it makes under a key of its own for
  *  each day (spend/{day}/{w}), and what they add up to goes with them as the key's metadata, in the same
  *  write. A call leaves one line: put down as it starts, beside it and never waited for, ended in its
- *  place by the page that led it or by the one that took it over. Nothing here ever fails a call: a line
- *  that cannot be written waits in the page for its next write. */
+ *  place by the page that led it or by the one that took it over. Nothing here ever fails a call: the end
+ *  that cannot be written waits in the page for its next write, and takes the whole line with it. */
 import type { Kind } from "@/types";
+import { DataError } from "../errors";
 import { Sum } from "./amounts";
 import { serverStamp, serverTime } from "./clock";
 import { mono, now } from "./host";
@@ -12,7 +13,7 @@ import { endedOf, type Clocks } from "./metaRules";
 import { keys } from "./schema";
 import { claimOf, clearOf, dayOf, daysAfter, forgetOf, isLeft, staleOf, tallyOf, type Things } from "./spendingRules";
 import {
-  DAY_ROOM, DRAFTS, fitted, LINE_MAX, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall,
+  DAY_MOST, DRAFTS, fitted, LINE_MAX, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall,
 } from "./spendLines";
 
 /** An instant as a line writes it, and a server its rows. */
@@ -93,17 +94,32 @@ export function sumsOf({ day, lines, taken }: DayRoot): DayMeta {
 /** A key of a day, as a listing names it. */
 export type DayKey = { key: string; etag: string; meta: DayMeta };
 
-async function listedUnder(prefix: string): Promise<DayKey[]> {
+/** A key of Spending as it was found; `meta` is null for one whose value nobody can read. */
+type Found = Omit<DayKey, "meta"> & { meta: DayMeta | null };
+
+/** What some work on a key gives, or `none` when its value does not have the shape this edition reads: one
+ *  such key must not keep the others from being counted, or cleared. */
+const orNone = <T, N>(work: Promise<T>, none: N): Promise<T | N> => work.catch((error: unknown) => {
+  if (error instanceof DataError && error.kind === "schema") return none;
+  throw error;
+});
+
+async function foundUnder(prefix: string): Promise<Found[]> {
   const items = await kv.listKeys(prefix);
   const days = await kv.inBatches(items.map((item) => async () => {
+    const { key, etag } = item;
     const meta = item.metadata as DayMeta;
-    if (meta.v === 1) return { key: item.key, etag: item.etag, meta };
+    if (meta.v === 1) return { key, etag, meta };
     // Listed without its sums, or with some this version does not read: they are made again from its lines.
-    const root = (await kv.readAt<DayRoot>(item, { passing: true }))?.value;
-    return root ? { key: item.key, etag: item.etag, meta: sumsOf(root) } : null;
+    const read = await orNone(kv.readAt<DayRoot>(item, { passing: true }), "unreadable" as const);
+    if (read === "unreadable") return { key, etag, meta: null };
+    return read && { key, etag, meta: sumsOf(read.value) };
   }));
   return days.filter((day) => day !== null);
 }
+
+const listedUnder = async (prefix: string): Promise<DayKey[]> =>
+  (await foundUnder(prefix)).flatMap(({ key, etag, meta }) => (meta ? [{ key, etag, meta }] : []));
 
 function monthsOf(first: string, last: string): string[] {
   const months: string[] = [];
@@ -121,9 +137,9 @@ export async function listPeriod(first: string | null, last: string): Promise<Da
   return (await Promise.all(monthsOf(first, last).map((month) => listedUnder(`spend/${month}-`)))).flat();
 }
 
-/** The lines of these keys. Those no longer there are left out. */
+/** The lines of these keys. Those no longer there are left out, and those nobody can read. */
 export async function readDays(days: readonly { key: string; etag: string }[]): Promise<DayRoot[]> {
-  const read = await kv.inBatches(days.map((day) => () => kv.readAt<DayRoot>(day, { passing: true })));
+  const read = await kv.inBatches(days.map((day) => () => orNone(kv.readAt<DayRoot>(day, { passing: true }), null)));
   return read.flatMap((got) => (got ? [got.value] : []));
 }
 
@@ -134,12 +150,14 @@ type Own = { key: string; w: string; left: boolean };
 const own = new Map<string, Own>();
 /** Where the line of each call this page wrote is. */
 const landed = new Map<string, string>();
+/** The calls whose line this page was told is kept. */
+const told = new Set<string>();
 /** The beginnings of this page still on their way. */
 const begins = new Map<string, Promise<void>>();
-/** The ends not written yet. */
-const owed = new Map<string, Line>();
-/** The key each of them was put under by a write nobody answered. It may still land there: put under
- *  another meanwhile, the call would be counted twice. */
+/** The ends not written yet. `over`: this page takes the call over. */
+const owed = new Map<string, { line: Line; over: boolean }>();
+/** The key each of them was put under by a write nobody answered. It may still land there: written under
+ *  another meanwhile, its beginning's or one of this page's, the call would be counted twice. */
 const tried = new Map<string, Own>();
 
 function ownOf(day: string): Own {
@@ -151,11 +169,11 @@ function ownOf(day: string): Own {
   return drawn;
 }
 
-/** Whether these lines leave a key the room it must keep, each one still running counted as large as its
- *  end can make it. */
+/** Whether a key with these lines can take one more, however large, each one still running counted as
+ *  large as its end can make it. */
 function hasRoom(root: DayRoot): boolean {
   const toCome = Object.values(root.lines).reduce((all, line) => (line.outcome === "running" ? all + LINE_MAX - kv.sizeOf(line) : all), 0);
-  return kv.sizeOf(root) + toCome <= kv.MAX_ROOT - DAY_ROOM;
+  return kv.sizeOf(root) + toCome + LINE_MAX <= DAY_MOST;
 }
 
 /** What an end says of a line, as the server's UPDATE does. The rest stays as it is kept: the names and
@@ -165,30 +183,66 @@ const ENDED = [
   "tokens_source", "price_in", "price_out", "price_source", "cost", "cost_source", "cut", "usage_raw",
 ] as const satisfies readonly (keyof Line)[];
 
-const endOf = (kept: Line, line: Line): Line => fitted({ ...kept, ...Object.fromEntries(ENDED.map((field) => [field, line[field]])) });
+const endOf = (kept: Line, line: Line): Line => asToday({ ...kept, ...Object.fromEntries(ENDED.map((field) => [field, line[field]])) });
+
+type Change = (lines: readonly Line[]) => { changed: number; lines: Line[] };
+/** The names this page was asked to take away and the cards it was asked to name, and when. */
+const renamed: { at: string; change: Change }[] = [];
+
+/** A line as it is kept, what was renamed since its call began said of it again: it was on its way then,
+ *  or only in this page. */
+const asToday = (line: Line): Line =>
+  fitted(renamed.reduce((said, { at, change }) => (line.started_at <= at ? change([said]).lines[0] : said), line));
+
+/** Waits for some work `ms` at most, whatever comes of it. */
+const atMost = (work: Promise<unknown> | undefined, ms: number): Promise<unknown> => (work ? kv.asked(() => work, { within: ms }).catch(() => {}) : Promise.resolve());
+
+/** How long a write waits for its turn under a key: one before it that nobody answers would hold it for
+ *  twenty minutes, and its line would be in the memory of this page alone. */
+const TURN_MS = 30_000;
+
+/** Changes a key of this page, unless its turn there does not come in time. Once it has come the write is
+ *  waited for whatever it takes: it may land. Says whether it came. */
+async function inTurn(key: string, change: (root: DayRoot | null) => DayRoot | undefined): Promise<boolean> {
+  let came = false;
+  let over = false;
+  let givenUp = false;
+  const writing = kv.update<DayRoot>(key, (root) => {
+    if (givenUp) return undefined;
+    came = true;
+    return change(root);
+  }, { create: true, meta: sumsOf });
+  const ends = () => void (over = true);
+  writing.then(ends, ends);
+  await atMost(writing, TURN_MS);
+  givenUp = !came && !over;
+  if (!givenUp) await writing;
+  return !givenUp;
+}
 
 /** Writes a line under this page's key of its day, and says which. An end that finds it there ends it in
  *  its place; one that does not adds it, and names it taken. A beginning that comes after its end changes
- *  nothing. */
+ *  nothing there; under another key it is a copy left running, which counts nowhere. */
 async function put(line: Line, as: "begun" | "ended"): Promise<string> {
   for (;;) {
     const again = as === "ended" ? tried.get(line.id) : undefined;
     const mine = again ?? ownOf(line.day);
-    let refused = false;
+    let [refused, full] = [false, false];
     try {
-      await kv.update<DayRoot>(mine.key, (root) => {
-        refused = false;
+      const came = await inTurn(mine.key, (root) => {
         const { lines, taken }: Pick<DayRoot, "lines" | "taken"> = root ?? { lines: {}, taken: [] };
         const kept = lines[line.id];
-        if (kept && as === "begun") return undefined;
+        refused = !kept && !again && mine.left;
+        if (refused || (kept && as === "begun")) return undefined;
         const next: DayRoot = {
-          day: line.day, w: mine.w, lines: { ...lines, [line.id]: kept ? endOf(kept, line) : fitted(line) },
+          day: line.day, w: mine.w, lines: { ...lines, [line.id]: kept ? endOf(kept, line) : asToday(line) },
           taken: kept || as === "begun" ? taken : [...taken, line.id],
         };
-        if (kept || ((again || !mine.left) && hasRoom(next))) return next;
-        refused = true;
-        return undefined;
-      }, { create: true, meta: sumsOf });
+        // Settled now for the next line: found out by it, it would cost a reading of the whole key.
+        full = !hasRoom(next);
+        return next;
+      });
+      if (!came) refused = true;
     } catch (error) {
       // A creation has no condition to be refused by. One nobody answered may still land, over whatever
       // the key holds by then: no other line is put there.
@@ -196,27 +250,27 @@ async function put(line: Line, as: "begun" | "ended"): Promise<string> {
       if (as === "ended") tried.set(line.id, mine);
       throw error;
     }
+    if (refused || full) mine.left = true;
     if (!refused) return mine.key;
-    mine.left = true;
-    tried.delete(line.id);
   }
 }
 
 /** Ends a line under a key, its own or another page's; false when the line is not there. */
 async function endUnder(key: string, line: Line): Promise<boolean> {
   let there = false;
-  await kv.update<DayRoot>(key, (root) => {
+  await orNone(kv.update<DayRoot>(key, (root) => {
     const kept = root?.lines[line.id];
     there = kept !== undefined;
     return root && kept ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
-  }, { meta: sumsOf });
+  }, { meta: sumsOf }), null);
   return there;
 }
 
 /** The key that holds a call's line, looked for from the day before it began to tomorrow: another device
  *  may be on another day. The keys' sums name the calls still running, and those ended where they were
  *  not found; a line ended in its place is only seen among the lines, so the keys where its conversation
- *  has calls that ended are read. */
+ *  has calls that ended are read. While its end may still land where this page put it, only a key where
+ *  it ended will do: ended in the place of its beginning, it would be ended twice. */
 async function keyOf(line: Line): Promise<string | null> {
   const today = nowHere().day;
   const [first, last] = [daysAfter(line.day, -1), daysAfter(line.day > today ? line.day : today, 1)];
@@ -224,27 +278,42 @@ async function keyOf(line: Line): Promise<string | null> {
   for (let day = first; day <= last; day = daysAfter(day, 1)) days.push(day);
   // A few days are lighter to list one by one than the whole of their month.
   const listed = days.length <= 10 ? (await Promise.all(days.map((day) => listedUnder(`spend/${day}/`)))).flat() : await listPeriod(first, last);
-  const named = listed.find(({ meta }) => meta.taken.includes(line.id)) ?? listed.find(({ meta }) => meta.running.some(([id]) => id === line.id));
+  const over = tried.has(line.id);
+  const named = listed.find(({ meta }) => meta.taken.includes(line.id)) ?? (over ? undefined : listed.find(({ meta }) => meta.running.some(([id]) => id === line.id)));
   if (named) return named.key;
   const may = listed.filter(({ meta }) => meta.g.some(([, , , , conversation]) => (meta.ids[conversation] ?? null) === line.conversation_id));
   const roots = await readDays(may);
-  const root = roots.find(({ lines }) => line.id in lines);
+  const root = roots.find(({ lines }) => line.id in lines && !(over && lines[line.id].outcome === "running"));
   return root ? keys.spendDay(root.day, root.w) : null;
 }
 
-/** Writes the end owed for a call where its line is, or under this page's own key when it is nowhere. */
+/** Whether a line found nowhere is one that a clear took, which its end must not bring back: this page had
+ *  been told that it was `kept` before it looked; or it takes over a call that began before the last clear. */
+async function wasCleared({ id, started_at }: Line, kept: boolean, over: boolean): Promise<boolean> {
+  if (tried.has(id)) return false;
+  if (kept || !over) return kept;
+  const noted = await kv.read<{ since: string }>(keys.spending);
+  return noted !== null && started_at < noted.value.since;
+}
+
+/** Writes the end owed for a call where its line is, or under this page's own key when it is nowhere and
+ *  was not cleared. */
 async function settled(id: string): Promise<void> {
-  const line = owed.get(id);
-  if (!line) return;
-  let key = landed.get(id) ?? null;
+  const end = owed.get(id);
+  if (!end) return;
+  const { line, over } = end;
+  const kept = told.has(id);
+  let key = tried.has(id) ? null : landed.get(id) ?? null;
   if (key === null || !(await endUnder(key, line))) {
     key = await keyOf(line);
-    if (key === null || !(await endUnder(key, line))) key = await put(line, "ended");
-    landed.set(id, key);
+    if (key === null || !(await endUnder(key, line))) key = (await wasCleared(line, kept, over)) ? null : await put(line, "ended");
+    if (key === null) landed.delete(id);
+    else landed.set(id, key);
   }
+  told.add(id);
   tried.delete(id);
   // Another end may have been asked for meanwhile: that one is still to be written.
-  if (owed.get(id) === line) owed.delete(id);
+  if (owed.get(id) === end) owed.delete(id);
 }
 
 const settling = new Map<string, Promise<void>>();
@@ -286,14 +355,18 @@ function noteSince(at: string): void {
  *  One that landed later is looked for like any other. */
 export const LANDED_SOON_MS = 5_000;
 
+/** How long a line waits for the host's time: it goes without it. */
+const TIME_MS = 10_000;
+
 /** Puts a call's line down as it starts. Not to be waited for, and never rejects: an end that does not
  *  find it writes it whole. */
 export function begin(line: Line): Promise<void> {
   const from = mono();
   const going = (async () => {
     try {
-      const server_at = line.server_at ?? (await serverTime().then(serverStamp, () => null));
+      const server_at = line.server_at ?? (await kv.asked(() => serverTime(), { within: TIME_MS }).then(serverStamp, () => null));
       const key = await put({ ...line, server_at }, "begun");
+      told.add(line.id);
       // A device asleep can stop one clock, and one that is set moves the other.
       if (Math.max(Math.abs(now() - Date.parse(line.started_at)), mono() - from) <= LANDED_SOON_MS) landed.set(line.id, key);
       noteSince(line.started_at);
@@ -310,12 +383,15 @@ export function begin(line: Line): Promise<void> {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** How many times an end is tried before it waits for the page's next write. */
 const END_TRIES = 3;
+/** How long an end waits for its beginning to land: past it, it looks for the line like any other page. */
+const BEGIN_MS = 60_000;
 
-/** Ends a call's line, wherever it is; a second end replaces the first. Never rejects: one that cannot
- *  be written stays in this page, and goes with its next write. */
-export async function end(line: Line): Promise<void> {
-  owed.set(line.id, line);
-  await begins.get(line.id);
+/** Ends a call's line, wherever it is; a second end replaces the first. `over`: another page made the call,
+ *  and this one takes it over. Never rejects: one that cannot be written stays in this page, and goes with
+ *  its next write. */
+export async function end(line: Line, { over = false } = {}): Promise<void> {
+  owed.set(line.id, { line, over });
+  await atMost(begins.get(line.id), BEGIN_MS);
   for (let attempt = 1; attempt <= END_TRIES; attempt++) {
     try {
       await settle(line.id);
@@ -328,24 +404,40 @@ export async function end(line: Line): Promise<void> {
   }
 }
 
+/** Rewrites every line kept of a call that names one of these things, and those this page writes later of
+ *  calls that had begun; nothing more of them if it fails. Says how many were kept and changed. */
+async function rename(ids: ReadonlySet<string>, change: Change): Promise<number> {
+  const said = { at: nowHere().at, change };
+  renamed.push(said);
+  try {
+    return await rewrite(await naming(ids), change);
+  } catch (error) {
+    renamed.splice(renamed.indexOf(said), 1);
+    throw error;
+  }
+}
+
 /** Rewrites the lines of some keys, and says how many `change` touched. */
-async function rewrite(days: readonly DayKey[], change: (lines: Line[]) => { changed: number; lines: Line[] }): Promise<number> {
+async function rewrite(days: readonly DayKey[], change: Change): Promise<number> {
   const counts = await kv.inBatches(days.map(({ key }) => async () => {
     let count = 0;
-    await kv.update<DayRoot>(key, (root) => {
+    await orNone(kv.update<DayRoot>(key, (root) => {
       const { changed, lines } = change(Object.values(root?.lines ?? {}));
       count = changed;
       return root && changed ? { ...root, lines: Object.fromEntries(lines.map((line) => [line.id, fitted(line)])) } : undefined;
-    }, { meta: sumsOf });
+    }, { meta: sumsOf, passing: true }), null);
     return count;
   }));
   return counts.reduce((all, count) => all + count, 0);
 }
 
+/** How long a name waits, before it is taken away, for the lines this page is putting down. */
+const NAMING_MS = 10_000;
+
 /** Every key whose calls name one of these things. A line this page is still putting down is waited for:
  *  it would come with the name after it was taken away. */
 async function naming(ids: ReadonlySet<string>): Promise<DayKey[]> {
-  await Promise.all(begins.values());
+  await atMost(Promise.all(begins.values()), NAMING_MS);
   return (await listPeriod(null, "")).filter(({ meta }) => meta.ids.some((id) => ids.has(id)));
 }
 
@@ -353,23 +445,25 @@ async function naming(ids: ReadonlySet<string>): Promise<DayKey[]> {
  *  conversations that are hers today. Says how many calls it was on. */
 export async function forget(cut: "conversation" | "card", key: string, things: Pick<Things, "conversations">): Promise<number> {
   const hers = cut === "card" ? [...things.conversations].filter(([, { character_id }]) => character_id === key).map(([id]) => id) : [];
-  return rewrite(await naming(new Set([key, ...hers])), (lines) => forgetOf(lines, things, cut, key));
+  return rename(new Set([key, ...hers]), (lines) => forgetOf(lines, things, cut, key));
 }
 
 /** The calls that wrote a card not saved yet, now that it is: they count under its name. */
 export async function claim(job_ids: readonly string[], card_id: string, name: string, kind: Kind): Promise<number> {
-  return rewrite(await naming(new Set(job_ids)), (lines) => claimOf(lines, job_ids, card_id, name, kind));
+  return rename(new Set(job_ids), (lines) => claimOf(lines, job_ids, card_id, name, kind));
 }
 
 /** What a clear takes of one key: the whole key, only as it was listed, or every call that is over when
  *  one is still under way there. Changed since it was listed, it is looked at again: the end of a call
- *  may have come. Says how many calls went. */
-async function clearKey(day: DayKey, ended: ReadonlySet<string>, { server, device }: Clocks): Promise<number> {
-  for (let found: DayKey | undefined = day; found; [found] = await listedUnder(found.key)) {
-    const running = found.meta.running.filter(([id]) => !ended.has(id));
+ *  may have come. One nobody can read goes whole, for no call. Says how many calls went. */
+async function clearKey(day: Found, ended: ReadonlySet<string>, { server, device }: Clocks): Promise<number> {
+  for (let found: Found | undefined = day; found; [found] = await foundUnder(found.key)) {
+    const { key, etag, meta } = found;
+    const running = meta?.running.filter(([id]) => !ended.has(id)) ?? [];
     const left = running.filter(([, started_at, server_at]) => isLeft({ started_at, server_at }, server, device));
-    if (left.length < running.length) return clearLines(found.key, ended, { server, device });
-    if (await kv.remove(found.key, { ifMatch: found.etag })) return found.meta.g.reduce((all, group) => all + group[6], left.length);
+    const calls = left.length < running.length ? await orNone(clearLines(key, ended, { server, device }), null) : null;
+    if (calls !== null) return calls;
+    if (await kv.remove(key, { ifMatch: etag })) return meta?.g.reduce((all, group) => all + group[6], left.length) ?? 0;
   }
   return 0;
 }
@@ -384,17 +478,18 @@ async function clearLines(key: string, ended: ReadonlySet<string>, { server, dev
     calls = gone.calls;
     // Only calls under way stay, which are read as they are kept.
     return { ...root, lines: Object.fromEntries(kept.map((line) => [line.id, line])) };
-  }, { meta: sumsOf });
+  }, { meta: sumsOf, passing: true });
   return calls;
 }
 
 /** Takes away the calls that are over, those of the days before one or all of them, and counts from now
  *  on. Says how many went. */
 export async function clear(before: string | null): Promise<number> {
-  const [at, days] = await Promise.all([clocks(), listPeriod(null, "")]);
-  const ended = endedOf(days.map(({ meta }) => meta));
-  const going = days.filter(({ meta }) => before === null || meta.day < before);
-  const gone = await kv.inBatches(going.map((day) => () => clearKey(day, ended, at)));
+  // Said first: a page that takes over a call cleared meanwhile knows it by this.
   await kv.update<{ since: string }>(keys.spending, () => ({ since: nowHere().at }), { create: true });
+  const [at, days] = await Promise.all([clocks(), foundUnder("spend/")]);
+  const ended = endedOf(days.flatMap(({ meta }) => meta ?? []));
+  const going = days.filter(({ key }) => before === null || key.split("/")[1] < before);
+  const gone = await kv.inBatches(going.map((day) => () => clearKey(day, ended, at)));
   return gone.reduce((all, calls) => all + calls, 0);
 }

@@ -1,18 +1,23 @@
 /** A storm on the lines of Spending alone: three pages that put calls down and end them at once on one
  *  storage, drawn from a seed, with no screen and no model. Pages freeze and come back, or close between
- *  a beginning and its end; another takes their calls over; answers are lost after the write landed, a
- *  page is cut from the storage for a while, a creation hangs until nobody waits for it; and somebody
- *  clears, forgets a name or saves a new card in the middle. What must hold is checked as each write
- *  lands, then once everything has settled, by a page that opens hours later. The same seed always plays
- *  the same storm.
+ *  a beginning and its end; another takes their calls over; answers are lost after the write landed, or
+ *  the write lands up to a minute after it was given up; a page is cut from the storage for a while; one
+ *  call hangs until nobody waits for it; and somebody clears, forgets a name or saves a new card in the
+ *  middle. What must hold is checked as each write lands, then once everything has settled, by a page
+ *  that opens hours later. The same seed always plays the same storm.
  *
  *  I1: no call is lost. Each one begun is under a key, and each one ended is ended there, but for what a
  *      clear took and what a closed page never got to write.
- *  I2: no call is counted twice, but when two pages ended it and each looked for its line before the
- *      other's had landed: the one mix that is let through.
+ *  I2: no call is counted twice, but when two pages ended it, each looked for its line before the other's
+ *      had landed, and one of the two wrote within seconds of its look: the one mix that is let through.
  *  I3: the metadata of each key is what its lines add up to.
  *  I4: a key is only ever created by the page that drew it.
- *  I5: a name forgotten and a card claimed stay so where they were. */
+ *  I5: a name forgotten and a card claimed stay so where they were, unless the creation of their key, given
+ *      up, lands over them: the storage has no condition to refuse it by.
+ *  I6: no call that ended stays in the memory of its page alone, though a call of hers hangs, unless it is
+ *      the one that writes this very end, which may land.
+ *  I7: a call a clear took does not come back by a page that had seen its line kept, nor by one that takes
+ *      it over knowing of the clear. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
 import { linesIn, totalFromMeta } from "../metaRules";
@@ -31,32 +36,43 @@ const START = Date.UTC(2026, 10, 10, 22, 50);
 const ZONE = "Europe/Paris";
 /** How long a page stays silent before another takes its call over. */
 const SILENT = MINUTE;
+/** How long a page may take from its last look to its write: a few calls of the storage, some lost. */
+const BLIND = 5 * SECOND;
+/** By when a call that ended is under a key, if its page was awake and the storage answered it. */
+const KEPT_BY = 3 * MINUTE;
 
 /** A page of the storm. `frozen`: nothing it sent leaves until it thaws; `cut`: until when every answer
- *  of the storage is lost for it. */
-type Actor = Page & { name: string; skew: number; dead: boolean; frozen: boolean; asleepSince: number | null; cut: number; doing: Set<Promise<unknown>> };
+ *  of the storage is lost for it; `held`: until when it was frozen, asleep or cut; `faults`: how many of
+ *  its calls failed. */
+type Actor = Page & {
+  name: string; skew: number; dead: boolean; frozen: boolean; asleepSince: number | null; cut: number; held: number; faults: number;
+  doing: Set<Promise<unknown>>;
+};
 
 type Called = {
   id: string; line: Line; by: Actor; begun: number;
   /** Another page can read its answer again: a reply; nothing else can be taken over. */
   turn: boolean;
-  /** The pages that ended it, in the order they were asked to. */
+  /** The pages that ended it, in the order they were asked to; when the last that took it over was, if
+   *  any; and when each said that it began. */
   ends: Actor[];
+  overAt: number;
+  said: string[];
 };
 
-/** A listing an operation of a page was given. */
-type Look = { prefix: string; seq: number };
-/** One operation of a page, for what it looks at. */
-type Doing = { looks: Look[] };
+/** A listing an operation of a page was given, or since when calls are counted, as it read it. */
+type Look = { prefix: string; seq: number; at: number; since?: string };
+/** One operation of a page, for what it looks at. `clears`: what vanishes by a write of it was cleared. */
+type Doing = { looks: Look[]; clears: boolean };
 /** A call as it left its page, with what its operation had looked at by then: one that hangs lands long
  *  after its page has looked again. */
-type Sent = { call: string; key: string; doing: Doing | undefined; looks: Look[] };
-/** A line that ended under a key: when it landed, and what its page had looked at as it sent it. */
-type Landing = { key: string; seq: number; looks: Look[] };
+type Sent = { call: string; key: string; args: Record<string, unknown>; doing: Doing | undefined; looks: Look[]; fault?: Fault };
+/** A line that ended under a key: by which page, when it landed, and what she had looked at as she sent it. */
+type Landing = { key: string; page: Actor; seq: number; at: number; looks: Look[] };
 
-/** What a storm came to: what it broke, and how much of what it is for it played. `hung`: a creation that
- *  landed once its page had given it up. */
-export type Told = { violations: string[]; calls: number; takeovers: number; doubles: number; cleared: number; keys: number; hung: number };
+/** What a storm came to: what it broke, and how much of what it is for it played. `late`: writes that landed
+ *  after they were given up; `hung`: those that did once their page had waited twenty minutes. */
+export type Told = { violations: string[]; calls: number; takeovers: number; doubles: number; cleared: number; keys: number; late: number; hung: number };
 
 /** The operation a call of the storage is made by. One for every storm: each of these slows down every
  *  promise made after it. */
@@ -85,7 +101,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
 
   const store = new FakeStore();
-  const told: Told = { violations: [], calls: 0, takeovers: 0, doubles: 0, cleared: 0, keys: 0, hung: 0 };
+  const told: Told = { violations: [], calls: 0, takeovers: 0, doubles: 0, cleared: 0, keys: 0, late: 0, hung: 0 };
   const wrong = (what: string) => {
     trace(`!! ${what}`);
     told.violations.push(what);
@@ -96,21 +112,28 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const mirror = new Map<string, DayRoot>();
   const creators = new Map<string, string>();
   const ended = new Map<string, Landing[]>();
-  const everLanded = new Set<string>();
+  /** When each call was first seen under a key. */
+  const firstLanded = new Map<string, number>();
   /** The calls any key ever named taken. */
   const everTaken = new Set<string>();
-  /** The calls a clear took, and have not been written again since; and each line it took, with its key. */
+  /** The calls a clear took, and have not been written again since; and each line it took, or that a late
+   *  creation of its key wrote over, with that key. */
   const cleared = new Set<string>();
   const gone = new Set<string>();
-  /** The clears each page has under way: what vanishes by a write of it meanwhile was cleared. */
-  const clearing = new Map<Actor, number>();
+  /** The calls each page was told have a line, and those whose end it sent with no answer. */
+  const answered = new Set<string>();
+  const unanswered = new Set<string>();
+  /** Every time calls were said to be counted from. */
+  const noted: string[] = [];
   const sent = new Map<Actor, Sent[]>();
   /** The operation whose call is landing. */
   let current: Sent | undefined;
 
   function landed(page: Actor, call: string, key: string, by: Sent | undefined): void {
     seq++;
-    if (call === "list") by?.doing?.looks.push({ prefix: key, seq });
+    const since = key === "meta/spending" ? (store.peek(key) as { since: string } | undefined)?.since : undefined;
+    if (call === "list" || (call === "get" && key === "meta/spending")) by?.doing?.looks.push({ prefix: key, seq, at: Date.now(), since });
+    if (call === "set" && since !== undefined) noted.push(since);
     if (!key.startsWith("spend/") || (call !== "set" && call !== "delete")) return;
     const before = mirror.get(key);
     const root = store.peek(key) as DayRoot | undefined;
@@ -119,7 +142,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     else mirror.delete(key);
     for (const id of Object.keys(before?.lines ?? {})) {
       if (root?.lines[id]) continue;
-      if (clearing.get(page)) {
+      if (by?.doing?.clears) {
         // A copy of a call that ended elsewhere goes with it; any other call under way stays, unless
         // nothing but its device's clock, which may be hours off, says when it began.
         const { outcome, server_at } = before!.lines[id];
@@ -131,10 +154,17 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     if (!root) return;
     for (const id of root.taken) everTaken.add(id);
     for (const [id, line] of Object.entries(root.lines)) {
-      everLanded.add(id);
-      if (line.outcome === "running" || (before?.lines[id] && before.lines[id].outcome !== "running")) continue;
-      ended.set(id, [...(ended.get(id) ?? []), { key, seq, looks: by?.looks ?? [] }]);
-      cleared.delete(id);
+      if (!firstLanded.has(id)) firstLanded.set(id, Date.now());
+      const who = `${page.name} ${id}`;
+      if (line.outcome !== "running" && (!before?.lines[id] || before.lines[id].outcome === "running")) {
+        ended.set(id, [...(ended.get(id) ?? []), { key, page, seq, at: Date.now(), looks: by?.looks ?? [] }]);
+        if (cleared.delete(id) && !before?.lines[id] && !unanswered.has(who)) {
+          const told = by?.looks.filter(({ prefix }) => prefix === "meta/spending").at(-1);
+          const hers = called.find((call) => call.id === id)?.by === page;
+          if (answered.has(who) || (!hers && (!told || (told.since ?? "") > line.started_at))) wrong(`I7 ${id.slice(0, 4)}, cleared, comes back under ${key} by ${page.name}`);
+        }
+      }
+      if (by && !by.fault && before?.lines[id]?.outcome !== line.outcome) answered.add(who);
     }
     const [item] = (store.apply("list", { prefix: key }) as { items: { metadata: DayMeta }[] }).items;
     if (!same(item.metadata, JSON.parse(JSON.stringify(sumsOf(root))))) wrong(`I3 the sums of ${key} are not those of its lines`);
@@ -144,7 +174,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   async function newPage(): Promise<Actor> {
     const skew = pick([0, 0, 0, 2 * HOUR, -2 * HOUR, 90 * SECOND]);
     const page = Object.assign(await openPage(store, { skew }), {
-      name: `p${++born}`, skew, dead: false, frozen: false, asleepSince: null, cut: 0, doing: new Set(),
+      name: `p${++born}`, skew, dead: false, frozen: false, asleepSince: null, cut: 0, held: 0, faults: 0, doing: new Set(),
     }) as Actor;
     sent.set(page, []);
     // Which operation each call belongs to, known as it leaves and kept until it lands; and what a write
@@ -152,10 +182,10 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const { storage } = page.host;
     for (const call of ["get", "set", "delete", "list"] as const) {
       const through = storage[call] as (a: object) => Promise<unknown>;
-      (storage as unknown as Record<string, unknown>)[call] = (a: { key?: string; prefix?: string; if_match?: string }) => {
+      (storage as unknown as Record<string, unknown>)[call] = (a: { key?: string; prefix?: string; if_match?: string; value?: unknown }) => {
         const key = a.key ?? a.prefix ?? "";
         const by = doing.getStore();
-        sent.get(page)!.push({ call, key, doing: by, looks: [...(by?.looks ?? [])] });
+        sent.get(page)!.push({ call, key, args: a, doing: by, looks: [...(by?.looks ?? [])] });
         if (call === "set" && key.startsWith("spend/") && a.if_match === undefined) {
           if (!creators.has(key)) creators.set(key, page.name);
           else if (creators.get(key) !== page.name) wrong(`I4 ${page.name} creates ${key}, which ${creators.get(key)} drew`);
@@ -169,8 +199,8 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
 
   /** Runs one operation of a page, and knows it is under way until it is over, with what it left behind
    *  it to do. */
-  function run(page: Actor, work: () => Promise<unknown>): void {
-    const going = doing.run({ looks: [] }, async () => {
+  function run(page: Actor, work: () => Promise<unknown>, clears = false): void {
+    const going = doing.run({ looks: [], clears }, async () => {
       await work();
       await page.kv.idle();
     });
@@ -210,12 +240,23 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const outcome = pick(["whole", "whole", "whole", "stopped", "failed", "refused"] as const);
     // Another page builds the line again from what it knows of the call, and of the things of today.
     const line = page === call.by ? call.line : { ...call.line, ...herTime(page, call.begun + between(-2, 2) * SECOND), conversation_title: "Rebuilt", card_name: "Rebuilt", attempt: 0 };
+    call.said.push(line.started_at);
+    if (page !== call.by) call.overAt = Date.now();
     const last = over(line, outcome === "refused" ? { outcome, cost: 0, cost_source: "none" } : { outcome, cost: between(1, 900) * 0.0295 });
-    run(page, () => page.spend.end(last));
+    const elsewhere = page !== call.by;
+    run(page, () => page.spend.end(last, { over: elsewhere }));
+    const [at, faults] = [Date.now(), page.faults];
+    later(KEPT_BY, "kept by then", () => {
+      if (page.dead || page.held > at || page.faults - faults > 2 || firstLanded.has(call.id) || hung?.ends.has(call.id) || call.said.some(clearedSince)) return;
+      wrong(`I6 ${call.id.slice(0, 4)}, which ${page.name} ended, is in her memory alone`);
+    });
     if (chance(0.1)) later(between(0, 3 * SECOND), "thrown away", () => {
-      if (!page.dead) run(page, () => page.spend.end({ ...last, outcome: "discarded" }));
+      if (!page.dead) run(page, () => page.spend.end({ ...last, outcome: "discarded" }, { over: elsewhere }));
     });
   }
+
+  /** Whether a clear came since: a page that takes over a call it finds nowhere then leaves it so. */
+  const clearedSince = (started_at: string) => noted.some((since) => since > started_at);
 
   function takeOver(call: Called, gone: Actor): void {
     const page = pick(everyone.filter((each) => each !== gone && !each.dead && each.asleepSince === null));
@@ -228,6 +269,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   function freeze(page: Actor, ms: number): void {
     if (page.dead || page.asleepSince !== null) return;
     page.asleepSince = Date.now();
+    page.held = Math.max(page.held, Date.now() + ms);
     page.frozen = chance(0.6);
     if (!page.frozen) page.host.sleep();
     trace(`${page.name} ${page.frozen ? "freezes" : "sleeps"} for ${Math.round(ms / SECOND)} s`);
@@ -269,7 +311,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       ...herTime(page), purpose, attempt: chance(0.1) ? 1 : 0, conversation_id: `convo-${n}`, conversation_title: `Story ${n}`, card_id: `card-${n % 2}`,
       card_name: `Card ${n % 2}`, tokens_in: between(1, 6_000), price_in: 0.0295, price_out: 0.4375, ...draft,
     });
-    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: purpose === "reply", ends: [] };
+    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: purpose === "reply", ends: [], overAt: Infinity, said: [] };
     called.push(call);
     trace(`${page.name} begins ${call.id.slice(0, 4)}, ${purpose}`);
     // Down at once, or once the price of its model was read: its end may come first.
@@ -286,6 +328,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     if (chance(0.05)) later(between(0, lasts), "cut off", () => {
       trace(`${page.name} is cut from the storage`);
       page.cut = Date.now() + between(30, 150) * SECOND;
+      page.held = Math.max(page.held, page.cut);
     });
   }
 
@@ -295,11 +338,9 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     if (!page) return;
     const before = chance(0.4) ? null : pick(["2026-11-10", "2026-11-11"]);
     trace(`${page.name} clears ${before ?? "everything"}`);
-    const count = (more: number) => clearing.set(page, (clearing.get(page) ?? 0) + more);
-    count(1);
     // A call that begins between what a clear lists and what it deletes.
     if (chance(0.6)) later(between(50, 900), "a call", start);
-    run(page, () => page.spend.clear(before).catch(() => 0).finally(() => count(-1)));
+    run(page, () => page.spend.clear(before).catch(() => 0), true);
   }
   function rename(): void {
     const page = anyone();
@@ -325,10 +366,16 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   for (let n = between(0, 3); n > 0; n--) later(between(MINUTE, 14 * MINUTE), "a clear", clear);
   for (let n = between(0, 4); n > 0; n--) later(between(MINUTE, 14 * MINUTE), "a name", rename);
 
-  /** One creation in some storms hangs past the twenty minutes its page waits for it, and lands after. */
-  let hangs = chance(0.3);
-  let hung: { page: Actor; key: string; until: number } | null = null;
-  const isHung = (page: Actor, call: string, key: string) => hung?.page === page && call === "set" && hung.key === key;
+  /** One call in some storms hangs past the twenty minutes its page waits for it, and lands after: what
+   *  creates a key or changes one, or what tells the host's time. */
+  let hangs = chance(0.4) ? pick(["creation", "creation", "change", "time"] as const) : null;
+  const mayHang = (call: string, key: string) => (hangs === "time" ? key === "meta/clock" && call !== "get"
+    : hangs !== null && call === "set" && key.startsWith("spend/") && mirror.has(key) === (hangs === "change"));
+  let hung: { page: Actor; call: string; key: string; until: number; ends: Set<string> } | null = null;
+  const isHung = (page: Actor, call: string, key: string) => hung?.page === page && hung.call === call && hung.key === key;
+  /** The calls a write says ended. */
+  const endsIn = ({ value }: Record<string, unknown>) =>
+    new Set(Object.entries((value as Partial<DayRoot> | undefined)?.lines ?? {}).flatMap(([id, { outcome }]) => (outcome === "running" ? [] : [id])));
   let calm = false;
 
   type Waiting = { index: number; call: string; key: string; page: Actor };
@@ -340,10 +387,28 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   function land({ index, page, call, key }: Waiting, fault?: Fault): void {
     const list = sent.get(page)!;
     const [left] = list.splice(list.findIndex((each) => each.call === call && each.key === key), 1);
+    left.fault = fault;
+    if (fault) {
+      page.faults++;
+      for (const id of endsIn(left.args)) unanswered.add(`${page.name} ${id}`);
+    }
     current = left;
     // Its effect and what watches it run at once, within this.
     store.release(index, fault);
     current = undefined;
+    // What nobody answered may still be on its way.
+    if (!fault || fault.applied || call !== "set" || !key.startsWith("spend/") || !chance(0.5)) return;
+    later(between(100, MINUTE), "what was given up lands", () => {
+      try {
+        store.apply("set", left.args);
+      } catch {
+        return;
+      }
+      trace(`what ${page.name} had given up lands`);
+      told.late++;
+      landed(page, call, key, left);
+      if (left.args.if_match === undefined) for (const id of Object.keys(mirror.get(key)!.lines)) gone.add(`${key} ${id}`);
+    });
   }
 
   function release(next: Waiting): void {
@@ -352,10 +417,12 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     if (page.dead) return land(next, chance(0.5) ? undefined : lost);
     if (calm) return land(next);
     if (Date.now() < page.cut) return land(next, { ...lost, applied: chance(0.2) });
-    if (hangs && call === "set" && key.startsWith("spend/") && !mirror.has(key) && chance(0.4)) {
-      hangs = false;
-      trace(`${page.name}'s creation of ${key} hangs`);
-      hung = { page, key, until: Date.now() + between(21, 30) * MINUTE };
+    if (mayHang(call, key) && chance(0.4)) {
+      hangs = null;
+      trace(`${page.name}'s ${call} of ${key} hangs`);
+      const { args } = sent.get(page)!.find((each) => each.call === call && each.key === key)!;
+      hung = { page, call, key, until: Date.now() + between(21, 30) * MINUTE, ends: endsIn(args) };
+      for (const id of hung.ends) unanswered.add(`${page.name} ${id}`);
       return;
     }
     const x = rng();
@@ -406,7 +473,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   calm = true;
   for (const page of slots) {
     const line = begun(hex(), { ...herTime(page), conversation_id: "convo-last" });
-    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: false, ends: [page] };
+    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: false, ends: [page], overAt: Infinity, said: [] };
     called.push(call);
     run(page, () => page.spend.begin(line).then(() => page.spend.end(over(line))));
   }
@@ -419,26 +486,33 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   told.keys = keys.length;
   told.cleared = cleared.size;
   const alive = (page: Actor) => !page.dead;
+  // Not ended by its own page, or not for long enough, and taken over by some that found it nowhere, its
+  // beginning still on its way, and knew of a clear since it began: they leave it to its beginning.
+  const leftSo = (call: Called) => !(alive(call.by) && call.ends.includes(call.by)) && call.said.some(clearedSince)
+    && call.overAt < (firstLanded.get(call.id) ?? Infinity);
   const at = (id: string) => keys.filter(({ root }) => root.lines[id]);
   for (const call of called) {
     const here = at(call.id).map(({ key, root }) => ({ key, line: root.lines[call.id] }));
     const short = call.id.slice(0, 4);
     if (!here.length) {
       if (cleared.has(call.id)) continue;
-      if (everLanded.has(call.id) || call.ends.some(alive) || alive(call.by)) wrong(`I1 ${short} is nowhere`);
+      if (leftSo(call)) continue;
+      if (firstLanded.has(call.id) || call.ends.some(alive) || alive(call.by)) wrong(`I1 ${short} is nowhere`);
       continue;
     }
     const whole = here.filter(({ line }) => line.outcome !== "running");
-    if (!whole.length && call.ends.some(alive) && !cleared.has(call.id)) wrong(`I1 the end of ${short} is nowhere`);
+    if (!whole.length && call.ends.some(alive) && !cleared.has(call.id) && !leftSo(call)) wrong(`I1 the end of ${short} is nowhere`);
     if (whole.length < 2) continue;
-    // Counted twice: let through only if each of the two looked where the other's line is before it was there.
+    // Counted twice: let through only if two pages did it, each having looked where the other's line is
+    // before it was there, and one of them just before she wrote.
     told.doubles++;
-    const [one, two] = whole.map(({ key }) => (ended.get(call.id) ?? []).find((each) => each.key === key)!);
+    const [one, two] = whole.map(({ key }) => (ended.get(call.id) ?? []).filter((each) => each.key === key).at(-1)!);
     const blind = (a: Landing, b: Landing) => {
       const look = a.looks.filter(({ prefix }) => b.key.startsWith(prefix)).at(-1);
-      return look !== undefined && look.seq < b.seq;
+      return look !== undefined && look.seq < b.seq ? a.at - look.at : Infinity;
     };
-    if (whole.length > 2 || !blind(one, two) || !blind(two, one)) wrong(`I2 ${short} is ended under ${whole.map(({ key }) => key).join(" and ")}`);
+    const gaps = [blind(one, two), blind(two, one)];
+    if (whole.length > 2 || one.page === two.page || Math.max(...gaps) === Infinity || Math.min(...gaps) > BLIND) wrong(`I2 ${short} is ended under ${whole.map(({ key }) => key).join(" and ")}`);
   }
   for (const { id, key } of forgotten) {
     const line = keys.find((each) => each.key === key)?.root.lines[id];

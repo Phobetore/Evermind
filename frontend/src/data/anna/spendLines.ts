@@ -56,9 +56,10 @@ export const USAGE_RAW_MAX = 512;
 export const NAME_MAX = 120;
 /** The most a line may weigh: past it, what the host said goes first, then the ends of the names. */
 export const LINE_MAX = 4_096;
-/** A key takes one more line only while it keeps this much room, each of its lines still running
- *  counted at LINE_MAX, so that the end of a line it holds is never refused for its size. */
-export const DAY_ROOM = 2 * LINE_MAX;
+/** The most a key may come to weigh, each of its lines still running counted at LINE_MAX. The whole of it
+ *  goes up twice a call, on a phone's link: an ordinary day fits in one key, and a heavy one goes on in
+ *  others. It is a quarter of what the storage takes: the end of a line is never refused for its size. */
+export const DAY_MOST = 65_536;
 /** No call lasts an hour: a session says nothing for two minutes at most, a plain call for five. */
 export const RUNNING_AT_MOST_MS = 3_600_000;
 
