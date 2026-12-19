@@ -97,6 +97,29 @@ describe("the board", () => {
     expect(records().at(-1)).toMatchObject({ step: "stand-in", state: "done", result: { asked: 1 }, before: 1_000, after: 1_000 });
   });
 
+  test("a step that asks a model takes what is typed beside it at its first click, and keeps it to its Confirm", async () => {
+    const { Board, baseSteps } = await opened();
+    const typed: (string | undefined)[] = [];
+    const measure = {
+      name: "stand-in",
+      input: "Model",
+      spends: (_: unknown, input?: string) => [{ model: input || "qwen3.8-flash", input: 1_000, maxTokens: 1_000 }],
+      run: async (_: AnnaHost, judged: { input?: string }) => {
+        typed.push(judged.input);
+        return {};
+      },
+    };
+    const board = new Board([...baseSteps(), measure], () => {});
+    expect(named(board, "stand-in")).toMatchObject({ input: "Model" });
+    await board.press("Set ceiling", "60");
+    await board.press("Set ceiling", "60");
+    await board.press("stand-in", "fake-free");
+    // Free: what is typed at the first click is what was priced.
+    expect(named(board, "stand-in")).toMatchObject({ state: "confirm", worst: 0 });
+    await board.press("stand-in", "something else");
+    expect(typed).toEqual(["fake-free"]);
+  });
+
   test("a refused step fails, sends nothing, and says why in the console only", async () => {
     const { store, Board, baseSteps, records } = await opened();
     const measure = {

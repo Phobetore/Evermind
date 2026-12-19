@@ -25,19 +25,32 @@ export const BUDGET = "probe/budget";
 export type Spend = { model: string; input: number; maxTokens?: number; session?: boolean };
 export type Budget = { ceiling: number; start: number };
 
-/** A step that calls a model. `ifServed`: for `quotaShape`, what it costs if the host serves it. */
+/** The calls of a step: written out, or found on the host's list as it is read now, with what is
+ *  typed beside its button; null when the list has no model for them. */
+export type Spends = Spend[] | ((catalog: Catalog, input?: string) => Spend[] | null);
+
+/** What a step is run with: the list it was judged on, the calls priced on it, what was typed, and
+ *  whether it was let past the ceiling. It makes these calls and no others. */
+export type Judged = { catalog: Catalog; spends: Spend[]; input?: string; past: boolean };
+
+/** A step that calls a model. `ifServed`: for `quotaShape`, what it costs if the host serves it.
+ *  `input`: what may be typed beside its button. */
 export type ModelStep = {
   name: string;
-  spends: Spend[];
-  ifServed?: Spend[];
-  run: (host: AnnaHost) => Promise<Record<string, unknown>>;
+  spends: Spends;
+  ifServed?: Spends;
+  input?: string;
+  run: (host: AnnaHost, judged: Judged) => Promise<Record<string, unknown>>;
 };
 
-export type Refusal = "unpriced" | "no balance" | "no ceiling" | "ceiling" | "floor" | "not asked";
+export type Refusal = "no model" | "unpriced" | "no balance" | "no ceiling" | "ceiling" | "floor" | "not asked";
 export type Verdict =
   | { go: true; worst: number; shown: number; balance: number; spent: number; past: boolean }
   | { go: false; why: Refusal; worst: number | null; balance: number | null; spent: number | null };
-export type Asked = { step: ModelStep; verdict: Verdict };
+export type Asked = { step: ModelStep; verdict: Verdict; input?: string };
+
+const callsOf = (spends: Spends, catalog: Catalog, input?: string): Spend[] | null =>
+  typeof spends === "function" ? spends(catalog, input) : spends;
 
 /** The worst cost of these calls on this list, in Energy; null when one of them is not priced by
  *  the token there. */
@@ -96,30 +109,37 @@ export async function setCeiling(ceiling: number): Promise<Budget | null> {
   return set;
 }
 
-async function judge(host: AnnaHost, step: ModelStep): Promise<Verdict> {
+async function judge(host: AnnaHost, step: ModelStep, input?: string): Promise<{ verdict: Verdict; judged?: Judged }> {
   const { catalog, balance } = await read(host);
-  const worst = worstOf(catalog, step.spends);
-  const refused = (why: Refusal, spent: number | null = null): Verdict => ({ go: false, why, worst, balance, spent });
+  const spends = callsOf(step.spends, catalog, input);
+  const worst = spends === null ? null : worstOf(catalog, spends);
+  const refused = (why: Refusal, spent: number | null = null) => ({ verdict: { go: false as const, why, worst, balance, spent } });
+  if (spends === null) return refused("no model");
   if (worst === null) return refused("unpriced");
   if (balance === null) return refused("no balance");
   const set = await budget();
   if (set === null) return refused("no ceiling");
   const spent = set.start - balance;
-  const past = step.name === PAST_CEILING && step.ifServed !== undefined && worst > MARGIN * balance;
+  const ifServed = step.ifServed === undefined ? null : callsOf(step.ifServed, catalog, input);
+  const past = step.name === PAST_CEILING && ifServed !== null && worst > MARGIN * balance;
   // Past the ceiling, what is held to it is what the step costs if the host does serve it.
-  const shown = past ? worstOf(catalog, step.ifServed!) : worst;
+  const shown = past ? worstOf(catalog, ifServed!) : worst;
   if (shown === null) return refused("unpriced", spent);
   if (balance - shown < FLOOR) return refused("floor", spent);
   if (spent + shown > set.ceiling) return refused("ceiling", spent);
-  return { go: true, worst, shown, balance, spent, past };
+  return {
+    verdict: { go: true, worst, shown, balance, spent, past },
+    judged: { catalog, spends, ...(input === undefined ? {} : { input }), past },
+  };
 }
 
 /** Each step allowed by `ask`, until its confirmation: one confirmation each. */
 const allowed = new WeakSet<Asked>();
 
-/** The first click: the worst cost, judged against the balance now. Nothing is sent. */
-export async function ask(step: ModelStep): Promise<Asked> {
-  const asked = { step, verdict: await judge(await connect(), step) };
+/** The first click: the worst cost, judged against the balance now, with what is typed beside the
+ *  button, which the confirmation keeps. Nothing is sent. */
+export async function ask(step: ModelStep, input?: string): Promise<Asked> {
+  const asked = { step, verdict: (await judge(await connect(), step, input)).verdict, ...(input === undefined ? {} : { input }) };
   if (asked.verdict.go) allowed.add(asked);
   return asked;
 }
@@ -131,8 +151,8 @@ export async function confirm(asked: Asked): Promise<{ verdict: Verdict; result?
     return { verdict: { go: false, why: "not asked", worst: null, balance: null, spent: null } };
   }
   const host = await connect();
-  const verdict = await judge(host, asked.step);
-  if (!verdict.go) return { verdict };
-  const result = await asked.step.run(host);
+  const { verdict, judged } = await judge(host, asked.step, asked.input);
+  if (!verdict.go || !judged) return { verdict };
+  const result = await asked.step.run(host, judged);
   return { verdict, result, after: (await read(host)).balance };
 }

@@ -27,7 +27,7 @@ export class Board {
     this.changed = changed;
     this.rows = steps.map((step) => ({
       name: step.name, state: "ready", twice: isModelStep(step) || Boolean(step.twice),
-      ...(!isModelStep(step) && step.input ? { input: step.input } : {}),
+      ...(step.input ? { input: step.input } : {}),
     }));
   }
 
@@ -51,7 +51,8 @@ export class Board {
     if (isModelStep(step)) {
       if (waiting && waiting !== true) return this.confirmed(waiting);
       this.set(name, "running");
-      const asked = await ask(step);
+      // What is typed is priced now: the Confirm runs with it, whatever is typed in between.
+      const asked = await ask(step, input);
       const { verdict } = asked;
       if (!verdict.go) {
         this.set(name, "failed");

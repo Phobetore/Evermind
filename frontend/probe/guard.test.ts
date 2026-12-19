@@ -89,6 +89,38 @@ describe("what leaves", () => {
     expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
   });
 
+  test("a step that finds its calls on the list is priced on the list read now, and run with the calls priced", async () => {
+    const { guard, sent, store } = await opened();
+    await guard.setCeiling(60);
+    const given: unknown[] = [];
+    const step = {
+      name: "stand-in",
+      input: "Model",
+      spends: (catalog: Catalog, typed?: string) => {
+        const model = typed || catalog.models.find((entry) => entry.capabilities?.maxOutputTokens)?.modelName;
+        return model ? [{ model, input: 10_000, maxTokens: 1_000 }] : null;
+      },
+      run: async (host: AnnaHost, at: unknown) => {
+        given.push(at);
+        await host.llm.complete({ messages: [{ role: "user", content: "Hi" }], maxTokens: 10 }, null);
+        return {};
+      },
+    };
+    // Nothing typed: the model the list gives. Typed: that one.
+    expect((await guard.ask(step)).verdict).toMatchObject({ go: true, worst: 30 });
+    const asked = await guard.ask(step, "bare");
+    expect(asked.verdict).toMatchObject({ go: true, worst: 30 });
+    await guard.confirm(asked);
+    expect(given).toEqual([{
+      catalog: listing(1_000), input: "bare", past: false, spends: [{ model: "bare", input: 10_000, maxTokens: 1_000 }],
+    }]);
+    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
+    // No model to be found: refused, and nothing sent.
+    store.model.setCatalog({ models: [], quota: { remainingCU: 1_000 } });
+    expect((await guard.ask(step)).verdict).toMatchObject({ go: false, why: "no model" });
+    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
+  });
+
   test("a step whose worst cost would pass the session's ceiling, or leave less than 200, is refused", async () => {
     const { guard, sent, balance } = await opened();
     const step = asking("stand-in", [{ model: "m", input: 10_000, maxTokens: 1_000 }]);
