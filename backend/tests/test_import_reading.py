@@ -163,6 +163,7 @@ CARD = json.dumps({"spec": "chara_card_v3", "data": {"name": "Serana"}}).encode(
     b"", b"\n", b"\x1f", b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 20, CARD, CARD + b"\n",
     b"[]\n", b"3\n", b'"evermind-export"\n', b"{}\n", b"Once upon a time", b"a,b\n1,2\n",
     gzip.compress(CARD), gzip.compress(b""), b'{"format":"evermind-backup","version":1}\n',
+    gzip.compress(b"a log") + gzip.compress(b"and its rest"), gzip.compress(CARD) + bytes(512),
     b'{"format":["evermind-export"]}\n', "é".encode("latin-1") * 40,
     b"\xff\xfe" + '{"format":"evermind-export"}\n'.encode("utf-16-le"),
 ], ids=lambda held: repr(held)[:40])
@@ -223,8 +224,10 @@ def test_a_first_line_spoiled_is_damage_and_not_another_kind_of_file(files):
 
 def test_the_parts_of_two_exports(files):
     other = SAMPLE[1].replace(b'"export":"id-1"', b'"export":"id-1000"', 1)
-    assert refusal(files(SAMPLE[0], other)) == {"kind": "import_mixed"}
-    assert refusal(files(other, *SAMPLE)) == {"kind": "import_mixed"}
+    # The first that is not of the export the first one is of.
+    assert refusal(files(SAMPLE[0], other)) == {"kind": "import_mixed", "file": 2}
+    assert refusal(files(other, *SAMPLE)) == {"kind": "import_mixed", "file": 2}
+    assert refusal(files(*SAMPLE, SAMPLE[0], other, other)) == {"kind": "import_mixed", "file": 4}
 
 
 def test_the_parts_of_one_export_say_the_same_of_it(files):
@@ -364,8 +367,7 @@ def test_what_is_read_of_a_nested_value_can_be_written_again(files):
     assert read_whole >= 3
 
 
-@pytest.mark.parametrize(("kind", "field"), [
-    ("persona", "name"), ("character", "name"), ("conversation", "title")])
+@pytest.mark.parametrize(("kind", "field"), [("persona", "name"), ("character", "name")])
 @pytest.mark.parametrize(("name", "told"), [
     (" The  inn\nby the water ", "The inn by the water"), ("x" * 500, "x" * importer.NAME_MAX),
     ("", None), ("She smiles \ud83d", None), (3, None), (["x"], None)], ids=str)
@@ -374,6 +376,32 @@ def test_what_cannot_be_read_is_told_by_its_kind_and_its_name(files, kind, field
     line = json.dumps({**held, field: name, "created_at": "yesterday"})
     assert refusal(files(other_line(1 + LINES.index(held), line))) == {
         **DAMAGED, "what": kind, **({"name": told} if told else {})}
+
+
+def test_a_title_no_sentence_can_show_is_not_shown(files):
+    story = of_kind("conversation")
+    for title, told in (("The\nroad  ", "The road"), ("x" * 500, "x" * importer.NAME_MAX), ("half \ud83d", None), (3, None)):
+        line = json.dumps({**story, "title": title, "character": ["gone"]})
+        assert refusal(files(other_line(1 + LINES.index(story), line))) == {
+            **DAMAGED, "what": "conversation", **({"name": told} if told else {})}
+
+
+def test_what_is_of_a_conversation_is_told_by_its_title_or_by_whom_it_is_with(files):
+    """The browser edition gives a conversation no title when it starts."""
+    story, message = of_kind("conversation"), of_kind("message")
+    name = next(line["name"] for line in LINES if line.get("id") == story["character"])
+    for title, told in (("", {"character": name}), ("  ", {"character": name}), (story["title"], {"name": STORY})):
+        lines = [{**line, "title": title} if line is story else line for line in LINES]
+        data = whole(lines).split(b"\n")
+        for n, what in ((FACT, "fact"), (MESSAGE, "message")):
+            held = [*data[:n], written({**lines[n - 1], "created_at": "yesterday"}).encode(), *data[n + 1:]]
+            assert refusal(files(b"\n".join(held))) == {**DAMAGED, "what": what, **told}
+        n = 1 + LINES.index(story)
+        held = [*data[:n], written({**lines[n - 1], "created_at": "yesterday"}).encode(), *data[n + 1:]]
+        assert refusal(files(b"\n".join(held))) == {**DAMAGED, "what": "conversation", **told}
+    # With neither before it, what it is of is not told.
+    lines = [SETTINGS, {**message, "created_at": "yesterday"}]
+    assert refusal(files(whole(lines))) == {**DAMAGED, "what": "message"}
 
 
 def without(kind: str) -> list[dict]:
@@ -411,11 +439,31 @@ def test_nothing_follows_the_last_line_of_a_part(files):
         assert refusal(files(gzip.compress(data + more))) == DAMAGED
 
 
-def test_two_files_that_say_they_are_the_same_part_and_differ(files):
-    other = SAMPLE[0].replace(b"innkeeper", b"innkeepex", 1)
-    assert other != SAMPLE[0]
-    for twin in (other, gzip.compress(SAMPLE[0]), SAMPLE[0][:-1], SAMPLE[0] + b"\n"):
-        assert refusal(files(SAMPLE[0], SAMPLE[1], twin)) == {"kind": "import_damaged", "part": 1}
+def test_two_files_that_are_one_part_and_differ_are_both_named(files):
+    """Nothing tells which is the good one, and the part itself is not what is damaged: sending it
+    again beside them would change nothing."""
+    one, two = SAMPLE
+    other = one.replace(b"innkeeper", b"innkeepex", 1)
+    for twin in (other, gzip.compress(one), one[:-1], one + b"\n", gzip.compress(one)[:-9]):
+        assert refusal(files(one, two, twin)) == {"kind": "import_damaged", "part": 1, "files": "1, 3"}
+        assert refusal(files(twin, two, two, one, one)) == {
+            "kind": "import_damaged", "part": 1, "files": "1, 4, 5"}
+    # A good copy before it hides nothing.
+    assert refusal(files(one, two, one, other)) == {
+        "kind": "import_damaged", "part": 1, "files": "1, 3, 4"}
+
+
+def test_a_copy_that_differs_by_its_end_alone_is_seen(files, monkeypatch):
+    monkeypatch.setattr(importer, "BLOCK", 1000)
+    one, two = SAMPLE
+    assert len(one) > 5000
+    assert refusal(files(one, two, one[:-3] + b"9" + one[-2:]))["files"] == "1, 3"
+
+
+def test_a_copy_whose_sum_is_wrong_is_the_one_that_is_damaged(files):
+    one, two = map(gzip.compress, SAMPLE)
+    wrong = one[:-5] + bytes([one[-5] ^ 1]) + one[-4:]
+    assert refusal(files(one, two, wrong)) == {"kind": "import_damaged", "file": 3}
 
 
 def test_a_compressed_part_is_one_stream_with_its_sum_and_nothing_after(files):
@@ -429,6 +477,13 @@ def test_a_compressed_part_is_one_stream_with_its_sum_and_nothing_after(files):
         assert refusal(files(held)) == DAMAGED
 
 
+def test_what_follows_a_stream_that_ends_where_a_block_does_is_seen(files, monkeypatch):
+    data = gzip.compress(whole(LINES))
+    monkeypatch.setattr(importer, "BLOCK", len(data))
+    assert read(files(data))[1] == LINES
+    assert refusal(files(data + b"\x00")) == DAMAGED
+
+
 def test_the_first_line_of_a_compressed_file_is_believed_once_its_sum_is_right(files):
     """One bit of it changed, and the file would be of another export, of a later version, or of
     another program: none of which is what happened to it."""
@@ -440,6 +495,16 @@ def test_the_first_line_of_a_compressed_file_is_believed_once_its_sum_is_right(f
         assert refusal(files(SAMPLE[0], wrong)) == {"kind": "import_damaged", "file": 2}
         # Whichever of the files it is that cannot be believed.
         assert refusal(files(wrong, SAMPLE[0]))["kind"] == "import_damaged"
+
+
+def test_the_number_of_a_compressed_part_is_believed_once_its_sum_is_right(files):
+    """One bit of it changed, and a part would be missing, or there twice."""
+    one, two = SAMPLE
+    for number in (b'"part":7', b'"part":1'):
+        data = gzip.compress(two.replace(b'"part":2', number, 1))
+        wrong = data[:-8] + zlib.crc32(two).to_bytes(4, "little") + data[-4:]
+        assert refusal(files(one, data))["kind"] in ("import_parts_missing", "import_damaged")
+        assert refusal(files(gzip.compress(one), wrong)) == {"kind": "import_damaged", "file": 2}
 
 
 def test_a_compressed_file_spoiled_before_its_first_line_is_damaged_whatever_it_was(files):
@@ -469,19 +534,13 @@ def test_an_image_is_read_from_its_line():
         assert hashlib.sha256(data).hexdigest() == image["id"]
 
 
-def test_an_image_with_no_byte_is_one_the_format_allows(files):
-    empty = picture(b"")
-    assert read(files(whole(with_picture(empty))))[1][1] == empty
-    assert importer.image_bytes(ex.LINE.validate_python(empty)) == b""
-
-
 PNG = b"\x89PNG\r\n\x1a\n"
 ROUND, TWO_SHORT = PNG + b"\x00", PNG + b"\xff\xfe"  # a length of three bytes, and one that is padded
 TEXT, PADDED = (base64.b64encode(data).decode("ascii") for data in (ROUND, TWO_SHORT))
 
 
 @pytest.mark.parametrize("image", [
-    picture(PIXEL, id=hashlib.sha256(b"another").hexdigest()), picture(b"GIF89a"),
+    picture(PIXEL, id=hashlib.sha256(b"another").hexdigest()), picture(b"GIF89a"), picture(b""),
     picture(PNG, "image/webp"), picture(PNG, "image/jpeg"),
     picture(TWO_SHORT, data=PADDED.rstrip("=")), picture(TWO_SHORT, data=PADDED + "="),
     # The bits past the last byte: read leniently, two texts would be one image.
@@ -498,6 +557,15 @@ def test_an_image_that_is_not_what_its_line_says(files, image):
         **DAMAGED, "what": "character", "name": CHARACTER["name"]}
 
 
+def test_a_damaged_backdrop_is_told_by_the_conversation_it_is_of(files):
+    image, story = picture(b"GIF89a"), {**of_kind("conversation"), "persona": None}
+    lines = [SETTINGS, {**CHARACTER, "avatar": None}, image, {**story, "wallpaper": image["id"]}]
+    told = {**DAMAGED, "what": "conversation"}
+    assert refusal(files(whole(lines))) == {**told, "name": STORY}
+    lines[-1]["title"] = ""
+    assert refusal(files(whole(lines))) == {**told, "character": CHARACTER["name"]}
+
+
 def test_a_damaged_image_before_a_line_that_cannot_be_read_either(files):
     image = picture(b"GIF89a")
     data = whole(with_picture(image, avatar=image["id"]))
@@ -511,7 +579,7 @@ def test_a_damaged_image_before_a_line_that_cannot_be_read_either(files):
 
 KINDS = {"import_not_evermind", "import_newer", "import_mixed", "import_parts_missing", "import_part_cut",
          "import_damaged"}
-PARAMS = {"file", "part", "what", "name", "version", "missing", "count", "more"}
+PARAMS = {"file", "files", "part", "what", "name", "character", "version", "missing", "count", "more"}
 
 
 def outcome(paths) -> str:
@@ -698,23 +766,77 @@ def test_it_stops_in_the_middle_of_a_long_line(files, monkeypatch):
     assert len(gone_through) < 50
 
 
-def test_the_files_are_let_go_however_the_reading_ends(files):
-    """On Windows a file still open cannot be removed, and an import given up removes its folder."""
-    def given_up(paths):
-        reading = importer.ExportReading(paths)
-        with contextlib.closing(reading.lines()) as lines:
-            for _ in lines:
-                raise KeyError("what takes the lines has failed")
+def newer(data: bytes) -> bytes:
+    return data.replace(b'"version":1', b'"version":2', 1)
 
-    left, cut, done = files(*SAMPLE), files(SAMPLE[0], SAMPLE[1][:-9]), files(*SAMPLE)
-    with pytest.raises(KeyError) as failure:
-        given_up(left)
-    with pytest.raises(AppError) as refused:
-        read(cut)
-    read(done)
-    for path in (*left, *cut, *done):
+
+ENDINGS = {
+    "read whole": SAMPLE, "compressed": [*map(gzip.compress, SAMPLE)], "a file twice": [*SAMPLE, SAMPLE[0]],
+    "two that differ": [*SAMPLE, SAMPLE[0] + b"\n"], "cut": [SAMPLE[0], SAMPLE[1][:-9]], "missing": SAMPLE[:1],
+    "damaged": [SAMPLE[0], SAMPLE[1].replace(b"Tomas", b"Tom\x00s", 1)], "newer": [newer(SAMPLE[0])],
+    "newer, compressed": [gzip.compress(newer(SAMPLE[0]))], "foreign": [SAMPLE[0], CARD],
+    "foreign, compressed": [SAMPLE[0], gzip.compress(CARD)],
+    "mixed": [gzip.compress(data) for data in (SAMPLE[0], SAMPLE[1].replace(b'"id-1"', b'"id-3"', 1))],
+    "spoiled": [gzip.compress(newer(SAMPLE[0]))[:-8] + bytes(8)],
+}
+
+
+@pytest.fixture()
+def opened(monkeypatch):
+    """Every file opened, as it was given: kept, none is closed by being let go of."""
+    files, really = [], Path.open
+
+    def recorded(path, *how, **more):
+        files.append(really(path, *how, **more))
+        return files[-1]
+
+    monkeypatch.setattr(Path, "open", recorded)
+    return files
+
+
+@pytest.mark.parametrize("held", ENDINGS.values(), ids=ENDINGS)
+def test_every_file_is_closed_however_the_reading_ends(files, opened, held):
+    """Windows removes no file that is open, and an import that ends removes its folder."""
+    paths = files(*held)
+    del opened[:]
+    with contextlib.suppress(AppError):
+        read(paths)
+    assert len(opened) >= len(held)
+    assert all(file.closed for file in opened)
+    for path in paths:
         path.unlink()
-    assert failure.value and refused.value  # they still hold the frames of the reading
+
+
+def test_every_file_is_closed_when_the_reading_is_given_up(files, opened):
+    reading = importer.ExportReading(files(*SAMPLE))
+    with pytest.raises(KeyError), contextlib.closing(reading.lines()) as lines:
+        for _ in lines:
+            raise KeyError("what takes the lines has failed")
+    stop = threading.Event()
+    lines = importer.ExportReading(files(*SAMPLE), stop).lines()
+    next(lines)
+    stop.set()
+    with pytest.raises(importer.Stopped):
+        next(lines)
+    assert opened and all(file.closed for file in opened)
+
+
+def test_a_file_that_goes_between_two_looks_at_it(files, monkeypatch):
+    """Its first line was read, then its lines are: what became of it meanwhile is the disk's to
+    tell, and one that was emptied is a part that stops at once."""
+    real = importer.ExportReading._none_missing
+    for change, ends in ((Path.unlink, FileNotFoundError), (lambda path: path.write_bytes(b""), AppError)):
+        paths = files(*SAMPLE)
+
+        def then(reading, parts, path=paths[0], change=change):
+            real(reading, parts)
+            change(path)
+
+        monkeypatch.setattr(importer.ExportReading, "_none_missing", then)
+        with pytest.raises(ends) as ended:
+            read(paths)
+        if ends is AppError:
+            assert (ended.value.kind, ended.value.params) == ("import_part_cut", {"part": 1})
 
 
 async def test_the_server_goes_on_while_an_export_is_read(files):

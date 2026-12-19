@@ -6,12 +6,19 @@ and the ids the lines name one another by.
 What is wrong with them is told by one of six kinds (errors.py), whose ``params`` say where, and
 never what the file holds but for the name a person gave a thing:
 
-- ``file``: which of the files given, from 1, as long as its part is not known;
-- ``part``: which part of the export;
+- ``file``: which of the files given, from 1, is wrong as a whole: no export, of a later version, one
+  whose first line or whose sum cannot be read, or the first that is not of the export the first
+  file is of;
+- ``part``: which part of the export is cut short or damaged;
+- ``files``, beside ``part`` and nowhere else: that part is not damaged, it is there more than once
+  and not twice the same. They are which of the files given, as "1, 4", and one of them is to go:
+  sent again, the part would only be there once more;
 - ``what``: the kind of the line that could not be read, as the format calls it, left out when no
   line alone is wrong. For an image, the thing it is the image of;
-- ``name``: the name of that thing, or the title of the conversation it belongs to, when it has one
-  that can be read;
+- ``name``: the name of that persona or character, or the title of that conversation, which for a
+  message, a fact or a summary is the one it belongs to;
+- ``character``, when that conversation has no title, as the browser edition starts them all: the
+  name of the character it is with;
 - ``version``: the one of a later export;
 - ``missing``: the numbers of the missing parts, as "2, 4-6", and ``count``: how many they are.
   ``more`` is 1 when nothing says whether others are missing after those.
@@ -26,6 +33,7 @@ import json
 import re
 import threading
 import zlib
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from itertools import pairwise
@@ -90,15 +98,22 @@ class ExportReading:
         self.counts = dict.fromkeys(ex.KINDS, 0)
         self.references = ex.References()
         self._stop = stop or threading.Event()
-        self._titles: dict[str, str | None] = {}
+        # What a conversation is told by, and the name of each character, by their ids.
+        self._conversations: dict[str, dict[str, str]] = {}
+        self._characters: dict[str, str | None] = {}
 
     def lines(self) -> Iterator[tuple[ex.Line, dict]]:
-        """Each line as its model read it, and as the file holds it, in the order of the file:
-        a print is taken of the second, which no later change of the models moves. To go through
-        once, and to close when left before its end (``contextlib.closing``): a file still open
-        cannot be removed on Windows."""
-        parts = self._parts()
-        self._none_missing(parts)
+        """Each line as its model read it, and as the file holds it, in the order of the file.
+        A print is taken of the second, which no later change of the models moves, and before
+        either is changed: what a ``meta`` holds is the same objects in both. To go through once,
+        and to close when left before its end (``contextlib.closing``): a file still open cannot be
+        removed on Windows."""
+        try:
+            parts = self._parts()
+            self._none_missing(parts)
+        except AppError:
+            self._none_spoiled()
+            raise
         for part in parts:
             end = yield from self._lines_of(part, last=part is parts[-1])
         try:
@@ -110,40 +125,40 @@ class ExportReading:
 
     def _parts(self) -> list[_Part]:
         """The parts in the order of their numbers, told by their first lines alone."""
-        parts: dict[int, _Part] = {}
+        given: defaultdict[int, list[int]] = defaultdict(list)
         for n, path in enumerate(self.paths, start=1):
-            try:
-                header = _header(path, n)
-                self.header = self.header or header
-                if header.export != self.header.export:
-                    raise AppError("These files are parts of different exports.", kind=IMPORT_MIXED)
-            except AppError:
-                self._none_spoiled(n)
-                raise
+            header = _header(path, n)
+            self.header = self.header or header
+            if header.export != self.header.export:
+                raise AppError("These files are parts of different exports.", kind=IMPORT_MIXED,
+                               params={"file": n})
             if header.model_copy(update={"part": self.header.part}) != self.header:
                 raise _damaged(file=n)
-            if header.part not in parts:
-                parts[header.part] = _Part(path, header.part)
-            elif _same_bytes(parts[header.part].path, path):
-                self.read += path.stat().st_size  # chosen twice: there is nothing more in it
-            else:
-                raise _damaged(part=header.part)
-        return [parts[number] for number in sorted(parts)]
+            given[header.part].append(n)
+        parts = []
+        for number, files in sorted(given.items()):
+            path, *copies = (self.paths[n - 1] for n in files)
+            if not all(_same_bytes(path, copy) for copy in copies):
+                raise _damaged(part=number, files=", ".join(map(str, files)))
+            # Chosen twice, there is nothing more in it.
+            self.read += sum(copy.stat().st_size for copy in copies)
+            parts.append(_Part(path, number))
+        return parts
 
-    def _none_spoiled(self, n: int) -> None:
-        """Before the first line of one of the first n files is believed, and they are said to be
-        of another version, of two exports or of no export at all: the sum at the end of a
-        compressed one tells whether that line is the one that was written."""
-        for before, path in enumerate(self.paths[:n], start=1):
-            try:
-                with path.open("rb") as file:
-                    if file.peek(2).startswith(_GZIP):
+    def _none_spoiled(self) -> None:
+        """Before the first lines are believed, and the files said to be of another version, of two
+        exports, of none or not all there: the sum at the end of a compressed one tells whether
+        its first line is the one that was written."""
+        for n, path in enumerate(self.paths, start=1):
+            with path.open("rb") as file:
+                if file.peek(2).startswith(_GZIP):
+                    try:
                         for _ in _blocks(file.read, BLOCK):
                             self._go_on()
-            except EOFError:
-                pass
-            except _UNREADABLE:
-                raise _damaged(file=before) from None
+                    except (EOFError, ValueError):
+                        pass  # cut, or with something after it: that line may still be right
+                    except zlib.error:
+                        raise _damaged(file=n) from None
 
     def _none_missing(self, parts: list[_Part]) -> None:
         """Before any line is given, so that nobody waits for the whole to be read to hear that a
@@ -180,7 +195,7 @@ class ExportReading:
         with part.path.open("rb") as file:
             lines = self._cut_in_lines(partial(self._take, file))
             try:
-                next(lines)  # its first line, read already
+                next(lines, None)  # its first line, read already
                 for raw in lines:
                     self._go_on()
                     if end:
@@ -213,8 +228,10 @@ class ExportReading:
                 image_bytes(line)
             if not isinstance(line, ex.EndLine):
                 self.references.read(line)
-            if isinstance(line, ex.ConversationLine):
-                self._titles[line.id] = _shown(line.title)
+            if isinstance(line, ex.CharacterLine):
+                self._characters[line.id] = _shown(line.name)
+            elif isinstance(line, ex.ConversationLine):
+                self._conversations[line.id] = self._conversation_told(line.title, line.character)
             return line, held
         except _UNREADABLE:
             pass  # told below: raised here, the refusal would carry what it comes from, and its line
@@ -245,14 +262,21 @@ class ExportReading:
         kind = held.get("kind")
         if kind not in ex.KINDS:
             return {}
-        if kind == "conversation":
-            name = _shown(held.get("title"))
-        elif kind in ("persona", "character"):
+        if kind in ("persona", "character"):
             name = _shown(held.get("name"))
+            told = {"name": name} if name else {}
+        elif kind == "conversation":
+            told = self._conversation_told(held.get("title"), held.get("character"))
         else:
             of = held.get("conversation")
-            name = self._titles.get(of) if isinstance(of, str) else None
-        return {"what": kind, **({"name": name} if name else {})}
+            told = self._conversations.get(of, {}) if isinstance(of, str) else {}
+        return {"what": kind, **told}
+
+    def _conversation_told(self, title, character) -> dict[str, str]:
+        if name := _shown(title):
+            return {"name": name}
+        name = self._characters.get(character) if isinstance(character, str) else None
+        return {"character": name} if name else {}
 
     def _cut_in_lines(self, read: Callable[[int], bytes]) -> Iterator[bytes]:
         """The lines of a part, each measured before it is kept. EOFError at the end of one that does
@@ -285,15 +309,14 @@ class ExportReading:
 
 
 def image_bytes(image: ex.ImageLine) -> bytes:
-    """The bytes a line of an image holds, or ValueError when they are not what it says of them. None
-    at all is an image that was lost, which a reader takes for one that is not there."""
+    """The bytes a line of an image holds, or ValueError when they are not what it says of them."""
     data = base64.b64decode(image.data)
     # Python reads more than one text as the same bytes: the one of RFC 4648 is written back the same.
     if base64.b64encode(data).decode("ascii") != image.data:
         raise ValueError("not the base64 of these bytes")
     if hashlib.sha256(data).hexdigest() != image.id:
         raise ValueError("not the bytes it is named by")
-    if data and not media.matches_type(data, media.ALLOWED_IMAGE_TYPES[image.type]):
+    if not media.matches_type(data, media.ALLOWED_IMAGE_TYPES[image.type]):
         raise ValueError("not an image of its type")
     return data
 
@@ -328,8 +351,10 @@ def _header(path: Path, n: int) -> ex.Header:
                 head += block
                 if b"\n" in block or len(head) > HEADER_MAX:
                     break
-        except (EOFError, *_UNREADABLE):
+        except (EOFError, zlib.error):
             spoiled = True
+        except ValueError:
+            pass  # something after its end, as two streams in one file: what they hold is known
     line = bytes(head).partition(b"\n")[0]
     try:
         value = _value(line)
