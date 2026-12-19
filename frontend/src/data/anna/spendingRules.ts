@@ -8,6 +8,7 @@ import type {
   SpendingModelLine, SpendingRest, SpendingUse, SpentTotal,
 } from "@/types";
 import type { Cut } from "../types";
+import { Sum, sumUp } from "./amounts";
 import { serverMs } from "./clock";
 import { ENERGY, RUNNING_AT_MOST_MS, type Line } from "./spendLines";
 
@@ -127,20 +128,21 @@ const useOf = (line: Line): SpendingUse => (line.purpose === "consolidation" ? "
 const rounded = (amount: number) => pyRound(amount, 6);
 
 /** What some calls add up to. */
-type Sum = {
+type Added = {
   cost: number; calls: number; replies: number; retried: number; free: number;
   unpriced: number; unpriced_in: number; unpriced_out: number; tokens_in: number; tokens_out: number;
   /** The latest of them, whose copied names are the ones shown; null when there is none. */
   latest: Line | null;
 };
 
-function sumOf(lines: readonly Line[]): Sum {
-  const sum: Sum = {
+function sumOf(lines: readonly Line[]): Added {
+  const cost = new Sum();
+  const sum: Added = {
     cost: 0, calls: lines.length, replies: 0, retried: 0, free: 0, unpriced: 0, unpriced_in: 0, unpriced_out: 0, tokens_in: 0, tokens_out: 0,
     latest: null,
   };
   for (const line of lines) {
-    sum.cost += spentOn(line);
+    cost.add(spentOn(line));
     sum.tokens_in += line.tokens_in;
     sum.tokens_out += line.tokens_out;
     if (isReply(line)) sum.replies++;
@@ -153,18 +155,13 @@ function sumOf(lines: readonly Line[]): Sum {
     }
     if (sum.latest === null || line.started_at > sum.latest.started_at) sum.latest = line;
   }
-  return sum;
+  return { ...sum, cost: cost.total };
 }
 
 const spentBy = (lines: readonly Line[], counts: (line: Line) => boolean): number => rounded(sumOf(lines.filter(counts)).cost);
 
-/** The calls of one thing: its id, what they add up to, the latest of them, and what ranks it by its
- *  amount. The same amounts added in another order, or day by day, come to sums whose last bits
- *  differ: SQLite makes up for what each addition loses, and a plain sum does not. Ranked by the sum
- *  itself, two lines that cost the same could change places from one reading to the next. The
- *  billionth is above those bits for any line of up to thousands of Energy, and far under what is
- *  shown; the amount itself is left as it is. */
-type Group<K> = Sum & { id: K; latest: Line; rank: number };
+/** The calls of one thing: its id, what they add up to, and the latest of them. */
+type Group<K> = Added & { id: K; latest: Line };
 
 function groupsOf<K>(lines: readonly Line[], idOf: (line: Line) => K): Group<K>[] {
   const own = new Map<K, Line[]>();
@@ -174,10 +171,7 @@ function groupsOf<K>(lines: readonly Line[], idOf: (line: Line) => K): Group<K>[
     if (kept) kept.push(line);
     else own.set(id, [line]);
   }
-  return [...own].map(([id, its]) => {
-    const sum = sumOf(its);
-    return { ...sum, id, rank: pyRound(sum.cost, 9) } as Group<K>;
-  });
+  return [...own].map(([id, its]) => ({ ...sumOf(its), id }) as Group<K>);
 }
 
 /** SQLite's order of two ids: none first, then by their bytes, which is the order of their
@@ -195,13 +189,14 @@ function byId(a: string | null, b: string | null): number {
 const byStart = (a: Line, b: Line) => (a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0);
 const latestFirst = (a: Group<unknown>, b: Group<unknown>) => byStart(b.latest, a.latest);
 
-/** By what was spent, then by how often, then the latest first: the same order each time. */
+/** By what was spent, to the last bit, then by how often, then the latest first: the same order each
+ *  time. */
 const ranked = <K extends string | null>(groups: Group<K>[]): Group<K>[] =>
-  groups.sort((a, b) => b.rank - a.rank || b.calls - a.calls || latestFirst(a, b) || byId(a.id, b.id));
+  groups.sort((a, b) => b.cost - a.cost || b.calls - a.calls || latestFirst(a, b) || byId(a.id, b.id));
 
 /** Models by what was spent on each, then the latest first. */
 const dearestFirst = (groups: Group<string>[]): Group<string>[] =>
-  groups.sort((a, b) => b.rank - a.rank || latestFirst(a, b) || byId(a.id, b.id));
+  groups.sort((a, b) => b.cost - a.cost || latestFirst(a, b) || byId(a.id, b.id));
 
 /** The name of a model, its service, and whether it is gone, by its latest call. */
 function modelOf(latest: Line, things: Things): { name: string | null; service: string; deleted: boolean } {
@@ -212,7 +207,7 @@ function modelOf(latest: Line, things: Things): { name: string | null; service: 
 /** A ranked list cut to its dearest, and the rest in one line. */
 function cutAt<K>(groups: Group<K>[], listed: number): [Group<K>[], SpendingRest | null] {
   const rest = groups.slice(listed);
-  const all = (of: (group: Group<K>) => number) => rest.reduce((sum, group) => sum + of(group), 0);
+  const all = (of: (group: Group<K>) => number) => sumUp(rest.map(of));
   return [groups.slice(0, listed), rest.length
     ? [rest.length, rounded(all((g) => g.cost)), all((g) => g.calls), all((g) => g.unpriced)]
     : null];
@@ -220,7 +215,7 @@ function cutAt<K>(groups: Group<K>[], listed: number): [Group<K>[], SpendingRest
 
 function usesOf(lines: readonly Line[]): Spending["uses"] {
   return groupsOf(lines, useOf)
-    .sort((a, b) => b.rank - a.rank || b.calls - a.calls || byId(a.id, b.id))
+    .sort((a, b) => b.cost - a.cost || b.calls - a.calls || byId(a.id, b.id))
     .map((g) => [g.id, rounded(g.cost), g.calls, g.retried, g.unpriced, g.unpriced_in, g.unpriced_out, g.free]);
 }
 
@@ -261,12 +256,12 @@ const sourcesOf = (lines: readonly Line[]): Spending["sources"] => ({
 
 /** The bars of a period: the replies, and the rest. */
 function barsOf(lines: readonly Line[], { step, buckets }: Period): Spending["series"]["points"] {
-  const bars = buckets.map(([start]): [string, number, number] => [start, 0, 0]);
+  const bars = buckets.map(() => ({ replies: new Sum(), other: new Sum() }));
   for (const line of lines) {
     const bar = bars[Math.floor(daysBetween(buckets[0][0], line.day) / (step === "day" ? 1 : 7))];
-    bar[isReply(line) ? 1 : 2] += spentOn(line);
+    (isReply(line) ? bar.replies : bar.other).add(spentOn(line));
   }
-  return bars.map(([start, replies, other]) => [start, rounded(replies), rounded(other)]);
+  return bars.map(({ replies, other }, n) => [buckets[n][0], rounded(replies.total), rounded(other.total)]);
 }
 
 const within = ([first, last]: Days) => (line: Line) => line.day >= first && line.day <= last;

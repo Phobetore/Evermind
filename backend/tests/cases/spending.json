@@ -6770,6 +6770,168 @@
   },
   {
    "fn": "spending_summary",
+   "name": "amounts at a price with decimals add up with nothing lost",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed"
+    },
+    "rows": [
+     {
+      "tokens_in": 3010,
+      "tokens_out": 315,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.00022660750000000002
+     },
+     {
+      "tokens_in": 3224,
+      "tokens_out": 337,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.0002425455
+     },
+     {
+      "tokens_in": 4399,
+      "tokens_out": 376,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.00029427049999999997
+     },
+     {
+      "tokens_in": 1617,
+      "tokens_out": 154,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.0001150765
+     }
+    ],
+    "things": {},
+    "settings": {
+     "spending_since": "2026-01-01T00:00:00.000+00:00"
+    },
+    "first": "2026-11-25",
+    "last": "2026-11-25",
+    "tz": "Europe/Paris",
+    "model": null,
+    "now": "2026-11-25T20:00:00.000+00:00",
+    "listed": 50
+   },
+   "expected": {
+    "since": "2026-01-01T00:00:00.000+00:00",
+    "currency": "USD",
+    "total": 0.000878,
+    "model_total": null,
+    "previous": {
+     "cost": 0.0,
+     "unpriced_calls": 0
+    },
+    "calls": 4,
+    "sources": {
+     "reported": 0.0,
+     "computed_read": 0.000878,
+     "computed_typed": 0.0,
+     "estimated": 0.0
+    },
+    "outside_replies": {
+     "cost": 0.0,
+     "calls": 0,
+     "unpriced_calls": 0,
+     "free_calls": 0
+    },
+    "uses": [
+     [
+      "reply",
+      0.000878,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "series": {
+     "step": "day",
+     "points": [
+      [
+       "2026-11-25",
+       0.000878,
+       0.0
+      ]
+     ]
+    },
+    "models": [
+     [
+      "model-1",
+      "Aurore",
+      "Anna",
+      0.000878,
+      0.0,
+      null,
+      4,
+      4,
+      12250,
+      1182,
+      0,
+      true
+     ]
+    ],
+    "free": [],
+    "cards": [
+     [
+      "card-1",
+      "Serana",
+      "character",
+      0.000878,
+      4,
+      0,
+      0,
+      0,
+      false,
+      true
+     ]
+    ],
+    "cards_rest": null,
+    "conversations": [
+     [
+      "convo-1",
+      "At the inn",
+      "Serana",
+      0.000878,
+      4,
+      0,
+      0,
+      0,
+      false,
+      true
+     ]
+    ],
+    "conversations_rest": null,
+    "unpriced": {
+     "calls": 0,
+     "tokens_in": 0,
+     "tokens_out": 0
+    }
+   }
+  },
+  {
+   "fn": "spending_summary",
    "name": "the dearest 50 then the rest",
    "input": {
     "like": {
@@ -7224,6 +7386,190 @@
      ]
     ],
     "conversations_rest": null,
+    "unpriced": {
+     "calls": 0,
+     "tokens_in": 0,
+     "tokens_out": 0
+    }
+   }
+  },
+  {
+   "fn": "spending_summary",
+   "name": "the rest adds up with nothing lost",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed"
+    },
+    "rows": [
+     {
+      "conversation_id": "dear",
+      "card_id": "dear"
+     },
+     {
+      "tokens_in": 3010,
+      "tokens_out": 315,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.00022660750000000002,
+      "conversation_id": "c-0",
+      "card_id": "c-0"
+     },
+     {
+      "tokens_in": 3224,
+      "tokens_out": 337,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.0002425455,
+      "conversation_id": "c-1",
+      "card_id": "c-1"
+     },
+     {
+      "tokens_in": 4399,
+      "tokens_out": 376,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.00029427049999999997,
+      "conversation_id": "c-2",
+      "card_id": "c-2"
+     },
+     {
+      "tokens_in": 1617,
+      "tokens_out": 154,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.0001150765,
+      "conversation_id": "c-3",
+      "card_id": "c-3"
+     }
+    ],
+    "things": {},
+    "settings": {
+     "spending_since": "2026-01-01T00:00:00.000+00:00"
+    },
+    "first": "2026-11-25",
+    "last": "2026-11-25",
+    "tz": "Europe/Paris",
+    "model": null,
+    "now": "2026-11-25T20:00:00.000+00:00",
+    "listed": 1
+   },
+   "expected": {
+    "since": "2026-01-01T00:00:00.000+00:00",
+    "currency": "USD",
+    "total": 0.250879,
+    "model_total": null,
+    "previous": {
+     "cost": 0.0,
+     "unpriced_calls": 0
+    },
+    "calls": 5,
+    "sources": {
+     "reported": 0.0,
+     "computed_read": 0.250879,
+     "computed_typed": 0.0,
+     "estimated": 0.0
+    },
+    "outside_replies": {
+     "cost": 0.0,
+     "calls": 0,
+     "unpriced_calls": 0,
+     "free_calls": 0
+    },
+    "uses": [
+     [
+      "reply",
+      0.250879,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "series": {
+     "step": "day",
+     "points": [
+      [
+       "2026-11-25",
+       0.250879,
+       0.0
+      ]
+     ]
+    },
+    "models": [
+     [
+      "model-1",
+      "Aurore",
+      "Anna",
+      0.250879,
+      0.0,
+      null,
+      5,
+      5,
+      13250,
+      1282,
+      0,
+      true
+     ]
+    ],
+    "free": [],
+    "cards": [
+     [
+      "dear",
+      "Serana",
+      "character",
+      0.25,
+      1,
+      0,
+      0,
+      0,
+      false,
+      true
+     ]
+    ],
+    "cards_rest": [
+     4,
+     0.000878,
+     4,
+     0
+    ],
+    "conversations": [
+     [
+      "dear",
+      "At the inn",
+      "Serana",
+      0.25,
+      1,
+      0,
+      0,
+      0,
+      false,
+      true
+     ]
+    ],
+    "conversations_rest": [
+     4,
+     0.000878,
+     4,
+     0
+    ],
     "unpriced": {
      "calls": 0,
      "tokens_in": 0,
@@ -8475,6 +8821,219 @@
       "Card 1",
       0.25,
       1,
+      0,
+      0,
+      0,
+      false,
+      true
+     ]
+    ],
+    "conversations_rest": null,
+    "unpriced": {
+     "calls": 0,
+     "tokens_in": 0,
+     "tokens_out": 0
+    }
+   }
+  },
+  {
+   "fn": "spending_summary",
+   "name": "lines less than a billionth apart come by what was spent",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed"
+    },
+    "rows": [
+     {
+      "tokens_in": 1514,
+      "tokens_out": 58,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 7.0038e-05,
+      "conversation_id": "less",
+      "card_id": "less",
+      "model_id": "less"
+     },
+     {
+      "tokens_in": 2112,
+      "tokens_out": 63,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 8.98665e-05,
+      "conversation_id": "less",
+      "card_id": "less",
+      "model_id": "less"
+     },
+     {
+      "tokens_in": 1965,
+      "tokens_out": 233,
+      "price_in": 0.0295,
+      "price_out": 0.4375,
+      "cost": 0.000159905,
+      "conversation_id": "more",
+      "card_id": "more",
+      "model_id": "more",
+      "purpose": "pen"
+     }
+    ],
+    "things": {},
+    "settings": {
+     "spending_since": "2026-01-01T00:00:00.000+00:00"
+    },
+    "first": "2026-11-25",
+    "last": "2026-11-25",
+    "tz": "Europe/Paris",
+    "model": null,
+    "now": "2026-11-25T20:00:00.000+00:00",
+    "listed": 50
+   },
+   "expected": {
+    "since": "2026-01-01T00:00:00.000+00:00",
+    "currency": "USD",
+    "total": 0.00032,
+    "model_total": null,
+    "previous": {
+     "cost": 0.0,
+     "unpriced_calls": 0
+    },
+    "calls": 3,
+    "sources": {
+     "reported": 0.0,
+     "computed_read": 0.00032,
+     "computed_typed": 0.0,
+     "estimated": 0.0
+    },
+    "outside_replies": {
+     "cost": 0.00016,
+     "calls": 1,
+     "unpriced_calls": 0,
+     "free_calls": 0
+    },
+    "uses": [
+     [
+      "pen",
+      0.00016,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      "reply",
+      0.00016,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "series": {
+     "step": "day",
+     "points": [
+      [
+       "2026-11-25",
+       0.00016,
+       0.00016
+      ]
+     ]
+    },
+    "models": [
+     [
+      "more",
+      "Aurore",
+      "Anna",
+      0.00016,
+      0.0,
+      null,
+      1,
+      0,
+      1965,
+      233,
+      0,
+      true
+     ],
+     [
+      "less",
+      "Aurore",
+      "Anna",
+      0.00016,
+      0.0,
+      null,
+      2,
+      2,
+      3626,
+      121,
+      0,
+      true
+     ]
+    ],
+    "free": [],
+    "cards": [
+     [
+      "more",
+      "Serana",
+      "character",
+      0.00016,
+      1,
+      0,
+      0,
+      0,
+      false,
+      true
+     ],
+     [
+      "less",
+      "Serana",
+      "character",
+      0.00016,
+      2,
+      0,
+      0,
+      0,
+      false,
+      true
+     ]
+    ],
+    "cards_rest": null,
+    "conversations": [
+     [
+      "more",
+      "At the inn",
+      "Serana",
+      0.00016,
+      1,
+      0,
+      0,
+      0,
+      false,
+      true
+     ],
+     [
+      "less",
+      "At the inn",
+      "Serana",
+      0.00016,
+      2,
       0,
       0,
       0,
@@ -13693,6 +14252,127 @@
   },
   {
    "fn": "spending_detail",
+   "name": "a whole reply that ran into its ceiling counts in the measured figure",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore"
+    },
+    "rows": [
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {},
+     {
+      "cut": 1,
+      "cost": 4.25
+     }
+    ],
+    "things": {
+     "models": {
+      "model-1": {
+       "name": "Aurore",
+       "service_name": "Anna",
+       "model": "aurore",
+       "price_in": 5,
+       "price_out": 50
+      }
+     }
+    },
+    "cut": "model",
+    "key": "model-1",
+    "first": "2026-11-25",
+    "last": "2026-11-25",
+    "tz": "Europe/Paris",
+    "now": "2026-11-25T20:00:00.000+00:00",
+    "listed": 12
+   },
+   "expected": {
+    "name": "Aurore",
+    "service_name": "Anna",
+    "deleted": false,
+    "priceable": false,
+    "per100": {
+     "cost": 45.0,
+     "n": 20,
+     "typed": false
+    },
+    "cost": 9.0,
+    "cost_upstream": 0.0,
+    "upstream": null,
+    "calls": 20,
+    "unpriced_calls": 0,
+    "tokens": {
+     "in": 20000,
+     "out": 2000,
+     "cached": 0,
+     "reasoning": 0
+    },
+    "sources": {
+     "reported": 0.0,
+     "computed_read": 9.0,
+     "computed_typed": 0.0,
+     "estimated": 0.0
+    },
+    "at_most": false,
+    "uses": [
+     [
+      "reply",
+      9.0,
+      20,
+      0,
+      0,
+      0
+     ]
+    ],
+    "cards": [
+     [
+      "card-1",
+      "Serana",
+      "character",
+      9.0,
+      20,
+      0,
+      false,
+      true
+     ]
+    ],
+    "cards_rest": null
+   }
+  },
+  {
+   "fn": "spending_detail",
    "name": "the measured figure is of every reply, whenever it was written",
    "input": {
     "like": {
@@ -16009,6 +16689,114 @@
   },
   {
    "fn": "spending_detail",
+   "name": "a whole reply that ran into its ceiling counts in how a message grew",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed"
+    },
+    "rows": [
+     {
+      "started_at": "2026-11-25T08:00:00.000+00:00",
+      "cost": 0.0009765625
+     },
+     {
+      "started_at": "2026-11-25T08:01:00.000+00:00",
+      "cost": 0.001953125
+     },
+     {
+      "started_at": "2026-11-25T08:02:00.000+00:00",
+      "cost": 0.0029296875
+     },
+     {
+      "started_at": "2026-11-25T08:03:00.000+00:00",
+      "cost": 0.00390625
+     },
+     {
+      "started_at": "2026-11-25T08:04:00.000+00:00",
+      "cost": 0.0048828125
+     },
+     {
+      "started_at": "2026-11-25T08:05:00.000+00:00",
+      "cost": 0.005859375
+     },
+     {
+      "started_at": "2026-11-25T08:06:00.000+00:00",
+      "cost": 0.0068359375
+     },
+     {
+      "started_at": "2026-11-25T08:07:00.000+00:00",
+      "cost": 0.0078125
+     },
+     {
+      "started_at": "2026-11-25T08:08:00.000+00:00",
+      "cost": 0.0087890625
+     },
+     {
+      "started_at": "2026-11-25T08:09:00.000+00:00",
+      "cost": 0.009765625,
+      "cut": 1
+     }
+    ],
+    "things": {},
+    "cut": "conversation",
+    "key": "convo-1",
+    "first": "2026-11-25",
+    "last": "2026-11-25",
+    "tz": "Europe/Paris",
+    "now": "2026-11-25T20:00:00.000+00:00",
+    "listed": 12
+   },
+   "expected": {
+    "title": "At the inn",
+    "card_name": "Serana",
+    "deleted": true,
+    "cost": 0.053711,
+    "calls": 10,
+    "unpriced_calls": 0,
+    "models": [
+     [
+      "model-1",
+      "Aurore",
+      0.053711,
+      10,
+      0,
+      false
+     ]
+    ],
+    "uses": [
+     [
+      "reply",
+      0.053711,
+      10,
+      0,
+      0,
+      0
+     ]
+    ],
+    "growth": {
+     "first": 0.000977,
+     "last": 0.009766
+    }
+   }
+  },
+  {
+   "fn": "spending_detail",
    "name": "the detail of a conversation renamed has its name and its card of today",
    "input": {
     "like": {
@@ -16066,6 +16854,109 @@
    },
    "expected": {
     "title": "By the sea",
+    "card_name": "Serana",
+    "deleted": false,
+    "cost": 0.75,
+    "calls": 2,
+    "unpriced_calls": 0,
+    "models": [
+     [
+      "model-2",
+      "Brume",
+      0.5,
+      1,
+      0,
+      false
+     ],
+     [
+      "model-1",
+      "Aurore",
+      0.25,
+      1,
+      0,
+      false
+     ]
+    ],
+    "uses": [
+     [
+      "memory",
+      0.5,
+      1,
+      0,
+      0,
+      0
+     ],
+     [
+      "reply",
+      0.25,
+      1,
+      0,
+      0,
+      0
+     ]
+    ],
+    "growth": null
+   }
+  },
+  {
+   "fn": "spending_detail",
+   "name": "the detail of a conversation with no title today shows none, not the one copied",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed"
+    },
+    "rows": [
+     {
+      "card_id": "card-2",
+      "card_name": "Brelyna"
+     },
+     {
+      "purpose": "memory",
+      "cost": 0.5,
+      "model_id": "model-2",
+      "model_name": "Brume"
+     }
+    ],
+    "things": {
+     "characters": {
+      "card-1": {
+       "name": "Serana",
+       "kind": "character"
+      }
+     },
+     "conversations": {
+      "convo-1": {
+       "title": "",
+       "character_id": "card-1"
+      }
+     }
+    },
+    "cut": "conversation",
+    "key": "convo-1",
+    "first": "2026-11-25",
+    "last": "2026-11-25",
+    "tz": "Europe/Paris",
+    "now": "2026-11-25T20:00:00.000+00:00",
+    "listed": 12
+   },
+   "expected": {
+    "title": "",
     "card_name": "Serana",
     "deleted": false,
     "cost": 0.75,
@@ -16594,6 +17485,48 @@
     "decimal": "point"
    },
    "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,'+1,card-1,'\tSerana,character,,,,model-1,Aurore - fast,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,\"'=HYPERLINK(\"\"x\"\")\",card-1,'-1+1,character,,,,model-1,\"'\r=1+1\",,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-2,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,'@Serana,card-1,'=1,character,,,,model-1, =1,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "a formula on a later line of a cell is no formula",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "conversation_title": "a\n=1",
+      "card_name": "Serana =1",
+      "model_name": "a\r\n+1"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,\"a\n=1\",card-1,Serana =1,character,,,,model-1,\"a\r\n+1\",,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
   },
   {
    "fn": "spending_export",
