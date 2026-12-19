@@ -63,8 +63,9 @@ async def follow_turn(convo_id: str):
 
 @router.delete("/conversations/{convo_id}/turn", status_code=204)
 async def stop_turn(convo_id: str) -> None:
-    """A reader going away is no stop: a turn outlives a phone going to sleep, so a stop is said."""
-    await turns.stop(convo_id)
+    """A reader going away is no stop: a turn outlives a phone going to sleep, so a stop is said.
+    A turn still saving once it is answered is still running for whoever asks."""
+    await turns.stop(convo_id, within=turns.STOP_WAITS_S)
 
 
 @router.post("/conversations/{convo_id}/impersonate")

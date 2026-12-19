@@ -332,9 +332,10 @@ export async function inLocale(page: Page, locale: string): Promise<void> {
  *
  *  With `words`, everything written is looked at too, chips, labels and sentences alike: a text past
  *  the screen's edges, run out of the box it is written in (over the sides of a button, its own too),
- *  or hidden by one (an ellipsis, a clip); a word broken that a line of its own would hold; an icon
- *  squeezed by the words beside it; and a field's placeholder wider than the field, or taller than a
- *  text box. What a select has chosen is not: it is read whole once it is opened.
+ *  or hidden by one (an ellipsis, a clip, but not a box that scrolls that way: what is past its edge
+ *  is reached); a word broken that a line of its own would hold; an icon squeezed by the words beside
+ *  it; and a field's placeholder wider than the field, or taller than a text box. What a select has
+ *  chosen is not: it is read whole once it is opened.
  *
  *  With `syllables` too, a word wider than its line is not let through either unless each of its
  *  lines but the last ends in the hyphen the browser draws where its language allows a cut: a word
@@ -423,7 +424,11 @@ export async function misfits(page: Page, within = "body", { words = false, syll
         // A button's sides are between its words and its edge: words over them sit off its middle.
         const sides = el.matches("button, a.btn") ? [parseFloat(style.paddingLeft), parseFloat(style.paddingRight)] : [0, 0];
         const out = Math.round(Math.max(right - (own.right - sides[1]), own.left + sides[0] - left));
-        const hides = style.overflow !== "visible" && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+        // Only a box that cuts hides: what one that scrolls has past its edge is reached by scrolling,
+        // and a box may scroll one way and cut the other.
+        const cuts = (overflow: string) => overflow === "hidden" || overflow === "clip";
+        const hides = (cuts(style.overflowX) && el.scrollWidth > el.clientWidth + 1)
+          || (cuts(style.overflowY) && el.scrollHeight > el.clientHeight + 1);
         if (out > 1) found.push(`the words "${name}" run out of their box by ${out}px`);
         else if (hides) found.push(`the words "${name}" are hidden by their box`);
         else continue;
