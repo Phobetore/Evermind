@@ -17572,6 +17572,150 @@
   },
   {
    "fn": "spending_export",
+   "name": "a cell led by a control character is quoted in the form a program reads",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "conversation_title": "\u0000=1+1",
+      "card_name": "\u0001=1+1",
+      "model_name": "\u007f+1",
+      "model_served": "\u001f@SUM(1)"
+     },
+     {
+      "conversation_title": " =1+1",
+      "card_name": "",
+      "model_name": "Aurore"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": false,
+    "decimal": "point"
+   },
+   "expected": "id,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1,'\u0000=1+1,card-1,'\u0001=1+1,character,,,,model-1,'\u007f+1,,Anna,,0,0,aurore,'\u001f@SUM(1),,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-11-25T10:00:00.000+00:00,,reply,0,whole,,convo-1, =1+1,card-1,,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "a cell led by a control character is quoted in a sheet",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "conversation_title": "\u0000=1+1",
+      "card_name": "\u0001=1+1",
+      "model_name": "\u007f+1",
+      "model_served": "\u001f@SUM(1)"
+     },
+     {
+      "conversation_title": " =1+1",
+      "card_name": "",
+      "model_name": "Aurore"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "point"
+   },
+   "expected": "\ufeffid,started_at,ended_at,purpose,attempt,outcome,status,conversation_id,conversation_title,card_id,card_name,card_kind,job_id,message_id,variant,model_id,model_name,service_id,service_name,family,local,loopback,model_asked,model_served,upstream,generation_id,tokens_in,tokens_out,tokens_cached,tokens_cache_write,tokens_reasoning,tokens_source,price_in,price_out,price_cache_read,price_cache_write,price_source,cost,cost_upstream,cost_source,currency,reconciled_at\r\ncall-0,2026-11-25 11:00:00,,reply,0,whole,,convo-1,'\u0000=1+1,card-1,'\u0001=1+1,character,,,,model-1,'\u007f+1,,Anna,,0,0,aurore,'\u001f@SUM(1),,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\ncall-1,2026-11-25 11:00:00,,reply,0,whole,,convo-1, =1+1,card-1,,character,,,,model-1,Aurore,,Anna,,0,0,aurore,,,,1000,100,,,,server,5.0,50.0,,,read,0.25,,computed,energy,\r\n"
+  },
+  {
+   "fn": "spending_export",
+   "name": "a cell led by a control character is quoted in a sheet with a decimal comma",
+   "input": {
+    "like": {
+     "started_at": "2026-11-25T10:00:00.000+00:00",
+     "purpose": "reply",
+     "outcome": "whole",
+     "conversation_id": "convo-1",
+     "conversation_title": "At the inn",
+     "card_id": "card-1",
+     "card_name": "Serana",
+     "card_kind": "character",
+     "model_id": "model-1",
+     "model_name": "Aurore",
+     "service_name": "Anna",
+     "tokens_in": 1000,
+     "tokens_out": 100,
+     "tokens_source": "server",
+     "price_source": "read",
+     "cost": 0.25,
+     "cost_source": "computed",
+     "model_asked": "aurore",
+     "price_in": 5,
+     "price_out": 50,
+     "currency": "energy"
+    },
+    "rows": [
+     {
+      "conversation_title": "\u0000=1+1",
+      "card_name": "\u0001=1+1",
+      "model_name": "\u007f+1",
+      "model_served": "\u001f@SUM(1)"
+     },
+     {
+      "conversation_title": " =1+1",
+      "card_name": "",
+      "model_name": "Aurore"
+     }
+    ],
+    "first": null,
+    "last": null,
+    "tz": "Europe/Paris",
+    "sheet": true,
+    "decimal": "comma"
+   },
+   "expected": "\ufeffid;started_at;ended_at;purpose;attempt;outcome;status;conversation_id;conversation_title;card_id;card_name;card_kind;job_id;message_id;variant;model_id;model_name;service_id;service_name;family;local;loopback;model_asked;model_served;upstream;generation_id;tokens_in;tokens_out;tokens_cached;tokens_cache_write;tokens_reasoning;tokens_source;price_in;price_out;price_cache_read;price_cache_write;price_source;cost;cost_upstream;cost_source;currency;reconciled_at\r\ncall-0;2026-11-25 11:00:00;;reply;0;whole;;convo-1;'\u0000=1+1;card-1;'\u0001=1+1;character;;;;model-1;'\u007f+1;;Anna;;0;0;aurore;'\u001f@SUM(1);;;1000;100;;;;server;5,0;50,0;;;read;0,25;;computed;energy;\r\ncall-1;2026-11-25 11:00:00;;reply;0;whole;;convo-1; =1+1;card-1;;character;;;;model-1;Aurore;;Anna;;0;0;aurore;;;;1000;100;;;;server;5,0;50,0;;;read;0,25;;computed;energy;\r\n"
+  },
+  {
+   "fn": "spending_export",
    "name": "the export puts in quotes a cell that holds a comma, a quote or a line break",
    "input": {
     "like": {

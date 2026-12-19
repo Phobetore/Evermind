@@ -526,8 +526,9 @@ const COLUMNS = [
 ] as const;
 const INSTANTS: readonly string[] = ["started_at", "ended_at"];
 const AMOUNTS: readonly string[] = ["price_in", "price_out", "cost"];
-/** What begins a cell a spreadsheet would run as a formula. */
-const FORMULA = /^[=+\-@\t\r]/;
+/** Whether a spreadsheet would run a cell as a formula: one led by one of these signs, or by any
+ *  control character, which a sheet may drop before it reads the cell. */
+const wouldRun = (cell: string) => /^[=+\-@]/.test(cell) || cell.charCodeAt(0) < 0x20 || cell.charCodeAt(0) === 0x7f;
 
 /** The file as a spreadsheet on the device opens it: the byte order mark first, so that it reads
  *  UTF-8 as such; the device's decimal mark, and the separator a sheet of that mark expects (a comma
@@ -560,7 +561,7 @@ function cellOf(line: Line, column: (typeof COLUMNS)[number], sheet: Sheet | nul
     const said = inDecimals(value as number);
     return sheet?.comma ? said.replace(".", ",") : said;
   }
-  return typeof value === "string" && FORMULA.test(value) ? `'${value}` : String(value);
+  return typeof value === "string" && wouldRun(value) ? `'${value}` : String(value);
 }
 
 /** A row of the file. A cell that holds the separator, a quote or the end of a line is in quotes. */
