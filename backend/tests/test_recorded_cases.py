@@ -19,7 +19,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.db import MIGRATIONS_DIR
-from app.errors import AppError, _length_refusal
+from app.errors import AppError, NotFoundError, _length_refusal
 from app.models import schemas
 from app.prompting import (
     defaults,
@@ -483,7 +483,8 @@ def card_save(stored, request):
     return asyncio.run(run_it())
 
 
-# What the calls of a period add up to: the routes of Spending themselves, on the calls of a case.
+# What the calls of a period add up to, and one line of them opened: the routes of Spending
+# themselves, on the calls of a case.
 
 def spending_period(first, last, tz, since):
     """The local days a period covers, those of each of its bars and those before it. The browser
@@ -519,8 +520,9 @@ async def _fill_with_calls(db, like, rows, things, settings):
     for key, row in things.get("models", {}).items():
         await _put(db, "connections", {"id": f"service of {key}", "name": row["service_name"],
                                        "provider": "openai-compatible", "base_url": "", **dates})
-        await _put(db, "models", {"id": key, "connection_id": f"service of {key}",
-                                  "name": row["name"], **dates})
+        known = {column: value for column, value in row.items() if column != "service_name"}
+        await _put(db, "models", {"id": key, "connection_id": f"service of {key}", **known,
+                                  **dates})
     await db.execute("DELETE FROM settings WHERE key = 'spending_since'")
     for key, value in settings.items():
         await _put(db, "settings", {"key": key, "value": json.dumps(value)})
@@ -553,6 +555,17 @@ def spending_summary(like, rows, things, settings, first, last, tz, model, now, 
 def spending_total(like, rows, model, card, conversation, days, tz, now):
     return _spending(lambda db: spending_router.total(model, card, conversation, days, tz, None, db),
                      like, rows, {}, {}, now)
+
+
+def spending_detail(like, rows, things, cut, key, first, last, tz, now, listed):
+    """One line opened, its list cut at ``listed`` lines; nothing when it has no call there."""
+    async def ask(db):
+        with patch.object(calls_repo, "LISTED_IN_DETAIL", listed):
+            try:
+                return await spending_router.detail(cut, key, first, last, tz, None, db)
+            except NotFoundError:
+                return None
+    return _spending(ask, like, rows, things, {}, now)
 
 
 def library_order(filenames):
@@ -606,7 +619,7 @@ FUNCTIONS = {f.__name__: f for f in (
     learning.next_ratio, is_too_long, learning.too_long_figures, learning.reply_takes_the_room,
     learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
     call_outcome, call_tokens, call_pricing, call_money, call_cost, call_cut,
-    spending_period, spending_summary, spending_total,
+    spending_period, spending_summary, spending_total, spending_detail,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

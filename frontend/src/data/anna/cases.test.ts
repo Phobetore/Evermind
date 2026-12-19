@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DataError } from "../errors";
+import type { Cut } from "../types";
 import { checkedAssist } from "./assist";
 import * as callRules from "./callRules";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
@@ -132,6 +133,12 @@ function spendingSummary(i: Record<string, unknown>) {
   return inDollars(rules.summaryOf(lines, thingsOf(i.things as Parameters<typeof thingsOf>[0]), period, i.model as string | null, i.listed as number));
 }
 
+function spendingDetail(i: Record<string, unknown>) {
+  const lines = linesOf(i);
+  const period = rules.periodOf(i.first as string | null, i.last as string, rules.sinceOf(lines, null, i.now as string, i.tz as string));
+  return rules.detailOf(lines, thingsOf(i.things as Parameters<typeof thingsOf>[0]), i.cut as Cut, i.key as string, period, i.listed as number);
+}
+
 const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   input_refusal: (i) => refusalOf(i.model as string, i.body),
   cards_order: (i) => sortedIds((i.cards as Rows).map((c) => ({ ...c, name: "C" })), cardOrder),
@@ -207,6 +214,7 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
     conversation: (i.conversation ?? undefined) as string | undefined, days: i.days === "30" ? 30 : "all",
     today: rules.dayOf(i.now as string, i.tz as string),
   })),
+  spending_detail: spendingDetail,
 };
 
 const casesOf = (name: string) =>

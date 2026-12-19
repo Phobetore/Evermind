@@ -3,13 +3,22 @@
  *  answers. A server adds up its rows between two instants; here each line keeps the day it was made
  *  on, and a period is made of days. */
 import { pyRound } from "@/engine/text";
-import type { Kind, Spending, SpendingRest, SpendingUse, SpentTotal } from "@/types";
+import type {
+  Kind, Per100, Spending, SpendingDetail, SpendingDetailOfCard, SpendingDetailOfConversation, SpendingDetailOfModel, SpendingDetailOfUse,
+  SpendingModelLine, SpendingRest, SpendingUse, SpentTotal,
+} from "@/types";
+import type { Cut } from "../types";
 import { ENERGY, type Line } from "./spendLines";
 
 /** Up to a month goes by day; beyond, a day would be too thin a bar on a phone. */
 const DAYS_BY_DAY = 31;
 /** A long list is cut to its dearest; the rest is one line. */
 const LISTED = 50;
+/** The characters of a model opened, the conversations of a character: the line opened stays small. */
+const LISTED_IN_DETAIL = 12;
+/** What a hundred replies cost is measured from 20 replies whose price is known, over the last 100. */
+const MEASURED_FROM = 20;
+const MEASURED_OVER = 100;
 /** The one service of this edition, where a server names the one its AI runs on. */
 const SERVICE = "Anna";
 
@@ -92,7 +101,9 @@ export function periodOf(first: string | null, last: string, since: Since): Peri
 export type Things = {
   characters: ReadonlyMap<string, { name: string; kind: Kind }>;
   conversations: ReadonlyMap<string, { title: string; character_id: string }>;
-  models: ReadonlyMap<string, { name: string; service_name: string }>;
+  /** `model`: what its service knows it by now, where that can be changed under the same id; null
+   *  where the id is that name itself, as it is here. */
+  models: ReadonlyMap<string, { name: string; service_name: string; model: string | null }>;
 };
 
 const spentOn = (line: Line): number => line.cost ?? 0;
@@ -100,6 +111,8 @@ const spentOn = (line: Line): number => line.cost ?? 0;
 const isFree = (line: Line) => line.cost_source !== "none" && spentOn(line) === 0;
 /** Read something, and no price for it. A refusal read nothing. */
 const isUnpriced = (line: Line) => line.cost_source === "none" && line.outcome !== "refused";
+/** The writing of a card not saved yet. */
+const isDraft = (line: Line) => line.card_id === null && line.purpose === "card" && line.job_id !== null;
 const isReply = (line: Line) => line.purpose === "reply" || line.purpose === "regenerate" || line.purpose === "continue";
 /** A memory pass and a condensation are both memory. */
 const useOf = (line: Line): SpendingUse => (line.purpose === "consolidation" ? "memory" : line.purpose);
@@ -173,12 +186,22 @@ function byId(a: string | null, b: string | null): number {
   return a.length - b.length;
 }
 
-const latestFirst = (a: Group<unknown>, b: Group<unknown>) =>
-  a.latest.started_at < b.latest.started_at ? 1 : a.latest.started_at > b.latest.started_at ? -1 : 0;
+const byStart = (a: Line, b: Line) => (a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0);
+const latestFirst = (a: Group<unknown>, b: Group<unknown>) => byStart(b.latest, a.latest);
 
 /** By what was spent, then by how often, then the latest first: the same order each time. */
 const ranked = <K extends string | null>(groups: Group<K>[]): Group<K>[] =>
   groups.sort((a, b) => b.rank - a.rank || b.calls - a.calls || latestFirst(a, b) || byId(a.id, b.id));
+
+/** Models by what was spent on each, then the latest first. */
+const dearestFirst = (groups: Group<string>[]): Group<string>[] =>
+  groups.sort((a, b) => b.rank - a.rank || latestFirst(a, b) || byId(a.id, b.id));
+
+/** The name of a model, its service, and whether it is gone, by its latest call. */
+function modelOf(latest: Line, things: Things): { name: string | null; service: string; deleted: boolean } {
+  const today = things.models.get(latest.model_id);
+  return { name: today?.name ?? latest.model_name, service: today?.service_name ?? SERVICE, deleted: today === undefined };
+}
 
 /** A ranked list cut to its dearest, and the rest in one line. */
 function cutAt<K>(groups: Group<K>[], listed: number): [Group<K>[], SpendingRest | null] {
@@ -197,7 +220,7 @@ function usesOf(lines: readonly Line[]): Spending["uses"] {
 
 function cardsOf(lines: readonly Line[], things: Things, listed: number): [Spending["cards"], SpendingRest | null] {
   // A draft of a card not saved yet has no card: all of them are one line, "New card".
-  const ofCards = lines.filter((line) => line.card_id !== null || (line.purpose === "card" && line.job_id !== null));
+  const ofCards = lines.filter((line) => line.card_id !== null || isDraft(line));
   const [dearest, rest] = cutAt(ranked(groupsOf(ofCards, (line) => line.card_id)), listed);
   return [dearest.map((g) => {
     const card = g.id === null ? undefined : things.characters.get(g.id);
@@ -220,6 +243,15 @@ function conversationsOf(lines: readonly Line[], things: Things, listed: number)
     ];
   }), rest];
 }
+
+/** Where the money of some calls comes from. */
+const sourcesOf = (lines: readonly Line[]): Spending["sources"] => ({
+  reported: spentBy(lines, (line) => line.cost_source === "reported"),
+  computed_read: spentBy(lines, (line) => line.cost_source === "computed"),
+  // Nobody types a price here.
+  computed_typed: 0,
+  estimated: spentBy(lines, (line) => line.cost_source === "computed" && line.tokens_source !== "server"),
+});
 
 /** The bars of a period: the replies, and the rest. */
 function barsOf(lines: readonly Line[], { step, buckets }: Period): Spending["series"]["points"] {
@@ -247,10 +279,6 @@ export function summaryOf(lines: readonly Line[], things: Things, period: Period
   // would not be true.
   const before = period.previous !== null && period.covers[0] > period.since.day ? sumOf(over.filter(within(period.previous))) : null;
   const own = model === null ? counted : counted.filter((line) => line.model_id === model);
-  const named = (g: Group<string>) => {
-    const today = things.models.get(g.id);
-    return { name: today?.name ?? g.latest.model_name, service: today?.service_name ?? SERVICE, deleted: today === undefined };
-  };
   const modelsOf = (some: Line[]) => groupsOf(some, (line) => line.model_id);
   const [cards, cards_rest] = cardsOf(own, things, listed);
   const [conversations, conversations_rest] = conversationsOf(own, things, listed);
@@ -260,27 +288,19 @@ export function summaryOf(lines: readonly Line[], things: Things, period: Period
     model_total: model === null ? null : rounded(sumOf(own).cost),
     previous: before && { cost: rounded(before.cost), unpriced_calls: before.unpriced },
     calls: all.calls,
-    sources: {
-      reported: spentBy(counted, (line) => line.cost_source === "reported"),
-      computed_read: spentBy(counted, (line) => line.cost_source === "computed"),
-      // Nobody types a price here.
-      computed_typed: 0,
-      estimated: spentBy(counted, (line) => line.cost_source === "computed" && line.tokens_source !== "server"),
-    },
+    sources: sourcesOf(counted),
     outside_replies: { cost: rounded(outside.cost), calls: outside.calls, unpriced_calls: outside.unpriced, free_calls: outside.free },
     uses: usesOf(own),
     series: { step: period.step, points: barsOf(counted, period) },
-    models: modelsOf(counted.filter((line) => !isFree(line)))
-      .sort((a, b) => b.rank - a.rank || latestFirst(a, b) || byId(a.id, b.id))
-      .map((g) => {
-        const { name, service, deleted } = named(g);
-        // No key of one's own here, and nobody else who bills a part of a call.
-        return [g.id, name, service, rounded(g.cost), 0, null, g.calls, g.replies, g.tokens_in, g.tokens_out, g.unpriced, deleted];
-      }),
+    models: dearestFirst(modelsOf(counted.filter((line) => !isFree(line)))).map((g) => {
+      const { name, service, deleted } = modelOf(g.latest, things);
+      // No key of one's own here, and nobody else who bills a part of a call.
+      return [g.id, name, service, rounded(g.cost), 0, null, g.calls, g.replies, g.tokens_in, g.tokens_out, g.unpriced, deleted];
+    }),
     free: modelsOf(counted.filter(isFree))
       .sort((a, b) => b.tokens_in - a.tokens_in || latestFirst(a, b) || byId(a.id, b.id))
       .map((g) => {
-        const { name, service } = named(g);
+        const { name, service } = modelOf(g.latest, things);
         return [g.id, name, "service", g.replies, g.tokens_in, service];
       }),
     cards, cards_rest, conversations, conversations_rest,
@@ -301,4 +321,108 @@ export function totalOf(lines: readonly Line[], { model, card, conversation, day
     && (card === undefined || line.card_id === card)
     && (conversation === undefined || line.conversation_id === conversation)));
   return { total: rounded(sum.cost), currency: ENERGY, calls: sum.calls, unpriced_calls: sum.unpriced, free: sum.calls > 0 && sum.free === sum.calls };
+}
+
+/** The uses of a detail, which says what had no price by its count alone. */
+const usesInDetail = (lines: readonly Line[]): SpendingDetailOfModel["uses"] =>
+  usesOf(lines).map(([use, cost, calls, retried, unpriced, , , free]) => [use, cost, calls, retried, unpriced, free]);
+
+/** The models that served some calls, the dearest first. */
+const modelsIn = (lines: readonly Line[], things: Things): SpendingModelLine[] =>
+  dearestFirst(groupsOf(lines, (line) => line.model_id))
+    .map((g) => [g.id, modelOf(g.latest, things).name, rounded(g.cost), g.calls, g.unpriced, g.free === g.calls]);
+
+/** A whole reply whose cost is known. */
+const isMeasured = (line: Line) => isReply(line) && line.outcome === "whole" && line.cost_source !== "none";
+
+/** What a model's last 100 whole replies cost, made a hundred, from 20 of them, whenever they were
+ *  written; null for a model that is gone. One written under an id the model no longer goes by was
+ *  another model's. */
+function per100Of(lines: readonly Line[], key: string, things: Things): Per100 | null {
+  const today = things.models.get(key);
+  if (today === undefined) return null;
+  const replies = lines
+    .filter((line) => line.model_id === key && isMeasured(line) && (today.model === null || line.model_asked === today.model))
+    .sort((a, b) => byStart(b, a)).slice(0, MEASURED_OVER);
+  if (replies.length < MEASURED_FROM) return null;
+  return { cost: rounded((sumOf(replies).cost * 100) / replies.length), n: replies.length, typed: false };
+}
+
+function detailOfModel(lines: readonly Line[], own: Line[], things: Things, key: string, listed: number): SpendingDetailOfModel {
+  const sum = sumOf(own);
+  const [cards, cards_rest] = cardsOf(own, things, listed);
+  const { name, service, deleted } = modelOf(sum.latest!, things);
+  return {
+    name, service_name: service, deleted,
+    // Nobody types a price here, has a key of one's own, or is told what a cache gave.
+    priceable: false, cost_upstream: 0, upstream: null, at_most: false,
+    per100: per100Of(lines, key, things),
+    cost: rounded(sum.cost), calls: sum.calls, unpriced_calls: sum.unpriced,
+    tokens: { in: sum.tokens_in, out: sum.tokens_out, cached: 0, reasoning: own.reduce((all, line) => all + (line.tokens_reasoning ?? 0), 0) },
+    sources: sourcesOf(own),
+    uses: usesInDetail(own),
+    cards: cards.map(([id, card, kind, cost, calls, unpriced, , , free, gone]) => [id, card, kind, cost, calls, unpriced, free, gone]),
+    cards_rest,
+  };
+}
+
+function detailOfCard(own: Line[], things: Things, key: string, listed: number): SpendingDetailOfCard {
+  const sum = sumOf(own);
+  const card = things.characters.get(key);
+  const [conversations, conversations_rest] = conversationsOf(own, things, listed);
+  return {
+    name: key === "" ? null : card?.name ?? sum.latest!.card_name, kind: card?.kind ?? sum.latest!.card_kind,
+    deleted: key !== "" && card === undefined,
+    cost: rounded(sum.cost), calls: sum.calls, unpriced_calls: sum.unpriced,
+    models: modelsIn(own, things),
+    conversations: conversations.map(([id, title, , cost, calls, unpriced, , , free, gone]) => [id, title, cost, calls, unpriced, free, gone]),
+    conversations_rest,
+  };
+}
+
+/** What a reply cost in the first tenth of a story and in the last, from 10 of them. A tenth that does
+ *  not come out even takes one more at the start and none at the end, as SQLite cuts them. */
+function growthOf(own: readonly Line[]): SpendingDetailOfConversation["growth"] {
+  const replies = own.filter((line) => isMeasured(line) && !isFree(line)).sort(byStart);
+  if (replies.length < 10) return null;
+  const mean = (some: Line[]) => rounded(sumOf(some).cost / some.length);
+  return { first: mean(replies.slice(0, Math.ceil(replies.length / 10))), last: mean(replies.slice(-Math.floor(replies.length / 10))) };
+}
+
+function detailOfConversation(own: Line[], things: Things, key: string): SpendingDetailOfConversation {
+  const sum = sumOf(own);
+  const conversation = things.conversations.get(key);
+  return {
+    title: conversation?.title ?? sum.latest!.conversation_title,
+    card_name: (conversation && things.characters.get(conversation.character_id)?.name) ?? sum.latest!.card_name,
+    deleted: conversation === undefined,
+    cost: rounded(sum.cost), calls: sum.calls, unpriced_calls: sum.unpriced,
+    models: modelsIn(own, things), uses: usesInDetail(own), growth: growthOf(own),
+  };
+}
+
+function detailOfUse(own: Line[], things: Things): SpendingDetailOfUse {
+  const [[use, cost, calls, retried, unpriced_calls, unpriced_tokens_in, unpriced_tokens_out]] = usesOf(own);
+  return { use, cost, calls, retried, unpriced_calls, unpriced_tokens_in, unpriced_tokens_out, models: modelsIn(own, things) };
+}
+
+/** One line of the page opened; null when it has no call in the period. `key` is the id of what it is
+ *  a line of; for a card, "" is the line of the drafts of cards not saved yet. */
+export function detailOf(
+  lines: readonly Line[], things: Things, cut: Cut, key: string, period: Period, listed = LISTED_IN_DETAIL,
+): SpendingDetail | null {
+  const isOf: Record<Cut, (line: Line) => boolean> = {
+    model: (line) => line.model_id === key,
+    card: (line) => (key === "" ? isDraft(line) : line.card_id === key),
+    conversation: (line) => line.conversation_id === key,
+    use: (line) => useOf(line) === key,
+  };
+  const own = lines.filter((line) => isOver(line) && within(period.covers)(line) && isOf[cut](line));
+  if (own.length === 0) return null;
+  switch (cut) {
+    case "model": return detailOfModel(lines, own, things, key, listed);
+    case "card": return detailOfCard(own, things, key, listed);
+    case "conversation": return detailOfConversation(own, things, key);
+    case "use": return detailOfUse(own, things);
+  }
 }

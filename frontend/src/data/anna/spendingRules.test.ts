@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { dayOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
+import type { SpendingDetailOfCard, SpendingDetailOfModel, SpendingDetailOfUse } from "@/types";
+import { dayOf, detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
 import { ENERGY, type Line } from "./spendLines";
 
 // What the recorded cases (cases.test.ts) cannot say: what a server has no word for, and what its
@@ -18,6 +19,8 @@ const line = (some: Partial<Line> = {}): Line => ({
   cost: 0.25, cost_source: "computed", currency: ENERGY, cut: false, usage_raw: null, ...some,
 });
 const summary = (lines: Line[], first = DAY, last = DAY) => summaryOf(lines, NONE, periodOf(first, last, EVER), null);
+const THERE: Things = { ...NONE, models: new Map([["model-1", { name: "Aurore", service_name: "Anna", model: null }]]) };
+const ofModel = (lines: Line[], things = THERE) => detailOf(lines, things, "model", "model-1", periodOf(DAY, DAY, EVER)) as SpendingDetailOfModel;
 
 const zoneBefore = process.env.TZ;
 afterEach(() => {
@@ -102,6 +105,45 @@ describe("a line of a list", () => {
     const got = summary(lines);
     for (const [list, rest] of [[got.conversations, got.conversations_rest], [got.cards, got.cards_rest]] as const) {
       expect([list.length, list[0][0], list[49][0], rest]).toEqual([50, "c-59", "c-10", [10, 55, 10, 0]]);
+    }
+  });
+});
+
+describe("a line opened", () => {
+  test("every reply a model served counts toward its measured figure, whatever was asked for", () => {
+    const replies = Array.from({ length: 20 }, (_, n) => line({ model_asked: n % 2 ? "maker/other" : "model-1", model_served: "model-1" }));
+    expect(ofModel(replies).per100).toEqual({ cost: 25, n: 20, typed: false });
+    expect(ofModel(replies.slice(1)).per100).toBeNull();
+  });
+
+  test("a model with no price has none to be typed", () => {
+    expect(ofModel([line({ cost: null, cost_source: "none", price_in: null, price_out: null, price_source: null })])).toMatchObject({ unpriced_calls: 1, priceable: false });
+  });
+
+  test("the models of a line come by all each cost, not by its latest call", () => {
+    const { models } = detailOf([
+      line({ model_id: "dear", cost: 8, started_at: `${DAY}T08:00:00.000+00:00` }), line({ model_id: "dear", cost: 0.25 }),
+      line({ model_id: "cheap", cost: 0.5 }),
+    ], NONE, "use", "reply", periodOf(DAY, DAY, EVER)) as SpendingDetailOfUse;
+    expect(models.map(([id, , cost]) => [id, cost])).toEqual([["dear", 8.25], ["cheap", 0.5]]);
+  });
+
+  test("its list is cut at its 12 dearest", () => {
+    const lines = Array.from({ length: 15 }, (_, n) => line({ conversation_id: `c-${n}`, card_id: `c-${n}`, cost: n + 1 }));
+    const { cards, cards_rest } = ofModel(lines);
+    expect([cards.length, cards[0][0], cards[11][0], cards_rest]).toEqual([12, "c-14", "c-3", [3, 6, 3, 0]]);
+    const hers = detailOf(lines.map((each) => ({ ...each, card_id: "card-1" })), NONE, "card", "card-1", periodOf(DAY, DAY, EVER)) as SpendingDetailOfCard;
+    expect([hers.conversations.length, hers.conversations_rest]).toEqual([12, [3, 6, 3, 0]]);
+  });
+
+  test("the name of a thing that is gone is the one its latest call copied, in whatever order they are read", () => {
+    const old = line({ started_at: `${DAY}T08:00:00.000+00:00`, conversation_title: "Before", card_name: "Old", card_kind: "scenario", model_name: "First" });
+    const recent = line({ started_at: `${DAY}T09:00:00.000+00:00`, conversation_title: "After", card_name: "New", model_name: "Second" });
+    const open = (lines: Line[], cut: "model" | "card" | "conversation", key: string) => detailOf(lines, NONE, cut, key, periodOf(DAY, DAY, EVER));
+    for (const lines of [[old, recent], [recent, old]]) {
+      expect(open(lines, "model", "model-1")).toMatchObject({ name: "Second", deleted: true });
+      expect(open(lines, "card", "card-1")).toMatchObject({ name: "New", kind: "character", models: [["model-1", "Second", 0.5, 2, 0, false]] });
+      expect(open(lines, "conversation", "convo-1")).toMatchObject({ title: "After", card_name: "New" });
     }
   });
 });
