@@ -1,0 +1,183 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { hostOf, type AnnaHost, type Runtime } from "./host";
+
+/** The manifest grants what the edition asks of the host, and nothing more. The platform's own
+ *  check looks for `anna.<space>.<method>(` in the package, which minified code never holds: this
+ *  test does that work, on the one file that talks to the platform. */
+
+type Manifest = {
+  ui: {
+    host_api: {
+      llm?: string[];
+      storage?: string[];
+      agent?: { session?: { auto?: boolean }; tools?: string[] };
+    } & Record<string, unknown>;
+  } & Record<string, unknown>;
+} & Record<string, unknown>;
+
+const manifest = JSON.parse(
+  readFileSync(new URL("../../../../integrations/anna/manifest.json", import.meta.url), "utf8"),
+) as Manifest;
+
+test("the manifest is the edition's", () => {
+  expect(Object.keys(manifest).sort()).toEqual(["required_executas", "schema", "storage", "ui"]);
+  expect(manifest.schema).toBe(3);
+  expect(manifest.required_executas).toEqual([]);
+  expect(manifest.storage).toEqual({ kv: true });
+
+  const { ui } = manifest;
+  // No browser permission, no `dev` block, no override of the platform's policy.
+  expect(Object.keys(ui).sort()).toEqual(["bundle", "csp_overrides", "form_factors", "host_api", "state_merge", "views"]);
+  expect(ui.bundle).toEqual({ format: "static-spa", entry: "index.html", external_origins: [] });
+  expect(ui.form_factors).toEqual(["desktop", "mobile"]);
+  expect(ui.csp_overrides).toEqual({});
+  expect(ui.state_merge).toBe("last_writer_wins");
+  expect(ui.views).toEqual([
+    {
+      name: "main",
+      title: "Evermind",
+      default: true,
+      entry: "index.html",
+      // The page holds at 320 px; under 480 px high, the box to write in eats the story.
+      min_size: { w: 360, h: 480 },
+      // The story and its panel side by side from 1024 px, within the platform's low screens.
+      default_size: { w: 1080, h: 760 },
+      resizable: true,
+      movable: true,
+      single_instance: true,
+    },
+  ]);
+  // No image, voice, search, files, upload or device: the window's calls are granted to every app.
+  expect(Object.keys(ui.host_api).sort()).toEqual(["agent", "llm", "storage"]);
+});
+
+/** How each method of the door is called once, with what the host would accept. */
+const AGENT_CALLS: Record<keyof AnnaHost["agent"], (agent: AnnaHost["agent"]) => Promise<unknown>> = {
+  create: (agent) => agent.create({ system_prompt: "You are Juno." }, null),
+  run: async (agent) => {
+    for await (const frame of agent.run({ app_session_uuid: "s", content: "Hello.", run_id: "r" }, { firstFrameTimeoutMs: 1 })) {
+      void frame;
+    }
+  },
+  cancel: (agent) => agent.cancel({ app_session_uuid: "s", run_id: "r" }),
+  runStatus: (agent) => agent.runStatus({ app_session_uuid: "s", run_id: "r" }),
+  frames: (agent) => agent.frames({ stream_id: "t", after_seq: 0, limit: 1 }),
+  history: (agent) => agent.history({ app_session_uuid: "s", limit: 1 }),
+  remove: (agent) => agent.remove({ app_session_uuid: "s" }),
+};
+const LLM_CALLS: Record<keyof AnnaHost["llm"], (llm: AnnaHost["llm"]) => Promise<unknown>> = {
+  complete: (llm) => llm.complete({ messages: [{ role: "user", content: "Hello." }] }, null),
+  stream: async (llm) => {
+    for await (const frame of llm.stream({ messages: [{ role: "user", content: "Hello." }] }, new AbortController().signal, null)) {
+      void frame;
+    }
+  },
+  catalog: (llm) => llm.catalog(),
+};
+const STORAGE_CALLS: ((storage: AnnaHost["storage"]) => Promise<unknown>)[] = [
+  (storage) => storage.get({ key: "k" }),
+  (storage) => storage.set({ key: "k", value: 1 }),
+  (storage) => storage.delete({ key: "k" }),
+  (storage) => storage.list({ prefix: "" }),
+];
+
+/** What a recording SDK answers, empty but valid, for each method the door may call. */
+const ANSWERS: Record<string, () => unknown> = {
+  "storage.get": () => Promise.resolve({ exists: false, value: null }),
+  "storage.set": () => Promise.resolve({ etag: "e", size_bytes: 1 }),
+  "storage.list": () => Promise.resolve({ items: [], next_cursor: null }),
+  "agent.session.create": () => Promise.resolve({ app_session_uuid: "s" }),
+  "agent.session.run": () => (async function* () {})(),
+  "agent.session.runStatus": () => Promise.resolve({ status: "completed" }),
+  "agent.session.frames": () => Promise.resolve({ frames: [] }),
+  "agent.session.history": () => Promise.resolve({ messages: [] }),
+  "llm.complete": () => Promise.resolve({ content: { type: "text", text: "" } }),
+  "llm.stream": () => (async function* () {})(),
+  "llm.catalog": () => Promise.resolve({ models: [] }),
+};
+
+/** A stand-in of the SDK that notes every `space.method` called on it, whatever its name. */
+function recorder(): { runtime: Runtime; reached: string[] } {
+  const reached: string[] = [];
+  const space = (path: string): object =>
+    new Proxy({}, {
+      get: (_, name) =>
+        // Not a thenable: an awaited space would otherwise never settle.
+        typeof name !== "string" || name === "then"
+          ? undefined
+          : () => {
+              reached.push(`${path}.${name}`);
+              return (ANSWERS[`${path}.${name}`] ?? (() => Promise.resolve({})))();
+            },
+    });
+  const known: Record<string, unknown> = {
+    locale: "en",
+    windowUuid: "w",
+    storage: space("storage"),
+    agent: { session: space("agent.session") },
+    llm: space("llm"),
+  };
+  // Any other space the door reaches for is a space of the SDK too, noted when called.
+  const runtime = new Proxy(known, {
+    get: (target, name) =>
+      typeof name !== "string" || name === "then" ? undefined : name in target ? target[name] : space(name),
+  }) as unknown as Runtime;
+  return { runtime, reached };
+}
+
+/** Every method of the door called once, and what it reached of the SDK. */
+async function reach(): Promise<{ host: AnnaHost; reached: string[] }> {
+  const { runtime, reached } = recorder();
+  const host = hostOf(runtime);
+
+  // The door's own clocks, which ask nothing of the host.
+  expect(typeof host.now()).toBe("number");
+  expect(typeof host.mono()).toBe("number");
+  void host.locale;
+  void host.windowId;
+  expect(reached, "the clocks or the door's values reached the host").toEqual([]);
+
+  for (const call of STORAGE_CALLS) await call(host.storage);
+  for (const [name, call] of Object.entries(AGENT_CALLS)) {
+    if (name in host.agent) await call(host.agent);
+  }
+  for (const [name, call] of Object.entries(LLM_CALLS)) {
+    if (name in host.llm) await call(host.llm);
+  }
+  return { host, reached };
+}
+
+const { host_api } = manifest.ui;
+const grantedMethods = new Set([
+  ...(host_api.llm ?? []).map((method) => `llm.${method}`),
+  ...(host_api.storage ?? []).map((method) => `storage.${method}`),
+]);
+/** A session's every call is granted by `agent.session.auto`, as a whole. */
+const asGrant = (call: string) => (call.startsWith("agent.session.") ? "agent.session.auto" : call);
+const granted = [...grantedMethods, ...(host_api.agent?.session?.auto === true ? ["agent.session.auto"] : [])];
+
+test("the host's door reaches nothing the manifest does not grant", async () => {
+  const { host, reached } = await reach();
+
+  const ungranted = reached.filter((call) => !granted.includes(asGrant(call)));
+  expect(ungranted, "the door reaches what the manifest does not grant").toEqual([]);
+
+  // A door that grows is seen: a method it gains fails here until this test calls it.
+  expect(Object.keys(host).sort()).toEqual(["agent", "llm", "locale", "mono", "now", "storage", "windowId"]);
+  expect(Object.keys(host.agent).sort()).toEqual(Object.keys(AGENT_CALLS).sort());
+  expect(Object.keys(host.llm).sort()).toEqual(Object.keys(LLM_CALLS).sort());
+
+  // And so is a reach for the SDK on a path the calls above never take.
+  const door = readFileSync(new URL("./host.ts", import.meta.url), "utf8");
+  const spaces = new Set([...door.matchAll(/\banna\s*(?:\?\.|\.|\[)\s*["'`]?(\w+)/g)].map((found) => found[1]));
+  expect([...spaces].sort()).toEqual(["agent", "llm", "locale", "storage", "windowUuid"]);
+});
+
+test("the manifest grants no more than the door reaches", async () => {
+  const { reached } = await reach();
+
+  expect([...new Set(reached.map(asGrant))].sort()).toEqual([...granted].sort());
+  // Sessions write text only: no tool is granted to them.
+  expect(host_api.agent).toEqual({ session: { auto: true }, tools: [] });
+});
