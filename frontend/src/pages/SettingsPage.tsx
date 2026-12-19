@@ -8,6 +8,7 @@ import { useAccess } from "@/components/layout/Access";
 import { WaysList } from "@/components/ways/WaysList";
 import { LanguageSelect } from "@/components/layout/LanguageSelect";
 import { DisplayControls } from "@/components/display/DisplayControls";
+import { ExportSection } from "@/components/settings/ExportSection";
 import { useConfirm } from "@/components/ui/Confirm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LoadFailure } from "@/components/ui/LoadFailure";
@@ -224,6 +225,7 @@ export function SettingsPage() {
         />
       )}
 
+      {data.backup && <ExportSection backup={data.backup} />}
     </div>
   );
 }

@@ -1,0 +1,255 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ConfirmProvider } from "@/components/ui/Confirm";
+import { data, type ExportProgress, type PreparedExport } from "@/data";
+import { I18nProvider } from "@/i18n/I18nProvider";
+import { LOCALES, type Locale } from "@/i18n/config";
+import { translate } from "@/i18n/translate";
+import { SettingsPage } from "@/pages/SettingsPage";
+import { downloadPart, dropBackup, getBackup, prepareBackup, stopBackup, type BackupSource } from "@/lib/backup";
+import { ExportSection } from "./ExportSection";
+
+// No page to start a download from: what starts one is held by its own tests.
+vi.mock("@/lib/utils", async (real) => ({ ...(await real<object>()), downloadBlob: () => {} }));
+
+// Whether this device is let in is nothing to these tests.
+vi.mock("@/components/layout/Access", () => ({ useAccess: () => ({ status: null }) }));
+// The fold itself is measured by a browser: here, only whether the names are in one.
+vi.mock("@/components/ui/Folded", () => ({ Folded: ({ children }: { children: React.ReactNode }) => createElement("div", { "data-folded": true }, children) }));
+
+const never: BackupSource = { prepare: () => new Promise(() => {}) };
+
+/** The section as it stands now, drawn again from nothing: Settings opened. */
+const drawn = (locale: Locale = "en") => renderToStaticMarkup(createElement(I18nProvider, {
+  initialLocale: locale,
+  children: createElement(ConfirmProvider, null, createElement(ExportSection, { backup: never })),
+}));
+
+/** The words of a piece of the page, its tags and its isolates taken away. */
+const words = (html: string) =>
+  html.replace(/<[^>]*>/g, " ").replace(/[\u2068\u2069]/g, "").replace(/&quot;/g, "\"").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+/** The name of each button. */
+const buttons = (html: string) =>
+  [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)].map(([, tag, inside]) => words(/aria-label="([^"]*)"/.exec(tag)?.[1] ?? inside));
+/** The names given under the sentences on what is not whole. */
+const names = (html: string) => [...html.split("data-shortfall")[1].matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, inside]) => words(inside));
+/** What the region that speaks holds. */
+const spoken = (html: string) => {
+  const [region, more] = [...html.matchAll(/<p[^>]*role="status"[^>]*>(.*?)<\/p>/gs)];
+  expect(more, "one region alone speaks").toBeUndefined();
+  return words(region[1]);
+};
+const attribute = (html: string, name: string) => new RegExp(`<div[^>]*role="progressbar"[^>]* ${name}="([^"]*)"`).exec(html)?.[1];
+
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+const size = (n: number) => ({ blob: new Blob(["words"]), filename: `${n}.evermind`, bytes: 1_240_000 });
+
+function whole(parts = 1, said: Partial<PreparedExport> = {}): PreparedExport {
+  return {
+    counts: { settings: 1, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 },
+    incomplete: { characters: [], conversations: [] }, unread: { personas: [], characters: [], conversations: [] },
+    images_missing: 0, writing: [], parts: Array.from({ length: parts }, (_, n) => size(n + 1)), ...said,
+  };
+}
+
+async function ready(files: PreparedExport): Promise<string> {
+  prepareBackup({ prepare: async () => files });
+  await settled();
+  expect(getBackup().step).toBe("ready");
+  return drawn();
+}
+
+/** An export under way, told `at`. */
+function reading(at?: Omit<ExportProgress, "stage">): string {
+  prepareBackup({ prepare: (tell) => {
+    if (at) tell({ ...at, stage: "conversations" });
+    return new Promise(() => {});
+  } });
+  return drawn();
+}
+
+// The export is the page's: each test leaves it as it found it.
+afterEach(() => {
+  stopBackup();
+  dropBackup();
+  // From a failure, the start comes back with another try.
+  if (getBackup().step === "failed") {
+    prepareBackup(never);
+    stopBackup();
+  }
+  expect(getBackup()).toEqual({ step: "start" });
+});
+
+const conversation = (n: number) => ({ id: `c${n}`, title: `Evening ${n}`, character: "Vane" });
+
+describe("the export of everything, in Settings", () => {
+  test("is drawn where the edition makes one, and nowhere else", () => {
+    const settings = () => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(I18nProvider, {
+      initialLocale: "en", children: createElement(ConfirmProvider, null, createElement(SettingsPage)),
+    })));
+    // The self-hosted edition's own data: what it has is at home already.
+    expect(data.backup).toBeUndefined();
+    expect(settings()).not.toContain("data-export");
+    data.backup = never;
+    try {
+      expect(settings()).toContain("data-export");
+    } finally {
+      delete data.backup;
+    }
+  });
+
+  test("says what it makes, and waits for the person", () => {
+    const html = drawn();
+    expect(words(html)).toContain("Take your stories with you");
+    expect(words(html)).toContain("Everything you have here (characters, personas, conversations");
+    expect(buttons(html)).toEqual(["Prepare the file"]);
+    expect(spoken(html)).toBe("");
+    expect(html).not.toContain("progressbar");
+  });
+
+  test("while it reads, says how far it is in a bar, and to the region that speaks only that it reads", () => {
+    const html = reading({ done: 3, total: 12 });
+    expect(spoken(html)).toBe("Reading…");
+    expect(words(html)).toContain("Reading… 3 of 12");
+    expect(attribute(html, "aria-valuenow")).toBe("3");
+    expect(attribute(html, "aria-valuemax")).toBe("12");
+    expect(attribute(html, "aria-valuetext")).toBe("3 of 12");
+    expect(html).toContain("width:25%");
+    expect(words(html)).toContain("You can keep using Evermind in the meantime. If you close or reload it, the export stops.");
+    expect(buttons(html)).toEqual(["Stop"]);
+  });
+
+  test("before it knows how much there is, gives no figure", () => {
+    const html = reading();
+    expect(spoken(html)).toBe("Reading…");
+    expect(words(html)).not.toMatch(/\d/);
+    expect(attribute(html, "aria-valuenow")).toBeUndefined();
+    expect(attribute(html, "aria-valuetext")).toBeUndefined();
+  });
+
+  test.each([[12, 12], [0, 0]])("with %i read of %i, the file is being written", (done, total) => {
+    const html = reading({ done, total });
+    expect(spoken(html)).toBe("Writing the file…");
+    expect(words(html)).not.toMatch(/\d/);
+    expect(buttons(html)).toEqual(["Stop"]);
+  });
+
+  test("one part is one button, and says where the file goes", async () => {
+    const html = await ready(whole(1));
+    expect(spoken(html)).toBe("Your file is ready (1.2 MB).");
+    expect(buttons(html)[0]).toBe("Download");
+    expect(words(html)).not.toContain("Part 1");
+    expect(words(html)).toContain(`In your own Evermind, open Settings, then "Import from Evermind on Anna", and choose this file.`);
+    expect(buttons(html).slice(1)).toEqual(["Prepare again", "Remove"]);
+  });
+
+  test("three parts are three buttons, and one asked for is marked, for the ear too", async () => {
+    const html = await ready(whole(3));
+    expect(spoken(html)).toBe("Your export is in 3 parts. Download them all: they go together.");
+    expect(buttons(html).slice(0, 3)).toEqual(["Part 1 of 3 (1.2 MB)", "Part 2 of 3 (1.2 MB)", "Part 3 of 3 (1.2 MB)"]);
+    expect(words(html)).toContain("and choose all of these files.");
+    expect(html).not.toContain("lucide-check");
+    downloadPart(1);
+    const after = drawn();
+    expect(buttons(after).slice(0, 3)).toEqual(["Part 1 of 3 (1.2 MB)", "Part 2 of 3 (1.2 MB), download started", "Part 3 of 3 (1.2 MB)"]);
+    expect(after.match(/lucide-check/g)).toHaveLength(1);
+  });
+
+  test("the way home names the page and the section by the names they have", async () => {
+    await ready(whole(1));
+    for (const locale of LOCALES) {
+      const html = words(drawn(locale));
+      expect(html).toContain(translate(locale, "nav.settings"));
+      expect(html).toContain(translate(locale, "settings.import.title"));
+    }
+  });
+
+  test("a failure is said in its place in the interface's own words, with the way to start again", async () => {
+    prepareBackup({ prepare: () => Promise.reject(new TypeError("x is not a function")) });
+    await settled();
+    const html = drawn();
+    expect(html).toMatch(/role="alert"/);
+    expect(words(html)).toContain("The file could not be prepared.");
+    expect(words(html)).not.toContain("x is not a function");
+    expect(buttons(html)).toEqual(["Prepare the file"]);
+    expect(spoken(html)).toBe("");
+  });
+
+  test("stopped, it is back at the start without a word", () => {
+    reading({ done: 3, total: 12 });
+    stopBackup();
+    const html = drawn();
+    expect(buttons(html)).toEqual(["Prepare the file"]);
+    expect(spoken(html)).toBe("");
+    expect(html).not.toContain("role=\"alert\"");
+  });
+
+  test("taken away while it reads, it is found where it is, and its file after", async () => {
+    let give: (files: PreparedExport) => void = () => {};
+    let tell: (at: ExportProgress) => void = () => {};
+    prepareBackup({ prepare: (told) => {
+      tell = told;
+      return new Promise((resolve) => (give = resolve));
+    } });
+    expect(words(drawn())).not.toMatch(/\d/);
+    tell({ done: 7, total: 12, stage: "conversations" });
+    expect(words(drawn())).toContain("7 of 12");
+    give(whole(1));
+    await settled();
+    expect(buttons(drawn())[0]).toBe("Download");
+  });
+});
+
+describe("what an export says of what is not whole", () => {
+  test("nothing, of one that is", async () => {
+    const html = await ready(whole(1));
+    expect(html).not.toContain("data-shortfall");
+    expect(words(html)).not.toMatch(/could not|missing/);
+  });
+
+  test("every conversation named by its title and its character, in the interface's words without one", async () => {
+    const html = await ready(whole(1, {
+      incomplete: { characters: [], conversations: [conversation(1), { id: "c2", title: "", character: "Ilse" }, { id: "c3", title: "", character: "" }] },
+    }));
+    expect(words(html)).toContain("3 conversations could not be read in full: the export holds what could be read of them.");
+    expect(names(html)).toEqual(["Evening 1 · Vane", "Untitled · Ilse", "Untitled"]);
+  });
+
+  test("a sentence for each kind, one or several", async () => {
+    const several = words(await ready(whole(1, {
+      unread: { personas: ["p1", "p2"], characters: ["k1", "k2"], conversations: [conversation(1), conversation(2)] },
+      incomplete: { characters: [{ id: "k3", name: "Ilse" }, { id: "k4", name: "" }], conversations: [] },
+      writing: [conversation(3), conversation(4)], images_missing: 5,
+    })));
+    expect(several).toContain("2 conversations could not be read: they are not in the export.");
+    expect(several).toContain("2 characters could not be read: they are not in the export, nor are their conversations.");
+    expect(several).toContain("2 personas could not be read: they are not in the export.");
+    expect(several).toContain("2 characters could not be read in full: the export holds what could be read of them.");
+    expect(several).toContain("2 replies were still being written: they are not in the export. Once they are done, prepare the export again.");
+    expect(several).toContain("5 pictures could not be read: they are not in the export.");
+    dropBackup();
+    const one = words(await ready(whole(1, {
+      unread: { personas: ["p1"], characters: ["k1"], conversations: [conversation(1)] },
+      incomplete: { characters: [{ id: "k3", name: "Ilse" }], conversations: [conversation(2)] },
+      writing: [conversation(3)], images_missing: 1,
+    })));
+    expect(one).toContain("1 conversation could not be read: it is not in the export.");
+    expect(one).toContain("1 character could not be read: it is not in the export, nor are its conversations.");
+    expect(one).toContain("1 persona could not be read: it is not in the export.");
+    expect(one).toContain("1 character could not be read in full: the export holds what could be read of it.");
+    expect(one).toContain("1 conversation could not be read in full: the export holds what could be read of it.");
+    expect(one).toContain("A reply was still being written: it is not in the export. Once it is done, prepare the export again.");
+    expect(one).toContain("1 picture could not be read: it is not in the export.");
+  });
+
+  test("more than three names can be folded, three are not", async () => {
+    const named = (count: number) => whole(1, { writing: Array.from({ length: count }, (_, n) => conversation(n + 1)) });
+    expect(await ready(named(3))).not.toContain("data-folded");
+    dropBackup();
+    const html = await ready(named(4));
+    expect(html).toContain("data-folded");
+    expect(names(html)).toHaveLength(4);
+  });
+});
