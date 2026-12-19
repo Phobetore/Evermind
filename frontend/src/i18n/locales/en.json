@@ -244,6 +244,7 @@
       "capped": "{name} keeps a ceiling of {tokens:grouped} tokens per reply, in all its conversations: long replies would be cut short.",
       "cappedOther": "Replies cut at {tokens:grouped} tokens as long as its ceiling is not lifted.",
       "lengthGuessed": "For an AI that has not answered yet, the length of the replies is assumed.",
+      "notPlayed": "An AI you have not played this way lately may be priced too high, until its next replies.",
       "otherModel": "Other model…",
       "manage": "Manage my AIs",
       "switched": "{name} answers from now on.",

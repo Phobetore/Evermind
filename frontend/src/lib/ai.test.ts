@@ -450,7 +450,7 @@ describe("what its replies were charged, and how fast it answers", () => {
       expect(said(0.7203, "en")).toBe("As long as the AI rereads the whole story, about 72% of what it rereads is charged less, going by your last medium replies. The estimates take it into account.");
       expect(said(0.7203, "fr")).toBe("Tant que l'IA relit l'histoire entière, environ 72\u00a0% de ce qu'elle relit est facturé moins cher, d'après vos dernières réponses moyennes. Les estimations en tiennent compte.");
       expect(said(0.7203, "de")).toBe("Solange die KI die ganze Geschichte erneut liest, werden etwa 72\u00a0% davon günstiger berechnet, nach Ihren letzten mittellangen Antworten zu urteilen. Die Schätzungen berücksichtigen das.");
-      expect(said(0.7203, "es")).toBe("Mientras la IA relee la historia entera, alrededor del 72\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas medias. Las estimaciones lo tienen en cuenta.");
+      expect(said(0.7203, "es")).toBe("Mientras la IA relea la historia entera, alrededor del 72\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas medias. Las estimaciones lo tienen en cuenta.");
     });
 
     test("names the length of the replies that showed it, and rounds to the nearest", () => {

@@ -552,6 +552,14 @@ describe("what a service reads again from its cache", () => {
     }
   });
 
+  test("a window the card alone fills has no more of it in the cache than all it reads", () => {
+    const small = (cached: Partial<Ai["reply_cached"]>) =>
+      sharing(cached, {}, { context: { own: null, read: 2_048, read_kind: "served", used: 2_048, source: "read" }, margin: 200 });
+    const { used } = readingOf(small({}), balanced);
+    expect(used).toBeLessThan(1_700);
+    expect(amountOf(estimateOf(small({ medium: 0.5 }), balanced))).toBeCloseTo((used * (0.5 * 0.14 + 0.5 * 0.0042) + 168) / 10_000, 10);
+  });
+
   test("what a story cut short showed prices a story sent whole under another way", () => {
     // Past what Immersive rereads, nearly all of the card came from the cache: Maximum, which sends
     // it all and leaves nothing out, has nearly all of it there.
@@ -571,14 +579,20 @@ describe("what a service reads again from its cache", () => {
   });
 
   test("some ways count a cache and another has shown none: the two are not told alike", () => {
-    expect(someUnseen(sharing({ medium: 0.72 }), ["short", "medium", "long"])).toBe(true);
+    const of = (reader: ReturnType<typeof readerOfAi>, lengths: Length[]) => lengths.map((length) => ({ reader, length }));
+    expect(someUnseen(of(sharing({ medium: 0.72 }), ["short", "medium", "long"]))).toBe(true);
     // All of them seen, with a cache or without; none seen; or no saving to count.
-    expect(someUnseen(sharing({ short: 0, medium: 0.72, long: 0.4 }), ["short", "medium", "long"])).toBe(false);
-    expect(someUnseen(sharing({}), ["short", "medium", "long"])).toBe(false);
-    expect(someUnseen(sharing({ medium: 0 }), ["short", "medium", "long"])).toBe(false);
-    expect(someUnseen(sharing({ medium: 0.72 }, { read_cache: null }), ["short", "medium", "long"])).toBe(false);
-    expect(someUnseen(sharing({ medium: 0.72 }, {}, { free: true }), ["short", "medium", "long"])).toBe(false);
-    expect(someUnseen(sharing({ medium: 0.72 }), ["medium"])).toBe(false);
+    expect(someUnseen(of(sharing({ short: 0, medium: 0.72, long: 0.4 }), ["short", "medium", "long"]))).toBe(false);
+    expect(someUnseen(of(sharing({}), ["short", "medium", "long"]))).toBe(false);
+    expect(someUnseen(of(sharing({ medium: 0 }), ["short", "medium", "long"]))).toBe(false);
+    expect(someUnseen(of(sharing({ medium: 0.72 }, { read_cache: null }), ["short", "medium", "long"]))).toBe(false);
+    expect(someUnseen(of(sharing({ medium: 0.72 }, {}, { free: true }), ["short", "medium", "long"]))).toBe(false);
+    expect(someUnseen(of(sharing({ medium: 0.72 }), ["medium"]))).toBe(false);
+    // Two AIs under one way, one of them never played; but not one whose cache saves nothing.
+    const played = { reader: sharing({ medium: 0.72 }), length: "medium" as const };
+    expect(someUnseen([played, { reader: sharing({}), length: "medium" }])).toBe(true);
+    expect(someUnseen([played, { reader: sharing({}, { read_cache: null }), length: "medium" }])).toBe(false);
+    expect(someUnseen([played, { reader: sharing({}, {}, { free: true }), length: "medium" }])).toBe(false);
   });
 
   test("a model not added yet counts none, whatever its service lists for it", () => {

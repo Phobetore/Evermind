@@ -78,6 +78,18 @@ describe("the AIs' sheet of a conversation", () => {
     expect(estimates(aiSheet({ ais: [caching], outlook }))).toEqual(["≈ $0.035 per 100 messages"]);
   });
 
+  test("an ai never played beside one whose cache is counted: says that it may be priced too high", () => {
+    const NOT_PLAYED = "An AI you have not played this way lately may be priced too high, until its next replies.";
+    const price = { ...aiOf().price, read_cache: 0.02 };
+    const seen = (over: Partial<ReturnType<typeof aiOf>> = {}) => aiOf({ price, reply_cached: { short: null, medium: 0.9, long: null }, ...over });
+    const twin = aiOf({ id: "m2", name: "Aube", price });
+    expect(count(aiSheet({ ais: [seen(), twin] }), NOT_PLAYED)).toBe(1);
+    expect(count(aiSheet({ ais: [seen(), seen({ id: "m2", name: "Aube" })] }), NOT_PLAYED)).toBe(0);
+    expect(count(aiSheet({ ais: [aiOf({ price }), twin] }), NOT_PLAYED)).toBe(0);
+    // One whose service lists no price for its cache has no saving to show.
+    expect(count(aiSheet({ ais: [seen(), aiOf({ id: "m2", name: "Aube" })] }), NOT_PLAYED)).toBe(0);
+  });
+
   test("says the length of the replies is assumed as long as one of those priced has not answered", () => {
     expect(count(aiSheet({ ais }), GUESSED_OF_ONE)).toBe(1);
     const measured = { reply_tokens: { short: null, medium: 420, long: null } };

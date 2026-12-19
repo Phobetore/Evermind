@@ -195,11 +195,23 @@ async def test_once_the_oldest_messages_are_left_out_the_share_is_of_the_card(cl
     assert read["cached"]["avg"] == pytest.approx((100 + 1000 * told[2]) / 2)
 
 
+async def test_a_greeting_moved_into_the_card_is_no_message_left_out(client, monkeypatch):
+    """A model silent on a story that opens on the greeting is asked again with the greeting in the
+    system message: one message less, and all of the story still."""
+    ai, convo = await a_story(client)
+    model = Model(answer(""), answer("*She nods.*", usage=usage_of(1000, 850))).serve(monkeypatch)
+    assert await send(client, convo["id"]) is None
+    asked, again = (body["messages"] for body in model.bodies)
+    assert [m["role"] for m in asked] == ["system", "assistant", "user"]
+    assert [m["role"] for m in again] == ["system", "user"]
+    assert await cached_by_length(client, ai["id"]) == {**NOTHING, "medium": 0.85}
+
+
 def test_what_reads_the_same_from_one_reply_to_the_next():
-    stats = {"used_tokens": 8000, "messages_included": 24, "messages_total": 24,
+    stats = {"used_tokens": 8000, "oldest_visible": 3,
              "parts": {"card": 2000, "reminders": 400, "history": 5600}}
-    assert chat_service._still(stats) == 1.0
-    assert chat_service._still({**stats, "messages_total": 25}) == 0.25
+    assert chat_service._still(stats, 3) == 1.0
+    assert chat_service._still({**stats, "oldest_visible": 4}, 3) == 0.25
 
 
 async def test_another_model_starts_its_share_from_nothing(client, monkeypatch):

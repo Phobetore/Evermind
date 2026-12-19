@@ -222,11 +222,13 @@ def _counted_before(messages: list[dict], call: dict, leaving: dict | None) -> l
     return found[-2:]
 
 
-def _still(stats: dict) -> float:
+def _still(stats: dict, first: int) -> float:
     """How much of a prompt (0 to 1) reads the same from one reply to the next, which is all its
-    service's cache can hold of it: all of it while every message is sent, but for its end; once
-    the oldest are left out the story moves at each reply, and only the card stays."""
-    if stats["messages_included"] >= stats["messages_total"]:
+    service's cache can hold of it: all of it while the story is sent from its ``first`` message,
+    but for its end; once the oldest are left out it moves at each reply, and only the card stays.
+    By the position, as a greeting moved into the system message is one message less and left out
+    of nothing."""
+    if stats["oldest_visible"] <= first:
         return 1.0
     return stats["parts"]["card"] / stats["used_tokens"]
 
@@ -782,7 +784,8 @@ async def run_turn(db: aiosqlite.Connection, request: ChatRequest, turn) -> dict
             # One cut at its ceiling, or a continuation, has no length of its own.
             length=None if at_ceiling or continue_mode else way["reply_length"],
             visible="".join(chunks),
-            earlier=_counted_before(messages, call, target), still=_still(payload.stats))
+            earlier=_counted_before(messages, call, target),
+            still=_still(payload.stats, history[0]["position"] if history else 0))
         if counts := learning.counts_of(figures.usage):
             ending["usage"] = {"prompt": counts[0], "completion": counts[1],
                                "model_id": call["model_id"], "model": call["model"]}

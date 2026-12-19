@@ -296,12 +296,16 @@ export function cachedShareOf(reader: Reader, way: WayFields): number {
   return "kind" in prices || way.history_limit === 0 ? 0 : shareOf(reader, way.reply_length, prices);
 }
 
-/** Whether some of these lengths of reply are priced with what came from a cache and another was
- *  never seen to have one: their figures then differ by more than what they send. */
-export function someUnseen(reader: Reader, lengths: Length[]): boolean {
-  const prices = pricesOf(reader.pricing);
-  return !("kind" in prices) && lengths.some((each) => shareOf(reader, each, prices) > 0)
-    && lengths.some((each) => reader.cached[each] === null);
+/** Whether some of these rows, an AI under a length of reply each, are priced with what came from a
+ *  cache while another, whose cache would be cheaper too, has shown nothing of it yet: their figures
+ *  then differ by more than what they send and their prices make. */
+export function someUnseen(rows: { reader: Reader; length: Length }[]): boolean {
+  const saving = rows.filter(({ reader }) => {
+    const prices = pricesOf(reader.pricing);
+    return !("kind" in prices) && prices.cache < prices.input;
+  });
+  return saving.some(({ reader, length }) => (reader.cached[length] ?? 0) > 0)
+    && saving.some(({ reader, length }) => reader.cached[length] === null);
 }
 
 /** What 100 messages of the reference story would cost. It goes on past what any way rereads: its

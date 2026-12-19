@@ -72,8 +72,8 @@ def _measured(average) -> int | None:
 
 def _cached(reads, length: str) -> float | None:
     """The share (0 to 1) of what the server's cache could hold of its replies' prompts of that
-    length that came from it; None until one has said so. Of the tokens, not of the replies: a long prompt weighs as
-    it is charged."""
+    length that came from it; None until one has said so. Of the tokens, not of the replies: a
+    long prompt weighs as it is charged."""
     read = reads.get(length) if isinstance(reads, dict) else None
     if not isinstance(read, dict):
         return None

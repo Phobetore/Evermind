@@ -244,6 +244,7 @@
       "capped": "{name} mantiene un tope de {tokens:grouped} tokens por respuesta, en todas sus conversaciones: las respuestas largas se cortarían.",
       "cappedOther": "Respuestas cortadas a {tokens:grouped} tokens mientras no se levante su tope.",
       "lengthGuessed": "Para una IA que aún no ha respondido, la longitud de las respuestas se supone.",
+      "notPlayed": "Una IA con la que no ha jugado recientemente de esta forma puede tener un precio estimado demasiado alto, hasta sus próximas respuestas.",
       "otherModel": "Otro modelo…",
       "manage": "Gestionar mis IA",
       "switched": "{name} responde a partir de ahora.",
@@ -1022,9 +1023,9 @@
     "paidMore": "Sus últimas {count} respuestas han costado {ratio} veces este precio: {service} hizo responder a un proveedor más caro. Las estimaciones lo tienen en cuenta.",
     "paidLess": "Sus últimas {count} respuestas han costado un {percent}\u00a0% menos que este precio. Las estimaciones lo tienen en cuenta.",
     "cachedLess": {
-      "short": "Mientras la IA relee la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas cortas. Las estimaciones lo tienen en cuenta.",
-      "medium": "Mientras la IA relee la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas medias. Las estimaciones lo tienen en cuenta.",
-      "long": "Mientras la IA relee la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas largas. Las estimaciones lo tienen en cuenta."
+      "short": "Mientras la IA relea la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas cortas. Las estimaciones lo tienen en cuenta.",
+      "medium": "Mientras la IA relea la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas medias. Las estimaciones lo tienen en cuenta.",
+      "long": "Mientras la IA relea la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas largas. Las estimaciones lo tienen en cuenta."
     },
     "listedByOpenRouter": "Precio indicado por OpenRouter; el proveedor que responde puede cobrar más.",
     "empty": {

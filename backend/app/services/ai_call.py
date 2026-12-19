@@ -55,7 +55,8 @@ def reply_room(conversation: dict | None, settings: dict) -> int | None:
 def reply_averages(model: dict) -> dict:
     """What its whole replies measured (reply_tokens_avg): by length, and its thinking, each
     {"avg", "n"}; under "read", by length too, what a cache could hold of the "prompt" its
-    server read and how much of that was "cached", each the same. Empty when nothing was, or what is stored cannot be read."""
+    server read and how much of that was "cached", each the same. Empty when nothing was, or what
+    is stored cannot be read."""
     try:
         averages = json.loads(model.get("reply_tokens_avg") or "{}")
     except ValueError:

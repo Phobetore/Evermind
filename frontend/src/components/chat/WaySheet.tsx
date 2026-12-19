@@ -124,7 +124,7 @@ export function WaySheet({ conversation, outlook, ais, onPicked, onClose, onLetE
   const guessed = anyPriced && reader !== null && lengthGuessed(reader);
   // A way no reply was asked under counts no cache: beside one whose cache is counted, it looks far
   // dearer for the same story, which its first replies may well not be.
-  const unseen = anyPriced && reader !== null && someUnseen(reader, outlook.ways.map((entry) => shownOf(entry).way.reply_length));
+  const unseen = anyPriced && reader !== null && someUnseen(outlook.ways.map((entry) => ({ reader, length: shownOf(entry).way.reply_length })));
 
   return (
     <Sheet title={t("ways.sheet.title")} hint={t("ways.sheet.hint")} alert={failed} onClose={onClose}>

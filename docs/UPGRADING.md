@@ -29,9 +29,10 @@ database does not change. Read it to know what changes.
   always of such a story. An estimate that says "up to" counts no cache at all:
   it is the most it can cost.
 - **A way you have not played since the update may be priced too high** beside
-  one you have, and the window of the ways to play says so under its list. It
-  counts no cache until its next replies show one; for the same story it is
-  never priced over a way with longer replies that has shown its own.
+  one you have, and so may an AI: the window of the ways to play and the one of
+  the AIs say so under their list. It counts no cache until its next replies
+  show one; for as much of the story read, it is never priced over a way with
+  longer replies that has shown its own.
 - **What your replies were charged is followed apart for what they read and for
   what they wrote.** One ratio stood for both, and on a long story, nearly all
   of it reading, it could push the estimate the wrong way. When your replies do
