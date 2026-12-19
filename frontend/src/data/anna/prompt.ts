@@ -13,7 +13,7 @@ import * as kv from "./kv";
 import { readLearned, servedBefore } from "./hostModel";
 import type { ModelRow } from "./learning";
 import { factsOf, memoryDue, readMemory, settleOwed, type StoredMemory } from "./memories";
-import { DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
+import { besidePrompt, DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
 import { keys } from "./schema";
 import * as story from "./story";
 import { PASSAGES_AVAILABLE } from "./ways";
@@ -162,8 +162,10 @@ export function turnPrompt(inputs: TurnInputs, history: ChatInput["messages"], f
 } {
   const way = wayFor(inputs.conversation, inputs.settings);
   const { sent, bounded, connection } = hostReply(way.reply_room, learned);
+  const payload = buildChatPayload(chatInput(inputs, history, { connection, way, fold, continuing }));
+  const whole = { system: payload.system, messages: [...payload.messages, { content: payload.post_history }] };
   return {
-    payload: buildChatPayload(chatInput(inputs, history, { connection, way, fold, continuing })), sent, bounded,
+    payload, sent, bounded: besidePrompt(bounded, connection.max_tokens, whole),
     reserve: connection.max_tokens, ratio: connection.token_ratio, way,
   };
 }

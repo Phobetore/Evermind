@@ -204,6 +204,10 @@ export type Watch = {
   violations: string[];
   /** The pages that died: a turn of theirs is no longer alive. */
   dead: Set<string>;
+  /** Whether the model was known to reason from the start, and how many replies thought their room away
+   *  in a second ask for the price and were told that more Energy is needed. */
+  knows: boolean;
+  spent: number;
   takeovers: number;
   /** The marks each story held when a turn was taken, by its run: what its prompt may carry. */
   heldAtStart: Map<string, Set<string>>;
@@ -324,6 +328,14 @@ function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string):
     watch.trace?.(`  [${watch.seq} ${new Date(now).toISOString().slice(11, 23)}] ${w.name} ${call} ${key.slice(0, 8)} run ${turn?.run_id.slice(0, 6)} reply ${(turn as { reply_id?: string } | null)?.reply_id?.slice(0, 6)} ${(turn as { mode?: string } | null)?.mode} page ${turn?.page.slice(0, 4)} partial ${JSON.stringify(turn?.partial.slice(0, 40))} ${turn?.partial.length} stream ${(turn as { stream_id?: string } | null)?.stream_id} last ${JSON.stringify((value as { last?: unknown } | undefined)?.last)?.slice(0, 80)}\n`);
     const before = watch.roots.get(key);
     const was = before?.turn ?? null;
+    const last = (value as { last?: { kind?: string } | null } | undefined)?.last;
+    const over = was && !turn && last ? store.model.runs.find((r) => r.run_id === was.run_id) : undefined;
+    if (over && watch.knows && over.maxTokens !== null && over.script.pieces.length === 0 && over.script.stop === "maxTokens") {
+      // T12: a model known to reason, asked once more for the price, that thought its room away: the
+      // same would be asked, and paid for, at each try, so nobody is told to try again.
+      if (last!.kind === "model_only_thought") watch.violations.push(`T12 ${key.slice(2, 8)} is told to try again what it cannot pay for`);
+      if (last!.kind === "model_no_credit") watch.spent++;
+    }
     if (turn && was && turn.run_id === was.run_id) {
       // T9: what another window is shown of a turn never goes back.
       if (!turn.partial.startsWith(was.partial)) {
@@ -527,12 +539,16 @@ function saidAgain(r: () => number, ask: Ask): string[] {
   return `${r() < 0.5 ? '"' : ""}${echo} `.match(/[^ ]+ +/g)!;
 }
 
+/** The most room a way gives a reply: past it, an ask is the second one, made for the price. */
+const WAYS_MOST = Math.max(...Object.values(BUILT_IN).map((way) => way.reply_room ?? 0));
+
 /** A reply: its mark first, then up to ten pieces, one in twenty-five of 8 to 16 KB each. One in
  *  sixteen writes nothing, one in sixteen is a minute and more before its first word; some are
  *  stopped by the host's filter or its ceiling, refused at the start or in the stream, or never
  *  leave the host's line. One in eight starts to say the same two sentences again and again, up to its
  *  ceiling. More of a reply says that reply's end again first, nine times in ten. One asked with no
- *  ceiling is refused for its price one time in three. */
+ *  ceiling is refused for its price one time in three, and one asked under more than any way's room,
+ *  which only a second ask is, thinks that room away one time in three. */
 function runScript(r: () => number, ask: Ask): Script {
   const silent = r() < 0.06;
   const n = 1 + Math.floor(r() * 10);
@@ -557,6 +573,7 @@ function runScript(r: () => number, ask: Ask): Script {
   else if (z < 0.055) script.fail = { code: "queue_timeout", after: 0 };
   else if (z < 0.065) script.fail = { code: "APP_INVALID_REQUEST", after: 0 };
   if (ask.maxTokens === null && r() < 0.35) script.fail = { code: "APP_QUOTA_EXCEEDED", after: r() < 0.5 ? -1 : 0 };
+  if ((ask.maxTokens ?? 0) > WAYS_MOST && r() < 0.35) return { ...script, pieces: [], stop: "maxTokens", fail: undefined };
   return script;
 }
 
@@ -712,6 +729,8 @@ export type Checked = {
   owed: number;
   /** Replies refused for their price and asked once more under a ceiling. */
   capped: number;
+  /** Of those, told that more Energy is needed, as they only thought. */
+  spent: number;
   /** What the replies did: runs sent, turns taken over, passes of the memory paid. */
   runs: number;
   takeovers: number;
@@ -736,14 +755,15 @@ export async function storm(
   const store = new FakeStore();
   models(store, seed);
   // Three seeds in ten begin with a model known to reason: its turns are sent no ceiling.
-  if (seed % 10 < 3) await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+  const knows = seed % 10 < 3;
+  if (knows) await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
   const raw = server(store);
   const ops: Op[] = [];
   const retries: Op[] = [];
   const faults: string[] = [];
   const watch: Watch = {
     seq: 0, roots: new Map(), replies: new Map(), sessions: new Map(), cancels: new Map(), held: new Set(),
-    violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
+    knows, spent: 0, violations: [], dead: new Set(), takeovers: 0, heldAtStart: new Map(), leases: new Map(), leased: new Map(), claimedAt: new Map(), belowRead: [], owners: new Map(), trace: options.trace,
   };
   /** Passes landed and operations settled, in the order they happened. */
   let events = 0;
@@ -2084,6 +2104,7 @@ export async function check(result: Result): Promise<Checked> {
   const dear = model.runs.filter((run) => run.maxTokens === null && run.script.fail?.code === "APP_QUOTA_EXCEEDED");
   return {
     capped: dear.filter((run) => model.runs.some((next) => next.reply_id === run.reply_id && next.maxTokens !== null)).length,
+    spent: result.watch.spent,
     repeated, echoed, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length,
   };

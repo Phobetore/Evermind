@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { buildChatPayload, type ChatInput } from "@/engine/chat";
+import { estimateTokens } from "@/engine/tokens";
 import { SYSTEM_MAX } from "./host";
 import { CARRY_ON, STORY_HEADING, sessionPrompt } from "./prompt";
 import { FakeStore, type Call } from "./fake/store";
@@ -45,6 +46,41 @@ async function conversationOf(
 
 const say = (role: "user" | "assistant", text: string, position: number) =>
   ({ role, variants: [text], active_index: 0, position, meta: {} });
+
+describe("what a turn refused for its price is asked again with", () => {
+  const THINKS = { reasons: 1 } as const;
+
+  test("is never past what the window leaves beside its whole prompt, what follows the story too", async () => {
+    const w = await windowOn(new FakeStore());
+    const card = await w.data.characters.create({ name: "Ana", description: "A baker.", greeting: "" } as never);
+    const id = await conversationOf(w, {
+      character: card.id, persona: null, author_note: "The lamp is out. ".repeat(60),
+      messages: Array.from({ length: 80 }, (_, n) => say(n % 2 ? "assistant" : "user", `${n} ${"The tide comes in. ".repeat(50)}`, n)),
+    });
+    await w.data.ways.update("balanced", { reply_room: null, history_limit: 0 } as never);
+    const inputs = await w.prompt.readInputs(id);
+    const { payload, bounded, reserve } = w.prompt.turnPrompt(inputs, inputs.messages, false, THINKS);
+    const size = [payload.system, ...payload.messages.map((m) => m.content), payload.post_history].reduce((n, text) => n + estimateTokens(text), 0);
+    expect(payload.post_history).not.toBe("");
+    expect(reserve).toBe(4096);
+    expect(bounded).toBe(w.model.HOST_WINDOW - w.model.CONTEXT_MARGIN - size);
+    expect(bounded).toBeGreaterThan(reserve);
+    expect(bounded).toBeLessThan(4096 + 3072);
+  });
+
+  test("is never under what its prompt kept for it, however long that prompt is counted, nor past half the window", async () => {
+    const { model } = await windowOn(new FakeStore());
+    const long = { system: "", messages: [{ content: "word ".repeat(14_000) }] };
+    expect(model.windowLeft(long)).toBeLessThan(2048);
+    expect(model.besidePrompt(7168, 4096, long)).toBe(4096);
+    expect(model.besidePrompt(1024, 1024, long)).toBe(1024);
+    expect(model.besidePrompt(7168, 4096, { system: "", messages: [] })).toBe(7168);
+    const thinking = (avg: number) => ({ reasons: 1, reply_tokens_avg: { thinking: { avg, n: 3 } } });
+    expect(model.hostReply(1024, thinking(3000)).bounded).toBe(1024 + 6000);
+    expect(model.hostReply(1024, thinking(5000)).bounded).toBe(model.HOST_WINDOW / 2);
+    expect(model.hostReply(1024, { ...thinking(3000), reasons: null }).bounded).toBe(1024);
+  });
+});
 
 describe("the prompt of the server, from what this edition keeps", () => {
   type Case = { fn: string; name: string; input: Record<string, unknown> & ChatInput; expected: unknown };

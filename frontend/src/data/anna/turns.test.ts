@@ -358,32 +358,35 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     });
     return asked;
   }
-  const reasons = (store: FakeStore) => server(store).storage.set({ key: "hm/qwen3.8-flash", value: { reasons: 1 } });
+  const reasons = (store: FakeStore, more: Record<string, unknown> = {}) =>
+    server(store).storage.set({ key: "hm/qwen3.8-flash", value: { reasons: 1, ...more } });
+  /** What a way's room of 1,024 becomes for a model known to reason whose thinking was never measured. */
+  const ROOM_TO_THINK = 1024 + 3072;
 
   test.each<["send" | "regenerate" | "continue", "start" | "stream", string]>([
     ["send", "start", "Would have fit."], ["send", "stream", "Would have fit."], ["regenerate", "start", "Would have fit."],
     ["continue", "start", "First. Would have fit."], ["continue", "stream", "First. Would have fit."],
-  ])("a reply of a model known to reason, refused for its price, is asked once more in its way's room: %s, refused at its %s", async (mode, how, kept) => {
+  ])("a reply of a model known to reason, refused for its price, is asked once more in its way's room and that of its thinking: %s, refused at its %s", async (mode, how, kept) => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["First."] });
     await send(a, id, "Hello?");
     await until(() => ended(store, id));
     await reasons(store);
-    const pays = { tokens: 1024 };
+    const pays = { tokens: ROOM_TO_THINK };
     const asked = credit(store, how, pays, mode === "continue" ? [" Would ", "have fit."] : undefined);
     const ask = () => a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "And now?" } : {}) });
     await ask();
     await until(() => ended(store, id));
-    expect(asked).toEqual([null, 1024]);
+    expect(asked).toEqual([null, ROOM_TO_THINK]);
     expect((await turnOf(store, id)).last).toBeNull();
     const written = (await messagesOf(a, id)).at(-1)!;
     expect(written).toMatchObject({ role: "assistant", content: kept });
     await until(() => [...store.model.sessions.values()].every((s) => s.revoked));
     // Refused in that room too: said as it was, and asked no more.
-    pays.tokens = 1023;
+    pays.tokens = ROOM_TO_THINK - 1;
     await ask();
     await until(() => ended(store, id));
-    expect(asked).toEqual([null, 1024, null, 1024]);
+    expect(asked).toEqual([null, ROOM_TO_THINK, null, ROOM_TO_THINK]);
     expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit", mode });
     const last = (await messagesOf(a, id)).at(-1)!;
     if (mode === "send") expect(last).toMatchObject({ role: "user", meta: { unanswered: { kind: "model_no_credit" } } });
@@ -398,6 +401,98 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     await until(() => ended(store, id));
     expect(asked).toEqual([null, 4096]);
     expect((await messagesOf(a, id)).at(-1)!.content).toBe("Would have fit.");
+  });
+
+  test("that room goes by what the model's thinking was measured to take, and never past what the window leaves beside the story", async () => {
+    const first = await scene();
+    await reasons(first.store, { reply_tokens_avg: { thinking: { avg: 700, n: 3 } } });
+    const asked = credit(first.store, "start", { tokens: 8192 });
+    await send(first.a, first.id, "Hello?");
+    await until(() => ended(first.store, first.id));
+    // Twice what it took on average, as its prompt keeps for it.
+    expect(asked).toEqual([null, 1024 + 1400]);
+
+    // A way that leaves its room to the model, on a story that fills what the prompt may read.
+    for (const [lines, room] of [[1, 4096 + 3072], [60, 0]]) {
+      const { store, a, id } = await scene();
+      await reasons(store);
+      await a.data.ways.update("balanced", { reply_room: null, history_limit: 0 } as never);
+      const at = (n: number) => ({ id: `${n}`.padStart(32, "0"), role: n % 2 ? "user" : "assistant", variants: [`${n} ${"The tide comes in. ".repeat(50)}`], active_index: 0, meta: {}, created_at: "2026-11-29T10:00:00+00:00" });
+      for (let n = 1; n <= lines; n++) await a.story.append(id, at(n) as never, `m${n}`);
+      const long = credit(store, "start", { tokens: 8192 });
+      await send(a, id, "Hello?");
+      await until(() => ended(store, id));
+      expect(long[0]).toBeNull();
+      if (room) expect(long).toEqual([null, room]);
+      else {
+        expect(long[1]).toBeGreaterThanOrEqual(4096);
+        expect(long[1]).toBeLessThan(4096 + 3072);
+      }
+    }
+  });
+
+  test.each<"send" | "regenerate" | "continue">(["send", "regenerate", "continue"])(
+    "a reply asked once more for its price that only thinks says more Energy is needed, never to try again, and keeps no empty version: %s", async (mode) => {
+      const { store, a, id } = await scene();
+      store.model.queue("run", { pieces: ["First."] });
+      await send(a, id, "Hello?");
+      await until(() => ended(store, id));
+      await reasons(store);
+      const dear = { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } };
+      const thinks = { pieces: [], stop: "maxTokens" as const, reasons: true, usage: { prompt: 500, completion: ROOM_TO_THINK } };
+      store.model.queue("run", dear, thinks);
+      const before = await messagesOf(a, id);
+      await a.data.turns.start({ conversation_id: id, mode, ...(mode === "send" ? { content: "And now?" } : {}) });
+      await until(() => ended(store, id));
+      expect(store.model.runs.at(-1)!.maxTokens).toBe(ROOM_TO_THINK);
+      expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit", mode, message: "Not enough is left to pay for this reply." });
+      const after = await messagesOf(a, id);
+      expect(after.slice(0, before.length)).toEqual(before);
+      expect(after.slice(before.length).map((m) => [m.role, m.content])).toEqual(mode === "send" ? [["user", "And now?"]] : []);
+      if (mode === "send") expect(after.at(-1)!.meta.unanswered).toMatchObject({ kind: "model_no_credit" });
+    },
+  );
+
+  test("a reply asked once more for its price that is then withheld, or says nothing, says that, never that Energy lacks", async () => {
+    const ends: [Script, string][] = [[{ pieces: [], stop: "contentFilter" }, "model_withheld"], [{ pieces: [" "] }, "model_empty"]];
+    for (const [script, kind] of ends) {
+      const { store, a, id } = await scene({ greeting: "" });
+      await reasons(store);
+      store.model.queue("run", { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } }, script);
+      await send(a, id, "Hello?");
+      await until(() => ended(store, id));
+      expect((await turnOf(store, id)).last).toMatchObject({ kind });
+    }
+  });
+
+  test("a reply asked once more for its price that only thinks says so too when another window reads it back", async () => {
+    const { store, a, id } = await scene();
+    await reasons(store);
+    store.model.queue("run", { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } }, { pieces: [], stop: "maxTokens", reasons: true, firstAfter: 20 * SECOND });
+    await send(a, id, "Hello?");
+    await until(async () => (await turnOf(store, id)).turn?.capped === true && store.model.runs.length === 1);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    a.host.halt();
+    const b = await windowOn(store);
+    await until(async () => {
+      await b.data.turns.state(id);
+      return ended(store, id);
+    });
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_no_credit" });
+  });
+
+  test("a reply asked once more for its price by a model not known to reason, which only thinks, says to try again: the next is asked with room for it", async () => {
+    const { store, a, id } = await scene();
+    await a.data.ways.update("balanced", { reply_room: null } as never);
+    const dear = { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: 0 } };
+    store.model.queue("run", dear, { pieces: [], stop: "maxTokens" }, dear, { pieces: ["At last."] });
+    await send(a, id, "Hello?");
+    await until(() => ended(store, id));
+    expect((await turnOf(store, id)).last).toMatchObject({ kind: "model_only_thought" });
+    await a.data.turns.start({ conversation_id: id, mode: "regenerate" });
+    await until(() => ended(store, id));
+    expect((await messagesOf(a, id)).at(-1)!.content).toBe("At last.");
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([null, 4096, null, 4096 + 3072]);
   });
 
   test("a reply that had begun when the credit ran out keeps its words, and is not asked again", async () => {
@@ -442,7 +537,7 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
       store.model.queue("run", script[first], script[then], { pieces: ["At last."] }, { pieces: ["Asked four times."] });
       await send(a, id, "Hello?");
       await until(() => ended(store, id));
-      expect(store.model.runs.map((run) => run.maxTokens), first).toEqual(first === "dear" ? [null, 1024, 1024] : [null, null, 1024]);
+      expect(store.model.runs.map((run) => run.maxTokens), first).toEqual(first === "dear" ? [null, ROOM_TO_THINK, ROOM_TO_THINK] : [null, null, ROOM_TO_THINK]);
       expect(store.model.runs.map((run) => run.system.includes("THE SCENE SO FAR")), first)
         .toEqual(first === "dear" ? [false, false, true] : [false, true, true]);
       expect((await messagesOf(a, id)).at(-1)!.content).toBe("At last.");

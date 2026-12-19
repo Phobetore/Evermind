@@ -179,16 +179,36 @@ describe("a pen refused for its price", () => {
     return { asked, scripts };
   };
 
-  test.each([["at its start", -1], ["in its stream", 0]])("of a model known to reason is asked once more in a reply's room: refused %s", async (_, after) => {
+  test.each([["at its start", -1], ["in its stream", 0]])("of a model known to reason is asked once more in a reply's room and that of its thinking: refused %s", async (_, after) => {
     const s = await scene();
     await known(s);
     const { asked, scripts } = ceilings(s);
     scripts.push(dear(after), whole("*Je souris.*"), dear(after), dear(after));
     expect(await s.press()).toEqual({ text: "*Je souris.*" });
-    expect(asked).toEqual([null, 1024]);
+    expect(asked).toEqual([null, 1024 + 3072]);
     // Refused in that room too: said as it was, and asked no more.
     await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit" });
-    expect(asked).toEqual([null, 1024, null, 1024]);
+    expect(asked).toEqual([null, 1024 + 3072, null, 1024 + 3072]);
+  });
+
+  test("and asked once more, that only thinks says more Energy is needed when its model was known to reason, else to try again", async () => {
+    const s = await scene();
+    await known(s);
+    const { asked, scripts } = ceilings(s);
+    const thinks = whole("", { stop: "maxTokens", usage: { prompt: 100, completion: 4096, reasoning: 4096 } });
+    scripts.push(dear(-1), thinks);
+    await expect(s.press()).rejects.toMatchObject({ kind: "model_no_credit", status: 502 });
+    expect(asked).toEqual([null, 1024 + 3072]);
+    // Not refused, only thinking: as before.
+    scripts.push(thinks);
+    await expect(s.press()).rejects.toMatchObject({ kind: "model_only_thought" });
+
+    const t = await scene();
+    await room(t, null);
+    const other = ceilings(t);
+    other.scripts.push(dear(-1), thinks);
+    await expect(t.press()).rejects.toMatchObject({ kind: "model_only_thought" });
+    expect(other.asked).toEqual([null, PEN_ROOM]);
   });
 
   test("whose way leaves its room to the model is asked once more in the pen's own", async () => {

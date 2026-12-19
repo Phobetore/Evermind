@@ -32,22 +32,24 @@ export const windowLeft = (payload: { system: string; messages: { content?: stri
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
  *  turn sends (`sent`, none when null), those it is asked again with when the host refuses that for
- *  its price (`bounded`: its way's room, or what the prompt keeps for a reply whose way sets none)
- *  and the connection its prompt is built on, which keeps the reserve for the reply. The host's
+ *  its price (`bounded`: its way's room, or what the prompt keeps for a reply whose way sets none,
+ *  with what its thinking takes for a model that reasons, or it would fill that room with nothing but
+ *  thinking; held to the half of the window any ceiling is) and the connection its prompt is built on, which keeps the reserve for the reply. The host's
  *  model is counted as an AI that leaves its ceiling to Evermind, with no most it writes, as the
  *  server's `call_for` counts one: with what its replies taught (`learned`: its ratio, its margin,
  *  whether it reasons and how long it thinks), or as one never measured. */
 export function hostReply(room: number | null, learned: ModelRow | null = null) {
   const model = learned ?? {};
+  const allowance = thinkingAllowance(model);
   const given = (reasons: 1 | null) => replyCeiling(
     { reply_cap_mode: "auto", reply_cap_tokens: null, reasons, output_read: null },
-    "generic", false, room, HOST_WINDOW, thinkingAllowance(model),
+    "generic", false, room, HOST_WINDOW, allowance,
   );
   const { sent, reserve } = given(model.reasons === 1 ? 1 : null);
   const own = given(null);
   return {
     sent,
-    bounded: own.sent ?? own.reserve,
+    bounded: Math.min((own.sent ?? own.reserve) + (model.reasons === 1 ? allowance : 0), Math.floor(HOST_WINDOW / 2)),
     connection: {
       context_size: HOST_WINDOW,
       max_tokens: reserve,
@@ -57,6 +59,11 @@ export function hostReply(room: number | null, learned: ModelRow | null = null) 
     },
   };
 }
+
+/** `bounded`, once the prompt it goes with is built: past what that prompt kept for the reply
+ *  (`reserve`), never more than the window leaves beside it. */
+export const besidePrompt = (bounded: number, reserve: number, payload: Parameters<typeof windowLeft>[0]): number =>
+  Math.min(bounded, Math.max(reserve, windowLeft(payload)));
 
 /** The most a plain call may write, as measured. Whether the host refuses a request for more or
  *  holds it to this was never measured: a request is held to it here, so that it never asks. */

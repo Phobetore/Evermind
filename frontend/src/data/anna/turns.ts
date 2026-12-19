@@ -30,7 +30,7 @@ import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtF
 import * as kv from "./kv";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
-  askedBounded, cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
+  askedBounded, besidePrompt, cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
 } from "./model";
 import { scheduleIfDue } from "./pass";
@@ -64,6 +64,7 @@ const turnRunning = () => new DataError("A reply is still being written.", { kin
 const SAID: Record<string, string> = {
   model_empty: "The model gave no reply.",
   model_only_thought: "The model spent its whole answer thinking and wrote nothing.",
+  model_no_credit: "Not enough is left to pay for this reply.",
   nothing_added: "The model added nothing.",
   model_withheld: "The model's answer was withheld.",
 };
@@ -515,10 +516,12 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   );
   let failure: TurnFailure | null = null;
   if (end.failure) {
-    const kind = end.failure.kind;
+    // What is left does not pay for the room this model needs: only more of it helps, not another try.
+    const spent = T.rec.capped === true && end.failure.kind === "model_only_thought";
+    const kind = spent ? "model_no_credit" : end.failure.kind;
     const reason = end.failure.reason ?? error?.reason ?? (withheld ? stop ?? undefined : undefined);
     failure = {
-      kind, message: error?.message ?? SAID[kind] ?? kind,
+      kind, message: (spent ? null : error?.message) ?? SAID[kind] ?? kind,
       ...(error?.resource ? { resource: error.resource } : {}),
       ...(reason ? { reason } : {}),
     };
@@ -794,7 +797,7 @@ async function askOver(T: Leading, again: Again): Promise<void> {
   T.streamId = null;
   T.sent = false;
   Object.assign(T, { ceiling: next.ceiling, stats: next.stats });
-  const out = await keepSession(T, session, { run_id: runId, stream_id: null });
+  const out = await keepSession(T, session, { run_id: runId, stream_id: null, capped: again.capped && T.learned?.reasons === 1 });
   if (before) void closeSession(before);
   if (T.dropped || T.finished) return;
   if (out === "kept") return reading(T, next.system, next.content, again);
@@ -807,7 +810,7 @@ async function askOver(T: Leading, again: Again): Promise<void> {
 
 /** The session kept in the root, with what the reply is written on: tried three times. */
 async function keepSession(
-  T: Leading, session: string | null, more: Pick<Parameters<typeof root.beat>[2], "run_id" | "stream_id"> = {},
+  T: Leading, session: string | null, more: Pick<Parameters<typeof root.beat>[2], "run_id" | "stream_id" | "capped"> = {},
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
   let error: unknown = null;
   for (let i = 0; i < 3; i++) {
@@ -1457,10 +1460,11 @@ function otherLineAt(raw: string, marks: readonly string[]): number {
  *  where the character's line begins (`marks`), as a reply ends at the person's: the server asks its
  *  model to stop there, which this host cannot be asked, and nothing from there on is kept. Leaving
  *  the stream closes it at the host. A failure on the way gives none of its words. `bounded`: the max
- *  tokens it is asked again with, once, when the host refuses the call for its price. */
+ *  tokens it is asked again with, once, when the host refuses the call for its price; `capped` when
+ *  it was. */
 async function readPen(
   call: PlainCall, bounded: number, typed: string, speaker: string, other: string, marks: readonly string[],
-): Promise<{ raw: string; thought: number; stop: string | null; model: string | null; kept: string | null }> {
+): Promise<{ raw: string; thought: number; stop: string | null; model: string | null; kept: string | null; capped: boolean }> {
   let raw = "";
   let thought = 0;
   let stop: string | null = null;
@@ -1490,7 +1494,7 @@ async function readPen(
       // An end with no words is told as a failure too, with how it ended: the pen's rule says why.
       if (event.type === "failed" && event.usage === undefined) {
         if (!askedBounded(event.error.kind, raw !== "", call.maxTokens, bounded)) throw event.error;
-        return readPen({ ...call, maxTokens: bounded }, bounded, typed, speaker, other, marks);
+        return { ...(await readPen({ ...call, maxTokens: bounded }, bounded, typed, speaker, other, marks)), capped: true };
       }
       stop = event.stop ?? null;
       thought = event.usage?.reasoning ?? 0;
@@ -1498,7 +1502,7 @@ async function readPen(
     }
   }
   if (kept === null && arrived > looked) kept = look();
-  return { raw, thought, stop, model, kept };
+  return { raw, thought, stop, model, kept, capped: false };
 }
 
 /** The person's next message, or what follows `draft`, what they have typed of it, written by the
@@ -1521,6 +1525,7 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   // The budget and the story are those of a reply; what the pen may write is its own room.
   const roomOf = (reply: number | null) => penCeiling({ max_tokens: reply, reasons: learned?.reasons });
   const room = roomOf(sent);
+  const again = roomOf(besidePrompt(bounded, connection.max_tokens, payload))!;
   const call: PlainCall = {
     system: payload.system,
     messages: payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })),
@@ -1528,13 +1533,16 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   };
   const who = names(inputs);
   // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
-  const pen = await readPen(call, roomOf(bounded)!, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
+  const pen = await readPen(call, again, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
   const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
   // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
   // model that wrote this, so the next press is built for the one the story names.
   if (end.reasons || end.failure?.kind === "model_only_thought") learnReasons(pen.model, served);
   if (end.failure) {
-    const { kind, reason } = end.failure;
+    const { reason } = end.failure;
+    // As a reply's: the same press would ask the same, and be paid for.
+    const spent = pen.capped && learned?.reasons === 1 && end.failure.kind === "model_only_thought";
+    const kind = spent ? "model_no_credit" : end.failure.kind;
     throw new DataError(SAID[kind] ?? kind, { kind, status: 502, ...(reason ? { reason } : {}) });
   }
   return { text: end.text };
