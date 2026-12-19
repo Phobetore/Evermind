@@ -209,7 +209,7 @@ def _files(folder: Path) -> list[str]:
                 return []
             return [name for name, in db.execute("SELECT name FROM files")]
     except sqlite3.DatabaseError as error:
-        if error.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT):
+        if getattr(error, "sqlite_errorcode", 0) & 0xFF in (sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT):
             return []
         raise
 
@@ -226,9 +226,11 @@ def refusals() -> Iterator[None]:
     except _TOO_LARGE:
         raise AppError("This export is damaged.", kind=IMPORT_DAMAGED) from None
     except sqlite3.OperationalError as error:
-        if error.sqlite_errorcode == sqlite3.SQLITE_FULL:
+        # Python raises some of them itself, with no code of SQLite's.
+        code = getattr(error, "sqlite_errorcode", None)
+        if code == sqlite3.SQLITE_FULL:
             raise no_room() from None
-        if error.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
+        if code == sqlite3.SQLITE_INTERRUPT:
             raise Stopped from None
         raise
     except OSError as error:

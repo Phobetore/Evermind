@@ -76,6 +76,10 @@ IMPORT_DAMAGED = "import_damaged"
 # An export the disk has no room for (services/disk_room.py). `to_free`: how many bytes are lacking,
 # when that is known.
 IMPORT_NO_ROOM = "import_no_room"
+# What the import was made ready from has gone or changed here before the yes.
+IMPORT_STALE = "import_stale"
+# An import that ended while it was written, and nothing can say whether it was: the next start tells.
+IMPORT_UNSURE = "import_unsure"
 RELOAD = "Evermind has been updated: reload this page."
 
 _LENGTH_BOUNDS = {"string_too_long": (TEXT_TOO_LONG, "max_length"),
