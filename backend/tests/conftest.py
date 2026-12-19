@@ -16,7 +16,7 @@ from app.providers import catalog, openai_compat
 from app.providers.anthropic import AnthropicProvider
 from app.providers.base import ProviderEvent
 from app.providers.openai_compat import OpenAICompatProvider
-from app.services import calls, card_assistant, limits, memory_service, turns
+from app.services import calls, card_assistant, imports, limits, memory_service, turns
 
 # The hooks by which a test that hangs says where.
 from .hangs import pytest_configure, pytest_runtest_protocol, pytest_unconfigure  # noqa: F401
@@ -57,9 +57,10 @@ def _log_file_of_its_own(tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _no_card_drafts_from_another_test():
+def _no_card_drafts_nor_imports_from_another_test():
     # The server keeps them in its memory, which every test shares.
     card_assistant._jobs.clear()
+    imports._jobs.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -140,6 +141,9 @@ async def make_client(tmp_path, monkeypatch):
 
     yield make
 
+    # An import that waits for a yes is given up, as by the server's stop: left to the end of the
+    # loop, it would look for its pictures in the data folder of the next test, or of the developer.
+    imports.cancel_all()
     # Let fire-and-forget background tasks (memory maintenance) finish before
     # the temp database directory is torn down.
     pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]

@@ -494,15 +494,121 @@ plays the default persona of where it arrives.
 ## Importing over the API
 
 These routes are behind the access password, and refuse another site's pages, as every route
-under `/api/` does. One import runs at a time.
+under `/api/` does.
 
 | Route | What it does |
 |---|---|
-| `POST /api/imports` | takes the parts (multipart, `files`) and the names of the built-in ways in the page's language (`labels`, JSON, optional); answers 202 and `{ id }`, or 409 while another import runs |
-| `GET /api/imports/{id}` | says where it is: `state` is `checking`, `ready`, `writing`, `done`, `failed` or `cancelled`, with `read` and `total`, and the `preview`, what was `done`, or the `error` |
-| `POST /api/imports/{id}/confirm` | writes an import that is `ready`, all of it or nothing; answers 202 |
-| `DELETE /api/imports/{id}` | gives it up, as long as it is not writing; answers 204 |
-| `GET /api/imports` | the imports already done |
+| `POST /api/imports` | takes the files; answers 202 and `{"id": "…"}` once they are all there |
+| `GET /api/imports/{id}` | says where the import is |
+| `POST /api/imports/{id}/confirm` | has an import that is `ready` written; answers 202 and where it is, as the route above does |
+| `DELETE /api/imports/{id}` | gives it up, as long as it was not confirmed; answers 204 once nothing is left of it |
+| `GET /api/imports` | lists the imports that were done, the last one first |
 
-Nothing is written before the confirmation. An import that fails leaves the database and the
-images as they were.
+Nothing is written before the confirmation, and then all of it is, or nothing: an import that
+fails or is given up, at any moment, leaves the database and the images as they were. Between the
+two, the person goes on playing, and what they change is kept.
+
+### Sending the files
+
+The body is a form (`multipart/form-data`) with the parts of the export, each in a field named
+`files`, in any order. One text field may come with them, `labels`: the names of the built-in ways
+in the page's language, as a JSON object by their ids, such as `{"balanced": "Balanced (Anna)"}`.
+A built-in way that comes as one of the person's own takes that name, or an English one without it.
+
+One import is under way at a time, from the first byte of its files to its end. The answer that
+another one is, or that the disk has no room, comes before the body is read. A body that stops
+coming, its connection closed or silent for a minute, leaves nothing, and the next is taken at
+once. Each file is written once, in the data folder (`imports/`), and never in the system's
+temporary folder.
+
+### Where an import is
+
+```json
+{"id": "9f…", "state": "ready", "read": 70866661, "total": 70866661, "preview": {…}, "done": null, "error": null}
+```
+
+| `state` | What it means |
+|---|---|
+| `checking` | its files are read, and what they bring is made ready. `read` goes up to `total`, in bytes of the files, and stays there a moment before the next state |
+| `ready` | it waits for a yes or a no, with its `preview`, for 30 minutes |
+| `writing` | it was confirmed, and goes into the database. It can no longer be given up |
+| `done` | it was written: `done` says when, and what came |
+| `failed` | it was not written, and `error` says why, as the body of an error answer: `{"error": "…", "kind": "import_damaged", "params": {…}}`, with no `params` when there are none |
+| `cancelled` | it was given up, by a person or by the server's stop |
+
+The three last are ends, told for half an hour. Every field is always there, `null` where it has
+nothing to say; `preview` stays once it is there. An import belongs to the server: a page that goes
+away ends nothing. The server's stop ends it, unless its writing was at its very end, and nobody
+knows its id after: it is **404** (`not_found`, `resource` `import`), and it was done if, and only
+if, it is in the list.
+
+`done` is the import as the list has it:
+
+```json
+{"id": "9f…", "exported_at": "2026-12-05T21:04:09+00:00", "imported_at": "2026-12-19T22:41:07+00:00",
+ "counts": {"characters": 31, "personas": 2, "conversations": 18, "ways": 3, "messages": 4210, "facts": 390, "images": 40}}
+```
+
+`counts` is how many of each kind came, copies included, and what was left out not.
+
+### What a `preview` says
+
+Numbers, dates and names, never sentences:
+
+| Field | What it says |
+|---|---|
+| `exported_at` | when the files were made |
+| `last_import` | the last import done from the same storage: its `exported_at`, `imported_at` and `counts`, or `null` |
+| `characters`, `personas`, `conversations`, `ways` | each `{"new": 2, "same": 0, "copies": 0}`: how many come for the first time, how many came before and have not changed, which do not come, and how many have changed, which come as copies. A built-in way counts when a conversation plays it and it comes as one of the person's own |
+| `messages`, `facts`, `images` | how many come, with what comes of the above |
+| `images_missing` | how many are named and are not in the files |
+| `incomplete` | `{"characters": {"count": 1, "named": [{"name": "…"}]}, "conversations": {"count": 1, "named": [{"name": "…", "character": "…", "versions_lost": true}]}}`: what the files say has pieces missing, 20 named at the most. `name` is a title, empty when there is none |
+| `played_as` | `{"persona": "…", "conversations": 3}`: how many conversations that come have no persona, with no default there, and are played here as the one marked here; or `null` |
+| `settings_kept` | by name, the settings of the files that are not taken, as those here stay, and only those that differ: `global_instructions`, `auto_memory`, `default_play_style` and `default_persona` are 1, `built_in_ways` how many were changed there and are played by nothing that comes |
+| `settings_taken` | by name, those that are, as there is none here: `global_instructions`, `default_persona` |
+| `bytes` | how much comes, its images included |
+
+### What can go wrong
+
+Every refusal and every failure has one of these names in its `kind`. Its `params` hold what a
+sentence is made of, and never a text of the person's but a name. The answer to `POST
+/api/imports` is one of the first five; the others, but for `import_moved_on`, are the `error` of an
+import that `failed`.
+
+| `kind` | When | `params` |
+|---|---|---|
+| `import_running` | 409: another import is not finished | `id`: that one's, to ask where it is or give it up. None while its files are still coming |
+| `import_not_received` | 400, or 408 after a silence: the files did not all arrive, or the body is no such form | none |
+| `import_no_room` | 400, or at any moment after: the disk has no room for it. 128 MiB are always left free | `to_free`: how many bytes are lacking, once it is known, which is when it is about to be ready or to be written |
+| `import_no_memory` | 400, or at any moment after: the computer has not enough memory for it | none |
+| `import_failed` | 400, or at any moment after: the disk or the database refused, or Evermind is at fault. Its log says more | none |
+| `import_moved_on` | 409, to a `confirm` or a `DELETE`: the import waits for neither, as it is still checked, was given up, or was confirmed already. Ask where it is. A `confirm` said twice is not one: it is answered as the first | none |
+| `import_not_evermind` | a file is no export | `file`: which of those sent, from 1 |
+| `import_newer` | a file is of a later version of this format | `version`: that version; `file` |
+| `import_mixed` | the files are parts of different exports | `file`: the first that is not of the export the first file is of |
+| `import_parts_missing` | not all the parts were sent | `missing`: their numbers, as `"2, 4-6"`; `count`: how many they are; `more`: 1 when there may be others after those |
+| `import_part_cut` | a part stops before its end, as a download cut short does | `part`: its number |
+| `import_damaged` | a part holds what no exporter writes | see below |
+| `import_expired` | nobody confirmed it for 30 minutes. A `confirm` that comes after is answered by it, as 409 | none |
+| `import_stale` | something it was made ready from has gone or changed here before it was confirmed: a character, a persona or a way that its conversations are tied to. Sent again, it brings it too | none |
+| `import_unsure` | the database could not say whether it was written. The next start of the server settles it, and the list then has it or not | none |
+
+`import_damaged` says where, with as many of these as are known:
+
+- `file`: which of the files sent, from 1, when its first line or its sum cannot be read; or
+  `part`: the number of the part;
+- `files`, beside `part`: that part was sent more than once and not twice the same: which of the
+  files sent, as `"1, 4"`. One of them is to go;
+- `what`: the kind of the line that could not be read: `settings`, `image`, `persona`, `character`,
+  `conversation`, `message`, `fact` or `summary`. For an image, what it is the image of;
+- `name`: the name of that persona or character, or the title of that conversation, which is the one
+  it belongs to for a message, a fact or a summary;
+- `character`, when that conversation has no title: the name of the character it is with.
+
+### What it leaves beside the database
+
+`evermind.before-import.db`, in the data folder, is the database as it was just before the last
+import that brought something, without the images. It is made anew at each import, weighs as much as
+the database, and nothing needs it: [UPGRADING.md](UPGRADING.md) says how to put it back. Everything
+else an import makes is in `imports/`, in a folder of its own, and goes with its end. What a stop of
+the server left there is settled at its next start.

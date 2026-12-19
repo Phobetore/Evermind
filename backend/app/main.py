@@ -10,7 +10,7 @@ from .db import init_db
 from .errors import register_error_handlers
 from .ui import UIFiles
 
-# How long the stop waits for the replies and the cards being written to end.
+# How long the stop waits for the replies, the cards and the import being written to end.
 STOP_WAITS_S = 5
 
 @asynccontextmanager
@@ -22,8 +22,19 @@ async def lifespan(_: FastAPI):
 
     from .db import connect
     from .repositories import connections
-    from .services import calls, card_assistant, limits, memory_service, turns
+    from .services import (
+        calls,
+        card_assistant,
+        import_writing,
+        imports,
+        limits,
+        memory_service,
+        turns,
+    )
 
+    # Before any request, as nothing waits for the event loop yet, and the folder of an import this
+    # process begins must not be taken for one that was left.
+    import_writing.settle()
     # Before any request: a call this process starts must not be taken for one left running.
     await calls.after_start()
     db = await connect()
@@ -32,17 +43,17 @@ async def lifespan(_: FastAPI):
         await connections.name_families(db)
     finally:
         await db.close()
-    filling = asyncio.create_task(memory_service.fill_vectors())
+    memory_service.start_filling()
     yield
     # A reply or a card being written ends as a server going down ends it, its call's row
     # stopped with what arrived: Ctrl+Break ends the process as soon as this returns, and leaves
     # whatever has not ended running. A few seconds at most, so that a stop never hangs.
-    writing = [*turns.cancel_all(), *card_assistant.cancel_all()]
+    # An import under way goes back to where it began, or is left whole.
+    writing = [*turns.cancel_all(), *card_assistant.cancel_all(), *imports.cancel_all()]
     if writing:
         await asyncio.wait(writing, timeout=STOP_WAITS_S)
     # Ended first, so that it hands no thread new work once the threads are waited for, below.
-    filling.cancel()
-    await asyncio.wait([filling])
+    await memory_service.stop_filling()
     # A read of a slow server's list would hold the stop for a minute: what it read is not needed.
     await limits.drain(cancel=True)
     # A Remember or a consolidation outlives its request, not the server: ended whole, not half-written.
