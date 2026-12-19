@@ -50,9 +50,9 @@ export const forCard = (job_id: string, { card_id, kind, name }: { card_id: stri
 export const asCounted = (tokens: number, learned: ModelRow | null): number =>
   roundHalfEven(tokens * ((learned?.token_ratio_n ? learned.token_ratio : null) || 1));
 
-/** How long the list of prices is waited for: as a call begins, for its line to be there while it runs; and
- *  once it is over, when nothing hangs on it but the line. */
-const PRICE_MS = { begins: 2_000, ended: 10_000 };
+/** How long a line waits for what it asks of the host: as its call begins, to be there while it runs; and once
+ *  it is over, when nothing else hangs on it. Past it, the line does without. */
+const ASKING_MS = { begins: 2_000, ended: 10_000 };
 const listed = (model: string, within: number): Promise<Listed | null> => kv.asked(() => priceOf(model), { within }).catch(() => null);
 
 function pricesOf(entry: Listed | null): Pick<Line, "model_name" | "price_in" | "price_out" | "price_source"> {
@@ -83,6 +83,10 @@ type Taken = { session: string | null; text: string; named: boolean };
 /** The end of a call the host says it never had. */
 const NEVER_HAD: CallEnd = { type: "failed", error: new DataError("The host never had this call.", { cause: { code: "not_found" } }) };
 
+/** Whether the host says it never had a run; no, when it does not say so in time. */
+const unknownToHost = (session: string, run: string): Promise<boolean> =>
+  kv.asked(() => neverHad(session, run), { within: ASKING_MS.ended }).catch(() => false);
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, taken: Taken | null): Recording {
@@ -104,20 +108,20 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
 
   // The call itself goes out first: a day's key may weigh more than it does. Its end waits until its beginning
   // is on its way.
-  const begun = taken ? null : pause(0).then(() => running(PRICE_MS.begins)).then((line) => kv.later(() => begin(line)));
+  const begun = taken ? null : pause(0).then(() => running(ASKING_MS.begins)).then((line) => kv.later(() => begin(line)));
 
   async function whole(how: How): Promise<{ line: Line; heard: boolean; sent: boolean }> {
     const ended_at = nowHere().at;
     // Taken over and not read back, as one stopped is, it may never have left the page that is gone. The host
     // is asked at once: its session is about to be closed.
-    const lost = taken !== null && last === null && !named && text === "" && taken.session !== null && await neverHad(taken.session, id);
+    const lost = taken !== null && last === null && !named && text === "" && taken.session !== null && await unknownToHost(taken.session, id);
     const said = { text, named, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
     const figures = figuresOf(said);
     const outcome = how.discarded ? "discarded"
       : outcomeOf(errorOf(said), figures, { stopped: !lost && how.stopped === true, wrote: how.wrote ?? pyStrip(text) !== "" });
-    const line = await running(PRICE_MS.ended);
+    const line = await running(ASKING_MS.ended);
     const tokens = tokensOf(figures, { outcome, prompt_estimate: line.tokens_in });
-    const prices = served === null || served === model ? line : pricesOf(await listed(served, PRICE_MS.ended));
+    const prices = served === null || served === model ? line : pricesOf(await listed(served, ASKING_MS.ended));
     const [cost, , cost_source] = costOf(figures, tokens, pricingOf(prices), { outcome, local: false });
     return {
       line: {

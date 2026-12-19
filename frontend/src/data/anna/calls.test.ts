@@ -889,6 +889,26 @@ describe("a turn whose window closed", () => {
     expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(reached ? ["stopped"] : []);
   });
 
+  test("stopped by the window that takes it over while the host says nothing of whether it had the call, ends its line all the same", async () => {
+    const { store, a, id } = await scene();
+    // Its page goes as its call lands, its line down, its stream not named yet.
+    a.before = (call) => (call === "run" ? new Promise((resolve) => setTimeout(resolve, 4 * SECOND)) : undefined);
+    a.host.afterCall = (call) => {
+      if (call === "run") a.host.halt();
+    };
+    store.model.queue("run", { pieces: words(60), every: 500 });
+    await send(a, id);
+    await until(() => store.model.runs.length === 1);
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    b.before = (call) => (call === "runStatus" ? new Promise(() => {}) : undefined);
+    await settled(b.data.turns.stop(id));
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", tokens_source: "estimated" }]);
+    await b.kv.idle();
+  });
+
   test("a call that was lost on its way ends the line put down for it, for nothing", async () => {
     const { store, a, id } = await scene();
     a.before = (call) => (call === "run" ? new Promise(() => {}) : undefined);
