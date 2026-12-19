@@ -579,6 +579,39 @@ for (const locale of ["en", "fr", "de", "es"]) {
 }
 
 for (const locale of ["en", "fr", "de", "es"]) {
+  test(`the heading of the facts is one line on a small phone, its buttons under it when they do not fit beside it, in ${locale}`, async ({ page, request }) => {
+    const { convo, facts } = await withFacts(request);
+    await inLocale(page, locale);
+    for (const [width, height, root] of [[320, 640, ""], [390, 844, ""], [320, 640, "32px"]] as const) {
+      await page.setViewportSize({ width, height });
+      if (root) await page.addInitScript(rootAt, root);
+      await page.goto(`/#/chat/${convo.id}`);
+      // The address may be the same as before: only a reload runs the larger root.
+      await page.reload();
+      await expect(page.locator("textarea").first()).toBeVisible();
+      const panel = await openPanel(page, locale);
+      if (root) expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root);
+      const title = panel.locator("span.ui-label", { hasText: `${said("title", undefined, locale)} (${facts.length})` });
+      await expect(title).toBeVisible();
+      // Its lines, and whether its words alone, unbroken, have room in the row it heads.
+      const { lines, fits } = await title.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        const long = rects.reduce((sum, r) => sum + r.width, 0);
+        return { lines: new Set(rects.map((r) => Math.round(r.top))).size, fits: long <= el.parentElement!.clientWidth };
+      });
+      if (fits) expect(lines, `the heading's lines at ${width}px${root && ` with a ${root} root`} in ${locale}`).toBe(1);
+      const row = await title.evaluate((el) => {
+        el.parentElement!.setAttribute("data-facts-heading-probe", "");
+        return "[data-facts-heading-probe]";
+      });
+      expect(await misfits(page, row), `the heading's row at ${width}px in ${locale}`).toEqual([]);
+    }
+  });
+}
+
+for (const locale of ["en", "fr", "de", "es"]) {
   // A placeholder cannot be scrolled: what its box has no room for is never read.
   test(`the box a fact is added in says what it is for whole, its button under it on a small phone with very large text, in ${locale}`, async ({ page, request }) => {
     const convo = await makeConversation(request);

@@ -921,11 +921,13 @@ export function ChatSidePanel({
         {note && <p className="mt-1.5 break-words text-xs text-moss">{note}</p>}
       </div>
 
-      {/* The title gives way first (no min-w-0: that tells the row when to wrap); a button
-          that still does not fit drops to its own line. */}
+      {/* The title counts at its whole width when the row decides to wrap (grow, not flex-1,
+          whose basis of 0 counts only its longest word): when title and buttons do not fit one
+          line, the buttons drop under it rather than squeeze it to a word a line. Alone and still
+          too long, at a very large text size, it wraps. */}
       <div>
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <span className="ui-label flex-1">{t("chat.panel.facts.title")} {memories.length > 0 && `(${memories.length})`}</span>
+          <span className="ui-label grow">{t("chat.panel.facts.title")} {memories.length > 0 && `(${memories.length})`}</span>
           <div className="flex max-w-full flex-wrap gap-1">
             <button
               className="btn btn-ghost !px-2 !py-1 text-xs"
