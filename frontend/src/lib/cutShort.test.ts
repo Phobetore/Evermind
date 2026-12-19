@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
-  ceilingTokens, closeOpenAction, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling, isCutForRepeat,
-  isCutShort, thoughtUnderCeilingOf, unansweredMarks,
+  ceilingTokens, closedWindowSpeaksOf, closeOpenAction, cutAiId, cutAtCeilingOf, describeCeiling, describeCut, isCutAtCeiling,
+  isCutForRepeat, isCutShort, thoughtUnderCeilingOf, unansweredMarks,
 } from "./cutShort";
 import { translate } from "@/i18n/translate";
 import type { TurnFailure } from "@/types";
@@ -218,6 +218,20 @@ test("the ceiling that can be lifted is the one that cut the version on screen",
   expect(cutAtCeilingOf({ meta: cut, active_index: 1 }, fixed("b", 300))).toBe(true);
   // Cut where no ceiling was sent: nothing of the AI's to lift.
   expect(cutAtCeilingOf({ meta: { ceiling: { "0": null } }, active_index: 0 }, fixed("a", 300))).toBe(false);
+});
+
+test("a closed window's end speaks of the newest reply cut short, or of the message it left as it was", () => {
+  const cut = { id: "m2", meta: { interrupted: [0] }, active_index: 0 };
+  const whole = { id: "m2", meta: {}, active_index: 0 };
+  expect(closedWindowSpeaksOf(undefined, cut)).toBe(true);
+  // The person's message with no reply, or the reply no new version nor more was written of.
+  expect(closedWindowSpeaksOf("m2", whole)).toBe(true);
+  // Taken away since, or another version on screen: it says nothing of what is shown.
+  expect(closedWindowSpeaksOf(undefined, whole)).toBe(false);
+  expect(closedWindowSpeaksOf(undefined, { ...cut, active_index: 1 })).toBe(false);
+  expect(closedWindowSpeaksOf("m4", whole)).toBe(false);
+  expect(closedWindowSpeaksOf("m4", cut)).toBe(false);
+  expect(closedWindowSpeaksOf("m2", undefined)).toBe(false);
 });
 
 describe("a reply that only thought", () => {

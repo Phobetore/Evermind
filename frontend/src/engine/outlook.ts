@@ -3,7 +3,7 @@
 // no AI of its own (the browser edition, whose host brings the model).
 
 import { buildChatPayload, type ChatInput, type PromptStats } from "./chat";
-import { replyReserve } from "./reserve";
+import { replyCeiling } from "./reserve";
 import {
   everyWay,
   outlookEntry,
@@ -54,10 +54,12 @@ export interface Reading {
 const UNMEASURED_SHARE = 0.06;
 const MARGIN_FLOOR = 200;
 
-/** What the engine is given with no AI, under a way's room: the window given, and what an AI
- *  that leaves the reply to Evermind would keep of it. */
-function connection(room: number | null, window: number) {
-  const reserve = replyReserve(
+/** What a reply with no AI of its own is given under a way's room, over the window given: the
+ *  max tokens its request carries (`sent`, null for none), and the connection the engine reads,
+ *  which keeps the reserve for the reply. The turn and the outlook both read it here, so that
+ *  what a conversation is said to read is what its turn reads. */
+export function connectionWithoutAi(room: number | null, window: number): ReturnType<Given> {
+  const { sent, reserve } = replyCeiling(
     { reply_cap_mode: "auto", reply_cap_tokens: null, reasons: null, output_read: null },
     "generic",
     false,
@@ -66,16 +68,25 @@ function connection(room: number | null, window: number) {
     0,
   );
   return {
-    context_size: window,
-    max_tokens: reserve,
-    margin: Math.max(MARGIN_FLOOR, Math.trunc(window * UNMEASURED_SHARE)),
-    token_ratio: null,
+    sent,
+    connection: {
+      context_size: window,
+      max_tokens: reserve,
+      margin: Math.max(MARGIN_FLOOR, Math.trunc(window * UNMEASURED_SHARE)),
+      token_ratio: null,
+    },
   };
 }
 
-function entry(story: OutlookStory, conversation: OutlookConversation, way: Way, passages: boolean, window: number): Entry {
+/** What a reply is given under a way's room, as `connectionWithoutAi` says it. */
+export type Given = (room: number | null) => {
+  sent: number | null;
+  connection: { context_size: number; max_tokens: number; margin: number; token_ratio: number | null };
+};
+
+function entry(story: OutlookStory, conversation: OutlookConversation, way: Way, passages: boolean, reply: Given): Entry {
   const reminders = Object.fromEntries(REMINDER_FIELDS.map((key) => [key, way[key]])) as unknown as ReminderFields;
-  const given = connection(way.reply_room, window);
+  const given = reply(way.reply_room).connection;
   const build = (retrieved: ChatInput["retrieved_passages"] = null) =>
     buildChatPayload({
       character: story.character,
@@ -101,25 +112,29 @@ function entry(story: OutlookStory, conversation: OutlookConversation, way: Way,
   return {
     model_id: null,
     play_style: way.id,
-    // No AI: no ratio measured, and no ceiling of its own that cuts the way's room short.
-    ...outlookEntry(stats as OutlookStats, 1, way.history_limit, way.reply_room ?? given.max_tokens, null),
+    // No AI: no ceiling of its own that cuts the way's room short, and the ratio its model's
+    // replies measured, if any.
+    ...outlookEntry(stats as OutlookStats, given.token_ratio || 1, way.history_limit, way.reply_room ?? given.max_tokens, null),
     reply_kept: given.max_tokens,
   };
 }
 
-/** `passages`: whether past passages can be found; `window`: what the model is counted to read. */
+/** `passages`: whether past passages can be found; `window`: what the model is counted to read;
+ *  `given`: what its reply is given under a way's room, when what its replies taught is known (a
+ *  model never measured by default). */
 export function outlookWithoutAi(
   story: OutlookStory,
   conversation: OutlookConversation,
-  options: { onlyCurrent: boolean; passages: boolean; window: number },
+  options: { onlyCurrent: boolean; passages: boolean; window: number; given?: Given },
 ): Reading {
   const { passages, window } = options;
+  const reply = options.given ?? ((room) => connectionWithoutAi(room, window));
   const way = wayFor(conversation, story.settings);
-  const current = { ...entry(story, conversation, way, passages, window), way };
+  const current = { ...entry(story, conversation, way, passages, reply), way };
   if (options.onlyCurrent) return { current, models: [], ways: [] };
   return {
     current,
     models: [],
-    ways: everyWay(story.settings).map((other) => ({ ...entry(story, conversation, other, passages, window), way: other })),
+    ways: everyWay(story.settings).map((other) => ({ ...entry(story, conversation, other, passages, reply), way: other })),
   };
 }

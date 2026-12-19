@@ -5,7 +5,6 @@ import { isUnanswered } from "@/lib/errors";
 import type { Conversation, Message, Outlook, SpentTotal, TurnState } from "@/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const PATIENCE_MS = 10_000;
 const AFTER_A_FAILURE_MS = 2_000;
 const AFTER_A_CLOSE_MS = 1_000;
 /** `online`, `visibilitychange` and `focus` tend to arrive together as a phone wakes. */
@@ -25,6 +24,13 @@ export type Ended = { glance: Outlook["current"] | null; spent: SpentTotal | nul
  *  have ended before a way was changed elsewhere, which changes no revision. */
 export function endOf(state: Extract<TurnState, { running: false }>, sawItRun: boolean): Ended {
   return sawItRun ? { glance: state.glance ?? null, spent: state.spent ?? null } : { glance: null, spent: null };
+}
+
+/** Whether how a turn ended is said on this page: where it was asked for, which is where the person
+ *  who asked is. A turn whose window was closed has no such page left: its end is said on whichever
+ *  shows the story next. */
+export function saidHere(outcome: Outcome, askedHere: boolean): boolean {
+  return askedHere || !outcome || outcome.kind === "window_closed";
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -107,7 +113,7 @@ export function glancing(
     if (asking || !inSight() || !idle()) return;
     const glance = new AbortController();
     asking = glance;
-    ask({ signal: glance.signal, within: PATIENCE_MS }).then(
+    ask({ signal: glance.signal, within: data.patience }).then(
       (state) => {
         if (!glance.signal.aborted && inSight() && idle()) seen(state);
       },
@@ -146,7 +152,7 @@ function askFor(id: string, request: TurnRequest): Promise<void> {
     // Unanswered still: no more is known than when patience ran out.
     if (!("error" in answer && (found() || (gaveUp && isUnanswered(answer.error))))) tell(answer);
   });
-  const patience = pause(PATIENCE_MS).then(() => {
+  const patience = pause(data.patience).then(() => {
     if (answered || found()) return;
     gaveUp = true;
     tell({ request, error: new DataError("No answer in time.", { kind: "network" }) });
@@ -204,7 +210,7 @@ export function useTurn(
     const reader = new AbortController();
     watching.current = reader;
     const { signal } = reader;
-    const asking = { signal, within: PATIENCE_MS };
+    const asking = { signal, within: data.patience };
     let quiet = quietly ? QUIET_FAILURES : 0;
     let told = seen;
     try {
@@ -252,7 +258,7 @@ export function useTurn(
             setSince(null);
             text.set("");
             // How the turn this page asked for ended, while the server keeps it: a newer turn ends that.
-            if (asked.delete(id) || !state.outcome) setOutcome(state.outcome);
+            if (saidHere(state.outcome, asked.delete(id))) setOutcome(state.outcome);
             if (!waiting.has(id) && !(Date.now() < unsure.current && loadSending(id))) return;
             await pause(AFTER_A_FAILURE_MS); // what was asked for may arrive yet
             continue;
@@ -334,7 +340,7 @@ export function useTurn(
   }, [id, began, noAnswer, recheck]);
 
   useEffect(() => {
-    unsure.current = loadSending(id) ? Date.now() + PATIENCE_MS : 0;
+    unsure.current = loadSending(id) ? Date.now() + data.patience : 0;
     let waking = setTimeout(watch);
     const comingBack = () => {
       if (document.visibilityState !== "visible") return;
@@ -378,7 +384,7 @@ export function useTurn(
   const stop = useCallback(async () => {
     setRefused(null);
     try {
-      await data.turns.stop(id, { within: PATIENCE_MS });
+      await data.turns.stop(id, { within: data.patience });
       void watch();
     } catch (error) {
       noAnswer(error);

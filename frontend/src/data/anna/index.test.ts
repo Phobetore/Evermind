@@ -18,7 +18,7 @@ function imported(): Map<string, string> {
 }
 
 const spaces = [
-  ...Object.keys(data).filter((key) => key !== "edition" && key !== "remoteImages"),
+  ...Object.keys(data).filter((key) => key !== "edition" && key !== "remoteImages" && key !== "patience"),
   "sweep",
 ];
 

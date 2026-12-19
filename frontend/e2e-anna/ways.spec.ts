@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { makeConversation, open, seed } from "./fixtures";
+import { conversationWith, makeConversation, open, seed } from "./fixtures";
 
 /** The ways to play, kept by the edition: chosen for a conversation, adjusted for it alone, and
  *  set for every conversation on their own page. What the AI reads under each is worked out in the
@@ -56,6 +56,20 @@ test("a way adjusted for one conversation leaves the others as they were", async
   expect((await stored(page, other.id)).play_overrides).toBeNull();
 });
 
+test("a story longer than the AI rereads says how much it rereads, and nothing of a capacity nobody told", async ({ page }) => {
+  const said = Array.from({ length: 40 }, (_, i) => `Line ${i}. ${"The waves come and go. ".repeat(110)}`);
+  const convo = await conversationWith(page, said);
+  await seed(page, ({ data }, id) => data.conversations.update(id, { play_style: "maximum" }), convo.id);
+  await open(page, `/chat/${convo.id}`);
+  await expect(chipOf(page)).toHaveText(/^Maximum · rereads \d\d of 41$/);
+  // Read aloud, the same: the platform does not say how much its model reads at once.
+  await expect(chipOf(page)).toHaveAccessibleName(/^Way to play: Maximum\. It rereads \d\d messages of 41\. Change\.$/);
+  await openSheet(page);
+  await expect(sheetOf(page).getByText(/^Rereads \d\d of the 41 asked$/)).toBeVisible();
+  await expect(sheetOf(page)).not.toContainText(/capacity|≈|\$/);
+  await expect(sheetOf(page).locator("[data-reading-bar], [data-estimate]")).toHaveCount(0);
+});
+
 test("a way's figure set on its page is kept, and the way offered is the one a new conversation gets", async ({ page }) => {
   await open(page, "/settings/way/immersive");
   const reread = page.getByRole("group", { name: "Messages reread before each reply" });
@@ -66,8 +80,12 @@ test("a way's figure set on its page is kept, and the way offered is the one a n
   await expect(page.getByRole("group", { name: "Messages reread before each reply" })
     .getByRole("button", { name: "16", exact: true })).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: "Offer Immersive to new conversations" }).click();
-  await expect.poll(() => seed(page, ({ data }) => data.ways.list().then((ways) => ways.default))).toBe("immersive");
+  const offer = page.getByRole("button", { name: "Offer Immersive to new conversations" });
+  await offer.click();
+  // Said once it is kept: a page left before that takes the change away with it.
+  await expect(page.getByText("Offered to new conversations.", { exact: true })).toBeVisible();
+  await expect(offer).toHaveCount(0);
+  expect(await seed(page, ({ data }) => data.ways.list().then((ways) => ways.default))).toBe("immersive");
   const convo = await makeConversation(page);
   expect(convo.play_style).toBe("immersive");
   await open(page, `/chat/${convo.id}`);

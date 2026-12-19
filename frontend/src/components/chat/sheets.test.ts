@@ -65,6 +65,52 @@ describe("the AIs' sheet of a conversation", () => {
     expect(estimates(waySheet({ ais, outlook }))[1]).toBe(brume);
   });
 
+  test("counts as much of a story cut short in the cache as the ways' sheet does", () => {
+    const seen = { reply_cached: { short: null, medium: 0.9, long: null } };
+    const caching = aiOf({ ...seen, price: { ...aiOf().price, read_cache: 0.02 } });
+    const outlook = outlookOf([caching]);
+    const cut = { messages_included: 5, messages_total: 9 };
+    const short = { current: { ...outlook.current, ...cut }, models: outlook.models.map((entry) => ({ ...entry, ...cut })), ways: outlook.ways.map((entry) => ({ ...entry, ...cut })) };
+    // 3,000 read, nine tenths of the card's 1,700 at 0.02 and the rest at 0.20, and 400 written at 0.60.
+    expect(estimates(aiSheet({ ais: [caching], outlook: short }))).toEqual(["≈ $0.056 per 100 messages"]);
+    expect(estimates(waySheet({ ais: [caching], outlook: short }))[1]).toBe("≈ $0.056 per 100 messages");
+    // Read whole, nine tenths of it at 0.02.
+    expect(estimates(aiSheet({ ais: [caching], outlook }))).toEqual(["≈ $0.035 per 100 messages"]);
+  });
+
+  test("an ai never played beside one whose cache is counted: says that it may be priced too high", () => {
+    const NOT_PLAYED = "An AI you have not played with in this way lately may be priced too high, until its next replies.";
+    const price = { ...aiOf().price, read_cache: 0.02 };
+    const seen = (over: Partial<ReturnType<typeof aiOf>> = {}) => aiOf({ price, reply_cached: { short: null, medium: 0.9, long: null }, ...over });
+    const twin = aiOf({ id: "m2", name: "Aube", price });
+    expect(count(aiSheet({ ais: [seen(), twin] }), NOT_PLAYED)).toBe(1);
+    // Nor since the update, for one that answered before it: its length is known, its cache not yet.
+    const before = aiOf({ id: "m2", name: "Aube", price, reply_tokens: { short: null, medium: 420, long: null } });
+    expect(count(aiSheet({ ais: [seen(), before] }), NOT_PLAYED)).toBe(1);
+    // One just played, whose service says nothing of its cache: no reply will say more.
+    const silent = aiOf({ ...before, cache_silent: { short: false, medium: true, long: false } });
+    expect(count(aiSheet({ ais: [seen(), silent] }), NOT_PLAYED)).toBe(0);
+    // It stands under the figures: not while they are on their way.
+    expect(count(aiSheet({ ais: [seen(), twin], waiting: true }), NOT_PLAYED)).toBe(0);
+    expect(count(aiSheet({ ais: [seen(), seen({ id: "m2", name: "Aube" })] }), NOT_PLAYED)).toBe(0);
+    expect(count(aiSheet({ ais: [aiOf({ price }), twin] }), NOT_PLAYED)).toBe(0);
+    // One whose service lists no price for its cache has no saving to show.
+    expect(count(aiSheet({ ais: [seen(), aiOf({ id: "m2", name: "Aube" })] }), NOT_PLAYED)).toBe(0);
+  });
+
+  test("an ai played under another way than the conversation's is not played this way", () => {
+    const NOT_PLAYED = "An AI you have not played with in this way lately may be priced too high, until its next replies.";
+    const price = { ...aiOf().price, read_cache: 0.02 };
+    const both = aiOf({ price, reply_cached: { short: null, medium: 0.9, long: 0.8 } });
+    const medium = aiOf({ id: "m2", name: "Aube", price, reply_cached: { short: null, medium: 0.9, long: null } });
+    const under = (reply_length: "medium" | "long") => {
+      const outlook = outlookOf([both, medium]);
+      return { ...outlook, current: { ...outlook.current, way: { ...outlook.current.way, reply_length } } };
+    };
+    expect(count(aiSheet({ ais: [both, medium], outlook: under("long") }), NOT_PLAYED)).toBe(1);
+    expect(count(aiSheet({ ais: [both, medium], outlook: under("medium") }), NOT_PLAYED)).toBe(0);
+  });
+
   test("says the length of the replies is assumed as long as one of those priced has not answered", () => {
     expect(count(aiSheet({ ais }), GUESSED_OF_ONE)).toBe(1);
     const measured = { reply_tokens: { short: null, medium: 420, long: null } };
@@ -118,6 +164,32 @@ describe("the ways' sheet of a conversation", () => {
     expect(immersive).toBe(0.16);
     expect(amountOf(html, "Light")).toBeLessThan(amountOf(html, "Balanced"));
     expect(amountOf(html, "Balanced")).toBeLessThan(immersive);
+  });
+
+  test("a way never played beside one whose cache is counted: says that it may be priced too high", () => {
+    const NOT_PLAYED = "A way you have not played lately with this AI may be priced too high, until its next replies.";
+    const caching = (reply_cached: typeof deepseek.reply_cached) =>
+      aiOf({ ...deepseek, reply_cached, price: { ...deepseek.price, read_cache: 0.005 } });
+    const some = caching({ short: null, medium: 0.8, long: null });
+    const html = waySheet({ ais: [some], outlook: fifty(some) });
+    expect(count(html, NOT_PLAYED)).toBe(1);
+    expect(words(html).indexOf(NOT_PLAYED)).toBeGreaterThan(words(html).indexOf(NOW));
+    // Its service silent at the two others: it answered there, and they will never be seen.
+    const silent = { ...some, cache_silent: { short: true, medium: false, long: true } };
+    expect(count(waySheet({ ais: [silent], outlook: fifty(silent) }), NOT_PLAYED)).toBe(0);
+    expect(count(waySheet({ ais: [{ ...silent, cache_silent: { ...silent.cache_silent, long: false } }], outlook: fifty(silent) }), NOT_PLAYED)).toBe(1);
+    // Every length seen, or none: nothing to set apart.
+    for (const ai of [caching({ short: 0, medium: 0.8, long: 0.6 }), caching({ short: null, medium: null, long: null }), deepseek]) {
+      expect(count(waySheet({ ais: [ai], outlook: fifty(ai) }), NOT_PLAYED)).toBe(0);
+    }
+    // The way played counts as the conversation plays it: Balanced adjusted to short replies has not
+    // been seen, and no other row plays medium ones.
+    const adjusted = fifty(some);
+    const played = { ...adjusted.current, way: { ...adjusted.current.way, adjusted: true, reply_length: "short" as const } };
+    expect(count(waySheet({ ais: [some], outlook: { ...adjusted, current: played } }), NOT_PLAYED)).toBe(0);
+    // Balanced leaves 26 of the 50 messages out: of its 10,000, four fifths of the card's 1,700 are
+    // counted in the cache. 8,640 at 0.051, 1,360 at 0.005 and 400 at 0.567: 674.24 a message.
+    expect(amountOf(html, "Balanced")).toBe(0.067);
   });
 
   test("says the length of the replies is assumed until the ai has measured one", () => {

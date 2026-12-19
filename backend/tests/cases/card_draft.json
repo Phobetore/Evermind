@@ -926,6 +926,1877 @@
     },
     "unread": "greeting"
    }
+  },
+  {
+   "fn": "existing_fields",
+   "name": "nothing given",
+   "input": {
+    "existing": null
+   },
+   "expected": {}
+  },
+  {
+   "fn": "existing_fields",
+   "name": "an empty text and an empty list are not written",
+   "input": {
+    "existing": {
+     "name": "",
+     "tags": []
+    }
+   },
+   "expected": {}
+  },
+  {
+   "fn": "existing_fields",
+   "name": "a number is not a field written",
+   "input": {
+    "existing": {
+     "name": 3,
+     "tagline": "A thief"
+    }
+   },
+   "expected": {
+    "tagline": "A thief"
+   }
+  },
+  {
+   "fn": "existing_fields",
+   "name": "a key that is no field of a draft is left out",
+   "input": {
+    "existing": {
+     "system_prompt": "Be kind.",
+     "name": "Mira"
+    }
+   },
+   "expected": {
+    "name": "Mira"
+   }
+  },
+  {
+   "fn": "existing_fields",
+   "name": "the lorebook is not a field written",
+   "input": {
+    "existing": {
+     "lore_entries": [
+      {
+       "keys": [
+        "a"
+       ],
+       "content": "b"
+      }
+     ],
+     "tags": [
+      "x"
+     ]
+    }
+   },
+   "expected": {
+    "tags": [
+     "x"
+    ]
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "nothing yet",
+   "input": {
+    "text": "",
+    "existing": {}
+   },
+   "expected": {
+    "cleaned": {},
+    "fields": [],
+    "lore": 0,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "the name complete, the description being written",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief\", \"description\": \"She lives by the har",
+    "existing": {}
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "tagline": "A thief"
+    },
+    "fields": [
+     "name",
+     "tagline"
+    ],
+    "lore": 0,
+    "writing": "description"
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "a whole card",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"description\": \"She lives by the harbour.\", \"personality\": \"Quick, wary.\", \"scenario\": \"A night market.\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"You again.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\\n{{char}}: Hm.\", \"tags\": [\"Fantasy\", \"thief\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where ships come in.\"}]}",
+    "existing": {}
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "description": "She lives by the harbour.",
+     "personality": "Quick, wary.",
+     "scenario": "A night market.",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.\n{{char}}: Hm.",
+     "alternate_greetings": [
+      "You again."
+     ],
+     "tags": [
+      "fantasy",
+      "thief"
+     ],
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Where ships come in."
+      }
+     ]
+    },
+    "fields": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "lore": 1,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "an entry complete while the lorebook is still written",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Ships.\"}, {\"keys\": [\"Mar",
+    "existing": {}
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Ships."
+      }
+     ]
+    },
+    "fields": [
+     "name"
+    ],
+    "lore": 1,
+    "writing": "lore_entries"
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "an entry whose keys the book has is no new entry",
+   "input": {
+    "text": "{\"lore_entries\": [{\"keys\": [\" Castle \"], \"content\": \"Again.\"}], \"tags\": [\"x\"]}",
+    "existing": {
+     "lore_entries": [
+      {
+       "keys": [
+        "castle"
+       ],
+       "content": "An old keep."
+      }
+     ]
+    }
+   },
+   "expected": {
+    "cleaned": {
+     "tags": [
+      "x"
+     ]
+    },
+    "fields": [
+     "tags"
+    ],
+    "lore": 0,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "an empty field is not complete",
+   "input": {
+    "text": "{\"name\": \"\", \"tagline\": \"A thief\", \"persona",
+    "existing": {}
+   },
+   "expected": {
+    "cleaned": {
+     "tagline": "A thief"
+    },
+    "fields": [
+     "tagline"
+    ],
+    "lore": 0,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "a key that is no field is not said to be written",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"mood\": \"da",
+    "existing": {}
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira"
+    },
+    "fields": [
+     "name"
+    ],
+    "lore": 0,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "one keyword of the entry being typed is enough to leave an entry out, whatever its case and its accents",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"elise\"], \"content\": \"Again.\"}, {\"keys\": [\"the toll bridge\", \"ÉLISE\"], \"content\": \"Again.\"}, {\"keys\": [\"Docks\"], \"content\": \"Ships.\"}]}",
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       "Élise"
+      ],
+      "content": "Élise keeps the toll bridge."
+     }
+    }
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Ships."
+      }
+     ]
+    },
+    "fields": [
+     "name",
+     "lore_entries"
+    ],
+    "lore": 1,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "of the book's keywords all are needed, of the typed entry's one",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"castle\", \"keep\"], \"content\": \"Walls.\"}, {\"keys\": [\"mill\", \"elise\"], \"content\": \"Again.\"}, {\"keys\": [\"Castle \"], \"content\": \"Again.\"}]}",
+    "existing": {
+     "lore_entries": [
+      {
+       "keys": [
+        "castle"
+       ],
+       "content": "An old keep."
+      }
+     ],
+     "lore_draft": {
+      "keys": [
+       "Élise"
+      ],
+      "content": "Élise keeps the toll bridge."
+     }
+    }
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "castle",
+        "keep"
+       ],
+       "content": "Walls."
+      }
+     ]
+    },
+    "fields": [
+     "name",
+     "lore_entries"
+    ],
+    "lore": 1,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "an entry left out for the one being typed makes none of its keywords known",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"elise\", \"mill\"], \"content\": \"Again.\"}, {\"keys\": [\"mill\"], \"content\": \"It grinds at night.\"}]}",
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       "Élise"
+      ],
+      "content": "Élise keeps the toll bridge."
+     }
+    }
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "mill"
+       ],
+       "content": "It grinds at night."
+      }
+     ]
+    },
+    "fields": [
+     "name",
+     "lore_entries"
+    ],
+    "lore": 1,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "a keyword typed that folds to nothing leaves nothing out",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"\u0301\", \"Docks\"], \"content\": \"Ships.\"}]}",
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       "\u0300"
+      ],
+      "content": "c"
+     }
+    }
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "\u0301",
+        "Docks"
+       ],
+       "content": "Ships."
+      }
+     ]
+    },
+    "fields": [
+     "name",
+     "lore_entries"
+    ],
+    "lore": 1,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "an entry typed with no keyword yet leaves nothing out",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"elise\"], \"content\": \"The keeper.\"}]}",
+    "existing": {
+     "lore_draft": {
+      "keys": [],
+      "content": "Élise keeps the toll bridge."
+     }
+    }
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "elise"
+       ],
+       "content": "The keeper."
+      }
+     ]
+    },
+    "fields": [
+     "name",
+     "lore_entries"
+    ],
+    "lore": 1,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "what is typed and is no entry leaves nothing out",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"elise\"], \"content\": \"The keeper.\"}]}",
+    "existing": {
+     "lore_draft": [
+      "Élise"
+     ]
+    }
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "elise"
+       ],
+       "content": "The keeper."
+      }
+     ]
+    },
+    "fields": [
+     "name",
+     "lore_entries"
+    ],
+    "lore": 1,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_progress",
+   "name": "past a part that cannot be read, a card under way shows what came before it",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where the ships come in.\"}]}",
+    "existing": {}
+   },
+   "expected": {
+    "cleaned": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?"
+    },
+    "fields": [
+     "name",
+     "tagline",
+     "greeting"
+    ],
+    "lore": 0,
+    "writing": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a whole card",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"description\": \"She lives by the harbour.\", \"personality\": \"Quick, wary.\", \"scenario\": \"A night market.\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"You again.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\\n{{char}}: Hm.\", \"tags\": [\"Fantasy\", \"thief\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where ships come in.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "description": "She lives by the harbour.",
+     "personality": "Quick, wary.",
+     "scenario": "A night market.",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.\n{{char}}: Hm.",
+     "alternate_greetings": [
+      "You again."
+     ],
+     "tags": [
+      "fantasy",
+      "thief"
+     ],
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Where ships come in."
+      }
+     ]
+    },
+    "missing": [],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a card cut short keeps its complete fields",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief\", \"description\": \"She lives by the har",
+    "thought": 0,
+    "stop_reason": "length",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief"
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a card stopped keeps its complete fields, and nothing failed",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief\", \"description\": \"She lives by the har",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": true,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief"
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a card stopped before a word",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": true,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "no text, only thinking",
+   "input": {
+    "text": "",
+    "thought": 120,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "no text, out of room",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop_reason": "length",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_only_thought"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "no text, withheld by the model's server",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop_reason": "content_filter",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_withheld",
+     "reason": "content_filter"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "no text and no clue",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer that is no card",
+   "input": {
+    "text": "I cannot write that.",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an object with no field of a card",
+   "input": {
+    "text": "{\"nom\": \"Mira\", \"age\": 30}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a failure keeps the fields that came before it",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief\", \"description\": \"She lives by the har",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": {
+     "error": "The connection was lost.",
+     "kind": "model_connection_lost"
+    },
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief"
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_connection_lost"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a window closed with nothing written",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": {
+     "error": "The window was closed.",
+     "kind": "window_closed"
+    },
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "window_closed"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a field the person wrote is never replaced",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"description\": \"She lives by the harbour.\", \"personality\": \"Quick, wary.\", \"scenario\": \"A night market.\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"You again.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\\n{{char}}: Hm.\", \"tags\": [\"Fantasy\", \"thief\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where ships come in.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "name": "Kept",
+     "tags": [
+      "mine"
+     ]
+    }
+   },
+   "expected": {
+    "draft": {
+     "name": "Kept",
+     "tagline": "A thief of the docks",
+     "description": "She lives by the harbour.",
+     "personality": "Quick, wary.",
+     "scenario": "A night market.",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.\n{{char}}: Hm.",
+     "alternate_greetings": [
+      "You again."
+     ],
+     "tags": [
+      "mine"
+     ],
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Where ships come in."
+      }
+     ]
+    },
+    "missing": [],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a card already begun and cut short lacks only what neither the person nor the model wrote",
+   "input": {
+    "text": "{\"tagline\": \"A thief of the docks\", \"description\": \"She lives by the har",
+    "thought": 0,
+    "stop_reason": "length",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "name": "Mira",
+     "personality": "Wary, then loyal."
+    }
+   },
+   "expected": {
+    "draft": {
+     "tagline": "A thief of the docks",
+     "name": "Mira",
+     "personality": "Wary, then loyal."
+    },
+    "missing": [
+     "description",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer that is no card leaves out of what is missing the fields the person wrote",
+   "input": {
+    "text": "I would rather not.",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "name": "Mira",
+     "description": "Small, quick, salt in her hair."
+    }
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "tagline",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "what is missing comes in the order of the fields",
+   "input": {
+    "text": "{\"tags\": [\"a\"], \"name\": \"Mira\"}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tags": [
+      "a"
+     ]
+    },
+    "missing": [
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a lorebook with a keyed entry lacks none",
+   "input": {
+    "text": "{\"name\": \"Mira\"}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "lore_entries": [
+      {
+       "keys": [
+        "castle"
+       ],
+       "content": "An old keep."
+      }
+     ]
+    }
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira"
+    },
+    "missing": [
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an entry with no key is an empty lorebook",
+   "input": {
+    "text": "{\"name\": \"Mira\"}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "lore_entries": [
+      {
+       "keys": [],
+       "content": ""
+      }
+     ]
+    }
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira"
+    },
+    "missing": [
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "entries the book already has are not added again",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"castle\"], \"content\": \"Again.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "lore_entries": [
+      {
+       "keys": [
+        "castle"
+       ],
+       "content": "An old keep."
+      }
+     ]
+    }
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira"
+    },
+    "missing": [
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a card broken midway keeps the fields after the break, asks for the one it broke, and says so",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where the ships come in.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "tags": [
+      "thief",
+      "docks"
+     ],
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Where the ships come in."
+      }
+     ]
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "alternate_greetings"
+    ],
+    "unread": true,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a field a stray quote closed too early is left out and asked for again",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"*She looks up.* \"Well\", she says, \"you came.\", \"alternate_greetings\": [\"You again.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where the ships come in.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "alternate_greetings": [
+      "You again."
+     ],
+     "tags": [
+      "thief",
+      "docks"
+     ],
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Where the ships come in."
+      }
+     ]
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "greeting"
+    ],
+    "unread": true,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a lorebook broken midway is left out whole, and asked for again",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Ships.\"}, {\"keys\": [\"Mill\"], \"content\": \"It says \"hush\", at night.\"}], \"tags\": [\"thief\"]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tags": [
+      "thief"
+     ]
+    },
+    "missing": [
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "lore_entries"
+    ],
+    "unread": true,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer that ends by itself inside a field was not read whole",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"OPENING\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where the ",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "alternate_greetings": [
+      "OPENING"
+     ],
+     "tags": [
+      "thief",
+      "docks"
+     ]
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "lore_entries"
+    ],
+    "unread": true,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a broken card cut for lack of room keeps what came after the break, and is not said unread",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"",
+    "thought": 0,
+    "stop_reason": "length",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "tags": [
+      "thief",
+      "docks"
+     ]
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "alternate_greetings",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a broken card stopped keeps what came after the break, and is not said unread",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], ",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": true,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "tags": [
+      "thief",
+      "docks"
+     ]
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "alternate_greetings",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a broken card whose model failed keeps what came after the break, the failure said alone",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], ",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": {
+     "error": "The connection was lost.",
+     "kind": "model_connection_lost"
+    },
+    "existing": {}
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "tags": [
+      "thief",
+      "docks"
+     ]
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "alternate_greetings",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_connection_lost"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a break in a field the person wrote costs nothing, and is said all the same",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where the ships come in.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "description": "Small, quick, salt in her hair.",
+     "personality": "Wary, then loyal.",
+     "scenario": "The docks, at dusk.",
+     "alternate_greetings": [
+      "Mine."
+     ]
+    }
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "tags": [
+      "thief",
+      "docks"
+     ],
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Where the ships come in."
+      }
+     ],
+     "description": "Small, quick, salt in her hair.",
+     "personality": "Wary, then loyal.",
+     "scenario": "The docks, at dusk.",
+     "alternate_greetings": [
+      "Mine."
+     ]
+    },
+    "missing": [],
+    "unread": true,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "an answer whose only field is broken is no card",
+   "input": {
+    "text": "{\"greeting\": \"*She looks up.* \"Well\", she says.\"}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_unreadable"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "a broken answer with no field of a card is an empty card",
+   "input": {
+    "text": "{\"nom\": \"Mira\", \"ton\": \"*Dry.* \"Well\", she says.\"}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {}
+   },
+   "expected": {
+    "draft": null,
+    "missing": [
+     "name",
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags",
+     "lore_entries"
+    ],
+    "unread": false,
+    "error": {
+     "kind": "model_empty"
+    }
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "past a break, an entry on the subject of the one being typed is left out, and the card has no lorebook",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"tagline\": \"A thief of the docks\", \"greeting\": \"Looking for something?\", \"alternate_greetings\": [\"*She leans in.* \"Closer\", she whispers.\"], \"example_dialogues\": \"<START>\\n{{user}}: Hi.\", \"tags\": [\"thief\", \"docks\"], \"lore_entries\": [{\"keys\": [\"Docks\"], \"content\": \"Where the ships come in.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       "döcks"
+      ],
+      "content": "Salt is sold there."
+     }
+    }
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "tagline": "A thief of the docks",
+     "greeting": "Looking for something?",
+     "example_dialogues": "<START>\n{{user}}: Hi.",
+     "tags": [
+      "thief",
+      "docks"
+     ]
+    },
+    "missing": [
+     "description",
+     "personality",
+     "scenario",
+     "alternate_greetings",
+     "lore_entries"
+    ],
+    "unread": true,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_job_end",
+   "name": "the entry being typed is no field of the card",
+   "input": {
+    "text": "{\"name\": \"Mira\", \"lore_entries\": [{\"keys\": [\"elise\"], \"content\": \"Again.\"}, {\"keys\": [\"Docks\"], \"content\": \"Ships.\"}]}",
+    "thought": 0,
+    "stop_reason": "end_turn",
+    "stopped": false,
+    "error": null,
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       "Élise"
+      ],
+      "content": "Élise keeps the toll bridge."
+     }
+    }
+   },
+   "expected": {
+    "draft": {
+     "name": "Mira",
+     "lore_entries": [
+      {
+       "keys": [
+        "Docks"
+       ],
+       "content": "Ships."
+      }
+     ]
+    },
+    "missing": [
+     "tagline",
+     "description",
+     "personality",
+     "scenario",
+     "greeting",
+     "alternate_greetings",
+     "example_dialogues",
+     "tags"
+    ],
+    "unread": false,
+    "error": null
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "a context not known refuses nothing",
+   "input": {
+    "connection": {
+     "context_size": null
+    },
+    "brief": "aaaaaaaaaa",
+    "times": 20000,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": null
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "a context of 0 refuses nothing",
+   "input": {
+    "connection": {
+     "context_size": 0
+    },
+    "brief": "aaaaaaaaaa",
+    "times": 20000,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": null
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "a brief that fits",
+   "input": {
+    "connection": {
+     "context_size": 16384
+    },
+    "brief": "A thief of the docks.",
+    "times": 1,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": null
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "a brief that fits to the token",
+   "input": {
+    "connection": {
+     "context_size": 2215
+    },
+    "brief": "a",
+    "times": 1000,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": null
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "a brief one token past",
+   "input": {
+    "connection": {
+     "context_size": 2214
+    },
+    "brief": "a",
+    "times": 1000,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "brief_too_long",
+    "params": {
+     "needed": 2300,
+     "context": 2214
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "a card whose own fields outgrow the context",
+   "input": {
+    "connection": {
+     "context_size": 4096
+    },
+    "brief": "A thief.",
+    "times": 1,
+    "existing": {
+     "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "card_too_long",
+    "params": {
+     "needed": 5400,
+     "context": 4096
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "60,000 characters on 32,768 tokens fit",
+   "input": {
+    "connection": {
+     "context_size": 32768
+    },
+    "brief": "a",
+    "times": 60000,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": null
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "120,000 characters on 32,768 tokens do not",
+   "input": {
+    "connection": {
+     "context_size": 32768
+    },
+    "brief": "a",
+    "times": 120000,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "brief_too_long",
+    "params": {
+     "needed": 36300,
+     "context": 32768
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "60,000 characters on 16,384 tokens do not",
+   "input": {
+    "connection": {
+     "context_size": 16384
+    },
+    "brief": "a",
+    "times": 60000,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "brief_too_long",
+    "params": {
+     "needed": 19100,
+     "context": 16384
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "an empty scenario does not fit 1,500 tokens",
+   "input": {
+    "connection": {
+     "context_size": 1500
+    },
+    "brief": "abc",
+    "times": 1,
+    "existing": {},
+    "kind": "scenario"
+   },
+   "expected": {
+    "kind": "context_too_small",
+    "params": {
+     "needed": 2000,
+     "context": 1500
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "nor does an empty character",
+   "input": {
+    "connection": {
+     "context_size": 1500
+    },
+    "brief": "abc",
+    "times": 1,
+    "existing": {},
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "context_too_small",
+    "params": {
+     "needed": 2000,
+     "context": 1500
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "an entry being typed whose keywords outgrow the context is the card's doing, not the brief's",
+   "input": {
+    "connection": {
+     "context_size": 2400
+    },
+    "brief": "A seller of maps",
+    "times": 1,
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       "000yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "001yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "002yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "003yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "004yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "005yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "006yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "007yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "008yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "009yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "010yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "011yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "012yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "013yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "014yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "015yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "016yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "017yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "018yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "019yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "020yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "021yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "022yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "023yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "024yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "025yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "026yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "027yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "028yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "029yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "030yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "031yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "032yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "033yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "034yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "035yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "036yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "037yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "038yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+       "039yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      ],
+      "content": ""
+     }
+    },
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "card_too_long",
+    "params": {
+     "needed": 2700,
+     "context": 2400
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "so is one with no keyword, by its start alone",
+   "input": {
+    "connection": {
+     "context_size": 2000
+    },
+    "brief": "A seller of maps",
+    "times": 1,
+    "existing": {
+     "lore_draft": {
+      "keys": [],
+      "content": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+     }
+    },
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "card_too_long",
+    "params": {
+     "needed": 2100,
+     "context": 2000
+    }
+   }
+  },
+  {
+   "fn": "card_brief_fits",
+   "name": "an entry with nothing typed in it leaves the brief to blame",
+   "input": {
+    "connection": {
+     "context_size": 2000
+    },
+    "brief": "a",
+    "times": 1000,
+    "existing": {
+     "lore_draft": {
+      "keys": [
+       " "
+      ],
+      "content": " \n"
+     }
+    },
+    "kind": "character"
+   },
+   "expected": {
+    "kind": "brief_too_long",
+    "params": {
+     "needed": 2300,
+     "context": 2000
+    }
+   }
   }
  ]
 }

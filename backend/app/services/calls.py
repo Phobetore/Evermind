@@ -28,7 +28,7 @@ from typing import Any, Literal, Self
 import httpx
 
 from ..db import _connect
-from ..prompting.tokens import counts_of, tokens_of_chars
+from ..prompting.tokens import cached_of, counts_of, tokens_of_chars
 from ..providers.base import LIST_DELAYS, CallFigures, Provider, ProviderError
 from ..providers.catalog import at_home_free, family_of, is_loopback
 from ..repositories.base import new_id
@@ -131,8 +131,7 @@ def tokens_of(figures: CallFigures, *, outcome: Outcome, prompt_estimate: int) -
         tokens_in, tokens_out, source = prompt_estimate, arrived, "estimated"
     return Tokens(
         tokens_in, tokens_out,
-        cached=_first(_inner(usage, "prompt_tokens_details", "cached_tokens"),
-                      _count(usage.get("cache_read_input_tokens"))),
+        cached=cached_of(usage),
         cache_write=_first(_inner(usage, "prompt_tokens_details", "cache_write_tokens"),
                            _count(usage.get("cache_creation_input_tokens"))),
         reasoning=_first(_inner(usage, "completion_tokens_details", "reasoning_tokens"),

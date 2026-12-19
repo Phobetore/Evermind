@@ -411,12 +411,14 @@ def memory_prompt_as_recorded(recorded: dict, sent: dict) -> dict:
 
 
 def context_as_recorded(sent: dict) -> dict:
-    """A turn's meta.context sent, without what 3.10.0 adds to it on purpose: the ids of the facts
-    the turn was sent, for the panel to mark them, which the recorded cases hold (chat.json). They
-    must be there, each a fact's id. Anything else is left as sent."""
+    """A turn's meta.context sent, without what was added to it on purpose since: by 3.10.0, the
+    ids of the facts the turn was sent, for the panel to mark them, which the recorded cases hold
+    (chat.json); by 3.13.1, the way it was played under. They must be there, each a fact's id, and
+    a way's. Anything else is left as sent."""
     ids = sent.get("fact_ids")
     assert isinstance(ids, list) and all(isinstance(i, str) and i for i in ids), sent
-    return {key: value for key, value in sent.items() if key != "fact_ids"}
+    assert isinstance(sent.get("way"), str) and sent["way"], sent
+    return {key: value for key, value in sent.items() if key not in ("fact_ids", "way")}
 
 
 class Server:

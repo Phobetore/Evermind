@@ -541,11 +541,13 @@ async def test_counts_that_cannot_be_right_teach_nothing(client, monkeypatch):
     Model(*(answer("*She nods.*", usage=usage) for usage in (
         {"prompt_tokens": 0, "completion_tokens": 9}, {"prompt_tokens": -5},
         {"prompt_tokens": "12"}, {"completion_tokens": 10}))).serve(monkeypatch)
+    # That the server answered without a word of its cache is kept, and nothing else.
+    silent = json.dumps({"read": {"medium": {"silent": True}}})
     for _ in range(4):
         assert await send(client, convo["id"]) is None
         row = await row_of(ai["id"])
         assert (row["usage_seen"], row["token_ratio"], row["token_ratio_n"],
-                row["reply_tokens_avg"], row["fit_margin"]) == (0, None, 0, None, None)
+                row["reply_tokens_avg"], row["fit_margin"]) == (0, None, 0, silent, None)
         assert "usage" not in (await last_reply(client, convo))["meta"]
 
 

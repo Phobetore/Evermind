@@ -104,9 +104,13 @@ export interface Ai {
   /** Whether it reasons before it writes; null while nothing has said. */
   reasons: boolean | null;
   /** USD per million tokens, read from the server or typed. `paid`: what its last replies were
-   *  charged against what this price makes of them; null under 5 whose cost the service said. Left
-   *  out of a price the page writes itself, as for a row of a service's list. */
-  price: { read_in: number | null; read_out: number | null; own_in: number | null; own_out: number | null; varies: boolean; paid?: Paid | null };
+   *  charged against what this price makes of them; null under 5 whose cost the service said.
+   *  `read_cache`: what its service reads again from its cache; null beside a price typed, and while
+   *  none was read. Both left out of a price the page writes itself, as for a row of a service's list. */
+  price: {
+    read_in: number | null; read_out: number | null; read_cache?: number | null;
+    own_in: number | null; own_out: number | null; varies: boolean; paid?: Paid | null;
+  };
   /** The server's own word: read, never worked out again here. */
   free: boolean;
   /** What a hundred of its replies cost, measured; null under 20 replies whose price is known. */
@@ -129,6 +133,13 @@ export interface Ai {
   token_ratio: number | null;
   /** What its whole replies took, by length, as measured; null until one was. */
   reply_tokens: Record<Length, number | null>;
+  /** The share (0 to 1) of what its service's cache could hold of its replies' prompts, by their
+   *  length, that came from it: of all of it while every message is sent, of the card once the oldest
+   *  are left out. Null until one has said it. */
+  reply_cached: Record<Length, number | null>;
+  /** Whether its service answered at each length without a word of its cache: its share is then not
+   *  waiting for a reply, it is not to be known. */
+  cache_silent: Record<Length, boolean>;
   /** What a model that reasons is given on top of the reply for its thinking. */
   thinking_allowance: number;
   thinking_measured: boolean;
@@ -223,12 +234,13 @@ export interface Conversation {
   character?: Character;
   messages?: Message[];
   message_count?: number;
-  /** The facts of its memory in force, as its panel shows them, on a list; an edition that does
-   *  not count them leaves it out, and the window that deletes it does not say them. */
+  /** The facts of its memory in force, as its panel shows them, on a list; left out for a memory
+   *  the Anna edition has not written since it counts them, and the window that deletes the
+   *  conversation then does not say them. */
   fact_count?: number;
   last_message_at?: string | null;
-  /** The moment the list places it by and shows, on a list; an edition that does not say it is
-   *  placed as the server places it (lib/utils, conversationShownAt). */
+  /** The moment the list places it by and shows, on a list: its last message, or its last change
+   *  when it has none, and a reply written again since. */
   active_at?: string;
   /** Part of it could not be read back. Only the Anna edition ever sets it. */
   incomplete?: boolean;
@@ -469,8 +481,10 @@ export interface Spending {
 export interface Per100 { cost: number; n: number; typed: boolean }
 
 /** What `n` replies of an AI whose cost the service said were charged, `ratio` times what its price
- *  shown now makes of them: a service can have a dearer host answer than the one it lists. */
-export interface Paid { ratio: number; n: number }
+ *  shown now makes of them: a service can have a dearer host answer than the one it lists. `read`
+ *  and `written`: the same of what they read, its cache included, and of what they wrote, apart;
+ *  both `ratio` when the replies do not tell the two apart. */
+export interface Paid { ratio: number; n: number; read: number; written: number }
 
 /** [model_id, name, cost, calls, unpriced_calls, free] */
 export type SpendingModelLine = [model_id: string | null, name: string | null, cost: number, calls: number,
@@ -548,9 +562,11 @@ export type TurnState = { revision: number | null } & (
   /** `thinking`: its model has begun to reason; `seconds`: since the turn began. An edition that
    *  does not say them says nothing of either. */
   | { running: true; message_id: string; text: string; thinking?: boolean; seconds?: number }
+  /** `unwritten`: the message a failed turn left as it was, the person's with no reply or the reply
+   *  no new words were written of; none when what came was kept, or where the edition does not say. */
   | {
       running: false;
-      outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue" }) | null;
+      outcome: (TurnFailure & { mode: "send" | "regenerate" | "continue"; unwritten?: string | null }) | null;
       glance?: Outlook["current"] | null;
       spent?: SpentTotal | null;
     });

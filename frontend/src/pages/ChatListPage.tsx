@@ -12,8 +12,7 @@ import { useT } from "@/i18n/useT";
 import { clearDraft, pruneDrafts } from "@/lib/drafts";
 import { describeError } from "@/lib/errors";
 import { personaPlayed } from "@/lib/persona";
-import { PATIENCE_MS } from "@/lib/useTurn";
-import { conversationShownAt, isolated, smallPortrait, timeAgo } from "@/lib/utils";
+import { isolated, smallPortrait, timeAgo } from "@/lib/utils";
 import type { Conversation, ConversationFound, Persona } from "@/types";
 import { BookOpenText, GitBranch, MessagesSquare, Pencil, PenLine, Search, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -85,18 +84,16 @@ export function ChatListPage() {
 
   // The titles and the characters' names are searched here, at once; the messages by the server, which
   // searches two characters or more, once the typing pauses. The previous question is dropped, and one
-  // left unanswered ends as a failure rather than a wait that never ends. A source with no search of
-  // its own leaves the titles and names alone, and its field says so.
+  // left unanswered ends as a failure rather than a wait that never ends.
   const [query, setQuery] = useState("");
   const [searched, setSearched] = useState<Searched | null>(null);
   const typed = query.trim();
-  const asksServer = !!data.conversations.search && Array.from(typed).length >= 2;
+  const asksServer = Array.from(typed).length >= 2;
   useEffect(() => {
-    const search = data.conversations.search;
-    if (!search || !asksServer) return;
+    if (!asksServer) return;
     const asking = new AbortController();
     const timer = setTimeout(() => {
-      search(typed, { signal: asking.signal, within: PATIENCE_MS }).then(
+      data.conversations.search(typed, { signal: asking.signal, within: data.patience }).then(
         (found) => setSearched({ text: typed, found: new Map(found.map((one) => [one.id, one])) }),
         () => {
           if (!asking.signal.aborted) setSearched({ text: typed, failed: true });
@@ -263,7 +260,7 @@ export function ChatListPage() {
                   )}
                   {/* Below sm on the second line, where the title gives way to it, not the name. */}
                   <span className="hidden shrink-0 text-xs text-mist-dim sm:inline">
-                    {timeAgo(conversationShownAt(convo), t)}
+                    {timeAgo(convo.active_at, t)}
                   </span>
                 </div>
                 {renamingId === convo.id ? (
@@ -285,7 +282,7 @@ export function ChatListPage() {
                   <p className="text-sm text-mist @max-[16rem]/row:break-words @max-[16rem]/row:[&_span]:whitespace-normal @max-[16rem]/row:[&>span]:block">
                     <ConversationTitle
                       title={convo.title || t("chatList.newConversationFallback")}
-                      lead={<span className="sm:hidden">{timeAgo(conversationShownAt(convo), t)} · </span>}
+                      lead={<span className="sm:hidden">{timeAgo(convo.active_at, t)} · </span>}
                       tail={` · ${t("chatList.messageCount", { count: convo.message_count ?? 0 })}`}
                     />
                   </p>

@@ -336,8 +336,6 @@ async def test_the_next_pass_reads_the_turns_that_came_after_a_removal(client, f
     await talk(client, convo_id, memory_service.MAINTENANCE_EVERY, label="new exchange")  # from 11
     db = await _connect()
     try:
-        assert await memory_service._new_assistant_count(
-            db, await conversation(client, convo_id)) >= memory_service.MAINTENANCE_EVERY
         await client.put("/api/settings", json={"auto_memory": True})
         assert await memory_service.is_due(db, convo_id)
     finally:

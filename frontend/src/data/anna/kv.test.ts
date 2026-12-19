@@ -2176,6 +2176,37 @@ describe("the cache, and lists", () => {
     expect(Object.isFrozen(again[0].value)).toBe(true);
   });
 
+  test("a value a listing just named is read only when it changed since this page last saw it", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await server(store).storage.set({ key: "doc/k", value: { n: 1 } });
+    const named = async () => (await server(store).storage.list({ prefix: "doc/k" })).items[0];
+    expect((await a.kv.readAt<Doc>(await named()))!.value).toEqual({ n: 1 });
+    expect((await a.kv.readAt<Doc>(await named()))!.value).toEqual({ n: 1 });
+    expect(count(a, "get", "doc/k")).toBe(1);
+    await server(store).storage.set({ key: "doc/k", value: { n: 2 } });
+    const now = await named();
+    expect(await a.kv.readAt<Doc>(now)).toEqual({ value: { n: 2 }, etag: now.etag });
+    await server(store).storage.delete({ key: "doc/k" });
+    expect(await a.kv.readAt<Doc>({ ...now, etag: "another" })).toBeNull();
+  });
+
+  test("a root read in passing is not kept, but for a newer value of one this page holds", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    for (const key of ["doc/held", "doc/passed"]) await server(store).storage.set({ key, value: { n: 1 } });
+    await a.kv.read<Doc>("doc/held");
+    await server(store).storage.set({ key: "doc/held", value: { n: 2 } });
+    const named = new Map((await server(store).storage.list({ prefix: "doc/" })).items.map((item) => [item.key, item]));
+    const twice = async (key: string) => {
+      for (let i = 0; i < 2; i++) await a.kv.readAt<Doc>(named.get(key)!, { passing: true });
+    };
+    await twice("doc/passed");
+    expect(count(a, "get", "doc/passed")).toBe(2);
+    await twice("doc/held");
+    expect(count(a, "get", "doc/held")).toBe(2);
+  });
+
   test("an update from a stale cache keeps what another window wrote", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
@@ -2481,6 +2512,32 @@ describe("the cache, and lists", () => {
     a.calls.length = 0;
     expect(await a.kv.listKeys("docs/")).toHaveLength(500);
     expect(count(a, "list", "docs/")).toBe(2);
+  });
+
+  test("a call nobody waits for any longer is not sent: the next page of a listing, or a read that waits for its place", async () => {
+    const store = new FakeStore();
+    const elsewhere = server(store);
+    for (let i = 0; i < 1_001; i++) await elsewhere.storage.set({ key: `docs/${String(i).padStart(4, "0")}`, value: { n: i } });
+    const a = await windowOn(store);
+    await a.kv.read("doc/other");
+    const refused = { name: "DataError", kind: "network" };
+    let gone = false;
+    a.hook = (call) => void (gone = call === "list");
+    await expect(a.kv.listKeys("docs/", () => gone)).rejects.toMatchObject(refused);
+    expect(count(a, "list", "docs/")).toBe(1);
+    // Forty reads hold every place when the next one comes, and still when it is given up.
+    gone = false;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    a.hook = () => held;
+    const others = Promise.all(Array.from({ length: 40 }, (_, i) => a.kv.read(`slow/${i}`)));
+    while (count(a, "get", /^slow\//) < 40) await wait(1);
+    const waits = expect(a.kv.readAt({ key: "doc/k", etag: "" }, { gone: () => gone })).rejects.toMatchObject(refused);
+    await wait(1);
+    gone = true;
+    release();
+    await Promise.all([others, waits]);
+    expect(count(a, "get", "doc/k")).toBe(0);
   });
 
   test("inBatches runs forty at once, never more", async () => {

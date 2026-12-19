@@ -15,7 +15,7 @@ import { speakingName } from "@/engine";
 import { useT } from "@/i18n/useT";
 import { describeError } from "@/lib/errors";
 import { NO_PERSONA_NAME } from "@/lib/persona";
-import { conversationShownAt, firstCodePoints, mediumPortrait, previewMacros, timeAgo } from "@/lib/utils";
+import { firstCodePoints, mediumPortrait, previewMacros, timeAgo } from "@/lib/utils";
 import type { Character, CharacterWithLore, Conversation } from "@/types";
 import { MessageCircle, Pencil, Star } from "lucide-react";
 import { clsx } from "clsx";
@@ -208,7 +208,7 @@ function CharacterDetail({ id }: { id: string }) {
                         <ConversationTitle title={c.title || t("chatList.untitled")} />
                       </span>
                       <span className="max-w-full shrink-0 text-xs text-mist-dim">
-                        {t("chatList.messageCount", { count: c.message_count ?? 0 })} · {timeAgo(conversationShownAt(c), t)}
+                        {t("chatList.messageCount", { count: c.message_count ?? 0 })} · {timeAgo(c.active_at, t)}
                       </span>
                     </button>
                   ))}

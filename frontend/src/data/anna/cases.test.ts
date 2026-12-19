@@ -1,21 +1,33 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { conversationShownAt } from "@/lib/utils";
 import { DataError } from "../errors";
+import { checkedAssist } from "./assist";
 import { checkedCard, checkedChange, cardOrder, stillAsRead, type CardRoot } from "./characters";
-import { checkedPatch, checkedStart, conversationOrder } from "./conversations";
+import { activeAt, branchMeta, checkedPatch, checkedStart, conversationOrder, storyTitles } from "./conversations";
 import { checkWritable } from "./input";
 import { byFileName } from "./library";
-import { checkedFact, factOrder } from "./memories";
+import * as learning from "./learning";
+import { countedBefore } from "./hostModel";
+import { checkedFact, factCount, factOrder } from "./memories";
+import { CONTEXT_MARGIN, unwritten } from "./model";
+import * as pass from "./pass";
 import { checkedPersona, personaOrder } from "./personas";
 import { checkedWay, overridesField } from "./ways";
+import { WholeCharacters } from "./whole";
 
 // What the server's models refuse and how its queries order, recorded from the server by
 // backend/tests/test_recorded_cases.py, played here against the page's own checks and sorts.
 
 /** The files of backend/tests/cases/ played here rather than by the engine's cases, which leave
  *  out the same ones (src/engine/cases.test.ts). */
-const PLAYED_BY_THE_PAGE = ["input_refusals.json", "list_orders.json", "card_saves.json"];
+const PLAYED_BY_THE_PAGE = [
+  "input_refusals.json", "list_orders.json", "branches.json", "card_saves.json", "memory_rules.json", "learning_rules.json",
+];
+
+/** The functions of other files played here too: how a model's text is made whole and why an
+ *  answer came with nothing written, which this edition does as it reads the host's models (the
+ *  engine's cases leave out the same ones). */
+const FUNCTIONS_PLAYED_BY_THE_PAGE = { "service_rules.json": ["whole_characters", "unwritten"] };
 
 type RecordedCase = { fn: string; name: string; input: Record<string, unknown>; expected: unknown };
 
@@ -34,6 +46,7 @@ const CHECKS: Record<string, (body: unknown) => unknown> = {
   CharacterIn: checkedCard,
   MemoryIn: checkedFact,
   PersonaIn: (body) => checkedPersona(body, false),
+  CardAssistRequest: checkedAssist,
 };
 
 /** What the interface reads of a refusal: that it is one (a 422), its kind and its numbers. */
@@ -59,25 +72,87 @@ function cardSave(stored: string, request: unknown) {
   return { written: true };
 }
 
+/** What one WholeCharacters lets out of each piece, and the half it still holds at the end. */
+function wholeCharacters(pieces: string[]) {
+  const whole = new WholeCharacters();
+  const out = pieces.map((piece) => whole.take(piece));
+  return { out, dropped: whole.held };
+}
+
+/** Why an answer has nothing written, as the interface reads it, or null. */
+function unwrittenOf(text: string, thought: number, stop: string | null) {
+  const error = unwritten({ text, thought, stop });
+  return error === null ? null : { kind: error.kind, ...(error.reason ? { reason: error.reason } : {}) };
+}
+
 /** The ids in the order the page's sort gives them. */
 const sortedIds = <T extends { id: string }>(rows: T[], order: (a: T, b: T) => number) => [...rows].sort(order).map((row) => row.id);
 
 const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   input_refusal: (i) => refusalOf(i.model as string, i.body),
   cards_order: (i) => sortedIds((i.cards as Rows).map((c) => ({ ...c, name: "C" })), cardOrder),
-  conversations_order: (i) => sortedIds(i.conversations as Rows, conversationOrder),
-  // The list's own rule, for an edition whose list does not say active_at.
-  conversation_shown_at: (i) => conversationShownAt(i.conversation as Rows[number]),
+  conversations_order: (i) => sortedIds((i.conversations as Rows).map((c) => ({ ...c, active_at: activeAt(c) })), conversationOrder),
+  conversation_shown_at: (i) => activeAt(i.conversation as Rows[number]),
+  story_titles: (i) => storyTitles(i.conversations as Rows, i.source as string).sort(),
+  branch_meta: (i) => branchMeta(
+    i.meta as Record<string, unknown>, new Map(Object.entries(i.copies as Record<string, string>)), i.ends_on_theirs as boolean,
+  ),
   facts_order: (i) => sortedIds(i.facts as Rows, factOrder),
+  fact_count: (i) => factCount(i.facts as Rows),
   personas_order: (i) => sortedIds(i.personas as Rows, personaOrder),
   library_order: (i) => [...(i.filenames as string[])].sort(byFileName),
   card_save: (i) => cardSave(i.stored as string, i.request),
+  whole_characters: (i) => wholeCharacters(i.pieces as string[]),
+  unwritten: (i) => unwrittenOf(i.text as string, i.thought as number, i.stop as string | null),
+  memory_constants: () => ({
+    MAINTENANCE_EVERY: pass.MAINTENANCE_EVERY, HOLD_BACK: pass.HOLD_BACK, MIN_ANSWER_TOKENS: pass.MIN_ANSWER_TOKENS,
+    MORE_ROOM_TOKENS: pass.MORE_ROOM_TOKENS, CONTEXT_MARGIN,
+  }),
+  pass_due: (i) => pass.passDue(i.messages as Rows, i.memory_position as number | null, i.auto_memory),
+  pass_window: (i) => pass.passWindow(i.messages as Rows, i.writing_id as string | null, i.hold_back as number),
+  left_after_reply: (i) => pass.leftAfterReply(i.left as number),
+  pass_ceiling: (i) => pass.passCeiling(i.own as number | null),
+  second_ask: (i) => pass.secondAsk(
+    i.own as number, i.learned as number, i.left as number | null, i.stop as string | null, i.thought as number,
+    i.wrote as boolean, i.reads as boolean,
+  ),
+  unreadable_kind: (i) => pass.unreadableKind(i.text as string, i.thought as number, i.stop as string | null),
+  memory_failure: (i) => pass.memoryFailure(i.slots as pass.Slots, i.succeeded as pass.Operation | null),
+  reply_lesson: (i) => learning.replyLesson(
+    i.call as { token_ratio: number | null; context_size: number }, i.model as learning.ModelRow, i.current as learning.ModelRow,
+    i.counts as [number, number | null] | null,
+    {
+      estimate: i.estimate as number, length: i.length as string | null, visible: i.visible as string, earlier: i.earlier as learning.Earlier,
+      cache: i.cache as Parameters<typeof learning.replyLesson>[4]["cache"],
+    },
+  ),
+  counted_before: (i) => countedBefore(i.messages as Rows, i.call as { model_id: string; model: string }, i.leaving as string | null),
+  counts_of: (i) => learning.countsOf(i.usage),
+  truncated: (i) => learning.truncated(i as Parameters<typeof learning.truncated>[0]),
+  stood_still: (i) => learning.stoodStill(i.earlier as learning.Earlier, i.prompt as number, i.estimate as number),
+  next_ratio: (i) => learning.nextRatio(i.model as learning.ModelRow, i.sample as number),
+  is_too_long: (i) => learning.isTooLong(i as Parameters<typeof learning.isTooLong>[0]),
+  too_long_figures: (i) => learning.tooLongFigures(i.message as string, i.sent as number | null, i.said as Record<string, unknown> | null),
+  reply_takes_the_room: (i) => learning.replyTakesTheRoom(i.message as string, i.sent as number | null, i.said as Record<string, unknown> | null),
+  lesson: (i) => learning.lesson(
+    i.call as { context_size: number; max_tokens: number | null }, i.current as learning.ModelRow,
+    { message: i.message as string, estimate: i.estimate as number, said: i.said as Record<string, unknown> | null },
+  ),
+  margin_for: (i) => learning.marginFor(i.model as learning.ModelRow, i.window as number),
+  thinking_allowance: (i) => learning.thinkingAllowance(i.model as learning.ModelRow),
+  reply_averages: (i) => learning.replyAverages(i.model as learning.ModelRow),
 };
 
-const loaded = PLAYED_BY_THE_PAGE.map((name) => ({
-  name,
-  cases: (JSON.parse(readFileSync(new URL(`../../../../backend/tests/cases/${name}`, import.meta.url), "utf8")) as { cases: RecordedCase[] }).cases,
-}));
+const casesOf = (name: string) =>
+  (JSON.parse(readFileSync(new URL(`../../../../backend/tests/cases/${name}`, import.meta.url), "utf8")) as { cases: RecordedCase[] }).cases;
+
+const loaded = [
+  ...PLAYED_BY_THE_PAGE.map((name) => ({ name, cases: casesOf(name) })),
+  ...Object.entries(FUNCTIONS_PLAYED_BY_THE_PAGE).map(([name, fns]) => ({
+    name,
+    cases: casesOf(name).filter((c) => fns.includes(c.fn)),
+  })),
+];
 
 describe("the server's recorded cases the page plays", () => {
   it("are found, and every function recorded has its adapter here", () => {
@@ -87,6 +162,32 @@ describe("the server's recorded cases the page plays", () => {
     // Every model the page checks is played.
     const models = new Set(loaded[0].cases.map((c) => c.input.model));
     expect([...models].sort()).toStrictEqual(Object.keys(CHECKS).sort());
+  });
+});
+
+/** Frozen in depth, as the store hands what it keeps to a change. */
+function frozen<T>(value: T): T {
+  if (typeof value === "object" && value !== null) Object.values(Object.freeze(value)).forEach(frozen);
+  return value;
+}
+
+describe("what a reply teaches, on averages kept as the page keeps them", () => {
+  // The cases hold them as the text the server writes; the page keeps the object it reads.
+  const kept = casesOf("learning_rules.json").filter((c) => c.fn === "reply_lesson"
+    && typeof (c.input.current as learning.ModelRow).reply_tokens_avg === "string");
+
+  it("is the same, and nothing given is changed", () => {
+    let played = 0;
+    for (const c of kept) {
+      const current = c.input.current as learning.ModelRow;
+      const averages = learning.replyAverages(current);
+      // One that cannot be read is no object to keep.
+      if (!Object.keys(averages).length) continue;
+      const input = frozen({ ...c.input, current: { ...current, reply_tokens_avg: averages } });
+      expect(ADAPTERS.reply_lesson(input), c.name).toStrictEqual(c.expected);
+      played += 1;
+    }
+    expect(played).toBeGreaterThan(15);
   });
 });
 

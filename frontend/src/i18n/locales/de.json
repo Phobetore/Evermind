@@ -96,7 +96,6 @@
     "factCount_one": "{count} Fakt",
     "untitled": "Ohne Titel",
     "searchPlaceholder": "Titel, Figuren, Nachrichten…",
-    "searchPlaceholder@anna": "Titel, Figuren…",
     "searchingMessages": "Nachrichten werden durchsucht…",
     "noMatch": "Keine Unterhaltung enthält diese Wörter.",
     "noTitleMatch": "Kein Titel und keine Figur enthält diese Wörter.",
@@ -244,6 +243,7 @@
       "capped": "{name} behält eine Obergrenze von {tokens:grouped} Tokens pro Antwort, in all ihren Unterhaltungen: Lange Antworten würden abgeschnitten.",
       "cappedOther": "Antworten werden bei {tokens:grouped} Tokens abgeschnitten, solange ihre Obergrenze nicht aufgehoben ist.",
       "lengthGuessed": "Für eine KI, die noch nicht geantwortet hat, ist die Länge der Antworten angenommen.",
+      "notPlayed": "Eine KI, mit der Sie länger nicht auf diese Spielweise gespielt haben, kann zu hoch geschätzt sein, bis ihre nächsten Antworten da sind.",
       "otherModel": "Anderes Modell…",
       "manage": "KI-Modelle verwalten",
       "switched": "{name} antwortet ab jetzt.",
@@ -329,6 +329,7 @@
         "extractTitle": "Jetzt die letzten Nachrichten lesen: neue Fakten festhalten und die Zusammenfassung aktualisieren",
         "extractButton": "Merken",
         "description": "Fakten, denen die Figur nicht widersprechen darf. Mit jeder Antwort erhält das Modell Ihre angehefteten Fakten immer, die übrigen erst, wenn ihre Nachricht älter ist als die letzten Nachrichten, die es liest, die wichtigsten zuerst, so viele hineinpassen. Heften Sie einen Fakt an, damit er immer mitgeht. Tippen Sie auf einen Fakt, um ihn zu korrigieren: Ein Fakt, den Sie korrigiert oder geschrieben haben, bleibt Ihr eigener, und das Gedächtnis ändert ihn nicht mehr.",
+        "description@anna": "Fakten, denen die Figur nicht widersprechen darf. Mit jeder Antwort erhält das Modell Ihre angehefteten Fakten immer, die übrigen erst, wenn ihre Nachricht älter ist als die letzten Nachrichten, die es liest, die neuesten zuerst, so viele hineinpassen. Heften Sie einen Fakt an, damit er immer mitgeht. Tippen Sie auf einen Fakt, um ihn zu korrigieren: Ein Fakt, den Sie korrigiert oder geschrieben haben, bleibt Ihr eigener, und das Gedächtnis ändert ihn nicht mehr.",
         "pinTitle": "Anheften (immer gesendet)",
         "unpinTitle": "Lösen",
         "messageBadge": "Nachricht {number}",
@@ -398,7 +399,6 @@
     "modelSilent": {
       "title": "Keine Antwort vom Modell.",
       "hint": "Der KI-Server hinter dieser Unterhaltung läuft vielleicht nicht.",
-      "hint@anna": "Es ist vielleicht gerade nicht erreichbar. Versuchen Sie es gleich noch einmal.",
       "settingsLink": "KI-Modelle",
       "retry": "Nochmal"
     },
@@ -588,9 +588,11 @@
       "statusWriting": "Schreibt: {field}…",
       "statusBetween": "Die Karte wird geschrieben…",
       "connectionWait": "Wartet auf die Verbindung… die Karte wird währenddessen weitergeschrieben.",
+      "connectionWait@anna": "Wartet auf die Verbindung…",
       "missing": "Es fehlt noch: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingCut": "Dem Modell ging vor dem Ende der Platz aus. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "missingStopped": "Vor dem Ende gestoppt. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
+      "windowClosed": "Das Fenster, das diese Karte schrieb, wurde vor dem Ende geschlossen oder neu geladen: Die fertigen Felder bleiben erhalten.",
       "missingUnread": "Ein Teil dessen, was die KI geschrieben hat, konnte nicht gelesen werden. Es fehlt: {fields}. Drücken Sie noch einmal auf Generieren, um nur das Fehlende zu schreiben.",
       "allFilled": "Alles ist ausgefüllt: Die KI schlägt nur weitere Lorebook-Einträge vor.",
       "addedLore_one": "Hinzugefügt: {count} Lorebook-Eintrag. Kein Feld wurde geändert.",
@@ -761,7 +763,6 @@
     "valueTooLarge": "Das ist zu groß, um gespeichert zu werden. Kürzen Sie es und versuchen Sie es dann noch einmal.",
     "tooLargeToKeep": {
       "card": "Diese Karte ist zu groß, um gespeichert zu werden. Kürzen Sie ihre längsten Felder, etwa die Beschreibung oder das Szenario.",
-      "greetings": "Die Eröffnungen dieser Karte sind zusammen zu lang, um gespeichert zu werden. Kürzen Sie einige davon, oder entfernen Sie ein paar.",
       "portrait": "Dieses Bild ist zu groß, um gespeichert zu werden. Wählen Sie ein kleineres.",
       "lore_entry": "Ein Lorebook-Eintrag ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
       "lore_entry_keywords": "Der Lorebook-Eintrag mit den Auslösewörtern „{keywords}“ ist zu lang, um gespeichert zu werden. Kürzen Sie seinen Text.",
@@ -778,6 +779,17 @@
     "conflict": "Das wurde gleichzeitig an anderer Stelle geändert. Nichts wurde gespeichert. Versuchen Sie es noch einmal.",
     "schema": "Was hier gespeichert ist, wurde von einer anderen Version von Evermind geschrieben oder kann nicht gelesen werden. Nichts wurde geändert.",
     "unavailable": "Das ist in dieser Ausgabe noch nicht verfügbar.",
+    "windowClosed": "Das Fenster, das diese Antwort schrieb, war zu lange geschlossen, um sie noch einmal zu lesen.",
+    "windowClosedMemory": "Das Fenster, das das Gedächtnis aktualisierte, wurde vor dem Ende geschlossen. Nichts wurde behalten; versuchen Sie es erneut.",
+    "storyIncomplete": "Ein Teil dieser Geschichte konnte nicht gelesen werden. Das Gedächtnis wartet, bis er wieder lesbar ist; nichts wurde geändert.",
+    "modelError@anna": "Das Modell konnte diese Antwort nicht schreiben. Versuchen Sie es gleich noch einmal.",
+    "modelNoCredit@anna": "Sie haben nicht mehr genug Energy für diese Antwort. Sonst geht nichts verloren: Versuchen Sie es erneut, sobald Sie wieder mehr haben.",
+    "modelRateLimited@anna": "Die Modelle von Anna werden gerade zu oft angefragt. Versuchen Sie es gleich noch einmal.",
+    "modelNetworkError@anna": "Das Modell hat zu lange für die Antwort gebraucht, oder die Verbindung zu ihm ist abgebrochen. Versuchen Sie es noch einmal.",
+    "modelOnlyThought@anna": "Das Modell hat seine ganze Antwort mit Nachdenken verbraucht und nichts geschrieben. Versuchen Sie es noch einmal.",
+    "modelWithheld@anna": "Das Modell hat diese Antwort zurückgehalten. Versuchen Sie es noch einmal oder formulieren Sie Ihre Nachricht anders.",
+    "modelNoText@anna": "Das Modell hat nichts geschrieben. Versuchen Sie es noch einmal.",
+    "modelEmpty@anna": "Das Modell hat eine leere Antwort geliefert. Versuchen Sie es noch einmal.",
     "offline": "Dieses Gerät ist offline.",
     "notSent": "Diese Nachricht wurde nicht gesendet. Drücken Sie auf Senden, um sie noch einmal zu schicken.",
     "invalid": "Evermind konnte diese Anfrage nicht verarbeiten: Es fehlen Angaben, oder sie sind ungültig.",
@@ -787,6 +799,9 @@
     "briefTooLong": "Dieser Text ist zu lang für dieses Modell: Mit den Anweisungen des Assistenten, dem, was die Karte schon enthält, und Platz für die Antwort braucht er etwa {needed:grouped} Tokens, und diese KI liest {context:grouped} auf einmal. Kürzen Sie ihn, erhöhen Sie ihren Leseumfang unter KI-Modelle, Erweitert, wenn das Modell mehr verkraftet, oder wählen Sie eine KI, die mehr liest.",
     "cardTooLong": "Was die Karte schon enthält, ist zu lang für dieses Modell: Mit den Anweisungen des Assistenten und Platz für die Antwort braucht es etwa {needed:grouped} Tokens, und diese KI liest {context:grouped} auf einmal. Kürzen Sie die längsten Felder der Karte, erhöhen Sie ihren Leseumfang unter KI-Modelle, Erweitert, wenn das Modell mehr verkraftet, oder wählen Sie eine KI, die mehr liest.",
     "contextTooSmall": "Der Leseumfang dieses Modells ist zu klein für den Kartenassistenten: Seine Anweisungen und Platz für eine Karte brauchen allein etwa {needed:grouped} Tokens, und diese KI liest {context:grouped} auf einmal. Erhöhen Sie ihren Leseumfang unter KI-Modelle, Erweitert, wenn das Modell mehr verkraftet, oder wählen Sie eine KI, die mehr liest.",
+    "briefTooLong@anna": "Dieser Text ist zu lang für das Modell: Mit den Anweisungen des Assistenten, dem, was die Karte schon enthält, und Platz für die Antwort braucht er etwa {needed:grouped} Tokens, und das Modell liest {context:grouped} auf einmal. Kürzen Sie ihn.",
+    "cardTooLong@anna": "Was die Karte schon enthält, ist zu lang für das Modell: Mit den Anweisungen des Assistenten und Platz für die Antwort braucht es etwa {needed:grouped} Tokens, und das Modell liest {context:grouped} auf einmal. Kürzen Sie die längsten Felder der Karte.",
+    "contextTooSmall@anna": "Das Modell liest zu wenig auf einmal für den Kartenassistenten: Seine Anweisungen und Platz für eine Karte brauchen allein etwa {needed:grouped} Tokens, und das Modell liest {context:grouped} auf einmal. Der Assistent kann im Moment keine Karte schreiben.",
     "locked": "Ihre Sitzung ist beendet. Melden Sie sich erneut an.",
     "wrongPassword": "Zugriff verweigert.",
     "tooLarge": "Zu lang für das Passwort, oder ein Reverse-Proxy hat die Anmeldung ohne Längenangabe weitergereicht.",
@@ -1021,6 +1036,11 @@
     "inPlay": "Im Spiel kommt eine Antwort meist in {seconds}\u00a0s (Ihre letzten {count}).",
     "paidMore": "Ihre letzten {count} Antworten haben das {ratio}-Fache dieses Preises gekostet: {service} hat einen teureren Anbieter antworten lassen. Die Schätzungen berücksichtigen das.",
     "paidLess": "Ihre letzten {count} Antworten haben {percent}\u00a0% weniger als dieser Preis gekostet. Die Schätzungen berücksichtigen das.",
+    "cachedLess": {
+      "short": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten kurzen Antworten zu urteilen. Die Schätzungen berücksichtigen das.",
+      "medium": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten mittellangen Antworten zu urteilen. Die Schätzungen berücksichtigen das.",
+      "long": "Solange die KI die ganze Geschichte erneut liest, werden etwa {percent}\u00a0% davon günstiger berechnet, nach Ihren letzten langen Antworten zu urteilen. Die Schätzungen berücksichtigen das."
+    },
     "listedByOpenRouter": "Von OpenRouter angegebener Preis; der Anbieter, der antwortet, kann mehr berechnen.",
     "empty": {
       "title": "Noch keine KI",
@@ -1303,9 +1323,12 @@
     "title": "Spielweisen",
     "summary": {
       "light": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam: für eine kleine KI oder ein knappes Budget.",
+      "light@anna": "Kurze Antworten, liest die letzten 16 Nachrichten erneut, Erinnerungen aufs Wesentliche beschränkt. Schnell und sparsam.",
       "balanced": "Antworten von 1 bis 3 Absätzen, liest die letzten 24 Nachrichten erneut. Die ursprüngliche Einstellung von Evermind, Zahl für Zahl.",
       "immersive": "Lange Antworten, liest die letzten 60 Nachrichten erneut, mehr Erinnerungen. Für KIs, die viel auf einmal lesen.",
-      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten."
+      "immersive@anna": "Lange Antworten, mehr Erinnerungen. Liest die letzten 60 Nachrichten erneut, so viele davon, wie die KI auf einmal lesen kann.",
+      "maximum": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten und bei einer kostenpflichtigen KI am teuersten.",
+      "maximum@anna": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann. Lange Antworten, reichhaltige Erinnerungen. Am treuesten, mit dem höchsten Verbrauch an Energy."
     },
     "defaultTag": "Standard",
     "modified": "Geändert",
@@ -1319,6 +1342,7 @@
       "reading": "die letzten {count:grouped} Nachrichten",
       "reading_one": "die letzte Nachricht",
       "readingAll": "die ganze Geschichte",
+      "readingAll@anna": "die ganze Geschichte (so viel die KI auf einmal lesen kann)",
       "reminders": {
         "essential": "Erinnerungen aufs Wesentliche beschränkt",
         "normal": "normale Erinnerungen",
@@ -1404,11 +1428,13 @@
       "referenceSome_one": "Für eine Geschichte ab {count:grouped} Nachricht: so viel liest diese Spielweise erneut.",
       "priceNow": "Beim jetzigen Stand dieser Geschichte; der Preis wächst mit ihr.",
       "guessedLength": "Die Länge der Antworten ist angenommen, bis die ersten Antworten dieser KI sie gemessen haben.",
+      "notPlayed": "Eine Spielweise, die Sie mit dieser KI länger nicht gespielt haben, kann zu hoch geschätzt sein, bis ihre nächsten Antworten da sind.",
       "noAi": "Fügen Sie eine KI hinzu, um zu sehen, was sie lesen würde.",
       "untold": "{name} sagt nicht, wie viel sie auf einmal liest: Was sie erneut lesen würde, lässt sich nicht zeigen.",
       "askedOnly": "Liest bis zu {count:grouped} Nachrichten erneut.",
       "askedOnly_one": "Liest bis zu {count:grouped} Nachricht erneut.",
-      "askedAll": "Liest die ganze Geschichte erneut."
+      "askedAll": "Liest die ganze Geschichte erneut.",
+      "askedAll@anna": "Liest die ganze Geschichte erneut, so viel die KI auf einmal lesen kann."
     },
     "chip": {
       "aria": "Spielweise: {label}. Ändern.",

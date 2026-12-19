@@ -27,10 +27,9 @@ interface Result {
   copying?: boolean;
 }
 
-/** The oldest card read from a file of this same text. None when the source cannot tell, or cannot
- *  be asked now: the file is then imported as any other. */
+/** The oldest card read from a file of this same text. None when the source cannot be asked now: the
+ *  file is then imported as any other. */
 async function alreadyHere(read: ReadCard): Promise<Found | null> {
-  if (!data.characters.sameCard) return null;
   const found = await data.characters.sameCard(read.original.text).catch(() => []);
   return found[0] ?? null;
 }

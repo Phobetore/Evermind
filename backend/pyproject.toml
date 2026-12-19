@@ -56,6 +56,9 @@ asyncio_mode = "auto"
 # function-scoped, so each test and its fixtures share one event loop.
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# Past this many seconds a test that hangs says where it waits (with tests/hangs.py), and goes on.
+# The slowest takes some 7, and four times that on a busy machine.
+faulthandler_timeout = 120
 
 [tool.ruff]
 line-length = 100

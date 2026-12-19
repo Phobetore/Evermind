@@ -4,8 +4,10 @@
  *  more than a day old by the server's clock, which an attempt never is (it gives up after
  *  twenty minutes), and only after the root that could name it was read, after the listing. */
 import { finishDeleting, type CardRoot } from "./characters";
+import { pageShown, serverMs, serverNow, told as clock } from "./clock";
+import { now } from "./host";
 import * as kv from "./kv";
-import type { StoredMemory } from "./memories";
+import { readMemory } from "./memories";
 import { opened, keys } from "./schema";
 import * as story from "./story";
 
@@ -18,54 +20,12 @@ const TEN_MINUTES = 10 * MINUTE;
 /** `meta/swept`: when the last sweep ended, and when the one under way started. */
 type Swept = { last?: string; started?: string };
 
-/** A time as the server writes it (`2026-11-10T21:07:27.354102`, no zone), in milliseconds; null
- *  for anything else. Never compared with the device's clock: only with another of the server's. */
-function timeOf(at: unknown): number | null {
-  if (typeof at !== "string") return null;
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?$/.exec(at);
-  if (!m) return null;
-  const ms = m[7] ? Number(m[7].padEnd(3, "0").slice(0, 3)) : 0;
-  const time = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], ms);
-  return Number.isFinite(time) ? time : null;
-}
+const timeOf = serverMs;
 
 const kindOf = (error: unknown) => (error as { kind?: unknown } | null)?.kind;
 
-/** The latest date of the listing of `meta/`: what the server wrote last there, so never later than
- *  its time now. A sweep that starts from it is late, never early. */
-async function latestOfMeta(): Promise<string> {
-  let latest: string | null = null;
-  for (const item of await kv.listKeys("meta/")) {
-    const time = timeOf(item.updated_at);
-    if (time !== null && (latest === null || time > timeOf(latest)!)) latest = item.updated_at;
-  }
-  if (latest === null) throw new Error("The server's time could not be told.");
-  return latest;
-}
-
-/** How the server's time was told: read from the clock just written (`exact`), from the latest date
- *  under `meta/` because a full storage refused the clock (`full`), or from that same date because
- *  the clock was written but its date could not be read (`unread`). */
-type Told = "exact" | "full" | "unread";
-
-/** The server's time, and how it was told. */
-async function clock(): Promise<{ at: string; told: Told }> {
-  try {
-    await kv.update<{ n: string }>(keys.clock, () => ({ n: kv.unique() }), { create: true });
-    const line = await kv.listed(keys.clock);
-    if (line && timeOf(line.updated_at) !== null) return { at: line.updated_at!, told: "exact" };
-    return { at: await latestOfMeta(), told: "unread" };
-  } catch (error) {
-    if (kindOf(error) !== "storage_full") throw error;
-  }
-  return { at: await latestOfMeta(), told: "full" };
-}
-
-/** The server's time: `meta/clock` written with a value it never held, and its date read back by a
- *  listing. A full storage refuses the write: the latest date under `meta/` then stands for it. */
-export async function serverNow(): Promise<string> {
-  return (await clock()).at;
-}
+/** The server's time, told by the clock (see clock.ts). */
+export { serverNow };
 
 /** Less than `ms` before `now`, or after it: a date the server's clock cannot place is too recent
  *  to act on. */
@@ -113,7 +73,7 @@ async function sweeping(now: string, count: Count): Promise<void> {
   const at = timeOf(now);
   if (at === null) throw new Error(`${now} is not a time of the server.`);
   const listed: Record<string, kv.Listed[]> = {};
-  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "fs/", "lore/", "card/", "notes/", "media/"]) {
+  for (const prefix of ["c/", "char/", "per/", "f/", "t/", "m/", "v/", "fs/", "ff/", "lore/", "card/", "notes/", "greet/", "media/", "ta/"]) {
     listed[prefix] = await kv.listKeys(prefix);
   }
   const aged = (items: kv.Listed[]) => items.filter((item) => old(item, at));
@@ -143,11 +103,21 @@ async function sweeping(now: string, count: Count): Promise<void> {
     if (await story.removeStory(id)) count.n++;
   }));
 
-  // 3. A memory or a turn without its conversation, the conversation looked for right before. Taken
-  // only as it was listed: changed since, something is writing it.
+  // 3. A memory or a turn without its conversation, the conversation looked for right before; and
+  // a card the assistant wrote, with the stop asked for it, which nothing reads once its editor has
+  // its draft. Taken only as it was listed: changed since, something is writing it.
+  const cards = (item: kv.Listed) => item.key.startsWith("t/assist/");
   await kv.inBatches(aged([...listed["f/"], ...listed["t/"]]).map((item) => async () => {
-    if (await kv.exists(keys.story(ownerOf(item.key)))) return;
+    if (!cards(item) && (await kv.exists(keys.story(ownerOf(item.key))))) return;
     await drop(item.key, count, item.etag);
+  }));
+
+  // 3b. What the person had written when a card began, in slices of a set its root does not name,
+  // the root read now; all of them when the root is gone.
+  await kv.inBatches([...byOwner(aged(listed["ta/"]))].map(([id, slices]) => async () => {
+    const got = await kv.read<{ existing?: { set?: unknown } | null }>(keys.assist(id));
+    const set = got?.value.existing?.set;
+    await kv.inBatches(slices.filter((slice) => slice.key.split("/")[2] !== set).map((slice) => () => drop(slice.key, count)));
   }));
 
   // 4. Pages the record does not name, read now; all of them when there is no record. A record
@@ -161,25 +131,41 @@ async function sweeping(now: string, count: Count): Promise<void> {
     await kv.inBatches(pages.filter((page) => !named.has(page.key)).map((page) => () => drop(page.key, count)));
   }));
 
-  // 5. The lines of summaries the memory does not name, then the slices of a card that are not of
-  // the sets it names, each against its root read now.
-  await kv.inBatches([...byOwner(aged(listed["fs/"]))].map(([id, lines]) => async () => {
-    const got = await kv.read<StoredMemory>(keys.memory(id));
-    const rows: unknown[] = got ? got.value.rows : [];
-    // A line that cannot be read names nothing, as the memory reads it.
-    const named = new Set(rows
-      .filter((row): row is { p: number; k: string } => isObject(row) && Number.isInteger(row.p) && typeof row.k === "string")
-      .map((row) => keys.summary(id, row.p, row.k)));
-    await kv.inBatches(lines.filter((line) => !named.has(line.key)).map((line) => () => drop(line.key, count)));
+  // 4b. Leaves of versions no message names: each found by the position its name starts with, in
+  // the tail or in the page that holds it, read now; all of them when there is no record.
+  await kv.inBatches([...byOwner(aged(listed["v/"]))].map(([id, leaves]) => async () => {
+    const got = await kv.read<story.Story>(keys.story(id));
+    const named = got ? await story.versionsNamed(id, got.value, leaves.map((leaf) => leaf.key)) : new Set<string>();
+    // A record that cannot be read names what it may: its leaves are left.
+    if (named === null) return;
+    await kv.inBatches(leaves.filter((leaf) => !named.has(leaf.key)).map((leaf) => () => drop(leaf.key, count)));
   }));
-  const slices = aged([...listed["lore/"], ...listed["card/"], ...listed["notes/"]]);
+
+  // 5. The lines of summaries the memory does not name, in its root or in its slices, and the
+  // slices of a set it does not name; then the slices of a card that are not of the sets it names,
+  // each against its root read now. A memory whose slices cannot be read names what it may: its
+  // lines are left.
+  const ofMemories = byOwner(aged([...listed["fs/"], ...listed["ff/"]]));
+  await kv.inBatches([...ofMemories].map(([id, under]) => async () => {
+    const got = await readMemory(id);
+    const sets = new Map((got?.root.sliced ?? []).map((s) => [s.set, s.count]));
+    const lost = got?.lost ?? false;
+    const named = new Set((got?.memory.rows ?? []).map((row) => keys.summary(id, row.p, row.k)));
+    const unnamed = under.filter((item) => {
+      if (!item.key.startsWith("ff/")) return !lost && !named.has(item.key);
+      const [, , set, n] = item.key.split("/");
+      return !(Number(n) < (sets.get(set) ?? 0));
+    });
+    await kv.inBatches(unnamed.map((item) => () => drop(item.key, count)));
+  }));
+  const slices = aged([...listed["lore/"], ...listed["card/"], ...listed["notes/"], ...listed["greet/"]]);
   await kv.inBatches([...byOwner(slices)].map(([id, under]) => async () => {
     const got = await kv.read<CardRoot>(keys.character(id));
     const setOf = (kind: string) => {
       const pointer = got?.value[kind];
       return isObject(pointer) && typeof pointer.set === "string" ? pointer.set : null;
     };
-    const sets = { lore: setOf("lore"), card: setOf("card"), notes: setOf("notes") } as Record<string, string | null>;
+    const sets = { lore: setOf("lore"), card: setOf("card"), notes: setOf("notes"), greet: setOf("greet") } as Record<string, string | null>;
     const unnamed = under.filter((slice) => {
       const [kind, , set] = slice.key.split("/");
       return sets[kind] !== set;
@@ -269,7 +255,7 @@ export function startSweep(): void {
   if (started || typeof document === "undefined") return;
   started = true;
   const run = () => {
-    lastStart = Date.now();
+    lastStart = now();
     kv.later(async () => {
       await opened();
       await sweepIfDue();
@@ -277,7 +263,9 @@ export function startSweep(): void {
   };
   run();
   document.addEventListener("visibilitychange", () => {
-    const since = Date.now() - lastStart;
+    // What the device did while the page was hidden is not known: its clock may have been set.
+    if (document.visibilityState === "visible") pageShown();
+    const since = now() - lastStart;
     // A clock set back makes nothing younger.
     if (document.visibilityState === "visible" && (since >= HOUR || since < 0)) run();
   });

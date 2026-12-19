@@ -25,11 +25,14 @@ frontend/  Vite + React 19 + Tailwind v4, a single-page app routed by hash
   src/router.tsx   the routes, which live after the "#" of the address
   src/data/        contract.ts: what the interface asks of its data source
                    http/: the calls to the server, and what the browser keeps
-                   index.ts: `data`, the one door to both
+                   anna/: the browser edition's, which does in the page what the server does
+                   index.ts: `data`, the one door to the edition built
+  src/engine/      the prompt engine's copy in TypeScript (see "Recorded cases")
   src/lib/cards.ts Character Card V2 codec (JSON + PNG "chara" chunk), in the browser
   src/components/  layout/Access.tsx keeps the pages behind the access password
   src/i18n/        homemade i18n: JSON dictionaries + useT() hook (en, fr, de, es)
   e2e/             Playwright tests, run against the real server
+  e2e-anna/        the browser edition's, run with no server
 library/   starter cards shipped with the repo
 data/      SQLite database + uploaded media + evermind.log (created at first run,
            never committed)
@@ -111,7 +114,10 @@ cd frontend && npm run test:e2e                 # a real browser, both sizes
 
 CI runs all of them. The backend suite covers the whole API through mocked
 providers, so it never needs a model or a network, and no test reads your `.env`
-or the password in your environment.
+or the password in your environment. A test of it that has run for two
+minutes says where it waits, among the dots, and goes on: the stack of each
+thread (`faulthandler_timeout`), then its name and what each of its asynchronous
+tasks awaits (`backend/tests/hangs.py`).
 
 `npm run test:e2e` builds the interface into `frontend/dist-e2e`, never
 `frontend/dist`, so a run cannot replace the interface of an Evermind you are
@@ -145,20 +151,47 @@ can move the buttons from under the click.
 
 The browser edition's store has a storm (`frontend/src/data/anna/storm.test.ts`):
 three windows on one fake host, operations drawn from a seed, answers lost,
-windows stopped dead, and what must hold checked at the end. `npm test` plays 200
-seeds, in under a minute. Before a change to the store is merged, play 5,000:
+windows stopped dead, and what must hold checked at the end. It plays the replies
+too: windows send (now and then a message sent again under its id), ask for new
+versions and more of a reply, stop, open a conversation and follow its reply,
+choose a version, ask the memory to remember or condense, and have a card
+written; some replies start to repeat themselves, and some that are asked to go on
+first say their end again, with another window looking on; windows close or reload in
+the middle of a reply, phones sleep, two tabs share a window, each device keeps its
+own clock, set again now and then, and odd seeds give some windows slow links. Once
+everything settled, a fresh window opens each conversation, as a person coming back
+would, and the storm checks that each reply is kept once and stays, that no turn is
+paid twice or two at once, that a refused message keeps nothing, that no memory tells
+of words the story no longer says, that no turn or lease is left taken, that no two
+passes are paid at once, that every call to a model has its mark, that a live turn is
+never taken over, that what another window is shown never goes back, that a reply
+that repeats itself is kept with the first time of its repeat and says it was
+stopped, that more of a reply never says that reply's end twice, that a reply follows
+the line it answers and leaves no message before it waiting, that the list counts the
+facts each conversation's panel shows, that a search finds what the stories say, that a
+card is found by the file it was read from, and that a stop is never refused for a race.
+
+`npm test` plays 100 seeds, in under a minute. Before a change to the store or to
+the replies is merged, play 5,000, with slow links on odd seeds and then with fast
+links everywhere. 5,000 seeds take about twenty-five minutes here, and a run stops
+at twenty, so each 5,000 is played in two parts of 2,500: `STORM_FROM` names the
+first seed of a part.
 
 ```bash
-cd frontend && STORM_SEEDS=5000 npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
+cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
 ```
 
-That takes about ten minutes here, twenty at most: past twenty it stops and says
-how many seeds it played. `STORM_FROM` names the first seed, to play them in
-parts (`STORM_FROM=2501 STORM_SEEDS=2500`). A seed that fails is played again
-alone with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
-storm. Each run ends by saying how many conversations had a memory pass land
-between the two writes of a cut: there the memory is checked after the next
-opening has mended it.
+A run cut at twenty minutes is no pass: it fails on "every seed asked for was
+played", and says how many it played. A seed that fails is played again alone
+with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
+storm. A run of 100 seeds or more ends by saying how many conversations had a
+memory pass land between the two writes of a cut, how many replies were sent,
+taken over by another page, stopped for repeating themselves, continued after
+saying their end again or shown to another window as they said it, and how many
+passes of the memory were paid, and fails if no seed did each of these.
 
 ## The browser edition
 
@@ -169,7 +202,7 @@ services, keys, access password, update check or spending: the platform brings
 its own models and accounts, and updates the app itself. Which edition a build
 is gets chosen once, in `vite.config.ts`, and the other one's code never reaches
 the bundle. Its sentences do: the language files are shared, so the self-hosted
-bundle carries the browser edition's `@anna` sentences too, about 11 kB.
+bundle carries the browser edition's `@anna` sentences too, about 14 kB.
 
 ```bash
 cd frontend && npm run build:anna               # into frontend/dist-anna
@@ -181,13 +214,132 @@ fake of the platform's SDK (`vite.fake-sdk.config.ts`, from `frontend/e2e-anna/`
 at the address the page imports it from, and serves the folder with
 `vite preview` on `E2E_ANNA_PORT` (3097 by default). The fake keeps the store in
 the page's `localStorage`, so a reload finds it, and every test has a browser
-context, so a store, of its own: the files run side by side, in well under a minute.
+context, so a store, of its own: the files run side by side, in under two minutes.
 A test sets up its data through the edition's own store, in `seed.html` on the
 same origin (`seed` in `e2e-anna/fixtures.ts`), never by clicking. CI runs the
 suite as "Anna edition".
 
-It does not write a reply yet: Send, the pen, the card assistant and the
-automatic memory wait for the plan that brings the platform's models.
+A story is played there as on a server: it starts on the opening shown, its persona
+changes in the panel, it is branched, searched, remembered and played by the same
+ways, and the same screens show it. What this edition has not is not drawn at all,
+rather than drawn with nothing behind it: its source has no `data.connections`,
+`data.spending`, `data.access` nor `data.updates`, which each screen asks for first.
+`src/i18n/browserEdition.test.ts` names the sentences that edition never shows, by
+what keeps each away, and fails on any other that speaks of My AIs, a server, one AI
+among several, a price, a payment or credits; `e2e-anna/languages.spec.ts` opens the
+screens in the four languages, at 390 and 320 px, and holds them to the same words. A
+wording of its own whose common sentence says none of those words is named in the first,
+with what that sentence says wrong: whichever is taken away, a test fails.
+
+It writes its replies through the platform's agent sessions. A turn takes its
+conversation's root in the store (`t/{id}`), opens a session for its prompt and
+stores it before the turn is sent, reads the reply as it streams, and writes the
+words so far into the root as it beats. A window closed or reloaded in the middle
+leaves the host writing on: the next window, or the same one reloaded, reads the
+rest back from the host (the run's status, its frames, then the session's
+history) and never asks the model twice. What can no longer be read back is kept
+as far as it had come, marked cut short; when nothing had, the root names the message the turn
+left as it was, and the page says so for as long as that message is the newest. The root carries the words as they came,
+how long the turn has run and whether its model reasons: every window works out the
+same text from them, so that more of a reply is held back until what it says again of
+that reply is known, and a reply that repeats itself, stopped at the host where it is
+seen to, is never shown looping by the window that takes it over. The rules are the
+server's, recorded in `backend/tests/cases/service_rules.json` and answered by
+`frontend/src/engine/service.ts`. Regenerate keeps every version; continue,
+stop, edit and send again, the pen and the card assistant all work, and so does
+the memory: a pass once eight replies are unread, Remember and Condense by hand, each under
+a lease in the store, so that two passes are never paid at once. A memory pass is
+a plain call to the platform's models, and a card and the pen plain streams: a
+card whose window goes keeps the fields that were complete. A card's answer is read
+and ends as on a server, what follows a part that cannot be read kept and the entry
+being typed left to the person, by the rules recorded in
+`backend/tests/cases/card_draft.json` and answered by `frontend/src/engine/cardJob.ts`.
+What the device keeps of a card under way shares one value of the store with the
+drafts (`dev/all`, 200 kB for them all), so the lorebook it was told of is kept as a
+short hash of each entry's keywords. The pen goes on from
+what is typed, has the server's room and its stop, and its stream is closed at the
+first repeat, or where it begins the character's line, which this host cannot be
+asked to stop at.
+
+What a turn teaches of its model is kept under the name of the one served (`hm/{name}`) and
+read by the next turn, as a server reads its AI's row. The end of a session's turn counts no
+thinking: that a model reasons is learned from what the platform says as the turn begins, or
+from the `<think>` it wrote, however the turn ends. Only a whole reply says which model was
+served. With none kept, or one cut short or stopped for repeating itself, the next turn is built
+for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
+next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
+pass keep nothing that names their model, so they always teach both the one served and the one
+their next ask is built for. The host counts the thinking only when it can: a room that ran out
+before a word was written shows it too. A server sends a model that reasons no ceiling, and so
+does a reply or the pen here; a card is given what the window leaves, up to the most a plain call
+may write (`COMPLETE_MAX`), and a pass the room of its second ask. The platform weighs a request
+by the most it may write, one with no ceiling by the most its model can: any of them refused for
+its price before a word is asked once more, under a ceiling. A card and a pass then have their
+ordinary room. A reply has its way's, or what its prompt keeps for it when the way sets none, and,
+for a model known to reason, what its thinking was measured to take, up to what the window leaves;
+the pen of such a model has a reply's. When that model still does nothing but think, the same ask
+would be paid for at each try: the person is told that more Energy is needed, not to try again.
+
+A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
+without a frame. No frame of one says that its model reasons: one known to is given five minutes
+for its first word. Stopped, either ends there and then, whatever it waits for.
+
+A turn's root that is broken, or written by hand, is read as one with no turn: its story opens, and
+the next turn takes its place.
+
+What a row of a list says is in the metadata of its key, written with every write of
+that key, as the platform wipes what a write leaves out: a conversation's line
+(`c/{id}`, with the moment a reply was last written again, which no message says) and
+how many facts its memory holds (`f/{id}`). The list of conversations is then a
+listing of each, however many there are, and reads no story and no memory; a memory
+last written before it said so is listed without its count. A branch is numbered
+among the titles of its story, listed as it is written, one branch at a time in a
+page; what the server answers for these is recorded in
+`backend/tests/cases/branches.json` and `list_orders.json`. No write covers two keys: the
+windows of one browser take turns by a lock of the browser (`navigator.locks`). A branch whose
+lock is refused, or does not come within ten seconds, is written all the same: then, and from two
+devices at the same moment, one number may be given twice.
+
+The messages are searched without an index, as on a server, by the same rule
+(`frontend/src/engine/messageSearch.ts`, held to the server's by
+`backend/tests/cases/message_search.json`): each story in the order of the list, eight
+at once, from its newest page back, and no further than the message found. The first
+search reads every root and the closed pages it comes to. What it read stays in memory
+(`src/data/anna/search.ts`), 16 million characters of it at most, the first stories of
+the list kept rather than the last, for as long as a root's etag in the listing is the
+one it was read under: the next letter typed costs two listings. A search given up, by
+that letter or by leaving the page, sends nothing it had still to ask for. A word found
+nowhere but at the start of the oldest of fifty conversations, 3.3 MB of them, takes 60
+reads the first time, none the second. A file imported again is known from the metadata
+of its card's key (`char/{id}`), which says the length and the SHA-256 of the text the
+card was read from: only a card that can be the same is read and compared.
+
+A conversation in sight that nobody touches asks the platform nothing on a timer, where
+the self-hosted page glances at its server every five seconds: each glance would be a
+listing of the storage. A reply begun in another window, or on another device, is seen,
+and followed from there, when the page is come back to, not before
+(`e2e-anna/two-devices.spec.ts`).
+
+What it does not do yet:
+
+- **Choose a model.** It asks for one default, named in one place (`DEFAULT_MODEL` in
+  `src/data/anna/model.ts`). The platform does not say how much that model reads at
+  once: it is counted at 16,384 tokens (`HOST_WINDOW`), and the ways say how many
+  messages are reread, never pages, a capacity or a price.
+- **Count what is spent.** A reply's credits are the platform's to tell; there is no
+  Spending.
+- **Export to the self-hosted edition.** A card is exported to a file and imported from
+  one, in both; conversations, personas and settings stay where they are.
+
+The suite plays the replies against a stand-in of the host's models
+(`src/data/anna/fake/model.ts`) that writes by the host's clock, so a turn goes
+on while no page reads it. `e2e-anna/fixtures.ts` gives `scriptModel` (what the
+stand-in answers next, for each kind of call), `openTab` (another tab, as another
+window or as the same one), `closeWindow` (a window closed, the host's clock
+moved on before the next one opens), `keep` (how long the host keeps what can be
+read back) and `later`. Before a change to the replies is merged, play the storm
+at 5,000 seeds with the four commands under Tests: seeds 1 to 2,500 and 2,501 to
+5,000, each with slow links on odd seeds and then with fast links everywhere.
 
 ## Main API surface
 
@@ -239,7 +391,16 @@ automatic memory wait for the plan that brings the platform's models.
   anything is written through the API
 - Beside `per100`, each AI carries `price.paid` (what its replies were charged
   against the price it shows, once their service has reported that for 5 of
-  them), `speed` (how long its replies take in play) and `thinking_tokens`.
+  them: `ratio` in all, `read` for what they read, `written` for what they wrote,
+  both the same as `ratio` when the replies do not tell the two apart),
+  `price.read_cache` (the price of what its service reads again from its cache;
+  `null` when the service lists none, or beside a price typed), `reply_cached`
+  (for each length of reply, the share, 0 to 1, of what that cache could hold
+  that came from it: of all the prompt while every message is sent, of the card
+  once the oldest are left out; `null` until a reply of that length has said
+  it), `cache_silent` (whether its service answered at each length without a word
+  of its cache), `speed` (how long its replies take in play) and
+  `thinking_tokens`.
   `POST /api/models/{id}/benchmark` answers `first_token_seconds`,
   `thinking_seconds`, `total_seconds`, `tokens_per_s` (the thinking counted),
   `tokens`, `thought_tokens` and `cost`. `GET /api/spending/export.csv?sheet=1`
@@ -498,10 +659,12 @@ smaller because the stop must see a loop inside it: the loops measured, the fake
 closed before its end from some 470 to 480. At 300 the ceiling would end them first and the box
 would be given them. Only `max_tokens` changes in what is sent; the story is the one a reply
 reads. `chat_service.read_pen` reads the stream as a turn does (every `REPEAT_CHECK_CHARS` and
-once at the end, `cut_repeat`), closes it at the first repeat and gives the box what the pen added
-before it. With a start typed, the text looked at is the start and the pen's words joined as the
-page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen that
-wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling.
+once at the end, `pen_stopped_at_repeat`), closes it at the first repeat and gives the box what the
+pen added before it. With a start typed, the text looked at is the start and the pen's words joined
+as the page joins them, and only what the pen adds can be cut. Fewer than three words kept is a pen
+that wrote nothing (`model_empty`). The call's row says `cut`, as for a pen cut at its ceiling. The
+room, the stop and how a pen ends (`pen_outcome`) are recorded in `service_rules.json`, and the
+browser edition answers them alike.
 
 A known limit of the room: a pen that says a passage again only a few times and ends on its own,
 which the detector does not see (the last of the known limits below), is bounded by the room
@@ -807,8 +970,14 @@ case against Python, which is the reference. `frontend/src/engine/cases.test.ts`
 runs it against the engine's TypeScript copy in `frontend/src/engine/`, through
 `index.ts`, its only door, and fails when a recorded function has no adapter or
 a function of `index.ts` is reached by none. So a rule changed in Python and not
-in TypeScript fails `npm test` once the cases are regenerated. Nothing in the
-interface calls that copy yet, so it is not in the build.
+in TypeScript fails `npm test` once the cases are regenerated. Both editions draw
+with that copy (a way's figures, an estimate, a search in a story), and the browser
+edition runs on it: its prompts, its turns, its memory and its cards. What that
+edition answers of the server's rules outside the engine (what a body is refused for,
+how a list is ordered, what a reply teaches of its model) is played from the same
+files by `frontend/src/data/anna/cases.test.ts`. What a reply teaches of a cache
+(`cache`, in `replyLesson`) is for now played there alone: the platform says
+nothing of one, so a turn of that edition gives none.
 
 The two engines owe each other the same answer on typed input, and on anything a
 model answers. Typed input is what the server stores: the header of
@@ -908,6 +1077,11 @@ fallback, so it has to be complete, and the others carry exactly its keys:
 render as nothing at all rather than as an error. Interpolation placeholders
 (`{count}`, `{name}`) and card macros (`{{char}}`, `{{user}}`) must survive
 translation untouched.
+
+A sentence that is not true in the browser edition has that edition's own beside it,
+under `<key>@anna`, in the four languages: it is read there in place of the common one
+(`variantOf`), and never in the self-hosted edition. One is kept only for a sentence
+the browser edition shows (`src/i18n/browserEdition.test.ts` names those it never does).
 
 A sentence given a number as `{count}` can have a form for each plural category
 of its language, as `Intl.PluralRules` names them, under `<key>_one` and the like
