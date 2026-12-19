@@ -632,7 +632,9 @@ export function ChatSidePanel({
   return (
     <aside
       // Opaque over the conversation on a phone, where blur is unreliable; a column beside it from md.
-      className="fixed inset-0 z-40 flex flex-col gap-5 overflow-y-auto border-ink-700 bg-ink-900 p-5 animate-rise md:static md:w-80 md:shrink-0 md:border-l md:bg-ink-900/70 md:animate-fade"
+      // Side margins that do not grow with very large text: on a small phone they would take the
+      // room its words need.
+      className="fixed inset-0 z-40 flex flex-col gap-5 overflow-y-auto border-ink-700 bg-ink-900 px-[min(1.25rem,20px)] py-5 animate-rise md:static md:w-80 md:shrink-0 md:border-l md:bg-ink-900/70 md:animate-fade"
       style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
       // Not from a box being typed in, whose words would go with the panel.
       onKeyDown={(e) => e.key === "Escape" && !(e.target as Element).matches("input, textarea") && onClose()}
@@ -649,7 +651,8 @@ export function ChatSidePanel({
           <Avatar
             name={character.name}
             src={smallPortrait(character)}
-            className="h-12 w-12 shrink-0 text-lg"
+            // No larger under very large text: beside it, the name and what it is need the room.
+            className="size-[min(3rem,48px)] shrink-0 text-lg"
           />
           <div className="min-w-0">
             <h3 className="break-words font-display font-semibold leading-tight group-hover:text-ember-300">
@@ -846,10 +849,11 @@ export function ChatSidePanel({
         {shown.src !== null && (
           <button
             type="button"
-            className="btn btn-ghost mt-3 w-full !py-1.5 text-xs"
+            // On two lines rather than past its edge, under very large text.
+            className="btn btn-ghost mt-3 w-full whitespace-normal !py-1.5 text-xs"
             onClick={() => onOpenDisplay("strength")}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
             {t("chat.wallpaper.adjust")}
           </button>
         )}
@@ -869,7 +873,8 @@ export function ChatSidePanel({
 
       <div>
         <div className="mb-1.5 flex items-center gap-2">
-          <Megaphone className="h-3.5 w-3.5 text-ember-400" />
+          {/* At its full size beside a heading of three words, under very large text. */}
+          <Megaphone className="h-3.5 w-3.5 shrink-0 text-ember-400" />
           <span id={directiveTitle} className="ui-label">{t("chat.panel.directive.title")}</span>
         </div>
         <p className="mb-2 text-xs leading-relaxed text-mist-dim">
@@ -885,7 +890,7 @@ export function ChatSidePanel({
           placeholder={t("chat.panel.directive.placeholder")}
         />
         {directive.trim() !== (conversation.author_note ?? "") && (
-          <button className="btn btn-ghost mt-2 w-full !py-1.5 text-xs" onClick={saveDirective}>
+          <button className="btn btn-ghost mt-2 w-full whitespace-normal !py-1.5 text-xs" onClick={saveDirective}>
             {t("chat.panel.directive.applyButton")}
           </button>
         )}
@@ -893,8 +898,9 @@ export function ChatSidePanel({
       </div>
 
       <div>
-        {/* One long word at the largest text ("Zusammenfassung"): broken, not past the panel. */}
-        <span id={summaryTitle} className="ui-label mb-1.5 block break-words">{t("chat.panel.summary.title")}</span>
+        {/* One long word at the largest text ("Zusammenfassung"): broken between its syllables, not
+            past the panel. */}
+        <span id={summaryTitle} className="ui-label syllables mb-1.5 block">{t("chat.panel.summary.title")}</span>
         <textarea
           ref={summaryRoom}
           className="field min-h-32 text-sm"
@@ -913,7 +919,7 @@ export function ChatSidePanel({
           {t("chat.panel.summary.help")}
         </p>
         {summary !== conversation.summary && (
-          <button className="btn btn-ghost mt-2 w-full !py-1.5 text-xs" onClick={saveSummary}>
+          <button className="btn btn-ghost mt-2 w-full whitespace-normal !py-1.5 text-xs" onClick={saveSummary}>
             {t("chat.panel.summary.saveButton")}
           </button>
         )}
@@ -1196,7 +1202,8 @@ export function ChatSidePanel({
             {showForgotten && <ul className="flex flex-col gap-1.5 pb-1.5">
               {forgotten.map((memory) => (
                 <li key={memory.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                  <span className="min-w-0 flex-1 break-words text-[0.82rem] leading-snug text-mist">{memory.content}</span>
+                  {/* Never narrower than a few words: past that, its button goes under it. */}
+                  <span className="min-w-[min(8em,100%)] flex-1 break-words text-[0.82rem] leading-snug text-mist">{memory.content}</span>
                   <button
                     type="button"
                     className="btn btn-ghost touch-target max-w-full shrink-0 whitespace-normal !px-2 !py-0.5 text-xs"
