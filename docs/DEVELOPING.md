@@ -358,9 +358,15 @@ at 5,000 seeds with the four commands under Tests: seeds 1 to 2,500 and 2,501 to
 `integrations/anna/` lays the edition out as the platform takes it, and checks it
 without an account. To try it on the platform yourself you need a developer
 account of your own there, Node 22 or later, and the platform's command-line tool
-at the version `platform.json` names under `cli` (`@anna-ai/cli`), installed by
-you, preferably on a machine or in a user account kept for it. That tool is in no
-file of this repository and never runs in CI.
+(`@anna-ai/cli`), installed by you, preferably on a machine or in a user account
+kept for it. That tool is in no file of this repository and never runs in CI.
+`platform.json` names under `cli` the version whose `validate` output
+`warnings.mjs` was written against, read on that version's real output
+(`test/validate/`): 0.1.63. Pushing a package needs `push_needs` or later, 0.1.77
+today: the platform answers 410 to an upload from 0.1.63. The output of a newer
+tool's `validate` has not been read here; should it speak otherwise,
+`warnings.mjs` fails rather than pass it, and its `SHAPE` and the files of
+`test/validate/` are what to change.
 
 ```bash
 # from the repository's root; each line comes back there
