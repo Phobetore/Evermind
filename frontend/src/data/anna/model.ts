@@ -34,10 +34,11 @@ export const windowLeft = (payload: { system: string; messages: { content?: stri
  *  turn sends (`sent`, none when null), those it is asked again with when the host refuses that for
  *  its price (`bounded`: its way's room, or what the prompt keeps for a reply whose way sets none,
  *  with what its thinking takes for a model that reasons, or it would fill that room with nothing but
- *  thinking; held to the half of the window any ceiling is) and the connection its prompt is built on, which keeps the reserve for the reply. The host's
- *  model is counted as an AI that leaves its ceiling to Evermind, with no most it writes, as the
- *  server's `call_for` counts one: with what its replies taught (`learned`: its ratio, its margin,
- *  whether it reasons and how long it thinks), or as one never measured. */
+ *  thinking; held to the half of the window any ceiling is) and the connection its prompt is built
+ *  on, which keeps the reserve for the reply. The host's model is counted as an AI that leaves its
+ *  ceiling to Evermind, with no most it writes, as the server's `call_for` counts one: with what its
+ *  replies taught (`learned`: its ratio, its margin, whether it reasons and how long it thinks), or
+ *  as one never measured. */
 export function hostReply(room: number | null, learned: ModelRow | null = null) {
   const model = learned ?? {};
   const allowance = thinkingAllowance(model);
