@@ -89,6 +89,9 @@ export const QUIET_MS = 120_000;
  *  no frame of one says that it does, and the room it thinks in, COMPLETE_MAX, takes a slow model
  *  some thirty tokens a second to fill. */
 export const THINKING_MS = 300_000;
+/** A run the host knows nothing of, its own call not answered yet, is asked of once more this much later: the
+ *  call may still be on its way, as one a phone slept on, and have been passed by this one. */
+export const HELD_RUN_MS = 3_000;
 /** One page of frames every three seconds: twenty a minute, under the thirty the platform allows
  *  each person, which every window of theirs shares. */
 export const FRAMES_EVERY_MS = 3_000;
@@ -363,6 +366,8 @@ export async function* runTurn(a: {
   let lastFrame = sentAt;
   /** Whether the host has said anything of this run: from then on it has it, and writes it. */
   let heard = false;
+  /** Whether it was left with its own call not answered at all: neither by a frame, nor by an error. */
+  let unanswered = false;
   let woken = () => {};
   const back = new Promise<"back">((resolve) => (woken = () => resolve("back")));
   linkWatch.add(woken);
@@ -395,7 +400,10 @@ export async function* runTurn(a: {
       // Quiet for too long, the link back, or a stream that ended without its end: read it back.
       // The SDK is taken to hand its end frame to this loop, which was never measured: if it only
       // ended the loop, every turn would be read back once here, a status and its frames again.
-      if (next === "quiet" || next === "back" || next.done) break;
+      if (next === "quiet" || next === "back" || next.done) {
+        unanswered = !heard && (next === "quiet" || next === "back");
+        break;
+      }
       heard = true;
       lastFrame = host.mono();
       const said = reading.take(next.value);
@@ -417,15 +425,16 @@ export async function* runTurn(a: {
     void frames.return?.()?.catch(() => {});
   }
   if (a.signal.aborted) return;
-  yield* replay({ session: a.session, runId: a.runId, streamId: reading.streamId ?? turn.streamId, after: reading.text, signal: a.signal });
+  yield* replay({ session: a.session, runId: a.runId, streamId: reading.streamId ?? turn.streamId, after: reading.text, signal: a.signal, unanswered });
 }
 
 /** A turn already sent, read back: its status, then its frames page after page, then the
  *  session's history once the frames are gone. `after`: the text of this turn already given, of
  *  which nothing comes again. `resumed`: read by a page that did not send it, for which a run the
- *  host never had was lost with the window that was sending it. Nothing is ever sent again. */
+ *  host never had was lost with the window that was sending it. `unanswered`: the call that sent it, by
+ *  this page, has had no answer yet, and may still be on its way. Nothing is ever sent again. */
 export async function* replay(a: {
-  session: string | null; runId: string; streamId: string | null; after: string; signal: AbortSignal; resumed?: boolean;
+  session: string | null; runId: string; streamId: string | null; after: string; signal: AbortSignal; resumed?: boolean; unanswered?: boolean;
 }): AsyncGenerator<ModelEvent> {
   // A reply written by a plain stream lives only in the page that read it.
   if (a.session === null) {
@@ -435,6 +444,7 @@ export async function* replay(a: {
   const host = await connect();
   const session = a.session;
   let status: RunState | null = null;
+  let onItsWay = a.unanswered === true;
   for (;;) {
     if (a.signal.aborted) return;
     try {
@@ -447,6 +457,11 @@ export async function* replay(a: {
       const code = codeOf(error);
       // The host does not know this run, its session alive: it never left the page that sent it.
       if (code === "not_found") {
+        if (onItsWay) {
+          onItsWay = false;
+          await wait(HELD_RUN_MS, a.signal);
+          continue;
+        }
         yield { type: "failed", error: failed(a.resumed ? "window_closed" : "model_connection_lost", error) };
         return;
       }

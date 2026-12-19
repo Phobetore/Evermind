@@ -216,6 +216,20 @@ describe("a reply", () => {
     expect(line.cost).toBe(energy(line.tokens_in, line.tokens_out));
   });
 
+  test("held on its way until the host had said it knew nothing of it is read all the same, once, and is one line", async () => {
+    const { store, a, id } = await scene();
+    a.before = async (call) => {
+      while (call === "run" && !a.calls.some((c) => c.call === "runStatus")) await new Promise((resolve) => setTimeout(resolve, SECOND));
+    };
+    store.model.queue("run", { pieces: ["Fresh ", "bread."], usage: COUNTED });
+    await send(a, id);
+    await until(ended(store, id));
+    await quiet();
+    expect((await a.story.read(id))!.messages.at(-1)!.content).toBe("Fresh bread.");
+    expect(rootOf(store, id).last).toBeNull();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "whole", tokens_in: 2_091, cost: PAID }]);
+  });
+
   test("stopped is so, with what had come", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: Array.from({ length: 60 }, (_, i) => `w${i} `), every: 500, usage: COUNTED });

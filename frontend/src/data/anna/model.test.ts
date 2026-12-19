@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DataError } from "../errors";
 import { hostOf, useHost, type AnnaAgent, type Frame, type HistoryMessage, type Runtime } from "./host";
 import {
-  COMPLETE_MAX, DEFAULT_MODEL, FIRST_FRAME_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
+  COMPLETE_MAX, DEFAULT_MODEL, FIRST_FRAME_MS, HELD_RUN_MS, QUIET_MS, THINKING_OFF, cancelRun, closeSession, complete, failureOf,
   openSession, replay, runTurn, stopOf, stream, type ModelEvent,
 } from "./model";
 import { wellFormed } from "./whole";
@@ -269,6 +269,63 @@ describe("a turn read live", () => {
     expect(got.map(kindOf)).toEqual(["model_connection_lost"]);
     expect(store.model.runs).toHaveLength(0);
     expect(count("runStatus")).toBe(1);
+  });
+
+  describe("whose own call nobody has answered, and of which the host says it knows nothing", () => {
+    /** The turn sent, its call held on its way until `arrives` ms after the host was first asked of it. */
+    async function held(arrives: number) {
+      store.model.queue("run", { pieces: ["Late, ", "but here."] });
+      host.beforeCall = async (call) => {
+        calls.push(call);
+        if (call === "run") {
+          while (count("runStatus") === 0) await new Promise((resolve) => setTimeout(resolve, 50));
+          await new Promise((resolve) => setTimeout(resolve, arrives));
+        }
+      };
+      const session = (await openSession("You are Juno.", null))!;
+      const stop = new AbortController();
+      const state = reader(runTurn({ session, runId: "run-1", system: "You are Juno.", content: "Hi.", signal: stop.signal, mark: null }));
+      await vi.advanceTimersByTimeAsync(FIRST_FRAME_MS + 500);
+      expect(count("runStatus")).toBe(1);
+      expect(state.ended).toBe(false);
+      return { state, stop };
+    }
+
+    test("is asked of once more a moment later, and read back if it has come since", async () => {
+      const { state } = await held(1_000);
+      await vi.advanceTimersByTimeAsync(HELD_RUN_MS + 5 * SECOND);
+      expect(state.ended).toBe(true);
+      expect(textOf(state.events)).toBe("Late, but here.");
+      expect(last(state.events)).toMatchObject({ type: "done" });
+      expect([store.model.runs.length, count("run"), count("runStatus")]).toEqual([1, 1, 2]);
+    });
+
+    test("is lost when the host says so twice", async () => {
+      const { state } = await held(MINUTE);
+      await vi.advanceTimersByTimeAsync(HELD_RUN_MS);
+      expect(state.events.map(kindOf)).toEqual(["model_connection_lost"]);
+      expect(count("runStatus")).toBe(2);
+    });
+
+    test.each<[string, () => void, string[]]>([
+      ["had given it words", () => store.model.queue("run", { pieces: ["Once ", "more."], every: 5 * MINUTE }), ["meta", "delta", "model_connection_lost"]],
+      ["ended it with nothing", () => liveCutAfter(0, "stops"), ["model_connection_lost"]],
+    ])("but not when the host %s: it was answered", async (_, answered, said) => {
+      answered();
+      host.failNext("runStatus", "not_found");
+      const { events } = await sent();
+      expect((await readAll(events)).map(kindOf)).toEqual(said);
+      expect(count("runStatus")).toBe(1);
+    });
+
+    test("is asked of no more once it is stopped", async () => {
+      const { state, stop } = await held(MINUTE);
+      stop.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect([state.ended, state.events]).toEqual([true, []]);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      expect(count("runStatus")).toBe(1);
+    });
   });
 
   test("a turn with no word for a minute is read back from its frames, and asked once", async () => {
@@ -574,10 +631,11 @@ describe("a turn read back", () => {
     expect((await readAll(back(session, streamId, "go"))).map(kindOf)).toEqual(["window_closed"]);
   });
 
-  test("a run the host never had is the connection lost for the page that sent it, a window closed for one that took it over", async () => {
+  test("a run the host never had is the connection lost for the page that sent it, a window closed for one that took it over, and asked of once", async () => {
     const session = (await openSession("s", null))!;
     expect((await readAll(back(session, null))).map(kindOf)).toEqual(["model_connection_lost"]);
     expect((await readAll(back(session, null, "", true))).map(kindOf)).toEqual(["window_closed"]);
+    expect(count("runStatus")).toBe(2);
   });
 
   test("a reply written with no session cannot be read back", async () => {
