@@ -830,6 +830,10 @@ describe("a root of a turn written by hand, or broken", () => {
   test.each<[string, unknown]>([
     ["null", null], ["a word", "yesterday"], ["a list", []], ["a date nobody reads", { ...TURN.asked, at: "yesterday" }], ["no date", { ...TURN.asked, at: undefined }],
     ["a day nobody reads", { ...TURN.asked, day: "yesterday" }], ["a day of years before", { ...TURN.asked, day: "1999-01-01" }], ["a day no calendar has", { ...TURN.asked, day: "2026-13-45" }],
+    ["a day written another way", { ...TURN.asked, day: "2026-11-29T10:00" }], ["a year for a day", { ...TURN.asked, at: 2026, day: 2026 }],
+    ["an instant that is a number", { ...TURN.asked, at: 2026, day: "2026-01-01" }], ["a call of 1999", { ...TURN.asked, at: "1999-01-01T10:00:00Z", day: "1999-01-01" }],
+    ["a year of six figures", { ...TURN.asked, at: "+275760-09-12T10:00:00Z", day: "+275760-09-12" }],
+    ["a year before the first", { ...TURN.asked, at: "-000001-06-15T10:00:00Z", day: "-000001-06-15" }],
     ["no rank", { ...TURN.asked, attempt: undefined }], ["half a rank", { ...TURN.asked, attempt: 0.5 }],
     ["a prompt counted as nothing", { ...TURN.asked, tokens_in: null }], ["a prompt counted below nothing", { ...TURN.asked, tokens_in: -5 }],
   ])("what a root says of when its call left is left out when it is %s, and the reply is read back all the same, with no line", async (_, asked) => {
@@ -850,6 +854,14 @@ describe("a root of a turn written by hand, or broken", () => {
     expect((await messagesOf(b, id)).at(-1)!.content).toBe(words(40).join("").trimEnd());
     expect((await rootOf(store, id)).last).toBeNull();
     expect((await server(store).list({ prefix: "spend/" })).items).toEqual([]);
+  });
+
+  test("a root whose end and whose word of its call are both broken is read with neither, its turn whole", async () => {
+    const { store, id } = await scene();
+    await put(store, id, { turn: { ...TURN, asked: 5 }, last: { kind: 42 } });
+    const { asked, ...turn } = TURN;
+    void asked;
+    expect((await (await windowOn(store)).root.read(id))!.root).toEqual({ turn, last: null });
   });
 
   test("an end broken beside a turn under way takes nothing from that turn: no other page has it, and one reply is written", async () => {
