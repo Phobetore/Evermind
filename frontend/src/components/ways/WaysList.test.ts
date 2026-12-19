@@ -32,6 +32,8 @@ const deepseek = {
   margin: 62_914,
   token_ratio: null,
   reply_tokens: { short: null, medium: null, long: null },
+  reply_cached: { short: null, medium: null, long: null },
+  cache_silent: { short: false, medium: false, long: false },
   thinking_allowance: 3072,
   thinking_measured: false,
   thinking_tokens: null,

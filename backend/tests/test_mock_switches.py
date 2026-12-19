@@ -283,6 +283,19 @@ def test_a_cost_is_said_as_openrouter_says_it(mock):
     assert "cost" not in ask(mock, CHAT, "Hello", usage=True)["usage"]
 
 
+def test_a_server_that_says_how_much_it_read_again_from_its_cache(mock):
+    usage = ask(mock, CHAT, "MOCK_READS_4090 MOCK_CACHES_75 MOCK_COSTS_2100", usage=True)["usage"]
+    assert usage["prompt_tokens_details"] == {"cached_tokens": 3067}
+    assert (usage["prompt_tokens"], usage["cost"]) == (4090, 0.0021)
+    nothing = ask(mock, CHAT, "MOCK_READS_4090 MOCK_CACHES_0", usage=True)["usage"]
+    assert nothing["prompt_tokens_details"] == {"cached_tokens": 0}
+    # Said by no switch, a count says nothing of a cache; and no count, nothing at all.
+    silent = ask(mock, CHAT, "MOCK_READS_4090", usage=True)["usage"]
+    assert "prompt_tokens_details" not in silent
+    assert ask(mock, CHAT, "MOCK_CACHES_75")["usage"] == {"total_tokens": 42}
+    assert ask(mock, CHAT, "MOCK_NO_USAGE MOCK_CACHES_75", usage=True)["usage"] is None
+
+
 def test_each_piece_names_its_generation_and_the_model_asked(mock):
     first, second = events_of(mock, "Hello"), events_of(mock, "Hello")
     for events in (first, second):

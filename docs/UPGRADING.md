@@ -8,6 +8,91 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.13.0 to 3.13.1
+
+This update asks for a restart and a reload of your pages, nothing more: the
+database does not change. Read it to know what changes.
+
+- **Reload Evermind on every device that had it open**, a phone above all.
+- **No request sent to an AI changes**, but for the first reply of a model
+  whose name you type: Evermind now knows from the start how much it reads at
+  once, so that reply can be sent more of a long story.
+- **The estimates count what a service rereads from its cache.** From one reply
+  to the next, most of a story has not changed, and many services charge that
+  part much less. The estimates priced all of it as new text, and could say
+  twice what your replies were then charged. They now count the part that came
+  from the cache, where the service says it and lists a price for it, so they
+  come down. It starts with the first replies that follow the update, one length
+  of reply at a time: what your medium replies show says nothing of the long
+  ones, as each way to play sends a story of its own.
+- **A long story comes down less.** Once a story is longer than what a way
+  rereads, its beginning changes at every reply, and no cache holds more than
+  the card: the estimate counts no more than that. The figures in Settings are
+  always of such a story. An estimate that says "up to" counts no cache at all:
+  it is the most it can cost.
+- **The first reply of a story can cost more than the estimate says**, and so
+  can the first one after you change the way to play or the AI: it does when the
+  service has not seen that beginning lately. The estimate is of the replies
+  that go on from it, so a first reply that found less in the cache than they do
+  does not move it; but when it is all Evermind has seen at that length, the
+  estimate says what it was charged until the next reply. A reply that finds the
+  cache empty for another reason, after a long pause or once the memory has
+  added to what is sent, does count: that comes back.
+- **A way you have not played since the update may be priced too high** beside
+  one you have, and so may an AI: the window of the ways to play and the one of
+  the AIs say so under their list. It counts no cache until its next replies
+  show one; for as much of the story read, it is never priced over a way with
+  longer replies that has shown its own. An AI whose service says nothing of its
+  cache goes on counting none, and the windows do not wait for it.
+- **What your replies were charged is followed apart for what they read and for
+  what they wrote.** One ratio stood for both, and on a long story, nearly all
+  of it reading, it could push the estimate the wrong way. When your replies do
+  not tell the two apart, the one ratio still serves.
+- **An AI whose service says what a reply cost, but nothing of its cache, is
+  priced too low once a story is long**, as in 3.13.0. While the whole story is
+  sent, its replies are charged less than its price because of a cache nobody
+  tells Evermind about, and the estimates follow. Once the story is longer than
+  what its way rereads, that cache holds only the card, and a reply can cost
+  nearly twice what is said, until enough of the AI's last hundred replies are of
+  such a story.
+- **An AI's page and its line in My AIs say so**, under the estimate: "As
+  long as the AI rereads the whole story, about 72% of what it rereads is
+  charged less, going by your last medium replies." It is said from 5%, for the
+  way offered to new conversations.
+- **The browser edition learns nothing of a cache** as long as the platform it
+  runs on says nothing of one. Nothing changes there.
+- **What does not change**: the amounts in Spending and what a hundred replies
+  cost once measured, which are what you were charged; and every estimate of an
+  AI whose service reports neither what a reply cost nor its cache. A price you
+  type has no price for the cache, so nothing is taken off for it.
+- **My AIs opens fast again** with an AI whose service reports what each reply
+  cost. 3.13.0 read every such call again for each AI on every visit: nearly
+  three seconds with 8 AIs and 10,000 calls, a few milliseconds now.
+- **A model whose name you type has its price as soon as it is added**, when its
+  service lists one. It had none until its first reply.
+- **To go back to 3.13.0, start it on the same database and reload your pages**:
+  it does not read what was learned of the cache, and leaves it there.
+- **For a program that calls the API:** what each AI carries, in `GET
+  /api/models` and wherever the API answers one.
+  - `price.paid` has `read` and `written` beside `ratio` and `n`, which do not
+    change: what the same replies were charged over what the price the AI shows
+    makes of what they read, cache included, and of what they wrote. Both are
+    `ratio` when the replies do not tell the two apart.
+  - `price.read_cache` is the price of what is read from the cache, in dollars
+    per million tokens; `null` when the service lists none, or when a price is
+    typed.
+  - `reply_cached` is `{"short", "medium", "long"}`: for the replies of that
+    length, the share, from 0 to 1, of what a cache could hold that came from
+    it, as a moving average that leans on the last eight; `null` until one has
+    said it. A cache can hold all that is sent while every message is, and the
+    card alone once the oldest are left out.
+  - `cache_silent` is `{"short", "medium", "long"}`: whether the service
+    answered at that length without a word of its cache. While it stays silent,
+    `reply_cached` stays `null` at that length.
+  - The `context` a reply keeps has `way`, the id of the way it was played
+    under.
+  - No migration, and no new setting.
+
 ## From 3.12.x to 3.13.0
 
 This update asks for a restart and a reload of your pages, nothing more: the

@@ -30,7 +30,7 @@ import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtF
 import * as kv from "./kv";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
-  askedBounded, besidePrompt, cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
+  askedBounded, besidePrompt, cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, NO_USAGE, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
   type ModelEvent, type PlainCall, type Usage,
 } from "./model";
 import { scheduleIfDue } from "./pass";
@@ -702,7 +702,7 @@ function cutOff(T: Leading): void {
  *  its ceiling, whatever the host says of it. */
 const atItsRepeat = (T: Leading, result: Result | null): Result => ({
   kind: "done", stop: null, model: T.model,
-  usage: (result !== null && result.kind !== "stopped" ? result.usage : undefined) ?? { input: null, output: null, reasoning: null },
+  usage: (result !== null && result.kind !== "stopped" ? result.usage : undefined) ?? NO_USAGE,
 });
 
 /** The reply as its events come, then its end. It is looked at for a repeat each time enough of it
@@ -727,7 +727,7 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Ag
         if (firstAt === null && event.text) firstAt = mono() / 1000;
         if (take(T, event)) {
           // The model wrote the person's next line: the reply ends there, and the run is stopped.
-          result = { kind: "done", stop: "stop_sequence", usage: { input: null, output: null, reasoning: null }, model: T.model };
+          result = { kind: "done", stop: "stop_sequence", usage: NO_USAGE, model: T.model };
           cutOff(T);
           break;
         }

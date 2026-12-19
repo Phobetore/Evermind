@@ -1375,6 +1375,1475 @@
    }
   },
   {
+   "fn": "reply_lesson",
+   "name": "what came from the cache, of all it could hold",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "once the oldest messages are left out, a cache could hold the card alone",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 280,
+     "still": 0.25,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 300.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 280.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "more from the cache than it could hold is all it could hold",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 1000,
+     "still": 0.25,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 300.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 300.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a prompt written to the cache, none of it read from it",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 0,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 0.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "what came from the cache moved towards this reply, over the last eight",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 8}, \"cached\": {\"avg\": 800.0, \"n\": 8}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 1200,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1025.0,
+         "n": 9
+        },
+        "cached": {
+         "avg": 850.0,
+         "n": 9
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a host that never speaks of a cache leaves what is known of one",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a server that says nothing of its cache is kept as silent",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": null,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "silent": true
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a silent server that speaks is silent no more",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"silent\": true}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a server silent this once keeps what it said before",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": null,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "nothing counted, nor anything said of the cache",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": null,
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": null,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "reply_tokens_avg": {
+      "read": {
+       "medium": {
+        "silent": true
+       }
+      }
+     },
+     "usage_seen": 0
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "nothing counted, once the cache is known: nothing to write",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": null,
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": null,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "usage_seen": 0
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a cache spoken of with no count of the prompt is not known",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": null,
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "reply_tokens_avg": {
+      "read": {
+       "medium": {
+        "silent": true
+       }
+      }
+     },
+     "usage_seen": 0
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "no completion counted, and what came from the cache",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     null
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "the first reply of a story stands while nothing else is known",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {},
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 60,
+     "still": 1.0,
+     "anew": true
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 60.0,
+         "n": 1
+        },
+        "anew": true
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "the reply after the first takes its place",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 1}, \"cached\": {\"avg\": 60.0, \"n\": 1}, \"anew\": true}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "the first reply of another story takes the first one's place",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 1}, \"cached\": {\"avg\": 60.0, \"n\": 1}, \"anew\": true}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 40,
+     "still": 1.0,
+     "anew": true
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 40.0,
+         "n": 1
+        },
+        "anew": true
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a first reply that found less in the cache than the others teaches nothing",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 60,
+     "still": 1.0,
+     "anew": true
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a first reply that found as much in the cache as the others, two thirds, teaches as they do",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 900.0, \"n\": 1}, \"cached\": {\"avg\": 600.0, \"n\": 1}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 800,
+     "still": 1.0,
+     "anew": true
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1050.0,
+         "n": 2
+        },
+        "cached": {
+         "avg": 700.0,
+         "n": 2
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a first reply that found as much in the cache as the others, a third, teaches as they do",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 900.0, \"n\": 1}, \"cached\": {\"avg\": 300.0, \"n\": 1}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 400,
+     "still": 1.0,
+     "anew": true
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1050.0,
+         "n": 2
+        },
+        "cached": {
+         "avg": 350.0,
+         "n": 2
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a first reply of which a cache could hold nothing teaches nothing",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 60,
+     "still": 0,
+     "anew": true
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a prompt of which a cache could hold nothing makes no share",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 0.0, \"n\": 2}, \"cached\": {\"avg\": 0.0, \"n\": 2}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 60,
+     "still": 1.0,
+     "anew": true
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 60.0,
+         "n": 1
+        },
+        "anew": true
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a length never seen is learned beside the one that was",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"short\": {\"avg\": 90.0, \"n\": 2}, \"read\": {\"short\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "short": {
+       "avg": 90.0,
+       "n": 2
+      },
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "short": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       },
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a reply with no length of its own says nothing of the cache",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"short\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": null,
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "read": {
+       "short": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "a length that is none of the three teaches nothing of its own, nor of the cache",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"short\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "weird",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "read": {
+       "short": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "an average of two replies and a half starts again",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"medium\": {\"avg\": 100.0, \"n\": 2.5}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": []
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "what is kept of the cache, unreadable, starts again",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": \"x\"}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "what is kept of the cache at that length, unreadable, starts again",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"short\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": 750.0, \"n\": 3}}, \"medium\": [1]}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "short": {
+        "prompt": {
+         "avg": 1000.0,
+         "n": 3
+        },
+        "cached": {
+         "avg": 750.0,
+         "n": 3
+        }
+       },
+       "medium": {
+        "prompt": {
+         "avg": 1200.0,
+         "n": 1
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "more from the cache than was sent is no share known",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"read\": {\"medium\": {\"prompt\": {\"avg\": 100.0, \"n\": 3}, \"cached\": {\"avg\": 200.0, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": null,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "silent": true
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
+   "fn": "reply_lesson",
+   "name": "an average that is no number starts again",
+   "input": {
+    "call": {
+     "token_ratio": null,
+     "context_size": 16384
+    },
+    "model": {},
+    "current": {
+     "reply_tokens_avg": "{\"medium\": {\"avg\": 1e999, \"n\": 3}, \"read\": {\"medium\": {\"prompt\": {\"avg\": 1000.0, \"n\": 3}, \"cached\": {\"avg\": -1e999, \"n\": 3}}}}"
+    },
+    "counts": [
+     1200,
+     300
+    ],
+    "estimate": 1000,
+    "length": "medium",
+    "visible": "Hello.",
+    "earlier": [],
+    "cache": {
+     "cached": 900,
+     "still": 1.0,
+     "anew": false
+    }
+   },
+   "expected": {
+    "sets": {
+     "token_ratio": 1.2,
+     "token_ratio_n": 1,
+     "fit_margin": null,
+     "reply_tokens_avg": {
+      "medium": {
+       "avg": 300.0,
+       "n": 1
+      },
+      "read": {
+       "medium": {
+        "prompt": {
+         "avg": 1050.0,
+         "n": 4
+        },
+        "cached": {
+         "avg": 900.0,
+         "n": 1
+        }
+       }
+      }
+     },
+     "usage_seen": 1
+    },
+    "cut": null
+   }
+  },
+  {
    "fn": "counted_before",
    "name": "the last two counted replies, oldest first",
    "input": {
@@ -2838,6 +4307,26 @@
    "input": {
     "model": {
      "reply_tokens_avg": "{"
+    }
+   },
+   "expected": 3072
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "an average that is no number",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": {\"avg\": 1e999, \"n\": 3}}"
+    }
+   },
+   "expected": 3072
+  },
+  {
+   "fn": "thinking_allowance",
+   "name": "true is no count",
+   "input": {
+    "model": {
+     "reply_tokens_avg": "{\"thinking\": {\"avg\": 1000.0, \"n\": true}}"
     }
    },
    "expected": 3072

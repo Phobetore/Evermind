@@ -114,7 +114,10 @@ cd frontend && npm run test:e2e                 # a real browser, both sizes
 
 CI runs all of them. The backend suite covers the whole API through mocked
 providers, so it never needs a model or a network, and no test reads your `.env`
-or the password in your environment.
+or the password in your environment. A test of it that has run for two
+minutes says where it waits, among the dots, and goes on: the stack of each
+thread (`faulthandler_timeout`), then its name and what each of its asynchronous
+tasks awaits (`backend/tests/hangs.py`).
 
 `npm run test:e2e` builds the interface into `frontend/dist-e2e`, never
 `frontend/dist`, so a run cannot replace the interface of an Evermind you are
@@ -396,7 +399,16 @@ at 5,000 seeds with the four commands under Tests: seeds 1 to 2,500 and 2,501 to
   anything is written through the API
 - Beside `per100`, each AI carries `price.paid` (what its replies were charged
   against the price it shows, once their service has reported that for 5 of
-  them), `speed` (how long its replies take in play) and `thinking_tokens`.
+  them: `ratio` in all, `read` for what they read, `written` for what they wrote,
+  both the same as `ratio` when the replies do not tell the two apart),
+  `price.read_cache` (the price of what its service reads again from its cache;
+  `null` when the service lists none, or beside a price typed), `reply_cached`
+  (for each length of reply, the share, 0 to 1, of what that cache could hold
+  that came from it: of all the prompt while every message is sent, of the card
+  once the oldest are left out; `null` until a reply of that length has said
+  it), `cache_silent` (whether its service answered at each length without a word
+  of its cache), `speed` (how long its replies take in play) and
+  `thinking_tokens`.
   `POST /api/models/{id}/benchmark` answers `first_token_seconds`,
   `thinking_seconds`, `total_seconds`, `tokens_per_s` (the thinking counted),
   `tokens`, `thought_tokens` and `cost`. `GET /api/spending/export.csv?sheet=1`
@@ -971,7 +983,9 @@ with that copy (a way's figures, an estimate, a search in a story), and the brow
 edition runs on it: its prompts, its turns, its memory and its cards. What that
 edition answers of the server's rules outside the engine (what a body is refused for,
 how a list is ordered, what a reply teaches of its model) is played from the same
-files by `frontend/src/data/anna/cases.test.ts`.
+files by `frontend/src/data/anna/cases.test.ts`. What a reply teaches of a cache
+(`cache`, in `replyLesson`) is for now played there alone: the platform says
+nothing of one, so a turn of that edition gives none.
 
 The two engines owe each other the same answer on typed input, and on anything a
 model answers. Typed input is what the server stores: the header of

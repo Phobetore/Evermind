@@ -243,6 +243,7 @@
       "capped": "{name} garde un plafond de {tokens:grouped} tokens par réponse, dans toutes ses conversations\u00a0: les réponses longues seraient coupées.",
       "cappedOther": "Réponses coupées à {tokens:grouped} tokens tant que son plafond n'est pas levé.",
       "lengthGuessed": "Pour une IA qui n'a pas encore répondu, la longueur des réponses est supposée.",
+      "notPlayed": "Une IA avec laquelle vous n'avez pas joué de cette façon récemment peut être chiffrée trop haut, jusqu'à ses prochaines réponses.",
       "otherModel": "Autre modèle…",
       "manage": "Gérer mes IA",
       "switched": "{name} répond à partir de maintenant.",
@@ -1035,6 +1036,11 @@
     "inPlay": "En jeu, une réponse arrive le plus souvent en {seconds}\u202fs (vos {count} dernières).",
     "paidMore": "Vos {count} dernières réponses ont coûté {ratio} fois ce prix\u00a0: {service} a fait répondre un hébergeur plus cher. Les estimations en tiennent compte.",
     "paidLess": "Vos {count} dernières réponses ont coûté {percent}\u00a0% de moins que ce prix. Les estimations en tiennent compte.",
+    "cachedLess": {
+      "short": "Tant que l'IA relit l'histoire entière, environ {percent}\u00a0% de ce qu'elle relit est facturé moins cher, d'après vos dernières réponses courtes. Les estimations en tiennent compte.",
+      "medium": "Tant que l'IA relit l'histoire entière, environ {percent}\u00a0% de ce qu'elle relit est facturé moins cher, d'après vos dernières réponses moyennes. Les estimations en tiennent compte.",
+      "long": "Tant que l'IA relit l'histoire entière, environ {percent}\u00a0% de ce qu'elle relit est facturé moins cher, d'après vos dernières longues réponses. Les estimations en tiennent compte."
+    },
     "listedByOpenRouter": "Prix affiché par OpenRouter\u202f; l'hébergeur qui répond peut facturer davantage.",
     "empty": {
       "title": "Aucune IA pour l'instant",
@@ -1422,6 +1428,7 @@
       "referenceSome_one": "Pour une histoire d'au moins {count:grouped} message : ce que cette façon relit.",
       "priceNow": "Au point où en est cette histoire ; le prix monte avec elle.",
       "guessedLength": "La longueur des réponses est supposée, jusqu'à ce que les premières réponses de cette IA la mesurent.",
+      "notPlayed": "Une façon de jouer que vous n'avez pas utilisée récemment avec cette IA peut être chiffrée trop haut, jusqu'à ses prochaines réponses.",
       "noAi": "Ajoutez une IA pour voir ce qu'elle lirait.",
       "untold": "{name} ne dit pas combien elle lit à la fois\u00a0: ce qu'elle relirait ne peut pas être montré.",
       "askedOnly": "Relit jusqu'à {count:grouped} messages.",

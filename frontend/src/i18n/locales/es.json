@@ -243,6 +243,7 @@
       "capped": "{name} mantiene un tope de {tokens:grouped} tokens por respuesta, en todas sus conversaciones: las respuestas largas se cortarían.",
       "cappedOther": "Respuestas cortadas a {tokens:grouped} tokens mientras no se levante su tope.",
       "lengthGuessed": "Para una IA que aún no ha respondido, la longitud de las respuestas se supone.",
+      "notPlayed": "Una IA con la que no ha jugado recientemente de esta forma puede tener un precio estimado demasiado alto, hasta sus próximas respuestas.",
       "otherModel": "Otro modelo…",
       "manage": "Gestionar mis IA",
       "switched": "{name} responde a partir de ahora.",
@@ -1035,6 +1036,11 @@
     "inPlay": "En juego, una respuesta suele llegar en {seconds}\u00a0s (sus últimas {count}).",
     "paidMore": "Sus últimas {count} respuestas han costado {ratio} veces este precio: {service} hizo responder a un proveedor más caro. Las estimaciones lo tienen en cuenta.",
     "paidLess": "Sus últimas {count} respuestas han costado un {percent}\u00a0% menos que este precio. Las estimaciones lo tienen en cuenta.",
+    "cachedLess": {
+      "short": "Mientras la IA relea la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas cortas. Las estimaciones lo tienen en cuenta.",
+      "medium": "Mientras la IA relea la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas medias. Las estimaciones lo tienen en cuenta.",
+      "long": "Mientras la IA relea la historia entera, alrededor del {percent}\u00a0% de lo que relee se cobra más barato, según sus últimas respuestas largas. Las estimaciones lo tienen en cuenta."
+    },
     "listedByOpenRouter": "Precio indicado por OpenRouter; el proveedor que responde puede cobrar más.",
     "empty": {
       "title": "Todavía ninguna IA",
@@ -1422,6 +1428,7 @@
       "referenceSome_one": "Para una historia de {count:grouped} mensaje o más: lo que esta forma relee.",
       "priceNow": "En el punto en que está esta historia; el precio sube con ella.",
       "guessedLength": "La longitud de las respuestas se supone, hasta que las primeras respuestas de esta IA la midan.",
+      "notPlayed": "Una forma de jugar que no ha usado recientemente con esta IA puede tener un precio estimado demasiado alto, hasta sus próximas respuestas.",
       "noAi": "Añada una IA para ver lo que leería.",
       "untold": "{name} no dice cuánto lee de una vez: no se puede mostrar lo que releería.",
       "askedOnly": "Relee hasta {count:grouped} mensajes.",

@@ -593,6 +593,13 @@ MEASURED_FROM = 20
 MEASURED_OVER = 100
 # What its replies were charged against their price: from 5 whose cost the service said.
 PAID_FROM = 5
+# What they read and what they wrote are told apart only when the two do not go together from one
+# reply to the next: as a share of what it could be, the determinant of the two equations. Under
+# this, whatever else moved what they were charged comes out some thirty times larger.
+PAID_APART = 1e-3
+# And only when neither ratio is further than this from the ratio of both, either way: past it,
+# they say more of a few odd replies than of a price.
+PAID_WITHIN = 3
 # How long a reply takes in play: from 5 of its last 20.
 SPEED_FROM = 5
 SPEED_OVER = 20
@@ -628,18 +635,33 @@ _SHOWN_CACHE_WRITE = f"(CASE WHEN NOT {_TYPED} THEN m.price_cache_write END)"
 # came from the cache at the cache's price, what went to it at its own, twice the input's when none
 # was read. Not the price copied on the row: the estimates apply the ratio to the price shown now,
 # which may have been typed or read again since.
-_LISTED = f"""(MAX(0, c.tokens_in - COALESCE(c.tokens_cached, 0) - COALESCE(c.tokens_cache_write, 0))
+_LISTED_READ = f"""(
+        MAX(0, c.tokens_in - COALESCE(c.tokens_cached, 0) - COALESCE(c.tokens_cache_write, 0))
         * {_SHOWN_IN}
         + COALESCE(c.tokens_cached, 0) * COALESCE({_SHOWN_CACHE_READ}, {_SHOWN_IN})
-        + COALESCE(c.tokens_cache_write, 0) * COALESCE({_SHOWN_CACHE_WRITE}, 2 * {_SHOWN_IN})
-        + c.tokens_out * {_SHOWN_OUT}) / 1e6"""
+        + COALESCE(c.tokens_cache_write, 0) * COALESCE({_SHOWN_CACHE_WRITE}, 2 * {_SHOWN_IN}))"""
+_LISTED_WRITTEN = f"(c.tokens_out * {_SHOWN_OUT})"
+_LISTED = f"(({_LISTED_READ} + {_LISTED_WRITTEN}) / 1e6)"
 
+# r, w and k: what the price shown makes of what a reply read, what it makes of what it wrote and
+# what it was charged, each over what the price makes of all of it, so that a reply weighs as
+# another however long it is. Never over what it was charged: the cheapest replies would weigh the
+# most, and with a dear host answering now and then both ratios would come out low. A reply the
+# price makes nothing of divides by 0, which is NULL, and no sum of shares counts it. The + keeps
+# cost_source out of SQLite's choice of index: left to it, every call whose cost was said is read
+# for each AI, seconds of it after a few months.
 PAID = f"""
-    SELECT m.id AS model_id, COUNT(*) AS n, SUM({MONEY}) AS paid, SUM({_LISTED}) AS listed
-    FROM models m JOIN calls c ON {_LAST_REPLIES}
-    WHERE (:only IS NULL OR m.id = :only) AND c.cost_source = 'reported'
-      AND {_SHOWN_IN} IS NOT NULL AND {_SHOWN_OUT} IS NOT NULL
-    GROUP BY m.id HAVING n >= {PAID_FROM} AND listed > 0"""
+    WITH replies AS (
+        SELECT m.id AS model_id, {MONEY} AS money, {_LISTED} AS listed,
+               {_LISTED_READ} / 1e6 / {_LISTED} AS r, {_LISTED_WRITTEN} / 1e6 / {_LISTED} AS w,
+               {MONEY} / {_LISTED} AS k
+        FROM models m JOIN calls c ON {_LAST_REPLIES}
+        WHERE (:only IS NULL OR m.id = :only) AND +c.cost_source = 'reported'
+          AND {_SHOWN_IN} IS NOT NULL AND {_SHOWN_OUT} IS NOT NULL)
+    SELECT model_id, COUNT(*) AS n, SUM(money) AS paid, SUM(listed) AS listed,
+           SUM(r * r) AS rr, SUM(r * w) AS rw, SUM(w * w) AS ww, SUM(r * k) AS rk, SUM(w * k) AS wk
+    FROM replies
+    GROUP BY model_id HAVING n >= {PAID_FROM} AND SUM(listed) > 0"""
 
 # Each AI's last 20 whole replies, a first one or another, under the server id it names now, and
 # how long each took: a continuation is a part of one.
@@ -667,15 +689,36 @@ async def per100_all(db: aiosqlite.Connection, only: str | None = None) -> dict[
                             "typed": bool(r["typed"])} for r in rows}
 
 
+def _paid_apart(sums: aiosqlite.Row, ratio: float) -> tuple[float, float]:
+    """What was charged for what was read, its cache included, and for what was written, each
+    against the price shown: the two ratios that come nearest to what each reply was charged, as a
+    share of what that price makes of it (least squares): applied to those replies, they make nearly
+    what they were charged in all. ``ratio`` for both when the replies do not tell them apart."""
+    most = sums["rr"] * sums["ww"]
+    determinant = most - sums["rw"] ** 2
+    if determinant > PAID_APART * most:
+        read = (sums["rk"] * sums["ww"] - sums["wk"] * sums["rw"]) / determinant
+        written = (sums["wk"] * sums["rr"] - sums["rk"] * sums["rw"]) / determinant
+        if all(ratio / PAID_WITHIN <= x <= ratio * PAID_WITHIN for x in (read, written)):
+            return read, written
+    return ratio, ratio
+
+
 async def paid_all(db: aiosqlite.Connection, only: str | None = None) -> dict[str, dict]:
-    """model_id -> {ratio, n}: among the replies per100_all reads, those whose cost the service
-    said; what they were charged, a key of one's own included, against what the AI's price shown
-    now makes of their tokens. From 5 of them, and a whole price that makes more than nothing. A
-    service that routes to another host than the one its price is listed for (as OpenRouter does)
-    shows here; a price typed as what they were charged brings it back to 1."""
-    rows = await _all(db, PAID, {"only": only})
-    return {r["model_id"]: {"ratio": round(r["paid"] / r["listed"], 4), "n": r["n"]}
-            for r in rows}
+    """model_id -> {ratio, n, read, written}: among the replies per100_all reads, those whose cost
+    the service said; what they were charged, a key of one's own included, against what the AI's
+    price shown now makes of their tokens, in all, then of what they read and of what they wrote
+    apart (_paid_apart): a reply late in a long story is nearly all reading. From 5 of them, and a
+    whole price that makes more than nothing. A service that routes to another host than the one
+    its price is listed for (as OpenRouter does) shows here; a price typed as what they were
+    charged brings it back to 1."""
+    out = {}
+    for r in await _all(db, PAID, {"only": only}):
+        ratio = r["paid"] / r["listed"]
+        read, written = _paid_apart(r, ratio)
+        out[r["model_id"]] = {"ratio": round(ratio, 4), "n": r["n"], "read": round(read, 4),
+                              "written": round(written, 4)}
+    return out
 
 
 async def speed_all(db: aiosqlite.Connection, only: str | None = None) -> dict[str, dict]:

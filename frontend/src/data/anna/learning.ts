@@ -6,9 +6,10 @@
  *  The engine estimates tokens without a tokenizer; the host knows. Its count against the estimate
  *  (the ratio) lets the next prompt fill the window without spilling over, and narrows the margin
  *  kept under it. Only a whole reply teaches. What a refusal for a prompt too long would teach is
- *  here too, held to the server's answers, and used once the host's refusal is known to say it. */
+ *  here too, held to the server's answers, and used once the host's refusal is known to say it. So
+ *  is what came from a cache, of which this host says nothing. */
 import { isRecord } from "@/engine/llmJson";
-import { PY_DIGIT, PY_WS, pyInt } from "@/engine/text";
+import { PY_DIGIT, PY_WS, pyInt, pyRound } from "@/engine/text";
 import { estimateTokens } from "@/engine/tokens";
 import { REPLY_ROOM, roundHalfEven } from "@/engine/ways";
 
@@ -58,9 +59,8 @@ const whole = (value: unknown): number | null => (typeof value === "number" && N
 /** What Python's `isinstance(value, int)` takes, a bool among them, as its number. */
 const anInt = (value: unknown): number | null =>
   typeof value === "boolean" ? Number(value) : whole(value);
-/** What Python's `isinstance(value, int | float)` takes, as its number. */
-const aNumber = (value: unknown): number | null =>
-  typeof value === "boolean" ? Number(value) : typeof value === "number" ? value : null;
+/** What is kept there, when it can be read. */
+const recordOf = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
 /** (prompt, completion) as the host counted them: prompt_tokens, else input_tokens with what
  *  was read from a cache and written to it; completion_tokens, else output_tokens. Null when the
@@ -145,8 +145,10 @@ export function nextRatio(model: ModelRow, sample: number): [number, number] {
   return moved(model.token_ratio, model.token_ratio_n || 0, bounded(sample));
 }
 
-/** What the model's whole replies measured: by length, and its thinking, each {avg, n}. The
- *  server keeps them as text, the page as an object: either is read. */
+/** What the model's whole replies measured: by length, and its thinking, each {avg, n}; under
+ *  `read`, by length too, what a cache could hold of the prompts (`prompt`) and how much of that
+ *  came from one (`cached`), each the same, or that the host was silent of it. The server keeps
+ *  them as text, the page as an object: either is read. */
 export function replyAverages(model: ModelRow): Averages {
   const stored = model.reply_tokens_avg;
   if (isRecord(stored)) return { ...stored };
@@ -159,24 +161,60 @@ export function replyAverages(model: ModelRow): Averages {
   }
 }
 
+/** One of the averages above, when it can be read: null until a reply has measured it, and when it
+ *  is no finite number, which no later reply would move. */
+function averageOf(kept: unknown): { avg: number; n: number } | null {
+  const { avg, n: replies } = recordOf(kept);
+  const n = whole(replies);
+  return n !== null && n >= 1 && typeof avg === "number" && Number.isFinite(avg) ? { avg, n } : null;
+}
+
+/** An average moved towards `sample`, or begun with it when none can be read. */
 function entry(kept: unknown, sample: number): { avg: number; n: number } {
-  const average = isRecord(kept) ? aNumber(kept.avg) : null;
-  if (isRecord(kept) && average !== null) {
-    const [avg, n] = moved(average, whole(kept.n) || 0, sample);
-    return { avg, n };
+  const before = averageOf(kept);
+  const [avg, n] = moved(before?.avg, before?.n ?? 0, sample);
+  return { avg, n };
+}
+
+/** The share (0 to 1) of what a cache could hold of the prompts of that length that came from it,
+ *  of the tokens and not of the replies; null until a reply has said so. */
+function cachedShare(averages: Averages, length: string): number | null {
+  const read = recordOf(recordOf(averages.read)[length]);
+  const prompt = averageOf(read.prompt);
+  const cached = averageOf(read.cached);
+  if (prompt === null || cached === null) return null;
+  // Of a prompt of nothing it is no number, so no share either.
+  const share = pyRound(cached.avg / prompt.avg, 4);
+  return share >= 0 && share <= 1 ? share : null;
+}
+
+/** Keeps in `averages` what a reply of that length showed of the cache, `cached` of the `held`
+ *  tokens it could hold; whether it showed anything new. One `anew` finds next to nothing there,
+ *  and stands only while nothing else is known, for the next one to take its place; unless it found
+ *  as much as the others did: it then teaches as they do. A host that says nothing of its cache is
+ *  not one that has none: that it answered is kept. */
+function learnCache(averages: Averages, length: string, held: number | null, cached: number | null, anew: boolean): boolean {
+  const reads = { ...recordOf(averages.read) };
+  const known = recordOf(reads[length]);
+  const share = cachedShare(averages, length);
+  if (cached === null || held === null) {
+    if (share !== null) return false;
+    reads[length] = { silent: true };
+  } else {
+    const found = Math.min(cached, held);
+    const first = anew && (share === null || Boolean(known.anew));
+    if (anew && !first && (!held || pyRound(found / held, 4) < (share as number))) return false;
+    const before = first || known.anew ? {} : known;
+    reads[length] = { prompt: entry(before.prompt, held), cached: entry(before.cached, found), ...(first ? { anew: true } : {}) };
   }
-  return { avg: sample, n: 1 };
+  averages.read = reads;
+  return true;
 }
 
 /** What a model that reasons is given on top of the reply for its thinking. */
 export function thinkingAllowance(model: ModelRow): number {
-  const thinking = replyAverages(model).thinking;
-  if (isRecord(thinking)) {
-    const n = anInt(thinking.n);
-    const avg = aNumber(thinking.avg);
-    if (n !== null && n >= 1 && avg !== null) return Math.max(THINKING_FLOOR, roundHalfEven(THINKING_HEADROOM * avg));
-  }
-  return THINKING_ALLOWANCE;
+  const thinking = averageOf(replyAverages(model).thinking);
+  return thinking === null ? THINKING_ALLOWANCE : Math.max(THINKING_FLOOR, roundHalfEven(THINKING_HEADROOM * thinking.avg));
 }
 
 /** What the prompt leaves unused under the window: wider until the model's own count has been
@@ -190,42 +228,56 @@ export function marginFor(model: ModelRow, window: number): number {
  *  (`counts`): the fields to write, and the cut, `{read, window}`, when the count shows a story
  *  read only from its end. `call`: the ratio the prompt was built on and the window it counted;
  *  `model`: the model as the turn read it; `length`: the way's reply length, null for a reply
- *  that has none of its own (cut at its ceiling, or a continuation). */
+ *  that has none of its own (cut at its ceiling, or a continuation). `cache`: how much of the
+ *  prompt came from the host's cache (`cached`, null when it does not say), how much of it (0 to 1)
+ *  reads the same from one reply to the next (`still`), and whether it begins as none the host just
+ *  read did (`anew`); nothing is learned of it when it is not given, as for a host that never
+ *  speaks of one. */
 export function replyLesson(
   call: { token_ratio: number | null; context_size: number },
   model: ModelRow,
   current: ModelRow,
   counts: [number, number | null] | null,
-  a: { estimate: number; length: string | null; visible: string; earlier: Earlier },
+  a: {
+    estimate: number; length: string | null; visible: string; earlier: Earlier;
+    cache?: { cached: number | null; still: number; anew: boolean } | null;
+  },
 ): { sets: Partial<ModelRow> & { reply_tokens_avg?: Averages }; cut: { read: number; window: number } | null } {
-  if (counts === null) return { sets: { usage_seen: 0 }, cut: null };
-  const [prompt, completion] = counts;
+  const [prompt, completion] = counts ?? [null, null];
+  const averages = replyAverages(current);
   const sets: Partial<ModelRow> & { reply_tokens_avg?: Averages } = {};
   let cut: { read: number; window: number } | null = null;
   const ratio = call.token_ratio || 1.0;
-  if (truncated({ prompt, estimate: a.estimate, ratio, model, earlier: a.earlier })) {
+  if (prompt !== null && truncated({ prompt, estimate: a.estimate, ratio, model, earlier: a.earlier })) {
     cut = { read: prompt, window: call.context_size };
   } else if (
     // A count far under the estimate teaches no ratio even unproved, judged at the rate this
     // story's counts showed, else at no more than 1.0; nor one that stood still while the story
     // grew: learned, either would send more of a story the host does not read.
-    a.estimate > 0 && !stoodStill(a.earlier, prompt, a.estimate)
+    prompt !== null && a.estimate > 0 && !stoodStill(a.earlier, prompt, a.estimate)
     && !farUnder(prompt, a.estimate, rateShown(a.earlier) || Math.min(ratio, 1.0))
   ) {
     const [learned, n] = nextRatio(current, prompt / a.estimate);
     // What was measured replaces what a refusal had to guess.
     Object.assign(sets, { token_ratio: learned, token_ratio_n: n, fit_margin: null });
   }
+  // The length its way asked for, when it is one.
+  const length = a.length !== null && Object.hasOwn(REPLY_ROOM, a.length) ? a.length : null;
+  let changed = completion !== null;
   if (completion !== null) {
-    const averages = replyAverages(current);
-    if (a.length !== null && Object.hasOwn(REPLY_ROOM, a.length)) averages[a.length] = entry(averages[a.length], completion);
+    if (length !== null) averages[length] = entry(averages[length], completion);
     if (current.reasons === 1) {
       // Its count holds its thinking: what the visible reply does not take.
       averages.thinking = entry(averages.thinking, Math.max(0, completion - estimateTokens(a.visible)));
     }
-    sets.reply_tokens_avg = averages;
   }
-  sets.usage_seen = 1;
+  if (a.cache && length !== null) {
+    // Of what a cache could hold, not of all that was sent.
+    const held = prompt === null ? null : prompt * a.cache.still;
+    if (learnCache(averages, length, held, a.cache.cached, a.cache.anew)) changed = true;
+  }
+  if (changed) sets.reply_tokens_avg = averages;
+  sets.usage_seen = counts === null ? 0 : 1;
   return { sets, cut };
 }
 

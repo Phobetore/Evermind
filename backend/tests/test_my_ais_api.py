@@ -252,12 +252,13 @@ async def test_a_failed_read_is_not_asked_again_at_every_reply(client, monkeypat
                                                                 tmp_path):
     lists.routes["/v1/models"] = httpx.Response(503, json={"error": "down"})
     ai = await add_model(client, base_url="http://mock/v1")
+    assert lists.asked("/v1/models") == 1  # when it is added, then once after its first reply
     convo = await conversation_on(client, ai["id"])
     Model(writing("*She nods.*")).serve(monkeypatch)
     for _ in range(3):
         await send(client, convo["id"])
         await limits.drain()
-    assert lists.asked("/v1/models") == 1
+    assert lists.asked("/v1/models") == 2
     log = tmp_path / "evermind.log"
     assert not log.exists() or log.read_text(encoding="utf-8") == ""
 
@@ -265,7 +266,7 @@ async def test_a_failed_read_is_not_asked_again_at_every_reply(client, monkeypat
     monkeypatch.setattr(limits, "_now", lambda: later)
     await send(client, convo["id"])
     await limits.drain()
-    assert lists.asked("/v1/models") == 2
+    assert lists.asked("/v1/models") == 3
 
 
 async def test_the_key_is_never_answered_logged_or_lent_to_another_address(
@@ -461,6 +462,59 @@ async def test_a_local_server_that_never_answers_does_not_hold_the_add(client, l
     assert ai["context"]["used"] == 4096
 
 
+def priced(name: str) -> dict:
+    return {"id": name, "context_length": 65536,
+            "pricing": {"prompt": "0.00000014", "completion": "0.00000042",
+                        "input_cache_read": "0.0000000042"}}
+
+
+async def test_a_model_typed_by_hand_has_its_price_when_added(client, lists):
+    """It comes without its line of the list, which is read then as after a first reply."""
+    lists.routes["/v1/models"] = {"data": [priced("a/brume"), priced("a/sylve")]}
+    service = {"provider": "openai-compatible", "base_url": HOSTED}
+    typed, absent = (await add(client, service, {"model": "a/brume"},
+                               {"model": "a/absent"})).json()["models"]
+    assert (typed["price"]["read_in"], typed["price"]["read_out"], typed["price"]["read_cache"],
+            typed["context"]["read"]) == (0.14, 0.42, 0.0042, 65536)
+    assert typed["limits_read_at"] is not None
+    # Its name stays the one typed; one the list does not have is added all the same.
+    assert typed["name"] == "brume"
+    assert (absent["price"]["read_in"], absent["limits_read_at"]) == (None, None)
+    assert lists.asked("/v1/models") == 1
+
+
+async def test_a_model_picked_in_the_list_is_not_read_again_when_added(client, lists):
+    lists.routes["/v1/models"] = {"data": [priced("a/brume")]}
+    made = (await add(client, {"provider": "openai-compatible", "base_url": HOSTED},
+                      {"model": "a/brume", "read": {"price": {"input": 1.0, "output": 2.0}}}))
+    assert made.json()["models"][0]["price"]["read_in"] == 1.0
+    assert lists.requests == []
+
+
+async def test_a_local_model_picked_in_the_list_is_still_asked_its_size(client, lists):
+    """Its line of the list does not carry it."""
+    lists.routes.update({"/v1/models": {"data": [{"id": "brume:12b"}]}, "/api/ps": {"models": []},
+                         "/api/show": {"parameters": "num_ctx 16384"}})
+    made = (await add(client, {"provider": "openai-compatible", "base_url": OLLAMA},
+                      {"model": "brume:12b", "read": {"id": "brume:12b", "name": "Brume"}}))
+    assert made.json()["models"][0]["context"]["read"] == 16384
+
+
+async def test_a_hosted_service_that_never_answers_does_not_hold_the_add(client, lists):
+    never = asyncio.Event()
+
+    async def silent(_):
+        await never.wait()
+
+    lists.routes["/v1/models"] = silent
+    started = time.monotonic()
+    made = await asyncio.wait_for(add(client, {"provider": "openai-compatible",
+                                               "base_url": HOSTED}, {"model": "a/brume"}), 10)
+    assert made.status_code == 201, made.text
+    assert time.monotonic() - started < 3
+    assert made.json()["models"][0]["price"]["read_in"] is None
+
+
 async def test_adding_from_a_conversation_sets_its_ai_or_writes_nothing(client):
     convo = await setup_conversation(client)
     made = (await add(client, {"provider": "openai-compatible", "base_url": HOSTED},
@@ -639,8 +693,8 @@ async def test_a_read_from_the_old_address_is_not_stored_after_a_move(client, li
         await release.wait()
         return {"data": [{"id": "m", "context_length": 200000}]}
 
-    lists.routes["/v1/models"] = held
     ai = await add_model(client, base_url=HOSTED, model="m", as_added=True)
+    lists.routes["/v1/models"] = held
     reading = asyncio.create_task(
         client.post(f"/api/models/{ai['id']}/refresh", json={"fresh": True}))
     await asyncio.wait_for(asked.wait(), 5)

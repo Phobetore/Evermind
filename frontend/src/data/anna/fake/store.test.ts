@@ -301,3 +301,33 @@ describe("what the tests make it do", () => {
     expect((await storage.list({ prefix: "" })).items.map((i) => i.key)).toEqual(["a", "b"]);
   });
 });
+
+describe("the host's list of models", () => {
+  test("is read like any value: it waits for no other page, and writes nothing", async () => {
+    const store = new FakeStore();
+    const done: string[] = [];
+    store.shared = {
+      read: () => null, write: () => void done.push("write"),
+      alone: async (work) => {
+        done.push("alone");
+        return work();
+      },
+    };
+    const host = new FakeHost(store);
+    await host.llm.catalog();
+    expect(done).toEqual([]);
+    await host.storage.set({ key: "a", value: 1 });
+    expect(done).toEqual(["alone", "write"]);
+  });
+
+  test("is each caller's own copy, and the one a test set is there when the store is loaded again", async () => {
+    const store = new FakeStore();
+    const got = await new FakeHost(store).llm.catalog();
+    got.models.length = 0;
+    expect((await new FakeHost(store).llm.catalog()).models.length).toBeGreaterThan(0);
+    expect((await new FakeHost(new FakeStore()).llm.catalog()).models.length).toBeGreaterThan(0);
+    const set = { models: [{ modelName: "only" }], quota: { remainingCU: 7 } };
+    store.model.setCatalog(set);
+    expect(await new FakeHost(FakeStore.load(store.dump())).llm.catalog()).toEqual(set);
+  });
+});

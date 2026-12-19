@@ -16,12 +16,13 @@ import re
 
 import aiosqlite
 
-# counts_of lives with the token counts, which services/calls.py reads without this module.
-from ..prompting.tokens import counts_of, estimate_tokens
+# counts_of and cached_of live with the token counts, which services/calls.py reads without this
+# module.
+from ..prompting.tokens import cached_of, counts_of, estimate_tokens
 from ..prompting.ways import REPLY_ROOM
 from ..providers.base import CallFigures, ProviderError
 from ..repositories import models as models_repo
-from .ai_call import reply_averages
+from .ai_call import average_of, cached_share, reply_averages
 
 logger = logging.getLogger(__name__)
 
@@ -101,10 +102,6 @@ _REPLY_PART = re.compile(rf"{_NUMBER} in the (?:completion|output)\b"
                          rf"|context limit:\s*\d[\d,]*\s*\+\s*{_NUMBER}\s*>", re.IGNORECASE)
 # The least the engine gives the story, whatever the reply keeps (engine.build_chat_payload).
 _LEAST_BUDGET = 512
-
-
-def _whole(value: object) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _just_under(prompt: int, size: int) -> bool:
@@ -245,18 +242,22 @@ def is_too_long(error: object) -> bool:
 
 def reply_lesson(call: dict, model: dict, current: dict, counts: tuple[int, int | None] | None, *,
                  estimate: int, length: str | None, visible: str,
-                 earlier: list[tuple[int, int]]) -> tuple[dict, dict | None]:
+                 earlier: list[tuple[int, int]],
+                 cache: dict | None = None) -> tuple[dict, dict | None]:
     """What a whole reply teaches its AI as it is stored now (``current``), from what its server
     counted (``counts``, as counts_of reads them): the fields to write, and meta.truncated's
     {"read": prompt, "window": context_size} when the count shows a story read only from its end,
-    else None."""
-    if counts is None:
-        return {"usage_seen": 0}, None
-    prompt, completion = counts
+    else None. ``cache``: what came from the server's cache (_learn_cache): ``cached``, as
+    cached_of reads it, ``still``, how much of the prompt (0 to 1) reads the same from one reply
+    to the next, which is all a cache can hold of it, and ``anew``, whether it begins as none its
+    server just read did. None from a host that never speaks of one: nothing is learned of it."""
+    averages = reply_averages(current)
     sets: dict = {}
     cut = None
+    prompt, completion = counts or (None, None)
     ratio = call.get("token_ratio") or 1.0
-    if truncated(prompt=prompt, estimate=estimate, ratio=ratio, model=model, earlier=earlier):
+    if prompt is not None and truncated(prompt=prompt, estimate=estimate, ratio=ratio, model=model,
+                                        earlier=earlier):
         cut = {"read": prompt, "window": call["context_size"]}
     # A count far under the estimate teaches no ratio even unproved: it may be a story read
     # only from its end that no round size shows, and that the plateau shows by the third
@@ -265,38 +266,50 @@ def reply_lesson(call: dict, model: dict, current: dict, counts: tuple[int, int 
     # stored too high, every count would be held back and that ratio never come down. Nor
     # does a count that stood still while the story grew: learned, it would lower the ratio,
     # widen the budget and send more of a story the server does not read.
-    elif (estimate > 0 and not stood_still(earlier, prompt, estimate)
+    elif (prompt is not None and estimate > 0 and not stood_still(earlier, prompt, estimate)
           and not _far_under(prompt, estimate, _rate_shown(earlier) or min(ratio, 1.0))):
         ratio, n = next_ratio(current, prompt / estimate)
         # What was measured replaces what a refusal had to guess.
         sets.update(token_ratio=ratio, token_ratio_n=n, fit_margin=None)
+    learned = completion is not None
     if completion is not None:
-        averages = reply_averages(current)
         if length in REPLY_ROOM:
             averages[length] = _entry(averages.get(length), completion)
         if current.get("reasons") == 1:
             # Its count holds its thinking: what the visible reply does not take.
             averages["thinking"] = _entry(averages.get("thinking"),
                                           max(0, completion - estimate_tokens(visible)))
+    if cache is not None and length in REPLY_ROOM:
+        # Of what a cache could hold, not of all that was sent: a story longer than what its way
+        # rereads would else teach next to nothing of one sent whole, and the other way round.
+        held = None if prompt is None else prompt * cache["still"]
+        learned |= _learn_cache(averages, length, held, cache["cached"], anew=cache["anew"])
+    if learned:
         sets["reply_tokens_avg"] = json.dumps(averages)
-    sets["usage_seen"] = 1
+    sets["usage_seen"] = 0 if counts is None else 1
     return sets, cut
 
 
 async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *,
                             figures: CallFigures, estimate: int, length: str | None,
-                            visible: str, earlier: list[tuple[int, int]]) -> dict | None:
+                            visible: str, earlier: list[tuple[int, int]],
+                            still: float = 1.0, anew: bool = False) -> dict | None:
     """Writes what the reply teaches, in this order: truncation check; else the ratio; the reply
-    length; the thinking; usage_seen. Returns meta.truncated {"read": prompt, "window":
-    context_size} when truncated, else None. ``length`` is the way's reply length, None for a
-    reply that has no length of its own (cut at its ceiling, or a continuation)."""
+    length; the thinking; what came from the server's cache; usage_seen. Returns meta.truncated
+    {"read": prompt, "window": context_size} when truncated, else None. ``length`` is the way's
+    reply length, None for a reply that has no length of its own (cut at its ceiling, or a
+    continuation). ``still``: how much of the prompt (0 to 1) reads the same from one reply to the
+    next, which is all a cache can hold of it. ``anew``: it begins as none its server just read
+    did."""
     counts = counts_of(figures.usage)
     cut = None
 
     def change(current: dict) -> dict:
         nonlocal cut
-        sets, cut = reply_lesson(call, model, current, counts, estimate=estimate, length=length,
-                                 visible=visible, earlier=earlier)
+        sets, cut = reply_lesson(
+            call, model, current, counts, estimate=estimate, length=length,
+            visible=visible, earlier=earlier,
+            cache={"cached": cached_of(figures.usage), "still": still, "anew": anew})
         return sets
 
     if not await models_repo.measure(db, call["model_id"], call["model"], change):
@@ -310,12 +323,49 @@ async def after_whole_reply(db: aiosqlite.Connection, call: dict, model: dict, *
     return cut
 
 
+def _dict(value: object) -> dict:
+    """What is stored there, when it can be read."""
+    return value if isinstance(value, dict) else {}
+
+
 def _entry(entry: object, sample: float) -> dict:
-    if isinstance(entry, dict) and isinstance(entry.get("avg"), int | float):
-        average, n = _moved(float(entry["avg"]), _whole(entry.get("n")) or 0, sample)
-    else:
-        average, n = float(sample), 1
+    """An average moved towards ``sample``, or begun with it when none can be read."""
+    before = average_of(entry)
+    if before is None:
+        return {"avg": float(sample), "n": 1}
+    average, n = _moved(float(before), entry["n"], sample)
     return {"avg": average, "n": n}
+
+
+def _learn_cache(averages: dict, length: str, held: float | None, cached: int | None, *,
+                 anew: bool) -> bool:
+    """Keeps in ``averages`` what a reply of that length showed of its server's cache, ``cached``
+    of the ``held`` tokens it could hold; whether it showed anything new. By length: another way of
+    playing sends another prompt.
+
+    One ``anew`` finds next to nothing in the cache, unless the service kept its beginning from
+    another story, and then says little of those that go on from it: it stands for them while
+    nothing else is known, as what was just charged, and the next one takes its place. One that
+    found as much as they did teaches as they do. A server that does not speak of its cache is not
+    one that has none: that it answered is kept, for nothing more to be awaited."""
+    reads = _dict(averages.get("read"))
+    known = _dict(reads.get(length))
+    share = cached_share(averages, length)
+    if cached is None or held is None:
+        if share is not None:
+            return False
+        reads[length] = {"silent": True}
+    else:
+        if anew and share is not None and not known.get("anew"):
+            if not held or round(min(cached, held) / held, 4) < share:
+                return False
+            anew = False
+        before = {} if anew or known.get("anew") else known
+        reads[length] = {"prompt": _entry(before.get("prompt"), held),
+                         "cached": _entry(before.get("cached"), min(cached, held)),
+                         **({"anew": True} if anew else {})}
+    averages["read"] = reads
+    return True
 
 
 def reply_takes_the_room(message: str, *, sent: int | None = None,

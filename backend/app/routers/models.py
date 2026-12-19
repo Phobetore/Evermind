@@ -25,9 +25,9 @@ from .connections import held_service
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 
-# What a local server is given to say the size it loads, list included, when an AI is added: an
+# What a server is given to say what the page could not of an AI being added, its list included: an
 # AI is never refused for it, and the next reply reads it again.
-LOCAL_READ_S = 2
+ADDED_READ_S = 2
 # The floor of the engine's budget: what a ceiling leaves the story at the least.
 _ENGINE_FLOOR = 512
 
@@ -68,20 +68,22 @@ def _size_told(read: dict | None) -> bool:
         catalog.whole(context.get(kind)) for kind in ("served", "configured"))
 
 
-async def _read_locally(service: dict, items: list[dict]) -> None:
-    """A local server says the size it loads only at its own addresses (Ollama's /api/show), which
-    the page's list does not carry: read here, under one delay for every AI added."""
-    wanted = [item for item in items if not _size_told(item.get("read"))]
+async def _read_untold(service: dict, items: list[dict]) -> None:
+    """What the page could not send of the AIs added, under one delay for all: of a model typed by
+    hand, its line of the list, its price with it; of one on a local server, the size it loads,
+    which it says only at its own addresses (Ollama's /api/show)."""
+    told = _size_told if service["family"] in catalog.LOCAL_FAMILIES else bool
+    wanted = [item for item in items if not told(item.get("read"))]
     if not wanted:
         return
     try:
-        async with asyncio.timeout(LOCAL_READ_S):
+        async with asyncio.timeout(ADDED_READ_S):
             for item in wanted:
                 listed, _ = await catalog.read_one(service, item["model"])
                 if listed is not None:
                     item["read"] = {**repo.from_listed(listed), "name": _label(item)}
     except (TimeoutError, ProviderError):
-        pass  # counted as a size untold, and read again after its first reply
+        pass  # counted as untold, and read again after its first reply
 
 
 @router.post("", status_code=201)
@@ -120,9 +122,7 @@ async def create_models(payload: ModelsCreate, db: aiosqlite.Connection = Depend
     items = [{**item.model_dump(), "label": None} for item in payload.models]
     for item in items:
         item["label"] = _label(item)
-    if family in catalog.LOCAL_FAMILIES:
-        await _read_locally({**held, "family": family, "family_url": bare(held["base_url"])},
-                            items)
+    await _read_untold({**held, "family": family, "family_url": bare(held["base_url"])}, items)
     made = await repo.create_many(db, new or changes, service_id, items, payload.conversation_id)
     if not made:
         raise NotFoundError("Conversation not found.", "conversation")
