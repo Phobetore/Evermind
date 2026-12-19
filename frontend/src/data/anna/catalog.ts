@@ -26,7 +26,7 @@ let reading: Promise<void> | null = null;
 
 /** The prices of an entry, only when it says they are for a million tokens: a medium is priced by
  *  the image or by the second. One price alone prices nothing. */
-function pricesOf(pricing: unknown): Pick<Listed, "price_in" | "price_out"> {
+export function pricesOf(pricing: unknown): Pick<Listed, "price_in" | "price_out"> {
   const none = { price_in: null, price_out: null };
   if (!isRecord(pricing)) return none;
   // Its unit named beside them, or over them: how the host writes it was never noted down.

@@ -1,0 +1,138 @@
+/** What a step of the probe may spend of the person's Energy. Nothing that calls a model leaves
+ *  before its worst cost has been shown and confirmed, nor when it would take the session past its
+ *  ceiling or leave the balance under a floor. What the session spent is read from the balance, so
+ *  that what the edition spends between two steps counts too. */
+import { pricesOf } from "@/data/anna/catalog";
+import { connect, type AnnaHost, type Catalog } from "@/data/anna/host";
+import { amount } from "@/data/anna/model";
+
+/** The worst cost is the price of what is sent and of all that may be written, and half again:
+ *  what a call is billed was never seen to match the catalogue's price exactly. */
+export const MARGIN = 1.5;
+/** Never leave less than this: the person's own use of the platform goes on after the probe. */
+export const FLOOR = 200;
+/** What a model may write when neither the call nor the catalogue bounds it. */
+export const OUTPUT_UNSAID = 65_536;
+/** A session's turn sends at least this: the host adds its own prompt to what the page sends. */
+export const SESSION_INPUT_MIN = 2_000;
+/** The one step that may pass the ceiling: it measures how the host refuses a call it could not pay
+ *  for, which it does before any model is asked, so only when its worst cost is past what is left. */
+export const PAST_CEILING = "quotaShape";
+/** The session's ceiling, and the balance it was set at. */
+export const BUDGET = "probe/budget";
+
+/** One call a step makes: the model, the tokens it sends, the most it lets the model write. */
+export type Spend = { model: string; input: number; maxTokens?: number; session?: boolean };
+export type Budget = { ceiling: number; start: number };
+
+/** A step that calls a model. `ifServed`: for `quotaShape`, what it costs if the host serves it. */
+export type ModelStep = {
+  name: string;
+  spends: Spend[];
+  ifServed?: Spend[];
+  run: (host: AnnaHost) => Promise<Record<string, unknown>>;
+};
+
+export type Refusal = "unpriced" | "no balance" | "no ceiling" | "ceiling" | "floor" | "not asked";
+export type Verdict =
+  | { go: true; worst: number; shown: number; balance: number; spent: number; past: boolean }
+  | { go: false; why: Refusal; worst: number | null; balance: number | null; spent: number | null };
+export type Asked = { step: ModelStep; verdict: Verdict };
+
+/** The worst cost of these calls on this list, in Energy; null when one of them is not priced by
+ *  the token there. */
+export function worstOf(catalog: Catalog, spends: Spend[]): number | null {
+  let total = 0;
+  for (const spend of spends) {
+    const entry = catalog.models.find((model) => model.modelName === spend.model);
+    if (!entry) return null;
+    const { price_in, price_out } = pricesOf(entry.pricing);
+    if (price_in === null || price_out === null) return null;
+    const input = spend.session ? Math.max(spend.input, SESSION_INPUT_MIN) : spend.input;
+    const output = spend.maxTokens ?? amount(entry.capabilities?.maxOutputTokens) ?? OUTPUT_UNSAID;
+    total += (price_in * input + price_out * output) / 1_000_000;
+  }
+  return total * MARGIN;
+}
+
+/** Typed on the page, read on the platform's console: stands in for a balance the host does not say. */
+let typed: number | null = null;
+
+export function typeBalance(balance: number | null): void {
+  typed = balance !== null && Number.isFinite(balance) && balance >= 0 ? balance : null;
+}
+
+/** The list of models and the balance, read now: never a list kept from before. */
+async function read(host: AnnaHost): Promise<{ catalog: Catalog; balance: number | null }> {
+  const catalog = await host.llm.catalog();
+  return { catalog, balance: amount(catalog.quota?.remainingCU) ?? typed };
+}
+
+export async function balanceNow(): Promise<number | null> {
+  return (await read(await connect())).balance;
+}
+
+/** What the host says is left, and what was typed for it: the probe's own reading of the balance. */
+export async function balances(): Promise<{ said: number | null; typed: number | null }> {
+  const catalog = await (await connect()).llm.catalog();
+  return { said: amount(catalog.quota?.remainingCU), typed };
+}
+
+export async function budget(): Promise<Budget | null> {
+  const got = await (await connect()).storage.get({ key: BUDGET });
+  const value = got.exists ? (got.value as Partial<Budget> | null) : null;
+  const ceiling = amount(value?.ceiling);
+  const start = amount(value?.start);
+  return ceiling === null || start === null ? null : { ceiling, start };
+}
+
+/** The ceiling of this session, from the balance now. Null when there is no balance to start from. */
+export async function setCeiling(ceiling: number): Promise<Budget | null> {
+  const host = await connect();
+  const start = (await read(host)).balance;
+  if (start === null || amount(ceiling) === null) return null;
+  const set = { ceiling, start };
+  await host.storage.set({ key: BUDGET, value: set });
+  return set;
+}
+
+async function judge(host: AnnaHost, step: ModelStep): Promise<Verdict> {
+  const { catalog, balance } = await read(host);
+  const worst = worstOf(catalog, step.spends);
+  const refused = (why: Refusal, spent: number | null = null): Verdict => ({ go: false, why, worst, balance, spent });
+  if (worst === null) return refused("unpriced");
+  if (balance === null) return refused("no balance");
+  const set = await budget();
+  if (set === null) return refused("no ceiling");
+  const spent = set.start - balance;
+  const past = step.name === PAST_CEILING && step.ifServed !== undefined && worst > MARGIN * balance;
+  // Past the ceiling, what is held to it is what the step costs if the host does serve it.
+  const shown = past ? worstOf(catalog, step.ifServed!) : worst;
+  if (shown === null) return refused("unpriced", spent);
+  if (balance - shown < FLOOR) return refused("floor", spent);
+  if (spent + shown > set.ceiling) return refused("ceiling", spent);
+  return { go: true, worst, shown, balance, spent, past };
+}
+
+/** Each step allowed by `ask`, until its confirmation: one confirmation each. */
+const allowed = new WeakSet<Asked>();
+
+/** The first click: the worst cost, judged against the balance now. Nothing is sent. */
+export async function ask(step: ModelStep): Promise<Asked> {
+  const asked = { step, verdict: await judge(await connect(), step) };
+  if (asked.verdict.go) allowed.add(asked);
+  return asked;
+}
+
+/** The second click: judged again on the balance read just before, then run, then the balance read
+ *  again. Only what `ask` allowed, once. */
+export async function confirm(asked: Asked): Promise<{ verdict: Verdict; result?: Record<string, unknown>; after?: number | null }> {
+  if (!allowed.delete(asked)) {
+    return { verdict: { go: false, why: "not asked", worst: null, balance: null, spent: null } };
+  }
+  const host = await connect();
+  const verdict = await judge(host, asked.step);
+  if (!verdict.go) return { verdict };
+  const result = await asked.step.run(host);
+  return { verdict, result, after: (await read(host)).balance };
+}
