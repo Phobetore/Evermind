@@ -86,6 +86,8 @@ export interface Reader {
    *  came from its service's; null until one has said it. By length: another way sends another
    *  prompt, which no cache holds. */
   cached: Record<Length, number | null>;
+  /** Whether its service answered at each length without a word of its cache: nothing more to await. */
+  silent: Record<Length, boolean>;
   /** null: no AI, or an edition with no AIs of its own. */
   pricing: Pricing | null;
   /** What its replies were charged for each dollar `pricing` makes of what they read, its cache
@@ -115,6 +117,7 @@ export function readerOfAi(ai: Ai): Reader {
     thinkingMeasured: ai.thinking_measured,
     thinkingTokens: ai.thinking_tokens,
     cached: ai.reply_cached,
+    silent: ai.cache_silent,
     // The price typed wins over the price read, as the line shows it.
     pricing: {
       input: ai.price.own_in ?? ai.price.read_in,
@@ -152,6 +155,7 @@ export function readerOfRow(row: ProbeModel, family: Family): Reader {
     thinkingTokens: null,
     // Nothing of it was ever read, so nothing of it is in a cache.
     cached: { short: null, medium: null, long: null },
+    silent: { short: false, medium: false, long: false },
     // A row has no word of its own for free: its two prices of nothing say it (lib/ai.ts, freeOnly),
     // which estimateOf reads as free.
     pricing: {
@@ -297,15 +301,16 @@ export function cachedShareOf(reader: Reader, way: WayFields): number {
 }
 
 /** Whether some of these rows, an AI under a length of reply each, are priced with what came from a
- *  cache while another, whose cache would be cheaper too, has shown nothing of it yet: their figures
- *  then differ by more than what they send and their prices make. */
+ *  cache while another, whose cache would be cheaper too, has not answered at its length since that
+ *  is learned: their figures then differ by more than what they send and their prices make, until it
+ *  does. One whose service answered without a word of its cache is not awaited. */
 export function someUnseen(rows: { reader: Reader; length: Length }[]): boolean {
   const saving = rows.filter(({ reader }) => {
     const prices = pricesOf(reader.pricing);
     return !("kind" in prices) && prices.cache < prices.input;
   });
   return saving.some(({ reader, length }) => (reader.cached[length] ?? 0) > 0)
-    && saving.some(({ reader, length }) => reader.cached[length] === null);
+    && saving.some(({ reader, length }) => reader.cached[length] === null && !reader.silent[length]);
 }
 
 /** What 100 messages of the reference story would cost. It goes on past what any way rereads: its

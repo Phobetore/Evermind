@@ -186,6 +186,7 @@ test("replies read again mostly from the service's cache bring the estimate down
   await chat(request, { conversation_id: convo.id, mode: "send", content: "First turn." });
   const silent = await aiOf(request, ai.id);
   expect(silent.reply_cached).toEqual({ short: null, medium: null, long: null });
+  expect(silent.cache_silent).toEqual({ short: false, medium: true, long: false });
   expect(silent.price.read_cache).toBe(0.0051);
   await openPage(page, ai.id);
   await expect(page.locator("header [data-estimate]")).toHaveText(said(silent));
@@ -201,6 +202,7 @@ test("replies read again mostly from the service's cache bring the estimate down
   await chat(request, { conversation_id: convo.id, mode: "send", content: "Second turn." });
   const cached = await aiOf(request, ai.id);
   expect(cached.reply_cached).toEqual({ short: null, medium: 0.8, long: null });
+  expect(cached.cache_silent).toEqual({ short: false, medium: false, long: false });
   expect(cached.reply_tokens).toEqual(silent.reply_tokens);
   const { current } = (await (await request.get(`${API}/api/conversations/${convo.id}/outlook`)).json()) as Outlook;
   expect(current.messages_included).toBe(current.messages_total);

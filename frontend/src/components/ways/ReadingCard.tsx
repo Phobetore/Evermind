@@ -23,6 +23,7 @@ function readerOfWindow(window: number): Reader {
     thinkingMeasured: false,
     thinkingTokens: null,
     cached: { short: null, medium: null, long: null },
+    silent: { short: false, medium: false, long: false },
     pricing: null,
     paid: null,
   };

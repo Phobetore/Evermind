@@ -44,6 +44,7 @@ function brume(over: Partial<Ai> = {}): Ai {
     token_ratio: null,
     reply_tokens: { short: null, medium: null, long: null },
     reply_cached: { short: null, medium: null, long: null },
+    cache_silent: { short: false, medium: false, long: false },
     thinking_allowance: 3072,
     thinking_measured: false,
     thinking_tokens: null,
@@ -387,9 +388,9 @@ describe("what a service reads again from its cache", () => {
   test("each way is estimated within 30 % of what its replies were charged", () => {
     const reader = at(STORY.after_ten);
     const estimates: [length: Length, sent: number, expected: number][] = [
-      // 3,437 read, 72.03 % of them at 0.0042 and the rest at 0.14, times 1.2055; 516 written at
-      // 0.42, times 1.283: 452.8 a message, where the price of what is read would make 884.
-      ["medium", 3_437, 0.0453], ["medium", 3_978, 0.048],
+      // 3,437 read, 76.28 % of them at 0.0042 and the rest at 0.14, times 1.2055; 516 written at
+      // 0.42, times 1.283: 428.9 a message, where the price of what is read would make 884.
+      ["medium", 3_437, 0.0429], ["medium", 3_978, 0.0453],
       // Their one reply each had nothing in the cache: 3,954 at 0.14 and 703 at 0.42.
       ["long", 3_954, 0.1046], ["short", 3_978, 0.0816],
     ];
@@ -410,9 +411,9 @@ describe("what a service reads again from its cache", () => {
   test("a shorter way never played costs at most the way played, and no less for a cache it was not seen to have", () => {
     const reader = at(STORY.after_eight);
     const medium = costAt(reader, "medium", 3_978);
-    // At no cache it would be 0.0480, over the 0.0438 of the balanced replies, which are longer;
-    // with their share of the cache, 0.0206, a saving nobody saw.
-    expect(medium).toBeCloseTo(0.0438, 4);
+    // At no cache it would be 0.0480, over the 0.0422 of the balanced replies, which are longer;
+    // with their share of the cache, 0.0190, a saving nobody saw.
+    expect(medium).toBeCloseTo(0.0422, 4);
     expect(costAt(reader, "short", 3_978)).toBe(medium);
   });
 
@@ -592,6 +593,10 @@ describe("what a service reads again from its cache", () => {
     const played = { reader: sharing({ medium: 0.72 }), length: "medium" as const };
     expect(someUnseen([played, { reader: sharing({}), length: "medium" }])).toBe(true);
     expect(someUnseen([played, { reader: sharing({}, { read_cache: null }), length: "medium" }])).toBe(false);
+    // Nor one that answered at this length and says nothing of its cache, whatever is awaited at another.
+    const silent = (length: Length) => sharing({}, {}, { cache_silent: { short: false, medium: false, long: false, [length]: true } });
+    expect(someUnseen([played, { reader: silent("medium"), length: "medium" }])).toBe(false);
+    expect(someUnseen([played, { reader: silent("long"), length: "medium" }])).toBe(true);
     expect(someUnseen([played, { reader: sharing({}, {}, { free: true }), length: "medium" }])).toBe(false);
   });
 

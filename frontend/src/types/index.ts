@@ -137,6 +137,9 @@ export interface Ai {
    *  length, that came from it: of all of it while every message is sent, of the card once the oldest
    *  are left out. Null until one has said it. */
   reply_cached: Record<Length, number | null>;
+  /** Whether its service answered at each length without a word of its cache: its share is then not
+   *  waiting for a reply, it is not to be known. */
+  cache_silent: Record<Length, boolean>;
   /** What a model that reasons is given on top of the reply for its thinking. */
   thinking_allowance: number;
   thinking_measured: boolean;

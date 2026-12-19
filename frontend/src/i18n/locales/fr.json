@@ -1410,7 +1410,7 @@
       "referenceSome_one": "Pour une histoire d'au moins {count:grouped} message : ce que cette façon relit.",
       "priceNow": "Au point où en est cette histoire ; le prix monte avec elle.",
       "guessedLength": "La longueur des réponses est supposée, jusqu'à ce que les premières réponses de cette IA la mesurent.",
-      "notPlayed": "Une façon que vous n'avez pas jouée récemment avec cette IA peut être chiffrée trop haut, jusqu'à ses prochaines réponses.",
+      "notPlayed": "Une façon de jouer que vous n'avez pas utilisée récemment avec cette IA peut être chiffrée trop haut, jusqu'à ses prochaines réponses.",
       "noAi": "Ajoutez une IA pour voir ce qu'elle lirait.",
       "untold": "{name} ne dit pas combien elle lit à la fois\u00a0: ce qu'elle relirait ne peut pas être montré.",
       "askedOnly": "Relit jusqu'à {count:grouped} messages.",
