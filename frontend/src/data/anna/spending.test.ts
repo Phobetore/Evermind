@@ -613,3 +613,304 @@ describe("a new card", () => {
       expect(await settled(a.data.characters.list())).toHaveLength(1);
     });
 });
+
+describe("what a conversation has cost, at the end of a turn", () => {
+  const ask = (w: Win, id: string) => settled(w.spending.total({ conversation: id, days: "all" }));
+  /** What the end of the last turn carries. */
+  async function carried(w: Win, id: string) {
+    const state = await settled(w.data.turns.state(id));
+    if (state.running) throw new Error("Still running.");
+    return state.spent ?? null;
+  }
+  /** What a window that never saw any of it reads, once all is written. */
+  async function truth(store: FakeStore, id: string) {
+    await quiet();
+    return ask(await windowOn(store), id);
+  }
+  const facts = (...said: string[]): Script => ({ pieces: [JSON.stringify({ facts: said.map((content) => ({ content })), summary: "So far." })], usage: COUNTED });
+  const words = (n: number, some: Partial<Script> = {}): Script => ({ pieces: Array.from({ length: n }, (_, i) => `w${i} `), every: 500, usage: COUNTED, ...some });
+
+  test("the end of a turn carries what its conversation cost once the panel has read it, with nothing more asked of the storage", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    await quiet();
+    a.calls.length = 0;
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    await quiet();
+    // What each names, but for what is drawn anew.
+    const made = () => a.calls.map(({ call, key }) => `${call} ${key.replace(/[0-9a-f]{12,}|aps_\w+/g, "*")}`).sort();
+    const without = made();
+    expect(await ask(a, id)).toMatchObject({ calls: 2 });
+    a.calls.length = 0;
+    await reply(store, a, id);
+    const spent = await carried(a, id);
+    expect(spent).toEqual({ total: 0.910062, currency: "energy", calls: 3, unpriced_calls: 0, free: false });
+    await quiet();
+    expect(made()).toEqual(without);
+    // Asked again on the same story, the same.
+    expect(await carried(a, id)).toBe(spent);
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("goes on with each call of this page for it, whatever it was for, and with none for another", async () => {
+    const { store, a, id, card } = await scene();
+    const { id: other } = await settled(a.data.conversations.create({ character_id: card, persona_id: null, model_id: null }));
+    expect(await ask(a, id)).toMatchObject({ calls: 0 });
+    // A silence asked again, a reply refused, the pen, a pass whose first answer is thrown away, a card.
+    store.model.queue("run", { pieces: [], usage: { prompt: 900, completion: 0 } });
+    await reply(store, a, id);
+    await reply(store, a, id, { pieces: [], fail: { code: "APP_RATE_LIMITED", after: -1 } });
+    store.model.queue("stream", { pieces: ["I wave."], usage: COUNTED, credits: 0.31 });
+    await settled(a.data.turns.impersonate(id));
+    for (let n = 0; n < 3; n++) await reply(store, a, id);
+    store.model.queue("complete", { pieces: ['{"facts": ['], stop: "maxTokens", usage: COUNTED }, facts("Ana bakes bread."));
+    await settled(a.data.memories.extract(id));
+    await reply(store, a, other);
+    await reply(store, a, id);
+    const spent = await carried(a, id);
+    expect(spent).toMatchObject({ calls: 10, total: 2.549578 });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("a pass thrown away once its first end was said is one call", async () => {
+    const { store, a, id } = await scene();
+    for (let n = 0; n < 3; n++) await reply(store, a, id);
+    store.model.queue("complete", facts("Ana bakes bread."));
+    await settled(a.data.memories.extract(id));
+    await reply(store, a, id);
+    await quiet();
+    expect(await ask(a, id)).toMatchObject({ calls: 5 });
+    store.model.queue("complete", { ...facts("The oven is out."), firstAfter: 5 * SECOND });
+    const pass = refusal(a.data.memories.extract(id));
+    await until(() => store.model.completions.length === 2);
+    const [, second] = (await a.story.read(id))!.messages;
+    await settled(a.data.messages.update(second.id, { content: "Other words." } as never));
+    await settled(a.data.conversations.get(id));
+    await settled(a.data.memories.list(id));
+    a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise((resolve) => setTimeout(resolve, 2 * SECOND)) : undefined);
+    expect(await pass).not.toBeNull();
+    // And is so in what is read next, though it is said after its end.
+    expect((await (await settled(a.spending.exportCsv({}))).blob.text()).split(",discarded,")).toHaveLength(2);
+    await reply(store, a, id);
+    const spent = await carried(a, id);
+    expect(spent).toMatchObject({ calls: 7 });
+    expect(await truth(store, id)).toEqual(spent);
+    expect((await linesOf(store)).filter(({ outcome }) => outcome === "discarded")).toHaveLength(1);
+  });
+
+  test("a call that ends while the total is being read is counted once", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    for (const moment of ["before the listing", "after it"] as const) {
+      // The reply is over, and its line written, while the listing is on its way there or back.
+      let met = false;
+      const meet = async (call: Call, key: string) => {
+        if (met || call !== "list" || !key.startsWith("spend/")) return;
+        met = true;
+        await reply(store, a, id);
+        await quiet();
+      };
+      if (moment === "before the listing") a.before = meet;
+      else a.host.afterCall = meet;
+      await ask(a, id);
+      a.before = a.host.afterCall = null;
+      expect(met).toBe(true);
+      await reply(store, a, id);
+      expect(await carried(a, id), moment).toEqual(await truth(store, id));
+    }
+  });
+
+  test("and is not said when one ended during each of two readings, which may have counted it or not", async () => {
+    const { store, a, id } = await scene();
+    a.host.afterCall = async (call, key) => {
+      if (call !== "list" || !key.startsWith("spend/2")) return;
+      await reply(store, a, id);
+      await quiet();
+    };
+    await ask(a, id);
+    a.host.afterCall = null;
+    expect(await truth(store, id)).toMatchObject({ calls: 2 });
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+  });
+
+  test("the panel read while a reply is written has it counted at its end", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", words(20));
+    await send(a, id);
+    await vi.advanceTimersByTimeAsync(4 * SECOND);
+    expect(await ask(a, id)).toMatchObject({ calls: 0 });
+    await until(ended(store, id));
+    expect(await carried(a, id)).toMatchObject({ calls: 1, total: PAID });
+  });
+
+  test("a price late to come is in no hurry: that end carries none, and the next is right", async () => {
+    const { store, a, id } = await scene();
+    await ask(a, id);
+    a.before = (call) => (call === "catalog" ? new Promise((resolve) => setTimeout(resolve, 9 * SECOND)) : undefined);
+    await reply(store, a, id);
+    const { got, ms } = await timed(a.data.turns.state(id));
+    expect(got).not.toHaveProperty("spent");
+    expect(ms).toBeLessThan(3 * SECOND);
+    await quiet();
+    await reply(store, a, id);
+    const spent = await carried(a, id);
+    expect(spent).toMatchObject({ calls: 2 });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("goes when Spending is cleared, and comes back once it is read again", async () => {
+    const { store, a, id } = await scene();
+    await ask(a, id);
+    await reply(store, a, id);
+    expect(await carried(a, id)).not.toBeNull();
+    await settled(a.spending.clear({ dryRun: false }));
+    expect(await carried(a, id)).toBeNull();
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    await ask(a, id);
+    await reply(store, a, id);
+    expect(await carried(a, id)).toMatchObject({ calls: 2 });
+  });
+
+  test.each<[string, (b: Win, id: string, store: FakeStore) => Promise<unknown>]>([
+    ["wrote a reply in it", (b, id, store) => reply(store, b, id)],
+    ["remembered it", async (b, id, store) => {
+      store.model.queue("complete", facts("Ana bakes bread."));
+      await settled(b.data.memories.extract(id));
+    }],
+    ["cleared Spending", (b) => settled(b.spending.clear({ dryRun: false }))],
+  ])("is not said once another window %s, until it is read again", async (_, other) => {
+    const { store, a, id } = await scene();
+    for (let n = 0; n < 4; n++) await reply(store, a, id);
+    await quiet();
+    await ask(a, id);
+    await reply(store, a, id);
+    expect(await carried(a, id)).toMatchObject({ calls: 5 });
+    await quiet();
+    const b = await windowOn(store);
+    await other(b, id, store);
+    await quiet();
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    await ask(a, id);
+    await reply(store, a, id);
+    // With the pass its eighth reply is followed by, whose end comes after.
+    expect(await carried(a, id)).not.toBeNull();
+    await quiet();
+    const spent = await carried(a, id);
+    expect(spent).toMatchObject({ calls: expect.any(Number) });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("is not said while another window has a call under way for it, which this one will not hear the end of", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    const b = await windowOn(store);
+    store.model.queue("stream", words(40, { credits: 0.31 }));
+    const pen = b.data.turns.impersonate(id);
+    await vi.advanceTimersByTimeAsync(4 * SECOND);
+    expect(await ask(a, id)).toMatchObject({ calls: 1 });
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    await settled(pen);
+  });
+
+  test("a turn taken over counts once, in the total read while its window was already gone", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    store.model.queue("run", words(40));
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 10);
+    a.host.halt();
+    // The same window, reloaded: its panel is read as the page opens, the turn under way.
+    const b = await windowOn(store, { window: a.host.id });
+    const [state, total] = await Promise.all([settled(b.data.turns.state(id)), ask(b, id)]);
+    expect(state).toMatchObject({ running: true });
+    expect(total).toMatchObject({ calls: 1 });
+    await until(ended(store, id));
+    const spent = await carried(b, id);
+    expect(spent).toMatchObject({ calls: 2 });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("a turn taken over whose line had ended is not counted again, as nobody knows here that it had", async () => {
+    const { store, a, id } = await scene();
+    a.host.afterCall = async (call, key) => {
+      if (call === "set" && key.startsWith("spend/") && (await linesOf(store)).some(({ outcome }) => outcome === "whole")) a.host.halt();
+    };
+    a.before = (call, key) => (call === "set" && key === `c/${id}` && store.model.runs.length ? new Promise(() => {}) : undefined);
+    store.model.queue("run", words(4));
+    await send(a, id);
+    await until(async () => (await linesOf(store)).some(({ outcome }) => outcome === "whole"));
+    const b = await windowOn(store, { window: a.host.id });
+    expect(await ask(b, id)).toMatchObject({ calls: 1 });
+    await settled(b.data.turns.state(id));
+    await until(ended(store, id));
+    expect((await settled(b.data.turns.state(id))).running).toBe(false);
+    expect(await carried(b, id)).toBeNull();
+    expect(await truth(store, id)).toMatchObject({ calls: 1 });
+  });
+
+  test("a turn taken over whose end is only guessed is not added: what its page wrote of it may stand", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", words(40));
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 10);
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    await Promise.all([settled(b.data.turns.state(id)), ask(b, id)]);
+    await settled(b.data.turns.stop(id));
+    expect(await carried(b, id)).toBeNull();
+    await ask(b, id);
+    await reply(store, b, id);
+    expect(await carried(b, id)).toEqual(await truth(store, id));
+  });
+
+  test("a call an hour asleep, counted as stopped meanwhile, is not counted again as it ends", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("stream", words(20, { credits: 0.31 }));
+    await reply(store, a, id);
+    const pen = a.data.turns.impersonate(id);
+    await vi.advanceTimersByTimeAsync(4 * SECOND);
+    vi.setSystemTime(Date.now() + 65 * MINUTE);
+    expect(await ask(a, id)).toMatchObject({ calls: 2 });
+    await settled(pen);
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    expect(await truth(store, id)).toMatchObject({ calls: 3 });
+  });
+
+  test("a call whose end the storage refused is not left out of a total read since", async () => {
+    const { store, a, id } = await scene();
+    a.before = (call, key) => {
+      if (call === "set" && key.startsWith("spend/")) a.host.failNext("set", "quota_exceeded");
+    };
+    await reply(store, a, id);
+    await quiet();
+    expect(await ask(a, id)).toMatchObject({ calls: 0 });
+    a.before = null;
+    await reply(store, a, id);
+    expect(await carried(a, id)).toBeNull();
+    expect(await truth(store, id)).toMatchObject({ calls: 2 });
+  });
+
+  test("goes with its conversation, or its card", async () => {
+    const { store, a, id, card } = await scene();
+    const { id: other } = await settled(a.data.conversations.create({ character_id: card, persona_id: null, model_id: null }));
+    const { spentOn } = await import("./spentHere");
+    for (const each of [id, other]) {
+      await ask(a, each);
+      await reply(store, a, each);
+      expect(await settled(spentOn(each))).toMatchObject({ calls: 1 });
+    }
+    await settled(a.data.conversations.remove(id));
+    expect(await settled(spentOn(id))).toBeNull();
+    await settled(a.data.characters.remove(card));
+    expect(await settled(spentOn(other))).toBeNull();
+  });
+});

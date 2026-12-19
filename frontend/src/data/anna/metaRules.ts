@@ -119,6 +119,16 @@ export const isNamed = ({ ids, g, running }: DayMeta, what: "model" | "conversat
 export const repliesIn = ({ ids, g }: DayMeta, model: string): number => g.reduce((all, group) =>
   (ids[group[2]] === model && isReply({ use: USES[group[1]] }) && ["paid", "free"].includes(STATES[group[0]]) ? all + group[6] : all), 0);
 
+/** The calls of a conversation these keys have under way, and those left so for too long, which a total counts as
+ *  stopped. */
+export function underWay(metas: readonly DayMeta[], conversation: string, clocks: Clocks): { running: string[]; left: string[] } {
+  const ended = endedOf(metas);
+  const its = metas.flatMap(({ ids, running }) => running.filter((call) => ids[call[8]] === conversation && !ended.has(call[0])));
+  const [running, left] = [false, true].map((old) =>
+    its.filter(([, started_at, server_at]) => isLeft({ started_at, server_at }, clocks.server, clocks.device) === old).map(([id]) => id));
+  return { running, left };
+}
+
 /** What a clear would take: the calls made before the day `before`, or all of them, as clearOf counts them. */
 export function goingFromMeta(metas: readonly DayMeta[], before: string | null, clocks: Clocks): { calls: number; first: string | null; last: string | null } {
   const ended = endedOf(metas);

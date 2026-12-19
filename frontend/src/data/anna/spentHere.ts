@@ -1,5 +1,13 @@
-/** What this page's own calls add to Spending while the storage does not say it yet. */
+/** What this page's own calls add to Spending while the storage does not say it yet: those whose end it is
+ *  writing, which whoever reads Spending waits for; and what each conversation it was asked about has cost, as
+ *  it was read and with each of its calls that ended since, for the end of a turn to say it with nothing
+ *  read. That total is held only while nothing can have made it wrong: a page hears that another had a call
+ *  for a conversation, never what it cost. */
+import type { SpentTotal } from "@/types";
 import * as kv from "./kv";
+import { addLine } from "./spendingRules";
+import type { Line } from "./spendLines";
+import { owes } from "./spendStore";
 
 /** What this page is writing of its calls. */
 const writing = new Set<Promise<unknown>>();
@@ -17,4 +25,87 @@ export function onItsWay(work: Promise<unknown>): void {
  *  answered, waits in the page for its next write, and no reading waits with it. */
 export async function written(): Promise<void> {
   await kv.asked(() => Promise.allSettled(writing), { within: WRITING_MS }).catch(() => {});
+}
+
+/** A total read. `elsewhere`: the calls another page had under way as it was, which it does not count; `left`:
+ *  those it counts as stopped, under way for too long. `coming`: calls that ended since, while what they cost
+ *  is worked out. */
+type Held = { total: SpentTotal; elsewhere: Set<string>; left: ReadonlySet<string>; coming: Set<Promise<void>> };
+
+const held = new Map<string, Held>();
+/** The calls this page has under way. */
+const here = new Set<string>();
+/** Counts what can make a total wrong: one read while it moved may count it or not. */
+let moves = 0;
+
+/** Holds no total of a conversation any more, or of any. */
+export function letGo(conversation?: string): void {
+  moves++;
+  if (conversation === undefined) held.clear();
+  else held.delete(conversation);
+}
+
+// The root of its turns and its memory tell that another page had a call for a conversation; a key of this
+// page's calls written by another, that Spending was cleared.
+kv.onWrittenElsewhere((key) => {
+  const conversation = /^[tf]\/([^/]+)$/.exec(key)?.[1];
+  if (conversation !== undefined) letGo(conversation);
+  else if (key.startsWith("spend/")) letGo();
+});
+
+/** A call of this page leaves. */
+export const callBegins = (id: string): void => void here.add(id);
+
+/** A call is over. `taken`: another page made it. `ending`: its line, once worked out, and whether the host was
+ *  heard to its end. `kept`: settled once that is written. */
+export function callEnds(
+  { id, conversation, taken }: { id: string; conversation: string | null; taken: boolean }, ending: Promise<{ line: Line; heard: boolean }>, kept: Promise<unknown>,
+): void {
+  here.delete(id);
+  onItsWay(kept);
+  if (conversation === null) return;
+  moves++;
+  const its = held.get(conversation);
+  if (!its) return;
+  // One taken over is known not to be counted only when the total was read while it was under way.
+  if (its.left.has(id) || (taken && !its.elsewhere.delete(id))) return letGo(conversation);
+  const unsure = () => {
+    if (held.get(conversation) === its) letGo(conversation);
+  };
+  const added: Promise<void> = ending.then(({ line, heard }) => {
+    // An estimate leaves the end its own page may have written, which says otherwise.
+    if (taken && !heard) unsure();
+    else its.total = addLine(its.total, line);
+  }).catch(unsure).finally(() => its.coming.delete(added));
+  its.coming.add(added);
+}
+
+/** The total of a conversation as `read` gives it, held from then on when it is sure to count each call of this
+ *  page that is over, and no other. Read once more when one ended meanwhile. */
+export async function holding(
+  conversation: string, read: () => Promise<{ total: SpentTotal; running: string[]; left: string[] }>,
+): Promise<SpentTotal> {
+  for (let again = true; ; again = false) {
+    await written();
+    const before = moves;
+    const { total, running, left } = await read();
+    const still = moves === before;
+    if (still && !owes(conversation)) {
+      held.set(conversation, { total, elsewhere: new Set(running.filter((id) => !here.has(id))), left: new Set(left), coming: new Set() });
+    }
+    if (still || !again) return total;
+  }
+}
+
+/** How long the end of a turn waits for what its calls cost. */
+const SAYING_MS = 2_000;
+
+/** What a conversation has cost, when this page can say so with nothing read; null when it cannot, or not in
+ *  time. */
+export async function spentOn(conversation: string): Promise<SpentTotal | null> {
+  const its = held.get(conversation);
+  if (!its) return null;
+  await kv.asked(() => Promise.all(its.coming), { within: SAYING_MS }).catch(() => {});
+  const now = held.get(conversation);
+  return now && now.coming.size === 0 && now.elsewhere.size === 0 ? now.total : null;
 }

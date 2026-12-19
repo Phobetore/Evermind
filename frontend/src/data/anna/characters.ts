@@ -16,7 +16,7 @@ import { assist } from "./assist";
 import { keys } from "./schema";
 import { cut, hashOf, join, type Slice } from "./slices";
 import { claim, forget } from "./spendStore";
-import { onItsWay } from "./spentHere";
+import { letGo, onItsWay } from "./spentHere";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import * as turnRoot from "./turnRoot";
@@ -993,6 +993,7 @@ async function remove(id: string, options?: { forgetName?: boolean }): Promise<v
       notes: current.notes ?? null, greet: current.greet ?? null,
     } as unknown as CardRoot;
   }, withLine);
+  for (const line of hers) letGo(line.id);
   kv.later(() => finishDeleting(id));
 }
 

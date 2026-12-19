@@ -381,6 +381,9 @@ async function settled(id: string): Promise<void> {
   if (owed.get(id) === end) owed.delete(id);
 }
 
+/** Whether an end of a call of this conversation is still to be written. */
+export const owes = (conversation: string): boolean => [...owed.values()].some(({ line }) => line.conversation_id === conversation);
+
 const settling = new Map<string, Promise<void>>();
 
 /** One end of a call at a time: two that looked for its line together would each write it. */

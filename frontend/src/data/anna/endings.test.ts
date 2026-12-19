@@ -202,7 +202,7 @@ describe("how a reply ends, and what is said under it", () => {
 });
 
 describe("the end of a turn carries what the next would read", () => {
-  test("the end of a turn this page saw carries its glance, as an outlook of the current way reads it, and nothing spent", async () => {
+  test("the end of a turn this page saw carries its glance, as an outlook of the current way reads it, and no cost that nobody read here", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["Fresh bread."] });
     await send(a, id, "Hello.");

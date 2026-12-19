@@ -9,12 +9,12 @@ import type { Cut } from "../types";
 import { textField } from "./characters";
 import { lengthWithin } from "./input";
 import * as kv from "./kv";
-import { cardsThere, detailFromMeta, goingFromMeta, isNamed, linesIn, modelsServed, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta } from "./metaRules";
+import { cardsThere, detailFromMeta, goingFromMeta, isNamed, linesIn, modelsServed, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta, underWay } from "./metaRules";
 import { keys } from "./schema";
 import { csvOf, dayOf, daysAfter, daysBefore, detailOf, isMeasured, MEASURED_OVER, periodOf, type Things } from "./spendingRules";
 import type { Line } from "./spendLines";
 import * as store from "./spendStore";
-import { written } from "./spentHere";
+import { holding, letGo, written } from "./spentHere";
 import * as story from "./story";
 
 type Source = NonNullable<DataSource["spending"]>;
@@ -140,13 +140,23 @@ export const spending: Source = {
     if ([model, card, conversation].filter((named) => named !== undefined).length > 1) {
       throw refused("Name one AI, one character or one conversation, or none.");
     }
+    const read = async () => {
+      const { day: today } = store.nowHere();
+      const first = days === 30 ? daysAfter(today, -29) : conversation !== undefined ? await firstDayOf("conversation", conversation)
+        : card !== undefined ? await firstDayOf("card", card) : null;
+      // It may be tomorrow already where another device is.
+      const [listed, clocks] = await Promise.all([store.listPeriod(first, daysAfter(today, 1)), store.clocks()]);
+      const metas = listed.map(({ meta }) => meta);
+      return { metas, clocks, total: totalFromMeta(metas, { model, card, conversation, days, today }, clocks) };
+    };
+    if (conversation !== undefined && days === "all") {
+      return holding(conversation, async () => {
+        const { metas, clocks, total } = await read();
+        return { total, ...underWay(metas, conversation, clocks) };
+      });
+    }
     await written();
-    const { day: today } = store.nowHere();
-    const first = days === 30 ? daysAfter(today, -29) : conversation !== undefined ? await firstDayOf("conversation", conversation)
-      : card !== undefined ? await firstDayOf("card", card) : null;
-    // It may be tomorrow already where another device is.
-    const [listed, clocks] = await Promise.all([store.listPeriod(first, daysAfter(today, 1)), store.clocks()]);
-    return totalFromMeta(listed.map(({ meta }) => meta), { model, card, conversation, days, today }, clocks);
+    return (await read()).total;
   },
 
   async exportCsv({ from, to }, sheet) {
@@ -167,7 +177,7 @@ export const spending: Source = {
       const [listed, clocks] = await Promise.all([store.listPeriod(null, ""), store.clocks()]);
       return goingFromMeta(listed.map(({ meta }) => meta), day, clocks);
     }
-    const deleted = await store.clear(day);
+    const deleted = await store.clear(day).finally(() => letGo());
     const { at } = await store.countedFrom().catch(() => ({ at: null }));
     return { deleted, since: sinceFromMeta([], at, store.nowHere().at, store.zoneHere()).at };
   },

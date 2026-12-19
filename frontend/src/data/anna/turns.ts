@@ -19,7 +19,7 @@ import { stripThought, trimReply, type PromptStats } from "@/engine/chat";
 import { buildImpersonatePayload } from "@/engine/payloads";
 import { codePoints, pyRound, pyStrip } from "@/engine/text";
 import { wayFor } from "@/engine/ways";
-import type { Message, Outlook, TurnEvent, TurnFailure, TurnState } from "@/types";
+import type { Message, Outlook, SpentTotal, TurnEvent, TurnFailure, TurnState } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
@@ -38,6 +38,7 @@ import { scheduleIfDue } from "./pass";
 import { learnedFor, names, outlook, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
 import { nowHere } from "./spendStore";
+import { spentOn } from "./spentHere";
 import * as story from "./story";
 import * as root from "./turnRoot";
 import { ALIVE_MS, BEAT_MS, PAGE, WINDOW, type TurnMode, type TurnRecord, type TurnRoot } from "./turnRoot";
@@ -1307,15 +1308,21 @@ async function follow(id: string, onEvent: (event: TurnEvent) => void, signal?: 
   });
 }
 
+/** What its conversation has cost, beside the end of a turn, when this page can say so. */
+async function spentOf(id: string): Promise<{ spent?: SpentTotal }> {
+  const spent = await spentOn(id);
+  return spent ? { spent } : {};
+}
+
 /** How the turn stands, as `standing` says it. Once a turn this page saw has ended, what the next
- *  would read comes with it, as the server says it, and nothing of what was spent. */
+ *  would read and what the conversation has cost come with it, as the server says them. */
 async function state(id: string, asking?: Asking): Promise<TurnState> {
   const got = await standing(id, asking);
   if (got.running) return got;
   const noted = glances.get(id);
   if (noted === undefined || got.revision === null) return got;
   if (noted !== "due") {
-    if (noted.revision === got.revision) return { ...got, glance: noted.glance };
+    if (noted.revision === got.revision) return { ...got, glance: noted.glance, ...(await spentOf(id)) };
     // The story moved since: what was worked out was for another.
     glances.delete(id);
     return got;
@@ -1327,7 +1334,7 @@ async function state(id: string, asking?: Asking): Promise<TurnState> {
     // The page reads it itself.
   }
   if (glances.get(id) === "due") glances.set(id, { revision: got.revision, glance });
-  return { ...got, glance };
+  return { ...got, glance, ...(await spentOf(id)) };
 }
 
 /** How the turn stands, from this page when it leads it, else from its root. A turn whose page is

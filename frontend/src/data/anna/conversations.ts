@@ -21,6 +21,7 @@ import * as turnRoot from "./turnRoot";
 import { keys } from "./schema";
 import { search as searched } from "./search";
 import { forget as forgetName } from "./spendStore";
+import { letGo } from "./spentHere";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import { chosen, offered, overridesField, overridesKept } from "./ways";
@@ -658,6 +659,7 @@ async function remove(id: string, options?: { forgetName?: boolean }): Promise<v
   // False only when it was not there: an attempt of this same call that deleted it says true.
   if (!(await story.removeStory(id))) throw notFound("conversation");
   cardOf.delete(id);
+  letGo(id);
 }
 
 /** A new backdrop, or none: the image is kept by the update of the record, under a name drawn in
