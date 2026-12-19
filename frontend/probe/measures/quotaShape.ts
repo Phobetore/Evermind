@@ -5,14 +5,18 @@
 import type { Catalog, Thinking } from "@/data/anna/host";
 import { THINKING_OFF } from "@/data/anna/model";
 import { OUTPUT_UNSAID, PAST_CEILING, type ModelStep } from "../guard";
-import { canStopThinking, dearest, hint, isObject, refusalOf, tokensOf, type Refusal } from "./shared";
+import { canStopThinking, dearest, hint, refusalOf, tokensOf, type Refusal } from "./shared";
 
 export const OK = "Answer with the single word OK.";
 /** What it costs if the host serves it after all: its prompt, and a word or a few. */
 export const IF_SERVED = 64;
 
+/** The shapes documented to turn thinking off, the edition's among them. */
+const OFF_SHAPES: Thinking[] = [THINKING_OFF, false, { enabled: false }, { effort: "none" }];
+
 /** The shape that stops a model's thinking, as typed: the edition's when nothing is. Thinking is cut
- *  on a model that can stop it, or served after all, it would think at the dearest price. */
+ *  on a model that can stop it, or served after all, it would think at the dearest price, which what
+ *  it costs if served does not count: a shape that leaves it thinking is refused before any call. */
 export function shapeOf(input?: string): Thinking {
   const typed = input?.trim();
   if (!typed) return THINKING_OFF;
@@ -20,10 +24,11 @@ export function shapeOf(input?: string): Thinking {
   try {
     shape = JSON.parse(typed);
   } catch {
-    shape = null;
+    shape = undefined;
   }
-  if (typeof shape === "boolean" || isObject(shape)) return shape as Thinking;
-  throw new Error("The thinking shape is true, false or an object, written as JSON.");
+  const off = OFF_SHAPES.find((known) => JSON.stringify(known) === JSON.stringify(shape));
+  if (off !== undefined) return off;
+  throw new Error('The thinking shape is one that turns it off, as JSON: false, { "enabled": false } or { "effort": "none" }.');
 }
 
 const dearestStoppable = (catalog: Catalog) =>

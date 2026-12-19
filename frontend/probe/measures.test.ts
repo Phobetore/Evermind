@@ -354,25 +354,42 @@ describe("the measures", () => {
     // The shape typed beside it, and a refusal that comes once the stream has begun.
     const second = await opened(listing(300));
     second.store.model.queue("stream", { pieces: ["O"], firstAfter: 100, fail: { code: "quota_exceeded", after: 1 } });
-    await second.run("quotaShape", '{ "effort": "minimal" }');
-    expect(second.args("stream")[0]).toMatchObject({ thinking: { effort: "minimal" } });
+    await second.run("quotaShape", '{ "effort": "none" }');
+    expect(second.args("stream")[0]).toMatchObject({ thinking: { effort: "none" } });
     expect(second.result("quotaShape")).toMatchObject({ chunks: 1, refused: { where: "in the stream", code: "quota_exceeded" } });
   });
 
   test("quotaShape is skipped, with nothing sent, when the host would not refuse it before the model", async () => {
-    // Its worst cost under 1.5 times the balance, and under the ceiling: the host would serve it.
-    const { run, counted, result } = await opened(listing(1_000_000, 500));
+    // Its worst cost, some 983, under 1.5 times the balance, and far over the ceiling of 60: the host
+    // would take it to the model. Nothing is priced, and it says why it skipped.
+    const { run, counted, result, records } = await opened(listing(1_000_000));
     await run("quotaShape");
+    expect(records().find((r) => r.step === "quotaShape" && r.state === "asked")).toMatchObject({ past: false, shown: 0 });
     expect(counted()).toEqual({});
-    expect(result("quotaShape")).toMatchObject({ model: "think-dear", skipped: true, past: false });
+    expect(result("quotaShape")).toMatchObject({
+      model: "think-dear", skipped: true, past: false, why: expect.stringContaining("1.5 times the balance"),
+    });
   });
 
-  test("quotaShape sends nothing when the shape typed is no shape", async () => {
-    const { board, run, counted, records } = await opened(listing(300));
-    await run("quotaShape", "off");
-    expect(board.rows.find((row) => row.name === "quotaShape")?.state).toBe("failed");
-    expect(records().at(-1)).toMatchObject({ step: "quotaShape", state: "failed" });
-    expect(counted()).toEqual({});
+  test("quotaShape sends nothing when the shape typed is no shape, or one that leaves the model thinking", async () => {
+    const { shapeOf } = await import("./measures/quotaShape");
+    const { THINKING_OFF } = await import("@/data/anna/model");
+    expect(shapeOf()).toBe(THINKING_OFF);
+    expect(shapeOf(JSON.stringify(THINKING_OFF))).toEqual(THINKING_OFF);
+    expect(shapeOf("false")).toBe(false);
+    expect(shapeOf('{ "enabled": false }')).toEqual({ enabled: false });
+    expect(shapeOf('{ "effort": "none" }')).toEqual({ effort: "none" });
+    // What it would cost if served is priced on a model that does not think: any other shape is refused.
+    for (const typed of ["true", "{}", '{ "enabled": true }', '{ "effort": "minimal" }', '{ "enabled": false, "budgetTokens": 9000 }', "null", "[]", '"off"']) {
+      expect(() => shapeOf(typed), typed).toThrow();
+    }
+    for (const typed of ["off", "true", '{ "effort": "minimal" }']) {
+      const { board, run, counted, records } = await opened(listing(300));
+      await run("quotaShape", typed);
+      expect(board.rows.find((row) => row.name === "quotaShape")?.state, typed).toBe("failed");
+      expect(records().at(-1)).toMatchObject({ step: "quotaShape", state: "failed" });
+      expect(counted(), typed).toEqual({});
+    }
   });
 
   test("leaveStream leaves the live read after three pieces, asks the run's state every 5 s for a minute, then reads its count back", async () => {
@@ -400,6 +417,29 @@ describe("the measures", () => {
     expect(result("leaveStream")).toMatchObject({
       final: "completed", total_completion_tokens: null, by: "history", historyChars: 8, framesRefused: { code: "not_found" },
     });
+  });
+
+  test("a measure whose list changed between its two clicks sends nothing: a price raised, or another model picked", async () => {
+    const w = await opened();
+    const repriced = (name: string, inputCU: number, outputCU: number): Catalog => ({
+      ...listing(),
+      models: listing().models.map((entry) => (entry.modelName === name ? { ...entry, pricing: perMillion(inputCU, outputCU) } : entry)),
+    });
+    const refusedFor = () => w.records().at(-1);
+    // The edition's model writes at ten times its price by the Confirm.
+    await w.press("maxTokens");
+    w.store.model.setCatalog(repriced("qwen3.8-flash", 129, 4_050));
+    await w.press("maxTokens");
+    expect(refusedFor()).toMatchObject({ step: "maxTokens", state: "refused", why: "changed" });
+    // The dearest model that can stop thinking is now the cheapest: thinking would ask another one.
+    w.store.model.setCatalog(listing());
+    await w.press("thinking");
+    w.store.model.setCatalog(repriced("think-dear", 1, 2));
+    await w.press("thinking");
+    expect(refusedFor()).toMatchObject({ step: "thinking", state: "refused", why: "changed" });
+    expect(w.counted()).toEqual({});
+    expect({ runs: w.store.model.runs.length, completions: w.store.model.completions.length, streams: w.store.model.streams.length })
+      .toEqual({ runs: 0, completions: 0, streams: 0 });
   });
 
   test("a measure's every key is under probe/, and no measure leaves a session behind", async () => {
