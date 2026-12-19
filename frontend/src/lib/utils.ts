@@ -127,13 +127,26 @@ export function firstCodePoints(text: string, count: number): string {
   return [...text.slice(0, 2 * count)].slice(0, count).join("");
 }
 
+/** How long the address of a file given to the browser lasts. Safari asks the person before it reads
+ *  the file from there, and finds nothing at an address taken back meanwhile. Not for good, as an
+ *  address keeps its file in memory. */
+const ADDRESS_MS = 60_000;
+
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), ADDRESS_MS);
+}
+
+/** A size as a language writes it, "1,2 Mo" in French, in the thousands a phone counts its files in. On
+ *  one line, its unit never alone on the next. */
+export function fileSize(bytes: number, locale: string): string {
+  const thousands = Math.max(1, Math.round(bytes / 1000));
+  const [value, unit] = thousands < 1000 ? [thousands, "kilobyte"] : [bytes / 1_000_000, "megabyte"];
+  return new Intl.NumberFormat(locale, { style: "unit", unit, maximumFractionDigits: 1 }).format(value).replace(" ", "\u00a0");
 }
 
 /** A v4 UUID. Not `crypto.randomUUID`, which a page over plain HTTP, as a phone opens it, lacks. */

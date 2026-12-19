@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { SHOWN_TEXT_BOUND, cardText, firstCodePoints, isolated, mediumPortrait, namesFit, previewMacros, smallPortrait } from "./utils";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { SHOWN_TEXT_BOUND, cardText, downloadBlob, fileSize, firstCodePoints, isolated, mediumPortrait, namesFit, previewMacros, smallPortrait } from "./utils";
 
 describe("a card's text for people", () => {
   test("a card's own text is shown as its rules have it", () => {
@@ -98,5 +98,41 @@ describe("a name in a sentence", () => {
 
   test("an empty name stays empty: nothing is drawn around nothing", () => {
     expect(isolated("")).toBe("");
+  });
+});
+
+describe("a file given to the person", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test("its address outlasts the click, long enough for a device that asks before it reads the file", () => {
+    vi.useFakeTimers();
+    const link = { href: "", download: "", click: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:a");
+    const revoked = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    downloadBlob(new Blob(["words"]), "a.evermind");
+    expect(link).toMatchObject({ href: "blob:a", download: "a.evermind" });
+    expect(link.click).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(30_000);
+    expect(revoked).not.toHaveBeenCalled();
+    // Given back in the end: an address keeps its file in memory.
+    vi.advanceTimersByTime(60_000);
+    expect(revoked.mock.calls).toEqual([["blob:a"]]);
+  });
+
+  test("its size is told as the language writes it, on one line", () => {
+    expect(fileSize(1_240_000, "fr")).toBe("1,2\u202fMo");
+    expect(fileSize(1_240_000, "en")).toBe("1.2\u00a0MB");
+    expect(fileSize(1_240_000, "de")).toBe("1,2\u00a0MB");
+    expect(fileSize(1_240_000, "es")).toBe("1,2\u00a0MB");
+    expect(fileSize(64 * 1024 * 1024, "en")).toBe("67.1\u00a0MB");
+    expect(fileSize(12_300, "fr")).toBe("12\u202fko");
+    // Never "0", nor a thousand of the smaller unit.
+    expect(fileSize(120, "en")).toBe("1\u00a0kB");
+    expect(fileSize(999_900, "en")).toBe("1\u00a0MB");
   });
 });
