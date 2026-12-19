@@ -28,11 +28,19 @@ database does not change. Read it to know what changes.
   the card: the estimate counts no more than that. The figures in Settings are
   always of such a story. An estimate that says "up to" counts no cache at all:
   it is the most it can cost.
+- **The first reply of a story costs more than the estimate says**, and so does
+  the first one after you change the way to play or the AI: nothing of it is in
+  a cache yet. The estimate is of the replies that go on from it, so that first
+  one does not move it; but when it is all Evermind has seen at that length, the
+  estimate says what it was charged until the next reply. A reply that finds the
+  cache empty for another reason, after a long pause or once the memory has
+  added to what is sent, does count: that comes back.
 - **A way you have not played since the update may be priced too high** beside
   one you have, and so may an AI: the window of the ways to play and the one of
   the AIs say so under their list. It counts no cache until its next replies
   show one; for as much of the story read, it is never priced over a way with
-  longer replies that has shown its own.
+  longer replies that has shown its own. An AI whose service says nothing of its
+  cache goes on counting none, and the windows do not wait for it.
 - **What your replies were charged is followed apart for what they read and for
   what they wrote.** One ratio stood for both, and on a long story, nearly all
   of it reading, it could push the estimate the wrong way. When your replies do
@@ -64,6 +72,11 @@ database does not change. Read it to know what changes.
     it, as a moving average that leans on the last eight; `null` until one has
     said it. A cache can hold all that is sent while every message is, and the
     card alone once the oldest are left out.
+  - `cache_silent` is `{"short", "medium", "long"}`: whether the service
+    answered at that length without a word of its cache. While it stays silent,
+    `reply_cached` stays `null` at that length.
+  - The `context` a reply keeps has `way`, the id of the way it was played
+    under.
   - No migration, and no new setting.
 
 ## From 3.12.x to 3.13.0
