@@ -16,8 +16,9 @@ export const FABRIC = {
 };
 export type Fabric = typeof FABRIC;
 
-const LARGE = "Probe large card";
-const LONG = "Probe long story";
+/** The names the timings find what Fabricate made by. */
+export const LARGE = "Probe large card";
+export const LONG = "Probe long story";
 /** Each lorebook entry of the large card: well under what one slice of a lorebook takes. */
 const ENTRY_CHARS = 100_000;
 

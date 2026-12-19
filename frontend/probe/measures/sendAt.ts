@@ -1,0 +1,62 @@
+/** Whether two windows that send in the same conversation at the same instant get one reply, not two:
+ *  each window sends a message by the edition's own gesture, with a client id of its own, at the next
+ *  whole minute of the server's clock, which both read alike whatever their devices' clocks say. */
+import { CLOCK_RETRY_MS, serverTime } from "@/data/anna/clock";
+import { data } from "@/data/anna/index";
+import { id32 } from "@/data/anna/kv";
+import { DEFAULT_MODEL, HOST_WINDOW } from "@/data/anna/model";
+import type { ModelStep } from "../guard";
+import { named, pause, refusalOf } from "./shared";
+
+const MINUTE = 60_000;
+export const SAID = "Say hello in one short sentence.";
+
+/** The next whole minute after `serverMs`, by the server's clock. */
+export const nextMinute = (serverMs: number): number => (Math.floor(serverMs / MINUTE) + 1) * MINUTE;
+
+/** Tries to tell the server's time this many times. Two windows that measure it at the same instant
+ *  spoil each other's measure, and are the very case this measure is for. */
+const CLOCK_TRIES = 3;
+
+/** The server's time now, measured again after a failure once the clock lets it try again. */
+async function serverNow(): Promise<number> {
+  for (let tried = 1; ; tried++) {
+    try {
+      return await serverTime();
+    } catch (error) {
+      if (tried >= CLOCK_TRIES) throw error;
+      await pause(CLOCK_RETRY_MS + 1_000);
+    }
+  }
+}
+
+/** A refusal of the edition: its kind beside what any refusal says. */
+const failureOf = (error: unknown) => ({ ...refusalOf(error), kind: (error as { kind?: unknown } | null)?.kind ?? null });
+
+export const sendAtStep: ModelStep = {
+  name: "sendAt",
+  input: "Conversation id",
+  // The reply is the edition's: priced on its model, as if the prompt filled the whole window it is
+  // built for, and the model wrote all the list allows it.
+  spends: (catalog) => (named(catalog, DEFAULT_MODEL) ? [{ model: DEFAULT_MODEL, input: HOST_WINDOW, session: true }] : null),
+  run: async (_host, { input }) => {
+    const conversation = input?.trim();
+    if (!conversation) throw new Error("No conversation id was typed.");
+    const before = await serverNow();
+    const at = nextMinute(before);
+    await pause(at - before);
+    const client_id = id32();
+    const sent = { conversation, model: DEFAULT_MODEL, client_id, sentAt: new Date(at).toISOString(), waitedMs: at - before };
+    let start: Record<string, unknown>;
+    try {
+      const { user_message: message } = await data.turns.start({ conversation_id: conversation, mode: "send", content: SAID, client_id });
+      start = { user_message: message && { id: message.id, position: message.position, role: message.role } };
+    } catch (error) {
+      return { ...sent, start: { refused: failureOf(error) } };
+    }
+    // Followed to its end, as the page that sent it would.
+    await data.turns.follow(conversation, () => {});
+    const state = await data.turns.state(conversation);
+    return { ...sent, start, running: state.running, outcome: state.running ? null : state.outcome };
+  },
+};

@@ -3,15 +3,25 @@
  *  plain step. Each returns the object its `[probe]` record carries, its fields named, and leaves no
  *  session and no key of its own behind. */
 import type { Step } from "../steps";
+import { beatsStep } from "./beats";
 import { catalogStep } from "./catalog";
 import { contentLengthStep } from "./contentLength";
 import { leaveStreamStep } from "./leaveStream";
 import { maxTokensStep } from "./maxTokens";
+import { offlineWriteStep } from "./offlineWrite";
 import { overWindowStep } from "./overWindow";
 import { quotaShapeStep } from "./quotaShape";
+import { sendAtStep } from "./sendAt";
+import { sessionWatchStep, stopWatchStep } from "./sessionWatch";
+import { storageStep } from "./storage";
 import { systemUnitStep } from "./systemUnit";
 import { thinkingStep } from "./thinking";
+import { timingsStep } from "./timings";
+import { turnReadoutStep } from "./turnReadout";
+import { usageVsEstimateStep } from "./usageVsEstimate";
 
 export const measureSteps = (): Step[] => [
   catalogStep, thinkingStep, systemUnitStep, contentLengthStep, maxTokensStep, overWindowStep, quotaShapeStep, leaveStreamStep,
+  turnReadoutStep, sessionWatchStep, stopWatchStep, sendAtStep, usageVsEstimateStep, storageStep, timingsStep, beatsStep,
+  offlineWriteStep,
 ];

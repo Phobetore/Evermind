@@ -6,11 +6,19 @@ import type { Script } from "@/data/anna/fake/model";
 import { openWindow } from "@/data/anna/fake/window";
 
 const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
 
-beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 11, 19, 10) }));
+/** What every window of a test wrote to the console. */
+let lines: unknown[][] = [];
+
+beforeEach(() => {
+  lines = [];
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 19, 10) });
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const perMillion = (inputCU: number, outputCU: number) => ({ unit: "per_million_tokens", inputCU, outputCU });
@@ -35,12 +43,10 @@ const MODEL_CALLS = new Set(["create", "run", "cancel", "runStatus", "frames", "
 
 /** A window of the edition, its host behind the real door, every call noted by the fake SDK, and
  *  the probe's board with all its buttons, a ceiling of 60 already set. */
-async function opened(catalog: Catalog = listing()) {
-  const lines: unknown[][] = [];
-  vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => void lines.push(args));
-  const store = new FakeStore();
+async function opened(catalog: Catalog = listing(), store = new FakeStore()) {
+  if (!vi.isMockFunction(console.info)) vi.spyOn(console, "info").mockImplementation((...args: unknown[]) => void lines.push(args));
   store.model.setCatalog(catalog);
-  const { host } = await openWindow(store);
+  const { host, data } = await openWindow(store);
   const page = await import("@/data/anna/host");
   const sdk = sdkOf(host);
   page.useHost(page.hostOf(sdk));
@@ -79,8 +85,49 @@ async function opened(catalog: Catalog = listing()) {
     return record.result;
   };
   const sessionsLeft = () => [...store.model.sessions.values()].filter((session) => !session.revoked).length;
-  return { store, host, board, sdk, press, run, counted, args, result, records, written, sessionsLeft };
+  /** The calls a press made that reach a model or a session, by name. */
+  const countedBy = async (pressing: () => Promise<void>) => {
+    const before = sdk.calls.length;
+    await pressing();
+    const out: Record<string, number> = {};
+    for (const { name } of sdk.calls.slice(before)) if (MODEL_CALLS.has(name)) out[name] = (out[name] ?? 0) + 1;
+    return out;
+  };
+  return { store, host, data, board, sdk, press, run, counted, countedBy, args, result, records, written, sessionsLeft };
 }
+
+/** Lets the clock run, a second at a time, until `done` says so, or `most` has passed. */
+async function until(done: () => boolean | Promise<boolean>, most = 10 * MINUTE): Promise<void> {
+  for (let ms = 0; ms < most; ms += SECOND) {
+    if (await done()) return;
+    await vi.advanceTimersByTimeAsync(SECOND);
+  }
+  throw new Error("It never came.");
+}
+
+/** Presses that run together, the clock running ten seconds at a time until each is over, three
+ *  hours at most. */
+async function together(...pressing: Promise<void>[]): Promise<void> {
+  let left = pressing.length;
+  for (const pressed of pressing) void pressed.finally(() => left--);
+  for (let i = 0; i < 1_080 && left > 0; i++) await vi.advanceTimersByTimeAsync(10 * SECOND);
+  await Promise.all(pressing);
+}
+
+/** A card and a conversation with its greeting, made through the edition of this window. */
+async function scene(w: Awaited<ReturnType<typeof opened>>) {
+  const card = await w.data.characters.create({ name: "Ana", description: "A baker.", greeting: "Welcome." } as never);
+  return (await w.data.conversations.create({ character_id: card.id, persona_id: null, model_id: null })).id;
+}
+
+/** Every key under the prefix, on the server, with no window in between. */
+async function keysOf(store: FakeStore, prefix = ""): Promise<string[]> {
+  return (await new FakeHost(store).storage.list({ prefix, limit: 500 })).items.map((item) => item.key);
+}
+
+/** The turn root of a conversation, as the server keeps it. */
+const rootOf = async (store: FakeStore, id: string) =>
+  (await new FakeHost(store).storage.get({ key: `t/${id}` })).value as { turn: Record<string, unknown> | null };
 
 /** A quick answer: it starts at once and writes a piece a tenth of a second. */
 const quick = (more: Partial<Script> = {}): Script => ({ pieces: ["One", " word", "."], firstAfter: 100, every: 100, ...more });
@@ -110,6 +157,7 @@ describe("the measures", () => {
     const { board } = await opened();
     expect(board.rows.map((row) => row.name).slice(6)).toEqual([
       "catalog", "thinking", "systemUnit", "contentLength", "maxTokens", "overWindow", "quotaShape", "leaveStream",
+      "turnReadout", "sessionWatch", "Stop the watch", "sendAt", "usageVsEstimate", "storage", "timings", "beats", "offlineWrite",
     ]);
   });
 
@@ -360,11 +408,371 @@ describe("the measures", () => {
     await press("catalog");
     await press("systemUnit");
     for (const name of ["thinking", "contentLength", "maxTokens", "overWindow", "leaveStream"]) await run(name);
+    for (const name of ["storage", "beats", "offlineWrite"]) await press(name);
     expect(written.length).toBeGreaterThan(10);
     expect(written.filter((key) => !key.startsWith("probe/"))).toEqual([]);
     expect(sessionsLeft()).toBe(0);
     // Nothing of the edition's: only what the probe keeps of its own steps.
     const keys = (await new FakeHost(store).storage.list({ prefix: "" })).items.map((item) => item.key);
     expect(keys.filter((key) => !/^probe\/(runs\/|budget$|clock$)/.test(key))).toEqual([]);
+  });
+});
+
+describe("the next minute", () => {
+  test("the next whole minute is read on the server's clock", async () => {
+    const { nextMinute } = await import("./measures/sendAt");
+    const at = Date.UTC(2026, 11, 19, 10, 0);
+    expect(nextMinute(at)).toBe(at + MINUTE);
+    expect(nextMinute(at + 1)).toBe(at + MINUTE);
+    expect(nextMinute(at + MINUTE - 1)).toBe(at + MINUTE);
+    // The server 37.5 s ahead of this device: the message leaves on the server's minute.
+    const store = new FakeStore();
+    store.ahead = 37_500;
+    const w = await opened(listing(), store);
+    const id = await scene(w);
+    await w.run("sendAt", id);
+    const [turn] = store.model.runs;
+    const found = w.result("sendAt");
+    expect(Date.parse(found.sentAt) % MINUTE).toBe(0);
+    expect(turn.at - Date.parse(found.sentAt)).toBeGreaterThanOrEqual(0);
+    expect(turn.at - Date.parse(found.sentAt)).toBeLessThan(SECOND);
+  });
+});
+
+/** A turn sent from one window, which is then closed by its cross once the host has named its
+ *  stream; then the probe's window, opened a second later on the same server. */
+async function closedTurn(script: Partial<Script> = {}) {
+  const store = new FakeStore();
+  const a = await opened(listing(), store);
+  const id = await scene(a);
+  store.model.queue("run", {
+    pieces: Array.from({ length: 40 }, (_, i) => `w${i} `), firstAfter: 500, every: 3 * SECOND, usage: { prompt: 300, completion: 40 }, ...script,
+  });
+  await a.data.turns.start({ conversation_id: id, mode: "send", content: "Tell me a story." });
+  await until(async () => typeof (await rootOf(store, id)).turn?.stream_id === "string");
+  a.host.halt();
+  await vi.advanceTimersByTimeAsync(SECOND);
+  const b = await opened(listing(), store);
+  return { store, id, b, turn: (await rootOf(store, id)).turn! };
+}
+
+describe("a turn read back", () => {
+  test("turnReadout reads the turn's root, then asks the host for the run, a page of its frames and its history, and writes nothing", async () => {
+    const { id, b, turn } = await closedTurn();
+    const calls = await b.countedBy(() => b.press("turnReadout", id));
+    expect(calls).toEqual({ runStatus: 1, frames: 1, history: 1 });
+    expect(b.args("frames")).toEqual([{ stream_id: turn.stream_id, after_seq: 0, limit: 500 }]);
+    expect(b.args("runStatus")).toEqual([{ app_session_uuid: turn.session, run_id: turn.run_id }]);
+    expect(b.args("history")).toEqual([{ app_session_uuid: turn.session, limit: 10 }]);
+    expect(b.result("turnReadout")).toEqual({
+      conversation: id, from: "root",
+      ids: { session: turn.session, run_id: turn.run_id, stream_id: turn.stream_id },
+      root: { beat: turn.beat, page: turn.page, window: turn.window, updatedAt: expect.any(String) },
+      runStatus: { status: "running", stream_id: turn.stream_id, model: "qwen3.8-flash", error: null },
+      // A second after the close: its first frame and the pieces written by then.
+      frames: { count: 2, done: false, chars: 3, task_complete: null },
+      history: { messages: 1, replyChars: null },
+    });
+    expect(b.written.filter((key) => !key.startsWith("probe/"))).toEqual([]);
+  });
+
+  test("turnReadout keeps the ids it read, for a root that no longer names them", async () => {
+    const { store, id, b, turn } = await closedTurn();
+    await b.press("turnReadout", id);
+    // Another window takes the turn over and ends it: the root names no turn any more.
+    await new FakeHost(store).storage.set({ key: `t/${id}`, value: { turn: null, last: null } });
+    await b.press("turnReadout", id);
+    expect(b.result("turnReadout")).toMatchObject({
+      from: "noted", root: null, ids: { session: turn.session, run_id: turn.run_id, stream_id: turn.stream_id },
+    });
+  });
+
+  test("turnReadout of a conversation that never had a turn asks the host nothing", async () => {
+    const w = await opened();
+    const id = await scene(w);
+    expect(await w.countedBy(() => w.press("turnReadout", id))).toEqual({});
+    expect(w.result("turnReadout")).toEqual({
+      conversation: id, from: null, ids: null, root: null, runStatus: null, frames: null, history: null,
+    });
+  });
+
+  test("sessionWatch reads the run, its frames and the history every 5 minutes, each by the server's clock, until the session is revoked", async () => {
+    const { id, b, turn } = await closedTurn();
+    await b.press("turnReadout", id);
+    const calls = await b.countedBy(() => together(b.board.press("sessionWatch", id)));
+    expect(calls).toEqual({ runStatus: 4, frames: 4, history: 4 });
+    const found = b.result("sessionWatch");
+    expect(found).toMatchObject({
+      conversation: id, ids: { session: turn.session, run_id: turn.run_id, stream_id: turn.stream_id }, afterMinutes: 0, ended: "revoked",
+    });
+    const { readings } = found;
+    expect(readings).toHaveLength(4);
+    expect(readings.map((r: { at: string }) => Date.parse(r.at) - Date.parse(found.from))).toEqual([0, 5, 10, 15].map((m) => m * MINUTE));
+    expect(readings[0].runStatus).toMatchObject({ status: "running" });
+    expect(readings[1]).toMatchObject({
+      runStatus: { status: "completed" }, frames: { done: true, task_complete: { total_completion_tokens: 40 } },
+      history: { messages: 2, replyChars: 40 * 4 - 10 },
+    });
+    // The frames go 5 minutes after the turn's end; the session 15 minutes after its window closed.
+    expect(readings[2].frames).toEqual({ refused: { name: "Error", code: "not_found", message: "not_found", data: null } });
+    expect(readings[3].runStatus).toMatchObject({ refused: { code: "APP_SESSION_REVOKED" } });
+    expect(found.framesGoneAt).toBe(readings[2].at);
+    expect(found.revokedAt).toBe(readings[3].at);
+    // Each reading went to the console as it was taken.
+    expect(b.records().filter((r) => r.step === "sessionWatch" && r.state === "reading")).toHaveLength(4);
+    expect(b.written.filter((key) => !key.startsWith("probe/"))).toEqual([]);
+  });
+
+  test("sessionWatch starts from the time it is given, and says where it started from", async () => {
+    const { id, b } = await closedTurn();
+    await b.press("turnReadout", id);
+    const calls = await b.countedBy(() => together(b.board.press("sessionWatch", `${id} 14`)));
+    expect(calls).toEqual({ runStatus: 2, frames: 2, history: 2 });
+    const found = b.result("sessionWatch");
+    expect(found).toMatchObject({ afterMinutes: 14, ended: "revoked" });
+    expect(Date.parse(found.firstAt) - Date.parse(found.from)).toBe(14 * MINUTE);
+    expect(found.readings).toHaveLength(2);
+  });
+
+  test("sessionWatch stops after an hour of readings, or when told to", async () => {
+    const { store, id, b } = await closedTurn();
+    store.model.sessionsKeptMs = store.model.sessionIdleMs = 5 * 60 * MINUTE;
+    await b.press("turnReadout", id);
+    await together(b.board.press("sessionWatch", id));
+    expect(b.result("sessionWatch")).toMatchObject({ ended: "hour", revokedAt: null });
+    expect(b.result("sessionWatch").readings).toHaveLength(13);
+
+    const watching = b.board.press("sessionWatch", id);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(b.board.rows.find((row) => row.name === "sessionWatch")?.state).toBe("running");
+    await b.press("Stop the watch");
+    await together(watching);
+    expect(b.result("sessionWatch")).toMatchObject({ ended: "stopped" });
+    expect(b.result("sessionWatch").readings).toHaveLength(1);
+    expect(b.result("Stop the watch")).toEqual({ stopped: true });
+  });
+
+  test("sessionWatch of a conversation with no turn read fails, asking the host nothing", async () => {
+    const w = await opened();
+    const id = await scene(w);
+    expect(await w.countedBy(() => w.press("sessionWatch", id))).toEqual({});
+    expect(w.board.rows.find((row) => row.name === "sessionWatch")?.state).toBe("failed");
+  });
+});
+
+describe("a message sent on the minute", () => {
+  test("sendAt asks its Confirm, priced on a whole window of the edition's model, then sends with a client id of its own", async () => {
+    const w = await opened();
+    const id = await scene(w);
+    await w.press("sendAt", id);
+    // 16,384 sent at 129 a million, the model's 8,192 written at 405, times 1.5.
+    expect(w.board.rows.find((row) => row.name === "sendAt")?.worst).toBeCloseTo(((16_384 * 129 + 8_192 * 405) / 1e6) * 1.5);
+    expect(w.store.model.runs).toEqual([]);
+    await w.press("sendAt");
+    await until(() => w.sessionsLeft() === 0);
+    expect(w.counted()).toEqual({ create: 1, run: 1, delete: 1 });
+    const found = w.result("sendAt");
+    expect(found).toMatchObject({
+      conversation: id, model: "qwen3.8-flash", start: { user_message: { position: 1, role: "user" } }, running: false, outcome: null,
+    });
+    expect(found.client_id).toMatch(/^[0-9a-f]{32}$/);
+    const messages = (await w.data.conversations.get(id)).messages!;
+    expect(messages.map((m) => [m.role, m.content])).toEqual([["assistant", "Welcome."], ["user", "Say hello in one short sentence."], ["assistant", "Hello."]]);
+  });
+
+  test("two windows sending at the same minute: one message, one reply, the other refused", async () => {
+    const store = new FakeStore();
+    const a = await opened(listing(), store);
+    const id = await scene(a);
+    const b = await opened(listing(), store);
+    await a.press("sendAt", id);
+    await b.press("sendAt", id);
+    await together(a.board.press("sendAt"), b.board.press("sendAt"));
+    expect(store.model.runs).toHaveLength(1);
+    const done = b.records().filter((r) => r.step === "sendAt" && r.state === "done").map((r) => r.result);
+    expect(done).toHaveLength(2);
+    expect(done[0].sentAt).toBe(done[1].sentAt);
+    expect(done.filter((r) => r.start.refused)).toEqual([expect.objectContaining({ start: { refused: expect.objectContaining({ kind: "turn_running" }) } })]);
+    const messages = (await b.data.conversations.get(id)).messages!;
+    expect(messages.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
+  });
+
+  test("sendAt with no conversation typed sends nothing", async () => {
+    const w = await opened();
+    await w.run("sendAt");
+    expect(w.board.rows.find((row) => row.name === "sendAt")?.state).toBe("failed");
+    expect(w.store.model.runs).toEqual([]);
+  });
+});
+
+describe("what the host counted", () => {
+  test("usageVsEstimate reads the last reply's count and estimate, and their ratio, asking no model", async () => {
+    const w = await opened();
+    const id = await scene(w);
+    await w.press("usageVsEstimate", id);
+    // The greeting: no count, no estimate.
+    expect(w.result("usageVsEstimate")).toMatchObject({ reply: { position: 0 }, usage: null, context: null, counted: null, estimated: null, ratio: null });
+    w.store.model.queue("run", { pieces: ["Fresh bread."], usage: { prompt: 330, completion: 3 } });
+    await w.data.turns.start({ conversation_id: id, mode: "send", content: "Hello." });
+    await until(async () => (await rootOf(w.store, id)).turn === null);
+    expect(await w.countedBy(() => w.press("usageVsEstimate", id))).toEqual({});
+    const reply = (await w.data.conversations.get(id)).messages!.at(-1)!;
+    const used = (reply.meta.context as { used_tokens: number }).used_tokens;
+    expect(used).toBeGreaterThan(0);
+    expect(w.result("usageVsEstimate")).toEqual({
+      conversation: id, reply: { id: reply.id, position: 2 }, usage: reply.meta.usage, context: reply.meta.context,
+      counted: 330, estimated: used, ratio: Math.round((330 / used) * 1_000) / 1_000,
+    });
+  });
+});
+
+describe("the storage, measured again", () => {
+  test("storage redoes the measures of the storage under probe/s/, with the escapes, and leaves nothing", async () => {
+    const w = await opened();
+    expect(await w.countedBy(() => w.press("storage"))).toEqual({});
+    const found = w.result("storage");
+    expect(found.sizes.slice(0, 4)).toEqual([
+      { what: "1,000 a", size_bytes: 1_002, sizeOf: 1_002 },
+      { what: "1,000 é", size_bytes: 2_002, sizeOf: 2_002 },
+      { what: "1,000 日", size_bytes: 3_002, sizeOf: 3_002 },
+      { what: "1,000 emoji", size_bytes: 4_002, sizeOf: 4_002 },
+    ]);
+    expect(found.sizes[4]).toMatchObject({ what: "100 keys" });
+    expect(found.sizes[4].size_bytes).toBe(found.sizes[4].sizeOf);
+    expect(found.limit).toEqual([
+      { what: "131,071 é", sizeOf: 262_144, accepted: true, size_bytes: 262_144 },
+      { what: "131,072 é", sizeOf: 262_146, accepted: false, code: "value_too_large" },
+      { what: "262,142 a", sizeOf: 262_144, accepted: true, size_bytes: 262_144 },
+      { what: "262,143 a", sizeOf: 262_145, accepted: false, code: "value_too_large" },
+    ]);
+    expect(found.ifMatch).toEqual({ rounds: 10, winners: Array(10).fill(1), codes: ["precondition_failed"] });
+    expect(found.conditionalDelete).toEqual({ wrongEtag: "precondition_failed", keptAfterWrong: true, rightEtag: true, absent: "not_found" });
+    expect(found.listing).toEqual({ keys: 120, firstPage: 100, nextCursor: true, at500: 120, sorted: true });
+    expect(found.keyOrder).toEqual({ objectOrderKept: false, arrayOrderKept: true });
+    expect(found.metadata).toEqual({ withThem: { probe: "kept" }, afterAWriteWithout: {} });
+    expect(found.segments).toEqual([
+      { length: 128, accepted: true },
+      { length: 129, accepted: false, code: "invalid_path" },
+    ]);
+    expect(found.escapes).toEqual(["quote", "backslash", "newline", "U+0001"].map((char) => ({
+      char, sizeOf: 262_144, accepted: true, size_bytes: 262_144,
+      over: { sizeOf: 262_144 + (char === "U+0001" ? 6 : 2), accepted: false, code: "value_too_large" },
+    })));
+    expect(found.left).toBe(0);
+    expect(await keysOf(w.store, "probe/s/")).toEqual([]);
+    expect(w.written.filter((key) => !key.startsWith("probe/"))).toEqual([]);
+    expect(w.written.filter((key) => key.startsWith("probe/s/")).length).toBeGreaterThan(150);
+  });
+});
+
+describe("the timings", () => {
+  const sizes = { first: 3, cards: 5, conversations: 8, onOneCard: 4, messages: 12, bigCardBytes: 300_000 };
+
+  test("timings times each gesture on what Fabricate made, and adds ten messages without a model", async () => {
+    const w = await opened();
+    const { fabricate, LONG } = await import("./store");
+    await fabricate("first", sizes);
+    await fabricate("rest", sizes);
+    const cards = (await w.data.characters.list()).length;
+    const long = (await w.data.conversations.list()).find((c) => c.title === LONG)!;
+    expect(await w.countedBy(() => w.press("timings"))).toEqual({});
+    const found = w.result("timings");
+    const ms = expect.any(Number);
+    expect(found).toMatchObject({
+      opening: null,
+      home: { cards: 6, ms },
+      conversations: { count: 8, ms },
+      story: { conversation: long.id, messages: 12, firstMs: ms, secondMs: ms },
+      search: { text: "long story", found: 1, firstMs: ms, secondMs: ms },
+      sweep: { removed: 0, ms },
+      exportCard: { ms },
+      importCard: { ms },
+      removeCard: { conversations: 4, ms },
+      appends: { conversation: long.id, positions: Array.from({ length: 10 }, (_, i) => 12 + i) },
+    });
+    expect(found.exportCard.bytes).toBeGreaterThan(300_000);
+    expect(found.importCard.bytes).toBeGreaterThanOrEqual(300_000);
+    expect(found.appends.ms).toHaveLength(10);
+    // The card removed with its conversations; the copy the import made, taken away again.
+    expect(await w.data.characters.list()).toHaveLength(cards - 1);
+    expect(await w.data.conversations.list()).toHaveLength(4);
+    expect((await w.data.conversations.get(long.id)).messages).toHaveLength(22);
+  });
+
+  test("timings says what was not made yet, and times what is there", async () => {
+    const w = await opened();
+    await w.press("timings");
+    expect(w.result("timings")).toMatchObject({
+      home: { cards: 0 }, conversations: { count: 0 }, story: null, exportCard: null, importCard: null, removeCard: null, appends: null,
+    });
+  });
+
+  test("two windows adding ten messages each to one conversation: twenty messages, twenty places", async () => {
+    const store = new FakeStore();
+    const a = await opened(listing(), store);
+    const { fabricate, LONG } = await import("./store");
+    await fabricate("first", sizes);
+    await fabricate("rest", sizes);
+    const long = (await a.data.conversations.list()).find((c) => c.title === LONG)!;
+    const b = await opened(listing(), store);
+    await together(a.board.press("timings", long.id), b.board.press("timings", long.id));
+    const done = b.records().filter((r) => r.step === "timings" && r.state === "done").map((r) => r.result.appends.positions);
+    expect(done).toHaveLength(2);
+    expect(new Set(done.flat()).size).toBe(20);
+    expect((await b.data.conversations.get(long.id)).messages).toHaveLength(32);
+  });
+});
+
+describe("a beat, and a write offline", () => {
+  test("beats times a turn root of 2, 50 and 200 KB under probe/t/, alone then beside a 250 KB write, and leaves neither", async () => {
+    const w = await opened();
+    const roots: unknown[] = [];
+    w.host.afterCall = (call, key) => void (call === "set" && key.startsWith("probe/t/") && roots.push(w.store.peek(key)));
+    expect(await w.countedBy(() => w.press("beats"))).toEqual({});
+    const found = w.result("beats");
+    const ms = expect.any(Number);
+    expect(found.alone).toEqual([2, 50, 200].map((kb) => ({ kb, bytes: kb * 1_024, ms: [ms, ms, ms] })));
+    expect(found.beside).toEqual([2, 50, 200].map((kb) => ({ kb, bytes: kb * 1_024, ms, loadBytes: 250 * 1_024, loadMs: ms })));
+    // The shape of a turn's root, which the edition would read as one.
+    const { sound } = await import("@/data/anna/turnRoot");
+    expect(roots).toHaveLength(12);
+    for (const root of roots) expect(sound(root as never)).toBe(root);
+    const keys = new Set(w.written.filter((key) => key.startsWith("probe/t/")));
+    expect([...keys]).toEqual([expect.stringMatching(/^probe\/t\/[0-9a-f]{32}$/)]);
+    expect(w.written).toContain("probe/load");
+    expect(await keysOf(w.store, "probe/t/")).toEqual([]);
+    expect(await keysOf(w.store, "probe/load")).toEqual([]);
+  });
+
+  test("offlineWrite keeps the shape of a failed write in memory, and keeps it under probe/runs/ once the network is back", async () => {
+    const online = new EventTarget();
+    vi.stubGlobal("window", online);
+    const w = await opened();
+    w.host.failNext("set", "transport");
+    await w.press("offlineWrite");
+    const failure = { name: "Error", code: null, message: "The connection to the storage was lost.", data: null };
+    expect(w.result("offlineWrite")).toMatchObject({ written: false, failure, kept: "until the network is back" });
+    const back = () => w.records().filter((r) => r.step === "offlineWrite" && r.state === "back online");
+    expect(back()).toEqual([]);
+    online.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(back()).toEqual([expect.objectContaining({ failure: expect.objectContaining(failure) })]);
+    const runs = new FakeHost(w.store).storage;
+    const kept = await Promise.all((await keysOf(w.store, "probe/runs/")).map(async (key) => (await runs.get({ key })).value));
+    expect(kept.filter((r) => (r as { state: string }).state === "back online")).toHaveLength(1);
+    // Kept once: the next time the network comes back, nothing is written again.
+    online.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(back()).toHaveLength(1);
+    expect(await keysOf(w.store, "probe/offline")).toEqual([]);
+  });
+
+  test("offlineWrite online writes its key, and takes it away", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    const w = await opened();
+    await w.press("offlineWrite");
+    expect(w.result("offlineWrite")).toMatchObject({ written: true, size_bytes: expect.any(Number) });
+    expect(w.written.filter((key) => key === "probe/offline")).toEqual(["probe/offline", "probe/offline"]);
+    expect(await keysOf(w.store, "probe/offline")).toEqual([]);
   });
 });

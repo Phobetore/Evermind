@@ -33,14 +33,17 @@ export async function serverNowMs(storage: AnnaStorage): Promise<number> {
 
 /** A record of the probe: to the console at once, then kept under `probe/runs/{server time}-{id}`.
  *  What cannot be kept is said in the console, and lost for nothing else. `keep: false`: the console
- *  only, for the step that has just emptied the storage, which its record would no longer leave empty. */
-export async function note(record: Record<string, unknown>, { keep = true }: { keep?: boolean } = {}): Promise<void> {
+ *  only, for the step that has just emptied the storage, which its record would no longer leave empty.
+ *  Whether it was kept. */
+export async function note(record: Record<string, unknown>, { keep = true }: { keep?: boolean } = {}): Promise<boolean> {
   console.info("[probe]", JSON.stringify(record));
-  if (!keep) return;
+  if (!keep) return false;
   try {
     const { storage } = await connect();
     await storage.set({ key: `${RUNS}${await serverNowMs(storage)}-${unique()}`, value: record });
+    return true;
   } catch (error) {
     console.info("[probe]", JSON.stringify({ step: record.step, kept: false, code: (error as { code?: unknown })?.code ?? null }));
+    return false;
   }
 }
