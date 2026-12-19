@@ -601,18 +601,25 @@ def test_a_stop_is_heard_in_the_middle_of_what_takes_long(monkeypatch, during):
     assert as_before(before, pictures, copied)
 
 
-def test_a_stop_is_not_heard_once_the_database_takes_it(monkeypatch):
-    """What is written is written, and told as such."""
-    prepared, stop = staged(), threading.Event()
+@pytest.mark.parametrize(("at", "heard"), [("INSERT INTO imports", True), ("COMMIT", False)])
+def test_a_stop_is_heard_until_the_database_takes_it(monkeypatch, at, heard):
+    """Of one too small for any of its steps to be interrupted. Past that, what is written is written,
+    and told as such."""
+    prepared, stop, before = staged(), threading.Event(), everything()
 
     class Watched(sqlite3.Connection):
         def execute(self, sql, *given):
-            if sql == "COMMIT":
+            if sql.startswith(at):
                 stop.set()
             return super().execute(sql, *given)
 
     with broken_by(monkeypatch, Watched):
-        assert write(prepared, stop)["id"] == here("SELECT id FROM imports")[0]["id"]
+        if heard:
+            with pytest.raises(importer.Stopped):
+                write(prepared, stop)
+            assert as_before(before, set())
+        else:
+            assert write(prepared, stop)["id"] == here("SELECT id FROM imports")[0]["id"]
 
 
 # --- Beside a person who goes on playing.
