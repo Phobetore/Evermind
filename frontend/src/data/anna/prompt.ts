@@ -15,6 +15,7 @@ import type { ModelRow } from "./learning";
 import { factsOf, memoryDue, readMemory, settleOwed, type StoredMemory } from "./memories";
 import { besidePrompt, DEFAULT_MODEL, HOST_WINDOW, hostReply } from "./model";
 import { keys } from "./schema";
+import type { App } from "./settings";
 import * as story from "./story";
 import { PASSAGES_AVAILABLE } from "./ways";
 
@@ -22,9 +23,6 @@ const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
 
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
-
-/** The settings root (settings.ts, ways.ts). */
-type App = { values: Record<string, unknown>; default_persona: string | null };
 
 /** What a turn reads of a conversation, as the server's `prepare` gives it, and what it reads it on. */
 export type TurnInputs = Omit<OutlookStory, "messages"> & {

@@ -21,7 +21,8 @@ export type StoredMessage = Omit<Message, "content" | "conversation_id"> & { awa
 /** What a leaf of versions holds: the id of its message, and each version by its index, its text
  *  and its marks. A leaf is written once; one that holds several is a pack. */
 export type VersionLeaf = { m: string; v: Record<string, { t: string; k?: Marks }> };
-type Marks = { interrupted?: true; ceiling?: unknown; cut?: unknown; repeated?: unknown };
+/** The marks of one version, as they leave its message with it. */
+export type Marks = { interrupted?: true; ceiling?: unknown; cut?: unknown; repeated?: unknown };
 /** A closed page: its name, its first and last positions, and the created_at of its last message. */
 export type PageRef = { n: string; f: number; l: number; at: string };
 export type Fields = {

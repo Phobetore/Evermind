@@ -12,13 +12,12 @@ import { isId, oneOf, textField, wholeField } from "./characters";
 import { checkWritable, lengthWithin, refused, shareField } from "./input";
 import * as kv from "./kv";
 import { keys } from "./schema";
-import { checkSize } from "./settings";
+import { checkSize, type App } from "./settings";
 import * as story from "./story";
 
 /** No search of meaning in this edition: a way's room for past passages is never used. */
 export const PASSAGES_AVAILABLE = false;
 
-type App = { values: Record<string, unknown>; default_persona: string | null };
 type Styles = ReturnType<typeof stylesOf>;
 
 const WHOLE = 2 ** 53 - 1;
