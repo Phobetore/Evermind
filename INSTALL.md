@@ -450,6 +450,13 @@ It is the file to send with a bug report. You can delete it at any time; nothing
 else depends on it. With Docker, `docker compose cp evermind:/data/evermind.log .`
 copies it out of the volume.
 
+Once you have imported what you had in the browser edition, the folder also holds
+`evermind.before-import.db`: your database as it was just before the last import,
+without the images. It takes as much room as the database, and nothing needs it:
+delete it whenever you like. [docs/UPGRADING.md](docs/UPGRADING.md#from-313x-to-3140)
+says how to put it back. While an import is under way, its files are in a folder
+named `imports`, which empties itself.
+
 With Docker there is no such folder of yours: the volume holds it all. To back it
 up, run this from the folder that holds your `docker-compose.yml`. It stops
 Evermind, copies the volume into a new folder beside it,

@@ -19,6 +19,8 @@ backend/   FastAPI + SQLite (aiosqlite, plain SQL migrations)
   app/providers/   LLM connectors (openai-compatible, anthropic), normalized SSE
   app/services/    chat_service: one turn = one streamed call (send / regenerate / continue)
                    memory_service: fact extraction, rolling summary, consolidation
+                   imports: an export of the browser edition taken in, in four steps:
+                   import_receiving, importer (read), import_staging, import_writing
   migrations/      NNN_name.sql, applied in filename order
 frontend/  Vite + React 19 + Tailwind v4, a single-page app routed by hash
   src/pages/       one page per route
@@ -37,7 +39,8 @@ integrations/anna/ the browser edition's package for the Anna platform: manifest
            the platform's limits, and what lays out and checks the package
 library/   starter cards shipped with the repo
 data/      SQLite database + uploaded media + evermind.log (created at first run,
-           never committed)
+           never committed); evermind.before-import.db, the database before the last
+           import; imports/, what an import under way has made ready
 ```
 
 ## Running it
@@ -95,8 +98,8 @@ mode), and restarts whenever `backend/app` changes. Vite serves the interface on
 (`python -m app --dev --lan` then warns if no password is set).
 
 The backend deliberately runs a **single uvicorn worker**: the replies being
-written, the memory-maintenance lock and the count of wrong passwords are
-per-process, so multiple workers would race.
+written, the memory-maintenance lock, the import under way and the count of wrong
+passwords are per-process, so multiple workers would race.
 
 No real model to hand? `python scripts/mock_llm.py` serves an OpenAI-compatible
 endpoint on `http://localhost:5599/v1` that streams placeholder roleplay text,
@@ -327,6 +330,13 @@ Its lines are typed in `frontend/src/data/exportFormat.ts` and checked on the se
 of the database. A field or a column added on either side fails one of them until the page says
 whether it travels, and any change to the lines is a new version of the format.
 
+The server takes them in (`backend/app/services/imports.py`) on a task of its own, which a page
+that goes away does not end, and whose stop is a `threading.Event`: all its work is in threads, so
+that nobody waits for it but the writes asked for while the database takes it, in one transaction
+(`import_writing.py`). Whatever ends it, whether it was written is asked of the table `imports`,
+where each import done has a row under the name of its folder: what is left of one that has none goes,
+its pictures first, at once or at the next start.
+
 The files are made in the page (`frontend/src/data/anna/exportFile.ts`), in parts of 64 MiB before
 compression, and compressed 64 KiB at a time as the lines are read, since a browser compresses in
 the page's own thread. The sample is what they hold for a storage the edition itself filled
@@ -361,8 +371,8 @@ What it does not do yet:
   messages are reread, never pages, a capacity or a price.
 - **Count what is spent.** A reply's credits are the platform's to tell; there is no
   Spending.
-- **Export to the self-hosted edition.** A card is exported to a file and imported from
-  one, in both; conversations, personas and settings stay where they are.
+- **Import what a self-hosted Evermind holds.** What a person has there goes to one, and not
+  the other way round. A card is exported to a file and imported from one, in both.
 
 The suite plays the replies against a stand-in of the host's models
 (`src/data/anna/fake/model.ts`) that writes by the host's clock, so a turn goes
@@ -504,6 +514,11 @@ was written against.
   is the file the page saves, for a spreadsheet (`decimal=point` or `comma`, the
   device's times); without `sheet`, it is the file a program reads: instants in
   UTC, decimal points, commas between the columns
+- `POST /api/imports`, `GET /api/imports/{id}`, `POST /api/imports/{id}/confirm`,
+  `DELETE /api/imports/{id}`, `GET /api/imports`: what a person had in the browser edition, taken
+  in. [EXPORT-FORMAT.md](EXPORT-FORMAT.md#importing-over-the-api) has every state and every error.
+  The form is read as it comes (`import_receiving.py`), not by FastAPI, so that a refusal does not
+  wait for a hundred megabytes, and each file is written once
 - `GET /api/library`: the cards in `library/`. The browser reads and writes card
   files itself (`frontend/src/lib/cards.ts`), and installs or imports a card by
   creating a character
@@ -530,7 +545,7 @@ through.
 
 An error is `{"error": "<English sentence>", "kind": "<name>"}`, and a `not_found`
 adds `"resource"` (`character`, `conversation`, `message`, `persona`,
-`connection`, `model`, `fact`, `illustration`, `file`). An error may also carry
+`connection`, `model`, `fact`, `illustration`, `file`, `import`). An error may also carry
 `"params"`, the numbers its sentence is made of: the card assistant's refusals
 before the model is asked, `brief_too_long`, `card_too_long` and
 `context_too_small`, carry `needed` (the tokens the request would take, to the
@@ -605,6 +620,11 @@ location /evermind/ {
     # 127.0.0.1. Only for a proxy_pass to this computer, as here. macOS needs
     # "sudo ifconfig lo0 alias 127.0.0.2" first, until it restarts.
     proxy_bind 127.0.0.2;
+    # nginx refuses a body of more than 1 MB unless told otherwise: a portrait has up to 15, and
+    # the files of an import, all together, as much as they weigh. Evermind bounds both. Passed on
+    # as it comes, so that Evermind can refuse it at once, rather than kept whole by nginx first.
+    client_max_body_size 0;
+    proxy_request_buffering off;
 }
 ```
 

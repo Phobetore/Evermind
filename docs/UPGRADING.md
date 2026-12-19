@@ -8,6 +8,56 @@ program, and your data lives somewhere of its own (the `data` folder, or the
 If you are installing for the first time, you want [INSTALL.md](../INSTALL.md)
 instead. Coming from further back, read every section from your version up.
 
+## From 3.13.x to 3.14.0
+
+This update asks for a restart and a reload of your pages. The database changes
+when Evermind starts, and a copy of it is kept first, as
+`evermind.before-3.14.0.db` in the data folder. Read this to know what changes.
+
+- **What you have in the browser edition can come home.** That edition prepares
+  it as a file, or a few, at the bottom of its Settings, under **Take your
+  stories with you**: your characters, your personas, your conversations with
+  every version of every message, their memory, your ways to play and the
+  images. This one imports them. You read what a file brings before anything is
+  written.
+- **An import only adds.** Nothing you have here is changed or deleted. Your
+  settings stay as they are, but for what you have none of: your general
+  instructions, and a default persona when you have no persona at all. It is
+  written whole or not at all, so one that fails, or that you give up, leaves
+  everything as it was.
+- **An imported conversation is answered by your default AI**, and plays the way
+  it did there. A way you had changed there comes as one of your own. If you use
+  semantic memory, the vectors of what came are worked out afterwards, beside
+  what you do, which can take a while for a long story.
+- **Import the same storage again whenever you like**: only what is new or has
+  changed comes. What has changed comes as a copy, beside the one you have. What
+  you deleted here does not come back, unless it has changed there, or a
+  conversation that comes is with that character, that persona or that way.
+- **While an import is written, a message you send waits for it**, a few seconds
+  for tens of thousands of messages. While it is checked, nothing waits.
+- **Each import keeps a copy of your database as it was just before**,
+  `evermind.before-import.db` in the data folder. It is made anew at each
+  import that brings something, takes as much room as the whole database, and
+  holds your stories and your API keys, but no images. Delete it whenever you
+  like: nothing needs it.
+- **To undo the last import**, put that copy back, as
+  [Going back after an update](../INSTALL.md#going-back-after-an-update) does
+  with the copy of an update, but keep the version you have. What you did since
+  that import is lost. The images it brought stay in the `media` folder, where
+  nothing shows them any more. Imported again, the file brings everything anew.
+- **To go back to 3.13.x, start it on the same database and reload your pages.**
+  What you imported stays, and plays there. It does not read the two tables that
+  remember what came, and leaves them there: once you come back to 3.14.0, what
+  has not changed still does not come twice. `evermind.before-3.14.0.db` is only
+  useful to undo the migration itself.
+- **No request sent to an AI changes.**
+- **For a program that calls the API:** `POST /api/imports` takes the files and
+  answers the id of their import, `GET /api/imports/{id}` says where it is and
+  what it brings, `POST /api/imports/{id}/confirm` writes it, `DELETE
+  /api/imports/{id}` gives it up, and `GET /api/imports` lists those that were
+  done. [EXPORT-FORMAT.md](EXPORT-FORMAT.md#importing-over-the-api) describes
+  them, with every way an import can end, and the file itself.
+
 ## From 3.13.0 to 3.13.1
 
 This update asks for a restart and a reload of your pages, nothing more: the
