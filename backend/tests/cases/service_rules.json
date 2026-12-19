@@ -4162,6 +4162,27 @@
    }
   },
   {
+   "fn": "turn_outcome",
+   "name": "more of a reply that only said its end again, then was withheld, added nothing",
+   "input": {
+    "text": "",
+    "thought": 0,
+    "stop": "content_filter",
+    "error_kind": null,
+    "stopped": false,
+    "continue_mode": true,
+    "wrote": true,
+    "said": true
+   },
+   "expected": {
+    "saved": null,
+    "unanswered": null,
+    "failure": {
+     "kind": "nothing_added"
+    }
+   }
+  },
+  {
    "fn": "turn_perf",
    "name": "with no usage the words are estimated",
    "input": {
