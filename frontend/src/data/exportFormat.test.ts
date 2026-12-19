@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import type { Backdrop, Kind, Length, Message, NoteRole, Persona, PlayOverrides, Reminders, Settings, WayFields } from "@/types";
+import type { Message, Persona, Settings, WayFields } from "@/types";
 import type { CardRoot } from "./anna/characters";
 import type { Prepared, Stored } from "./anna/media";
 import type { Line as SummaryText, Row, StoredFact, StoredMemory } from "./anna/memories";
@@ -11,10 +11,10 @@ import type { App } from "./anna/settings";
 import type { Marks, Story, StoredMessage, VersionLeaf } from "./anna/story";
 import {
   EXPORT_FORMAT, EXPORT_VERSION, line,
-  type ExportCharacter, type ExportConversation, type ExportEnd, type ExportFact, type ExportHeader, type ExportImage,
-  type ExportLoreEntry, type ExportMessage, type ExportPersona, type ExportReading, type ExportRecord,
-  type ExportSettings, type ExportSummary, type ExportWay, type ExportWayFields,
+  type ExportCharacter, type ExportEnd, type ExportHeader, type ExportLoreEntry, type ExportMessage, type ExportPersona,
+  type ExportReading, type ExportRecord, type ExportWayFields,
 } from "./exportFormat";
+import { RECORDS, byName, flaws, header, one, shape, whole } from "./exportFormat.fixture";
 import type { CardCharacter, LoreEntryInput, StoredCard } from "./types";
 
 // The sample that backend/tests/test_export_format.py reads with the server's models, read here
@@ -25,108 +25,6 @@ const at = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.me
 const read = (path: string) => readFileSync(at(path), "utf8").replaceAll("\r\n", "\n");
 // Cut at "\n" alone: a text holds U+2028 and U+0085 as they are.
 const PARTS = [1, 2].map((n) => read(`backend/tests/exports/v1-every-field-${n}of2.evermind`).split("\n").slice(0, -1));
-
-type Check = (value: unknown) => boolean;
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const text: Check = (value) => typeof value === "string";
-const flag: Check = (value) => typeof value === "boolean";
-const number: Check = (value) => typeof value === "number" && Number.isFinite(value);
-const whole: Check = (value) => Number.isSafeInteger(value) && (value as number) >= 0;
-const orNull = (check: Check): Check => (value) => value === null || check(value);
-const list = (check: Check): Check => (value) => Array.isArray(value) && value.every(check);
-const byName = (check: Check): Check => (value) => isObject(value) && Object.values(value).every(check);
-const one = (...allowed: unknown[]): Check => (value) => allowed.includes(value);
-/** One of the words of V, each of them named: one V gains is missing here, and this file does not compile. */
-const word = <V extends string>(allowed: Record<V, true>): Check => (value) => typeof value === "string" && Object.hasOwn(allowed, value);
-const date: Check = (value) => typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/.test(value);
-const pair = (first: Check, second: Check): Check => (value) =>
-  Array.isArray(value) && value.length === 2 && first(value[0]) && second(value[1]);
-
-/** The fields of T that may be left out. */
-type Optional<T> = { [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T];
-/** The fields of T and no other, each as it is checked: one T gains has no check, and one that may be
- *  left out gives T none at all, as a line always has every field: this file does not compile. */
-const shape = <T>(checks: [Optional<T>] extends [never] ? Record<keyof T, Check> : never): Check => (value) =>
-  isObject(value) && Object.keys(value).length === Object.keys(checks).length && partOf<T>(checks)(value);
-/** Some of the fields of T, as a way says only what was changed of it. */
-const partOf = <T>(checks: Record<keyof T, Check>): Check => (value) =>
-  isObject(value) && Object.entries(value).every(([name, inner]) =>
-    Object.hasOwn(checks, name) && (checks as Record<string, Check>)[name](inner));
-
-const image: Check = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-const role = word<NoteRole>({ system: true, user: true, assistant: true });
-const kind = word<Kind>({ character: true, scenario: true });
-const length = word<Length>({ short: true, medium: true, long: true });
-
-const wayFields: Record<keyof ExportWayFields, Check> = {
-  history_limit: whole, reply_length: length, reply_room: orNull(whole), facts_cap: orNull(whole),
-  max_facts: orNull(whole), lore_cap: orNull(whole), lore_share: orNull(number), passage_cap: orNull(whole),
-  passage_share: orNull(number),
-};
-const loreEntry = shape<ExportLoreEntry>({
-  keys: list(text), content: text, enabled: flag, origin: orNull(whole), comment: text, constant: flag, selective: flag,
-  secondary_keys: list(text), selective_logic: one(0, 1, 2, 3), insertion_order: number, position: whole, depth: whole,
-  role, whole_words: flag, exclude_recursion: flag, prevent_recursion: flag,
-});
-const reading: Record<keyof ExportReading, Check> = {
-  kind, name: text, nickname: text, tagline: text, description: text, personality: text,
-  scenario: text, greeting: text, alternate_greetings: list(text), example_dialogues: text, system_prompt: text,
-  post_history_instructions: text, creator_notes: text, creator_notes_multilingual: byName(text), tags: list(text),
-  creator: text, character_version: text, character_note: text, character_note_depth: whole, character_note_role: role,
-  card_rules: one(1, 2), lore_entries: list(loreEntry),
-};
-
-/** Each kind of line, as its type says it. */
-const RECORDS: Record<ExportRecord["kind"], Check> = {
-  settings: shape<ExportSettings>({
-    kind: one("settings"), global_instructions: text, auto_memory: flag,
-    play_styles: shape<ExportSettings["play_styles"]>({
-      overrides: byName(partOf<ExportWayFields>(wayFields)), custom: list(shape<ExportWay>({ id: text, name: text, ...wayFields })),
-    }),
-    default_play_style: text, default_persona: orNull(text),
-  }),
-  image: shape<ExportImage>({ kind: one("image"), id: image, type: one("image/png", "image/jpeg", "image/webp"), data: text }),
-  persona: shape<ExportPersona>({
-    kind: one("persona"), id: text, name: text, description: text, avatar: orNull(image), created_at: date, updated_at: date,
-  }),
-  character: shape<ExportCharacter>({
-    ...reading, kind: one("character"), id: text, card_kind: kind, is_favorite: flag, avatar: orNull(image),
-    card: orNull(shape<NonNullable<ExportCharacter["card"]>>({
-      text, format: one("png", "json"), read: shape<ExportReading>(reading), other_text: orNull(text), read_at: date,
-    })),
-    created_at: date, updated_at: date, incomplete: flag,
-  }),
-  conversation: shape<ExportConversation>({
-    kind: one("conversation"), id: text, character: text, persona: orNull(text), title: text, author_note: text,
-    forked_from: orNull(text), wallpaper: orNull(image), wallpaper_opacity: number, backdrop: word<Backdrop>({ auto: true, none: true, image: true }),
-    backdrop_strength: orNull(number), play_style: text,
-    play_overrides: orNull(partOf<PlayOverrides>({
-      history_limit: whole, reply_length: length, reminders: word<Reminders>({ essential: true, normal: true, rich: true, all: true }),
-    })),
-    host_model: orNull(text),
-    memory: shape<ExportConversation["memory"]>({ position: whole, summary: text, summary_own: text }),
-    created_at: date, updated_at: date, incomplete: flag, versions_lost: flag,
-  }),
-  message: shape<ExportMessage>({
-    kind: one("message"), conversation: text, id: text, role: one("user", "assistant"), position: whole, variants: list(text),
-    active_index: whole, meta: isObject, created_at: date,
-  }),
-  fact: shape<ExportFact>({
-    kind: one("fact"), conversation: text, id: text, content: text, source_position: whole, is_pinned: flag,
-    source: one("auto", "user"), created_at: date, previous_content: orNull(text), corrected_at: orNull(whole),
-    outdated_at: orNull(whole), forgotten_at: orNull(date), earlier_corrections: list(pair(whole, text)),
-  }),
-  summary: shape<ExportSummary>({
-    kind: one("summary"), conversation: text, position: whole, summary: text, typed: one(0, 1, 2), own: text,
-  }),
-};
-
-const header = shape<ExportHeader>({
-  format: one(EXPORT_FORMAT), version: one(EXPORT_VERSION), export: text, store: text, edition: one("anna"),
-  created_at: date, part: whole,
-});
 
 describe("the sample export", () => {
   test("each line is of the kind its type says", () => {
@@ -152,6 +50,25 @@ describe("the sample export", () => {
     const kinds = PARTS.flatMap((part) => part.slice(1, -1)).map((json) => (JSON.parse(json) as ExportRecord).kind);
     const counted = Object.fromEntries(Object.keys(RECORDS).map((kind) => [kind, kinds.filter((k) => k === kind).length]));
     expect(ends[1].counts).toEqual(counted);
+  });
+
+  test("the checks take the lines of the sample, and tell each way they could be wrong", () => {
+    const lines = PARTS.flatMap((part) => part.slice(1, -1)).map((json) => JSON.parse(json) as ExportRecord);
+    expect(flaws(lines)).toEqual([]);
+    const at = (kind: ExportRecord["kind"], n = 0) => lines.indexOf(lines.filter((l) => l.kind === kind)[n]);
+    const without = (n: number) => lines.filter((_, i) => i !== n);
+    const changed = (n: number, fields: object) => lines.map((l, i) => (i === n ? { ...l, ...fields } as ExportRecord : l));
+    const place = (lines[at("message")] as ExportMessage).position;
+    const wrong: Record<string, ExportRecord[]> = {
+      "refused": changed(at("persona"), { name: "" }),
+      "is there twice": [...lines, lines[at("settings")]],
+      "does not come before it": without(at("image")),
+      "no line of settings": without(at("settings")),
+      "comes after": [...without(at("persona")), lines[at("persona")]],
+      "is out of its place": [...without(at("message")), lines[at("message")]],
+      "message at": changed(at("message", 1), { position: place }),
+    };
+    for (const [told, altered] of Object.entries(wrong)) expect(flaws(altered).join("\n"), told).toContain(told);
   });
 
   test("a line is written as the sample holds it, one value and its end", () => {
