@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { LINE_MAX, type ExportEnd, type ExportHeader, type ExportPersona, type ExportRecord } from "../exportFormat";
 import { header as firstLine } from "../exportFormat.fixture";
@@ -12,6 +13,7 @@ import { FakeStore } from "./fake/store";
 const FIRST: Omit<ExportHeader, "part"> = {
   format: "evermind-export", version: 1, export: "e".repeat(32), store: "5".repeat(32), edition: "anna", created_at: "2026-12-05T21:04:09+00:00",
 };
+const page = readFileSync(new URL("../../../../docs/EXPORT-FORMAT.md", import.meta.url), "utf8");
 const NONE = { settings: 0, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 };
 
 /** A line of about `size` bytes. */
@@ -81,8 +83,9 @@ describe("the parts", () => {
     }
   });
 
-  test("a part is sixty-four mebibytes at most", () => {
-    expect(PART_MAX).toBe(64 * 1024 * 1024);
+  test("a part and a line are bounded as the page says", () => {
+    expect(page).toContain(`A part is closed before its lines pass ${PART_MAX / 1024 / 1024} MiB`);
+    expect(page).toContain(`**A line holds at most ${LINE_MAX.toLocaleString("en-US")} bytes**`);
   });
 
   test("a browser that cannot compress writes the same lines plain", async () => {
@@ -158,12 +161,6 @@ describe("what they are made of", () => {
       return write(value);
     });
     await expect(new ExportFiles(FIRST).take(record)).rejects.toMatchObject(refused);
-  });
-
-  test("a line holds what a reader takes of one, as the page says it", async () => {
-    const { readFileSync } = await import("node:fs");
-    const page = readFileSync(new URL("../../../../docs/EXPORT-FORMAT.md", import.meta.url), "utf8");
-    expect(page).toContain(`**A line holds at most ${LINE_MAX.toLocaleString("en-US")} bytes**`);
   });
 });
 
