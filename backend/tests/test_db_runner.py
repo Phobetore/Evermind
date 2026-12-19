@@ -77,6 +77,19 @@ async def test_a_copy_that_cannot_be_written_leaves_the_one_before_it(start, mon
     assert read("evermind.db", "SELECT x FROM t") == [("old",)]
 
 
+async def test_half_a_copy_left_by_a_stop_does_not_keep_the_next_start_from_updating(start):
+    """SQLite writes no copy over a file that is there."""
+    await start({"001.sql": "CREATE TABLE t (x); INSERT INTO t VALUES ('old');"})
+    copy = db_path().with_name(f"evermind.before-{__version__}.db")
+    half = copy.with_name(copy.name + ".partial")
+    half.write_bytes(b"half a copy")
+
+    await start({"002.sql": "UPDATE t SET x = 'new';"})
+
+    assert read("evermind.db", "SELECT x FROM t") == [("new",)]
+    assert read(copy.name, "SELECT x FROM t") == [("old",)] and not half.exists()
+
+
 async def test_a_migration_cut_short_leaves_nothing_and_runs_whole_on_the_next_start(start):
     await start({"001.sql": "CREATE TABLE t (x);"})
     with pytest.raises(sqlite3.OperationalError):  # standing for a kill partway through

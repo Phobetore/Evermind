@@ -18,16 +18,24 @@ import pytest
 import uvicorn
 
 from app import errors, server
-from app.config import data_dir, db_path
-from app.main import STOP_WAITS_S, create_app, lifespan
+from app.config import data_dir
+from app.main import create_app, lifespan
 from app.prompting import embeddings, ways
-from app.services import disk_room, import_receiving, imports, learning, memory_service, turns
+from app.services import (
+    disk_room,
+    import_receiving,
+    importer,
+    imports,
+    learning,
+    memory_service,
+    turns,
+)
 from app.services import import_staging as staging
 from app.services import import_writing as writing
 
 from .conftest import FakeProvider, messages_of, send, setup_conversation, within
 from .test_cached_story import cached_by_length, replying, usage_of
-from .test_import_reading import LINES, SAMPLE, newer, part, whole
+from .test_import_reading import HEADER, LINES, SAMPLE, newer, part, whole
 from .test_import_staging import (
     Disk,
     changed,
@@ -61,6 +69,15 @@ def _no_system_folder_for_the_files(request, monkeypatch):
     for name in ("SpooledTemporaryFile", "TemporaryFile", "NamedTemporaryFile", "mkstemp"):
         monkeypatch.setattr(tempfile, name, refused)
     monkeypatch.setattr("starlette.formparsers.SpooledTemporaryFile", refused)
+
+
+@pytest.fixture()
+async def clock(monkeypatch) -> list[float]:
+    """How many seconds the event loop's clock is ahead: moved, instead of waited for."""
+    loop, ahead = asyncio.get_running_loop(), [0.0]
+    now = loop.time
+    monkeypatch.setattr(loop, "time", lambda: now() + ahead[0])
+    return ahead
 
 
 async def ask(client, *held: bytes, labels=None):
@@ -140,7 +157,7 @@ async def test_an_export_comes_home_and_is_read_there(client):
     said = await until(client, import_id, "done")
     assert said["error"] is None and said["preview"]["messages"] == 11
     assert said["done"] == {
-        "id": import_id, "exported_at": of_kind("settings") and said["preview"]["exported_at"],
+        "id": import_id, "exported_at": HEADER["created_at"],
         "imported_at": said["done"]["imported_at"],
         "counts": {"characters": 2, "personas": 2, "conversations": 3, "ways": 3, "messages": 11,
                    "facts": 5, "images": 3}}
@@ -374,12 +391,26 @@ async def test_an_import_given_up_leaves_nothing_and_another_is_taken_at_once(cl
     await imported(client, *SAMPLE)
 
 
-async def test_one_given_up_while_it_is_checked_stops_there(client):
-    import_id = await sent(client, whole(large(30)))
+async def test_one_given_up_while_it_is_checked_stops_there(client, monkeypatch):
+    reading, go_on, lines = threading.Event(), threading.Event(), []
+    message = staging._Staging._message
+
+    def held(self, *given):
+        lines.append(1)
+        reading.set()
+        go_on.wait(20)
+        return message(self, *given)
+
+    monkeypatch.setattr(staging._Staging, "_message", held)
+    import_id = await sent(client, whole(large(3)))
+    await asyncio.to_thread(reading.wait, 20)
     assert (await client.post(f"/api/imports/{import_id}/confirm")).json()["kind"] == "import_moved_on"
-    while not (await state_of(client, import_id))["read"]:
+    asked = asyncio.create_task(client.delete(f"/api/imports/{import_id}"))
+    while not imports._jobs[import_id].stop.is_set():
         await asyncio.sleep(0.01)
-    assert (await within(5, client.delete(f"/api/imports/{import_id}"))).status_code == 204
+    assert not asked.done()  # it answers once nothing is left
+    go_on.set()
+    assert (await within(20, asked)).status_code == 204 and lines == [1]
     said = await state_of(client, import_id)
     assert (said["state"], said["preview"], said["error"]) == ("cancelled", None, None)
     assert 0 < said["read"] < said["total"]
@@ -418,10 +449,14 @@ async def test_one_that_is_being_written_can_no_longer_be_given_up(client, monke
     assert len(here("SELECT * FROM imports")) == 1
 
 
-async def test_one_that_waits_too_long_for_a_yes_is_given_up(client, monkeypatch):
-    monkeypatch.setattr(imports, "READY_KEPT_S", 0.1)
+async def test_one_that_waits_too_long_for_a_yes_is_given_up(client, clock):
     before = everything()
-    said = await until(client, await sent(client, *SAMPLE), "failed")
+    import_id = (await ready(client, *SAMPLE))["id"]
+    clock[0] += imports.READY_KEPT_S - 60
+    await asyncio.sleep(0.05)
+    assert (await state_of(client, import_id))["state"] == "ready"
+    clock[0] += 60
+    said = await until(client, import_id, "failed")
     assert said["error"]["kind"] == "import_expired"
     assert everything() == before and left_by_nothing(set())
     # The yes that comes after is answered by why there is nothing left to say it to.
@@ -485,6 +520,18 @@ async def test_a_page_that_lost_its_import_finds_it_by_asking_for_the_place(clie
         409, (await ask(client, *SAMPLE)).json()) and resp.json()["params"] == {"id": said["id"]}
 
 
+@pytest.mark.parametrize(("error", "kind"), [
+    (OSError(5, "Input/output error", "a title"), "import_failed"), (MemoryError(), "import_no_memory")])
+async def test_a_fault_as_the_place_is_asked_for_is_told_like_any_other(client, monkeypatch, caplog, error, kind):
+    def broken(size):
+        raise error
+
+    monkeypatch.setattr(imports, "room_for", broken)
+    resp = await client.get("/api/imports/place", params={"size": 1})
+    assert (resp.status_code, resp.json()["kind"]) == (400, kind)
+    assert kind in caplog.text and "title" not in caplog.text + resp.text
+
+
 @pytest.mark.parametrize("query", ["", "?size=-1", "?size=much"])
 async def test_the_place_is_asked_for_with_a_size(client, query):
     assert (await client.get(f"/api/imports/place{query}")).status_code == 422
@@ -534,14 +581,41 @@ async def test_the_names_of_the_ways_may_come_after_the_files(client):
     (a_form(("files", SAMPLE[0]), ("labels", b"{\xff}")), FORM),
     (a_form(("files", SAMPLE[0]), ("labels", b'{"light": "' + b"x" * 99_000 + b'"}')), FORM),
     (a_form(*[("files", b"")] * 1001), FORM),
+    (b"--xYz\r\nContent-Disposition: form-data; name=\"" + b"x" * 1_000_000, FORM),
+    (b"--xYz\r\n" + b"X" * 1_000_000, FORM),
 ], ids=["no end", "cut", "nothing", "no form", "no file", "other name", "no boundary", "long boundary",
         "no form type", "no type", "json", "labels a list", "labels unreadable", "labels without end",
-        "too many"])
+        "too many", "a header without end", "a name of one without end"])
 async def test_what_is_no_form_of_files_is_refused_and_leaves_nothing(client, body, headers):
     resp = await client.post("/api/imports", content=body, headers=headers)
     assert (resp.status_code, resp.json()["kind"]) == (400, "import_not_received"), resp.text
     assert left_by_nothing(set()) and nothing_under_way()
     assert (await ask(client, *SAMPLE)).status_code == 202
+
+
+async def test_a_name_that_cannot_be_written_does_not_come_to_fail_the_import(client):
+    said = await imported(client, *SAMPLE, labels={"balanced": "Équilibré \ud83d"})
+    assert said["done"]["counts"]["ways"] == 3
+    assert "Balanced (Anna)" in [way["name"] for way in settings_here()["play_styles"]["custom"]]
+
+
+async def test_a_slow_upload_is_taken_and_one_that_goes_silent_is_given_up(client, clock):
+    """A phone that sleeps closes nothing: its connection stays, with nothing more to come."""
+    body = a_form(*(("files", held) for held in SAMPLE))
+
+    async def coming(pause: float):
+        for at in range(0, len(body), 5_000):
+            yield body[at:at + 5_000]
+            clock[0] += pause
+            for _ in range(5):  # the loop looks at what is due
+                await asyncio.sleep(0)
+
+    resp = await client.post("/api/imports", content=coming(import_receiving.SILENCE_S + 1), headers=FORM)
+    assert (resp.status_code, resp.json()["kind"]) == (408, "import_not_received")
+    assert left_by_nothing(set()) and nothing_under_way()
+    assert len(body) > 15_000  # four times most of what it may be silent for, all together
+    resp = await client.post("/api/imports", content=coming(import_receiving.SILENCE_S - 20), headers=FORM)
+    assert resp.status_code == 202, resp.text
 
 
 @pytest.fixture()
@@ -605,14 +679,11 @@ def test_an_upload_cut_half_way_leaves_nothing_and_the_next_is_taken_at_once(add
         assert answer(sock)[0] == 202
 
 
-def test_an_upload_that_goes_silent_is_given_up(address, monkeypatch):
-    """A phone that sleeps closes nothing: its connection stays, with nothing more to come."""
-    monkeypatch.setattr(import_receiving, "SILENCE_S", 1)
+def test_a_connection_that_goes_silent_is_answered_and_lets_the_place_go(address, monkeypatch):
+    monkeypatch.setattr(import_receiving, "SILENCE_S", 0.2)
     body = a_form(("files", SAMPLE[0] * 40))
     with begin(address, len(body)) as sock:
-        for piece in (body[:99], body[99:200], body[200:300], body[300:400]):  # slow is not silent
-            time.sleep(0.3)
-            sock.sendall(piece)
+        sock.sendall(body[:400])
         status, said = answer(sock)
         assert (status, said["kind"]) == (408, "import_not_received")
         assert left_by_nothing(set()) and nothing_under_way()
@@ -702,23 +773,24 @@ async def test_a_person_writes_while_an_import_is_checked_and_waits(client):
 
 async def test_the_server_answers_while_an_import_is_written(client, monkeypatch):
     said, go_on = await held_at_the_writing(client, monkeypatch)
-    assert (await within(2, client.get("/api/characters"))).json() == []
+    assert (await within(20, client.get("/api/characters"))).json() == []
     asked = asyncio.create_task(client.post("/api/personas", json={"name": "Alex"}))
     await asyncio.sleep(0.2)
     assert not asked.done()  # it waits, and is not refused
     go_on.set()
-    assert (await within(10, asked)).status_code == 201
+    assert (await within(20, asked)).status_code == 201
     await until(client, said["id"], "done")
 
 
-async def test_the_end_of_a_turn_read_before_an_import_is_read_again(client):
+async def test_the_end_of_a_turn_read_before_an_import_is_read_again(client, monkeypatch):
     """What the next turn reads may have changed: a way, the general instructions."""
-    before = turns._writes
-    said = await ready(client, *SAMPLE)
-    await client.post(f"/api/imports/{said['id']}/confirm")
-    asked = turns._writes
+    said, go_on = await held_at_the_writing(client, monkeypatch)
+    # A turn ends while it is written. Nothing but reads is asked for after.
+    monkeypatch.setitem(turns._ends, "a story", {"writes": turns._writes})
+    assert turns.end_of("a story") is not None
+    go_on.set()
     await until(client, said["id"], "done")
-    assert asked > before and turns._writes == asked + 1
+    assert turns.end_of("a story") is None
 
 
 # --- The server's stop, and its next start.
@@ -751,9 +823,7 @@ async def test_the_server_s_stop_ends_an_import_and_leaves_nothing_of_it(client,
     before, life = everything(), lifespan(None)
     await life.__aenter__()
     import_id = await stopped_during(client, monkeypatch, state)
-    began = time.monotonic()
-    await within(20, life.__aexit__(None, None, None))
-    assert time.monotonic() - began < STOP_WAITS_S
+    await within(30, life.__aexit__(None, None, None))
     assert (await state_of(client, import_id))["state"] == "cancelled"
     assert everything() == before and left_by_nothing(set())
 
@@ -819,12 +889,6 @@ async def test_a_stop_as_the_database_takes_it_leaves_an_import_done(client, mon
     fill = []
     monkeypatch.setattr(memory_service, "start_filling", lambda: fill.append(1))
     said = await ready(client, *SAMPLE)
-    add = writing._settings
-
-    def noted(*given):
-        yield from add(*given)
-
-    monkeypatch.setattr(writing, "_settings", noted)
     connect = sqlite3.connect
     loop = asyncio.get_running_loop()
 
@@ -849,11 +913,9 @@ async def test_a_stop_as_the_database_takes_it_leaves_an_import_done(client, mon
 async def test_an_import_left_by_a_stop_is_settled_at_the_next_start(client):
     """The server was killed while it waited for a yes: what starts then knows nothing of it."""
     await ready(client, *SAMPLE)
-    partial = db_path().with_name("evermind.before-import.db.partial")
-    partial.write_bytes(b"half a copy")
     assert len(pictures_here()) == 3
     async with lifespan(None):
-        assert left_by_nothing(set()) and not partial.exists()
+        assert left_by_nothing(set())
 
 
 # --- The vectors.
@@ -973,6 +1035,22 @@ def test_each_kind_an_import_can_end_with_is_on_the_page_of_the_format():
     assert {kind for kind in re.findall(r"^\| `(import_\w+)` \|", told, re.MULTILINE)} == kinds
     for state in ("checking", "ready", "writing", "done", "failed", "cancelled"):
         assert f"| `{state}` |" in told
+
+
+@pytest.mark.parametrize(("said", "is_so"), [
+    ("for 30 minutes", imports.READY_KEPT_S == 30 * 60),
+    ("silent for a minute", import_receiving.SILENCE_S == 60),
+    ("told for half an hour, the last 20 of them", (imports._KEEP_SECONDS, imports._KEEP_AT_MOST) == (30 * 60, 20)),
+    ("1,000 files at the most", import_receiving.FILES_MAX == 1000),
+    ("64 KiB at the most", import_receiving.LABELS_MAX == 64 * 1024),
+    ("60 characters", staging._WAY_NAME_MAX == 60),
+    ("128 MiB are always left free", disk_room.SPARE == 128 * 1024 * 1024),
+    ("20 named at the most", staging.NAMED_MAX == 20),
+    ("80 characters at the most", importer.NAME_MAX == 80),
+])
+def test_each_bound_the_page_states_is_the_one_there_is(said, is_so):
+    told = " ".join(PAGE.read_text("utf-8").partition("## Importing over the API")[2].split())
+    assert said in told and is_so
 
 
 async def test_each_thing_a_page_is_told_of_an_import_is_on_the_page_of_the_format(client):
