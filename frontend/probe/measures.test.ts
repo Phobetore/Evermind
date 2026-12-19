@@ -546,6 +546,9 @@ describe("a turn read back", () => {
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(b.board.rows.find((row) => row.name === "sessionWatch")?.state).toBe("running");
     await b.press("Stop the watch");
+    // Stopped there and then, not at its next reading.
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(b.board.rows.find((row) => row.name === "sessionWatch")?.state).toBe("done");
     await together(watching);
     expect(b.result("sessionWatch")).toMatchObject({ ended: "stopped" });
     expect(b.result("sessionWatch").readings).toHaveLength(1);
@@ -564,6 +567,7 @@ describe("a message sent on the minute", () => {
   test("sendAt asks its Confirm, priced on a whole window of the edition's model, then sends with a client id of its own", async () => {
     const w = await opened();
     const id = await scene(w);
+    const starts = vi.spyOn(w.data.turns, "start");
     await w.press("sendAt", id);
     // 16,384 sent at 129 a million, the model's 8,192 written at 405, times 1.5.
     expect(w.board.rows.find((row) => row.name === "sendAt")?.worst).toBeCloseTo(((16_384 * 129 + 8_192 * 405) / 1e6) * 1.5);
@@ -576,6 +580,8 @@ describe("a message sent on the minute", () => {
       conversation: id, model: "qwen3.8-flash", start: { user_message: { position: 1, role: "user" } }, running: false, outcome: null,
     });
     expect(found.client_id).toMatch(/^[0-9a-f]{32}$/);
+    // The edition's own gesture, under the client id the result names.
+    expect(starts.mock.calls).toEqual([[{ conversation_id: id, mode: "send", content: "Say hello in one short sentence.", client_id: found.client_id }]]);
     const messages = (await w.data.conversations.get(id)).messages!;
     expect(messages.map((m) => [m.role, m.content])).toEqual([["assistant", "Welcome."], ["user", "Say hello in one short sentence."], ["assistant", "Hello."]]);
   });
