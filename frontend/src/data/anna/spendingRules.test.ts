@@ -1,0 +1,82 @@
+import { describe, expect, test } from "vitest";
+import { dayOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
+import { ENERGY, type Line } from "./spendLines";
+
+// What the recorded cases (cases.test.ts) cannot say: what a server has no word for, and what its
+// exact amounts do not show.
+
+const DAY = "2026-11-25";
+const EVER = { at: "2026-01-01T00:00:00.000+00:00", day: "2026-01-01" };
+const NONE: Things = { characters: new Map(), conversations: new Map(), models: new Map() };
+
+let made = 0;
+const line = (some: Partial<Line> = {}): Line => ({
+  id: `call-${++made}`, started_at: `${DAY}T10:00:00.000+00:00`, server_at: null, ended_at: null, day: DAY, purpose: "reply", attempt: 0,
+  outcome: "whole", conversation_id: "convo-1", conversation_title: "At the inn", card_id: "card-1", card_name: "Serana", card_kind: "character",
+  job_id: null, message_id: null, variant: null, model_id: "model-1", model_name: "Aurore", model_asked: "model-1", model_served: null,
+  tokens_in: 1_000, tokens_out: 100, tokens_reasoning: null, tokens_source: "server", price_in: 129, price_out: 405, price_source: "read",
+  cost: 0.25, cost_source: "computed", currency: ENERGY, cut: false, usage_raw: null, ...some,
+});
+const summary = (lines: Line[], first = DAY, last = DAY) => summaryOf(lines, NONE, periodOf(first, last, EVER), null);
+
+describe("a day", () => {
+  test("a line is of the day its device was on, wherever it is read", () => {
+    // Half past eleven at night in Paris, half past seven the next morning in Tokyo, where it was made.
+    const late = line({ started_at: "2026-11-24T22:30:00.000+00:00", day: "2026-11-25" });
+    expect(dayOf(late.started_at, "Europe/Paris")).toBe("2026-11-24");
+    expect(summary([late], "2026-11-24").series.points).toEqual([["2026-11-24", 0, 0], ["2026-11-25", 0.25, 0]]);
+    expect([summary([late], "2026-11-24", "2026-11-24").calls, summary([late]).calls]).toEqual([0, 1]);
+    expect(totalOf([late], { days: 30, today: "2026-12-24" }).calls).toBe(1);
+    expect(totalOf([late], { days: 30, today: "2026-12-25" }).calls).toBe(0);
+  });
+
+  test("the period of 'since the start' begins on the day counting began", () => {
+    const since = sinceOf([line({ started_at: "2026-11-20T23:30:00.000+00:00" })], "2026-11-23T10:00:00.000+00:00", "2026-11-25T20:00:00.000+00:00", "Europe/Paris");
+    expect(since).toEqual({ at: "2026-11-20T23:30:00.000+00:00", day: "2026-11-21" });
+    expect(periodOf(null, DAY, since)).toMatchObject({ covers: ["2026-11-21", DAY], days: 5, previous: null });
+  });
+});
+
+describe("a line of a list", () => {
+  test("the name of a thing that is gone is the one its latest call copied, in whatever order they are read", () => {
+    const old = line({ started_at: `${DAY}T08:00:00.000+00:00`, conversation_title: "Before", card_name: "Old", card_kind: "scenario", model_name: "First" });
+    const recent = line({ started_at: `${DAY}T09:00:00.000+00:00`, conversation_title: "After", card_name: "New", model_name: "Second" });
+    for (const lines of [[old, recent], [recent, old]]) {
+      const { cards, conversations, models } = summary(lines);
+      expect(cards[0].slice(0, 3)).toEqual(["card-1", "New", "character"]);
+      expect(conversations[0].slice(0, 3)).toEqual(["convo-1", "After", "New"]);
+      expect(models[0][1]).toBe("Second");
+      expect(summary(lines.map((each) => ({ ...each, cost: 0 }))).free[0][1]).toBe("Second");
+    }
+  });
+
+  test("the models come by all each cost, not by its latest call", () => {
+    const { models } = summary([
+      line({ model_id: "dear", cost: 8, started_at: `${DAY}T08:00:00.000+00:00` }), line({ model_id: "dear", cost: 0.25 }),
+      line({ model_id: "cheap", cost: 0.5 }),
+    ]);
+    expect(models.map(([id, , , cost]) => [id, cost])).toEqual([["dear", 8.25], ["cheap", 0.5]]);
+  });
+
+  test("lines are ranked by what was spent, not by what is shown of it", () => {
+    // Both are 0.250001 once rounded: the dearer one comes first, though called less.
+    const less = { conversation_id: "less", card_id: "less", model_id: "less", purpose: "pen" as const };
+    const more = { conversation_id: "more", card_id: "more", model_id: "more" };
+    const got = summary([line({ ...less, cost: 0.1250003 }), line({ ...less, cost: 0.1250003 }), line({ ...more, cost: 0.2500009 })]);
+    for (const list of [got.conversations, got.cards, got.models]) expect(list.map(([id]) => id)).toEqual(["more", "less"]);
+    expect(got.uses.map(([use, cost]) => [use, cost])).toEqual([["reply", 0.250001], ["pen", 0.250001]]);
+  });
+
+  test("a list is cut at its 50 dearest", () => {
+    const lines = Array.from({ length: 60 }, (_, n) => line({ conversation_id: `c-${n}`, card_id: `c-${n}`, cost: n + 1 }));
+    const got = summary(lines);
+    for (const [list, rest] of [[got.conversations, got.conversations_rest], [got.cards, got.cards_rest]] as const) {
+      expect([list.length, list[0][0], list[49][0], rest]).toEqual([50, "c-59", "c-10", [10, 55, 10, 0]]);
+    }
+  });
+});
+
+test("every amount is in Energy", () => {
+  expect(summary([line()])).toMatchObject({ currency: "energy", total: 0.25 });
+  expect(totalOf([line()], { days: "all", today: DAY })).toMatchObject({ currency: "energy", total: 0.25 });
+});
