@@ -223,10 +223,10 @@ rather than drawn with nothing behind it: its source has no `data.connections`,
 `data.spending`, `data.access` nor `data.updates`, which each screen asks for first.
 `src/i18n/browserEdition.test.ts` names the sentences that edition never shows, by
 what keeps each away, and fails on any other that speaks of My AIs, a server, one AI
-among several, a price, a payment or credits; `e2e-anna/languages.spec.ts` opens the screens in the four
-languages, at 390 and 320 px, and holds them to the same words. A wording of its own whose
-common sentence says none of those words is named in the first, with what that sentence
-says wrong: whichever is taken away, a test fails.
+among several, a price, a payment or credits; `e2e-anna/languages.spec.ts` opens the
+screens in the four languages, at 390 and 320 px, and holds them to the same words. A
+wording of its own whose common sentence says none of those words is named in the first,
+with what that sentence says wrong: whichever is taken away, a test fails.
 
 It writes its replies through the platform's agent sessions. A turn takes its
 conversation's root in the store (`t/{id}`), opens a session for its prompt and
@@ -271,13 +271,15 @@ before a word was written shows it too. A server sends a model that reasons no c
 does a reply or the pen here; a card is given what the window leaves, up to the most a plain call
 may write (`COMPLETE_MAX`), and a pass the room of its second ask. The platform weighs a request
 by the most it may write, one with no ceiling by the most its model can: any of them refused for
-its price before a word is asked once more, in the room it has for a model that does not reason
-(a reply's is its way's, or what its prompt keeps for it when the way sets none; the pen of one
-that reasons takes a reply's).
+its price before a word is asked once more, under a ceiling. A card and a pass then have their
+ordinary room. A reply has its way's, or what its prompt keeps for it when the way sets none, and,
+for a model known to reason, what its thinking was measured to take, up to what the window leaves;
+the pen of such a model has a reply's. When that model still does nothing but think, the same ask
+would be paid for at each try: the person is told that more Energy is needed, not to try again.
 
 A turn gone quiet is read back; a plain stream cannot be, and is taken for lost after two minutes
 without a frame. No frame of one says that its model reasons: one known to is given five minutes
-for its first word.
+for its first word. Stopped, either ends there and then, whatever it waits for.
 
 A turn's root that is broken, or written by hand, is read as one with no turn: its story opens, and
 the next turn takes its place.
@@ -291,8 +293,9 @@ last written before it said so is listed without its count. A branch is numbered
 among the titles of its story, listed as it is written, one branch at a time in a
 page; what the server answers for these is recorded in
 `backend/tests/cases/branches.json` and `list_orders.json`. No write covers two keys: the
-windows of one browser take turns by a lock of the browser (`navigator.locks`), and two devices
-that branch one story at the same moment may give one number twice.
+windows of one browser take turns by a lock of the browser (`navigator.locks`). A branch whose
+lock is refused, or does not come within ten seconds, is written all the same: then, and from two
+devices at the same moment, one number may be given twice.
 
 The messages are searched without an index, as on a server, by the same rule
 (`frontend/src/engine/messageSearch.ts`, held to the server's by

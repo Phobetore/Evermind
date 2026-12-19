@@ -611,8 +611,8 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
   const whole = new WholeCharacters();
   let text = "";
   let heard = false;
-  // Its own signal: a stream left before its end (stopped, quiet, failed, or no longer read) is closed at the
-  // host, which a frame still awaited would otherwise keep open for the life of the page.
+  // Its own signal: a stream left before its end (stopped, quiet, failed, or no longer read) is closed
+  // at the host, which a frame still awaited would otherwise keep open for the life of the page.
   const own = new AbortController();
   let onAbort = () => {};
   const stopped = new Promise<"stopped">((resolve) => (onAbort = () => resolve("stopped")));
