@@ -275,6 +275,18 @@ describe("a line opened", () => {
     expect(under(a, "spend/").filter((each) => each.startsWith("list")).at(-1)).toBe("list spend/2026-08-");
   });
 
+  test("a model's replies are counted once over years that take one listing of all", async () => {
+    const { store, a } = await scene();
+    await seeded(store, ["2023-05-01", "2026-12-01"].flatMap((day) => Array.from({ length: 30 }, () => call(day, { cost: 1 }))));
+    expect(await settled(a.spending.detail({ from: "2024-01-01", cut: "model", key: "model-1" }))).toMatchObject({ calls: 30, per100: { n: 60, cost: 100 } });
+  });
+
+  test("the drafts of cards not saved yet are looked for in all there is, and no card is", async () => {
+    const { a } = await told();
+    expect(await settled(a.spending.detail({ cut: "card", key: "" }))).toMatchObject({ calls: 8, name: null });
+    expect(under(a, "char/")).toEqual(["list char/"]);
+  });
+
   test("a model's last day is read whole, whichever of its pages wrote last, and no day before it once it has a hundred", async () => {
     const { store, a } = await scene();
     const at = (n: number) => `${TODAY}T0${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}:00.000+00:00`;
@@ -822,6 +834,35 @@ describe("what a conversation has cost, at the end of a turn", () => {
     await quiet();
     await reply(store, b, id);
     expect(await carried(b, id)).toBeNull();
+  });
+
+  test("a window listens for the others before it lists what they spent: one that replies between the two is counted", async () => {
+    const { store, a, id } = await scene();
+    const b = await windowOn(store);
+    let met = false;
+    b.before = async (call, key) => {
+      if (met || call !== "list" || key !== `t/${id}`) return;
+      met = true;
+      await reply(store, a, id);
+      await quiet();
+    };
+    expect(await ask(b, id)).toMatchObject({ calls: 1 });
+    expect(met).toBe(true);
+    await reply(store, b, id);
+    const spent = await carried(b, id);
+    expect(spent).toMatchObject({ calls: 2 });
+    expect(await truth(store, id)).toEqual(spent);
+  });
+
+  test("is read though the memory beside it cannot be, and is not held then: nothing would tell of another's pass", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id);
+    await quiet();
+    await new FakeHost(store).storage.set({ key: `f/${id}`, value: { broken: true } });
+    const b = await windowOn(store);
+    expect(await ask(b, id)).toMatchObject({ calls: 1 });
+    const { spentOn } = await import("./spentHere");
+    expect(await settled(spentOn(id))).toBeNull();
   });
 
   test("is not said while another window has a call under way for it, which this one will not hear the end of", async () => {

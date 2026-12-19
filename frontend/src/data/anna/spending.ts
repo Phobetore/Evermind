@@ -6,7 +6,7 @@ import type { SpendingDetail } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Cut } from "../types";
-import { textField } from "./characters";
+import { isId, textField } from "./characters";
 import { lengthWithin } from "./input";
 import * as kv from "./kv";
 import { cardsThere, detailFromMeta, goingFromMeta, isNamed, linesIn, modelsServed, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta, underWay } from "./metaRules";
@@ -70,6 +70,7 @@ const DRAFTED_DAYS = 31;
 /** The first day a conversation, or a card, can have a call on: the one before it was made, as a device may
  *  be a day behind; or that of her oldest draft. Null when it is not there to say. */
 async function firstDayOf(cut: "conversation" | "card", key: string): Promise<string | null> {
+  if (!isId(key)) return null;
   const made = cut === "conversation" ? (await kv.listed(keys.story(key)))?.metadata.created_at
     : (await kv.readListed<{ created_at?: unknown }>(keys.character(key)))?.value.created_at;
   return Number.isNaN(Date.parse(textOf(made))) ? null : daysAfter(dayOf(textOf(made), store.zoneHere()), cut === "card" ? -DRAFTED_DAYS : -1);
@@ -80,8 +81,10 @@ async function firstDayOf(cut: "conversation" | "card", key: string): Promise<st
  *  month before another, until as many have come. `oldest`: the day of the first call kept. */
 async function lastReplies(model: string, listed: readonly store.DayKey[], first: string | null, oldest: string | null): Promise<Line[]> {
   const found: Line[] = [];
+  // Years are listed all at once, with those before them.
+  const seen = new Set<string>();
   for (let [days, from] = [listed, first]; ;) {
-    const left = days.filter(({ meta }) => repliesIn(meta, model) > 0).sort((a, b) => (a.meta.day > b.meta.day ? -1 : 1));
+    const left = days.filter(({ key, meta }) => !seen.has(key) && repliesIn(meta, model) > 0).sort((a, b) => (a.meta.day > b.meta.day ? -1 : 1));
     while (left.length && found.length < MEASURED_OVER) {
       // As many keys as could hold those missing, and the rest of the last one's day.
       let [missing, most] = [MEASURED_OVER - found.length, 0];
@@ -89,6 +92,7 @@ async function lastReplies(model: string, listed: readonly store.DayKey[], first
       const read = await store.readDays(left.splice(0, most));
       found.push(...read.flatMap(({ lines }) => Object.values(lines)).filter((line) => line.model_id === model && isMeasured(line)));
     }
+    for (const { key } of days) seen.add(key);
     const month = from && `${from.slice(0, 7)}-01`;
     if (found.length >= MEASURED_OVER || month === null || oldest === null || month <= oldest) return found;
     const before = daysAfter(month, -1);
@@ -140,10 +144,11 @@ export const spending: Source = {
     if ([model, card, conversation].filter((named) => named !== undefined).length > 1) {
       throw refused("Name one AI, one character or one conversation, or none.");
     }
-    const read = async () => {
+    const read = async (hearing?: Promise<unknown>) => {
       const { day: today } = store.nowHere();
       const first = days === 30 ? daysAfter(today, -29) : conversation !== undefined ? await firstDayOf("conversation", conversation)
         : card !== undefined ? await firstDayOf("card", card) : null;
+      await hearing;
       // It may be tomorrow already where another device is.
       const [listed, clocks] = await Promise.all([store.listPeriod(first, daysAfter(today, 1)), store.clocks()]);
       const metas = listed.map(({ meta }) => meta);
@@ -151,9 +156,10 @@ export const spending: Source = {
     };
     if (conversation !== undefined && days === "all") {
       return holding(conversation, async () => {
-        // What another page writes there from now on is how this one hears that it had a call for it.
-        await Promise.all([keys.turn(conversation), keys.memory(conversation)].map((key) => kv.readListed(key)));
-        const { metas, clocks, total } = await read();
+        // What another page writes there from then on is how this one hears that it had a call for it: without
+        // them, the total is said, and not held.
+        const heard = Promise.all([keys.turn(conversation), keys.memory(conversation)].map((key) => kv.readListed(key)));
+        const { metas, clocks, total } = await read(heard.catch(() => letGo(conversation)));
         return { total, ...underWay(metas, conversation, clocks) };
       });
     }
