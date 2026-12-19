@@ -2256,6 +2256,62 @@ describe("the cache, and lists", () => {
     expect((await a.kv.readListed<Doc>("doc/held"))!.value).toEqual({ n: 2 });
   });
 
+  describe("a root another window wrote", () => {
+    async function listening() {
+      const store = new FakeStore();
+      const a = await windowOn(store);
+      const told: string[] = [];
+      a.kv.onWrittenElsewhere((key) => told.push(key));
+      await a.kv.update<Doc>("doc/k", () => ({ n: 0 }), { create: true });
+      return { store, a, told, other: server(store).storage };
+    }
+
+    test("is told to this page once, as it reads it, finds it gone or is refused a write of its own", async () => {
+      const { a, told, other } = await listening();
+      await other.set({ key: "doc/k", value: { n: 1 } });
+      await a.kv.readListed<Doc>("doc/k");
+      expect(told).toEqual(["doc/k"]);
+      await a.kv.read<Doc>("doc/k");
+      expect(told).toHaveLength(1);
+      await other.set({ key: "doc/k", value: { n: 2 } });
+      await a.kv.update<Doc>("doc/k", (now) => ({ n: now!.n + 1 }));
+      expect(told).toHaveLength(2);
+      await other.delete({ key: "doc/k" });
+      expect(await a.kv.read("doc/k")).toBeNull();
+      expect(told).toHaveLength(3);
+    });
+
+    test("is not one this page never had, nor one of its own writes, whose answer was lost or comes after that of a read", async () => {
+      const { a, told, other } = await listening();
+      await other.set({ key: "doc/other", value: { n: 1 } });
+      await a.kv.read("doc/other");
+      const add = () => a.kv.update<Doc>("doc/k", (now) => ({ n: now!.n + 1 }));
+      await add();
+      pauses();
+      a.host.failNext("set", "transport", { applied: true });
+      await add();
+      // A read that finds what this page wrote before it is told that it did.
+      let answered = () => {};
+      a.host.afterCall = (call) => (call === "set" ? new Promise<void>((resolve) => (answered = resolve)) : undefined);
+      const writing = add();
+      await wait(5);
+      expect((await a.kv.read<Doc>("doc/k"))!.value.n).toBe(3);
+      a.host.afterCall = null;
+      answered();
+      await writing;
+      // And one that left before a write of this page, and is answered after it.
+      let read = () => {};
+      a.hook = (call) => (call === "get" ? new Promise<void>((resolve) => (read = resolve)) : undefined);
+      const reading = a.kv.read<Doc>("doc/k");
+      await wait(5);
+      a.hook = null;
+      await add();
+      read();
+      await reading;
+      expect(told).toEqual([]);
+    });
+  });
+
   test("an update from a stale cache keeps what another window wrote", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

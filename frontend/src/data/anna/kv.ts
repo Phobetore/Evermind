@@ -310,10 +310,21 @@ function takeLine(): Promise<() => void> {
   return before.then(() => release);
 }
 
+let foundChanged: (key: string) => void = () => {};
+
+/** Has `listener` told of each root this page had that another has written, or deleted, since: as this page
+ *  finds it out, by a read or by a write of its own refused for it. */
+export function onWrittenElsewhere(listener: (key: string) => void): void {
+  foundChanged = listener;
+}
+
 /** `held`: the caller holds a place for this read already. `passing`: the root is not kept here, but
  *  for a newer value of one that is. */
 async function rawRead(key: string, gone?: () => boolean, held = false, passing = false): Promise<Kept | null> {
+  const known = cache.get(key);
   const got = await replayed((s) => s.get({ key }), gone, "other", held);
+  // What this page wrote while it read, or is writing, is its own.
+  if (known && known.etag !== got.etag && cache.get(key) === known && !turns.has(key)) foundChanged(key);
   if (!got.exists) {
     cache.delete(key);
     return null;
@@ -815,6 +826,7 @@ async function attempted<T>(
         if (error instanceof DataError) throw error;
         const code = codeOf(error);
         if (code === "precondition_failed") {
+          foundChanged(key);
           await drop(fresh);
           cache.delete(key);
           lastLost = true;
