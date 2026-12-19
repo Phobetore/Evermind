@@ -357,9 +357,9 @@ at 5,000 seeds with the four commands under Tests: seeds 1 to 2,500 and 2,501 to
 `integrations/anna/` lays the edition out as the platform takes it, and checks it
 without an account. To try it on the platform yourself you need a developer
 account of your own there, Node 22 or later, and the platform's command-line tool
-at the version `platform.json` names under `cli`, installed by you, preferably in
-an environment of its own (`npm install --global @anna-ai/cli@<version>`). That
-tool is in no file of this repository and never runs in CI.
+at the version `platform.json` names under `cli` (`@anna-ai/cli`), installed by
+you, preferably on a machine or in a user account kept for it. That tool is in no
+file of this repository and never runs in CI.
 
 ```bash
 cd frontend && npm run build:anna
@@ -393,7 +393,9 @@ door to the host (`hostOf` in `host.ts`) through a recording stand-in and
 holding the manifest to exactly what was reached. The tool's warnings do not
 fail it; `warnings.mjs` does, for any warning `known-warnings.json` does not
 name with its reason, for any error, and for an output without the tool's
-closing line. Neither check sees the host's real policy or its models.
+closing line. The tool's output goes to `out/validate.txt`: when the tool itself
+fails, the command stops there, and that file says why. Neither check sees the
+host's real policy or its models.
 
 The manifest asks for text only: the host's models (`complete`, `stream`, and
 `catalog`, the list of models with their prices), its key-value storage, and
@@ -405,7 +407,9 @@ story.
 
 `platform.json` holds what the package is held to, each block with its `source`:
 `documented` is the platform's documentation as of `as_of`, `measured` is what
-was found on the platform that day where it differed (the frame's sandbox).
+was found on the platform, or in its tool, that day: the frame's sandbox, which
+differs from the documented one, and the version of the tool `known-warnings.json`
+was written against.
 
 ## Main API surface
 
