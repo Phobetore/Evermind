@@ -361,11 +361,21 @@ const textCache = new Map<string, Leaf>();
  *  a line that is theirs, as the server's update to 3.10 found it. */
 const lineFrom = (leaf: Leaf, row: Row): Line => ({ text: leaf.text, own: leaf.own ?? (row.t !== 0 ? leaf.text : "") });
 
+/** The text of one line, or undefined when its leaf is gone. One that cannot be read as a value of this
+ *  edition, or that has a name no key can have, is gone too, as a version of a message is: the rest of the
+ *  memory is there. */
 async function textAt(id: string, row: Row, asking?: kv.Reading): Promise<Line | undefined> {
   const key = keys.summary(id, row.p, row.k);
   const known = textCache.get(key);
   if (known !== undefined) return lineFrom(known, row);
-  const got = await kv.read<{ text?: unknown; own?: unknown }>(key, asking);
+  let got: { value: { text?: unknown; own?: unknown } } | null;
+  try {
+    got = await kv.read(key, asking);
+  } catch (error) {
+    const { kind, code } = error as { kind?: unknown; code?: unknown };
+    if (kind === "schema" || code === "invalid_path") return undefined;
+    throw error;
+  }
   if (!got || typeof got.value.text !== "string") return undefined;
   const leaf: Leaf = { text: got.value.text, ...(typeof got.value.own === "string" ? { own: got.value.own } : {}) };
   if (!asking?.passing) textCache.set(key, leaf);

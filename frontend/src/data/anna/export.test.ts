@@ -599,6 +599,23 @@ describe("a memory", () => {
     expect(said.incomplete.conversations.map((c) => c.id)).toEqual([convo]);
   });
 
+  test("one text that is no value is missing, and nothing else with it, whether it owes its story or not", async () => {
+    const { w, card: id } = await scene();
+    const convo = await told(w, id, turns(w, 6), {}, { rows: rows(1, 2, 5), position: 5, summary: "Told to 5." }, texts(1, 2, 5));
+    await w.s.put((await w.s.keys(`fs/${convo}/00000002`))[0], "no object");
+    const { lines, said } = await taken(await anew(w));
+    expect(of(lines, "summary").map((s) => [s.position, s.summary])).toEqual([[1, "Told to 1."], [5, "Told to 5."]]);
+    expect(of(lines, "conversation")[0]).toMatchObject({ incomplete: true, memory: { position: 5, summary: "Told to 5." } });
+    expect(said.unread.conversations).toEqual([]);
+    // Taken back to before the third turn, to the newest line whose text is there.
+    const other = await anew(w);
+    await other.data.messages.update((await other.data.conversations.get(convo)).messages![3].id, { content: "Put right." });
+    const owing = await taken(await anew(w));
+    expect(of(owing.lines, "summary").map((s) => s.position)).toEqual([1]);
+    expect(of(owing.lines, "conversation")[0]).toMatchObject({ incomplete: true, memory: { position: 1, summary: "Told to 1." } });
+    expect([of(owing.lines, "message").length, owing.said.unread.conversations]).toEqual([7, []]);
+  });
+
   test("one another window writes while it is read is read again, not told as missing", async () => {
     const { w: first, card: id } = await scene();
     const convo = await told(first, id, turns(first, 2), {}, { facts: facts(first, 100), position: 2 });
@@ -761,7 +778,7 @@ describe("what a storage written by hand holds", () => {
     expect(of(lines, "character")[0]).toMatchObject({ avatar: null, incomplete: false });
     expect(said.images_missing).toBe(1);
     expect(of(lines, "conversation")[0]).toMatchObject({ id: convo, incomplete: true });
-    expect([of(lines, "message").length, of(lines, "fact").length]).toEqual([3, 1]);
+    expect([of(lines, "message").length, of(lines, "fact").length, of(lines, "summary").map((s) => s.position)]).toEqual([3, 1, [2]]);
   });
 });
 

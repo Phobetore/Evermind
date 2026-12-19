@@ -1159,15 +1159,20 @@ describe("facts and summaries, kept", () => {
     expect(c.w.calls.filter((x) => x.key === orphan)).toEqual([]);
   });
 
-  test("a summary row whose text is gone is skipped", async () => {
+  test.each(["gone", "no value"])("a summary row whose text is %s is skipped, and the summary can still be typed over", async (how) => {
     const c = await scene(8);
     for (const position of [2, 4, 8]) await c.pass(position, `To ${position}.`);
     const four = (await c.s.get<Raw>(`f/${ID}`))!.rows.find((r) => r.p === 4)!;
-    await c.s.remove(`fs/${ID}/${pad(4)}-${four.k}`);
+    const key = `fs/${ID}/${pad(4)}-${four.k}`;
+    await (how === "gone" ? c.s.remove(key) : c.s.set(key, "no object"));
+    // A page that has none of them in memory.
+    c.w = await windowOn(c.store);
 
     await c.removeFrom(7);
 
     expect(await c.memory()).toEqual([2, "To 2."]);
+    await c.typed("Mine.");
+    expect(await c.memory()).toEqual([2, "Mine."]);
   });
 
   test("a branch never goes back to a summary typed over later turns", () => {
@@ -1729,7 +1734,7 @@ describe("a memory taken back: each rule", () => {
     expect(await c.names()).toEqual(new Set(["Of 8."]));
   });
 
-  test("a branch starts with no pass running, no failure, nothing left, no change read, and without a row whose text is gone", async () => {
+  test.each(["gone", "no value"])("a branch starts with no pass running, no failure, nothing left, no change read, and without a row whose text is %s", async (how) => {
     const c = await scene(8);
     for (const position of [2, 4, 6]) await c.pass(position, `To ${position}.`);
     await c.edit((memory) => {
@@ -1739,7 +1744,9 @@ describe("a memory taken back: each rule", () => {
       memory.edits_seen = 5;
     });
     const two = (await c.s.get<Raw>(`f/${ID}`))!.rows.find((r) => r.p === 2)!;
-    await c.s.remove(`fs/${ID}/${pad(2)}-${two.k}`);
+    const key = `fs/${ID}/${pad(2)}-${two.k}`;
+    await (how === "gone" ? c.s.remove(key) : c.s.set(key, "no object"));
+    c.w = await windowOn(c.store);
 
     const branch = await c.branchAt(6);
 

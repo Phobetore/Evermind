@@ -78,8 +78,8 @@ async function remembered(id: string, asking: kv.Reading): Promise<Remembered> {
     const read = await unlessUnreadable(() => readMemory(id, asking));
     // Made with its conversation, and never left without: one that is not there was lost.
     if (!read || read === "unreadable") return { memory: empty(), texts: new Map(), lost: true };
-    const found = await unlessUnreadable(() => textsOf(id, read.memory.rows, undefined, asking));
-    const texts = new Map(found instanceof Map ? [...found].map(([row, line]) => [nameOf(row), line]) : []);
+    const found = await textsOf(id, read.memory.rows, undefined, asking);
+    const texts = new Map([...found].map(([row, line]) => [nameOf(row), line]));
     const lost = read.lost || read.memory.rows.some((row) => !texts.has(nameOf(row)));
     if (!lost || pass === 1) return { memory: read.memory, texts, lost };
   }
