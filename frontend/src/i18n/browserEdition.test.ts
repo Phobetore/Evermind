@@ -69,6 +69,20 @@ describe("what the browser edition says", () => {
     expect(shown.filter(([, sentence]) => pattern.test(sentence)).map(([key, sentence]) => `${key}: ${sentence}`)).toEqual([]);
   });
 
+  it.each<[keyof typeof NOT_HERE, string[], string[]]>([
+    ["en", ["2 €", "Pay to go on.", "Payment refused.", "You have run out of credits.", "Buy more.", "You are billed for it."],
+      ["Page 2 of 3", "Nothing to repay her kindness."]],
+    ["fr", ["2 €", "Vous n'avez plus assez de crédits pour cette réponse.", "Payez pour continuer.", "Il faut payer.", "Un paiement refusé.", "Achetez-en d'autres."],
+      ["La page 2 sur 3", "Un autre pays"]],
+    ["de", ["2 €", "Zahlen Sie, um fortzufahren.", "Das müssen Sie bezahlen.", "Ihr Guthaben reicht nicht.", "Nicht genug Credits.", "Kaufen Sie mehr."],
+      ["Die Zahl der Fakten", "Mehrere Zahlen", "Die Anzahl der Antworten"]],
+    ["es", ["2 €", "Pague para continuar.", "Hay que pagar.", "No le quedan créditos.", "Compre más.", "Se le cobrará."],
+      ["Página 2 de 3", "Mundos que cobran vida", "Compruebe la conexión."]],
+  ])("money, a payment and credits are told among those words, and no word like them, in %s", (name, told, not) => {
+    expect(told.filter((sentence) => !NOT_HERE[name].test(sentence))).toEqual([]);
+    expect(not.filter((sentence) => NOT_HERE[name].test(sentence))).toEqual([]);
+  });
+
   it("says otherwise only what it shows, and what the common sentence would say wrong", () => {
     const keys = flatten(en).map(([key]) => key).filter((key) => key.endsWith(MARK));
     expect(keys.length).toBeGreaterThan(0);

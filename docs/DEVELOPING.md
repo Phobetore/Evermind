@@ -223,7 +223,7 @@ rather than drawn with nothing behind it: its source has no `data.connections`,
 `data.spending`, `data.access` nor `data.updates`, which each screen asks for first.
 `src/i18n/browserEdition.test.ts` names the sentences that edition never shows, by
 what keeps each away, and fails on any other that speaks of My AIs, a server, one AI
-among several or a price; `e2e-anna/languages.spec.ts` opens the screens in the four
+among several, a price, a payment or credits; `e2e-anna/languages.spec.ts` opens the screens in the four
 languages, at 390 and 320 px, and holds them to the same words. A wording of its own whose
 common sentence says none of those words is named in the first, with what that sentence
 says wrong: whichever is taken away, a test fails.
