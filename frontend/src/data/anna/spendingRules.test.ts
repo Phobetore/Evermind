@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { dayOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
 import { ENERGY, type Line } from "./spendLines";
 
@@ -19,6 +19,12 @@ const line = (some: Partial<Line> = {}): Line => ({
 });
 const summary = (lines: Line[], first = DAY, last = DAY) => summaryOf(lines, NONE, periodOf(first, last, EVER), null);
 
+const zoneBefore = process.env.TZ;
+afterEach(() => {
+  if (zoneBefore === undefined) delete process.env.TZ;
+  else process.env.TZ = zoneBefore;
+});
+
 describe("a day", () => {
   test("a line is of the day its device was on, wherever it is read", () => {
     // Half past eleven at night in Paris, half past seven the next morning in Tokyo, where it was made.
@@ -34,6 +40,12 @@ describe("a day", () => {
     const since = sinceOf([line({ started_at: "2026-11-20T23:30:00.000+00:00" })], "2026-11-23T10:00:00.000+00:00", "2026-11-25T20:00:00.000+00:00", "Europe/Paris");
     expect(since).toEqual({ at: "2026-11-20T23:30:00.000+00:00", day: "2026-11-21" });
     expect(periodOf(null, DAY, since)).toMatchObject({ covers: ["2026-11-21", DAY], days: 5, previous: null });
+  });
+
+  test.each([[""], ["Etc/Unknown"], ["Mars/Base"]])("a zone no calendar knows, %j, gives the day of the device's own clock", (zone) => {
+    process.env.TZ = "America/Los_Angeles";
+    expect(dayOf("2026-11-25T07:59:59.999+00:00", zone)).toBe("2026-11-24");
+    expect(dayOf("2026-11-25T08:00:00.000+00:00", zone)).toBe("2026-11-25");
   });
 });
 
@@ -65,6 +77,24 @@ describe("a line of a list", () => {
     const got = summary([line({ ...less, cost: 0.1250003 }), line({ ...less, cost: 0.1250003 }), line({ ...more, cost: 0.2500009 })]);
     for (const list of [got.conversations, got.cards, got.models]) expect(list.map(([id]) => id)).toEqual(["more", "less"]);
     expect(got.uses.map(([use, cost]) => [use, cost])).toEqual([["reply", 0.250001], ["pen", 0.250001]]);
+  });
+
+  test("lines that cost the same keep their places in whatever order their calls are read", () => {
+    // Added up one way three tenths, two and one are 0.6, and the other way its last bit more.
+    const read = [0.1, 0.2, 0.3].map((cost, n) => line({ cost, conversation_id: "a", card_id: "a", model_id: "a", purpose: "pen", started_at: `${DAY}T1${n}:00:00.000+00:00` }));
+    const other = [0.3, 0.2, 0.1].map((cost) => line({ cost, conversation_id: "b", card_id: "b", model_id: "b", started_at: `${DAY}T10:00:00.000+00:00` }));
+    for (const lines of [[...read, ...other], [...other, ...read].reverse()]) {
+      const got = summary(lines);
+      // The latest first, or, of the uses, the first by its name.
+      for (const list of [got.conversations, got.cards, got.models]) expect(list.map(([id]) => id)).toEqual(["a", "b"]);
+      expect(got.uses.map(([use, cost]) => [use, cost])).toEqual([["pen", 0.6], ["reply", 0.6]]);
+    }
+  });
+
+  test("models alike in all come by their id, paid for or free", () => {
+    const ids = ["b", "\u{1F600}", "\uFF5E", "a", "ab"];
+    const { models, free } = summary(ids.flatMap((model_id) => [line({ model_id }), line({ model_id, cost: 0 })]));
+    for (const list of [models, free]) expect(list.map(([id]) => id)).toEqual(["a", "ab", "b", "\uFF5E", "\u{1F600}"]);
   });
 
   test("a list is cut at its 50 dearest", () => {

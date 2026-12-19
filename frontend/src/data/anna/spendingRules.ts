@@ -21,14 +21,26 @@ const daysBetween = (from: string, to: string) => (utc(to) - utc(from)) / DAY_MS
 
 const calendars = new Map<string, Intl.DateTimeFormat>();
 
+/** A zone's calendar. A device can name its zone by a word no calendar takes, "Etc/Unknown" or
+ *  nothing at all: the one its clock is set to then stands for it. */
+function calendarOf(zone: string): Intl.DateTimeFormat {
+  const kept = calendars.get(zone);
+  if (kept) return kept;
+  const made = (timeZone?: string) =>
+    new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  let calendar: Intl.DateTimeFormat;
+  try {
+    calendar = made(zone);
+  } catch {
+    calendar = made();
+  }
+  calendars.set(zone, calendar);
+  return calendar;
+}
+
 /** The day it is in a zone at an instant, as YYYY-MM-DD. */
 export function dayOf(instant: string, zone: string): string {
-  let calendar = calendars.get(zone);
-  if (!calendar) {
-    calendar = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
-    calendars.set(zone, calendar);
-  }
-  const said = Object.fromEntries(calendar.formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
+  const said = Object.fromEntries(calendarOf(zone).formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
   return `${said.year}-${said.month}-${said.day}`;
 }
 
@@ -127,8 +139,13 @@ function sumOf(lines: readonly Line[]): Sum {
 
 const spentBy = (lines: readonly Line[], counts: (line: Line) => boolean): number => rounded(sumOf(lines.filter(counts)).cost);
 
-/** The calls of one thing: its id, what they add up to, and the latest of them. */
-type Group<K> = Sum & { id: K; latest: Line };
+/** The calls of one thing: its id, what they add up to, the latest of them, and what ranks it by its
+ *  amount. The same amounts added in another order, or day by day, come to sums whose last bits
+ *  differ: SQLite makes up for what each addition loses, and a plain sum does not. Ranked by the sum
+ *  itself, two lines that cost the same could change places from one reading to the next. The
+ *  billionth is above those bits for any line of up to thousands of Energy, and far under what is
+ *  shown; the amount itself is left as it is. */
+type Group<K> = Sum & { id: K; latest: Line; rank: number };
 
 function groupsOf<K>(lines: readonly Line[], idOf: (line: Line) => K): Group<K>[] {
   const own = new Map<K, Line[]>();
@@ -138,7 +155,10 @@ function groupsOf<K>(lines: readonly Line[], idOf: (line: Line) => K): Group<K>[
     if (kept) kept.push(line);
     else own.set(id, [line]);
   }
-  return [...own].map(([id, its]) => ({ ...sumOf(its), id }) as Group<K>);
+  return [...own].map(([id, its]) => {
+    const sum = sumOf(its);
+    return { ...sum, id, rank: pyRound(sum.cost, 9) } as Group<K>;
+  });
 }
 
 /** SQLite's order of two ids: none first, then by their bytes, which is the order of their
@@ -158,7 +178,7 @@ const latestFirst = (a: Group<unknown>, b: Group<unknown>) =>
 
 /** By what was spent, then by how often, then the latest first: the same order each time. */
 const ranked = <K extends string | null>(groups: Group<K>[]): Group<K>[] =>
-  groups.sort((a, b) => b.cost - a.cost || b.calls - a.calls || latestFirst(a, b) || byId(a.id, b.id));
+  groups.sort((a, b) => b.rank - a.rank || b.calls - a.calls || latestFirst(a, b) || byId(a.id, b.id));
 
 /** A ranked list cut to its dearest, and the rest in one line. */
 function cutAt<K>(groups: Group<K>[], listed: number): [Group<K>[], SpendingRest | null] {
@@ -171,7 +191,7 @@ function cutAt<K>(groups: Group<K>[], listed: number): [Group<K>[], SpendingRest
 
 function usesOf(lines: readonly Line[]): Spending["uses"] {
   return groupsOf(lines, useOf)
-    .sort((a, b) => b.cost - a.cost || b.calls - a.calls || byId(a.id, b.id))
+    .sort((a, b) => b.rank - a.rank || b.calls - a.calls || byId(a.id, b.id))
     .map((g) => [g.id, rounded(g.cost), g.calls, g.retried, g.unpriced, g.unpriced_in, g.unpriced_out, g.free]);
 }
 
@@ -251,7 +271,7 @@ export function summaryOf(lines: readonly Line[], things: Things, period: Period
     uses: usesOf(own),
     series: { step: period.step, points: barsOf(counted, period) },
     models: modelsOf(counted.filter((line) => !isFree(line)))
-      .sort((a, b) => b.cost - a.cost || latestFirst(a, b) || byId(a.id, b.id))
+      .sort((a, b) => b.rank - a.rank || latestFirst(a, b) || byId(a.id, b.id))
       .map((g) => {
         const { name, service, deleted } = named(g);
         // No key of one's own here, and nobody else who bills a part of a call.
