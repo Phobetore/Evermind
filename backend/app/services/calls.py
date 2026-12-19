@@ -349,6 +349,22 @@ def _ended(row: dict) -> None:
         _warn("what follows a call's end could not be scheduled", exc)
 
 
+async def _landed(row: dict) -> bool:
+    """Whether an earlier try, said to have failed, had written this very end after all: then
+    what follows an end is still to run. An end written by anything else has its own instant."""
+    try:
+        conn = await _connect(END_WAITS_S)
+        try:
+            found = await (await conn.execute("SELECT ended_at FROM calls WHERE id = ?",
+                                              (row["id"],))).fetchone()
+        finally:
+            await conn.close()
+    except Exception as exc:  # noqa: BLE001
+        _warn("the end of a call to a model could not be read", exc)
+        return False
+    return found is not None and found["ended_at"] == row["ended_at"]
+
+
 def _keep(row: dict, exc: BaseException) -> None:
     if _stopping:
         _warn("the end of a call to a model was given up", exc)
@@ -378,7 +394,7 @@ async def _write_end_later(row_id: str) -> None:
                 if _stopping:
                     break
                 continue
-            if written:
+            if written or await _landed(row):
                 logger.info("the end of a call to a model was recorded late")
                 _ended(row)
             return
@@ -717,15 +733,28 @@ async def stop() -> None:
     global _stopping
     _stopping = True
     try:
-        while _tasks:
+        while under_way := _under_way():
             for task in [*_id_writes, *_looks, *_naps]:
                 task.cancel()
-            await asyncio.gather(*list(_tasks), return_exceptions=True)
+            await asyncio.gather(*under_way, return_exceptions=True)
     finally:
         _stopping = False
 
 
 async def drain() -> None:
     """Waits for every write under way, those a finished row schedules included."""
-    while _tasks:
-        await asyncio.gather(*list(_tasks), return_exceptions=True)
+    while under_way := _under_way():
+        await asyncio.gather(*under_way, return_exceptions=True)
+
+
+def _under_way() -> list[asyncio.Task]:
+    """The tasks still to wait for. One that has finished, or that belongs to a loop other than
+    this one (a loop that closed before its tasks were forgotten), can never be waited for here:
+    it is dropped, so that it never breaks a later wait."""
+    loop = asyncio.get_running_loop()
+    for group in (_tasks, _id_writes, _looks, _naps):
+        for task in [t for t in group if t.done() or t.get_loop() is not loop]:
+            group.discard(task)
+            if task.done() and not task.cancelled():
+                task.exception()
+    return list(_tasks)

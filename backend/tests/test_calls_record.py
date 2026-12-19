@@ -471,6 +471,17 @@ async def test_the_server_s_stop_waits_for_an_end_and_cancels_an_id_write(databa
         await reading
 
 
+async def no_write_under_way() -> None:
+    """Until the generation id is written. A hold taken by this test's own thread while a write
+    of the recorder has begun but not committed would stop the loop that write needs to commit:
+    neither would move."""
+    async def written() -> None:
+        while calls._id_writes or not all(r["generation_id"] for r in rows()):
+            await asyncio.sleep(0.01)
+
+    await within(5, written())
+
+
 async def test_an_end_never_waits_more_than_five_seconds_for_the_database(database, monkeypatch,
                                                                           caplog):
     assert calls.END_WAITS_S == 5
@@ -480,6 +491,7 @@ async def test_an_end_never_waits_more_than_five_seconds_for_the_database(databa
     reading = await read_until_two_pieces(provider, [])
     # Another holds the database's write: the end gives up waiting, says so, and is kept to be
     # written later.
+    await no_write_under_way()
     holder = sqlite3.connect(db_path())
     try:
         holder.execute("BEGIN IMMEDIATE")
@@ -529,6 +541,7 @@ async def stopped_while_held(ai=(PRICED, SERVICE)) -> sqlite3.Connection:
     reading = asyncio.create_task(read())
     while len(came) < 2:
         await within(2, asyncio.sleep(0.01))
+    await no_write_under_way()
     holder = hold()
     reading.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -656,6 +669,8 @@ async def test_a_discard_that_lands_before_the_end_is_written_is_kept(database, 
 async def test_an_end_written_again_never_undoes_what_came_after_it(database, monkeypatch):
     # The first write lands, but its commit is said to have failed; OpenRouter's record then
     # completes the row before the next try.
+    ended: list[dict] = []
+    monkeypatch.setattr(calls, "_after_end", ended.append)
     kept_briefly(monkeypatch, 0.5)
     real, said = calls._write, asyncio.Event()
 
@@ -672,6 +687,7 @@ async def test_an_end_written_again_never_undoes_what_came_after_it(database, mo
     reading.cancel()
     with pytest.raises(asyncio.CancelledError):
         await within(2, reading)
+    await no_write_under_way()
     conn = sqlite3.connect(db_path())
     try:
         conn.execute("UPDATE calls SET cost = 0.5, cost_source = 'reported', tokens_out = 77")
@@ -682,6 +698,112 @@ async def test_an_end_written_again_never_undoes_what_came_after_it(database, mo
     [row] = rows()
     assert (row["outcome"], row["cost"], row["cost_source"], row["tokens_out"]) == (
         "stopped", 0.5, "reported", 77)
+    # Its own end had landed: what follows an end runs, once.
+    assert [(r["id"], r["outcome"]) for r in ended] == [(row["id"], "stopped")]
+
+
+async def test_a_late_try_that_finds_its_row_ended_by_another_runs_nothing_after(database,
+                                                                               monkeypatch):
+    ended: list[dict] = []
+    monkeypatch.setattr(calls, "_after_end", ended.append)
+    kept_briefly(monkeypatch, 0.5)
+    holder = await stopped_while_held()
+    let_go(holder)
+    conn = sqlite3.connect(db_path())
+    try:
+        conn.execute("UPDATE calls SET outcome = 'stopped', ended_at = started_at, tokens_out = 0")
+        conn.commit()
+    finally:
+        conn.close()
+    await within(5, calls.drain())
+    [row] = rows()
+    assert (row["outcome"], row["tokens_out"], row["ended_at"]) == (
+        "stopped", 0, row["started_at"])
+    assert ended == []
+
+
+async def test_what_follows_an_end_runs_only_when_its_row_was_written(database, monkeypatch):
+    ended: list[dict] = []
+    monkeypatch.setattr(calls, "_after_end", ended.append)
+    provider = serve(lambda request: httpx.Response(200, stream=Held()))
+    reading = await read_until_two_pieces(provider, [])
+    await no_write_under_way()
+    await calls.after_start()  # another ends the row before the call does
+    reading.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await within(2, reading)
+    [row] = rows()
+    assert (row["outcome"], row["tokens_out"]) == ("stopped", 0)
+    assert ended == []
+
+
+async def test_no_end_is_kept_for_later_once_the_server_stops(database, monkeypatch):
+    kept_briefly(monkeypatch, 60)
+    monkeypatch.setattr(calls, "END_WAITS_S", 1)
+    provider = serve(lambda request: httpx.Response(200, stream=Held()))
+    reading = await read_until_two_pieces(provider, [])
+    await no_write_under_way()
+    holder = hold()
+    try:
+        reading.cancel()
+
+        async def first_try() -> None:
+            while not calls._tasks:
+                await asyncio.sleep(0.01)
+
+        await within(2, first_try())
+        # The stop lands while the end's first try waits: that try is its only one.
+        began = asyncio.get_running_loop().time()
+        await within(10, calls.stop())
+        assert asyncio.get_running_loop().time() - began < calls.END_WAITS_S + 0.5
+        assert calls._ends_kept == {}
+    finally:
+        let_go(holder)
+    with pytest.raises(asyncio.CancelledError):
+        await within(2, reading)
+
+
+async def test_a_late_try_waits_as_long_as_any_write(database, monkeypatch):
+    kept_briefly(monkeypatch, 0.1)  # one try more, which outlasts several waits of 0.3 s
+    holder = await stopped_while_held()
+    await asyncio.sleep(1.0)
+    let_go(holder)
+    await within(5, calls.drain())
+    assert [r["outcome"] for r in rows()] == ["stopped"]
+
+
+async def test_an_end_given_up_is_no_longer_kept(database, monkeypatch):
+    kept_briefly(monkeypatch, 0.05, 0.05)
+    monkeypatch.setattr(calls, "BUSY_TIMEOUT_S", 0.4)
+    holder = await stopped_while_held()
+    try:
+        await within(5, calls.drain())
+        assert calls._ends_kept == {}
+        assert not calls._tasks
+    finally:
+        let_go(holder)
+    assert [r["outcome"] for r in rows()] == ["running"]
+
+
+def test_a_task_a_closed_loop_left_behind_never_breaks_a_later_wait():
+    other = asyncio.new_event_loop()
+    finished = other.create_task(asyncio.sleep(0))
+    other.run_until_complete(finished)
+    pending = other.create_task(asyncio.sleep(3600))
+    try:
+        calls._tasks.update({finished, pending})
+        calls._naps.add(pending)
+        asyncio.run(calls.drain())
+        asyncio.run(calls.stop())
+        assert not calls._tasks
+        assert not calls._naps
+    finally:
+        for group in (calls._tasks, calls._naps):
+            group.discard(finished)
+            group.discard(pending)
+        pending.cancel()
+        other.run_until_complete(asyncio.gather(pending, return_exceptions=True))
+        other.close()
 
 
 async def test_an_unreachable_server_is_refused_with_no_status(database, monkeypatch):
