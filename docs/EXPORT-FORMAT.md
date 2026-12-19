@@ -558,7 +558,8 @@ if, it is in the list.
 
 ### What a `preview` says
 
-Numbers, dates and names, never sentences:
+Numbers, dates and names, never sentences. A name is on one line and has 80 characters at the most,
+here as in an error:
 
 | Field | What it says |
 |---|---|

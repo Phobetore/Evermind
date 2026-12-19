@@ -100,7 +100,7 @@ _INDEXED = 128
 # indexes it is found by. The line it came as may be shorter.
 _NOTED = 384
 # The least a file takes on a disk, however small it is.
-BLOCK = 4096
+_BLOCK = 4096
 # How many steps of SQLite go by between two looks at whether the import was given up.
 _STEPS = 20_000
 
@@ -280,7 +280,7 @@ class _Staging:
         with contextlib.closing(self.reading.lines()) as lines:
             for line, held in lines:
                 longest = max(longest, self.reading.size)
-                self.room.take(max(self.reading.size, BLOCK if line.kind == "image" else 0))
+                self.room.take(max(self.reading.size, _BLOCK if line.kind == "image" else 0))
                 try:
                     getattr(self, f"_{line.kind}")(line, held)
                 except _TOO_LARGE:

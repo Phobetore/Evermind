@@ -22,7 +22,7 @@ from starlette.requests import ClientDisconnect, Request
 from ..config import data_dir
 from ..errors import IMPORT_NOT_RECEIVED, AppError
 from .disk_room import Room
-from .import_staging import BLOCK, size_of_home
+from .import_staging import size_of_home
 
 # Seconds with not a byte, past which nothing more is awaited. A phone that falls asleep, or leaves the
 # network, closes nothing: its upload would hold the place of the next import for ever. A poor Wi-Fi
@@ -141,7 +141,6 @@ class _Form:
         if self._name == b"files":
             if len(self.paths) == FILES_MAX:
                 raise _not_received()
-            self._room.take(BLOCK)
             self.paths.append(self.folder / f"{len(self.paths) + 1}.part")
             self._file = self.paths[-1].open("wb")
 
