@@ -2,7 +2,7 @@
  *  value goes in slices it names, written once by the update of the root: its lorebook
  *  (`lore/…`), the card it was read from (`card/…`) and, when they are large, its greetings
  *  (`greet/…`) and its notes by language (`notes/…`). Its portrait is a leaf of its own (`media/…`). */
-import type { Character, CharacterTile, CharacterWithLore, LoreEntry, NoteRole } from "@/types";
+import type { Character, CharacterTile, CharacterWithLore, Kind, LoreEntry, NoteRole } from "@/types";
 import { EXCERPT_RULE, cardExcerpt, cardsFound } from "@/engine/excerpt";
 import { pyStrip } from "@/engine/text";
 import { NEW_LORE_ENTRY } from "@/lib/loreEntry";
@@ -15,7 +15,8 @@ import { placed, prepare, unnamed, whole as wholeImage, type Prepared, type Stor
 import { assist } from "./assist";
 import { keys } from "./schema";
 import { cut, hashOf, join, type Slice } from "./slices";
-import { forget } from "./spendStore";
+import { claim, forget } from "./spendStore";
+import { onItsWay } from "./spentHere";
 import * as story from "./story";
 import { stopBeforeRemoving } from "./turns";
 import * as turnRoot from "./turnRoot";
@@ -111,6 +112,17 @@ function textsField(value: unknown): string[] {
 function notesField(value: unknown): Record<string, string> {
   if (!isObject(value)) bad("Input should be a valid dictionary");
   return Object.fromEntries(Object.entries(value).map(([language, text]) => [language, textField(text)]));
+}
+
+/** The most of the assistant's jobs a new card may say it was written by. */
+const JOBS_MOST = 50;
+
+/** The assistant's jobs that wrote a card not saved yet. */
+function jobsField(value: unknown): string[] {
+  const jobs = value === undefined ? [] : textsField(value);
+  if (jobs.length > JOBS_MOST) bad(`List should have at most ${JOBS_MOST} items after validation, not ${jobs.length}`);
+  for (const job of jobs) lengthWithin(job, 1, 64);
+  return jobs;
 }
 
 /** One entry as `LoreEntryIn` reads it: what is left out takes the server's default. */
@@ -802,6 +814,7 @@ export function checkedCard(input: unknown): Fields {
 
 async function create(input: Parameters<DataSource["characters"]["create"]>[0]): Promise<Character> {
   const fields = checkedCard(input);
+  const jobs = jobsField(input.assist_jobs);
   const plan = await planOf(fields);
   const id = kv.id32();
   const now = stamp();
@@ -824,6 +837,12 @@ async function create(input: Parameters<DataSource["characters"]["create"]>[0]):
     (current, leaf) => (current ? undefined : compose(id, null, base, plan, now, leaf, { resource: "card" })),
     { create: true, ...withLine },
   );
+  if (jobs.length) {
+    // What writing her cost counts under her name from now on: at best, as she is made already.
+    const claiming = claim(jobs, id, base.name, fields.kind as Kind);
+    onItsWay(claiming);
+    kv.later(() => claiming);
+  }
   return written(id, made.after ?? base, plan);
 }
 

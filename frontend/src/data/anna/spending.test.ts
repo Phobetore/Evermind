@@ -571,3 +571,45 @@ describe("a deletion", () => {
     expect(await settled(a.spending.total({ conversation: id, days: "all" }))).toMatchObject({ calls: 1, total: PAID });
   });
 });
+
+describe("a new card", () => {
+  const drafts = (store: FakeStore) => seeded(store, ["job-1", "job-2", "job-3"].flatMap((job_id) =>
+    [call("2026-12-01", { purpose: "card", conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id, cost: 0.31 })]));
+  const card = { name: " Mira ", kind: "scenario", description: "She lives by the harbour." };
+
+  test("claims its drafts, under the name it is saved by, before its own page says what it cost", async () => {
+    const { store, a } = await scene();
+    await drafts(store);
+    a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise((resolve) => setTimeout(resolve, 2 * SECOND)) : undefined);
+    const made = await settled(a.data.characters.create({ ...card, assist_jobs: ["job-1", "job-3"] } as never));
+    expect(made).not.toHaveProperty("assist_jobs");
+    expect(await settled(a.spending.total({ card: made.id, days: "all" }))).toMatchObject({ calls: 2, total: 0.62 });
+    const { cards } = await settled(a.spending.summary({}));
+    expect(cards.map(([id, name, kind, cost]) => [id, name, kind, cost])).toEqual([[made.id, made.name, "scenario", 0.62], [null, null, null, 0.31]]);
+  });
+
+  test("is saved all the same, and as soon, when its drafts cannot be claimed", async () => {
+    const { store, a } = await scene();
+    await drafts(store);
+    a.before = (_, key) => (key.startsWith("spend/") ? new Promise(() => {}) : undefined);
+    const { got, ms } = await timed(a.data.characters.create({ ...card, assist_jobs: ["job-1"] } as never));
+    expect(ms).toBeLessThan(SECOND);
+    expect(await settled(a.data.characters.get(got.id))).toMatchObject({ kind: "scenario" });
+  });
+
+  test("that no job wrote reads nothing of Spending", async () => {
+    const { a } = await scene();
+    a.calls.length = 0;
+    await settled(a.data.characters.create({ ...card, assist_jobs: [] } as never));
+    await settled(a.data.characters.create(card as never));
+    await quiet();
+    expect(under(a, "spend/")).toEqual([]);
+  });
+
+  test.each([[["x".repeat(65)]], [[""]], [[7]], ["job-1"], [Array.from({ length: 51 }, (_, n) => `job-${n}`)]])(
+    "named by jobs that are none is refused as the server refuses it, and not saved", async (assist_jobs) => {
+      const { a } = await scene();
+      expect(await refusal(a.data.characters.create({ ...card, assist_jobs } as never))).toMatchObject({ status: 422 });
+      expect(await settled(a.data.characters.list())).toHaveLength(1);
+    });
+});
