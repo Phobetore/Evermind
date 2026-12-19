@@ -31,12 +31,16 @@ class Lingering:
 
 
 @pytest.fixture()
-def lingering(monkeypatch):
+def unhurried_ends(monkeypatch):
     monkeypatch.setattr("app.services.chat_service.get_provider", Lingering)
-    monkeypatch.setattr(turns, "STOP_WAITS_S", STOP_WAITS_S, raising=False)
     # The call's end is not what is timed here: kept short, and written again soon.
     monkeypatch.setattr(calls, "END_WAITS_S", 0.3)
     monkeypatch.setattr(calls, "END_AGAIN_AFTER_S", (0.2,))
+
+
+@pytest.fixture()
+def lingering(unhurried_ends, monkeypatch):
+    monkeypatch.setattr(turns, "STOP_WAITS_S", STOP_WAITS_S, raising=False)
 
 
 def hold() -> sqlite3.Connection:
@@ -105,17 +109,63 @@ async def test_a_stop_answers_while_the_database_is_held_and_nothing_is_lost(
     assert held == quiet, "once the database freed, the stopped reply is not what a quiet stop keeps"
 
 
-async def test_a_stop_a_deletion_waits_for_still_waits_for_every_save(client, lingering):
-    """Deleting a message or a conversation stops its turn first, and must find it ended: a save
-    landing after the deletion would put back what was deleted."""
-    convo = await setup_conversation(client)
-    turn = await _four_words(convo["id"])
+def _rows(sql: str, *params) -> list:
+    conn = sqlite3.connect(db_path())
+    try:
+        return conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()
+
+
+async def test_a_deletion_waits_for_every_save_of_its_turn_however_long(
+        client, unhurried_ends, monkeypatch):
+    """Deleting a message, a conversation or a character stops its turn first, and deletes only
+    once the turn has ended, however long the database is held: a save landing after the deletion
+    would put back what was deleted. The stop's bound, as it is, has passed meanwhile."""
+    first = await setup_conversation(client)
+    cut = (await client.post("/api/conversations",
+                             json={"character_id": first["character_id"]})).json()
+    other = (await client.post("/api/characters", json={"name": "Lydia"})).json()
+    gone = (await client.post("/api/conversations", json={"character_id": other["id"]})).json()
+    turn_of = {c["id"]: await _four_words(c["id"]) for c in (first, cut, gone)}
+    asked = [m for m in await messages_of(client, cut["id"]) if m["role"] == "user"][-1]
+
+    # Whether the turn of what each deletion removes had ended when it was removed.
+    ended_first: dict[str, bool] = {}
+
+    def watched(module, name, label, turn_for):
+        real = getattr(module, name)
+
+        async def deleting(db, target):
+            ended_first[label] = turn_for(target).finished.is_set()
+            return await real(db, target)
+
+        monkeypatch.setattr(module, name, deleting)
+
+    from app.repositories import characters as characters_repo
+    from app.repositories import conversations as convo_repo
+    watched(convo_repo, "delete_message", "message", lambda _: turn_of[cut["id"]])
+    watched(convo_repo, "delete", "conversation", lambda convo_id: turn_of[convo_id])
+    watched(characters_repo, "delete", "character", lambda _: turn_of[gone["id"]])
+
     holder = hold()
     try:
-        stopping = asyncio.create_task(turns.stop(convo["id"]))
-        await asyncio.sleep(STOP_WAITS_S + 1)
-        assert not stopping.done(), "a deletion's stop answered before the turn's saves"
+        deletions = [asyncio.create_task(client.delete(url)) for url in (
+            f"/api/messages/{asked['id']}", f"/api/conversations/{first['id']}",
+            f"/api/characters/{other['id']}")]
+        await asyncio.sleep(turns.STOP_WAITS_S + 1)
+        assert not any(d.done() for d in deletions), "a deletion answered while its turn saved"
     finally:
         let_go(holder)
-    await within(15, stopping)
-    assert turn.finished.is_set()
+    answers = await within(15, asyncio.gather(*deletions))
+    assert [a.status_code for a in answers] == [204, 204, 204], [a.text for a in answers]
+    assert ended_first == {"message": True, "conversation": True, "character": True}, \
+        "a deletion removed what its turn had still to save"
+
+    await asyncio.sleep(0.5)  # a save that would land after a deletion has had its chance
+    assert [role for role, in _rows("SELECT role FROM messages WHERE conversation_id = ?"
+                                    " ORDER BY position", cut["id"])] == ["assistant"], \
+        "a reply came back after the message it answered was deleted"
+    for convo_id in (first["id"], gone["id"]):
+        assert _rows("SELECT id FROM messages WHERE conversation_id = ?", convo_id) == []
+        assert _rows("SELECT id FROM conversations WHERE id = ?", convo_id) == []
