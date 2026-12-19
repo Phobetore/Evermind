@@ -10,6 +10,8 @@ export type PlainStep = {
   name: string;
   twice?: boolean;
   input?: string;
+  /** "number" for a field that takes a number only; any text otherwise. */
+  inputKind?: "number";
   /** Its record goes to the console only: kept, it would be a key left behind it. */
   consoleOnly?: boolean;
   run: (input?: string) => Promise<Record<string, unknown>>;
@@ -30,6 +32,7 @@ export function baseSteps(): Step[] {
       name: "Balance",
       // Only where the host says none: read on the platform's own console.
       input: "Balance, if the host gives none",
+      inputKind: "number",
       run: async (input?: string) => {
         if (typedNumber(input) !== null) typeBalance(typedNumber(input));
         const { said, typed } = await balances();
@@ -42,6 +45,7 @@ export function baseSteps(): Step[] {
       name: "Set ceiling",
       twice: true,
       input: "Ceiling, in Energy",
+      inputKind: "number",
       run: async (input?: string) => {
         const ceiling = typedNumber(input);
         if (ceiling === null) throw new Error("No ceiling was typed.");

@@ -26,7 +26,11 @@ export function ProbePage() {
               <input
                 aria-label={row.input}
                 placeholder={row.input}
-                inputMode="decimal"
+                inputMode={row.kind === "number" ? "decimal" : "text"}
+                // A model's name or an id is typed as it is: nothing changed by the phone's keyboard.
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 className="w-full rounded border border-current/20 bg-transparent px-2 py-1 text-sm"
                 value={typed[row.name] ?? ""}
                 onChange={(event) => setTyped((was) => ({ ...was, [row.name]: event.target.value }))}

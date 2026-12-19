@@ -6,7 +6,9 @@ import { note } from "./log";
 import { isModelStep, type Step } from "./steps";
 
 export type State = "ready" | "running" | "confirm" | "done" | "failed";
-export type Row = { name: string; state: State; worst?: number; input?: string; twice: boolean };
+/** `kind`: what the field beside the button takes, for the keyboard a phone shows: a number, or any
+ *  text (a model's name, a conversation's id, JSON). */
+export type Row = { name: string; state: State; worst?: number; input?: string; kind?: "number" | "text"; twice: boolean };
 
 /** What a failure is, for the console: its name, its code, its message. */
 const failure = (error: unknown) => ({
@@ -27,7 +29,7 @@ export class Board {
     this.changed = changed;
     this.rows = steps.map((step) => ({
       name: step.name, state: "ready", twice: isModelStep(step) || Boolean(step.twice),
-      ...(step.input ? { input: step.input } : {}),
+      ...(step.input ? { input: step.input, kind: ("inputKind" in step && step.inputKind) || "text" } : {}),
     }));
   }
 
@@ -56,11 +58,13 @@ export class Board {
       const { verdict } = asked;
       if (!verdict.go) {
         this.set(name, "failed");
-        return note({ step: name, state: "refused", ...verdict });
+        await note({ step: name, state: "refused", ...verdict });
+        return;
       }
       this.waiting.set(name, asked);
       this.set(name, "confirm", verdict.shown);
-      return note({ step: name, state: "asked", ...verdict });
+      await note({ step: name, state: "asked", ...verdict });
+      return;
     }
     if (step.twice && !waiting) {
       this.waiting.set(name, true);
@@ -85,7 +89,8 @@ export class Board {
       const { verdict, result, after } = await confirm(asked);
       if (!verdict.go) {
         this.set(name, "failed");
-        return note({ step: name, state: "refused", ...verdict });
+        await note({ step: name, state: "refused", ...verdict });
+        return;
       }
       this.set(name, "done");
       await note({

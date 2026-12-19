@@ -46,6 +46,15 @@ describe("the board", () => {
     expect(board.rows.every((row) => row.state === "ready")).toBe(true);
   });
 
+  test("a field asks for a number only where a number is typed: a model, an id or JSON is text on a phone", async () => {
+    const { Board } = await opened();
+    const { allSteps } = await import("./steps");
+    const board = new Board(allSteps(), () => {});
+    const kinds = Object.fromEntries(board.rows.filter((row) => row.input).map((row) => [row.name, row.kind]));
+    expect(kinds).toMatchObject({ Balance: "number", "Set ceiling": "number", thinking: "text", quotaShape: "text" });
+    expect(Object.entries(kinds).filter(([, kind]) => kind === "number").map(([name]) => name)).toEqual(["Balance", "Set ceiling"]);
+  });
+
   test("Empty the store asks twice, then leaves no key", async () => {
     const { store, data, Board, baseSteps } = await opened();
     await data.personas.create({ name: "P", description: "", is_default: false });
