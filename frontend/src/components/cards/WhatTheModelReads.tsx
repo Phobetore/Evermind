@@ -149,7 +149,8 @@ export function WhatTheModelReads({ character, lore, you }: { character: Charact
                 key={key}
                 type="button"
                 aria-pressed={asWritten === written}
-                className={clsx("btn min-h-11", asWritten === written ? "btn-primary" : "btn-ghost")}
+                // On two lines rather than past the screen, under very large text.
+                className={clsx("btn min-h-11 max-w-full whitespace-normal", asWritten === written ? "btn-primary" : "btn-ghost")}
                 onClick={() => {
                   setAsWritten(written);
                   restart();

@@ -630,10 +630,7 @@ for (const locale of ["en", "fr", "de", "es"]) {
       const back = panel.getByRole("button", { name: said("putBack", undefined, locale), exact: true });
       await expect(back).toBeVisible();
       await back.scrollIntoViewIfNeeded();
-      // The panel scrolls, taller than the screen: every text in it reads as hidden by that box.
-      // What runs out of its button, or a word broken, is found before the search reaches it.
-      const found = (await misfits(page, "[data-fact-before]", { words: true, syllables: true }))
-        .filter((line) => !line.endsWith("are hidden by their box"));
+      const found = await misfits(page, "[data-fact-before]", { words: true, syllables: true });
       expect(found, `at ${width}px${root && ` with a ${root} root`} in ${locale}`).toEqual([]);
     }
   });

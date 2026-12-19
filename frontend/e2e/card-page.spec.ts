@@ -1030,6 +1030,8 @@ test("a nickname is the name the markers read, on the tile and the page @desktop
 test("the controls of the page can be reached on a phone", async ({ page, request }) => {
   const long = "She keeps the lamp lit through every storm.\n\n".repeat(60);
   const ilse = await card(request, {
+    // On the old rules: the line that offers to re-read it is a link to tap too.
+    card_rules: 1,
     creator_notes: long,
     creator_notes_multilingual: { fr: "Bonjour" },
     greeting: long,
@@ -1038,6 +1040,7 @@ test("the controls of the page can be reached on a phone", async ({ page, reques
   await openPage(page, ilse.id);
   await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
   const controls = [
+    page.getByRole("link", { name: en.characters.detail.rereadable }),
     page.getByLabel(t("characters.detail.notesLanguage")),
     opening(page).getByRole("button", { name: "Previous opening" }),
     opening(page).getByRole("button", { name: "Next opening" }),
