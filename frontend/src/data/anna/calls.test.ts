@@ -217,6 +217,19 @@ describe("a reply", () => {
     expect(line.cost).toBe(energy(line.tokens_in, line.tokens_out));
   });
 
+  test("that this page's own code breaks as it is read failed, its words kept", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(20), every: 300 });
+    await send(a, id);
+    void a.data.turns.follow(id, (event) => {
+      if ("delta" in event && event.delta.includes("w5")) throw new Error("A screen broke.");
+    }).catch(() => {});
+    await until(ended(store, id));
+    await quiet();
+    expect(rootOf(store, id).last).toMatchObject({ kind: "model_connection_lost" });
+    expect(await onceEach(store)).toMatchObject([{ outcome: "failed", tokens_source: "estimated" }]);
+  });
+
   test("stopped is the model's the host had said it served", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(60), every: 500, model: SERVED });
