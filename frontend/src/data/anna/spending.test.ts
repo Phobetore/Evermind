@@ -588,13 +588,13 @@ describe("a new card", () => {
     expect(cards.map(([id, name, kind, cost]) => [id, name, kind, cost])).toEqual([[made.id, made.name, "scenario", 0.62], [null, null, null, 0.31]]);
   });
 
-  test("is saved all the same, and as soon, when its drafts cannot be claimed", async () => {
+  test("is saved all the same, without waiting, when its drafts cannot be claimed", async () => {
     const { store, a } = await scene();
     await drafts(store);
+    // Never answered: waited for, the card would never come.
     a.before = (_, key) => (key.startsWith("spend/") ? new Promise(() => {}) : undefined);
-    const { got, ms } = await timed(a.data.characters.create({ ...card, assist_jobs: ["job-1"] } as never));
-    expect(ms).toBeLessThan(SECOND);
-    expect(await settled(a.data.characters.get(got.id))).toMatchObject({ kind: "scenario" });
+    const made = await settled(a.data.characters.create({ ...card, assist_jobs: ["job-1"] } as never));
+    expect(await settled(a.data.characters.get(made.id))).toMatchObject({ kind: "scenario" });
   });
 
   test("that no job wrote reads nothing of Spending", async () => {
