@@ -12,14 +12,25 @@ from ..services import backdrop, message_search
 from . import characters as characters_repo
 from . import personas as personas_repo
 from . import ways as ways_repo
-from .base import dumps, loads, new_id, now_iso
+from .base import dumps, loads, loads_object, new_id, now_iso
+
+
+def _versions(raw) -> list[str]:
+    """A message's versions, only ever texts: a list keeps only its texts, a text alone is the one
+    version, and what holds no text at all reads as one empty version. The server writes lists of
+    texts; anything else comes from a row edited by hand or restored from another tool."""
+    found = loads(raw, [""])
+    if isinstance(found, str):
+        return [found]
+    texts = [v for v in found if isinstance(v, str)] if isinstance(found, list) else []
+    return texts or [""]
 
 
 def message_to_out(row) -> dict:
     out = dict(row)
     out.pop("embedding", None)  # bytes are not JSON-serializable; never expose
-    out["variants"] = loads(out.get("variants"), [""])
-    out["meta"] = loads(out.get("meta"), {})
+    out["variants"] = _versions(out.get("variants"))
+    out["meta"] = loads_object(out.get("meta"))
     index = out.get("active_index") or 0
     if not 0 <= index < len(out["variants"]):
         index = len(out["variants"]) - 1
@@ -387,7 +398,7 @@ def _meta_for_branch(raw: str | None, copies: dict[str, str], ends_on_theirs: bo
     it: no failure. The facts a reply was sent with are named by their copies in the branch
     (``copies``: the source's id to the copy's), and one with no copy, merged away since, is named
     no more."""
-    meta = loads(raw, {})
+    meta = loads_object(raw)
     meta.pop("unanswered", None)
     meta.pop("client_id", None)
     if ends_on_theirs:
@@ -628,6 +639,6 @@ async def list_messages_missing_embeddings(db: aiosqlite.Connection) -> list[dic
         "SELECT id, variants, active_index FROM messages WHERE embedding IS NULL")).fetchall()
     out = []
     for r in rows:
-        out.append({"id": r["id"], "variants": loads(r["variants"], [""]),
+        out.append({"id": r["id"], "variants": _versions(r["variants"]),
                     "active_index": r["active_index"] or 0})
     return out
