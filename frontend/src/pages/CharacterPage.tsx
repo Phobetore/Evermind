@@ -171,7 +171,7 @@ function CharacterDetail({ id }: { id: string }) {
             <CardExport character={character} />
           </div>
           {character.card_rules === 1 && (
-            <Link to={`/characters/${character.id}/edit`} className="mt-3 inline-block text-xs text-mist-dim underline-offset-2 hover:text-parchment hover:underline">
+            <Link to={`/characters/${character.id}/edit`} className="mt-3 inline-flex min-h-11 items-center text-xs text-mist-dim underline-offset-2 hover:text-parchment hover:underline">
               {t("characters.detail.rereadable")}
             </Link>
           )}
