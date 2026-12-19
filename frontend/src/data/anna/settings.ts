@@ -7,8 +7,9 @@ import { checkWritable } from "./input";
 import * as kv from "./kv";
 import { keys } from "./schema";
 
-/** `set/app`, which personas.ts, ways.ts and prompt.ts read and change too. */
-export type App = { values: Record<string, unknown>; default_persona: string | null };
+/** `set/app`, which personas.ts, ways.ts and prompt.ts read and change too. `store`: what names this
+ *  storage in the files exported from it, from the first of them on (export.ts). */
+export type App = { values: Record<string, unknown>; default_persona: string | null; store?: string };
 
 /** The server's `DEFAULTS` (backend/app/repositories/settings.py), but for the ways of playing,
  *  kept in the same root by ways.ts and never read or written here. */

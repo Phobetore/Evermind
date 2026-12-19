@@ -163,7 +163,7 @@ export interface ExportConversation {
   memory: { position: number; summary: string; summary_own: string };
   created_at: string;
   updated_at: string;
-  /** Messages, versions or facts were missing from the storage. */
+  /** Messages, versions, facts or summaries were missing from the storage. */
   incomplete: boolean;
   /** Versions were among them: each is "" in its message. */
   versions_lost: boolean;

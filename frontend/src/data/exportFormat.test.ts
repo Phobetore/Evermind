@@ -125,7 +125,7 @@ const STAYING: Partial<Record<keyof typeof keys, string>> = {
 };
 
 /** The root of `set/app`, then the settings among its `values`. */
-const appKept: Kept<keyof App> = { values: "settings", default_persona: "settings.default_persona" };
+const appKept: Kept<keyof App> = { values: "settings", default_persona: "settings.default_persona", store: "header.store" };
 const settingsKept: Kept<keyof Settings> = {
   global_instructions: "settings.global_instructions", auto_memory: "settings.auto_memory", update_check: null,
 };

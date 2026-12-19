@@ -54,7 +54,7 @@ how many entries, greetings and notes by language there are, but the room of the
 | `format` | always `evermind-export` | by which a reader knows the file |
 | `version` | whole number from 1 | the version of this format |
 | `export` | id | drawn for this export, the same in all its parts |
-| `store` | id | the person's storage in the browser edition, drawn at their first export and kept, by which a second import knows what has come already |
+| `store` | id | the person's storage in the browser edition, drawn at their first export and kept, by which a second import knows what has come already. A storage too full to keep it draws another at each export |
 | `edition` | always `anna` | the edition that wrote it, which is the browser's |
 | `created_at` | date | when, by the platform's clock |
 | `part` | whole number from 1 | which part this is |
@@ -99,8 +99,9 @@ table and the column an import writes the value to.
 
 The types are these:
 
-- a **text** is any text but half a character (a lone surrogate), which no database can store.
-  Its characters are code points: an emoji of one code point is one character;
+- a **text** is any text but half a character (a lone surrogate), which no database can store:
+  the exporter writes U+FFFD in its place. Its characters are code points: an emoji of one code
+  point is one character;
 - an **id** is a text that is not empty, and says nothing more. The id of an image is the
   SHA-256 of its bytes, in 64 lowercase hexadecimal digits;
 - a **whole number** goes from 0 to 9,007,199,254,740,991 (2^53 - 1, the largest that JSON and
@@ -285,8 +286,8 @@ character from `name` to `card_rules`, its `lore_entries`, and its `kind`, `char
 | `incomplete` | true or false | `false` | nothing: the import says so before it writes |
 | `versions_lost` | true or false | `false` | nothing: the import says so before it writes |
 
-`incomplete` is true when messages, versions or facts were missing from the browser's storage.
-`versions_lost` says that versions were among them: each is an empty text in its message.
+`incomplete` is true when messages, versions, facts or summaries were missing from the browser's
+storage. `versions_lost` says that versions were among them: each is an empty text in its message.
 
 ### The `play_overrides` of a conversation
 
