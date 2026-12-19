@@ -5,7 +5,7 @@
 //   node pack.mjs [--bundle ../../frontend/dist-anna] [--probe] [--out out]
 //                 [--slug <your-slug> --name <name> --category <category>]
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { checkBundle } from "./checks.mjs";
@@ -38,6 +38,17 @@ try {
   fail(error.message);
 }
 
+const bundle = resolve(options.bundle);
+const out = resolve(options.out);
+// Clearing this folder, or one above it, would remove the manifest and the scripts themselves.
+const within = relative(out, HERE);
+if (within === "" || (!within.startsWith("..") && !isAbsolute(within)))
+  fail(`--out ${out} holds this folder: give a folder of its own, such as the default, out/.`);
+
+// Cleared before anything may be refused, so that a refused run never leaves the last good bundle,
+// or the last app.json, to be pushed by mistake.
+for (const name of WRITTEN) rmSync(join(out, name), { recursive: true, force: true });
+
 // An app.json without all three is one the platform refuses later, far from here. No version: the
 // version is given when a version is cut on the platform, never by the package.
 const app = [options.slug, options.name, options.category];
@@ -48,12 +59,7 @@ if (app.some((value) => value !== undefined)) {
     fail(`The slug ${options.slug} is out of the platform's form: lowercase letters, digits and hyphens, 3 to 80 of them, a letter or a digit at each end.`);
 }
 
-const bundle = resolve(options.bundle);
-const out = resolve(options.out);
 const platform = JSON.parse(readFileSync(join(HERE, "platform.json"), "utf8"));
-
-// Cleared first, so that a refused bundle never leaves the last good one to be pushed by mistake.
-for (const name of WRITTEN) rmSync(join(out, name), { recursive: true, force: true });
 
 if (!existsSync(bundle) || !statSync(bundle).isDirectory())
   fail(`There is no bundle in ${bundle}: build it first (npm run build:anna, in frontend/).`);

@@ -273,3 +273,25 @@ test("pack clears what it wrote before, even when the bundle is then refused, an
   assert.deepEqual(readdirSync(b.out), [".anna"]);
   assert.equal(readFileSync(join(b.out, ".anna", "kept"), "utf8"), "the tool's own");
 });
+
+test("a run refused for its arguments still clears what the last run wrote", () => {
+  const b = bundle();
+  const good = pack(b, "--slug", "my-story-app", "--name", "Evermind", "--category", "entertainment");
+  assert.equal(good.code, 0, good.all);
+  assert.ok(existsSync(join(b.out, "app.json")));
+  const bad = pack(b, "--slug", "Not_A_Slug", "--name", "Evermind", "--category", "entertainment");
+  assert.equal(bad.code, 1, bad.all);
+  assert.deepEqual(readdirSync(b.out), []);
+});
+
+test("an --out that is this folder, or a folder above it, is refused, and nothing is cleared", () => {
+  const b = bundle();
+  const own = join(HERE, "..");
+  for (const out of [own, join(own, ".."), join(own, "..", "..")]) {
+    const run = spawnSync(process.execPath, [PACK, "--bundle", b.dir, "--out", out], { encoding: "utf8" });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stderr, /--out/);
+  }
+  assert.ok(existsSync(join(own, "manifest.json")));
+  assert.ok(existsSync(join(own, "package.json")));
+});
