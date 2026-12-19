@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import type { ExportRecord } from "../exportFormat";
 import { header as firstLine } from "../exportFormat.fixture";
 import type { CharacterInput, LoreEntryInput, OriginalCard } from "../types";
 import {
@@ -459,6 +460,113 @@ describe("a memory", () => {
     expect((await taken(w)).lines).toEqual(lines);
     expect(of(lines, "conversation")[0]).toMatchObject({ memory: { position: 2, summary: "Told to 2." }, incomplete: false });
     expect([of(lines, "fact").length, of(lines, "summary").map((s) => s.position), said.incomplete.conversations]).toEqual([1, [2], []]);
+  });
+
+  test("a summary the person typed is kept when a pass lands on a story cut meanwhile, whatever the memory owes", async () => {
+    const { w, card: id } = await scene();
+    const convo = await told(w, id, turns(w, 13), {}, { rows: rows(8), position: 8, summary: "Told to 8." }, texts(8));
+    await w.data.conversations.update(convo, { summary: "Mine.", summary_was: "Told to 8." });
+    // While the model reads: an old message put right, and the end of the story cut.
+    let done = false;
+    w.hook = async (call) => {
+      if (done || call !== "complete") return;
+      done = true;
+      const messages = (await w.data.conversations.get(convo)).messages!;
+      await w.data.messages.update(messages[2].id, { content: "Put right." });
+      await w.data.messages.removeFrom(messages[9].id);
+    };
+    w.store.model.queue("complete", { pieces: [JSON.stringify({ facts: [], summary: "And what came after." })], firstAfter: 0 });
+    await w.data.memories.extract(convo);
+    w.hook = null;
+    // The line of the pass, past the end, over theirs.
+    expect((await w.s.value<StoredMemory>(`f/${convo}`)).rows.map(({ p, t }) => [p, t])).toEqual([[8, 1], [13, 0]]);
+    const { lines } = await taken(await anew(w));
+    expect(of(lines, "conversation")[0].memory).toEqual({ position: 0, summary: "Mine.", summary_own: "Mine." });
+    expect(of(lines, "summary")).toMatchObject([{ position: 0, summary: "Mine.", typed: 2, own: "Mine." }]);
+    expect(of(lines, "conversation")[0].incomplete).toBe(false);
+    await w.data.conversations.get(convo);
+    await w.kv.idle();
+    expect((await w.data.conversations.get(convo)).summary).toBe("Mine.");
+  });
+
+  test("a summary the person typed past the end of a story cut since, and changed before it, keeps its line and its text", async () => {
+    const { w, card: id } = await scene();
+    const at = (p: number) => fact(w, `Of ${p}.`, { source_position: p });
+    const convo = await told(w, id, turns(w, 7), {}, {
+      facts: [at(3), at(7)], rows: [...rows(4), { p: 9, t: 1, k: "" }], position: 9, summary: "Mine.", summary_own: "Mine.",
+    }, new Map([...texts(4), [9, { text: "Mine.", own: "Mine." }]]));
+    await w.s.edit(`c/${convo}`, (root) => Object.assign(root, { edits: [{ n: 1, p: 6 }], edit_n: 1 }));
+    const fresh = await anew(w);
+    const { lines } = await taken(fresh);
+    // Back to the line at 4, which is then theirs; then the fact of the turn after the one that changed goes.
+    expect(of(lines, "conversation")[0].memory).toEqual({ position: 4, summary: "Mine.", summary_own: "Mine." });
+    expect(of(lines, "summary").map((s) => [s.position, s.summary, s.typed, s.own])).toEqual([[4, "Mine.", 2, "Mine."]]);
+    expect(of(lines, "fact").map((f) => f.content)).toEqual(["Of 3."]);
+    // Changed from its first message, over a line at 0 that is not written yet: nobody asks for it.
+    await w.s.edit<StoredMemory>(`f/${convo}`, (root) => void root.rows.shift());
+    await w.s.edit(`c/${convo}`, (root) => Object.assign(root, { edits: [{ n: 1, p: 0 }] }));
+    fresh.calls.length = 0;
+    const first = (await taken(fresh)).lines;
+    expect(of(first, "summary").map((s) => [s.position, s.summary])).toEqual([[0, "Mine."]]);
+    expect(count(fresh, "get", /^fs\/.*-$/)).toBe(0);
+  });
+
+  test("whatever it has read, and whatever its story became, it is in the file as the opening of its conversation leaves it", { timeout: 60_000 }, async () => {
+    const { w, card: id } = await scene();
+    // Drawn at random, the same at every run (mulberry32).
+    let state = 1;
+    const next = () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+    };
+    const int = (most: number) => Math.floor(next() * most);
+    const chance = (share: number) => next() < share;
+    const some = <T>(many: number, make: (n: number) => T) => Array.from({ length: many }, (_, n) => make(n));
+    const seen = { past: 0, owing: 0, both: 0 };
+    const convos: string[] = [];
+    for (let n = 0; n < 400; n++) {
+      const last = int(chance(0.2) ? 60 : 14);
+      const top = last + (chance(0.5) ? int(8) : 0);
+      const positions = [...new Set(some(1 + int(6), () => int(top + 1)))].sort((a, b) => a - b);
+      const said = new Map(positions.map((p) => [p, { text: `To ${p}.`, own: chance(0.4) ? `Mine to ${p}.` : "" }]));
+      const position = chance(0.9) ? positions.at(-1)! : int(top + 1);
+      const edits = chance(0.7) ? [...new Set(some(1 + int(4), () => int(last + 2)))].map((p, i) => ({ n: i + 1, p })) : [];
+      const edits_seen = int(edits.length + 1);
+      const { text: summary, own: summary_own } = said.get(positions.at(-1)!)!;
+      const facts = some(int(8), (i) => {
+        const at = int(top + 1);
+        return fact(w, `Fact ${i}.`, {
+          source_position: at, is_pinned: chance(0.2), source: chance(0.25) ? "user" : "auto",
+          ...(chance(0.3) ? { previous_content: `Was ${i}.`, corrected_at: at + int(5), ...(chance(0.4) ? { earlier_corrections: [[at, `First ${i}.`]] } : {}) } : {}),
+          ...(chance(0.2) ? { outdated_at: at + int(5) } : {}), ...(chance(0.15) ? { forgotten_at: NOW } : {}),
+        });
+      });
+      const convo = await told(w, id, turns(w, last), {}, {
+        facts, rows: positions.map((p) => ({ p, t: chance(0.35) ? 1 + int(2) : 0, k: "" })), position, summary, summary_own, edits_seen,
+      }, said);
+      if (edits.length) await w.s.edit(`c/${convo}`, (root) => Object.assign(root, { edits, edit_n: edits.length }));
+      convos.push(convo);
+      const [past, owing] = [position > last, edits.length > edits_seen];
+      seen.past += Number(past);
+      seen.owing += Number(owing);
+      seen.both += Number(past && owing);
+    }
+    expect(Math.min(seen.past, seen.owing, seen.both)).toBeGreaterThan(30);
+    const opened = await windowOn(FakeStore.load(w.store.dump()));
+    for (const convo of convos) await opened.data.conversations.get(convo);
+    await opened.kv.idle();
+    // It is all settled there: what an export then reads is what the openings wrote.
+    for (const convo of convos) {
+      const { story: root } = (await opened.story.head(convo))!;
+      const { memory } = (await opened.memories.readMemory(convo))!;
+      expect(await opened.memories.settledBeside(convo, memory, root, root.last_position), convo).toBeUndefined();
+    }
+    const [file, then] = [(await taken(await anew(w))).lines, (await taken(await anew(opened))).lines];
+    const under = (lines: ExportRecord[], convo: string) => lines.filter((l) => ("conversation" in l ? l.conversation : "id" in l && l.id) === convo);
+    const apart = convos.filter((convo) => JSON.stringify(under(file, convo)) !== JSON.stringify(under(then, convo)));
+    expect(apart.map((convo) => [under(file, convo), under(then, convo)])).toEqual([]);
   });
 
   test("one that lacks a text, a slice or its root is told, and what is left comes out", async () => {

@@ -1334,6 +1334,23 @@ describe("facts and summaries, kept", () => {
     expect(await bare.memory()).toEqual([0, "Kept."]);
   });
 
+  test("settle asks for none of the slices of a memory that owes its story nothing", async () => {
+    const c = await scene(8);
+    await c.pass(8, "To 8.");
+    await c.w.memories.changeMemory(ID, async (now) => ({
+      memory: { ...now, facts: Array.from({ length: 100 }, () => ({ ...c.w.memories.newFact("f".repeat(300), 2) })) },
+    }));
+    expect((await c.s.keys(`ff/${ID}/`)).length).toBeGreaterThan(0);
+    const w = await windowOn(c.store);
+    const asked = async (story: object) => {
+      w.calls.length = 0;
+      await w.memories.settle(ID, 8, story);
+      return w.calls.filter((call) => call.key.startsWith("ff/")).length;
+    };
+    expect(await asked({ edits: [], edit_n: 0 })).toBe(0);
+    expect(await asked({ edits: [{ n: 1, p: 4 }], edit_n: 1 })).toBeGreaterThan(0);
+  });
+
   test("a fact written to a conversation that is gone is refused, and nothing comes back", async () => {
     const c = await scene(2);
     await c.w.data.memories.create(ID, { content: "Before." });

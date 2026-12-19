@@ -389,10 +389,11 @@ export async function textsOf(
   return out;
 }
 
-/** The texts of `rows`, read one after the other until one is there: what `needed` asks for. */
+/** The texts of `rows`, read one after the other until one is there: what `needed` asks for. A line not
+ *  written yet has no leaf to ask for: the memory was just taken back to it, and has its text. */
 async function firstTexts(id: string, rows: Row[], asking?: kv.Reading): Promise<Map<Row, Line>> {
   const out = new Map<Row, Line>();
-  for (const row of rows) {
+  for (const row of rows.filter((r) => r.k)) {
     const text = await textAt(id, row, asking);
     if (text === undefined) continue;
     out.set(row, text);
@@ -598,19 +599,38 @@ export async function seed(conversationId: string, memory: StoredMemory, texts: 
   }, { create: true, meta: () => lineFor(memory) });
 }
 
+/** A memory taken back, and the texts of the lines that gives it anew. */
+type Back = { memory: StoredMemory; texts: Texts };
+
 /** The memory taken back to `to` by the rules of `rewound`, the texts of the lines it needs read. */
-async function takenBack(id: string, now: StoredMemory, to: number, asking?: kv.Reading): Promise<{ memory: StoredMemory; texts: Texts }> {
+async function takenBack(id: string, now: StoredMemory, to: number, asking?: kv.Reading): Promise<Back> {
   const read = await firstTexts(id, needed(now, to, false), asking);
   return rewound(now, to, { branch: false, textOf: (row) => read.get(row) });
 }
 
 /** What the memory owes the story `root`, done on `now`: nothing, or the memory taken back and
  *  the changes noted as taken into account. */
-export async function owed(id: string, now: StoredMemory, root: Edits): Promise<{ memory: StoredMemory; texts: Texts } | undefined> {
+export async function owed(id: string, now: StoredMemory, root: Edits, asking?: kv.Reading): Promise<Back | undefined> {
   const due = memoryDue(root, now);
   if (!due) return undefined;
-  const back = due.to === null ? { memory: now, texts: new Map() } : await takenBack(id, now, due.to);
+  const back = due.to === null ? { memory: now, texts: new Map() } : await takenBack(id, now, due.to, asking);
   return { memory: { ...back.memory, edits_seen: Math.max(now.edits_seen, due.seen) }, texts: back.texts };
+}
+
+/** Where a memory that has read past the last message of its story goes back to; null for another. */
+const endFor = (memory: StoredMemory, lastPosition: number) => (memory.position > Math.max(lastPosition, 0) ? lastPosition : null);
+
+/** The memory `now` once it owes nothing to the story `story`: taken back to the end of it (`end`),
+ *  then to before what changed of it. One after the other, and never at once to the earlier of the two:
+ *  a summary the person typed, under one a pass wrote past the end, is the summary again once that one
+ *  is gone, and what they typed is then kept however far back the memory goes. */
+async function settled(
+  id: string, now: StoredMemory, story: Edits | undefined, end: number | null, asking?: kv.Reading,
+): Promise<Back | undefined> {
+  const back = end === null ? undefined : await takenBack(id, now, end, asking);
+  const then = story && (await owed(id, back?.memory ?? now, story, asking));
+  // A line the first gives anew, and the second leaves where it is, has its text in the first alone.
+  return then && back ? { memory: then.memory, texts: new Map([...back.texts, ...then.texts]) } : then ?? back;
 }
 
 /** Takes the memory back to a story that now ends at `to`, before the story is cut. `ifRead`: only
@@ -678,22 +698,17 @@ export async function settle(
     if (!got) return;
   }
   const root = normalized(got.value);
-  if (root.position > Math.max(lastPosition, 0)) await rewind(conversationId, lastPosition);
-  // Most openings owe nothing: the count alone says so, with no slice read.
-  if (story && (story.edit_n || 0) > root.edits_seen) await settleOwed(conversationId, story);
+  const end = endFor(root, lastPosition);
+  // Most openings owe nothing: the root alone says so, with no slice read.
+  if (end === null && (story?.edit_n || 0) <= root.edits_seen) return;
+  await changeMemory(conversationId, (now) => settled(conversationId, now, story, end), { absent: "leave" });
 }
 
 /** The memory `now` beside the story `story` it was read with, which ends at `lastPosition`, as `settle`
- *  would leave it, worked out here and written nowhere; the texts of the lines that gives it anew are
- *  in `texts`. Undefined when it stays as it is. Taken back once, to the earlier of the two places it
- *  may have to go to: going to the later one first would change nothing of what is left. */
-export async function settledBeside(
+ *  would leave it, worked out here and written nowhere. Undefined when it stays as it is. */
+export const settledBeside = (
   id: string, now: StoredMemory, story: Edits, lastPosition: number, asking?: kv.Reading,
-): Promise<{ memory: StoredMemory; texts: Texts } | undefined> {
-  const past = now.position > Math.max(lastPosition, 0) ? lastPosition : Infinity;
-  const to = Math.min(past, memoryDue(story, now)?.to ?? Infinity);
-  return to === Infinity ? undefined : takenBack(id, now, to, asking);
-}
+): Promise<Back | undefined> => settled(id, now, story, endFor(now, lastPosition), asking);
 
 /** What the memory owes the story `story`, settled on its fresh value. Gives the whole memory. */
 export async function settleOwed(conversationId: string, story: Edits): Promise<StoredMemory | null> {
