@@ -10,8 +10,8 @@ is written beside it.
 
 import logging
 import sqlite3
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 import aiosqlite
@@ -44,19 +44,31 @@ async def _connect(busy_timeout: float = BUSY_TIMEOUT_S) -> aiosqlite.Connection
 connect = _connect
 
 
-async def _write_copy(conn: aiosqlite.Connection, copy: Path) -> None:
-    """The database as it is, at ``copy``, put there only once whole: a copy that cannot be
-    written (a full disk) leaves the one already there, from a start whose update failed, as it
-    was. VACUUM INTO refuses a file that exists, so a half-written one left by a stop is removed
-    first."""
-    partial = copy.with_name(copy.name + ".partial")
+def partial_of(copy: Path) -> Path:
+    """Where a copy of the database is until it is whole."""
+    return copy.with_name(copy.name + ".partial")
+
+
+@contextmanager
+def put_once_whole(copy: Path) -> Iterator[Path]:
+    """Where to write a copy of the database (VACUUM INTO), put at ``copy`` only once whole: one that
+    cannot be written (a full disk) leaves the one already there, from a start whose update failed
+    or from the import before, as it was. VACUUM INTO refuses a file that exists, so a half-written
+    one left by a stop is removed first."""
+    partial = partial_of(copy)
     partial.unlink(missing_ok=True)
     try:
-        await conn.execute("VACUUM INTO ?", (str(partial),))
+        yield partial
         partial.replace(copy)
     except BaseException:
         partial.unlink(missing_ok=True)
         raise
+
+
+async def _write_copy(conn: aiosqlite.Connection, copy: Path) -> None:
+    """The database as it is, at ``copy``."""
+    with put_once_whole(copy) as partial:
+        await conn.execute("VACUUM INTO ?", (str(partial),))
 
 
 async def init_db() -> None:

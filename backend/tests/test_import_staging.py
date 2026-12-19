@@ -1093,7 +1093,7 @@ def test_an_import_the_disk_has_no_room_for_stops_while_there_is_some(disk, monk
 def test_the_copy_of_a_large_database_is_left_room_for_from_the_first_line(disk, monkeypatch):
     monkeypatch.setattr(disk_room, "SPARE", 2_000_000)
     set_here(global_instructions="Be brief. " * 900_000)
-    assert staging._size_of_home() > 9_000_000
+    assert staging.size_of_home() > 9_000_000
     files = received(whole(LINES))
     room = disk(used() + 8_000_000)
     assert refusal(lambda: staging.prepare(*files)) == {"kind": "import_no_room"}
@@ -1159,7 +1159,7 @@ def test_what_grows_once_all_is_read_does_not_go_past_what_is_left(disk, monkeyp
         yield from lines(reading)
         # The lines are in, and there is room for the copy of the database and the longest line again.
         longest = max(map(len, data.split(b"\n")))
-        room.left = used() + disk_room.SPARE + staging._size_of_home() + longest + 200_000
+        room.left = used() + disk_room.SPARE + staging.size_of_home() + longest + 200_000
 
     def at_once(path, *given, **more):
         db = connect(path, *given, **more)
@@ -1181,7 +1181,7 @@ def test_a_picture_takes_a_block_of_the_disk_however_small_it_is(disk, monkeypat
         data = base64.b64decode(of_kind("image")[0]["data"]) + bytes([n % 256, n // 256])
         lines.append({**of_kind("image")[0], "id": hashlib.sha256(data).hexdigest(), "data": base64.b64encode(data).decode()})
     files, undo, left = received(whole(lines)), staging.undo, []
-    room = disk(used() + disk_room.SPARE + staging._size_of_home() + 1_000_000)
+    room = disk(used() + disk_room.SPARE + staging.size_of_home() + 1_000_000)
     monkeypatch.setattr(staging, "undo", lambda folder: left.append(room.left - used()) or undo(folder))
     assert refusal(lambda: staging.prepare(*files)) == {"kind": "import_no_room"}
     assert left[0] > disk_room.SPARE - 2 * disk_room.STEP
@@ -1214,7 +1214,7 @@ def test_what_writing_it_takes_is_counted_and_what_is_lacking_is_said(disk, monk
     set_here(global_instructions="Be brief. " * 900_000)
     data = whole(large(5))
     prepared = staging.prepare(*received(data))
-    weight = staging._size_of_home()
+    weight = staging.size_of_home()
     assert weight + 2 * 5_000_000 < prepared.owed < weight + 2 * 6_000_000
     assert staging.undo(prepared.folder)
     files = received(data)
@@ -1233,13 +1233,13 @@ def test_writing_an_import_takes_no_more_than_was_said():
     there is to each: their indexes weigh as much as they do."""
     message = {**of_kind("message")[1], "conversation": "id-29", "variants": ["Yes."], "meta": {}}
     prepared = staged([*LINES, *({**message, "id": f"m-{n}", "position": n + 1} for n in range(20_000))])
-    weight = staging._size_of_home()
+    weight = staging.size_of_home()
     with contextlib.closing(sqlite3.connect(db_path())) as db:
         db.execute("SELECT 1 FROM personas").fetchone()  # the journal stays while it is read
         write(prepared)
         journal = db_path().with_name(f"{db_path().name}-wal").stat().st_size
-        assert staging._size_of_home() == db_path().stat().st_size + journal > journal > 4_000_000
-        taken = staging._size_of_home() - weight
+        assert staging.size_of_home() == db_path().stat().st_size + journal > journal > 4_000_000
+        taken = staging.size_of_home() - weight
     assert weight + taken <= prepared.owed < weight + 1.3 * taken
 
 
@@ -1249,13 +1249,13 @@ def test_a_journal_gone_since_it_was_seen_weighs_nothing(monkeypatch):
         db.execute("SELECT 1 FROM personas").fetchone()
     assert not db_path().with_name(f"{db_path().name}-wal").exists()
     monkeypatch.setattr(Path, "exists", lambda path: True)
-    assert staging._size_of_home() == db_path().stat().st_size
+    assert staging.size_of_home() == db_path().stat().st_size
 
 
 def test_an_import_that_brings_nothing_asks_for_no_room_to_write_it(disk):
     brought()
     files = received(whole(LINES))
-    disk(used() + disk_room.SPARE + staging._size_of_home() + 1_000_000)
+    disk(used() + disk_room.SPARE + staging.size_of_home() + 1_000_000)
     assert staging.prepare(*files).owed == 0
 
 
@@ -1563,7 +1563,7 @@ def test_the_database_is_read_as_it_is_at_one_moment(monkeypatch):
 @pytest.mark.skipif(not hasattr(sqlite3.Connection, "setconfig"), reason="Python 3.12 is the first to let it")
 def test_the_journal_is_left_to_the_person_s_own_connections():
     """The last to close writes it into the database, which then waits for nobody but itself."""
-    with staging._home() as home, contextlib.closing(sqlite3.connect(db_path())) as db:
+    with staging.home() as home, contextlib.closing(sqlite3.connect(db_path())) as db:
         home.execute("SELECT * FROM settings").fetchall()
         db.execute("INSERT INTO settings (key, value) VALUES ('meanwhile', '1')")
         db.commit()
@@ -1572,7 +1572,7 @@ def test_the_journal_is_left_to_the_person_s_own_connections():
 
 
 def test_the_database_cannot_be_written_to_from_here():
-    with staging._home() as home, pytest.raises(sqlite3.OperationalError, match="readonly"):
+    with staging.home() as home, pytest.raises(sqlite3.OperationalError, match="readonly"):
         home.execute("DELETE FROM settings")
 
 

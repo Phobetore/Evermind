@@ -161,7 +161,7 @@ def prepare(reading: ExportReading, folder: Path, labels: dict[str, str] | None 
     by the id of a built-in way, the whole name it takes, in the page's language, when it comes as one
     of the person's own."""
     try:
-        with _refusals(), contextlib.closing(
+        with refusals(), contextlib.closing(
                 sqlite3.connect(folder / STAGED, isolation_level=None)) as db:
             return _Staging(reading, folder, db).prepared(labels or {})
     except BaseException:
@@ -219,7 +219,7 @@ _TOO_LARGE = (sqlite3.DataError, OverflowError)
 
 
 @contextlib.contextmanager
-def _refusals() -> Iterator[None]:
+def refusals() -> Iterator[None]:
     """What SQLite and the disk refuse, by the name a person is told."""
     try:
         yield
@@ -238,7 +238,7 @@ def _refusals() -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def _home() -> Iterator[sqlite3.Connection]:
+def home() -> Iterator[sqlite3.Connection]:
     """The person's database as it is at one moment, on a connection that cannot write to it. Not to be
     held for long: the journal of what they write meanwhile grows until it is let go."""
     with contextlib.closing(
@@ -316,14 +316,14 @@ class _Staging:
         self.db.set_progress_handler(self.reading.stop.is_set, _STEPS)
         self.db.executescript(_WORKING)
         self.db.execute("BEGIN")
-        with _home() as home:
+        with home() as here:
             for table in (*FILLED, "imported_ids"):
-                columns = home.execute("SELECT name, type, dflt_value FROM pragma_table_info(?)", (table,))
+                columns = here.execute("SELECT name, type, dflt_value FROM pragma_table_info(?)", (table,))
                 self.db.execute(f"CREATE TABLE {table} (" + ", ".join(
                     f'"{name}" {kind}' + (f" DEFAULT ({default})" if default is not None else "")
                     for name, kind, default in columns) + ")")
         # The database is copied before an import is written.
-        self.room = Room(data_dir(), owed=_size_of_home())
+        self.room = Room(data_dir(), owed=size_of_home())
 
     def _put(self, table: str, row: dict) -> int:
         columns = FILLED[table]
@@ -435,16 +435,16 @@ class _Staging:
             ((str(story.print), story.last, source) for source, story in self.stories.items()))
         self.db.execute("CREATE UNIQUE INDEX items_new ON items(new_id)")
         self.db.execute("CREATE INDEX summaries_of ON memory_summaries(conversation_id, position)")
-        with _home() as home:
+        with home() as here:
             # No more than these take in the database, and the room of its copy is left.
             self.db.executemany("INSERT INTO known VALUES (?, ?, ?, ?, ?)",
-                                home.execute(_KNOWN, (self.header.store,)))
-            self.settings_here = settings_repo.from_rows(home.execute(settings_repo.STORED))
-            self.any_persona = bool(home.execute("SELECT EXISTS (SELECT 1 FROM personas)").fetchone()[0])
+                                here.execute(_KNOWN, (self.header.store,)))
+            self.settings_here = settings_repo.from_rows(here.execute(settings_repo.STORED))
+            self.any_persona = bool(here.execute("SELECT EXISTS (SELECT 1 FROM personas)").fetchone()[0])
             # The one a conversation with none is played as: personas.get_default.
-            self.marked = home.execute(
+            self.marked = here.execute(
                 "SELECT id, name FROM personas WHERE is_default = 1 ORDER BY created_at LIMIT 1").fetchone()
-            self.last_import = home.execute(
+            self.last_import = here.execute(
                 "SELECT exported_at, imported_at, counts FROM imports WHERE store_id = ?"
                 " ORDER BY imported_at DESC, rowid DESC LIMIT 1", (self.header.store,)).fetchone()
         for way in ways_repo.every(self.settings_here):
@@ -777,7 +777,7 @@ class _Staging:
         if not self._count("items WHERE fate <> 'same'"):
             return 0
         rows = self._count("messages") + self._count("memories")
-        return _size_of_home() + 2 * (self._content() + _INDEXED * rows)
+        return size_of_home() + 2 * (self._content() + _INDEXED * rows)
 
 
 def _facts_named(meta: dict) -> Iterable:
@@ -805,7 +805,7 @@ def _size_of(path: Path) -> int:
         return 0
 
 
-def _size_of_home() -> int:
+def size_of_home() -> int:
     """The most the copy made before an import is written can weigh: the database and its journal, which
     goes away whenever the last connection to it is closed."""
     path = db_path()

@@ -78,6 +78,12 @@ def every(settings: dict) -> list[dict]:
     return [ways.way_of(styles, way_id, None) for way_id in _ids(styles)]
 
 
+def with_more(settings: dict, more: list[dict]) -> dict:
+    """What ``play_styles`` becomes once these ways are the person's own too, after those they have."""
+    styles = _styles(settings)
+    return {**styles, "custom": [*styles["custom"], *more]}
+
+
 async def listing(db: aiosqlite.Connection) -> dict:
     styles, default_id = await _read(db)
     default = _default_of(styles, default_id)

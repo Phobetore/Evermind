@@ -19,6 +19,8 @@ DEFAULTS = {
 
 
 STORED = "SELECT key, value FROM settings"
+STORE = ("INSERT INTO settings (key, value) VALUES (?, ?)"
+         " ON CONFLICT(key) DO UPDATE SET value = excluded.value")
 
 
 def from_rows(rows: Iterable) -> dict:
@@ -33,11 +35,7 @@ async def get_all(db: aiosqlite.Connection) -> dict:
 
 async def store(db: aiosqlite.Connection, key: str, value) -> None:
     """One setting written, uncommitted: inside the caller's transaction."""
-    await db.execute(
-        "INSERT INTO settings (key, value) VALUES (?, ?)"
-        " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (key, dumps(value)),
-    )
+    await db.execute(STORE, (key, dumps(value)))
 
 
 async def put(db: aiosqlite.Connection, values: dict) -> dict:
