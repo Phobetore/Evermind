@@ -9,11 +9,21 @@ loss nobody is told of.
 
 import hashlib
 import json
+import math
 from collections.abc import Iterable
 from typing import Annotated, Any, Literal
 
-from pydantic import ConfigDict, Field, TypeAdapter, create_model, field_validator, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    create_model,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
+from ..prompting.ways import BUILT_IN
 from .schemas import (
     WHOLE,
     CharacterIn,
@@ -43,16 +53,23 @@ MESSAGE_MAX = 200_000
 # The versions a message has no room for are kept in other values, and it names each of these, with
 # an empty text in the place of the version: at the least this many bytes.
 _VALUE_NAMED = len('"00000000-000000000000":[0],') + len('"",')
-# The largest line that edition can write, in bytes: a message, with every value it can name full.
-# No line holds more than the values it is read from. A card kept whole is cut into as many values
-# as it takes, with no bound of its own: this one leaves it room for thousands of them.
-LINE_MAX = MESSAGE_MAX + MESSAGE_MAX // _VALUE_NAMED * VALUE_MAX
+# The longest line that edition can write, in bytes: a message, with every value it can name full.
+# No line holds more than the values it is read from.
+MESSAGE_WRITTEN_MAX = MESSAGE_MAX + MESSAGE_MAX // _VALUE_NAMED * VALUE_MAX
+# The longest value SQLite stores, as it is built: all the versions of a message are one here.
+STORED_MAX = 1_000_000_000
+# So no longer line can be both written there and kept here. A reader measures a line before it
+# keeps it in memory. A card is cut there into as many values as it takes, and has no other bound.
+LINE_MAX = min(MESSAGE_WRITTEN_MAX, STORED_MAX)
 
 # Strict: the edition writes each value as what it is, and "1" or 1 for true is a damaged line.
 _AS_WRITTEN = ConfigDict(extra="forbid", strict=True)
 
 Id = Annotated[str, Field(min_length=1)]
 ImageId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+# [0-9], as \d takes the digits of every script.
+Moment = Annotated[str, Field(
+    pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00$")]
 
 
 def _as_asked(request: type[Input], name: str):
@@ -61,8 +78,26 @@ def _as_asked(request: type[Input], name: str):
     return Annotated[field.annotation, *field.metadata] if field.metadata else field.annotation
 
 
+def _finite(value) -> bool:
+    """Whether no number in a value, at any depth, is NaN or an infinity."""
+    if isinstance(value, dict):
+        return all(_finite(inner) for inner in value.values())
+    if isinstance(value, list):
+        return all(_finite(inner) for inner in value)
+    return not isinstance(value, float) or math.isfinite(value)
+
+
 class Line(Input):
     model_config = _AS_WRITTEN
+
+
+class _OnlyChanges(Line):
+    """An object that holds only what was changed: what it gives back is what was given to it, a
+    field left out being no null."""
+
+    @model_serializer(mode="wrap")
+    def _as_given(self, dump):
+        return {name: value for name, value in dump(self).items() if name in self.model_fields_set}
 
 
 class Header(Line):
@@ -74,7 +109,7 @@ class Header(Line):
     export: Id
     store: Id
     edition: Literal["anna"]
-    created_at: str
+    created_at: Moment
     part: int = Field(ge=1, le=WHOLE)
 
 
@@ -98,7 +133,7 @@ class Way(_WayFields):
 
 
 # What was changed of a built-in way: a field left out was not, and null says what it says in a way.
-WayEdits = create_model("WayEdits", __base__=Line, **{
+WayEdits = create_model("WayEdits", __base__=_OnlyChanges, **{
     name: (_as_asked(_WayFields, name), None) for name in _WayFields.model_fields})
 
 
@@ -106,13 +141,21 @@ class PlayStyles(Line):
     overrides: dict[str, WayEdits]
     custom: list[Way]
 
+    @field_validator("custom")
+    @classmethod
+    def _one_way_per_id(cls, custom):
+        ids = [*BUILT_IN, *(way.id for way in custom)]
+        if len(ids) != len(set(ids)):
+            raise ValueError("two ways cannot have the same id")
+        return custom
+
 
 class SettingsLine(Line):
     kind: Literal["settings"]
     global_instructions: str
     auto_memory: bool
     play_styles: PlayStyles
-    default_play_style: str
+    default_play_style: Id
     default_persona: Id | None
 
 
@@ -129,8 +172,8 @@ class PersonaLine(Line):
     name: _as_asked(PersonaIn, "name")
     description: str
     avatar: ImageId | None
-    created_at: str
-    updated_at: str
+    created_at: Moment
+    updated_at: Moment
 
 
 class LoreEntry(Line):
@@ -191,7 +234,7 @@ class CardFile(Line):
     format: _as_asked(OriginalCardIn, "format")
     read: Reading
     other_text: str | None
-    read_at: str
+    read_at: Moment
 
 
 class CharacterLine(_CardFields):
@@ -201,13 +244,13 @@ class CharacterLine(_CardFields):
     is_favorite: bool
     avatar: ImageId | None
     card: CardFile | None
-    created_at: str
-    updated_at: str
+    created_at: Moment
+    updated_at: Moment
     incomplete: bool
 
 
-class Overrides(PlayOverrides):
-    model_config = _AS_WRITTEN
+class Overrides(_OnlyChanges, PlayOverrides):
+    """What a conversation adjusts of its way."""
 
 
 class Memory(Line):
@@ -228,12 +271,12 @@ class ConversationLine(Line):
     wallpaper_opacity: Share
     backdrop: Literal["auto", "none", "image"]
     backdrop_strength: Share | None
-    play_style: str
+    play_style: Id
     play_overrides: Overrides | None
     host_model: str | None
     memory: Memory
-    created_at: str
-    updated_at: str
+    created_at: Moment
+    updated_at: Moment
     incomplete: bool
     versions_lost: bool
 
@@ -247,7 +290,15 @@ class MessageLine(Line):
     variants: list[str] = Field(min_length=1)
     active_index: Count
     meta: dict[str, Any]
-    created_at: str
+    created_at: Moment
+
+    @field_validator("meta")
+    @classmethod
+    def _numbers_a_page_reads_back(cls, meta):
+        # JSON has no word for them: one kept here, the conversation could never be opened again.
+        if not _finite(meta):
+            raise ValueError("NaN and the infinities are no numbers of JSON")
+        return meta
 
     @model_validator(mode="after")
     def _shows_a_version(self):
@@ -264,11 +315,11 @@ class FactLine(Line):
     source_position: Count
     is_pinned: bool
     source: Literal["auto", "user"]
-    created_at: str
+    created_at: Moment
     previous_content: str | None
     corrected_at: Count | None
     outdated_at: Count | None
-    forgotten_at: str | None
+    forgotten_at: Moment | None
     # JSON has no tuple: the pair comes as a list, and what it holds is as strict as the rest.
     earlier_corrections: list[Annotated[tuple[Count, str], Field(strict=False)]]
 
@@ -313,18 +364,30 @@ class EndLine(Line):
 
 
 # Any line after the first of a part, read by the model of its `kind`.
-LINE: TypeAdapter = TypeAdapter(Annotated[
+AnyLine = Annotated[
     SettingsLine | ImageLine | PersonaLine | CharacterLine | ConversationLine | MessageLine
     | FactLine | SummaryLine | EndLine,
-    Field(discriminator="kind")])
+    Field(discriminator="kind")]
+LINE: TypeAdapter = TypeAdapter(AnyLine)
+
+
+def _one_number(value):
+    """The value with its numbers written one way: a share of one is 1 in the file, and 1.0 once a
+    model has read it."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)  # -0.0 too, which is 0
+    if isinstance(value, dict):
+        return {key: _one_number(inner) for key, inner in value.items()}
+    return [_one_number(inner) for inner in value] if isinstance(value, list | tuple) else value
 
 
 def print_of(lines: Iterable[dict]) -> str:
-    """The print of an item, by which a second import knows one that has not changed: of its lines
-    as the file holds them, in its order, whatever the order of their keys. The database keeps
-    prints from one release to the next: worked out otherwise, everything would come again."""
+    """The print of an item, by which a second import knows one that has not changed: of its lines in
+    the order of the file, as the file holds them or as their models give them back, whatever the
+    order of their keys. The database keeps prints from one release to the next: worked out
+    otherwise, everything would come again."""
     digest = hashlib.sha256()
     for line in lines:
-        digest.update(json.dumps(line, sort_keys=True, separators=(",", ":")).encode("ascii"))
-        digest.update(b"\n")
+        canonical = json.dumps(_one_number(line), sort_keys=True, separators=(",", ":"))
+        digest.update(canonical.encode("ascii") + b"\n")
     return digest.hexdigest()

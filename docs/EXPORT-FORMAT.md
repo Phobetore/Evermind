@@ -19,16 +19,29 @@ An export is one file named `evermind-2026-12-05.evermind`, or several parts nam
 a phone can write it; a line longer than that has a part to itself. All the parts are the
 export: a reader takes them together, in any order, and refuses an export that lacks one.
 
-Each part is text in UTF-8, one JSON value per line, each line ended by `\n`. It is
-compressed with gzip when the browser can do it, and plain otherwise: a reader knows a
-compressed part by its first two bytes, `1f 8b`. A line is never cut between two parts.
+Each part is text in UTF-8, one JSON value per line. It is compressed with gzip when the
+browser can do it, and plain otherwise: a reader knows a compressed part by its first two
+bytes, `1f 8b`. A line is never cut between two parts.
 
-**A line holds at most 1,691,290,944 bytes**, its `\n` not counted. The figure is the
-largest line the browser edition can write. Its platform holds 262,144 bytes in one value,
-and the longest line is that of a message: 200,000 bytes at most where its story keeps it,
-which can name up to 6,451 other values holding the versions it has no room for. A card kept
-whole is cut into as many values as it takes, and is held to the same figure. A reader stops
-at that length, and says that the file is damaged.
+**A line ends at `\n` and at nothing else.** A text may hold U+2028, U+2029 or U+0085 as they
+are, which JSON does not escape and which some languages take for the end of a line, as
+Python's `splitlines()` does: a reader that cuts there breaks the line.
+
+**A line holds at most 1,000,000,000 bytes**, its `\n` not counted. A reader measures a line
+before keeping it, stops at that length, and says that the file is damaged. The figure is the
+smaller of two:
+
+- the longest line the browser edition can write, 1,691,290,944 bytes, which is a message. Its
+  platform holds 262,144 bytes in one value. A message weighs 200,000 bytes at most where its
+  story keeps it, and can name up to 6,451 other values holding the versions it has no room for;
+- the longest value SQLite stores, 1,000,000,000 bytes: all the versions of a message are one
+  value there, so a longer line could not be kept.
+
+A card has no figure of its own: the browser edition cuts it into as many values as it takes.
+What bounds it is what goes in. Where it is imported, a card's file is read up to 15 MiB, and
+the text a PNG holds up to 60 MiB once inflated. As it is kept, its root holds 250,000 bytes of
+fields, one entry of its lorebook 200,000 and one greeting as much as a message; nothing bounds
+how many entries, greetings and notes by language there are, but the room of the storage.
 
 ### The first line
 
@@ -36,15 +49,18 @@ at that length, and says that the file is damaged.
 {"format":"evermind-export","version":1,"export":"…","store":"…","edition":"anna","created_at":"2026-12-05T21:04:09+00:00","part":1}
 ```
 
-| Field | What it says |
-|---|---|
-| `format` | always `evermind-export` |
-| `version` | the version of this format, a whole number |
-| `export` | an id drawn for this export, the same in all its parts |
-| `store` | an id of the person's storage in the browser edition, drawn at their first export and kept, by which a second import knows what has come already |
-| `edition` | which edition wrote it: `anna`, the browser edition |
-| `created_at` | when, by the platform's clock |
-| `part` | which part this is, from 1 |
+| Field | Type | What it says |
+|---|---|---|
+| `format` | always `evermind-export` | by which a reader knows the file |
+| `version` | whole number from 1 | the version of this format |
+| `export` | id | drawn for this export, the same in all its parts |
+| `store` | id | the person's storage in the browser edition, drawn at their first export and kept, by which a second import knows what has come already |
+| `edition` | always `anna` | the edition that wrote it, which is the browser's |
+| `created_at` | date | when, by the platform's clock |
+| `part` | whole number from 1 | which part this is |
+
+A reader looks at `version` before anything else: the first line of a later version may hold
+other fields.
 
 ### The last line
 
@@ -52,12 +68,12 @@ at that length, and says that the file is damaged.
 {"kind":"end","part":3,"last":true,"records":812,"counts":{"settings":1,"image":40,"persona":2,"character":31,"conversation":18,"message":4210,"fact":390,"summary":77}}
 ```
 
-| Field | What it says |
-|---|---|
-| `part` | the same number as in the first line |
-| `last` | whether this is the last part |
-| `records` | how many lines there are in this part between its first and its last |
-| `counts` | in the last part, and only there: how many lines of each kind there are in the whole export, all eight named, 0 included |
+| Field | Type | What it says |
+|---|---|---|
+| `part` | whole number from 1 | the same as in the first line |
+| `last` | true or false | whether this is the last part |
+| `records` | whole number | how many lines there are in this part between its first and its last |
+| `counts` | object | in the last part, and only there: how many lines of each kind there are in the whole export, all eight named, 0 included |
 
 A part that does not end on this line is cut short. An export with no `last` part, or with a
 number missing before it, lacks a part.
@@ -67,18 +83,43 @@ number missing before it, lacks a part.
 Every line between those two has a `kind`, which the tables below leave out. The browser
 edition writes them in this order: the settings; each persona; each character; each
 conversation, followed by its messages, its facts and its summaries. An image comes before
-the first line that names it, and only once, even when several lines do. A conversation
-comes before the lines that belong to it. A reader depends on nothing else of the order.
+the first line that names it, and only once, even when several lines do. A reader takes the
+lines in whatever order they come, but for one thing:
+
+**The facts of a conversation come in the order they were added, and a reader keeps it.** Two
+facts of the same message, written in the same second, are told apart by nothing else, and that
+order is the one they are listed and sent to the model in. The same goes inside a line: the
+entries of a lorebook and the ways of `custom` are in their own order.
 
 **Every field is always written**, at its default too, but in the two places that say
-otherwise: a line that lacks one is damaged, as is one whose value is out of the bounds a
-self-hosted Evermind gives the same field. The default is what a field holds when nobody
-ever set it; a dash means that there is always a value. "Goes to" names the table and the
-column an import writes the value to.
+otherwise: a line that lacks one is damaged, as is one whose value is out of the bounds told
+here, which are those a self-hosted Evermind gives the same field. The default is what a field
+holds when nobody ever set it; a dash means that there is always a value. "Goes to" names the
+table and the column an import writes the value to.
 
-Dates are in UTC, to the second, as `2026-12-05T21:04:09+00:00`. Texts are any text but half
-a character (a lone surrogate), which no database can store. Positions count the messages of
-a conversation from 0.
+The types are these:
+
+- a **text** is any text but half a character (a lone surrogate), which no database can store.
+  Its characters are code points: an emoji of one code point is one character;
+- an **id** is a text that is not empty, and says nothing more. The id of an image is the
+  SHA-256 of its bytes, in 64 lowercase hexadecimal digits;
+- a **whole number** goes from 0 to 9,007,199,254,740,991 (2^53 - 1, the largest that JSON and
+  JavaScript both hold exactly). Only `insertion_order` may be negative, as far the other way.
+  Positions count the messages of a conversation from 0;
+- a **number** is never `NaN` nor an infinity, which some JSON writers let through and no page
+  can read back. This holds at any depth of `meta` too;
+- a **date** is in UTC, to the second, always as `2026-12-05T21:04:09+00:00`.
+
+The browser edition has always written its dates in that form. Its exporter rewrites what could
+still come in another, so that none is ever in a file:
+
+- the platform's clock, which dates the export, says `2026-12-05T21:04:09.354102`, in UTC
+  without naming it: it is written in this form;
+- so is a date of a damaged record that still tells a moment;
+- a date such a record lacks, which the edition reads as an empty text, or one that tells no
+  moment, is written `1970-01-01T00:00:00+00:00`. It is always the same, so that the item keeps
+  its print from one export to the next, and never `null` for a `forgotten_at` that was there,
+  which would give a forgotten fact back.
 
 ### `settings`
 
@@ -88,38 +129,45 @@ One line.
 |---|---|---|---|
 | `global_instructions` | text | `""` | the setting of that name, when there is none yet |
 | `auto_memory` | true or false | `true` | nothing: the setting already there stays |
-| `play_styles` | `{ overrides, custom }` | `{"overrides":{},"custom":[]}` | the setting of that name, beside the ways already there |
+| `play_styles` | object | `{"overrides":{},"custom":[]}` | the setting of that name, beside the ways already there |
 | `default_play_style` | id of a way | `"balanced"` | nothing: it says what a conversation plays whose own way is gone |
-| `default_persona` | id, or `null` | `null` | `personas.is_default`, when there is no persona yet |
+| `default_persona` | id of a persona, or `null` | `null` | `personas.is_default`, when there is no persona yet |
+
+### The `play_styles` of the settings
+
+| Field | Type | Default | Goes to |
+|---|---|---|---|
+| `overrides` | object | `{}` | a way of the person's own, when an imported conversation plays it |
+| `custom` | list of objects | `[]` | the ways of the person's own |
 
 `overrides` holds, by the id of a built-in way (`light`, `balanced`, `immersive`,
 `maximum`), what the person changed of it: the nine fields that follow `name` in the next
-table, each left out when it was not changed. `custom` is the list of the ways they made,
-whole.
+table, each left out when it was not changed. `custom` holds the ways they made, whole. No two
+ways have the same id, the built-in ones included.
 
 ### A way of playing
 
 | Field | Type | Default | Goes to |
 |---|---|---|---|
 | `id` | id | — | a new id |
-| `name` | text, 1 to 60 characters | — | its name |
-| `history_limit` | whole number, 0 for the whole story | `24` | the same field |
+| `name` | text of 1 to 60 characters: counted without the spaces at its ends, which are dropped | — | its name |
+| `history_limit` | whole number: 0 for the whole story | `24` | the same field |
 | `reply_length` | `short`, `medium` or `long` | `"medium"` | the same field |
 | `reply_room` | whole number from 1, or `null`: left to the model | `1024` | the same field |
 | `facts_cap` | whole number, or `null`: no cap | `2000` | the same field |
 | `max_facts` | whole number from 1, or `null`: no cap | `60` | the same field |
 | `lore_cap` | whole number, or `null`: no cap | `800` | the same field |
-| `lore_share` | from 0 to 1, or `null`: no share | `null` | the same field |
+| `lore_share` | number from 0 to 1, or `null`: no share | `null` | the same field |
 | `passage_cap` | whole number, or `null`: no cap | `1500` | the same field |
-| `passage_share` | from 0 to 1, or `null`: no share | `null` | the same field |
+| `passage_share` | number from 0 to 1, or `null`: no share | `null` | the same field |
 
 ### `image`
 
 | Field | Type | Default | Goes to |
 |---|---|---|---|
-| `id` | the SHA-256 of the image's bytes, in 64 lowercase hexadecimal digits | — | nothing: the file is checked against it |
+| `id` | id of an image | — | nothing: the file is checked against it |
 | `type` | `image/png`, `image/jpeg` or `image/webp` | — | the extension of the file |
-| `data` | the image's bytes, in base64 | — | a file of the `media` folder, under a new name |
+| `data` | text: the image's bytes, in base64 | — | a file of the `media` folder, under a new name |
 
 An image is the copy the browser edition keeps, which is smaller than the picture the person
 chose: the platform has no room for the original.
@@ -129,7 +177,7 @@ chose: the platform has no room for the original.
 | Field | Type | Default | Goes to |
 |---|---|---|---|
 | `id` | id | — | `personas.id`, a new one |
-| `name` | text, 1 to 200 characters | — | `personas.name` |
+| `name` | text of 1 to 200 characters | — | `personas.name` |
 | `description` | text | `""` | `personas.description` |
 | `avatar` | id of an image, or `null` | `null` | `personas.avatar_path` |
 | `created_at` | date | — | `personas.created_at` |
@@ -141,8 +189,8 @@ chose: the platform has no room for the original.
 |---|---|---|---|
 | `id` | id | — | `characters.id`, a new one |
 | `card_kind` | `character` or `scenario` | `"character"` | `characters.kind` (`kind` is the line's) |
-| `name` | text, 1 to 200 characters | — | `characters.name` |
-| `nickname` | text, 200 characters at most | `""` | `characters.nickname` |
+| `name` | text of 1 to 200 characters | — | `characters.name` |
+| `nickname` | text of 200 characters at most | `""` | `characters.nickname` |
 | `tagline` | text | `""` | `characters.tagline` |
 | `description` | text | `""` | `characters.description` |
 | `personality` | text | `""` | `characters.personality` |
@@ -153,18 +201,18 @@ chose: the platform has no room for the original.
 | `system_prompt` | text | `""` | `characters.system_prompt` |
 | `post_history_instructions` | text | `""` | `characters.post_history_instructions` |
 | `creator_notes` | text | `""` | `characters.creator_notes` |
-| `creator_notes_multilingual` | a text by language | `{}` | `characters.creator_notes_multilingual` |
+| `creator_notes_multilingual` | texts by language | `{}` | `characters.creator_notes_multilingual` |
 | `tags` | list of texts | `[]` | `characters.tags` |
 | `creator` | text | `""` | `characters.creator` |
 | `character_version` | text | `""` | `characters.character_version` |
 | `character_note` | text | `""` | `characters.character_note` |
 | `character_note_depth` | whole number | `4` | `characters.character_note_depth` |
 | `character_note_role` | `system`, `user` or `assistant` | `"system"` | `characters.character_note_role` |
-| `card_rules` | `1`, or `2` for the rules community cards are written for | `1` | `characters.card_rules` |
+| `card_rules` | `1` or `2`: the second, the rules community cards are written for | `1` | `characters.card_rules` |
 | `is_favorite` | true or false | `false` | `characters.is_favorite` |
 | `avatar` | id of an image, or `null` | `null` | `characters.avatar_path` |
-| `lore_entries` | list of entries, in the order of the lorebook | `[]` | `lore_entries.character_id`, for the rows of the next table |
-| `card` | the file it was read from, or `null` | `null` | `character_cards.character_id`, for the row of the table after |
+| `lore_entries` | list of objects: in the order of the lorebook | `[]` | `lore_entries.character_id`, for the rows of the next table |
+| `card` | object, or `null`: the file it was read from | `null` | `character_cards.character_id`, for the row of the table after |
 | `created_at` | date | — | `characters.created_at` |
 | `updated_at` | date | — | `characters.updated_at` |
 | `incomplete` | true or false | `false` | nothing: the import says so before it writes |
@@ -179,28 +227,35 @@ then holds what was found.
 | `keys` | list of texts | — | `lore_entries.keys` |
 | `content` | text | — | `lore_entries.content` |
 | `enabled` | true or false | `true` | `lore_entries.enabled` |
-| `origin` | rank of the entry of the card's file it came from, or `null`; never the same for two entries | `null` | `lore_entries.origin` |
+| `origin` | whole number, or `null`: the rank of the entry of the card's file it came from, never the same for two entries | `null` | `lore_entries.origin` |
 | `comment` | text | `""` | `lore_entries.comment` |
 | `constant` | true or false | `false` | `lore_entries.constant` |
 | `selective` | true or false | `false` | `lore_entries.selective` |
 | `secondary_keys` | list of texts | `[]` | `lore_entries.secondary_keys` |
-| `selective_logic` | 0 to 3 | `0` | `lore_entries.selective_logic` |
-| `insertion_order` | whole number | `100` | `lore_entries.insertion_order` |
-| `position` | 0 to 7 | `1` | `lore_entries.position` |
+| `selective_logic` | whole number from 0 to 3 | `0` | `lore_entries.selective_logic` |
+| `insertion_order` | whole number, negative or not | `100` | `lore_entries.insertion_order` |
+| `position` | whole number from 0 to 7 | `1` | `lore_entries.position` |
 | `depth` | whole number | `4` | `lore_entries.depth` |
 | `role` | `system`, `user` or `assistant` | `"system"` | `lore_entries.role` |
 | `whole_words` | true or false | `true` | `lore_entries.whole_words` |
 | `exclude_recursion` | true or false | `false` | `lore_entries.exclude_recursion` |
 | `prevent_recursion` | true or false | `false` | `lore_entries.prevent_recursion` |
 
+The numbers are SillyTavern's. `selective_logic` says how the `secondary_keys` of a `selective`
+entry count, once one of its `keys` was found: 0, one of them at the least must be there; 1, one
+at the least must not; 2, none may be; 3, all must be. `position` says where the entry goes: 0
+before the character's definition, 1 after it; 2 above the author's note, 3 below it; 4 among the
+messages, `depth` from the end; 5 before the example dialogues, 6 after them; 7 only where a
+macro asks for it. Evermind plays 0 and 4 as they say, never plays 7, and plays every other as 1.
+
 ### The `card` of a character
 
 | Field | Type | Default | Goes to |
 |---|---|---|---|
-| `text` | the card's JSON, as its file held it | — | `character_cards.text` |
+| `text` | text of 2 characters or more: the card's JSON, as its file held it | — | `character_cards.text` |
 | `format` | `png` or `json` | — | `character_cards.format` |
-| `read` | what was read from it | — | `character_cards.read` |
-| `other_text` | the other card a PNG held, when it read differently, or `null` | `null` | `character_cards.other_text` |
+| `read` | object: what was read from it | — | `character_cards.read` |
+| `other_text` | text, or `null`: the other card a PNG held, when it read differently | `null` | `character_cards.other_text` |
 | `read_at` | date | — | `character_cards.read_at` |
 
 `read` is a card as the file gave it, before the person changed anything: the fields of the
@@ -216,15 +271,15 @@ character from `name` to `card_rules`, its `lore_entries`, and its `kind`, `char
 | `persona` | id of a persona, or `null` | `null` | `conversations.persona_id` |
 | `title` | text | `""` | `conversations.title` |
 | `author_note` | text | `""` | `conversations.author_note` |
-| `forked_from` | id of the conversation it branched from, or `null` | `null` | `conversations.forked_from` |
+| `forked_from` | id of a conversation, or `null`: the one it branched from | `null` | `conversations.forked_from` |
 | `wallpaper` | id of an image, or `null` | `null` | `conversations.wallpaper_path`, empty for `null` |
-| `wallpaper_opacity` | from 0 to 1 | `0.25` | `conversations.wallpaper_opacity` |
+| `wallpaper_opacity` | number from 0 to 1 | `0.25` | `conversations.wallpaper_opacity` |
 | `backdrop` | `auto`, `none` or `image` | `"auto"` | `conversations.backdrop` |
-| `backdrop_strength` | from 0 to 1, or `null`: the device's | `null` | `conversations.backdrop_strength` |
+| `backdrop_strength` | number from 0 to 1, or `null`: the device's | `null` | `conversations.backdrop_strength` |
 | `play_style` | id of a way | `"balanced"` | `conversations.play_style` |
-| `play_overrides` | what it changes of its way, or `null` | `null` | `conversations.play_overrides` |
-| `host_model` | name of the platform's model it was set to, or `null` | `null` | nothing: it names no AI of a self-hosted Evermind |
-| `memory` | how far its memory has read, and its summary | — | the table after next |
+| `play_overrides` | object, or `null`: what it changes of its way | `null` | `conversations.play_overrides` |
+| `host_model` | text, or `null`: the platform's model it was set to | `null` | nothing: it names no AI of a self-hosted Evermind |
+| `memory` | object: how far its memory has read, and its summary | — | the table after next |
 | `created_at` | date | — | `conversations.created_at` |
 | `updated_at` | date | — | `conversations.updated_at` |
 | `incomplete` | true or false | `false` | nothing: the import says so before it writes |
@@ -237,9 +292,9 @@ character from `name` to `card_rules`, its `lore_entries`, and its `kind`, `char
 
 | Field | Type | Default | Goes to |
 |---|---|---|---|
-| `history_limit` | whole number, 0 for the whole story | `null` | the same field |
-| `reply_length` | `short`, `medium` or `long` | `null` | the same field |
-| `reminders` | `essential`, `normal`, `rich` or `all` | `null` | the same field |
+| `history_limit` | whole number, or `null`: 0 for the whole story | `null` | the same field |
+| `reply_length` | `short`, `medium` or `long`, or `null` | `null` | the same field |
+| `reminders` | `essential`, `normal`, `rich` or `all`, or `null` | `null` | the same field |
 
 A field may be left out here, which means what `null` does: the way's own value.
 
@@ -247,9 +302,9 @@ A field may be left out here, which means what `null` does: the way's own value.
 
 | Field | Type | Default | Goes to |
 |---|---|---|---|
-| `position` | the message it has read to | `0` | `conversations.memory_position` |
+| `position` | whole number: the message it has read to | `0` | `conversations.memory_position` |
 | `summary` | text | `""` | `conversations.summary` |
-| `summary_own` | what the person wrote of it | `""` | `conversations.summary_own` |
+| `summary_own` | text: what the person wrote of it | `""` | `conversations.summary_own` |
 
 ### `message`
 
@@ -260,9 +315,13 @@ A field may be left out here, which means what `null` does: the way's own value.
 | `role` | `user` or `assistant` | — | `messages.role` |
 | `position` | whole number | — | `messages.position` |
 | `variants` | list of texts, one at the least: every version, whole | — | `messages.variants` |
-| `active_index` | rank in `variants` of the version shown | `0` | `messages.active_index` |
+| `active_index` | rank in `variants`: the version shown, the first being 0 | `0` | `messages.active_index` |
 | `meta` | object | `{}` | `messages.meta` |
 | `created_at` | date | — | `messages.created_at` |
+
+Positions follow one another from the first message, with no two the same. There is a gap where
+messages were missing from the browser's storage, whose conversation is then `incomplete`: a
+reader keeps the positions as they are, since the facts and the summaries name them.
 
 `meta` is written as the browser edition keeps it, and a key this page does not name is kept
 too. A mark of one version names it by its rank in `variants`.
@@ -288,28 +347,29 @@ too. A mark of one version names it by its rank in `variants`.
 |---|---|---|---|
 | `conversation` | id of a conversation | — | `memories.conversation_id` |
 | `id` | id | — | `memories.id`, a new one |
-| `content` | text, of any length: the 2,000 characters a person may type do not bind what the memory writes | — | `memories.content` |
-| `source_position` | the message it came from | `0` | `memories.source_position` |
+| `content` | text: of any length, as the 2,000 characters a person may type do not bind what the memory writes | — | `memories.content` |
+| `source_position` | whole number: the message it came from | `0` | `memories.source_position` |
 | `is_pinned` | true or false | `false` | `memories.is_pinned` |
-| `source` | `auto`, or `user` when the person wrote it | `"auto"` | `memories.source` |
+| `source` | `auto` or `user`: the memory, or the person | `"auto"` | `memories.source` |
 | `created_at` | date | — | `memories.created_at` |
-| `previous_content` | what it said before its last correction, or `null` | `null` | `memories.previous_content` |
-| `corrected_at` | the message the memory had read to when it made that correction, or `null` | `null` | `memories.corrected_at` |
-| `outdated_at` | the message from which it no longer holds, or `null` | `null` | `memories.outdated_at` |
-| `forgotten_at` | the date the person forgot it, or `null` | `null` | `memories.forgotten_at` |
-| `earlier_corrections` | the corrections before the last, oldest first, each `[message, what it said before]` | `[]` | `memories.earlier_corrections` |
+| `previous_content` | text, or `null`: what it said before its last correction | `null` | `memories.previous_content` |
+| `corrected_at` | whole number, or `null`: the message the memory had read to when it made that correction | `null` | `memories.corrected_at` |
+| `outdated_at` | whole number, or `null`: the message from which it no longer holds | `null` | `memories.outdated_at` |
+| `forgotten_at` | date, or `null`: when the person forgot it | `null` | `memories.forgotten_at` |
+| `earlier_corrections` | list of pairs of a whole number and a text: each correction before the last, the oldest first, as the message and what the fact said before | `[]` | `memories.earlier_corrections` |
 
 ### `summary`
 
-One line for each summary the memory can go back to when the story is cut.
+One line for each summary the memory can go back to when the story is cut, at most one for each
+position of a conversation.
 
 | Field | Type | Default | Goes to |
 |---|---|---|---|
 | `conversation` | id of a conversation | — | `memory_summaries.conversation_id` |
-| `position` | the message it had read to | — | `memory_summaries.position` |
+| `position` | whole number: the message it had read to | — | `memory_summaries.position` |
 | `summary` | text | — | `memory_summaries.summary` |
-| `typed` | `0` written by the memory, `1` by the person, `2` by the person and maybe of later messages | `0` | `memory_summaries.typed` |
-| `own` | what the person wrote of it | `""` | `memory_summaries.own` |
+| `typed` | `0`, `1` or `2`: written by the memory, by the person, or by the person and maybe of later messages | `0` | `memory_summaries.typed` |
+| `own` | text: what the person wrote of it | `""` | `memory_summaries.own` |
 
 ## What stays behind
 
@@ -333,7 +393,7 @@ Kept by the browser edition, and not in the file:
   request sent twice;
 - **the setting `update_check`**, which does nothing in the browser edition;
 - **what is worked out again**: a portrait's small copy (`thumb`), the excerpt of a card
-  (`excerpt`, `excerpt_rule`), the prints of its file (`hash`, `print`);
+  (`excerpt`, `excerpt_rule`), the prints of its file (`hash`, `size`, `print`);
 - **how the storage is laid out**: pages, slices, leaves and their names (`pages`, `tail`,
   `recent`, `last_position`, `away`, `k`, `sliced`, `set`, `count`), its own marks (`meta/…`),
   and the ids of lorebook entries. What those pieces hold is in the file, put back together.
@@ -364,16 +424,27 @@ reader takes every version up to its own, refuses a later one and says so, and n
 field it does not know: what it skipped would be lost with no one told. So a field that a
 line of version 1 does not name is refused, and does not travel without a new version.
 
-## The ids
+## The ids, and what they name
 
 An id is a name inside the file and nothing more. A reader never writes one as it is: it gives
 each character, persona, conversation, message, fact and way an id of its own, and every field
-that names one follows. `forked_from` is the one exception: the conversation it names may have
-been deleted since, and neither be in the file nor have been imported before. The id is then
-kept as it came. Nothing is looked up by it, and it still says that the conversation is a
-branch.
+that names one follows.
 
-A field that names an image absent from the file is read as `null`.
+No two lines of one kind have the same id, nor two ways, nor two messages or two summaries of a
+conversation the same position, and there is one line of `settings`. A line that names a
+`character` or a `conversation` has it in the file. The browser edition never writes a file
+where this does not hold: such a file is **damaged**, and refused whole.
+
+What else a line names may be absent, and is read so:
+
+- a **persona**, in a conversation or in `default_persona`: as `null`;
+- an **image**: as `null`;
+- a **way**, in a conversation: as the way `default_play_style` names, and as `balanced` when
+  that one is gone too;
+- a **fact**, in `meta.context.fact_ids`: it is named no more;
+- the conversation of **`forked_from`**, the one exception: it may have been deleted since, and
+  neither be in the file nor have been imported before. The id is then kept as it came. Nothing
+  is looked up by it, and it still says that the conversation is a branch.
 
 ## A second import
 
@@ -384,10 +455,11 @@ whose print differs comes **as a copy**, beside what is there. An import never c
 deletes anything.
 
 The print is the SHA-256 of the lines of the item, in the order of the file, each rewritten as
-JSON with its keys sorted, no spaces, only ASCII characters, and a `\n` at its end: the line of
-a character or of a persona, the line of a conversation followed by its messages, facts and
-summaries, the object of a way in `play_styles.custom`. `updated_at` would not do: the browser
-edition does not move it when a message is edited, a version chosen or a fact forgotten.
+JSON with its keys sorted, no spaces, only ASCII characters, every number with no fraction as a
+whole number (`1`, never `1.0`), and a `\n` at its end: the line of a character or of a
+persona, the line of a conversation followed by its messages, facts and summaries, the object
+of a way in `play_styles.custom`. `updated_at` would not do: the browser edition does not move
+it when a message is edited, a version chosen or a fact forgotten.
 
 The settings already there stay as they are. The global instructions come only where there are
 none, the ways the person made are added, and a built-in way they had changed comes as a way

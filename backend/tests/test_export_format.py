@@ -7,10 +7,12 @@ import copy
 import hashlib
 import json
 import re
+import sqlite3
 from pathlib import Path
+from typing import get_args
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app import db
 from app.models import export_format as ex
@@ -21,55 +23,55 @@ from app.services import media
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = (ROOT / "docs" / "EXPORT-FORMAT.md").read_text(encoding="utf-8")
-EDITION = ROOT / "frontend" / "src" / "data" / "anna"
+SOURCES = ROOT / "frontend" / "src"
 SAMPLE = sorted((Path(__file__).parent / "exports").glob("v1-every-field-*.evermind"))
 
-PARTS = [[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+# Cut at "\n" alone: splitlines() cuts at U+2028 and at U+0085 too, which a text holds as they are.
+PARTS = [[json.loads(line) for line in path.read_text(encoding="utf-8").split("\n")[:-1]]
          for path in SAMPLE]
 HEADERS = [part[0] for part in PARTS]
 ENDS = [part[-1] for part in PARTS]
 LINES = [line for part in PARTS for line in part[1:-1]]
-
-# The tables of the page, by heading, and the model each describes.
-DESCRIBED = {
-    "`settings`": ex.SettingsLine,
-    "A way of playing": ex.Way,
-    "`image`": ex.ImageLine,
-    "`persona`": ex.PersonaLine,
-    "`character`": ex.CharacterLine,
-    "An entry of `lore_entries`": ex.LoreEntry,
-    "The `card` of a character": ex.CardFile,
-    "`conversation`": ex.ConversationLine,
-    "The `play_overrides` of a conversation": ex.Overrides,
-    "The `memory` of a conversation": ex.Memory,
-    "`message`": ex.MessageLine,
-    "`fact`": ex.FactLine,
-    "`summary`": ex.SummaryLine,
-}
 
 
 def of_kind(kind: str) -> list[dict]:
     return [line for line in LINES if line["kind"] == kind]
 
 
-# Where each described object is in the sample: what its model reads, every time there is one.
-FOUND = {
-    **{heading: of_kind(heading.strip("`")) for heading in DESCRIBED if heading.startswith("`")},
-    "A way of playing": of_kind("settings")[0]["play_styles"]["custom"],
-    "An entry of `lore_entries`": [e for c in of_kind("character") for e in c["lore_entries"]],
-    "The `card` of a character": [c["card"] for c in of_kind("character") if c["card"]],
-    "The `play_overrides` of a conversation": [
-        c["play_overrides"] for c in of_kind("conversation") if c["play_overrides"]],
-    "The `memory` of a conversation": [c["memory"] for c in of_kind("conversation")],
+SETTINGS = of_kind("settings")[0]
+CARDS = [c["card"] for c in of_kind("character") if c["card"]]
+
+# The tables of the page, by heading: the model each describes, and what it reads in the sample.
+DESCRIBED = {
+    "The first line": (ex.Header, HEADERS),
+    "The last line": (ex.EndLine, ENDS[::-1]),
+    "`settings`": (ex.SettingsLine, [SETTINGS]),
+    "The `play_styles` of the settings": (ex.PlayStyles, [SETTINGS["play_styles"]]),
+    "A way of playing": (ex.Way, SETTINGS["play_styles"]["custom"]),
+    "`image`": (ex.ImageLine, of_kind("image")),
+    "`persona`": (ex.PersonaLine, of_kind("persona")),
+    "`character`": (ex.CharacterLine, of_kind("character")),
+    "An entry of `lore_entries`": (
+        ex.LoreEntry, [e for c in of_kind("character") for e in c["lore_entries"]]),
+    "The `card` of a character": (ex.CardFile, CARDS),
+    "`conversation`": (ex.ConversationLine, of_kind("conversation")),
+    "The `play_overrides` of a conversation": (
+        ex.Overrides, [c["play_overrides"] for c in of_kind("conversation") if c["play_overrides"]]),
+    "The `memory` of a conversation": (ex.Memory, [c["memory"] for c in of_kind("conversation")]),
+    "`message`": (ex.MessageLine, of_kind("message")),
+    "`fact`": (ex.FactLine, of_kind("fact")),
+    "`summary`": (ex.SummaryLine, of_kind("summary")),
 }
+# Those whose last two columns say what a field holds when never set, and where it goes.
+GOING = [heading for heading in DESCRIBED if heading not in ("The first line", "The last line")]
 
 
-def table(heading: str) -> dict[str, tuple[str, str]]:
-    """The rows of the table under a heading: each field's default and where it goes, as written."""
+def rows(heading: str) -> dict[str, dict[str, str]]:
+    """The table under a heading: each field, by the titles of the columns."""
     section = PAGE.split(f"\n### {heading}\n")[1].split("\n## ")[0].split("\n### ")[0]
-    rows = [[cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
-            for line in section.splitlines() if line.startswith("| `")]
-    return {row[0].strip("`"): (row[2], row[3]) for row in rows if len(row) == 4}
+    told = section[section.index("\n| Field |") + 1:].split("\n\n")[0].splitlines()
+    titles, _, *lines = [[cell.strip() for cell in line.split("|")[1:-1]] for line in told]
+    return {cells[0].strip("`"): dict(zip(titles, cells, strict=True)) for cells in lines}
 
 
 def refused(line: dict) -> bool:
@@ -119,12 +121,13 @@ def test_every_kind_of_line_has_a_model_and_a_table():
 
 @pytest.mark.parametrize("heading", DESCRIBED)
 def test_the_page_names_every_field_and_no_other(heading):
-    assert set(table(heading)) == set(DESCRIBED[heading].model_fields) - {"kind"}
+    model, _ = DESCRIBED[heading]
+    assert set(rows(heading)) == set(model.model_fields) - {"kind"}
 
 
 def defaults_told(heading: str) -> dict:
-    return {field: json.loads(default.strip("`")) for field, (default, _) in table(heading).items()
-            if default != "—"}
+    return {field: json.loads(row["Default"].strip("`")) for field, row in rows(heading).items()
+            if row["Default"] != "—"}
 
 
 @pytest.mark.parametrize(("heading", "given"), [
@@ -141,21 +144,37 @@ def test_a_default_the_page_tells_is_the_one_the_server_gives(heading, given):
     assert told and told == {field: given[field] for field in told}
 
 
-@pytest.mark.parametrize("heading", DESCRIBED)
+@pytest.mark.parametrize("heading", GOING)
 def test_the_sample_holds_every_field_away_from_its_default(heading):
-    defaults = defaults_told(heading)
-    at_default = [field for field, default in defaults.items()
-                  if all(item.get(field, default) == default for item in FOUND[heading])]
-    never = [field for field in table(heading) if not any(field in item for item in FOUND[heading])]
-    assert FOUND[heading] and (at_default, never) == ([], [])
+    _, found = DESCRIBED[heading]
+    at_default = [field for field, default in defaults_told(heading).items()
+                  if all(item.get(field, default) == default for item in found)]
+    never = [field for field in rows(heading) if not any(field in item for item in found)]
+    assert found and (at_default, never) == ([], [])
 
 
 def test_the_sample_holds_each_change_of_a_built_in_way_and_each_field_of_a_reading():
-    changed = of_kind("settings")[0]["play_styles"]["overrides"].values()
+    changed = SETTINGS["play_styles"]["overrides"].values()
     assert {field for edits in changed for field in edits} == set(ex.WayEdits.model_fields)
-    read = FOUND["The `card` of a character"][0]["read"]
+    read = CARDS[0]["read"]
     assert set(read) == set(ex.Reading.model_fields)
     assert all(value not in ("", [], {}, None) for value in read.values())
+
+
+def test_the_sample_holds_a_share_at_each_end_and_line_ends_that_are_not_ours():
+    way = SETTINGS["play_styles"]["custom"][1]
+    branch = of_kind("conversation")[1]
+    # As JSON.stringify writes them: no share of one ever reads 1.0.
+    assert json.dumps([way["lore_share"], way["passage_share"]]) == "[1, 0]"
+    assert json.dumps([branch["wallpaper_opacity"], branch["backdrop_strength"]]) == "[1, 0]"
+    written = "".join(path.read_text(encoding="utf-8") for path in SAMPLE)
+    assert "\u2028" in written and "\x85" in written
+
+
+def test_the_sample_holds_two_facts_that_only_their_order_tells_apart():
+    facts = [(f["conversation"], f["source_position"], f["is_pinned"], f["created_at"])
+             for f in of_kind("fact") if not (f["forgotten_at"] or f["outdated_at"])]
+    assert len(set(facts)) < len(facts)
 
 
 def test_the_sample_holds_every_mark_the_page_names_in_a_meta():
@@ -226,98 +245,127 @@ def test_a_kind_this_version_does_not_know_is_refused():
 
 
 HALF = "She smiles \ud83d"
-OUT_OF_BOUNDS = [
-    ("settings", ["auto_memory"], 1),
-    ("settings", ["global_instructions"], None),
-    ("settings", ["global_instructions"], HALF),
-    ("settings", ["default_persona"], ""),
-    ("settings", ["play_styles", "custom", 0, "name"], "x" * 61),
-    ("settings", ["play_styles", "custom", 0, "name"], "  "),
-    ("settings", ["play_styles", "custom", 0, "name"], None),
-    ("settings", ["play_styles", "custom", 0, "history_limit"], None),
-    ("settings", ["play_styles", "custom", 0, "reply_length"], "endless"),
-    ("settings", ["play_styles", "custom", 0, "reply_room"], 0),
-    ("settings", ["play_styles", "custom", 0, "max_facts"], 0),
-    ("settings", ["play_styles", "custom", 0, "facts_cap"], -1),
-    ("settings", ["play_styles", "custom", 0, "lore_share"], 1.5),
-    ("settings", ["play_styles", "overrides", "light", "history_limit"], None),
-    ("settings", ["play_styles", "overrides", "light", "history_limit"], -1),
-    ("settings", ["play_styles", "overrides", "light", "max_facts"], 0),
-    ("settings", ["play_styles", "overrides", "light", "name"], "Mine"),
-    ("image", ["id"], "0" * 63),
-    ("image", ["id"], "G" * 64),
-    ("image", ["type"], "image/gif"),
-    ("persona", ["id"], ""),
-    ("persona", ["name"], ""),
-    ("persona", ["name"], "x" * 201),
-    ("persona", ["description"], HALF),
-    ("persona", ["avatar"], "portrait.png"),
-    ("character", ["card_kind"], "place"),
-    ("character", ["name"], ""),
-    ("character", ["name"], "x" * 201),
-    ("character", ["nickname"], "x" * 201),
-    ("character", ["tags"], ["ok", 3]),
-    ("character", ["tags"], ["ok", HALF]),
-    ("character", ["creator_notes_multilingual"], {"fr": HALF}),
-    ("character", ["character_note_depth"], -1),
-    ("character", ["character_note_depth"], 2**53),
-    ("character", ["character_note_role"], "narrator"),
-    ("character", ["card_rules"], 3),
-    ("character", ["is_favorite"], "true"),
-    ("character", ["lore_entries", 0, "selective_logic"], 4),
-    ("character", ["lore_entries", 0, "position"], 8),
-    ("character", ["lore_entries", 0, "depth"], -1),
-    ("character", ["lore_entries", 0, "insertion_order"], 2**53),
-    ("character", ["lore_entries", 0, "role"], "narrator"),
-    ("character", ["lore_entries", 0, "origin"], -1),
-    ("character", ["lore_entries", 1, "origin"], 1),  # the first entry's
-    ("character", ["card", "text"], "{"),
-    ("character", ["card", "format"], "webp"),
-    ("character", ["card", "read", "kind"], "place"),
-    ("character", ["card", "read", "name"], ""),
-    ("conversation", ["character"], None),
-    ("conversation", ["wallpaper"], "backdrop.jpg"),
-    ("conversation", ["wallpaper_opacity"], 1.2),
-    ("conversation", ["wallpaper_opacity"], None),
-    ("conversation", ["backdrop"], "window"),
-    ("conversation", ["backdrop_strength"], -0.1),
-    ("conversation", ["play_overrides", "history_limit"], -1),
-    ("conversation", ["play_overrides", "reply_length"], "endless"),
-    ("conversation", ["play_overrides", "reminders"], "none"),
-    ("conversation", ["memory", "position"], -1),
-    ("message", ["role"], "system"),
-    ("message", ["position"], -1),
-    ("message", ["position"], "0"),
-    ("message", ["variants"], []),
-    ("message", ["variants"], [None]),
-    ("message", ["active_index"], 3),  # the first message has three
-    ("message", ["active_index"], -1),
-    ("message", ["meta"], {"mode": HALF}),
-    ("message", ["meta"], []),
-    ("fact", ["source"], "model"),
-    ("fact", ["is_pinned"], 0),
-    ("fact", ["source_position"], 1.5),
-    ("fact", ["earlier_corrections"], [["1", "A key."]]),
-    ("fact", ["earlier_corrections"], [[1, "A key.", "more"]]),
-    ("fact", ["earlier_corrections"], [[1, HALF]]),
-    ("summary", ["typed"], 3),
-    ("summary", ["typed"], True),
-    ("summary", ["position"], 2**53),
+WHOLE = 2**53 - 1
+DAY = "2026-11-08T19:00:00"
+NO_TEXT = [3, None, [], HALF]
+NO_WHOLE = [2**53, 1.5, 1.0, "1", True, float("nan")]
+
+# What each type the page names refuses, and the ends it still takes.
+TYPES: list[tuple[str, list, list]] = [
+    ("text", NO_TEXT, [""]),
+    ("text of 1 to 60 characters", [*NO_TEXT, "", "  ", "x" * 61], ["x", "🌊" * 60, f" {'x' * 60} "]),
+    ("text of 1 to 200 characters", [*NO_TEXT, "", "x" * 201], ["x", "🌊" * 200]),
+    ("text of 200 characters at most", [*NO_TEXT, "x" * 201], ["", "🌊" * 200]),
+    ("text of 2 characters or more", [*NO_TEXT, "", "{"], ["{}"]),
+    ("id", [*NO_TEXT, ""], ["x"]),
+    ("id of an image", [*NO_TEXT, "", "portrait.png", "0" * 63, "0" * 65, "G" * 64, "A" * 64,
+                        "0" * 64 + "\n", "x" + "0" * 64], ["0" * 64, "f" * 64]),
+    ("date", [*NO_TEXT, "", "yesterday", DAY, f"{DAY}Z", f"{DAY}.354102", f"{DAY}+01:00",
+              f"{DAY}+00:00\n", f" {DAY}+00:00", "2026-11-08", "٢٠٢٦-11-08T19:00:00+00:00"],
+     [f"{DAY}+00:00", "1970-01-01T00:00:00+00:00"]),
+    ("whole number", [*NO_WHOLE, None, -1], [0, WHOLE]),
+    ("whole number from 1", [*NO_WHOLE, None, -1, 0], [1, WHOLE]),
+    ("whole number, negative or not", [*NO_WHOLE, None, -(2**53)], [-WHOLE, 0, WHOLE]),
+    ("whole number from 0 to 3", [*NO_WHOLE, None, -1, 4], [0, 3]),
+    ("whole number from 0 to 7", [*NO_WHOLE, None, -1, 8], [0, 7]),
+    ("number from 0 to 1", [None, -0.1, 1.1, "1", True, float("nan"), float("inf")], [0, 1, 0.5]),
+    ("rank in `variants`", [*NO_WHOLE, None, -1, 99], [0]),
+    ("true or false", [None, 0, 1, "true"], []),
+    ("list of texts", [None, "a text", {}, [3], [HALF]], [[], [""]]),
+    ("list of texts, one at the least", [None, "a text", [], [3], [HALF]], []),
+    ("list of pairs of a whole number and a text", [
+        None, {}, [1], [[1]], [[1, "a", "b"]], [[1, None]], [[1, HALF]], [[-1, "a"]], [[2**53, "a"]],
+        [["1", "a"]], [[1.5, "a"]]], [[], [[0, ""], [WHOLE, "a"]]]),
+    ("list of objects", [None, {}, "a text", [3]], []),
+    ("texts by language", [None, [], {"fr": 3}, {"fr": HALF}, {HALF: "a"}], [{}, {"fr": ""}]),
+    ("object", [None, [], "a text", 3], []),
 ]
 
 
-@pytest.mark.parametrize(("kind", "path", "value"), OUT_OF_BOUNDS,
-                         ids=[f"{kind}.{'.'.join(map(str, path))}={value!r:.20}".encode(
-                             "ascii", "backslashreplace").decode() for kind, path, value in OUT_OF_BOUNDS])
-def test_a_value_out_of_bounds_is_refused(kind, path, value):
+def told_of(type_told: str) -> tuple[list, list]:
+    """What a field of that type refuses, and what it takes: `type, or `null`: what it says`."""
+    told = type_told.split(": ")[0]
+    nullable = told.endswith(", or `null`")
+    told = told.removesuffix(", or `null`")
+    for name, wrong, right in TYPES:
+        if name == told or (name == "id" and re.fullmatch(r"id of a (?!n )\w+", told)):
+            return [v for v in wrong if v is not None or not nullable], right + [None] * nullable
+    choices = [json.loads(c) if c.isdigit() else c for c in re.findall(r"`([^`]+)`", told)]
+    assert re.fullmatch(r"always `[^`]+`|(`[^`]+`, )*`[^`]+` or `[^`]+`", told), (
+        f"a type nobody knows: {told}")
+    wrong = ["window", "", 9, [], choices[0:1], *([] if nullable else [None])]
+    return wrong, choices + [None] * nullable
+
+
+def models_in(annotation) -> set[type[BaseModel]]:
+    """Every model a type reads, at any depth."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return {annotation}.union(
+            *(models_in(field.annotation) for field in annotation.model_fields.values()))
+    return set().union(*map(models_in, get_args(annotation)))
+
+
+# The models no table has for itself: whose rows tell their fields.
+WITHOUT_TABLE = {
+    ex.Reading: (CARDS[0]["read"], lambda name: rows("`character`")[
+        "card_kind" if name == "kind" else name]),
+    ex.WayEdits: (SETTINGS["play_styles"]["overrides"]["balanced"],
+                  lambda name: rows("A way of playing")[name]),
+    ex.Counts: (ENDS[-1]["counts"], lambda name: {"Type": "whole number"}),
+}
+MODELS = {
+    **{model: (found[0], rows(heading).get) for heading, (model, found) in DESCRIBED.items()},
+    **WITHOUT_TABLE,
+}
+FIELDS = [(model, name) for model in MODELS for name in model.model_fields
+          if name != "kind" or model is ex.Reading]
+
+
+def test_every_model_a_line_is_read_by_is_held_to_the_page():
+    assert models_in(ex.AnyLine) | {ex.Header} == set(MODELS)
+
+
+@pytest.mark.parametrize(("model", "name"), FIELDS, ids=lambda value: getattr(value, "__name__", value))
+def test_a_field_takes_what_the_page_says_and_nothing_else(model, name):
+    example, row = MODELS[model]
+    refuses, takes = told_of(row(name)["Type"])
+    assert refuses
+    for value in takes:
+        model.model_validate({**example, name: value})
+    for value in refuses:
+        with pytest.raises(ValidationError):
+            assert not model.model_validate({**example, name: value}), value
+
+
+# What one field alone does not tell.
+OUT_OF_BOUNDS = [
+    ("settings", ["play_styles", "overrides", "light", "name"], "Mine"),
+    ("settings", ["play_styles", "custom", 1, "id"], SETTINGS["play_styles"]["custom"][0]["id"]),
+    ("settings", ["play_styles", "custom", 1, "id"], "light"),
+    ("character", ["lore_entries", 1, "origin"], 1),  # the first entry's
+    ("character", ["card", "read", "lore_entries"],
+     [of_kind("character")[0]["lore_entries"][0]] * 2),
+    ("message", ["active_index"], 3),  # the first message has three
+    ("message", ["meta"], {"mode": HALF}),
+    ("message", ["meta"], {"context": {"parts": [1, {"card": float("nan")}]}}),
+    ("message", ["meta"], {"perf": {"gen_seconds": float("inf")}}),
+    ("message", ["meta"], {"perf": [float("-inf")]}),
+]
+
+
+@pytest.mark.parametrize(("kind", "path", "value"), OUT_OF_BOUNDS, ids=[
+    f"{kind}.{'.'.join(map(str, path))}-{n}" for n, (kind, path, _) in enumerate(OUT_OF_BOUNDS)])
+def test_a_value_the_rest_of_its_line_rules_out_is_refused(kind, path, value):
     line = copy.deepcopy(of_kind(kind)[0])
     assert not refused(line)
     at(line, path[:-1])[path[-1]] = value
     assert refused(line)
+    with pytest.raises(ValidationError):  # read as JSON too, where NaN is a word pydantic knows
+        ex.LINE.validate_json(json.dumps(line))
 
 
 @pytest.mark.parametrize("change", [
-    {"last": True}, {"counts": {}}, {"part": 0}, {"records": -1},
+    {"last": True}, {"counts": {}}, {"counts": ENDS[-1]["counts"]},
     {"last": True, "counts": {kind: 1 for kind in ("settings", "image")}},
 ])
 def test_an_end_out_of_bounds_is_refused(change):
@@ -328,15 +376,6 @@ def test_an_end_out_of_bounds_is_refused(change):
 def test_the_last_end_is_the_one_that_counts():
     assert refused({k: v for k, v in ENDS[1].items() if k != "counts"})
     assert refused({**ENDS[1], "last": False})
-
-
-@pytest.mark.parametrize("change", [
-    {"format": "evermind"}, {"version": 0}, {"version": "1"}, {"part": 0}, {"store": ""},
-    {"export": None}, {"edition": "http"},
-])
-def test_a_header_out_of_bounds_is_refused(change):
-    with pytest.raises(ValidationError):
-        ex.Header.model_validate({**HEADERS[0], **change})
 
 
 # --- The bounds are those of the requests that write the same fields.
@@ -391,6 +430,23 @@ def test_a_print_does_not_depend_on_the_order_of_the_keys():
     assert ex.print_of(iter(LINES)) == ex.print_of(LINES)
 
 
+@pytest.mark.parametrize("line", LINES, ids=lambda line: line["kind"])
+def test_a_line_and_what_its_model_gives_back_have_one_print(line):
+    assert ex.print_of([ex.LINE.validate_python(line).model_dump()]) == ex.print_of([line])
+    assert ex.print_of([ex.LINE.validate_json(json.dumps(line)).model_dump(mode="json")]) == (
+        ex.print_of([line]))
+
+
+@pytest.mark.parametrize(("one", "other"), [(1, 1.0), (0, 0.0), (0, -0.0), (10**21, 1e21)])
+def test_a_number_has_one_print_however_it_is_held(one, other):
+    assert ex.print_of([{"a": [{"b": one}]}]) == ex.print_of([{"a": ({"b": other},)}])
+
+
+def test_two_numbers_have_two_prints_and_true_is_no_number():
+    prints = {ex.print_of([{"a": value}]) for value in (0, 1, 1.5, -1, True, False, "1", None)}
+    assert len(prints) == 8
+
+
 def changes(value, path=()):
     """Every value at the end of a path of the sample, with another of its kind."""
     if isinstance(value, dict):
@@ -422,22 +478,27 @@ def test_a_print_is_the_one_the_page_describes():
     # The database keeps prints from one release to the next: worked out otherwise, everything
     # imported before would come again as a copy.
     canonical = '{"a":["\\u00e9",null],"b":0.25}\n{"c":1}\n'
-    assert ex.print_of([{"b": 0.25, "a": ["é", None]}, {"c": 1}]) == (
+    assert ex.print_of([{"b": 0.25, "a": ["é", None]}, {"c": 1.0}]) == (
         hashlib.sha256(canonical.encode("ascii")).hexdigest())
 
 
 # --- The bound of a line, and the page.
 
 
-def constant(source: str, name: str) -> int:
+def constant(path: str, name: str) -> int:
+    source = (SOURCES / path).read_text(encoding="utf-8")
     return int(re.search(rf"\b{name} = ([\d_]+)[,;]", source)[1])
 
 
-def test_the_bound_of_a_line_is_the_largest_message_the_browser_edition_can_keep():
-    kv = (EDITION / "kv.ts").read_text(encoding="utf-8")
-    story = (EDITION / "story.ts").read_text(encoding="utf-8")
-    assert ex.VALUE_MAX == constant(kv, "MAX_VALUE")
-    assert ex.MESSAGE_MAX == constant(story, "MESSAGE_MAX")
+def told(sentence: str) -> bool:
+    return sentence in re.sub(r"\s+", " ", PAGE)
+
+
+def test_the_largest_line_is_the_smaller_of_what_the_edition_writes_and_sqlite_stores():
+    kv = (SOURCES / "data/anna/kv.ts").read_text(encoding="utf-8")
+    story = (SOURCES / "data/anna/story.ts").read_text(encoding="utf-8")
+    assert ex.VALUE_MAX == constant("data/anna/kv.ts", "MAX_VALUE")
+    assert ex.MESSAGE_MAX == constant("data/anna/story.ts", "MESSAGE_MAX")
     # A version kept apart is named by its leaf, `{position on 8 digits}-{12 hex digits}`, and a
     # leaf holds what one value does.
     assert 'const versionName = (position: number) => `${String(position).padStart(8, "0")}-${kv.unique()}`;' in story
@@ -446,9 +507,23 @@ def test_the_bound_of_a_line_is_the_largest_message_the_browser_edition_can_keep
     named = json.dumps({"00000012-0123456789ab": [1]}, separators=(",", ":"))[1:-1] + ","
     emptied = '"",'
     leaves = ex.MESSAGE_MAX // len(named + emptied)
-    assert ex.LINE_MAX == ex.MESSAGE_MAX + leaves * ex.VALUE_MAX
-    assert f"A line holds at most {ex.LINE_MAX:,} bytes" in PAGE
-    assert f"which can name up to {leaves:,} other values" in re.sub(r"\s+", " ", PAGE)
+    assert ex.MESSAGE_WRITTEN_MAX == ex.MESSAGE_MAX + leaves * ex.VALUE_MAX
+    assert told(f"up to {leaves:,} other values") and told(f"{ex.MESSAGE_WRITTEN_MAX:,} bytes")
+    conn = sqlite3.connect(":memory:")
+    try:
+        assert ex.STORED_MAX == conn.getlimit(sqlite3.SQLITE_LIMIT_LENGTH)
+    finally:
+        conn.close()
+    assert ex.LINE_MAX == min(ex.MESSAGE_WRITTEN_MAX, ex.STORED_MAX)
+    assert told(f"**A line holds at most {ex.LINE_MAX:,} bytes**")
+
+
+def test_the_page_tells_what_bounds_a_card():
+    png = (SOURCES / "lib/cards/png.ts").read_text(encoding="utf-8")
+    assert "MAX_BYTES = 15 * 1024 * 1024;" in png and "INFLATE_BOUND = 4 * MAX_BYTES;" in png
+    assert told("a card's file is read up to 15 MiB, and the text a PNG holds up to 60 MiB")
+    assert told(f"its root holds {constant('data/anna/characters.ts', 'MAX_CARD'):,} bytes")
+    assert told(f"one entry of its lorebook {constant('data/anna/characters.ts', 'MAX_LORE_SLICE'):,}")
 
 
 def test_the_page_tells_the_version_the_server_reads():
@@ -457,7 +532,7 @@ def test_the_page_tells_the_version_the_server_reads():
 
 async def test_every_column_an_import_could_fill_is_accounted_for(client):
     """A column added later says whether it travels, or the page says what it holds after an import."""
-    filled = {goes for heading in DESCRIBED for _, goes in table(heading).values()}
+    filled = {row["Goes to"] for heading in GOING for row in rows(heading).values()}
     said = set(re.findall(r"`(\w+\.\w+)`", " ".join(filled)))
     left = PAGE.split("## What a self-hosted Evermind fills in")[1].split("\n## ")[0]
     by_itself = set(re.findall(r"`(\w+\.\w+)`", left))
