@@ -68,7 +68,8 @@ export function Folded({ children }: { children: React.ReactNode }) {
         )}
       </div>
       {tall && (
-        <button type="button" className="btn btn-ghost mt-2 min-h-11" aria-expanded={open} onClick={() => setOpen(!open)}>
+        // In a narrow frame at the largest text, its words go on two lines.
+        <button type="button" className="btn btn-ghost mt-2 min-h-11 max-w-full whitespace-normal" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? t("ui.folded.less") : t("ui.folded.more")}
         </button>
       )}
