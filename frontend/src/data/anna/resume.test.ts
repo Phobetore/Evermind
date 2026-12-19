@@ -775,7 +775,8 @@ describe("a root of a turn written by hand, or broken", () => {
     client_id: null, mode: "send", reply_id: "r".repeat(32),
     base: { target: null, at: null, index: 0, answering: "a".repeat(32), answering_at: 1 },
     session: null, run_id: "u".repeat(32), stream_id: null, model: "m", names: { char: "Ana", user: "Alex" }, cut_at: ["\nAlex:"],
-    partial: "Some.", seconds: 1.5, thinking: false, beat: 0, page: "elsewhere", window: "elsewhere",
+    partial: "Some.", seconds: 1.5, thinking: false, asked: { at: "2026-11-29T10:00:00.000+00:00", day: "2026-11-29", attempt: 0, tokens_in: 900 },
+    beat: 0, page: "elsewhere", window: "elsewhere",
   };
   const END = { kind: "model_error", message: "Failed.", mode: "send" };
   const put = (store: FakeStore, id: string, value: unknown) =>
@@ -790,9 +791,9 @@ describe("a root of a turn written by hand, or broken", () => {
       await put(store, id, { turn: null, last });
       expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: last });
     }
-    // From before turns said how long they ran and whether their model reasons.
-    const { seconds, thinking, ...before } = TURN;
-    void [seconds, thinking];
+    // From before turns said how long they ran, whether their model reasons and what was asked of it.
+    const { seconds, thinking, asked, ...before } = TURN;
+    void [seconds, thinking, asked];
     await put(store, id, { turn: before, last: null });
     expect(await b.data.turns.state(id)).toMatchObject({ running: true, text: "Some." });
   });
@@ -803,10 +804,12 @@ describe("a root of a turn written by hand, or broken", () => {
     ["a turn and an end both broken", { turn: { run_id: 5, partial: null }, last: { kind: 42 } }],
     ["an end broken", { turn: null, last: { kind: 42, message: {} } }],
     ...["client_id", "mode", "reply_id", "base", "session", "run_id", "stream_id", "model", "names", "cut_at", "partial", "seconds", "thinking",
-      "capped", "placed", "beat", "page", "window"].map((field): [string, unknown] => [`a turn whose ${field} is of another kind`, { turn: { ...TURN, [field]: { odd: 1 } }, last: null }]),
+      "capped", "placed", "asked", "beat", "page", "window"].map((field): [string, unknown] => [`a turn whose ${field} is of another kind`, { turn: { ...TURN, [field]: { odd: 1 } }, last: null }]),
     ...["target", "at", "index", "answering", "answering_at"].map((field): [string, unknown] =>
       [`a turn whose base has an odd ${field}`, { turn: { ...TURN, base: { ...TURN.base, [field]: [] } }, last: null }]),
     ...["char", "user"].map((field): [string, unknown] => [`a turn with an odd name, ${field}`, { turn: { ...TURN, names: { ...TURN.names, [field]: 3 } }, last: null }]),
+    ...["at", "day", "attempt", "tokens_in"].map((field): [string, unknown] =>
+      [`a turn whose ask has an odd ${field}`, { turn: { ...TURN, asked: { ...TURN.asked, [field]: [] } }, last: null }]),
     ["a turn with an odd mark", { turn: { ...TURN, cut_at: [3] }, last: null }],
     ...["kind", "message", "mode", "reason", "resource", "unwritten"].map((field): [string, unknown] =>
       [`an end whose ${field} is of another kind`, { turn: null, last: { ...END, [field]: { odd: 1 } } }]),

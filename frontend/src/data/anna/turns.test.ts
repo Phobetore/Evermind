@@ -72,6 +72,9 @@ const count = (w: Win, call: Call, key?: string) => w.calls.filter((c) => c.call
 const send = (w: Win, id: string, content: string, client_id?: string) =>
   w.data.turns.start({ conversation_id: id, mode: "send", content, ...(client_id ? { client_id } : {}) });
 
+/** What the line of a call is kept under, and what it is dated by: told of in calls.test.ts. */
+const ofItsLine = (key: string) => key.startsWith("spend/") || key === "meta/spending" || key === "meta/clock";
+
 describe("a reply written from the page", () => {
   test("a message sent gets its reply, written once in the story, and the window that asked follows it to its end", async () => {
     const { store, a, id } = await scene();
@@ -1618,11 +1621,11 @@ describe("what a turn costs", () => {
     const marks: { call: Call; key: string; at: number }[] = [];
     let up = 0;
     a.before = (call, key) => {
-      marks.push({ call, key, at: Date.now() });
+      if (!ofItsLine(key)) marks.push({ call, key, at: Date.now() });
     };
     const set = a.host.storage.set.bind(a.host.storage);
     a.host.storage.set = (args) => {
-      up += new TextEncoder().encode(JSON.stringify(args.value)).length;
+      if (!ofItsLine(args.key)) up += new TextEncoder().encode(JSON.stringify(args.value)).length;
       return set(args);
     };
     await send(a, id, "Again.");
@@ -1709,16 +1712,16 @@ describe("write for me", () => {
     expect(call.request.modelPreferences).toEqual({ hints: [{ name: "qwen3.8-flash" }] });
   });
 
-  test("write for me saves nothing and marks nothing", async () => {
+  test("write for me saves nothing but the line of its call, and marks nothing", async () => {
     const { store, a, id } = await scene();
     store.model.queue("stream", { pieces: ["I wave."] });
-    const before = await server(store).storage.list({ prefix: "" });
+    const all = async () => (await server(store).storage.list({ prefix: "" })).items.filter(({ key }) => !ofItsLine(key));
+    const before = await all();
     a.calls.length = 0;
     await settled(a.data.turns.impersonate(id));
-    expect(count(a, "set")).toBe(0);
-    expect(count(a, "delete")).toBe(0);
+    expect(a.calls.filter(({ call, key }) => ["set", "delete"].includes(call) && !ofItsLine(key))).toEqual([]);
     expect(store.model.streams[0].mark).toBeNull();
-    expect(await server(store).storage.list({ prefix: "" })).toEqual(before);
+    expect(await all()).toEqual(before);
     expect(await messagesOf(a, id)).toHaveLength(1);
   });
 

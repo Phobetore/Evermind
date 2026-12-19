@@ -1,0 +1,228 @@
+/** What each call to a model leaves in Spending: one line, put down as the call leaves and ended as it ends,
+ *  by the page that led it or by the one that takes it over. Whoever asks a model says for whom and for
+ *  what, hands over what it hears, and says when it is over. A call never waits for its line, and is never
+ *  refused nor changed for it. */
+import { pyStrip } from "@/engine/text";
+import { roundHalfEven } from "@/engine/ways";
+import type { Message } from "@/types";
+import { DataError } from "../errors";
+import { costOf, errorOf, figuresOf, outcomeOf, pricingOf, thrown, tokensOf, type CallEnd } from "./callRules";
+import { priceOf, type Listed } from "./catalog";
+import { now } from "./host";
+import * as kv from "./kv";
+import type { ModelRow } from "./learning";
+import { count, neverHad, NO_USAGE, STOPPED_FOR_LENGTH, type ModelEvent } from "./model";
+import type { TurnInputs } from "./prompt";
+import { ENERGY, type Line, type Purpose } from "./spendLines";
+import { begin, end, LANDED_SOON_MS, nowHere } from "./spendStore";
+import type { Asked, TurnRecord, TurnRoot } from "./turnRoot";
+
+/** What a call serves, copied onto its line as it begins. */
+export type Who = Pick<Line,
+  "purpose" | "conversation_id" | "conversation_title" | "card_id" | "card_name" | "card_kind" | "job_id" | "message_id" | "variant">;
+
+const NOBODY: Omit<Who, "purpose"> = {
+  conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id: null, message_id: null, variant: null,
+};
+
+/** A call for a conversation, and for her character. `title`: the one it is being given. */
+export const forConversation = (purpose: Purpose, { story, character }: Pick<TurnInputs, "story" | "character">, title: string | null = null): Who => ({
+  ...NOBODY, purpose, conversation_id: story.id, conversation_title: title ?? story.title,
+  card_id: character.id, card_name: character.name, card_kind: character.kind,
+});
+
+/** An ask of a turn: the message it writes into and which version of it. `inputs`: null for a page that takes
+ *  the turn over and cannot read its story, whose line has the names its beginning copied. */
+export function forTurn(id: string, turn: Pick<TurnRecord, "mode" | "base" | "reply_id">, inputs: TurnInputs | null, title: string | null = null): Who {
+  const purpose = turn.mode === "send" ? "reply" : turn.mode;
+  return {
+    ...(inputs ? forConversation(purpose, inputs, title) : { ...NOBODY, purpose, conversation_id: id }),
+    message_id: turn.base.target ?? turn.reply_id, variant: turn.base.index,
+  };
+}
+
+/** The writing of a card. One not saved yet keeps no name, which nothing could forget: its first save gives
+ *  its calls the name it is saved under. */
+export const forCard = (job_id: string, { card_id, kind, name }: { card_id: string | null; kind: Line["card_kind"]; name: string | null }): Who =>
+  ({ ...NOBODY, purpose: "card", job_id, card_id, card_name: card_id === null ? null : name, card_kind: kind });
+
+/** The engine's count of a prompt as its model has been seen to count. */
+export const asCounted = (tokens: number, learned: ModelRow | null): number =>
+  roundHalfEven(tokens * ((learned?.token_ratio_n ? learned.token_ratio : null) || 1));
+
+/** How long the list of prices is waited for: as a call begins, for its line to be there while it runs; and
+ *  once it is over, when nothing hangs on it but the line. */
+const PRICE_MS = { begins: 2_000, ended: 10_000 };
+const listed = (model: string, within: number): Promise<Listed | null> => kv.asked(() => priceOf(model), { within }).catch(() => null);
+
+function pricesOf(entry: Listed | null): Pick<Line, "model_name" | "price_in" | "price_out" | "price_source"> {
+  const { price_in, price_out, source } = pricingOf(entry ?? {});
+  return { model_name: entry?.name ?? null, price_in, price_out, price_source: source === null ? null : "read" };
+}
+
+/** How a call ended, for what its reader knows better than its events. `wrote`: whether anything of it is
+ *  used, where that takes more than words having come. `error`: what was thrown in place of its end.
+ *  `unheard`: the host was not read to its end, and what is said here comes from elsewhere. */
+type How = { stopped?: boolean; wrote?: boolean; discarded?: boolean; error?: unknown; unheard?: boolean };
+
+/** The line of one call, as its reader tells it. */
+export type Recording = {
+  /** What is heard of it, event by event. */
+  hears(event: ModelEvent): void;
+  /** It is over. Said again, it changes nothing. */
+  ended(how?: How): void;
+  /** What it gave is thrown away after its end. */
+  discarded(): void;
+};
+
+type Ask = { id: string; model: string; tokens_in: number | Promise<number> } & Pick<Asked, "at" | "day" | "attempt">;
+/** What the root of a turn says of a call its page made: in which session, and what had come of it. */
+type Taken = { session: string | null; text: string; named: boolean };
+
+/** The end of a call the host says it never had. */
+const NEVER_HAD: CallEnd = { type: "failed", error: new DataError("The host never had this call.", { cause: { code: "not_found" } }) };
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, taken: Taken | null): Recording {
+  let text = taken?.text ?? "";
+  let named = taken?.named ?? false;
+  let served: string | null = null;
+  let last: CallEnd | null = null;
+  let over: Promise<Line> | null = null;
+
+  const running = async (within: number): Promise<Line> => ({
+    ...who, id, attempt, started_at: at, server_at: null, ended_at: null, day, outcome: "running",
+    model_id: model, model_asked: model, model_served: null, ...pricesOf(await listed(model, within)),
+    tokens_in: await tokens_in, tokens_out: 0, tokens_reasoning: null, tokens_source: "estimated",
+    cost: null, cost_source: "none", currency: ENERGY, cut: false, usage_raw: null,
+  });
+
+  // The call itself goes out first: a day's key may weigh more than it does. Its end waits until its beginning
+  // is on its way.
+  const begun = taken ? null : pause(0).then(() => running(PRICE_MS.begins)).then((line) => kv.later(() => begin(line)));
+
+  async function whole(how: How): Promise<{ line: Line; heard: boolean; sent: boolean }> {
+    const ended_at = nowHere().at;
+    // Taken over and not read back, as one stopped is, it may never have left the page that is gone. The host
+    // is asked at once: its session is about to be closed.
+    const lost = taken !== null && last === null && !named && text === "" && taken.session !== null && await neverHad(taken.session, id);
+    const said = { text, named, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
+    const figures = figuresOf(said);
+    const outcome = how.discarded ? "discarded"
+      : outcomeOf(errorOf(said), figures, { stopped: !lost && how.stopped === true, wrote: how.wrote ?? pyStrip(text) !== "" });
+    const line = await running(PRICE_MS.ended);
+    const tokens = tokensOf(figures, { outcome, prompt_estimate: line.tokens_in });
+    const prices = served === null || served === model ? line : pricesOf(await listed(served, PRICE_MS.ended));
+    const [cost, , cost_source] = costOf(figures, tokens, pricingOf(prices), { outcome, local: false });
+    return {
+      line: {
+        ...line, ended_at, outcome, model_id: served ?? model, model_served: served,
+        model_name: prices.model_name, price_in: prices.price_in, price_out: prices.price_out, price_source: prices.price_source,
+        tokens_in: tokens.tokens_in, tokens_out: tokens.tokens_out, tokens_reasoning: tokens.reasoning, tokens_source: tokens.source,
+        cost, cost_source, cut: figures.cut, usage_raw: last?.usage?.said ?? null,
+      },
+      heard: !how.unheard && outcome !== "refused" && (tokens.source === "server" || cost_source === "reported"),
+      sent: figures.sent,
+    };
+  }
+
+  return {
+    hears(event) {
+      if (event.type === "delta") text += event.text;
+      else if (event.type === "whole") text = event.text;
+      else if (event.type === "meta") {
+        named = true;
+        served = event.model ?? served;
+      } else {
+        last = event;
+        served = event.model ?? served;
+      }
+    },
+    ended(how = {}) {
+      if (over) return;
+      const ending = whole(how);
+      over = ending.then(({ line }) => line);
+      kv.later(async () => {
+        const { line, heard, sent } = await ending;
+        // Its own page ends a line where it put it down, when that was soon after the call began: another
+        // looks for it only after that, be it another tab of the same window, which need not wait for a turn
+        // to look dead. One on another device did, whatever their two clocks say. The whole of it each time:
+        // of two tabs that took the turn one from the other, the second still looks after the first.
+        const since = taken ? now() - Date.parse(at) : Infinity;
+        if (since >= 0 && since < LANDED_SOON_MS) await pause(LANDED_SOON_MS);
+        await begun;
+        // An estimate never takes the place of an end, which may say what the host did. And a call the host
+        // never had, from a page that is gone, has a line only if that page put one down.
+        await end(line, { over: taken !== null, first: !heard, begun: taken !== null && !sent });
+      });
+    },
+    discarded() {
+      const ended = over;
+      if (ended) kv.later(async () => end({ ...(await ended), outcome: "discarded" }));
+    },
+  };
+}
+
+const asError = (error: unknown): DataError => (error instanceof DataError ? error : new DataError("The call failed.", { cause: error }));
+
+/** A call that leaves this page now: its line is put down beside it. `tokens_in`: what its prompt is counted to
+ *  be (`asCounted`). A turn's has the id of its run, and is dated as its root dates it: a page that slept since
+ *  would take its line for one nobody else can have looked for. */
+export const recording = (who: Who, ask: Pick<Ask, "model" | "tokens_in"> & Partial<Ask>): Recording =>
+  recorder(who, { id: kv.id32(), attempt: 0, ...nowHere(), ...ask }, null);
+
+/** The ask under way of a turn taken over, whose page is gone; null when its root says nothing of one. */
+export const takenOver = (who: Who, turn: TurnRecord): Recording | null => turn.asked ? recorder(
+  who, { id: turn.run_id, model: turn.model, ...turn.asked }, { session: turn.session, text: turn.partial, named: turn.stream_id !== null },
+) : null;
+
+/** Ends the line of a reply already in the story, written by a page that went before it let the turn go: that
+ *  page most often ended the line too, better than the story tells. `message`: the one written into, when the
+ *  story could be read; `last`: how the turn failed, when it did. */
+export function endedByStory(call: Recording, turn: TurnRecord, message: Message | undefined, last: TurnRoot["last"]): void {
+  const version = turn.base.index;
+  const { interrupted, ceiling, usage } = (message?.meta ?? {}) as Record<string, unknown>;
+  const cutShort = Array.isArray(interrupted) && interrupted.includes(version);
+  // More of a reply is in one version with what it goes on with: only its root tells the two apart.
+  if (message && turn.mode !== "continue") call.hears({ type: "whole", text: message.variants[version] || turn.partial });
+  if (last) call.hears({ type: "failed", error: new DataError(last.message, { kind: last.kind }) });
+  else if (message) {
+    const { prompt, completion, model } = (usage ?? {}) as Record<string, unknown>;
+    call.hears({
+      type: "done", stop: Object.hasOwn((ceiling ?? {}) as object, String(version)) ? STOPPED_FOR_LENGTH : null,
+      usage: { ...NO_USAGE, input: count(prompt), output: count(completion) }, model: typeof model === "string" ? model : null,
+    });
+  }
+  call.ended({ stopped: cutShort && !last, wrote: true, unheard: true });
+}
+
+/** The events of a call as they go by, each heard for its line too, which ends if reading them throws. */
+export async function* heardBy(call: Recording, events: AsyncGenerator<ModelEvent>): AsyncGenerator<ModelEvent> {
+  try {
+    for await (const event of events) {
+      call.hears(event);
+      yield event;
+    }
+  } catch (error) {
+    call.ended({ error });
+    throw error;
+  }
+}
+
+type Plain = { text: string } & Omit<Extract<ModelEvent, { type: "done" }>, "type">;
+
+/** The answer of a plain call, heard for its line too: gives what it gives, throws what it throws. `useless`:
+ *  whether it is thrown away as soon as it is read. */
+export async function answeredBy<T extends Plain>(call: Recording, asked: Promise<T>, useless: (text: string) => boolean): Promise<T> {
+  try {
+    const answer = await asked;
+    call.hears({ type: "delta", text: answer.text });
+    call.hears({ type: "done", stop: answer.stop, usage: answer.usage, model: answer.model });
+    call.ended({ discarded: useless(answer.text) });
+    return answer;
+  } catch (error) {
+    call.ended({ error });
+    throw error;
+  }
+}

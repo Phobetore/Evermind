@@ -6,19 +6,20 @@
 import { withRoomForACard } from "@/engine/cardDraft";
 import { cardBriefFits, cardJobEnd, cardProgress, type CardFailure, type CardProgress } from "@/engine/cardJob";
 import { buildCardPayload, existingFields } from "@/engine/payloads";
-import { codePoints, pyRound } from "@/engine/text";
+import { codePoints, pyRound, pyStrip } from "@/engine/text";
 import type { Kind } from "@/types";
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { AssistField, AssistResult, AssistState, Asking } from "../types";
+import { asCounted, forCard, heardBy, recording, type Recording } from "./calls";
 import { textField } from "./characters";
 import { fresh, serverStamp, serverTime } from "./clock";
 import { mono } from "./host";
-import { knownToReason, learnReasons, showsThinking } from "./hostModel";
+import { learnReasons, readLearned, showsThinking } from "./hostModel";
 import { checkWritable, lengthWithin, refused } from "./input";
 import * as kv from "./kv";
 import {
-  askedBounded, COMPLETE_MAX, DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall,
+  askedBounded, COMPLETE_MAX, DEFAULT_MODEL, HOST_WINDOW, hostReply, promptTokens, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall,
 } from "./model";
 import { wayOffered } from "./prompt";
 import { keys } from "./schema";
@@ -122,7 +123,7 @@ const SAID: Record<string, string> = {
 /** What the server's `CardAssistRequest` refuses, refused the same way before anything is written:
  *  a brief has no most, as what bounds it is the window of the model that reads it. */
 export function checkedAssist(input: unknown): {
-  prompt: string; kind: Kind; existing: Record<string, unknown>; client_id: string | null;
+  prompt: string; kind: Kind; existing: Record<string, unknown>; client_id: string | null; card_id: string | null;
 } {
   if (!isObject(input)) throw refused("Input should be a valid dictionary");
   checkWritable(input);
@@ -143,9 +144,7 @@ export function checkedAssist(input: unknown): {
   for (const name of ["model_id", "connection_id"]) {
     if (input[name] !== undefined && input[name] !== null) textField(input[name]);
   }
-  const clientId = id(input.client_id);
-  id(input.card_id);
-  return { prompt, kind, existing, client_id: clientId };
+  return { prompt, kind, existing, client_id: id(input.client_id), card_id: id(input.card_id) };
 }
 
 const bodyOf = (failure: (CardFailure & { message?: string }) | null): AssistState["error"] =>
@@ -317,13 +316,13 @@ async function writeEnd(job: Job, end: AssistRoot): Promise<void> {
 
 /** The model's stream read to its end, and what it shows learned: whether its model reasons, however
  *  the card ends. How it failed, or null. */
-async function readStream(job: Job, request: PlainCall): Promise<Job["failure"]> {
+async function readStream(job: Job, request: PlainCall, call: Recording): Promise<Job["failure"]> {
   let failure: Job["failure"] = null;
   let stop: string | null = null;
   let thought = 0;
   let served: string | null | undefined = null;
   try {
-    for await (const event of stream(request, job.reader.signal)) {
+    for await (const event of heardBy(call, stream(request, job.reader.signal))) {
       if (event.type === "delta") take(job, event.text);
       else if (event.type === "done") {
         job.stop = stop = event.stop;
@@ -339,17 +338,18 @@ async function readStream(job: Job, request: PlainCall): Promise<Job["failure"]>
   } catch (error) {
     failure = { kind: (kindOf(error) as string | undefined) ?? "internal", message: (error as Error)?.message };
   }
+  call.ended({ stopped: job.stopped || job.lost });
   if (showsThinking(job.text, thought, stop)) learnReasons(served, request.model ?? DEFAULT_MODEL);
   return failure;
 }
 
 /** Writes the card from the model's stream, then its end once. `room`: what a card of a model not
- *  known to reason is sent. */
-async function write(job: Job, request: PlainCall, room: number, root: AssistRoot): Promise<void> {
+ *  known to reason is sent. `recorded`: each ask, by its rank. */
+async function write(job: Job, request: PlainCall, room: number, root: AssistRoot, recorded: (attempt: number) => Recording): Promise<void> {
   const beats = beating(job);
-  job.failure = await readStream(job, request);
+  job.failure = await readStream(job, request, recorded(0));
   if (!job.stopped && askedBounded(job.failure?.kind, job.text !== "", request.maxTokens, room)) {
-    job.failure = await readStream(job, { ...request, maxTokens: room });
+    job.failure = await readStream(job, { ...request, maxTokens: room }, recorded(1));
   }
   job.running = false;
   job.wake();
@@ -389,7 +389,8 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   // plain call may write: its thinking would fill a card's room again at every press, each one paid for.
   const own = hostReply((await wayOffered()).reply_room).bounded;
   const room = withRoomForACard({ context_size: HOST_WINDOW, max_tokens: own }, payload).max_tokens;
-  const reasons = await knownToReason(DEFAULT_MODEL);
+  const learned = await readLearned(DEFAULT_MODEL);
+  const reasons = learned?.reasons === 1;
   const maxTokens = reasons ? Math.max(room, Math.min(windowLeft(payload), COMPLETE_MAX)) : room;
   // A card is written whatever the clock: its date only says when it began.
   const started = await serverTime().then(serverStamp, () => null);
@@ -416,10 +417,12 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
     reader: new AbortController(), running: true, lost: false, wake: () => {}, end: null, finished: Promise.resolve(), progress: null,
   };
   jobs.set(id, job);
+  const who = forCard(id, { card_id: asked.card_id, kind, name: typeof existing.name === "string" ? pyStrip(existing.name) || null : null });
+  const tokens_in = asCounted(promptTokens(payload), learned);
   job.finished = write(job, {
     system: payload.system, messages: payload.messages.map((m) => ({ role: "user" as const, content: m.content })),
     model: DEFAULT_MODEL, maxTokens, mark: keys.assist(id), reasons,
-  }, room, root);
+  }, room, root, (attempt) => recording(who, { model: DEFAULT_MODEL, attempt, tokens_in }));
   return id;
 }
 

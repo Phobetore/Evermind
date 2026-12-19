@@ -100,8 +100,3 @@ export function learnReasons(served: string | null | undefined, asked: string): 
     void learn(name, () => ({ reasons: 1 }));
   }
 }
-
-/** Whether any of these models was learned to reason. */
-export async function knownToReason(...names: string[]): Promise<boolean> {
-  return (await Promise.all([...new Set(names)].map((name) => readLearned(name)))).some((row) => row?.reasons === 1);
-}

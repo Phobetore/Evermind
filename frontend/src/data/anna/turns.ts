@@ -12,7 +12,7 @@
  *  stopped so finds the repeat again in what it reads back, before it judges how the run ended. */
 import { penCeiling } from "@/engine/reserve";
 import {
-  continuationShown, foldAgain, joinsTurn, penOutcome, penStoppedAtRepeat, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded,
+  continuationShown, foldAgain, joinsTurn, penOutcome, penStoppedAtRepeat, REPEAT_CHECK_CHARS, stoppedAtRepeat, textAdded, titleGiven,
   turnContext, turnOutcome, turnPerf, turnShape, whyUnwritten, type RepeatStop, type TurnMessage, type TurnShape,
 } from "@/engine/service";
 import { stripThought, trimReply, type PromptStats } from "@/engine/chat";
@@ -23,6 +23,7 @@ import type { Message, Outlook, TurnEvent, TurnFailure, TurnState } from "@/type
 import type { DataSource } from "../contract";
 import { DataError } from "../errors";
 import type { Asking, TurnRequest } from "../types";
+import { asCounted, endedByStory, forConversation, forTurn, heardBy, recording, takenOver, type Recording, type Who } from "./calls";
 import { isId, stamp } from "./characters";
 import { age, fresh } from "./clock";
 import { mono } from "./host";
@@ -30,12 +31,13 @@ import { countedBefore, learn, learnReasons, readLearned, servedBefore, thoughtF
 import * as kv from "./kv";
 import { countsOf, replyLesson, type ModelRow } from "./learning";
 import {
-  askedBounded, besidePrompt, cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, NO_USAGE, openSession, replay, runTurn, STOPPED_FOR_LENGTH, stream,
-  type ModelEvent, type PlainCall, type Usage,
+  askedBounded, besidePrompt, cancelRun, closeSession, DEFAULT_MODEL, HOST_WINDOW, hostReply, NO_USAGE, openSession, promptTokens, replay, runTurn,
+  STOPPED_FOR_LENGTH, stream, type ModelEvent, type PlainCall, type Usage,
 } from "./model";
 import { scheduleIfDue } from "./pass";
 import { learnedFor, names, outlook, readInputs, sessionPrompt, turnPrompt } from "./prompt";
 import { keys } from "./schema";
+import { nowHere } from "./spendStore";
 import * as story from "./story";
 import * as root from "./turnRoot";
 import { ALIVE_MS, BEAT_MS, PAGE, WINDOW, type TurnMode, type TurnRecord, type TurnRoot } from "./turnRoot";
@@ -165,6 +167,9 @@ type Leading = {
   story: Message[];
   learned: ModelRow | null;
   ratio: number | null;
+  /** What its asks are for, and the line the one under way leaves in Spending; null until one has left. */
+  who: Who | null;
+  call: Recording | null;
   /** What the readers were shown last: all of it. */
   shown: string;
   /** For more of a reply: the version it continues, which the readers are shown it after. */
@@ -189,7 +194,7 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
   raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
   wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, nextRun: null,
   session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
-  story: [], learned: null, ratio: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
+  story: [], learned: null, ratio: null, who: null, call: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
   accepted: deferred(), ended: deferred(), failure: null, userMessage: null, readers: new Set(), wake: () => {},
   unhold: root.hold(id, "turn"),
   ...known,
@@ -432,6 +437,7 @@ async function beating(T: Leading): Promise<void> {
       const session = T.session;
       const orphan = out !== "lost";
       leave(T);
+      if (orphan) T.call?.ended({ stopped: true });
       if (orphan && T.sent && session) await cancelRun(session, T.rec.run_id);
       if (out === "gone" && session) void closeSession(session);
       return;
@@ -510,6 +516,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const body = T.repeat !== null ? T.repeat.kept : addedBy(T.rec, T.prefix, words);
   const said = T.repeat !== null || pyStrip(trimReply(words, T.rec.names.char, T.rec.names.user)) !== "";
   const error = result.kind === "error" ? result.error : null;
+  T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", error: error ?? undefined });
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
   // Words the host's filter withheld the rest of: kept, cut short, and why told, as a failure in
@@ -688,11 +695,12 @@ async function reading(T: Leading, system: string, content: string, again: Again
   if (T.dropped) return;
   if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
   T.sent = true;
+  T.call = recording(T.who!, { id: T.rec.run_id, model: T.rec.model, ...T.rec.asked! });
   const events = runTurn({
     session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling,
     signal: T.reader.signal, mark: keys.turn(T.id), reasons: T.learned?.reasons === 1,
   });
-  return consume(T, events, again);
+  return consume(T, heardBy(T.call, events), again);
 }
 
 /** The reading of a run ends here, before the host has: it is asked to stop it, at best. */
@@ -758,7 +766,10 @@ async function consume(T: Leading, events: AsyncGenerator<ModelEvent>, again: Ag
   if (T.repeat === null && !T.stopped && T.arrived > T.looked && (result?.kind === "done" || T.resumed)) look(T);
   if (T.repeat !== null) result = atItsRepeat(T, result);
   const next = again && !T.stopped && result !== null ? nextAsk(T, result, again) : null;
-  if (next) return askOver(T, next);
+  if (next) {
+    T.call?.ended();
+    return askOver(T, next);
+  }
   await finish(T, T.stopped ? { kind: "stopped" } : result ?? { kind: "error", error: new DataError("The model's answer stopped coming.", { kind: "model_connection_lost" }) }, started, firstAt);
 }
 
@@ -814,14 +825,16 @@ async function askOver(T: Leading, again: Again): Promise<void> {
   if (session) void closeSession(session);
 }
 
-/** The session kept in the root, with what the reply is written on: tried three times. */
+/** The session kept in the root, with what the reply is written on and what is asked of it: tried three
+ *  times. */
 async function keepSession(
   T: Leading, session: string | null, more: Pick<Parameters<typeof root.beat>[2], "run_id" | "stream_id" | "capped"> = {},
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full" | { failed: unknown }> {
   let error: unknown = null;
+  const asked = { ...nowHere(), attempt: T.rec.asked ? T.rec.asked.attempt + 1 : 0, tokens_in: asCounted(T.stats!.used_tokens, T.learned) };
   for (let i = 0; i < 3; i++) {
     try {
-      const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at, ...more };
+      const change = { session, base: T.rec.base, names: T.rec.names, cut_at: T.rec.cut_at, asked, ...more };
       const out = await root.beat(T.id, T.rec.run_id, change);
       if (out === "kept") Object.assign(T.rec, change);
       return out;
@@ -900,26 +913,33 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     // Refused for good, as the end of the turn would be: nothing is added to the reply, and no more
     // is paid for it.
     if (rec.session) void cancelRun(rec.session, rec.run_id);
+    takenOver(forTurn(id, rec, null), rec)?.ended({ stopped: true });
     return done(endOf(rec, refusedBy(error), false));
   }
   let inputs: Awaited<ReturnType<typeof readInputs>> | null = null;
   try {
     inputs = await readInputs(id);
   } catch (error) {
-    if (kindOf(error) === "not_found") return done();
+    if (kindOf(error) === "not_found") {
+      takenOver(forTurn(id, rec, null), rec)?.ended({ stopped: true });
+      return done();
+    }
     // Read back all the same: the end is written once whatever, by its key.
   }
+  const call = takenOver(forTurn(id, rec, inputs), rec);
   // Written already by the page that led it, which went before it let the turn go: let go with the
   // end that page said beside the turn, and nothing read back from the host.
   if (before?.written
     || (inputs && (inputs.story.recent.some((r) => r.k === rec.reply_id) || inputs.messages.some((m) => m.id === rec.reply_id)))) {
     const told = await root.read(id).catch(() => null);
-    return done(told?.root.turn?.run_id === rec.run_id ? told.root.last : null);
+    const last = told?.root.turn?.run_id === rec.run_id ? told.root.last : null;
+    if (call) endedByStory(call, rec, inputs?.messages.find((m) => m.id === (rec.base.target ?? rec.reply_id)), last);
+    return done(last);
   }
   const T = led(id, { ...rec }, {
     raw: rec.partial, sent: true, wrote: rec.partial !== "", arrived: codePoints(rec.partial), thinking: thinks(rec), began,
     // That version gone from the story, the end finds nothing to write in.
-    session: rec.session, streamId: rec.stream_id, resumed: true, prefix: before?.text ?? "",
+    session: rec.session, streamId: rec.stream_id, resumed: true, prefix: before?.text ?? "", call,
   });
   if (inputs) {
     try {
@@ -956,9 +976,10 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
   // was shown, and its run is cancelled.
   if (stopped || (await root.stopAsked(id, rec))) requestStop(T, rec.partial);
   void beating(T);
-  void consume(T, replay({
+  const events = replay({
     session: T.session, runId: T.rec.run_id, streamId: T.streamId, after: T.raw, signal: T.reader.signal, resumed: true,
-  }), null);
+  });
+  void consume(T, call ? heardBy(call, events) : events, null);
 }
 
 async function start(request: TurnRequest): Promise<{ user_message: Message | null }> {
@@ -1126,6 +1147,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     if (target) for (const reader of [...T.readers]) reader({ end: true });
     T.rec.names = who;
     T.rec.cut_at = prompt.payload.stop;
+    T.who = forTurn(id, T.rec, inputs, titleGiven(inputs.story.title, shape.title));
     again = {
       firstRole: prompt.payload.messages[0]?.role ?? null, folded: false, capped: false, bounded: prompt.bounded,
       build: (folded) => {
@@ -1473,10 +1495,12 @@ function otherLineAt(raw: string, marks: readonly string[]): number {
  *  model to stop there, which this host cannot be asked, and nothing from there on is kept. Leaving
  *  the stream closes it at the host. A failure on the way gives none of its words. `bounded`: the max
  *  tokens it is asked again with, once, when the host refuses the call for its price; `capped` when
- *  it was. */
+ *  it was. `recorded`: each ask, by its rank; the last, still to be ended, is given back with its words. */
 async function readPen(
-  call: PlainCall, bounded: number, typed: string, speaker: string, other: string, marks: readonly string[],
-): Promise<{ raw: string; thought: number; stop: string | null; model: string | null; kept: string | null; capped: boolean }> {
+  request: PlainCall, bounded: number, typed: string, speaker: string, other: string, marks: readonly string[],
+  recorded: (attempt: number) => Recording, attempt = 0,
+): Promise<{ raw: string; thought: number; stop: string | null; model: string | null; kept: string | null; capped: boolean; call: Recording }> {
+  const call = recorded(attempt);
   let raw = "";
   let thought = 0;
   let stop: string | null = null;
@@ -1488,7 +1512,7 @@ async function readPen(
     looked = arrived;
     return penStoppedAtRepeat(typed, raw, speaker, other);
   };
-  for await (const event of stream(call, new AbortController().signal)) {
+  for await (const event of heardBy(call, stream(request, new AbortController().signal))) {
     if (event.type === "delta") {
       raw += event.text;
       arrived += codePoints(event.text);
@@ -1505,8 +1529,9 @@ async function readPen(
     } else if (event.type === "done" || event.type === "failed") {
       // An end with no words is told as a failure too, with how it ended: the pen's rule says why.
       if (event.type === "failed" && event.usage === undefined) {
-        if (!askedBounded(event.error.kind, raw !== "", call.maxTokens, bounded)) throw event.error;
-        return { ...(await readPen({ ...call, maxTokens: bounded }, bounded, typed, speaker, other, marks)), capped: true };
+        call.ended();
+        if (!askedBounded(event.error.kind, raw !== "", request.maxTokens, bounded)) throw event.error;
+        return readPen({ ...request, maxTokens: bounded }, bounded, typed, speaker, other, marks, recorded, attempt + 1);
       }
       stop = event.stop ?? null;
       thought = event.usage?.reasoning ?? 0;
@@ -1514,7 +1539,7 @@ async function readPen(
     }
   }
   if (kept === null && arrived > looked) kept = look();
-  return { raw, thought, stop, model, kept, capped: false };
+  return { raw, thought, stop, model, kept, capped: attempt > 0, call };
 }
 
 /** The person's next message, or what follows `draft`, what they have typed of it, written by the
@@ -1545,8 +1570,11 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   };
   const who = names(inputs);
   // The person speaks here: their name is the one taken off its start, the character's the one it stops at.
-  const pen = await readPen(call, again, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop);
+  const tokens_in = asCounted(promptTokens(payload), learned);
+  const recorded = (attempt: number) => recording(forConversation("pen", inputs), { model: DEFAULT_MODEL, attempt, tokens_in });
+  const pen = await readPen(call, again, pyStrip(draft) ? draft : "", who.user, who.char, payload.stop, recorded);
   const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
+  pen.call.ended({ wrote: end.text !== "" });
   // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
   // model that wrote this, so the next press is built for the one the story names.
   if (end.reasons || end.failure?.kind === "model_only_thought") learnReasons(pen.model, served);

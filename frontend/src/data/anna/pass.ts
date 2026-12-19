@@ -12,14 +12,15 @@ import { pyStrip } from "@/engine/text";
 import { wayFor } from "@/engine/ways";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
+import { answeredBy, asCounted, forConversation, recording, type Recording, type Who } from "./calls";
 import { fresh, serverMs, serverStamp, serverTime } from "./clock";
-import { knownToReason, learnReasons, servedBefore, showsThinking } from "./hostModel";
+import { learnReasons, readLearned, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
 import {
   changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed,
   type StoredFact, type StoredMemory, type Texts,
 } from "./memories";
-import { COMPLETE_MAX, complete, DEFAULT_MODEL, hostReply, STOPPED_FOR_LENGTH, unwritten, windowLeft } from "./model";
+import { COMPLETE_MAX, complete, DEFAULT_MODEL, hostReply, promptTokens, STOPPED_FOR_LENGTH, unwritten, windowLeft } from "./model";
 import { readInputs } from "./prompt";
 import { keys } from "./schema";
 import * as story from "./story";
@@ -195,8 +196,8 @@ function slotsAfter(slots: Slots | null, operation: Operation, body: Failed | nu
   return out.pass || out.consolidate ? out : null;
 }
 
-/** `model`: the one the host served, when it said. */
-type Answer = { text: string; thought: number; stop: string | null; model?: string | null };
+/** `model`: the one the host served, when it said. `call`: the line of the ask it came from. */
+type Answer = { text: string; thought: number; stop: string | null; model: string | null; call: Recording };
 
 /** The lease this page holds, as it last wrote it, and the bytes of the memory it read: what the
  *  write at its end may carry, a new set of slices with them. */
@@ -267,10 +268,11 @@ async function keepWith(held: Held, then: (memory: StoredMemory) => StoredMemory
 
 /** The model's answer to a pass, asked again once, with more room, if it ran out of it: the
  *  server's `_ask`. The lease is renewed before each call. A call whose answer was lost throws
- *  `model_connection_lost`, its lease to be kept. `served`: the model the story's replies name. */
+ *  `model_connection_lost`, its lease to be kept. `served`: the model the story's replies name. An answer
+ *  that does not read is of no use to anyone, whatever is asked after it. */
 async function ask(
   held: Held, payload: { system: string; messages: { role: string; content: string }[] }, own: number,
-  reads: (text: string) => boolean, served: string,
+  reads: (text: string) => boolean, served: string, who: Who,
 ): Promise<Answer> {
   const model = DEFAULT_MODEL;
   // What the host's window leaves beside the prompt, and never past what a plain call may write.
@@ -278,15 +280,19 @@ async function ask(
   // A model known to reason is sent at once the room a second ask would give it, where the server
   // sends it no ceiling: its thinking would fill the first one's, and every page opened since would
   // pay for that lost answer again.
-  const thinks = own > 0 && await knownToReason(model, served);
+  const known = Promise.all([...new Set([served, model])].map((name) => readLearned(name)));
+  const thinks = own > 0 && (await known).some((row) => row?.reasons === 1);
   const room = Math.max(learned.get(model) ?? 0, thinks ? MORE_ROOM_TOKENS : 0);
   const messages = payload.messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }) as const);
+  const tokens_in = known.then(([row]) => asCounted(promptTokens(payload), row));
+  let attempt = 0;
   const call = async (maxTokens: number): Promise<Answer> => {
     const request = { system: payload.system, messages, model, maxTokens: maxTokens || null, mark: keys.memory(held.id) };
     // The answer comes down, and its facts go up again in the write after it.
     await renew(held, kv.sizeOf(request) + held.weight + 2 * TOKEN_BYTES * (maxTokens || COMPLETE_MAX));
-    const answer = await complete(request);
-    return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop, model: answer.model };
+    const line = recording(who, { model, attempt: attempt++, tokens_in });
+    const answer = await answeredBy(line, complete(request), (text) => !reads(text));
+    return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop, model: answer.model, call: line };
   };
   // An answer that shows its model reasons says so whether or not it reads, as soon as it is there:
   // the next ceiling leaves room for it, a turn's as a pass's.
@@ -385,7 +391,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
       const parsed = parseLlmJson(text);
       return parsed !== null && !unreadableFacts(parsed);
     };
-    const answer = await ask(held, built.payload, own, reads, servedBefore(inputs.messages));
+    const answer = await ask(held, built.payload, own, reads, servedBefore(inputs.messages), forConversation("memory", inputs));
     const parsed = parseLlmJson(answer.text);
     if (parsed === null) throw unreadable(answer, "Unreadable memory response (JSON expected).");
     // Kept, it would count its turns as read with nothing taken from them: the next pass reads them.
@@ -426,6 +432,7 @@ async function remember(id: string, op: "pass" | "extract", holdBack: number): P
         texts,
       };
     });
+    if (outcome !== "written") answer.call.discarded();
     if (outcome === "busy") throw busy();
     if (outcome === "story") throw changedStory();
     if (outcome === "facts") throw changedFacts("A fact changed while the model read the story.");
@@ -506,7 +513,9 @@ async function condense(id: string): Promise<ConsolidateResult> {
     const merge = (text: string) => planConsolidation(parseLlmJson(text), groups);
     const way = wayFor(inputs.conversation, inputs.settings);
     const own = passCeiling(hostReply(way.reply_room).sent) ?? 0;
-    const answer = await ask(held, payload, own, (text) => merge(text) !== null, servedBefore(inputs.messages));
+    const answer = await ask(
+      held, payload, own, (text) => merge(text) !== null, servedBefore(inputs.messages), forConversation("consolidation", inputs),
+    );
     const merged = merge(answer.text);
     if (merged === null) throw unreadable(answer, "Unreadable consolidation — try again.");
 
@@ -531,6 +540,7 @@ async function condense(id: string): Promise<ConsolidateResult> {
       const facts = condensed(now.facts, merged, sent);
       return { memory: { ...now, facts, running: null, failed: slotsAfter(now.failed, "consolidate", null) } };
     });
+    if (outcome !== "written") answer.call.discarded();
     if (outcome === "busy") throw busy();
     if (outcome === "facts") throw changedFacts("The facts changed while the model merged them.");
     const after = done.memory as StoredMemory;

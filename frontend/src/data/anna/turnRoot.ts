@@ -43,10 +43,15 @@ export type TurnRecord = {
   /** Asked again under a ceiling that leaves its model room to reason, after a refusal for its price:
    *  thinking alone, it would be asked the same at each try, and paid for. */
   capped?: boolean;
+  /** When this ask left and the day it was on its device, which ask of its turn it is, and what its prompt
+   *  was counted to be: what a page that takes the turn over ends the line of its call by. Absent until its
+   *  session is kept, and from a root written before calls left one. */
+  asked?: Asked;
   beat: number;
   page: string;
   window: string;
 };
+export type Asked = { at: string; day: string; attempt: number; tokens_in: number };
 /** `last`: how the last turn ended, with the message it left as it was when nothing of it was kept. */
 export type TurnRoot = { turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null };
 
@@ -86,6 +91,9 @@ const isTextOrNull = (value: unknown) => value === null || isText(value);
 const isPlaceOrNull = (value: unknown) => value === null || Number.isInteger(value);
 const isMode = (value: unknown) => value === "send" || value === "regenerate" || value === "continue";
 
+const isAsked = (asked: unknown) =>
+  isObject(asked) && isText(asked.at) && isText(asked.day) && Number.isInteger(asked.attempt) && Number.isInteger(asked.tokens_in);
+
 /** Whether this is a turn as this edition reads one, each of its fields. */
 function isTurn(turn: unknown): turn is TurnRecord {
   if (!isObject(turn)) return false;
@@ -95,6 +103,7 @@ function isTurn(turn: unknown): turn is TurnRecord {
     && [turn.client_id, turn.session, turn.stream_id].every(isTextOrNull)
     && (turn.seconds === undefined || typeof turn.seconds === "number")
     && [turn.thinking, turn.capped, turn.placed].every((field) => field === undefined || typeof field === "boolean")
+    && (turn.asked === undefined || isAsked(turn.asked))
     && Array.isArray(turn.cut_at) && turn.cut_at.every(isText)
     && isObject(names) && isText(names.char) && isText(names.user)
     && isObject(base) && Number.isInteger(base.index)
@@ -165,7 +174,8 @@ export async function beat(
   id: string,
   runId: string,
   change: Partial<Pick<
-    TurnRecord, "partial" | "seconds" | "thinking" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id" | "capped" | "placed"
+    TurnRecord,
+    "partial" | "seconds" | "thinking" | "stream_id" | "session" | "base" | "names" | "cut_at" | "run_id" | "capped" | "placed" | "asked"
   >>,
 ): Promise<"kept" | "lost" | "ended" | "gone" | "full"> {
   let out = "kept" as "kept" | "lost" | "ended" | "gone";

@@ -29,10 +29,12 @@ export const REPLY_CEILING_MAX = HOST_WINDOW / 2;
 /** What the engine leaves of a model's window beside a prompt. */
 export const CONTEXT_MARGIN = 128;
 
+/** What the engine counts a prompt to be. */
+export const promptTokens = (payload: { system: string; messages: { content?: string | null }[] }): number =>
+  payload.messages.reduce((sum, m) => sum + estimateTokens(m.content || ""), estimateTokens(payload.system));
+
 /** What that window leaves an answer beside its prompt, as the server counts it. */
-export const windowLeft = (payload: { system: string; messages: { content?: string | null }[] }): number =>
-  HOST_WINDOW - CONTEXT_MARGIN
-  - payload.messages.reduce((sum, m) => sum + estimateTokens(m.content || ""), estimateTokens(payload.system));
+export const windowLeft = (payload: Parameters<typeof promptTokens>[0]): number => HOST_WINDOW - CONTEXT_MARGIN - promptTokens(payload);
 
 /** What a reply of the host's model is given under a way's room (null: left to the model),
  *  decided once for the turn and for what a conversation is said to read: the max tokens the
@@ -566,6 +568,16 @@ async function* fromHistory(host: AnnaHost, session: string, after: string, sign
     }
     yield { type: "done", stop: null, usage: NO_USAGE, model: null };
     return;
+  }
+}
+
+/** Whether the host says that it never had a run; false too when it cannot tell. Never fails. */
+export async function neverHad(session: string, runId: string): Promise<boolean> {
+  try {
+    await (await connect()).agent.runStatus({ app_session_uuid: session, run_id: runId });
+    return false;
+  } catch (error) {
+    return codeOf(error) === "not_found";
   }
 }
 
