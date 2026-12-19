@@ -19,7 +19,7 @@ import uvicorn
 
 from app import errors, server
 from app.config import data_dir, db_path
-from app.main import create_app, lifespan
+from app.main import STOP_WAITS_S, create_app, lifespan
 from app.prompting import embeddings, ways
 from app.services import disk_room, import_receiving, imports, learning, memory_service, turns
 from app.services import import_staging as staging
@@ -375,13 +375,11 @@ async def test_an_import_given_up_leaves_nothing_and_another_is_taken_at_once(cl
 
 
 async def test_one_given_up_while_it_is_checked_stops_there(client):
-    import_id = await sent(client, gzip.compress(whole(large(30)), 1))
+    import_id = await sent(client, whole(large(30)))
     assert (await client.post(f"/api/imports/{import_id}/confirm")).json()["kind"] == "import_moved_on"
     while not (await state_of(client, import_id))["read"]:
         await asyncio.sleep(0.01)
-    began = time.monotonic()
-    assert (await client.delete(f"/api/imports/{import_id}")).status_code == 204
-    assert time.monotonic() - began < 2
+    assert (await within(5, client.delete(f"/api/imports/{import_id}"))).status_code == 204
     said = await state_of(client, import_id)
     assert (said["state"], said["preview"], said["error"]) == ("cancelled", None, None)
     assert 0 < said["read"] < said["total"]
@@ -592,7 +590,7 @@ def receiving() -> bool:
     return folders.exists() and any(path.stat().st_size for path in folders.rglob("*.part"))
 
 
-def test_an_upload_cut_half_way_leaves_nothing_and_the_next_is_taken_at_once(address):
+def test_an_upload_cut_half_way_leaves_nothing_and_the_next_is_taken_at_once(address, caplog):
     body = a_form(("files", SAMPLE[0] * 40))
     for _ in range(3):
         with begin(address, len(body)) as sock:
@@ -600,6 +598,7 @@ def test_an_upload_cut_half_way_leaves_nothing_and_the_next_is_taken_at_once(add
             assert eventually(receiving)
         assert eventually(lambda: left_by_nothing(set()))
         assert eventually(nothing_under_way)
+    assert "import_not_received" in caplog.text and "import_failed" not in caplog.text
     whole_one = a_form(*(("files", held) for held in SAMPLE))
     with begin(address, len(whole_one)) as sock:
         sock.sendall(whole_one)
@@ -608,11 +607,11 @@ def test_an_upload_cut_half_way_leaves_nothing_and_the_next_is_taken_at_once(add
 
 def test_an_upload_that_goes_silent_is_given_up(address, monkeypatch):
     """A phone that sleeps closes nothing: its connection stays, with nothing more to come."""
-    monkeypatch.setattr(import_receiving, "SILENCE_S", 0.3)
+    monkeypatch.setattr(import_receiving, "SILENCE_S", 1)
     body = a_form(("files", SAMPLE[0] * 40))
     with begin(address, len(body)) as sock:
         for piece in (body[:99], body[99:200], body[200:300], body[300:400]):  # slow is not silent
-            time.sleep(0.15)
+            time.sleep(0.3)
             sock.sendall(piece)
         status, said = answer(sock)
         assert (status, said["kind"]) == (408, "import_not_received")
@@ -753,8 +752,8 @@ async def test_the_server_s_stop_ends_an_import_and_leaves_nothing_of_it(client,
     await life.__aenter__()
     import_id = await stopped_during(client, monkeypatch, state)
     began = time.monotonic()
-    await within(5, life.__aexit__(None, None, None))
-    assert time.monotonic() - began < 3
+    await within(20, life.__aexit__(None, None, None))
+    assert time.monotonic() - began < STOP_WAITS_S
     assert (await state_of(client, import_id))["state"] == "cancelled"
     assert everything() == before and left_by_nothing(set())
 

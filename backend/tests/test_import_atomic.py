@@ -394,7 +394,8 @@ def test_an_error_that_comes_once_it_is_written_does_not_take_it_back(monkeypatc
 
 
 @pytest.mark.parametrize("taken", [False, True])
-def test_when_nothing_says_whether_it_was_written_all_is_left_for_the_next_start(monkeypatch, taken):
+@pytest.mark.parametrize("error", [sqlite3.OperationalError("unable to open database file"), MemoryError()])
+def test_when_nothing_says_whether_it_was_written_all_is_left_for_the_next_start(monkeypatch, taken, error):
     prepared, before = staged(), everything()
     pictures = pictures_here()
 
@@ -403,7 +404,7 @@ def test_when_nothing_says_whether_it_was_written_all_is_left_for_the_next_start
 
         def execute(self, sql, *given):
             if Gone.gone:
-                raise sqlite3.OperationalError("unable to open database file")
+                raise error
             if sql == "COMMIT":
                 Gone.gone = True
                 if taken:
@@ -629,6 +630,20 @@ def test_nothing_that_was_left_keeps_the_server_from_starting(monkeypatch, caplo
     assert not left.folder.exists() and pictures_here() == set()
     assert (folders / "aa").exists() and (folders / "a file").exists()
     assert "RuntimeError" in caplog.text and "story" not in caplog.text
+
+
+def test_a_start_that_cannot_look_at_what_was_left_starts_all_the_same(monkeypatch, caplog):
+    left = staged()
+
+    def refused(path):
+        raise PermissionError(13, "Permission denied")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, "iterdir", refused)
+        writing.settle()
+    assert left.folder.exists() and "PermissionError" in caplog.text
+    writing.settle()
+    assert left_by_nothing(set())
 
 
 def test_a_start_that_cannot_ask_the_database_leaves_it_all_for_the_next(monkeypatch):

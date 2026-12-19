@@ -62,7 +62,7 @@ def written(import_id: str) -> dict | None:
     try:
         with home() as here:
             row = here.execute(f"{imports_repo.DONE} WHERE id = ?", (import_id,)).fetchone()
-    except (OSError, sqlite3.Error) as error:
+    except Exception as error:  # noqa: BLE001
         logger.error("whether an import was written could not be read: %s", type(error).__name__)
         raise AppError("Whether this import was written could not be read.", kind=IMPORT_UNSURE) from None
     return imports_repo.to_out(row) if row else None
@@ -73,10 +73,11 @@ def settle() -> None:
     one that was written, the folder alone. Nothing it finds there keeps the server from starting."""
     with _told_and_left("a copy of the database left half written"):
         partial_of(db_path().with_name(BEFORE)).unlink(missing_ok=True)
-    folders = data_dir() / "imports"
-    for folder in [path for path in folders.iterdir() if path.is_dir()] if folders.is_dir() else []:
-        with _told_and_left("the folder of an import"):
-            (clear if written(folder.name) else undo)(folder)
+    with _told_and_left("what imports left"):
+        folders = data_dir() / "imports"
+        for folder in [path for path in folders.iterdir() if path.is_dir()] if folders.is_dir() else []:
+            with _told_and_left("the folder of an import"):
+                (clear if written(folder.name) else undo)(folder)
 
 
 @contextlib.contextmanager
