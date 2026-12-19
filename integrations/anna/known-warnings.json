@@ -1,0 +1,10 @@
+{
+  "warnings": [
+    {
+      "id": "clipboard-read",
+      "all": ["clipboard.readText(", "clipboard-read"],
+      "source": "frontend/src/components/ai/AddAiFlow.tsx:411",
+      "reason": "The self-hosted edition's \"My AIs\" screen offers to paste a key from the clipboard. That screen is never shown in the browser edition, where the host provides the models, but its module is shared and ships in the build."
+    }
+  ]
+}

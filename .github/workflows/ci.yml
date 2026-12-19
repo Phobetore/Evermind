@@ -125,11 +125,15 @@ jobs:
         run: npm run build:anna
 
       # Each build holds its own edition and nothing of the other, and the Anna page leaves the
-      # viewport to the shell around it. Tested with `if`: a `!` before a command is ignored by `set -e`.
+      # viewport and the icon to the shell around it. Tested with `if`: a `!` before a command is
+      # ignored by `set -e`.
       - name: Check the two editions apart
         working-directory: frontend
         run: |
           if grep -q 'name="viewport"' dist-anna/index.html; then echo "dist-anna sets a viewport"; exit 1; fi
+          if grep -q 'rel="icon"' dist-anna/index.html; then echo "dist-anna links an icon"; exit 1; fi
+          if grep -q 'rel="apple-touch-icon"' dist-anna/index.html; then echo "dist-anna links a touch icon"; exit 1; fi
+          if [ -e dist-anna/apple-touch-icon.png ]; then echo "dist-anna carries the touch icon"; exit 1; fi
           if ! grep -q evermind-anna-edition dist-anna/assets/*.js; then echo "dist-anna is not the Anna edition"; exit 1; fi
           if grep -q api/characters dist-anna/assets/*.js; then echo "dist-anna holds the HTTP source"; exit 1; fi
           if grep -q evermind-anna-edition dist/assets/*.js; then echo "dist holds the Anna edition"; exit 1; fi
@@ -228,6 +232,20 @@ jobs:
       - name: Install
         working-directory: frontend
         run: npm ci
+
+      # The package as the platform takes it, checked by our own rules only: no account, no
+      # secret, and none of the platform's tools, which are run by hand before a push.
+      - name: Build the edition
+        working-directory: frontend
+        run: npm run build:anna
+
+      - name: Package tests
+        working-directory: integrations/anna
+        run: node --test
+
+      - name: Check the package
+        working-directory: integrations/anna
+        run: npm run check
 
       - name: Browser
         working-directory: frontend

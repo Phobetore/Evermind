@@ -40,3 +40,7 @@ frontend/dist-e2e/
 # The Anna edition's build, and the one its browser tests run against.
 frontend/dist-anna/
 frontend/dist-anna-e2e/
+# What integrations/anna/pack.mjs lays out (it may carry an application's slug), and what npm
+# would install there.
+integrations/anna/out/
+integrations/anna/node_modules/

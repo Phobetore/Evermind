@@ -1,6 +1,6 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants } from "node:zlib";
@@ -15,13 +15,64 @@ const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const src = (path = "") => fileURLToPath(new URL("./src" + path, import.meta.url));
 
-/** Anna's shell sets the viewport and the colours of the page around the app, and describes the
- *  app itself: the page's own tags would fight it. */
+/** Anna's shell sets the viewport and the colours of the page around the app, describes the app
+ *  itself and shows its icon: the page's own tags would fight it, and the frame has no tab to show
+ *  an icon in. */
 const withoutShellTags: Plugin = {
   name: "evermind-without-shell-tags",
   transformIndexHtml: (html) =>
-    html.replace(/[ \t]*<meta\s+name="(?:viewport|theme-color|description)"[^>]*>\r?\n?/g, ""),
+    html
+      .replace(/[ \t]*<meta\s+name="(?:viewport|theme-color|description)"[^>]*>\r?\n?/g, "")
+      .replace(/[ \t]*<link\s+rel="(?:icon|apple-touch-icon)"[^>]*>\r?\n?/g, ""),
 };
+
+/** What public/ brings that only the icon links named: the first screen still draws the mark and
+ *  its sheet, so the folder is copied, then this is taken out of the package. */
+const ICON_ONLY = ["apple-touch-icon.png"];
+
+function withoutIconFiles(): Plugin {
+  let outDir = "";
+  return {
+    name: "evermind-without-icon-files",
+    apply: "build",
+    configResolved: (config) => {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    // Once public/ is copied in.
+    closeBundle: () => {
+      for (const name of ICON_ONLY) rmSync(join(outDir, name), { force: true });
+    },
+  };
+}
+
+/** The platform's security policy, as one header: Anna serves the edition's page under it. */
+function platformPolicy(): string {
+  const platform = JSON.parse(readFileSync(new URL("../integrations/anna/platform.json", import.meta.url), "utf8")) as {
+    csp: { directives: Record<string, string[]> };
+  };
+  return Object.entries(platform.csp.directives)
+    .map(([directive, sources]) => `${directive} ${sources.join(" ")}`)
+    .join("; ");
+}
+
+/** The browser tests preview the edition under the platform's policy, so that what it would refuse
+ *  there fails here. All but frame.html, the stand-in of the platform's own page around the app's
+ *  frame, which has a policy of its own on the platform and must be free to frame it. Read for this
+ *  edition only: the self-hosted image is built from frontend/ alone. */
+function underPlatformPolicy(): Plugin {
+  const policy = platformPolicy();
+  return {
+    name: "evermind-under-platform-policy",
+    configurePreviewServer: (server) => {
+      server.middlewares.use((request, response, next) => {
+        if (new URL(request.url ?? "/", "http://preview").pathname !== "/frame.html") {
+          response.setHeader("Content-Security-Policy", policy);
+        }
+        next();
+      });
+    },
+  };
+}
 
 /** The built page's main stylesheet, which Vite links in the head. */
 const MAIN_SHEET = /[ \t]*<link rel="stylesheet"[^>]*href="[^"]*assets\/[^"]+\.css"[^>]*>\r?\n?/;
@@ -81,7 +132,7 @@ function brotliCopies(): Plugin {
 
 /** What each edition adds to the build beyond React and Tailwind. Both open on the same first screen. */
 export function editionPlugins(anna: boolean): Plugin[] {
-  return [firstScreenFirst, ...(anna ? [withoutShellTags] : [brotliCopies()])];
+  return [firstScreenFirst, ...(anna ? [withoutShellTags, withoutIconFiles(), underPlatformPolicy()] : [brotliCopies()])];
 }
 
 export default defineConfig(({ mode }) => {

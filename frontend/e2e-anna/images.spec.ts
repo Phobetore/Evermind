@@ -41,7 +41,9 @@ function keptImages(page: Page) {
   return page.evaluate(async (key) => {
     const { entries } = JSON.parse(localStorage.getItem(key)!) as { entries: [string, { value: { type: string; data: string } }][] };
     return Promise.all(entries.filter(([name]) => name.startsWith("media/")).map(async ([, { value }]) => {
-      const bitmap = await createImageBitmap(await (await fetch(`data:${value.type};base64,${value.data}`)).blob());
+      // Decoded here: the platform's policy refuses `fetch` on a data: address, in this page too.
+      const bytes = Uint8Array.from(atob(value.data), (char) => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: value.type }));
       const out = { type: value.type, bytes: atob(value.data).length, width: bitmap.width, height: bitmap.height };
       bitmap.close();
       return out;
@@ -97,7 +99,8 @@ test("where the browser makes no WebP, an image is kept as JPEG over #0f0d12", a
   const pixel = await page.evaluate(async (key) => {
     const { entries } = JSON.parse(localStorage.getItem(key)!) as { entries: [string, { value: { type: string; data: string } }][] };
     const [, { value }] = entries.find(([name]) => name.startsWith("media/"))!;
-    const bitmap = await createImageBitmap(await (await fetch(`data:${value.type};base64,${value.data}`)).blob());
+    const bytes = Uint8Array.from(atob(value.data), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: value.type }));
     const canvas = document.createElement("canvas");
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
