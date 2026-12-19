@@ -29,10 +29,10 @@ when Evermind starts, and a copy of it is kept first, as
   it did there. A way you had changed there comes as one of your own. If you use
   semantic memory, the vectors of what came are worked out afterwards, beside
   what you do, which can take a while for a long story.
-- **Import again whenever you like**: only what is new in the browser edition or
-  has changed there comes. What has changed comes as a copy, beside the one you have. What
-  you deleted here does not come back, unless it has changed there, or a
-  conversation that comes is with that character, that persona or that way.
+- **Import again whenever you like**: only what is new in the browser edition, or
+  has changed there, comes. What has changed comes as a copy, beside the one you
+  have. What you deleted here does not come back, unless it has changed there, or
+  a conversation that comes is with that character, that persona or that way.
 - **While an import is written, a message you send waits for it**, a few seconds
   for tens of thousands of messages. While it is checked, nothing waits.
 - **Evermind keeps your database as it was when you confirmed your last
