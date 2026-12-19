@@ -612,6 +612,34 @@ for (const locale of ["en", "fr", "de", "es"]) {
 }
 
 for (const locale of ["en", "fr", "de", "es"]) {
+  test(`what a corrected fact said before, and the button that puts it back, fit a small phone with very large text, in ${locale}`, async ({ page, request }) => {
+    const { convo, facts } = await withFacts(request, { corrected: true });
+    const corrected = facts.find((f) => f.previous_content)!;
+    await inLocale(page, locale);
+    // Once set, the larger root stays for every load after: it comes last.
+    for (const [width, height, root] of [[390, 844, ""], [320, 640, "32px"]] as const) {
+      await page.setViewportSize({ width, height });
+      if (root) await page.addInitScript(rootAt, root);
+      await page.goto(`/#/chat/${convo.id}`);
+      // The address may be the same as before: only a reload runs the larger root.
+      await page.reload();
+      await expect(page.locator("textarea").first()).toBeVisible();
+      const panel = await openPanel(page, locale);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(root || "16px");
+      await panel.getByRole("button", { name: said("correctedBadge", { number: corrected.corrected_at! + 1 }, locale), exact: true }).click();
+      const back = panel.getByRole("button", { name: said("putBack", undefined, locale), exact: true });
+      await expect(back).toBeVisible();
+      await back.scrollIntoViewIfNeeded();
+      // The panel scrolls, taller than the screen: every text in it reads as hidden by that box.
+      // What runs out of its button, or a word broken, is found before the search reaches it.
+      const found = (await misfits(page, "[data-fact-before]", { words: true, syllables: true }))
+        .filter((line) => !line.endsWith("are hidden by their box"));
+      expect(found, `at ${width}px${root && ` with a ${root} root`} in ${locale}`).toEqual([]);
+    }
+  });
+}
+
+for (const locale of ["en", "fr", "de", "es"]) {
   // A placeholder cannot be scrolled: what its box has no room for is never read.
   test(`the box a fact is added in says what it is for whole, its button under it on a small phone with very large text, in ${locale}`, async ({ page, request }) => {
     const convo = await makeConversation(request);
