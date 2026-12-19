@@ -6,6 +6,7 @@ import type { Step } from "../steps";
 import { beatsStep } from "./beats";
 import { catalogStep } from "./catalog";
 import { contentLengthStep } from "./contentLength";
+import { firstWordStep } from "./firstWord";
 import { leaveStreamStep } from "./leaveStream";
 import { maxTokensStep } from "./maxTokens";
 import { offlineWriteStep } from "./offlineWrite";
@@ -21,7 +22,7 @@ import { turnReadoutStep } from "./turnReadout";
 import { usageVsEstimateStep } from "./usageVsEstimate";
 
 export const measureSteps = (): Step[] => [
-  catalogStep, thinkingStep, systemUnitStep, contentLengthStep, maxTokensStep, overWindowStep, quotaShapeStep, leaveStreamStep,
+  catalogStep, thinkingStep, firstWordStep, systemUnitStep, contentLengthStep, maxTokensStep, overWindowStep, quotaShapeStep, leaveStreamStep,
   turnReadoutStep, sessionWatchStep, stopWatchStep, sendAtStep, usageVsEstimateStep, storageStep, timingsStep, beatsStep,
   offlineWriteStep,
 ];

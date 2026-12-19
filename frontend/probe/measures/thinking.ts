@@ -1,8 +1,6 @@
-/** Which shape of `thinking` turns a model's thinking off, in a session's turn and in a plain call;
- *  which tools a turn is granted; and how long a model left to think in a large place says nothing
- *  before its first word, which the edition reads as a lost connection past `QUIET_MS`. */
-import type { AnnaHost, Thinking } from "@/data/anna/host";
-import { COMPLETE_MAX, QUIET_MS } from "@/data/anna/model";
+/** Which shape of `thinking` turns a model's thinking off, in a session's turn and in a plain call,
+ *  and which tools a turn is granted. */
+import type { AnnaHost, Catalog, CatalogEntry, Thinking } from "@/data/anna/host";
 import type { ModelStep } from "../guard";
 import {
   canStopThinking, cheapest, hint, inSession, modelFor, readTurn, refusalOf, thinkingFields, thinkingSaid, tokensOf,
@@ -10,8 +8,6 @@ import {
 } from "./shared";
 
 export const ONE_WORD = "Answer with one word.";
-/** The answer is short, the way to it is not: a model that thinks takes its time over it. */
-export const PUZZLE = "Work out 17 times 23 in your head, then answer with the number only.";
 /** Each shape the platform documents for turning thinking off, the edition's first, and none at all. */
 export const SHAPES: { shape: string; thinking?: Thinking }[] = [
   { shape: "false", thinking: false },
@@ -22,12 +18,13 @@ export const SHAPES: { shape: string; thinking?: Thinking }[] = [
 /** A plain call takes the edition's shape, and none. */
 export const PLAIN = [SHAPES[0], SHAPES[3]];
 export const SMALL = 200;
-/** The room the edition gives a model that thinks. */
-export const LARGE = COMPLETE_MAX;
 
 const asked = (thinking?: Thinking) => (thinking === undefined ? {} : { thinking });
 
-function turnFound(read: TurnRead) {
+/** The cheapest model that can stop thinking. */
+export const cheapestStoppable = (catalog: Catalog): CatalogEntry | null => cheapest(catalog.models.filter(canStopThinking));
+
+export function turnFound(read: TurnRead) {
   return {
     granted_tools: read.meta?.granted_tools ?? null,
     ...thinkingSaid(read),
@@ -54,14 +51,13 @@ async function plainCall(host: AnnaHost, model: string, shape: (typeof SHAPES)[n
 
 export const thinkingStep: ModelStep = {
   name: "thinking",
-  input: "Model (default: the cheapest that can stop thinking)",
+  input: "Model (default: cheapest)",
   spends: (catalog, input) => {
-    const model = modelFor(catalog, input, () => cheapest(catalog.models.filter(canStopThinking)));
+    const model = modelFor(catalog, input, () => cheapestStoppable(catalog));
     if (model === null) return null;
     return [
       ...SHAPES.map(() => ({ model, input: tokensOf(ONE_WORD), maxTokens: SMALL, session: true })),
       ...PLAIN.map(() => ({ model, input: tokensOf(ONE_WORD), maxTokens: SMALL })),
-      { model, input: tokensOf(PUZZLE), maxTokens: LARGE, session: true },
     ];
   },
   run: async (host, { spends }) => {
@@ -78,14 +74,6 @@ export const thinkingStep: ModelStep = {
     }
     const completes = [];
     for (const shape of PLAIN) completes.push(await plainCall(host, model, shape));
-    const largePlace = await inSession(host, async (session) => {
-      const read = await readTurn(host, { app_session_uuid: session, content: PUZZLE, maxTokens: LARGE, modelPreferences: hint(model) });
-      return {
-        maxTokens: LARGE, quietMs: QUIET_MS,
-        firstFrameMs: read.firstFrameMs, firstTextMs: read.firstTextMs, longestQuietMs: read.longestQuietMs,
-        ...turnFound(read),
-      };
-    });
-    return { model, turns, completes, largePlace };
+    return { model, turns, completes };
   },
 };

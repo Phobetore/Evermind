@@ -156,7 +156,7 @@ describe("the measures", () => {
   test("the buttons are there, after the first ones, in the order the measures are taken", async () => {
     const { board } = await opened();
     expect(board.rows.map((row) => row.name).slice(6)).toEqual([
-      "catalog", "thinking", "systemUnit", "contentLength", "maxTokens", "overWindow", "quotaShape", "leaveStream",
+      "catalog", "thinking", "firstWord", "systemUnit", "contentLength", "maxTokens", "overWindow", "quotaShape", "leaveStream",
       "turnReadout", "sessionWatch", "Stop the watch", "sendAt", "usageVsEstimate", "storage", "timings", "beats", "offlineWrite",
     ]);
   });
@@ -193,18 +193,24 @@ describe("the measures", () => {
     });
   });
 
-  test("thinking tries each shape in a session's turn and in a plain call, then a large place, on the cheapest model that can stop", async () => {
-    const { store, run, counted, args, result, sessionsLeft, written } = await opened();
+  test("thinking tries each shape in a session's turn and in a plain call, on the cheapest model that can stop", async () => {
+    const { store, run, counted, args, result, sessionsLeft, written, board, records } = await opened();
     const usage = { prompt: 20, completion: 2 };
     store.model.answer("complete", () => quick({ usage: { ...usage, reasoning: 0 } }));
-    // The turn given a large place thinks thirty seconds before its first word.
-    store.model.queue("run", ...[1, 2, 3, 4].map(() => quick({ usage })), quick({ firstAfter: 30 * SECOND, reasons: true }));
+    store.model.queue("run", ...[1, 2, 3, 4].map(() => quick({ usage })));
     await run("thinking");
-    expect(counted()).toEqual({ create: 5, run: 5, delete: 5, complete: 2 });
+    // Four turns of 200 and two plain calls of 200, at most 2,000 sent each turn: nothing more priced.
+    const [, cheap] = listing().models;
+    const price = cheap.pricing as { inputCU: number; outputCU: number };
+    const turn = 2_000 * price.inputCU + 200 * price.outputCU;
+    const plainCall = 7 * price.inputCU + 200 * price.outputCU;
+    expect(records().find((r) => r.step === "thinking" && r.state === "asked").shown).toBeCloseTo(((4 * turn + 2 * plainCall) / 1e6) * 1.5);
+    expect(board.rows.find((row) => row.name === "thinking")?.state).toBe("done");
+    expect(counted()).toEqual({ create: 4, run: 4, delete: 4, complete: 2 });
     expect(sessionsLeft()).toBe(0);
     const turns = args("run");
-    expect(turns.map((turn) => ("thinking" in turn ? turn.thinking : "nothing"))).toEqual([false, { enabled: false }, { effort: "none" }, "nothing", "nothing"]);
-    expect(turns.map((turn) => turn.maxTokens)).toEqual([200, 200, 200, 200, 8_192]);
+    expect(turns.map((turn) => ("thinking" in turn ? turn.thinking : "nothing"))).toEqual([false, { enabled: false }, { effort: "none" }, "nothing"]);
+    expect(turns.map((turn) => turn.maxTokens)).toEqual([200, 200, 200, 200]);
     // Every turn through the door: text only, on the model picked.
     expect(turns.every((turn) => JSON.stringify(turn.allowed_tools) === "[]")).toBe(true);
     expect(turns.every((turn) => JSON.stringify(turn.modelPreferences) === JSON.stringify({ hints: [{ name: "think-cheap" }] }))).toBe(true);
@@ -225,11 +231,27 @@ describe("the measures", () => {
       { shape: "false", thinking: null, requested: null, effective: null, reason: null, usage: { inputTokens: 20, outputTokens: 2, reasoningTokens: 0 }, stopReason: "endTurn", refused: null },
       { shape: "nothing", thinking: null, requested: null, effective: null, reason: null, usage: { inputTokens: 20, outputTokens: 2, reasoningTokens: 0 }, stopReason: "endTurn", refused: null },
     ]);
-    expect(found.largePlace).toMatchObject({
-      maxTokens: 8_192, quietMs: 120_000, effective: { enabled: true }, firstTextMs: 30 * SECOND, stop_reason: "endTurn", refused: null,
-    });
-    expect(found.largePlace.longestQuietMs).toBe(30 * SECOND);
+    expect(found).not.toHaveProperty("largePlace");
     expect(written.filter((key) => !key.startsWith("probe/"))).toEqual([]);
+  });
+
+  test("firstWord gives a model left to think a large place, once, and times how long it says nothing", async () => {
+    const { store, run, counted, args, result, sessionsLeft, records } = await opened();
+    // It thinks thirty seconds before its first word.
+    store.model.queue("run", quick({ firstAfter: 30 * SECOND, reasons: true }));
+    await run("firstWord");
+    // One turn: at most 2,000 sent at 10 a million, 8,192 written at 40, times 1.5.
+    expect(records().find((r) => r.step === "firstWord" && r.state === "asked").shown).toBeCloseTo(((2_000 * 10 + 8_192 * 40) / 1e6) * 1.5);
+    expect(counted()).toEqual({ create: 1, run: 1, delete: 1 });
+    expect(sessionsLeft()).toBe(0);
+    const [turn] = args("run");
+    expect(turn).toMatchObject({ maxTokens: 8_192, modelPreferences: { hints: [{ name: "think-cheap" }] } });
+    expect(turn).not.toHaveProperty("thinking");
+    const found = result("firstWord");
+    expect(found).toMatchObject({
+      model: "think-cheap", maxTokens: 8_192, quietMs: 120_000, effective: { enabled: true }, firstTextMs: 30 * SECOND,
+      longestQuietMs: 30 * SECOND, stop_reason: "endTurn", refused: null,
+    });
   });
 
   test("thinking records a shape the host refuses, and goes on with the next", async () => {
@@ -237,7 +259,7 @@ describe("the measures", () => {
     store.model.answer("run", () => quick());
     store.model.queue("run", quick(), quick(), quick({ fail: { code: "APP_INVALID_REQUEST", message: "thinking.effort must be one of", after: -1 } }));
     await run("thinking", "qwen3.8-flash");
-    expect(counted()).toEqual({ create: 5, run: 5, delete: 5, complete: 2 });
+    expect(counted()).toEqual({ create: 4, run: 4, delete: 4, complete: 2 });
     expect(sessionsLeft()).toBe(0);
     const found = result("thinking");
     expect(found.model).toBe("qwen3.8-flash");
@@ -447,7 +469,7 @@ describe("the measures", () => {
     store.model.answer("run", () => quick());
     await press("catalog");
     await press("systemUnit");
-    for (const name of ["thinking", "contentLength", "maxTokens", "overWindow", "leaveStream"]) await run(name);
+    for (const name of ["thinking", "firstWord", "contentLength", "maxTokens", "overWindow", "leaveStream"]) await run(name);
     for (const name of ["storage", "beats", "offlineWrite"]) await press(name);
     expect(written.length).toBeGreaterThan(10);
     expect(written.filter((key) => !key.startsWith("probe/"))).toEqual([]);
