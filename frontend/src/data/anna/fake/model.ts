@@ -1,4 +1,4 @@
-import { SYSTEM_MAX, type Frame, type LlmFrame, type LlmRequest, type RunState, type TaskComplete } from "../host";
+import { SYSTEM_MAX, type Catalog, type Frame, type LlmAnswer, type LlmFrame, type LlmRequest, type RunState, type TaskComplete } from "../host";
 
 /** What the host's models do in a test, as the platform was measured to do it: a turn runs by the
  *  host's clock whether a window reads it or not, its frames can be read back for a while after
@@ -23,6 +23,8 @@ export type Script = {
    *  the host writes on to the end. */
   fail?: { code: string; message?: string; after: number };
   usage?: { prompt: number; completion: number; reasoning?: number };
+  /** The Energy the host says it took, for a completion or a stream: a turn's never says it. */
+  credits?: number;
   /** Pieces still written after a cancel; `cancelLag` by default. */
   afterCancel?: number;
   /** The model the host says it served; the hint asked for, or `SERVED`, by default. */
@@ -70,6 +72,8 @@ type Session = { window: string; system: string; revoked: boolean; at: number; l
 type Dated = { seq: number; t: number; payload: Frame; done: boolean };
 type Started = { id: string; at: number; script: RunRecord["script"]; served: string };
 
+/** What the host adds to a turn's count, in a unit it never says: no Energy, whatever it looks like. */
+const ESTIMATED = 0.0123;
 /** The model a host serves when the call names none. */
 export const SERVED = "fake-default";
 /** Documented: past about 48 KB of text, the last frame of a stream leaves the text out. */
@@ -81,6 +85,19 @@ const FRAME_CALLS_A_MINUTE = 30;
  *  plain string, newest last). */
 const HISTORY_MOST = 200;
 const FORBIDDEN = ["<system>", "</system>", "<safety"];
+
+const perMillion = (inputCU: number, outputCU: number) => ({ unit: "per_million_tokens", inputCU, outputCU });
+/** The host's list, shaped as it was seen: one model the hint asks for, the one served to a call that
+ *  names none, one that takes nothing, and a medium, priced in a unit of its own. */
+const CATALOG: Catalog = {
+  models: [
+    { modelName: "qwen3.8-flash", displayName: "Qwen 3.8 Flash", isPlatformDefault: true, pricing: perMillion(129, 405) },
+    { modelName: SERVED, displayName: "Fake Default", pricing: perMillion(200, 800) },
+    { modelName: "fake-free", displayName: "Fake Free", pricing: perMillion(0, 0) },
+    { modelName: "fake-image", displayName: "Fake Image", serviceTypes: ["image_gen"], pricing: { unit: "per_image", cuPerImage: 40 } },
+  ],
+  quota: { remainingCU: 1000 },
+};
 
 /** What the platform throws for a model call: an object with a code and a message. */
 export class ModelError extends Error {
@@ -137,6 +154,7 @@ export class FakeModel {
   sessions = new Map<string, Session>();
 
   private closedAt = new Map<string, number>();
+  private catalog = CATALOG;
   private queues: Record<ModelCall, Script[]> = { run: [], complete: [], stream: [] };
   private answers: Partial<Record<ModelCall, (ask: Ask) => Script>> = {};
   private frameCalls: number[] = [];
@@ -154,6 +172,11 @@ export class FakeModel {
    *  get their own, whatever the order they come in. */
   answer(kind: ModelCall, fn: (ask: Ask) => Script): void {
     this.answers[kind] = fn;
+  }
+
+  /** The list the host gives from now on; with no `quota`, it says nothing of what is left. */
+  setCatalog(catalog: Catalog): void {
+    this.catalog = catalog;
   }
 
   /** The next calls of this kind answer these scripts, in order; then `answer`, then `fallback`. */
@@ -240,7 +263,7 @@ export class FakeModel {
       const done: TaskComplete = {
         status, model: served, provider: "fake", stop_reason: stop, truncated: stop === "maxTokens",
         max_output_tokens: run.maxTokens ?? undefined,
-        token_usage: { total_prompt_tokens: s.usage?.prompt ?? 0, total_completion_tokens: s.usage?.completion ?? 0 },
+        token_usage: { total_prompt_tokens: s.usage?.prompt ?? 0, total_completion_tokens: s.usage?.completion ?? 0, total_estimated_cost: ESTIMATED },
       };
       return { event: "sse", ...ids, choices: [{ delta: { task_complete: done } }] };
     };
@@ -296,6 +319,8 @@ export class FakeModel {
   /** What the host does with a call, at once. A completion answers once its model is done. */
   apply(call: string, args: Record<string, unknown>, window: string): unknown {
     const now = this.now();
+    // As it would come over the wire: what one page does to its answer reaches no other.
+    if (call === "catalog") return JSON.parse(JSON.stringify(this.catalog));
     if (call === "session") {
       const system = String(args.system_prompt ?? "");
       const lower = system.toLowerCase();
@@ -416,14 +441,14 @@ export class FakeModel {
   }
 
   /** The answer of a completion, once its model is done: its text, or its failure. */
-  completed(id: string): { content: { type: "text"; text: string }; model: string; stopReason: string; usage: object } {
+  completed(id: string): LlmAnswer {
     const started = this.started.get(id);
     if (!started) throw new ModelError("not_found");
     const s = started.script;
     if (s.fail) throw refusal(s.fail.code, s.fail.message);
     return {
       content: { type: "text", text: s.pieces.join("") }, model: started.served, stopReason: s.stop ?? "endTurn",
-      usage: usageOf(s),
+      usage: usageOf(s), ...(s.credits === undefined ? {} : { _meta: creditsOf(s) }),
     };
   }
 
@@ -448,7 +473,9 @@ export class FakeModel {
         t: end,
         frame: {
           event: "complete", model: started.served, stopReason: s.stop ?? "endTurn", usage: usageOf(s),
-          ...(omitted ? { _meta: { textOmitted: true, textLength: text.length } } : { content: { type: "text", text } }),
+          ...(omitted ? {} : { content: { type: "text", text } }),
+          ...(omitted || s.credits !== undefined
+            ? { _meta: { ...creditsOf(s), ...(omitted ? { textOmitted: true, textLength: text.length } : {}) } } : {}),
         },
       });
     }
@@ -464,7 +491,7 @@ export class FakeModel {
       sessionMaxMs: this.sessionMaxMs, cancelLag: this.cancelLag,
       fallback: this.fallback, runs: this.runs, completions: this.completions, streams: this.streams,
       sessions: [...this.sessions], closedAt: [...this.closedAt], queues: this.queues,
-      frameCalls: this.frameCalls, started: [...this.started],
+      frameCalls: this.frameCalls, started: [...this.started], catalog: this.catalog,
     };
   }
 
@@ -483,6 +510,7 @@ export class FakeModel {
     this.queues = d.queues;
     this.frameCalls = d.frameCalls;
     this.started = new Map(d.started);
+    this.catalog = d.catalog ?? CATALOG;
     // A live read waiting for its next frame looks again: another page may have cancelled its turn.
     this.change?.wake();
     this.change = null;
@@ -494,8 +522,10 @@ export type ModelDump = {
   fallback: Script;
   runs: RunRecord[]; completions: LlmRecord[]; streams: LlmRecord[];
   sessions: [string, Session][]; closedAt: [string, number][]; queues: Record<ModelCall, Script[]>;
-  frameCalls: number[]; started: [string, Started][];
+  frameCalls: number[]; started: [string, Started][]; catalog?: Catalog;
 };
+
+const creditsOf = (s: Script) => (s.credits === undefined ? {} : { quotaConsumed: s.credits });
 
 function usageOf(s: Script) {
   return {

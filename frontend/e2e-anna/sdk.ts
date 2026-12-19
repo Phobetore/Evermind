@@ -1,7 +1,8 @@
 import type { Script } from "../src/data/anna/fake/model";
+import type { Catalog } from "../src/data/anna/host";
 import { sdkOf } from "../src/data/anna/fake/sdk";
 import { FakeHost, FakeStore } from "../src/data/anna/fake/store";
-import { AHEAD, CLOSED, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
+import { AHEAD, CATALOG, CLOSED, KEEP, LOCALE, MODEL, STORE, WINDOW } from "./keys";
 
 // The platform's SDK as this suite serves it, at the address the edition imports it from. The
 // store and the host's models live in the page's localStorage: Anna keeps them on its servers,
@@ -65,6 +66,8 @@ await change(() => {
     framesKeptMs?: number; sessionsKeptMs?: number; sessionIdleMs?: number; sessionMaxMs?: number; cancelLag?: number;
   }>(KEEP);
   if (keep) Object.assign(store.model, keep);
+  const catalog = written<Catalog>(CATALOG);
+  if (catalog) store.model.setCatalog(catalog);
   const scripts = written<{ run?: Script[]; complete?: Script[]; stream?: Script[]; fallback?: Script }>(MODEL);
   if (scripts) {
     for (const kind of ["run", "complete", "stream"] as const) store.model.queue(kind, ...(scripts[kind] ?? []));

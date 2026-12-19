@@ -8,6 +8,8 @@ export const MODEL = "anna-e2e:model";
 /** How long the stand-in keeps a turn's frames and a session:
  *  `{ framesKeptMs?, sessionsKeptMs?, sessionIdleMs?, sessionMaxMs?, cancelLag? }`. */
 export const KEEP = "anna-e2e:keep";
+/** The list of models the stand-in gives, in place of its own: `{ models, quota? }`. */
+export const CATALOG = "anna-e2e:catalog";
 /** Ms the server's clock is ahead of the page's. */
 export const AHEAD = "anna-e2e:ahead";
 /** Before the id of a window whose page went: when it did, by the server's clock, until a tab notes it

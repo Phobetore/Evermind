@@ -17,7 +17,8 @@ export interface AnnaStorage {
 export type TaskComplete = {
   status?: string; model?: string; provider?: string; stop_reason?: string; truncated?: boolean;
   max_output_tokens?: number;
-  token_usage?: { total_prompt_tokens?: number; total_completion_tokens?: number };
+  /** `total_estimated_cost`: seen in what the host sends, its unit never measured: read by nothing. */
+  token_usage?: { total_prompt_tokens?: number; total_completion_tokens?: number; total_estimated_cost?: unknown };
 };
 
 /** A frame as the host hands it, from a live turn or from `frames`. */
@@ -68,17 +69,36 @@ export type LlmRequest = {
   thinking?: Thinking; temperature?: number;
 };
 export type LlmUsage = { inputTokens?: number; outputTokens?: number; reasoningTokens?: number };
-export type LlmAnswer = { content: { type: "text"; text: string }; model?: string; stopReason?: string; usage?: LlmUsage };
+/** `quotaConsumed`: the Energy the host took for the call, measured on a call answered whole and
+ *  documented for a stream's last frame. A session's turn never says it. */
+export type LlmMeta = { quotaConsumed?: number };
+export type LlmAnswer = {
+  content: { type: "text"; text: string }; model?: string; stopReason?: string; usage?: LlmUsage; _meta?: LlmMeta;
+};
 export type LlmFrame =
   | { event: "model_token"; text: string }
-  | ({ event: "complete" } & Partial<LlmAnswer> & { _meta?: { textOmitted?: boolean; textLength?: number } })
+  | ({ event: "complete" } & Partial<LlmAnswer> & { _meta?: LlmMeta & { textOmitted?: boolean; textLength?: number } })
   | { event: "error"; message?: string; code?: string };
+
+/** A model of the host's list, as far as it was seen. `pricing` says its own unit: media are priced
+ *  by the image or by the second, beside the models that write. */
+export type CatalogEntry = {
+  modelName: string; displayName?: string; serviceTypes?: string[]; isUserPreferred?: boolean; isPlatformDefault?: boolean;
+  capabilities?: {
+    contextLength?: number; maxOutputTokens?: number; supportsVision?: boolean; thinking?: { supported?: boolean };
+  };
+  pricing?: Record<string, unknown>;
+};
+/** The host's models and what is left of the person's Energy, when it says it. */
+export type Catalog = { models: CatalogEntry[]; quota?: { remainingCU?: number } };
 
 export interface AnnaLlm {
   /** `mark`: the storage key of the mark this call goes under, null for one that has none. The SDK
    *  never receives it; a fake host hands it to its hooks. */
   complete(a: LlmRequest, mark: string | null): Promise<LlmAnswer>;
   stream(a: LlmRequest, signal: AbortSignal, mark: string | null): AsyncIterable<LlmFrame>;
+  /** Refused by a version of the platform that has no such list, or that does not give it here. */
+  catalog(): Promise<Catalog>;
 }
 
 export interface AnnaHost {
@@ -131,6 +151,8 @@ export interface Runtime {
   readonly llm: {
     complete(a: object): Promise<LlmAnswer>;
     stream(a: object, options?: object): AsyncIterable<LlmFrame>;
+    /** Absent from a version of the platform that has no list of its models. */
+    catalog?(a: object): Promise<Catalog>;
   };
 }
 
@@ -181,11 +203,11 @@ async function* stopped<T>(frames: AsyncIterable<T>, signal: AbortSignal): Async
   }
 }
 
-/** What every call to a session meets on a version of the platform that has none: the code the
- *  platform gives a method an older host does not have. */
-const NO_SESSIONS = "not_implemented";
+/** What a call meets on a version of the platform that has no such thing: the code the platform gives
+ *  a method an older host does not have. */
+const missing = (what: string) => Object.assign(new Error(`This host has no ${what}.`), { code: "not_implemented" });
 
-const noSessions = () => Object.assign(new Error("This host has no agent sessions."), { code: NO_SESSIONS });
+const noSessions = () => missing("agent sessions");
 
 /** The sessions of a version of the platform that has none: each call refused, as it would be. */
 const without: NonNullable<Runtime["agent"]>["session"] = {
@@ -230,6 +252,10 @@ export function hostOf(anna: Runtime): AnnaHost {
     llm: {
       complete: (a) => anna.llm.complete(a),
       stream: (a, signal) => stopped(anna.llm.stream(a, { signal }), signal),
+      catalog: async () => {
+        if (!anna.llm.catalog) throw missing("list of models");
+        return anna.llm.catalog({});
+      },
     },
   };
 }

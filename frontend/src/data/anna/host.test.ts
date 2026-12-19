@@ -118,6 +118,13 @@ describe("the host over the platform's SDK", () => {
     expect(seen).toEqual([null, null, "strm_1", "strm_1"]);
   });
 
+  test("the list of models is asked for whole, and refused by a version of the platform that has none", async () => {
+    const sdk = sdkOf(new FakeHost(new FakeStore()));
+    expect(await hostOf(sdk).llm.catalog()).toMatchObject({ models: expect.any(Array), quota: { remainingCU: 1000 } });
+    expect(sdk.calls).toEqual([{ name: "catalog", args: {}, options: undefined }]);
+    await expect(hostOf({ ...sdk, llm: { ...sdk.llm, catalog: undefined } }).llm.catalog()).rejects.toMatchObject({ code: "not_implemented" });
+  });
+
   /** A runtime whose `llm.stream` gives what `frames` says, and notes the options it was given. */
   function streaming(frames: () => AsyncIterator<LlmFrame>) {
     const sdk = sdkOf(new FakeHost(new FakeStore()));

@@ -34,6 +34,7 @@ export function sdkOf(host: FakeHost): Runtime & {
       complete: noted("complete", (a: LlmRequest) => host.llm.complete(a, null)),
       stream: noted("stream", (a: LlmRequest, options?: unknown) =>
         host.llm.stream(a, (options as { signal?: AbortSignal } | undefined)?.signal ?? new AbortController().signal, null)),
+      catalog: noted("catalog", () => host.llm.catalog()),
     },
   };
 }
