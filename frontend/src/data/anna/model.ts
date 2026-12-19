@@ -1,10 +1,11 @@
+import { isRecord } from "@/engine/llmJson";
 import { replyCeiling } from "@/engine/reserve";
 import { STOPPED_FOR_LENGTH, whyUnwritten } from "@/engine/service";
 import { estimateTokens } from "@/engine/tokens";
 import { DataError } from "../errors";
 import {
   connect, type AnnaHost, type Frame, type HistoryMessage, type LlmFrame, type LlmMessage, type LlmMeta, type LlmRequest,
-  type LlmUsage, type RunState, type TaskComplete, type Thinking,
+  type LlmUsage, type Meta, type RunState, type TaskComplete, type Thinking,
 } from "./host";
 import { marginFor, thinkingAllowance, type ModelRow } from "./learning";
 import { WholeCharacters, wellFormed } from "./whole";
@@ -96,8 +97,10 @@ export const HISTORY_LIMIT = 10;
 export { STOPPED_FOR_LENGTH };
 
 /** What the host counted of a call. `credits`: the Energy it says it took, which no session's turn
- *  says. */
-export type Usage = { input: number | null; output: number | null; reasoning: number | null; credits: number | null };
+ *  says. `said`: all it said of the call's count, as it came, for whoever keeps it; never read. */
+export type Usage = {
+  input: number | null; output: number | null; reasoning: number | null; credits: number | null; said: Meta | null;
+};
 
 /** What a turn or a stream gives, in order: its words, what the host says of it, then its end or
  *  its failure. Words that came before a failure stay the reply's. */
@@ -121,7 +124,7 @@ export type PlainCall = {
   system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null; reasons?: boolean;
 };
 
-export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, credits: null };
+export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, credits: null, said: null };
 
 /** The host's words for how a model stopped, in the server's: what the rules after this read. A
  *  word the server has none for stays as the host wrote it. */
@@ -309,7 +312,10 @@ class Reading {
   private complete(done: TaskComplete): void {
     this.stop = stopOf(done.stop_reason, done.truncated === true);
     const usage = done.token_usage;
-    this.usage = { ...NO_USAGE, input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens) };
+    this.usage = {
+      ...NO_USAGE, input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens),
+      said: isRecord(usage) ? usage : null,
+    };
     if (typeof done.model === "string" && done.model) this.model = done.model;
   }
 
@@ -588,6 +594,7 @@ export const amount = (value: unknown) => (typeof value === "number" && Number.i
 const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage => ({
   input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: count(usage?.reasoningTokens),
   credits: amount(_meta?.quotaConsumed),
+  said: isRecord(usage) || isRecord(_meta) ? { ...usage, ...(_meta ? { _meta } : {}) } : null,
 });
 
 /** A plain call answered whole. A failure throws its kind; a call whose answer was lost cannot be

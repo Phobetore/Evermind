@@ -54,10 +54,11 @@ describe("what a model takes", () => {
       ...unpriced.map(([modelName, pricing]) => ({ modelName, displayName: `The ${modelName}`, pricing })),
       { modelName: "beside", pricing: perMillion(0.5, 2.25) },
       { modelName: "under", pricing: { per_million_tokens: { inputCU: 0.5, outputCU: 2.25 } } },
+      { modelName: "ticked", pricing: { per_million_tokens: true, inputCU: 0.5, outputCU: 2.25 } },
     ));
     // Priced at nothing it could be wrong about, its name kept all the same.
     for (const [name] of unpriced) expect(await p.priceOf(name), name).toEqual({ price_in: null, price_out: null, name: `The ${name}` });
-    for (const name of ["beside", "under"]) expect(await p.priceOf(name), name).toEqual({ price_in: 0.5, price_out: 2.25, name: null });
+    for (const name of ["beside", "under", "ticked"]) expect(await p.priceOf(name), name).toEqual({ price_in: 0.5, price_out: 2.25, name: null });
   });
 
   test("what of the list is no model is passed over", async () => {
@@ -94,12 +95,41 @@ describe("when the list is read", () => {
     const p = await page();
     await Promise.all([p.priceOf("qwen3.8-flash"), p.priceOf("fake-free"), p.quotaOf()]);
     expect(p.asked()).toBe(1);
-    await vi.advanceTimersByTimeAsync(p.CATALOG_FRESH_MS - SECOND);
+    await vi.advanceTimersByTimeAsync(60 * MINUTE - SECOND);
     await p.priceOf("qwen3.8-flash");
     expect(p.asked()).toBe(1);
     p.store.model.setCatalog(listing({ modelName: "qwen3.8-flash", pricing: perMillion(130, 410) }));
     await vi.advanceTimersByTimeAsync(SECOND);
+    // What was kept at once, and what is new once it is there.
+    expect(await p.priceOf("qwen3.8-flash")).toMatchObject({ price_in: 129, price_out: 405 });
+    await vi.advanceTimersByTimeAsync(SECOND);
     expect(await p.priceOf("qwen3.8-flash")).toMatchObject({ price_in: 130, price_out: 410 });
+    expect(p.asked()).toBe(2);
+  });
+
+  test("a list kept holds nobody up though the host no longer answers", async () => {
+    const p = await page();
+    await p.priceOf("qwen3.8-flash");
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    p.host.beforeCall = () => new Promise(() => {});
+    const at = Date.now();
+    expect(await p.priceOf("qwen3.8-flash")).toMatchObject({ price_in: 129 });
+    expect(await p.quotaOf()).toEqual({ remainingCU: 1000 });
+    expect(Date.now()).toBe(at);
+  });
+
+  test("the hour is the page's own, whatever becomes of the device's clock", async () => {
+    const p = await page();
+    await p.priceOf("qwen3.8-flash");
+    for (const skew of [48 * 60 * MINUTE, -48 * 60 * MINUTE]) {
+      p.host.skew = skew;
+      await p.priceOf("qwen3.8-flash");
+      await vi.advanceTimersByTimeAsync(SECOND);
+    }
+    expect(p.asked()).toBe(1);
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    await p.priceOf("qwen3.8-flash");
+    await vi.advanceTimersByTimeAsync(SECOND);
     expect(p.asked()).toBe(2);
   });
 
@@ -108,7 +138,7 @@ describe("when the list is read", () => {
     p.host.failNext("catalog", "permission_denied");
     expect(await p.priceOf("qwen3.8-flash")).toBeNull();
     expect(await p.quotaOf()).toBeNull();
-    await vi.advanceTimersByTimeAsync(p.CATALOG_RETRY_MS - SECOND);
+    await vi.advanceTimersByTimeAsync(MINUTE - SECOND);
     expect(await p.priceOf("qwen3.8-flash")).toBeNull();
     expect(p.asked()).toBe(1);
     await vi.advanceTimersByTimeAsync(SECOND);
@@ -121,7 +151,9 @@ describe("when the list is read", () => {
     await p.priceOf("qwen3.8-flash");
     for (const got of [null, "models", {}, { models: {} }]) {
       p.store.model.setCatalog(got as never);
-      await vi.advanceTimersByTimeAsync(p.CATALOG_FRESH_MS);
+      await vi.advanceTimersByTimeAsync(60 * MINUTE);
+      await p.priceOf("qwen3.8-flash");
+      await vi.advanceTimersByTimeAsync(SECOND);
       expect(await p.priceOf("qwen3.8-flash"), JSON.stringify(got)).toMatchObject({ price_in: 129 });
       expect(await p.quotaOf()).toEqual({ remainingCU: 1000 });
     }
@@ -133,7 +165,7 @@ describe("when the list is read", () => {
     p.host.beforeCall = () => new Promise(() => {});
     let got: unknown = "waiting";
     void p.priceOf("qwen3.8-flash").then((price) => (got = price));
-    await vi.advanceTimersByTimeAsync(p.CATALOG_WAIT_MS - SECOND);
+    await vi.advanceTimersByTimeAsync(29 * SECOND);
     expect(got).toBe("waiting");
     await vi.advanceTimersByTimeAsync(SECOND);
     expect(got).toBeNull();
@@ -145,6 +177,5 @@ describe("when the list is read", () => {
     const sdk = sdkOf(new FakeHost(new FakeStore()));
     platform.useHost(platform.hostOf({ ...sdk, llm: { ...sdk.llm, catalog: undefined } }));
     expect(await p.priceOf("qwen3.8-flash")).toBeNull();
-    expect(MINUTE).toBe(p.CATALOG_RETRY_MS);
   });
 });

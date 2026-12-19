@@ -1,6 +1,7 @@
 /** The host's list of its models: what each takes of the person's Energy, and what is left of it.
- *  Read through one door, once an hour at most, and only by whoever asks: nothing waits for it to
- *  write a reply, and a list that cannot be read fails nothing. */
+ *  Read through one door, once an hour at most, and only by whoever asks. A list kept is given at
+ *  once, and read again behind: only a page that has none waits for it. One that cannot be read
+ *  fails nothing. */
 import { isRecord } from "@/engine/llmJson";
 import { connect, mono, type Catalog } from "./host";
 import { amount } from "./model";
@@ -28,8 +29,9 @@ let reading: Promise<void> | null = null;
 function pricesOf(pricing: unknown): Pick<Listed, "price_in" | "price_out"> {
   const none = { price_in: null, price_out: null };
   if (!isRecord(pricing)) return none;
-  // Its unit named beside them, or over them: which of the two the host writes was never noted down.
-  const said = pricing.unit === "per_million_tokens" ? pricing : pricing.per_million_tokens;
+  // Its unit named beside them, or over them: how the host writes it was never noted down.
+  const beside = pricing.unit === "per_million_tokens" || pricing.per_million_tokens === true;
+  const said = beside ? pricing : pricing.per_million_tokens;
   if (!isRecord(said)) return none;
   const price_in = amount(said.inputCU);
   const price_out = amount(said.outputCU);
@@ -66,7 +68,7 @@ async function read(): Promise<void> {
 
 async function list(): Promise<List | null> {
   if (reading === null && mono() >= due) reading = read().finally(() => (reading = null));
-  await reading;
+  if (last === null) await reading;
   return last;
 }
 
@@ -77,7 +79,8 @@ export async function priceOf(model: string): Promise<Listed | null> {
   return models?.get(model) ?? models?.get(model.slice(model.lastIndexOf("/") + 1)) ?? null;
 }
 
-/** What is left of the person's Energy, as the list said when it was last read; null when it did not. */
+/** What is left of the person's Energy, as the list said when it was last read, which may be an hour
+ *  ago, and more where the device slept; null when it did not say. */
 export async function quotaOf(): Promise<{ remainingCU: number } | null> {
   const remainingCU = (await list())?.remainingCU ?? null;
   return remainingCU === null ? null : { remainingCU };
