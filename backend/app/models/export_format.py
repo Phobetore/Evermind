@@ -1,0 +1,330 @@
+"""The lines of an export file, as the browser edition writes them: docs/EXPORT-FORMAT.md says what
+each field is and where it goes.
+
+Every field is written out here: a field added to a request (schemas.py) does not enter the format
+by itself, as the files already written do not hold it. Its bounds are the request's own. A line
+that lacks a field, or holds one this version does not know, is refused: read over, it would be a
+loss nobody is told of.
+"""
+
+import hashlib
+import json
+from collections.abc import Iterable
+from typing import Annotated, Any, Literal
+
+from pydantic import ConfigDict, Field, TypeAdapter, create_model, field_validator, model_validator
+
+from .schemas import (
+    WHOLE,
+    CharacterIn,
+    Count,
+    Input,
+    Kind,
+    Length,
+    LoreEntryIn,
+    OriginalCardIn,
+    PersonaIn,
+    PlayOverrides,
+    Role,
+    Share,
+    WayCopyIn,
+    WayIn,
+    _one_entry_per_origin,
+)
+
+EXPORT_FORMAT = "evermind-export"
+# Goes up by one with any change to what is written, an added field included.
+EXPORT_VERSION = 1
+
+# What one value of the browser edition's storage may hold, as its platform counts it, and what a
+# message may weigh where its story keeps it: MAX_VALUE in kv.ts, MESSAGE_MAX in story.ts.
+VALUE_MAX = 262_144
+MESSAGE_MAX = 200_000
+# The versions a message has no room for are kept in other values, and it names each of these, with
+# an empty text in the place of the version: at the least this many bytes.
+_VALUE_NAMED = len('"00000000-000000000000":[0],') + len('"",')
+# The largest line that edition can write, in bytes: a message, with every value it can name full.
+# No line holds more than the values it is read from. A card kept whole is cut into as many values
+# as it takes, with no bound of its own: this one leaves it room for thousands of them.
+LINE_MAX = MESSAGE_MAX + MESSAGE_MAX // _VALUE_NAMED * VALUE_MAX
+
+# Strict: the edition writes each value as what it is, and "1" or 1 for true is a damaged line.
+_AS_WRITTEN = ConfigDict(extra="forbid", strict=True)
+
+Id = Annotated[str, Field(min_length=1)]
+ImageId = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+def _as_asked(request: type[Input], name: str):
+    """The type of a request's field with its bounds, for a field the file always holds."""
+    field = request.model_fields[name]
+    return Annotated[field.annotation, *field.metadata] if field.metadata else field.annotation
+
+
+class Line(Input):
+    model_config = _AS_WRITTEN
+
+
+class Header(Line):
+    """The first line of each part. A file of a later version may have another: its `version` is
+    read before this model is asked."""
+
+    format: Literal["evermind-export"]
+    version: int = Field(ge=1, le=WHOLE)
+    export: Id
+    store: Id
+    edition: Literal["anna"]
+    created_at: str
+    part: int = Field(ge=1, le=WHOLE)
+
+
+class _WayFields(Line):
+    history_limit: Count
+    reply_length: Length
+    reply_room: _as_asked(WayIn, "reply_room")
+    facts_cap: _as_asked(WayIn, "facts_cap")
+    max_facts: _as_asked(WayIn, "max_facts")
+    lore_cap: _as_asked(WayIn, "lore_cap")
+    lore_share: _as_asked(WayIn, "lore_share")
+    passage_cap: _as_asked(WayIn, "passage_cap")
+    passage_share: _as_asked(WayIn, "passage_share")
+
+
+class Way(_WayFields):
+    """A way of playing the person made."""
+
+    id: Id
+    name: _as_asked(WayCopyIn, "name")
+
+
+# What was changed of a built-in way: a field left out was not, and null says what it says in a way.
+WayEdits = create_model("WayEdits", __base__=Line, **{
+    name: (_as_asked(_WayFields, name), None) for name in _WayFields.model_fields})
+
+
+class PlayStyles(Line):
+    overrides: dict[str, WayEdits]
+    custom: list[Way]
+
+
+class SettingsLine(Line):
+    kind: Literal["settings"]
+    global_instructions: str
+    auto_memory: bool
+    play_styles: PlayStyles
+    default_play_style: str
+    default_persona: Id | None
+
+
+class ImageLine(Line):
+    kind: Literal["image"]
+    id: ImageId
+    type: Literal["image/png", "image/jpeg", "image/webp"]
+    data: str
+
+
+class PersonaLine(Line):
+    kind: Literal["persona"]
+    id: Id
+    name: _as_asked(PersonaIn, "name")
+    description: str
+    avatar: ImageId | None
+    created_at: str
+    updated_at: str
+
+
+class LoreEntry(Line):
+    keys: list[str]
+    content: str
+    enabled: bool
+    origin: _as_asked(LoreEntryIn, "origin")
+    comment: str
+    constant: bool
+    selective: bool
+    secondary_keys: list[str]
+    selective_logic: _as_asked(LoreEntryIn, "selective_logic")
+    insertion_order: _as_asked(LoreEntryIn, "insertion_order")
+    position: _as_asked(LoreEntryIn, "position")
+    depth: _as_asked(LoreEntryIn, "depth")
+    role: Role
+    whole_words: bool
+    exclude_recursion: bool
+    prevent_recursion: bool
+
+
+class _CardFields(Line):
+    """What a card says, as the person has it now and as its file gave it."""
+
+    name: _as_asked(CharacterIn, "name")
+    nickname: _as_asked(CharacterIn, "nickname")
+    tagline: str
+    description: str
+    personality: str
+    scenario: str
+    greeting: str
+    alternate_greetings: list[str]
+    example_dialogues: str
+    system_prompt: str
+    post_history_instructions: str
+    creator_notes: str
+    creator_notes_multilingual: dict[str, str]
+    tags: list[str]
+    creator: str
+    character_version: str
+    character_note: str
+    character_note_depth: _as_asked(CharacterIn, "character_note_depth")
+    character_note_role: Role
+    card_rules: _as_asked(CharacterIn, "card_rules")
+    lore_entries: list[LoreEntry]
+
+    _lore_entries = field_validator("lore_entries")(_one_entry_per_origin)
+
+
+class Reading(_CardFields):
+    """What was read from a card's file, before anything was changed."""
+
+    kind: Kind
+
+
+class CardFile(Line):
+    text: _as_asked(OriginalCardIn, "text")
+    format: _as_asked(OriginalCardIn, "format")
+    read: Reading
+    other_text: str | None
+    read_at: str
+
+
+class CharacterLine(_CardFields):
+    kind: Literal["character"]
+    id: Id
+    card_kind: Kind  # `kind`, as a request calls it, is the line's
+    is_favorite: bool
+    avatar: ImageId | None
+    card: CardFile | None
+    created_at: str
+    updated_at: str
+    incomplete: bool
+
+
+class Overrides(PlayOverrides):
+    model_config = _AS_WRITTEN
+
+
+class Memory(Line):
+    position: Count
+    summary: str
+    summary_own: str
+
+
+class ConversationLine(Line):
+    kind: Literal["conversation"]
+    id: Id
+    character: Id
+    persona: Id | None
+    title: str
+    author_note: str
+    forked_from: Id | None
+    wallpaper: ImageId | None
+    wallpaper_opacity: Share
+    backdrop: Literal["auto", "none", "image"]
+    backdrop_strength: Share | None
+    play_style: str
+    play_overrides: Overrides | None
+    host_model: str | None
+    memory: Memory
+    created_at: str
+    updated_at: str
+    incomplete: bool
+    versions_lost: bool
+
+
+class MessageLine(Line):
+    kind: Literal["message"]
+    conversation: Id
+    id: Id
+    role: Literal["user", "assistant"]
+    position: Count
+    variants: list[str] = Field(min_length=1)
+    active_index: Count
+    meta: dict[str, Any]
+    created_at: str
+
+    @model_validator(mode="after")
+    def _shows_a_version(self):
+        if self.active_index >= len(self.variants):
+            raise ValueError("the version shown is one of the message's")
+        return self
+
+
+class FactLine(Line):
+    kind: Literal["fact"]
+    conversation: Id
+    id: Id
+    content: str  # not MemoryIn's 2,000 characters: those hold a person, not a memory pass
+    source_position: Count
+    is_pinned: bool
+    source: Literal["auto", "user"]
+    created_at: str
+    previous_content: str | None
+    corrected_at: Count | None
+    outdated_at: Count | None
+    forgotten_at: str | None
+    # JSON has no tuple: the pair comes as a list, and what it holds is as strict as the rest.
+    earlier_corrections: list[Annotated[tuple[Count, str], Field(strict=False)]]
+
+
+class SummaryLine(Line):
+    kind: Literal["summary"]
+    conversation: Id
+    position: Count
+    summary: str
+    typed: int = Field(ge=0, le=2)
+    own: str
+
+
+KINDS = ("settings", "image", "persona", "character", "conversation", "message", "fact", "summary")
+
+
+class Counts(Line):
+    settings: Count
+    image: Count
+    persona: Count
+    character: Count
+    conversation: Count
+    message: Count
+    fact: Count
+    summary: Count
+
+
+class EndLine(Line):
+    """The last line of each part; the last part's counts the lines of the whole export."""
+
+    kind: Literal["end"]
+    part: int = Field(ge=1, le=WHOLE)
+    last: bool
+    records: Count
+    counts: Counts | None = None
+
+    @model_validator(mode="after")
+    def _the_last_counts(self):
+        if self.last != (self.counts is not None):
+            raise ValueError("the last part counts every line, and it alone")
+        return self
+
+
+# Any line after the first of a part, read by the model of its `kind`.
+LINE: TypeAdapter = TypeAdapter(Annotated[
+    SettingsLine | ImageLine | PersonaLine | CharacterLine | ConversationLine | MessageLine
+    | FactLine | SummaryLine | EndLine,
+    Field(discriminator="kind")])
+
+
+def print_of(lines: Iterable[dict]) -> str:
+    """The print of an item, by which a second import knows one that has not changed: of its lines
+    as the file holds them, in its order, whatever the order of their keys. The database keeps
+    prints from one release to the next: worked out otherwise, everything would come again."""
+    digest = hashlib.sha256()
+    for line in lines:
+        digest.update(json.dumps(line, sort_keys=True, separators=(",", ":")).encode("ascii"))
+        digest.update(b"\n")
+    return digest.hexdigest()
