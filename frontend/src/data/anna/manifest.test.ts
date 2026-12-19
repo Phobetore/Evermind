@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { hostOf, type AnnaHost, type Runtime } from "./host";
+import { hostOf, type AnnaHost, type AnnaStorage, type Runtime } from "./host";
 
 /** The manifest grants what the edition asks of the host, and nothing more. The platform's own
  *  check looks for `anna.<space>.<method>(` in the package, which minified code never holds: this
@@ -75,12 +75,13 @@ const LLM_CALLS: Record<keyof AnnaHost["llm"], (llm: AnnaHost["llm"]) => Promise
   },
   catalog: (llm) => llm.catalog(),
 };
-const STORAGE_CALLS: ((storage: AnnaHost["storage"]) => Promise<unknown>)[] = [
-  (storage) => storage.get({ key: "k" }),
-  (storage) => storage.set({ key: "k", value: 1 }),
-  (storage) => storage.delete({ key: "k" }),
-  (storage) => storage.list({ prefix: "" }),
-];
+// Keyed by the storage's own type: a method added to it fails to compile here until it is called.
+const STORAGE_CALLS: Record<keyof AnnaStorage, (storage: AnnaStorage) => Promise<unknown>> = {
+  get: (storage) => storage.get({ key: "k" }),
+  set: (storage) => storage.set({ key: "k", value: 1 }),
+  delete: (storage) => storage.delete({ key: "k" }),
+  list: (storage) => storage.list({ prefix: "" }),
+};
 
 /** What a recording SDK answers, empty but valid, for each method the door may call. */
 const ANSWERS: Record<string, () => unknown> = {
@@ -138,7 +139,7 @@ async function reach(): Promise<{ host: AnnaHost; reached: string[] }> {
   void host.windowId;
   expect(reached, "the clocks or the door's values reached the host").toEqual([]);
 
-  for (const call of STORAGE_CALLS) await call(host.storage);
+  for (const call of Object.values(STORAGE_CALLS)) await call(host.storage);
   for (const [name, call] of Object.entries(AGENT_CALLS)) {
     if (name in host.agent) await call(host.agent);
   }
@@ -172,6 +173,9 @@ test("the host's door reaches nothing the manifest does not grant", async () => 
   const door = readFileSync(new URL("./host.ts", import.meta.url), "utf8");
   const spaces = new Set([...door.matchAll(/\banna\s*(?:\?\.|\.|\[)\s*["'`]?(\w+)/g)].map((found) => found[1]));
   expect([...spaces].sort()).toEqual(["agent", "llm", "locale", "storage", "windowUuid"]);
+  // The SDK handed on whole, under another name or taken apart, would hide every reach above.
+  const handedOn = [...door.matchAll(/=\s*anna\b(?!\s*(?:\?\.|\.|\[))/g)].map((found) => found[0]);
+  expect(handedOn, "host.ts hands the SDK on, out of the scan's sight").toEqual([]);
 });
 
 test("the manifest grants no more than the door reaches", async () => {
