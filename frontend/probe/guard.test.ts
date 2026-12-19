@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { AnnaHost, Catalog } from "@/data/anna/host";
 import { FakeStore, type Call } from "@/data/anna/fake/store";
 import { openWindow } from "@/data/anna/fake/window";
+import type { Spend } from "./guard";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -198,6 +199,37 @@ describe("what leaves", () => {
     store.model.setCatalog(two(30_000, 5_000));
     await expect(guard.confirm(asked)).resolves.toMatchObject({ verdict: { go: false, why: "changed", worst: 22.5 } });
     expect(sent()).toEqual(NOTHING_SENT);
+  });
+
+  test("a step whose calls differ from those priced in any way is refused at its Confirm, though it costs no more", async () => {
+    // Its price halved between the two clicks: each change below costs no more than what was shown.
+    const priced = (outputCU: number): Catalog => ({
+      models: [{ modelName: "m", pricing: perMillion(outputCU / 10, outputCU), capabilities: { maxOutputTokens: 2_000 } }],
+      quota: { remainingCU: 1_000 },
+    });
+    const call = { model: "m", input: 10_000, maxTokens: 1_000 };
+    const changes: [string, Spend[], Spend[]][] = [
+      ["one call more", [call], [call, call]],
+      ["more tokens sent", [call], [{ ...call, input: 12_000 }]],
+      ["a higher maxTokens", [call], [{ ...call, maxTokens: 1_200 }]],
+      ["a session's turn", [{ ...call, input: 3_000 }], [{ ...call, input: 3_000, session: true }]],
+      ["the same calls in another order", [call, { ...call, input: 100 }], [{ ...call, input: 100 }, call]],
+    ];
+    for (const [change, before, after] of changes) {
+      const { guard, sent, store } = await opened();
+      store.model.setCatalog(priced(10_000));
+      await guard.setCeiling(500);
+      let calls = before;
+      const step = { ...asking("stand-in", []), spends: () => calls };
+      const asked = await guard.ask(step);
+      expect(asked.verdict, change).toMatchObject({ go: true });
+      store.model.setCatalog(priced(5_000));
+      calls = after;
+      const done = await guard.confirm(asked);
+      expect(done.verdict, change).toMatchObject({ go: false, why: "changed" });
+      if (!done.verdict.go && asked.verdict.go) expect(done.verdict.worst!, change).toBeLessThanOrEqual(asked.verdict.shown);
+      expect(sent(), change).toEqual(NOTHING_SENT);
+    }
   });
 
   test("what the session spent is read from the balance, and counts what was spent outside the probe", async () => {
