@@ -866,6 +866,33 @@ describe("a plain call to a model", () => {
     expect(state.events.map(kindOf)).toEqual(["delta"]);
   });
 
+  test("a stream stopped ends there and then though the host never heeds it, and one stopped before it began asks for nothing", async () => {
+    let asked = 0;
+    let heard: AbortSignal | null = null;
+    const custom = Object.create(host) as FakeHost;
+    Object.defineProperty(custom, "llm", {
+      value: {
+        ...host.llm,
+        stream(_: unknown, signal: AbortSignal) {
+          asked++;
+          heard = signal;
+          return { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
+        },
+      },
+    });
+    useHost(custom);
+    const abort = new AbortController();
+    const call = { system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null, reasons: true };
+    const state = reader(stream(call, abort.signal));
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    abort.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(state).toMatchObject({ ended: true, events: [] });
+    expect(heard!.aborted).toBe(true);
+    expect(await readAll(stream(call, abort.signal))).toEqual([]);
+    expect(asked).toBe(1);
+  });
+
   test.each(["goes quiet", "sends an error", "is left by its reader"])("a stream that %s is closed at the host, its signal never aborted", async (how) => {
     let closed = false;
     const custom = Object.create(host) as FakeHost;

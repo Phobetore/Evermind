@@ -543,9 +543,11 @@ describe("completions and streams", () => {
     const s = reader(new FakeHost(store).llm.stream({ messages: [{ role: "user", content: "x" }] }, abort.signal, null));
     await vi.advanceTimersByTimeAsync(500);
     abort.abort();
+    // There and then, though its next word is not due yet.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.ended).toBe(true);
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(s.frames).toEqual([{ event: "model_token", text: "a" }]);
-    expect(s.ended).toBe(true);
   });
 });
 

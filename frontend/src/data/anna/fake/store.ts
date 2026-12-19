@@ -549,6 +549,8 @@ export class FakeHost implements AnnaHost {
   private async *stream(request: LlmRequest, signal: AbortSignal, mark: string | null): AsyncGenerator<LlmFrame> {
     const sleeps = this.sleeps;
     const { id } = (await this.call("stream", { request, mark }, mark ?? "")) as { id: string };
+    // A stream left is closed there and then, though its model says nothing yet.
+    const left = new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
     let after = 0;
     for (;;) {
       if (signal.aborted) return;
@@ -563,7 +565,7 @@ export class FakeHost implements AnnaHost {
         if (frame.event === "complete" || frame.event === "error") return;
       }
       if (next === null) return;
-      await this.until(next);
+      await Promise.race([this.until(next), left]);
     }
   }
 }

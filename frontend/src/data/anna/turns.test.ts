@@ -574,6 +574,47 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     }
   });
 
+  test.each<[string, boolean, number]>([
+    ["200 s into the silence of a model known to reason", true, 200], ["30 s into it", true, 30], ["30 s into that of another", false, 30],
+  ])("a reply written by a plain stream is stopped there and then, and its stream closed at the host: %s", async (_, knows, at) => {
+    const { store, a, id } = await scene();
+    if (knows) await reasons(store);
+    const signals: AbortSignal[] = [];
+    const streamed = a.host.llm.stream;
+    a.host.llm.stream = (request, signal, mark) => {
+      signals.push(signal);
+      return streamed(request, signal, mark);
+    };
+    a.host.failNext("session", "permission_denied");
+    store.model.queue("stream", { pieces: ["Too late."], firstAfter: 290 * SECOND });
+    await send(a, id, "Hello?");
+    await until(() => store.model.streams.length === 1);
+    await vi.advanceTimersByTimeAsync(at * SECOND);
+    const asked = Date.now();
+    void a.data.turns.stop(id);
+    await until(async () => (await a.data.turns.state(id)).running === false, 2 * SECOND);
+    await until(() => ended(store, id), 2 * SECOND);
+    expect(Date.now() - asked).toBeLessThan(2 * SECOND);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true]);
+    // As any stop before a word: nothing is kept, nothing failed, and the message waits for nothing.
+    const messages = await messagesOf(a, id);
+    expect(messages.map((m) => m.content)).toEqual(["Welcome.", "Hello?"]);
+    expect(messages[1].meta).toEqual({});
+    expect((await turnOf(store, id)).last).toBeNull();
+  });
+
+  test("a reply written by a plain stream, stopped between two words, keeps those that came, cut short", async () => {
+    const { store, a, id } = await scene();
+    a.host.failNext("session", "permission_denied");
+    store.model.queue("stream", { pieces: ["Fresh ", "bread."], every: 100 * SECOND });
+    await send(a, id, "Hello?");
+    await until(async () => ((await a.data.turns.state(id)) as { text?: string }).text === "Fresh ");
+    await vi.advanceTimersByTimeAsync(20 * SECOND);
+    void a.data.turns.stop(id);
+    await until(() => ended(store, id), 2 * SECOND);
+    expect((await messagesOf(a, id)).at(-1)).toMatchObject({ role: "assistant", content: "Fresh", meta: { interrupted: [0] } });
+  });
+
   test("a reply whose live stream breaks is read back whole, and asked for once", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: ["One ", "two ", "three."], every: 1_000, fail: { code: "transport", after: 1 } });

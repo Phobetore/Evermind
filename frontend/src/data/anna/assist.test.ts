@@ -209,6 +209,18 @@ describe("a card written by the assistant", () => {
     expect(asked).toHaveLength(4);
   });
 
+  test("a card stopped while its model says nothing ends there and then, though its model is known to reason for long", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+    store.model.queue("stream", { pieces: [JSON.stringify(CARD)], firstAfter: 290 * SECOND });
+    const id = await begin(a);
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    const asked = Date.now();
+    expect(await settled(a.data.characters.assist.stop(id), 5 * SECOND)).toMatchObject({ running: false, stopped: true, error: null });
+    expect(Date.now() - asked).toBeLessThan(2 * SECOND);
+  });
+
   test("a card pressed again knows what the last one showed, though the store never answers of it", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);

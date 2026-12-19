@@ -603,17 +603,20 @@ export async function complete(a: PlainCall): Promise<{ text: string; stop: stri
 /** A plain call read as it is written. Its text is the pieces it gave, never the one its end may
  *  carry, which the host leaves out of a long one. A stream that says nothing for `QUIET_MS`, or
  *  for `THINKING_MS` before the first word of a model known to reason, is lost: one read before a
- *  phone locked may say nothing more, not even its end, and a plain call cannot be read back. */
+ *  phone locked may say nothing more, not even its end, and a plain call cannot be read back. Stopped
+ *  (`signal`), it ends there and then, whatever it was waiting for. */
 export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator<ModelEvent> {
   const host = await connect();
+  if (signal.aborted) return;
   const whole = new WholeCharacters();
   let text = "";
   let heard = false;
-  // Its own signal: a stream left before its end (quiet, failed, or no longer read) is closed at the
+  // Its own signal: a stream left before its end (stopped, quiet, failed, or no longer read) is closed at the
   // host, which a frame still awaited would otherwise keep open for the life of the page.
   const own = new AbortController();
-  const follow = () => own.abort();
-  signal.addEventListener("abort", follow, { once: true });
+  let onAbort = () => {};
+  const stopped = new Promise<"stopped">((resolve) => (onAbort = () => resolve("stopped")));
+  signal.addEventListener("abort", onAbort, { once: true });
   let frames: AsyncIterator<LlmFrame> | null = null;
   let ended = false;
   try {
@@ -622,14 +625,15 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
       let timer: ReturnType<typeof setTimeout> | undefined;
       const patience = a.reasons && text === "" ? THINKING_MS : QUIET_MS;
       const quiet = new Promise<"quiet">((resolve) => (timer = setTimeout(() => resolve("quiet"), patience)));
-      let next: IteratorResult<LlmFrame> | "quiet";
+      let next: IteratorResult<LlmFrame> | "quiet" | "stopped";
       try {
-        next = await Promise.race([frames.next(), quiet]);
+        next = await Promise.race([frames.next(), quiet, stopped]);
       } finally {
         clearTimeout(timer);
       }
+      if (next === "stopped" || signal.aborted) return;
       if (next === "quiet") {
-        if (!signal.aborted) yield { type: "failed", error: failed("model_connection_lost") };
+        yield { type: "failed", error: failed("model_connection_lost") };
         return;
       }
       if (next.done) {
@@ -664,7 +668,7 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
     else yield { type: "failed", error: failure ?? failed("model_connection_lost", error) };
     return;
   } finally {
-    signal.removeEventListener("abort", follow);
+    signal.removeEventListener("abort", onAbort);
     if (!ended) {
       own.abort();
       // Not waited for: a stream that never answers its next frame may never answer this either.
