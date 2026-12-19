@@ -197,12 +197,22 @@ async def start(request: ChatRequest) -> Turn:
     return turn
 
 
-async def stop(conversation_id: str) -> None:
-    """Answers once what arrived is saved."""
+# How long a stop asked by a person waits for what arrived to be saved. A database held elsewhere
+# can keep a save waiting for half a minute: past this the stop is answered all the same, and the
+# turn ends its saves on its own, its readers told when it has.
+STOP_WAITS_S = 5
+
+
+async def stop(conversation_id: str, *, within: float | None = None) -> None:
+    """Answers once what arrived is saved, or once ``within`` seconds have passed, if given. A
+    deletion gives none: a save landing after it would put back what it deleted."""
     turn = _running.get(conversation_id)
     if turn:
         turn.stop()
-        await turn.finished.wait()
+        try:
+            await asyncio.wait_for(turn.finished.wait(), within)
+        except TimeoutError:
+            pass
 
 
 def cancel_all() -> list[asyncio.Task]:
