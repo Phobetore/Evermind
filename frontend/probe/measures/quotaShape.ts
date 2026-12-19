@@ -1,0 +1,76 @@
+/** How the host refuses a call it could not pay for: its code and what it says with it, and whether
+ *  the refusal comes before any piece of text or inside the stream (the edition asks again, smaller,
+ *  only on one that comes before). A stream that may write 65,536 tokens on the dearest model, which
+ *  the host is documented to refuse before any model when the balance cannot cover it. */
+import type { Catalog, Thinking } from "@/data/anna/host";
+import { THINKING_OFF } from "@/data/anna/model";
+import { OUTPUT_UNSAID, PAST_CEILING, type ModelStep } from "../guard";
+import { canStopThinking, dearest, hint, isObject, refusalOf, tokensOf, type Refusal } from "./shared";
+
+export const OK = "Answer with the single word OK.";
+/** What it costs if the host serves it after all: its prompt, and a word or a few. */
+export const IF_SERVED = 64;
+
+/** The shape that stops a model's thinking, as typed: the edition's when nothing is. Thinking is cut
+ *  on a model that can stop it, or served after all, it would think at the dearest price. */
+export function shapeOf(input?: string): Thinking {
+  const typed = input?.trim();
+  if (!typed) return THINKING_OFF;
+  let shape: unknown;
+  try {
+    shape = JSON.parse(typed);
+  } catch {
+    shape = null;
+  }
+  if (typeof shape === "boolean" || isObject(shape)) return shape as Thinking;
+  throw new Error("The thinking shape is true, false or an object, written as JSON.");
+}
+
+const dearestStoppable = (catalog: Catalog) =>
+  dearest(catalog.models.filter(canStopThinking))?.modelName ?? null;
+
+export const quotaShapeStep: ModelStep = {
+  name: PAST_CEILING,
+  input: "Thinking shape that stops it, as JSON (default: the edition's)",
+  spends: (catalog) => {
+    const model = dearestStoppable(catalog);
+    return model === null ? null : [{ model, input: tokensOf(OK), maxTokens: OUTPUT_UNSAID }];
+  },
+  ifServed: (catalog) => {
+    const model = dearestStoppable(catalog);
+    return model === null ? null : [{ model, input: tokensOf(OK), maxTokens: IF_SERVED }];
+  },
+  run: async (host, { spends, input, past }) => {
+    const thinking = shapeOf(input);
+    const model = spends[0].model;
+    if (!past) {
+      return {
+        model, thinking, past, skipped: true,
+        why: "Its worst cost is within 1.5 times the balance: the host would not refuse it before the model.",
+      };
+    }
+    const leave = new AbortController();
+    let chunks = 0;
+    let refused: Refusal | null = null;
+    let served: Record<string, unknown> | null = null;
+    try {
+      const frames = host.llm.stream(
+        { messages: [{ role: "user", content: OK }], maxTokens: OUTPUT_UNSAID, modelPreferences: hint(model), thinking },
+        leave.signal, null,
+      );
+      for await (const frame of frames) {
+        if (frame.event === "model_token") chunks++;
+        if (frame.event === "error") refused = refusalOf(frame);
+        if (frame.event === "complete") served = { usage: frame.usage ?? null, stopReason: frame.stopReason ?? null, _meta: frame._meta ?? null };
+      }
+    } catch (error) {
+      refused = refusalOf(error);
+    } finally {
+      leave.abort();
+    }
+    return {
+      model, thinking, past, chunks, served,
+      refused: refused && { where: chunks === 0 ? "before any chunk" : "in the stream", ...refused },
+    };
+  },
+};

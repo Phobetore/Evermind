@@ -2,6 +2,7 @@
  *  spends are priced before anything leaves. Any other runs at once, or at a second click when it
  *  changes what is kept (`twice`). `input`: what is typed beside its button, when it takes one. */
 import { balances, budget, setCeiling, typeBalance, type ModelStep } from "./guard";
+import { measureSteps } from "./measures";
 import { empty, fabricate } from "./store";
 import { openings } from "./windows";
 
@@ -56,5 +57,5 @@ export function baseSteps(): Step[] {
   ];
 }
 
-/** Every button of the page, in order. */
-export const allSteps = (): Step[] => [...baseSteps()];
+/** Every button of the page, in order: the first ones, then the measures. */
+export const allSteps = (): Step[] => [...baseSteps(), ...measureSteps()];
