@@ -30,31 +30,70 @@ const utc = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const daysAfter = (day: string, days: number) => new Date(utc(day) + days * DAY_MS).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) => (utc(to) - utc(from)) / DAY_MS;
 
-const calendars = new Map<string, Intl.DateTimeFormat>();
+/** A zone, and how far its clocks are from UTC through each day of UTC, in milliseconds; null for a
+ *  day they change in. */
+type Zone = { calendar: Intl.DateTimeFormat; apart: Map<number, number | null> };
 
-/** A zone's calendar. A device can name its zone by a word no calendar takes, "Etc/Unknown" or
- *  nothing at all: the one its clock is set to then stands for it. */
-function calendarOf(zone: string): Intl.DateTimeFormat {
-  const kept = calendars.get(zone);
+const zones = new Map<string, Zone>();
+
+/** A device can name its zone by a word no calendar takes, "Etc/Unknown" or nothing at all: the one its
+ *  clock is set to then stands for it. */
+function zoneOf(name: string): Zone {
+  const kept = zones.get(name);
   if (kept) return kept;
   const made = (timeZone?: string) => new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
     timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   });
   let calendar: Intl.DateTimeFormat;
   try {
-    calendar = made(zone);
+    calendar = made(name);
   } catch {
     calendar = made();
   }
-  calendars.set(zone, calendar);
-  return calendar;
+  const zone: Zone = { calendar, apart: new Map() };
+  zones.set(name, zone);
+  return zone;
+}
+
+/** How far a zone's clocks are from UTC at an instant, by its calendar. */
+function apartAt({ calendar }: Zone, at: number): number {
+  const said = Object.fromEntries(calendar.formatToParts(at).map(({ type, value }) => [type, Number(value)]));
+  return Date.UTC(said.year, said.month - 1, said.day, said.hour, said.minute, said.second) - Math.floor(at / 1_000) * 1_000;
+}
+
+/** The same, found once for a whole day: a calendar takes some microseconds to say a time, and the file
+ *  of a year of calls has a hundred thousand of them. Clocks as far from UTC at both ends of a day were
+ *  so all through it: no zone changed them twice within two days in this century. */
+function apart(zone: Zone, at: number): number {
+  const day = Math.floor(at / DAY_MS);
+  let kept = zone.apart.get(day);
+  if (kept === undefined) {
+    const begins = apartAt(zone, day * DAY_MS);
+    kept = begins === apartAt(zone, (day + 1) * DAY_MS) ? begins : null;
+    zone.apart.set(day, kept);
+  }
+  return kept ?? apartAt(zone, at);
+}
+
+/** 0 to 59 as a clock shows them. */
+const TWO_DIGITS = Array.from({ length: 60 }, (_, n) => String(n).padStart(2, "0"));
+const dayTexts = new Map<number, string>();
+
+/** A day by its number since 1970, as YYYY-MM-DD, written once. */
+function dayText(day: number): string {
+  const kept = dayTexts.get(day) ?? new Date(day * DAY_MS).toISOString().slice(0, 10);
+  dayTexts.set(day, kept);
+  return kept;
 }
 
 /** The time it is in a zone at an instant, to the second, as YYYY-MM-DD HH:MM:SS, which a spreadsheet
  *  reads as a time in every language. */
 function timeOf(instant: string, zone: string): string {
-  const said = Object.fromEntries(calendarOf(zone).formatToParts(new Date(instant)).map(({ type, value }) => [type, value]));
-  return `${said.year}-${said.month}-${said.day} ${said.hour}:${said.minute}:${said.second}`;
+  const at = Date.parse(instant);
+  const seconds = Math.floor((at + apart(zoneOf(zone), at)) / 1_000);
+  const day = Math.floor(seconds / 86_400);
+  const time = seconds - day * 86_400;
+  return `${dayText(day)} ${TWO_DIGITS[Math.floor(time / 3_600)]}:${TWO_DIGITS[Math.floor(time / 60) % 60]}:${TWO_DIGITS[time % 60]}`;
 }
 
 /** The day it is in a zone at an instant, as YYYY-MM-DD. */

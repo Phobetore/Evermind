@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { SpendingDetailOfCard, SpendingDetailOfModel, SpendingDetailOfUse } from "@/types";
 import {
   claimOf, clearOf, csvOf, dayOf, detailOf, forgetOf, periodOf, sinceOf, staleOf, summaryOf, totalOf, type Things,
@@ -181,6 +181,31 @@ describe("a call left running", () => {
     expect(csvOf([old], null, null)).toContain(",stopped,");
     expect(clearOf([old], null).gone.calls).toBe(1);
   });
+});
+
+/** The times a file gives these instants in a zone. */
+const timesIn = (zone: string, instants: string[]) =>
+  csvOf(instants.map((started_at) => line({ started_at })), null, null, { zone, comma: false }).split("\r\n").slice(1, -1).map((row) => row.split(",")[1]);
+
+test("the times of a file are those of the zone's calendar, through each change of its clocks", () => {
+  // Their changes: at an hour, by half an hour, at a minute past midnight, and over a day that never was.
+  for (const [zone, change] of [
+    ["Europe/Paris", "2026-10-25T01:00Z"], ["America/New_York", "2026-03-08T07:00Z"], ["Australia/Lord_Howe", "2026-10-03T15:30Z"],
+    ["America/St_Johns", "2011-03-13T03:31Z"], ["Pacific/Apia", "2011-12-30T10:00Z"], ["Asia/Kathmandu", "2026-06-01T00:00Z"],
+  ]) {
+    const instants = Array.from({ length: 400 }, (_, n) => new Date(Date.parse(change) + (n - 200) * 577_357).toISOString().replace("Z", "+00:00"));
+    // This language writes a time as a sheet reads it.
+    const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short", timeStyle: "medium" });
+    expect(timesIn(zone, instants)).toEqual(instants.map((instant) => calendar.format(new Date(instant))));
+  }
+});
+
+test("a file asks the calendar twice for a day at most, however many calls it has, but on the day the clocks change", () => {
+  const asked = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+  timesIn("Europe/Rome", Array.from({ length: 1_000 }, (_, n) => new Date(Date.UTC(2026, 10, 2, 0, n * 4)).toISOString().replace("Z", "+00:00")));
+  // Two days, and the morning of a third.
+  expect(asked.mock.calls.length).toBeLessThanOrEqual(6);
+  asked.mockRestore();
 });
 
 test("the times of a file are the device's own when no calendar knows its zone", () => {
