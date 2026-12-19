@@ -188,6 +188,93 @@ test("a window removing a message on its way leaves the newer one another window
   expect(await kept(store)).toEqual({ [`${SENDING}c1`]: "Y" });
 });
 
+/** Fills the storage to the byte with a value of another kind; what it gives back makes room. */
+async function fill(store: FakeStore): Promise<() => Promise<unknown>> {
+  const other = new FakeHost(store);
+  await other.storage.set({ key: "x/ballast", value: "b".repeat(5_000) });
+  const { items } = await other.storage.list({ prefix: "", limit: 500 });
+  store.quota = items.reduce((sum, item) => sum + item.size_bytes, 0);
+  return () => other.storage.delete({ key: "x/ballast" });
+}
+
+test("a draft the full storage refused is written once room is made, and a reload finds it", async () => {
+  const store = new FakeStore();
+  const { device } = await windowOn(store);
+  await device.ready;
+  const makeRoom = await fill(store);
+  device.set(`${DRAFT}c1`, "Once upon a time");
+  // The send is refused as well: the message is no longer on its way, the draft keeps the words.
+  device.set(`${SENDING}c1`, "Once upon a time");
+  await later(0);
+  device.remove(`${SENDING}c1`);
+  await later(2_000);
+  expect(await kept(store)).toEqual({});
+  // The person deletes something elsewhere, and types nothing more before reloading.
+  await makeRoom();
+  await later(60_000);
+  const reloaded = await windowOn(store);
+  await reloaded.device.ready;
+  expect(reloaded.device.get(`${DRAFT}c1`)).toBe("Once upon a time");
+  expect(reloaded.device.get(`${SENDING}c1`)).toBeNull();
+});
+
+test("while the storage stays full a write is tried after 10 s, 30 s, then each minute, and not while the page is hidden", async () => {
+  const store = new FakeStore();
+  const { device, calls } = await windowOn(store);
+  await device.ready;
+  const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  vi.stubGlobal("document", page);
+  const show = (state: "visible" | "hidden") => {
+    page.visibilityState = state;
+    page.dispatchEvent(new Event("visibilitychange"));
+  };
+  device.set(`${DRAFT}old`, "an old draft");
+  await later(1_000);
+  expect(await kept(store)).toEqual({ [`${DRAFT}old`]: "an old draft" });
+  const makeRoom = await fill(store);
+  calls.length = 0;
+  const tries = () => rootWrites(calls).length;
+
+  device.set(`${DRAFT}c1`, "a draft that does not fit");
+  await later(800);
+  expect(tries()).toBe(1);
+  await later(9_999);
+  expect(tries()).toBe(1);
+  await later(1);
+  expect(tries()).toBe(2);
+  await later(29_999);
+  expect(tries()).toBe(2);
+  await later(1);
+  expect(tries()).toBe(3);
+  await later(59_999);
+  expect(tries()).toBe(3);
+  await later(1);
+  expect(tries()).toBe(4);
+  await later(60_000);
+  expect(tries()).toBe(5);
+
+  // Clearing a draft is a change like any other: it is refused with the rest, and waits with it.
+  device.remove(`${DRAFT}old`);
+  await later(800);
+  expect(tries()).toBe(6);
+  // Hidden, the page writes what waits at once, as it always has, and then stops trying.
+  show("hidden");
+  await later(0);
+  expect(tries()).toBe(7);
+  await later(10 * 60_000);
+  expect(tries()).toBe(7);
+  expect(await kept(store)).toEqual({ [`${DRAFT}old`]: "an old draft" });
+
+  // Shown again, it goes on trying, and what waited lands once there is room.
+  show("visible");
+  await makeRoom();
+  await later(60_000);
+  expect(await kept(store)).toEqual({ [`${DRAFT}c1`]: "a draft that does not fit" });
+  const landed = tries();
+  await later(10 * 60_000);
+  expect(tries()).toBe(landed);
+});
+
 /** Makes the next write of the root end with no answer: the write itself gets none, and neither
  *  does any of the six tries at reading the root back. `landed` says whether the server took it. */
 function noAnswer(host: FakeHost, landed: boolean) {

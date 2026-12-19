@@ -65,6 +65,26 @@ test("a message refused by a full storage says why, and its words stay in the bo
   await expect(page.locator("[data-message-id]")).toHaveCount(1);
 });
 
+test("a message refused by a full storage keeps its words through a reload once room is made, with nothing typed since", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await page.clock.install();
+  await open(page, `/chat/${convo.id}`);
+  const quota = (value: number | null) => page.evaluate((value) => {
+    const { store, change } = window.evermindFake!;
+    return change(() => (store.quota = value));
+  }, value);
+  await quota(1);
+  const box = page.locator("textarea").first();
+  await box.fill("Who is there?");
+  await page.getByTitle("Send", { exact: true }).click();
+  await expect(page.getByText("Your storage is full.").first()).toBeVisible();
+  // Room is made elsewhere; the page waits a minute, and is reloaded.
+  await quota(null);
+  await page.clock.runFor(60_000);
+  await page.reload();
+  await expect(page.locator("textarea").first()).toHaveValue("Who is there?");
+});
+
 test("what an interrupted write left two days ago is gone after the app is opened", async ({ page }) => {
   const convo = await makeConversation(page);
   const DAY = 24 * 60 * 60 * 1000;
