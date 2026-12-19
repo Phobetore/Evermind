@@ -1,12 +1,12 @@
 /** What the page learned of each model the host served, kept in `hm/{name}` as the server keeps it
  *  on an AI's row: written after a reply, read by the next turn for the prompt it builds. */
 import { isRecord } from "@/engine/llmJson";
-import { pyLstrip } from "@/engine/text";
+import { pyLstrip, stripThought } from "@/engine/text";
 import type { Message } from "@/types";
 import type { Asking } from "../types";
 import * as kv from "./kv";
 import type { Earlier, ModelRow } from "./learning";
-import { DEFAULT_MODEL } from "./model";
+import { DEFAULT_MODEL, STOPPED_FOR_LENGTH } from "./model";
 import { keys } from "./schema";
 
 /** The storage refuses a segment of a key past 128 characters, and a key past 1,024: a name the
@@ -30,15 +30,21 @@ export function servedBefore(messages: readonly Pick<Message, "role" | "meta">[]
   return asked;
 }
 
+/** The models an answer of this page showed to reason: known here at once, whatever the link does
+ *  of the writing that tells the other pages. */
+const shown = new Set<string>();
+
 /** What was learned of a model; null when nothing was, or it cannot be read now: the turn is then
  *  built as for a model never measured, which only keeps a wider margin. */
 export async function readLearned(name: string, asking?: Asking): Promise<ModelRow | null> {
   if (!learnable(name)) return null;
+  let kept: ModelRow | null = null;
   try {
-    return (await kv.readListed<ModelRow>(keys.hostModel(name), asking))?.value ?? null;
+    kept = (await kv.readListed<ModelRow>(keys.hostModel(name), asking))?.value ?? null;
   } catch {
-    return null;
+    // Built as for a model never measured.
   }
+  return shown.has(name) ? { ...kept, reasons: 1 } : kept;
 }
 
 /** The last two whole replies of the story the host counted for the model asked and the model
@@ -80,11 +86,19 @@ export async function learn(name: string, change: (current: ModelRow) => Partial
   }
 }
 
+/** Whether an answer shows that its model reasons: by the host's count, which it gives only when it
+ *  has one, by the thinking written first, or by a room that ran out before a word was written. */
+export const showsThinking = (raw: string, thought: number, stop: string | null): boolean =>
+  thought > 0 || thoughtFirst(raw) || (stop === STOPPED_FOR_LENGTH && stripThought(raw) === "");
+
 /** An answer no reply of a story keeps (the pen's, a card's, a memory's) showed that its model
  *  reasons: taught of the model served and of `asked`, the one its next ask is built for, as
- *  nothing kept says which was served. */
-export async function learnReasons(served: string | null | undefined, asked: string): Promise<void> {
-  for (const name of new Set([served || asked, asked])) await learn(name, () => ({ reasons: 1 }));
+ *  nothing kept says which was served. Never waited for: nothing hangs on the writing. */
+export function learnReasons(served: string | null | undefined, asked: string): void {
+  for (const name of new Set([served || asked, asked])) {
+    shown.add(name);
+    void learn(name, () => ({ reasons: 1 }));
+  }
 }
 
 /** Whether any of these models was learned to reason. */

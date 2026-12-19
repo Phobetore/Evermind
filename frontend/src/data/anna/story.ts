@@ -1114,8 +1114,8 @@ export function versionAt(
 }
 
 /** Whether the story still holds this message where a turn read it. */
-export const holds = async (id: string, target: { id: string; at: number }): Promise<boolean> =>
-  (await lookedAt(id, target, async () => true)) === true;
+export const holds = (id: string, target: { id: string; at: number }, asking?: Asking): Promise<boolean> =>
+  kv.asked(async () => (await lookedAt(id, target, async () => true)) === true, asking);
 
 /** What `take` gives of the message at this place, or null when the story does not hold it there. */
 async function lookedAt<T>(

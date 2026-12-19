@@ -177,12 +177,15 @@ describe("what a pen teaches", () => {
     expect(s.asked()).not.toHaveProperty("maxTokens");
   });
 
-  test("a pen sent a reply's own ceiling that ends on it empty teaches nothing", async () => {
+  // On a server, that room is the AI's own, for the person to raise: here nobody can.
+  test("a pen sent a reply's own ceiling that ends on it empty is sent none at the next press", async () => {
     const s = await scene();
     await room(s, 200);
-    s.store.model.queue("stream", whole("", { stop: "maxTokens" }));
+    s.store.model.queue("stream", whole("", { stop: "maxTokens" }), whole("*Je souris.*"));
     await expect(s.press()).rejects.toMatchObject({ kind: "model_only_thought" });
-    expect(await learned(s.store)).toBeNull();
+    expect(s.asked().maxTokens).toBe(200);
+    expect(await s.press()).toEqual({ text: "*Je souris.*" });
+    expect(s.asked()).not.toHaveProperty("maxTokens");
   });
 
   test.each<[string, string, Script["stop"], string | null]>([

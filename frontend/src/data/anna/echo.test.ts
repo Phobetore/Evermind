@@ -318,7 +318,9 @@ describe("more of a reply that first says it again", () => {
 
   test("a window that takes the turn over and is refused the story for good leaves the reply as it was, stops the run and says why", async () => {
     const { store, b, id, before } = await takenOver(() => Object.assign(new Error("Refused."), { code: "invalid_path" }));
-    expect(await b.data.turns.state(id)).toMatchObject({ running: false, outcome: { message: "Refused.", mode: "continue" } });
+    expect(await b.data.turns.state(id)).toMatchObject({
+      running: false, outcome: { message: "Refused.", mode: "continue", unwritten: before.id },
+    });
     await until(() => ended(store, id));
     b.before = null;
     expect(await lastOf(b, id)).toEqual(before);

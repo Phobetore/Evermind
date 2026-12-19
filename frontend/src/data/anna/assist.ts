@@ -14,10 +14,10 @@ import type { AssistField, AssistResult, AssistState, Asking } from "../types";
 import { textField } from "./characters";
 import { fresh, serverStamp, serverTime } from "./clock";
 import { mono } from "./host";
-import { knownToReason, learnReasons } from "./hostModel";
+import { knownToReason, learnReasons, showsThinking } from "./hostModel";
 import { checkWritable, lengthWithin, refused } from "./input";
 import * as kv from "./kv";
-import { DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH, windowLeft } from "./model";
+import { DEFAULT_MODEL, HOST_WINDOW, hostReply, stream, STOPPED_FOR_LENGTH, windowLeft, type PlainCall } from "./model";
 import { wayOffered } from "./prompt";
 import { keys } from "./schema";
 import { cut, join, type Slice } from "./slices";
@@ -313,34 +313,46 @@ async function writeEnd(job: Job, end: AssistRoot): Promise<void> {
   }
 }
 
-/** Writes the card from the model's stream, then its end once. */
-async function write(job: Job, request: Parameters<typeof stream>[0], root: AssistRoot): Promise<void> {
-  const beats = beating(job);
-  // Whether the model showed reasoning, however the card ends, and the model the host served.
-  let reasoned = false;
-  let served: string | null = null;
+/** The model's stream read to its end, and what it shows learned: whether its model reasons, however
+ *  the card ends. How it failed, or null. */
+async function readStream(job: Job, request: PlainCall): Promise<Job["failure"]> {
+  let failure: Job["failure"] = null;
+  let stop: string | null = null;
+  let thought = 0;
+  let served: string | null | undefined = null;
   try {
     for await (const event of stream(request, job.reader.signal)) {
       if (event.type === "delta") take(job, event.text);
       else if (event.type === "done") {
-        job.stop = event.stop;
-        job.thought = event.usage.reasoning ?? 0;
-        reasoned = job.thought > 0;
+        job.stop = stop = event.stop;
+        job.thought = thought = event.usage.reasoning ?? 0;
         served = event.model;
       } else if (event.type === "failed") {
-        job.failure = { kind: event.error.kind ?? "model_error", reason: event.error.reason, message: event.error.message };
-        reasoned = (event.usage?.reasoning ?? 0) > 0;
-        served = event.model ?? null;
+        failure = { kind: event.error.kind ?? "model_error", reason: event.error.reason, message: event.error.message };
+        stop = event.stop ?? null;
+        thought = event.usage?.reasoning ?? 0;
+        served = event.model;
       }
     }
   } catch (error) {
-    job.failure = { kind: (kindOf(error) as string | undefined) ?? "internal", message: (error as Error)?.message };
+    failure = { kind: (kindOf(error) as string | undefined) ?? "internal", message: (error as Error)?.message };
+  }
+  if (showsThinking(job.text, thought, stop)) learnReasons(served, request.model ?? DEFAULT_MODEL);
+  return failure;
+}
+
+/** Writes the card from the model's stream, then its end once. `room`: what a card of a model not
+ *  known to reason is sent. */
+async function write(job: Job, request: PlainCall, room: number, root: AssistRoot): Promise<void> {
+  const beats = beating(job);
+  job.failure = await readStream(job, request);
+  // The host weighs a request by the most it may write: the wider room can be refused for its price
+  // where a card's own is not.
+  if (job.failure?.kind === "model_no_credit" && job.text === "" && !job.stopped && request.maxTokens! > room) {
+    job.failure = await readStream(job, { ...request, maxTokens: room });
   }
   job.running = false;
   job.wake();
-  // Its next ceiling leaves room for it, in a turn as in a card. Not waited for: the card's end
-  // does not hang on it, only the next card's ceiling does.
-  if (reasoned) taught = learnReasons(served, request.model ?? DEFAULT_MODEL);
   await beats;
   const end = ended(root, {
     text: job.text, thought: job.thought, stop: job.stop, stopped: job.stopped, seconds: pyRound((mono() - job.startedAt) / 1000, 1),
@@ -353,9 +365,6 @@ async function write(job: Job, request: Parameters<typeof stream>[0], root: Assi
     if (job.lost) jobs.delete(job.id);
   });
 }
-
-/** What this page's last cards taught of their model, as it is being written. */
-let taught: Promise<void> = Promise.resolve();
 
 /** What the person had written, as slices of one field. */
 const partsOf = (existing: Record<string, unknown>): Slice[] | null =>
@@ -380,11 +389,8 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   // fill a card's room again at every press, each one paid for.
   const reply = hostReply((await wayOffered()).reply_room);
   const own = reply.sent ?? reply.connection.max_tokens;
-  await taught;
-  const thinks = await knownToReason(DEFAULT_MODEL);
-  const maxTokens = withRoomForACard(
-    { context_size: HOST_WINDOW, max_tokens: thinks ? Math.max(own, windowLeft(payload)) : own }, payload,
-  ).max_tokens;
+  const room = withRoomForACard({ context_size: HOST_WINDOW, max_tokens: own }, payload).max_tokens;
+  const maxTokens = (await knownToReason(DEFAULT_MODEL)) ? Math.max(room, windowLeft(payload)) : room;
   // A card is written whatever the clock: its date only says when it began.
   const started = await serverTime().then(serverStamp, () => null);
   const id = kv.id32();
@@ -413,7 +419,7 @@ async function begin(asked: ReturnType<typeof checkedAssist>): Promise<string> {
   job.finished = write(job, {
     system: payload.system, messages: payload.messages.map((m) => ({ role: "user" as const, content: m.content })),
     model: DEFAULT_MODEL, maxTokens, mark: keys.assist(id),
-  }, root);
+  }, room, root);
   return id;
 }
 

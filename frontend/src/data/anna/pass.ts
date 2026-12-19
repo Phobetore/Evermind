@@ -13,7 +13,7 @@ import { wayFor } from "@/engine/ways";
 import { DataError } from "../errors";
 import type { ConsolidateResult, ExtractResult } from "../types";
 import { fresh, serverMs, serverStamp, serverTime } from "./clock";
-import { knownToReason, learnReasons, servedBefore } from "./hostModel";
+import { knownToReason, learnReasons, servedBefore, showsThinking } from "./hostModel";
 import * as kv from "./kv";
 import {
   changeMemory, factOrder, factsOf, forgottenOf, inForce, memoryDue, newFact, outdate, readMemory, remembered, settleOwed,
@@ -288,27 +288,35 @@ async function ask(
     const answer = await complete(request);
     return { text: answer.text, thought: answer.usage.reasoning ?? 0, stop: answer.stop, model: answer.model };
   };
-  // An answer that came with reasoning says its model reasons, whether or not it reads: the next
-  // ceiling leaves room for it, a turn's as a pass's.
-  const learning = async (answer: Answer) => {
-    if (answer.thought > 0) await learnReasons(answer.model, model);
+  // An answer that shows its model reasons says so whether or not it reads, as soon as it is there:
+  // the next ceiling leaves room for it, a turn's as a pass's.
+  const asked = async (maxTokens: number): Promise<Answer> => {
+    const answer = await call(maxTokens);
+    if (showsThinking(answer.text, answer.thought, answer.stop)) learnReasons(answer.model, model);
     return answer;
   };
   const { first } = secondAsk(own, room, left, null, 0, true, true);
-  // Learned before it is asked again: an answer lost then would take what the first one showed.
-  const answer = await learning(await call(first));
+  let answer: Answer;
+  try {
+    answer = await asked(first);
+  } catch (error) {
+    // The host weighs a request by the most it may write: the wider room can be refused for its
+    // price where a pass's own is not.
+    if (kindOf(error) !== "model_no_credit" || !own || first <= own) throw error;
+    answer = await asked(own);
+  }
   const { second } = secondAsk(own, room, left, answer.stop, answer.thought, pyStrip(answer.text) !== "", reads(answer.text));
   if (second === null) return answer;
   let again: Answer;
   try {
-    again = await call(second);
+    again = await asked(second);
   } catch (error) {
     // Refused for the room it asked: the first answer's failure stands.
     if (kindOf(error) !== "model_connection_lost" && kindOf(error) !== "memory_busy" && kindOf(error) !== "network") return answer;
     throw error;
   }
   if (reads(again.text)) learned.set(model, second);
-  return answer.thought > 0 ? again : learning(again);
+  return again;
 }
 
 /** One operation of the memory under its lease, for one conversation at a time in this page. A

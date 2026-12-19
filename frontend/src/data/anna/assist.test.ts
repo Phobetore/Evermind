@@ -131,21 +131,24 @@ describe("a card written by the assistant", () => {
     }
   });
 
-  test("a card whose model only thought is given all the window leaves at the next press, whichever model the host serves", async () => {
-    for (const model of [undefined, "card-model"]) {
-      const store = new FakeStore();
-      const a = await windowOn(store);
-      const thinks = { pieces: [], stop: "maxTokens" as const, model, usage: { prompt: 500, completion: 4096, reasoning: 4096 } };
-      store.model.queue("stream", thinks, { pieces: [JSON.stringify(CARD)], model });
-      expect((await followed(a, await begin(a))).at(-1)!.error).toMatchObject({ kind: "model_only_thought" });
-      // Pressed again at once, before anything else is asked of the store.
-      expect((await followed(a, await begin(a))).at(-1)!).toMatchObject({ error: null, draft: { name: "Mira" } });
-      const [first, second] = store.model.streams.map((s) => s.request);
-      expect(first.maxTokens).toBe(4096);
-      const prompt = estimateTokens(second.systemPrompt!) + second.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
-      expect(second.maxTokens).toBe(HOST_WINDOW - prompt - CONTEXT_MARGIN);
-      expect(second.maxTokens).toBeGreaterThan(8192);
-    }
+  test.each<[string, string | undefined, string[], number | undefined, string]>([
+    ["counted", undefined, [], 4096, "model_only_thought"],
+    ["counted, another model served", "card-model", [], 4096, "model_only_thought"],
+    ["that the host did not count", undefined, [], undefined, "model_only_thought"],
+    ["written between tags", undefined, ["<think>A thief, ", "or a guard?"], undefined, "model_unreadable"],
+  ])("a card whose room went in thinking is given all the window leaves at the next press: %s", async (_, model, pieces, reasoning, kind) => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    const thinks = { pieces, stop: "maxTokens" as const, model, usage: { prompt: 500, completion: 4096, ...(reasoning ? { reasoning } : {}) } };
+    store.model.queue("stream", thinks, { pieces: [JSON.stringify(CARD)], model });
+    expect((await followed(a, await begin(a))).at(-1)!.error).toMatchObject({ kind });
+    // Pressed again at once, before anything else is asked of the store.
+    expect((await followed(a, await begin(a))).at(-1)!).toMatchObject({ error: null, draft: { name: "Mira" } });
+    const [first, second] = store.model.streams.map((s) => s.request);
+    expect(first.maxTokens).toBe(4096);
+    const prompt = estimateTokens(second.systemPrompt!) + second.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+    expect(second.maxTokens).toBe(HOST_WINDOW - prompt - CONTEXT_MARGIN);
+    expect(second.maxTokens).toBeGreaterThan(8192);
   });
 
   test("an answer of blanks is a card that could not be read, never only thought, as the server says it", async () => {
@@ -158,17 +161,37 @@ describe("a card written by the assistant", () => {
     }
   });
 
-  test("a card asked for while the last one is still being learned from waits for it", async () => {
+  test("a card too dear for the credit left in the room thinking needs is asked once more in a card's own", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
+    // What the credit left pays for, at the most a request may write.
+    let pays = 4096;
+    const asked: (number | null)[] = [];
+    store.model.answer("stream", ({ request }) => {
+      const maxTokens = request!.maxTokens ?? null;
+      asked.push(maxTokens);
+      return (maxTokens ?? Infinity) > pays ? { pieces: [], fail: { code: "quota_exceeded", after: -1 } } : { pieces: [JSON.stringify(CARD)] };
+    });
+    expect((await followed(a, await begin(a))).at(-1)!).toMatchObject({ error: null, draft: { name: "Mira" } });
+    expect(asked).toEqual([expect.any(Number), 4096]);
+    expect(asked[0]).toBeGreaterThan(8192);
+    // Refused in its own room too: said, and asked no more.
+    pays = 0;
+    expect((await followed(a, await begin(a))).at(-1)!.error).toMatchObject({ kind: "model_no_credit" });
+    expect(asked).toHaveLength(4);
+  });
+
+  test("a card pressed again knows what the last one showed, though the store never answers of it", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
     store.model.queue(
       "stream", { pieces: [], stop: "maxTokens", usage: { prompt: 500, completion: 4096, reasoning: 4096 } }, { pieces: [JSON.stringify(CARD)] },
     );
-    // A slow link, for what is learned alone.
-    a.before = (call, key) => (call === "set" && key.startsWith("hm/") ? new Promise((done) => setTimeout(done, 5 * SECOND)) : undefined);
-    await followed(a, await begin(a));
+    a.before = (call, key) => (call === "set" && key.startsWith("hm/") ? new Promise(() => {}) : undefined);
+    await followed(a, await begin(a), 30 * SECOND);
     expect(await server(store).keys("hm/")).toEqual([]);
-    await begin(a);
+    await settled(a.data.characters.assist.start(ask()), 30 * SECOND);
     expect(store.model.streams[1].request.maxTokens).toBeGreaterThan(8192);
   });
 

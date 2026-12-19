@@ -429,6 +429,7 @@ describe("what the host counts teaches the page its model", () => {
       void vi.advanceTimersByTimeAsync(MINUTE);
     });
     expect(refused).toMatchObject({ kind: "model_only_thought" });
+    await until(() => has(store, `hm/${DEFAULT_MODEL}`), SECOND);
     expect(await learned(store)).toMatchObject({ reasons: 1 });
     store.model.queue("run", { pieces: ["Warm."] });
     await send(a, id, "More.");
@@ -604,6 +605,39 @@ describe("what the host counts teaches the page its model", () => {
     await send(a, id, "And then?");
     await until(() => ended(store, id));
     expect(store.model.runs.slice(sent).map((run) => run.maxTokens)).toEqual([before.includes("other-model") ? null : 1024, null]);
+  });
+
+  test.each<[string, (w: Win, id: string) => void]>([
+    ["refuses to look", (w, id) => {
+      w.host.beforeCall = async (call, key) => {
+        if (call === "list" && key === `c/${id}`) throw Object.assign(new Error("Refused."), { code: "invalid_path" });
+      };
+    }],
+    ["never answers", (w, id) => {
+      w.host.beforeCall = (call, key) => (call === "list" && key === `c/${id}` ? new Promise(() => {}) : Promise.resolve());
+    }],
+  ])("a regenerate refused with no word is told, and soon, when the store %s for the reply it was about", async (_, hinder) => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: ["First."] }, { pieces: ["x"], firstAfter: 10 * SECOND, fail: { code: "quota_exceeded", after: 0 } });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    await regenerate(a, id);
+    await vi.advanceTimersByTimeAsync(2 * SECOND);
+    hinder(a, id);
+    await until(() => ended(store, id), 40 * SECOND);
+    expect((await valueOf<{ last: unknown }>(store, `t/${id}`)).last).toMatchObject({ kind: "model_no_credit", mode: "regenerate" });
+  });
+
+  test("a reply whose room ran out before a word, of which the host said nothing, is tried again with no ceiling", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], stop: "maxTokens" }, { pieces: ["At last."] });
+    await send(a, id, "Hello.");
+    await until(() => ended(store, id));
+    expect((await over(a, id)).outcome).toMatchObject({ kind: "model_only_thought" });
+    await regenerate(a, id);
+    await until(() => ended(store, id));
+    expect((await lastOf(a, id)).content).toBe("At last.");
+    expect(store.model.runs.map((run) => run.maxTokens)).toEqual([1024, null]);
   });
 
   test.each<["send" | "regenerate" | "continue", boolean]>([

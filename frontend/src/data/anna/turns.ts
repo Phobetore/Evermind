@@ -43,6 +43,8 @@ import { ALIVE_MS, BEAT_MS, PAGE, WINDOW, type TurnMode, type TurnRecord, type T
 /** A write that ends a turn, refused for a passing reason, is made again this much later, for as
  *  long as the page lives: what arrived is never left unsaid for a slow link. */
 const END_RETRY_MS = 5_000;
+/** How long the end of a turn waits to know whether the reply it was about is still there. */
+const LOOK_MS = 10_000;
 /** How often a turn led by another page is looked at when followed: as often as it beats. */
 const FOLLOW_EVERY_MS = BEAT_MS;
 /** A stop asked of another page waits this long, from the first listing that answered after it
@@ -559,9 +561,11 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   }
   // However the turn ends, a model that showed reasoning is learned to, so that its next ceiling
   // leaves room for it; a whole reply teaches the rest. Shown by the host's word or by the reply's
-  // own (`T.thinking`), or by a count, which only a plain stream gives. Written while the reply is,
-  // and waited for before the turn is let go, so that the next turn reads it.
-  const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0);
+  // own (`T.thinking`), by a count, which only a plain stream gives, or by a room that ran out
+  // before a word. Written while the reply is, and waited for before the turn is let go, so that the
+  // next turn reads it.
+  const thought = T.thinking || (result.kind !== "stopped" && (result.usage?.reasoning ?? 0) > 0)
+    || end.failure?.kind === "model_only_thought";
   const lesson = lessonOf;
   // The model the next turn is built for: the one served, when this reply is kept with its count,
   // which names it. With none kept, or one cut short or stopped for repeating itself, it is the one
@@ -604,8 +608,8 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
       }
     }
   } else if (target !== null && T.rec.base.at !== null && failure !== null) {
-    // Nothing to write over it: only looked for. Told when the store does not say.
-    answered = await story.holds(T.id, { id: target, at: T.rec.base.at }).catch(() => true);
+    // Nothing to write over it: only looked for. Told when the store does not say, or not in time.
+    answered = await story.holds(T.id, { id: target, at: T.rec.base.at }, { within: LOOK_MS }).catch(() => true);
   } else if (answering !== null && T.rec.base.answering_at !== null) {
     const w: story.TurnWrite = {
       key: T.rec.reply_id,
@@ -1505,7 +1509,7 @@ async function impersonate(id: string, draft = ""): Promise<{ text: string }> {
   const end = penOutcome(pen.raw, pen.thought, pen.stop, pen.kept, room !== sent, who.user, who.char);
   // As a reply teaches it: the next ceiling leaves room for its thinking. Nothing kept names the
   // model that wrote this, so the next press is built for the one the story names.
-  if (end.reasons) await learnReasons(pen.model, served);
+  if (end.reasons || end.failure?.kind === "model_only_thought") learnReasons(pen.model, served);
   if (end.failure) {
     const { kind, reason } = end.failure;
     throw new DataError(SAID[kind] ?? kind, { kind, status: 502, ...(reason ? { reason } : {}) });

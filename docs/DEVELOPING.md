@@ -266,9 +266,11 @@ served. With none kept, or one cut short or stopped for repeating itself, the ne
 for the model an earlier reply names, or for the one asked for: that one is taught it too, or the
 next turn would send the same ceiling, for the thinking to fill again. A pen, a card and a memory
 pass keep nothing that names their model, so they always teach both the one served and the one
-asked for. A server sends a model that reasons no ceiling; here a card is then given all the window
-leaves and a pass the room of its second ask, as the platform counts a request with none at the
-most its model can write.
+their next ask is built for. The host counts the thinking only when it can: a room that ran out
+before a word was written shows it too. A server sends a model that reasons no ceiling; here a
+card is then given all the window leaves and a pass the room of its second ask, as the platform
+counts a request with none at the most its model can write. Refused for its price, either is
+asked once more in the room it has otherwise.
 
 What a row of a list says is in the metadata of its key, written with every write of
 that key, as the platform wipes what a write leaves out: a conversation's line

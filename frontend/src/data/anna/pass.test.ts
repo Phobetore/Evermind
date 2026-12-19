@@ -168,8 +168,10 @@ describe("a pass asked for", () => {
     expect(await c.s.value(`hm/${DEFAULT_MODEL}`)).toMatchObject({ reasons: 1 });
   });
 
-  /** What a model answers that reasons through whatever room it is given, under what a memory needs. */
+  /** What a model answers that spends a pass's own room reasoning. */
   const thoughtThrough: Script = { pieces: [], stop: "maxTokens", model: "other-model", usage: { prompt: 500, completion: 2048, reasoning: 2048 } };
+  /** The same, of which the host counted nothing. */
+  const uncounted: Script = { ...thoughtThrough, usage: { prompt: 500, completion: 2048 } };
 
   /** A reply whose count names the model the host served for it. */
   const replyOf = (model: string): Omit<StoredMessage, "position"> => ({
@@ -177,9 +179,9 @@ describe("a pass asked for", () => {
     meta: { usage: { prompt: 500, completion: 20, model_id: DEFAULT_MODEL, model } },
   });
 
-  test("the pass of a page just opened asks a model known to reason once, with the room its thinking needs", async () => {
+  test.each([["counted", thoughtThrough], ["not counted", uncounted]])("the pass of a page just opened asks a model known to reason once, with the room its thinking needs: %s", async (_, thinks) => {
     const c = await scene(3);
-    c.store.model.queue("complete", thoughtThrough, pass(["Ana bakes bread."]));
+    c.store.model.queue("complete", thinks, pass(["Ana bakes bread."]));
     await settled(c.a.data.memories.extract(c.id));
     // Whatever model the story's replies name, the pass asks for the same one again.
     await c.a.story.append(c.id, replyOf("story-model"), "named");
@@ -187,6 +189,48 @@ describe("a pass asked for", () => {
     c.store.model.queue("complete", pass(["The oven is out."]));
     expect((await settled(b.data.memories.extract(c.id))).facts_added.map((f) => f.content)).toEqual(["The oven is out."]);
     expect(c.store.model.completions.map((x) => x.request.maxTokens)).toEqual([2048, 8192, 8192]);
+  });
+
+  test("what a first answer showed is learned though the second is lost, and nothing waits for the store to say so", async () => {
+    const c = await scene(3);
+    c.store.model.queue("complete", thoughtThrough, { pieces: [], fail: { code: "transport", after: 0 } });
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_connection_lost" });
+    // Once the lease of the answer that was lost has lapsed.
+    await vi.advanceTimersByTimeAsync(LEASE_MS + LEASE_CALL_MS);
+    const b = await windowOn(c.store);
+    b.host.beforeCall = (call, key) => (call === "set" && key.startsWith("hm/") ? new Promise(() => {}) : Promise.resolve());
+    c.store.model.queue("complete", { ...pass(["Ana bakes bread."]), usage: { prompt: 500, completion: 90, reasoning: 30 } });
+    expect((await settled(b.data.memories.extract(c.id), MINUTE)).facts_added).toHaveLength(1);
+    expect(c.store.model.completions.map((x) => x.request.maxTokens)).toEqual([2048, 8192, 8192]);
+  });
+
+  test("a pass too dear for the credit left in the room thinking needs is asked once more in its own", async () => {
+    const c = await scene(3);
+    await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
+    // What the credit left pays for, at the most a request may write.
+    let pays = 2048;
+    const asked: (number | null)[] = [];
+    c.store.model.answer("complete", ({ request }) => {
+      const maxTokens = request!.maxTokens ?? null;
+      asked.push(maxTokens);
+      return (maxTokens ?? Infinity) > pays ? { pieces: [], fail: { code: "quota_exceeded", after: -1 } } : pass(["Ana bakes bread."]);
+    });
+    expect((await settled(c.a.data.memories.extract(c.id))).facts_added).toHaveLength(1);
+    expect(asked).toEqual([8192, 2048]);
+    await c.talk(1);
+    // Refused in its own room too: said, and asked no more.
+    pays = 0;
+    expect(await refusal(c.a.data.memories.extract(c.id))).toMatchObject({ kind: "model_no_credit" });
+    expect(asked).toEqual([8192, 2048, 8192, 2048]);
+  });
+
+  test("a way that leaves the room to the model sends no ceiling, whatever is known of its thinking", async () => {
+    const c = await scene(3);
+    await c.s.put(`hm/${DEFAULT_MODEL}`, { reasons: 1 });
+    await settled(c.a.data.ways.update("balanced", { reply_room: null } as never));
+    c.store.model.queue("complete", pass(["Ana bakes bread."]));
+    await settled(c.a.data.memories.extract(c.id));
+    expect(c.store.model.completions[0].request.maxTokens ?? null).toBeNull();
   });
 
   test("a Condense, and a pass of a story whose replies showed that their model reasons, are given that room too", async () => {
