@@ -442,12 +442,17 @@ The probe reaches the host only through `connect()` and the edition's modules,
 and its tests forbid it to name the platform's SDK. A measure that calls a
 model spends your credits, so it never sends at the first click: it shows its
 worst cost (the list's prices for what it sends and for its longest answer,
-times 1.5), and a second click sends it. Nothing is sent before a ceiling for
-the session is set (two clicks), nor past it, nor if the balance would fall
-under 200; what was spent is read from the balance, so what the edition spends
-between two measures counts too. The one measure that may pass the ceiling is
-`quotaShape`, and only when the host is certain to refuse it before any model
-runs. The page shows each measure's name and state; what it found goes to the
+times 1.5), and a second click sends it, the calls priced and nothing else: if
+the list of models changed between the clicks and the calls or their cost would
+grow, the second click is refused. Nothing is sent before a ceiling for the
+session is set (two clicks), nor past it, nor if the balance would fall under
+200; what was spent is read from the balance, so what the edition spends between
+two measures counts too. The one measure that may pass the ceiling is
+`quotaShape`, and only when its cost would pass one and a half times the
+balance, which the host is documented to refuse before any model runs;
+otherwise it sends nothing and says it was skipped. `sendAt` sends through the
+edition's own turn, so it refuses a conversation whose reply could start the
+automatic memory pass, a call it has not priced. The page shows each measure's name and state; what it found goes to the
 console, one `[probe]` line of JSON each, and under the `probe/` keys of the
 app's storage. "Empty the store" removes every key of the app, after a second
 click.
