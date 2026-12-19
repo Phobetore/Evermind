@@ -28,6 +28,7 @@ import { ALIVE_MS } from "../turnRoot";
 import { fakePrepare } from "./media";
 import { restartIds, type Ask, type RunRecord, type Script } from "./model";
 import { FakeHost, FakeStore, type Call, type Fault, type Link } from "./store";
+import { DEFAULT_MODEL } from "../model";
 import { openWindow } from "./window";
 
 /** mulberry32: a few lines, and the same numbers from the same seed everywhere. */
@@ -709,6 +710,8 @@ export type Checked = {
   /** The conversations whose memory reads past their story, and that story says what the memory
    *  owes it: a pass of the memory landed between the two writes of a cut. */
   owed: number;
+  /** Replies refused for their price and asked once more under a ceiling. */
+  capped: number;
   /** What the replies did: runs sent, turns taken over, passes of the memory paid. */
   runs: number;
   takeovers: number;
@@ -732,6 +735,8 @@ export async function storm(
   const saying = (size: number) => `${text(size)} ${letters(rng, 60)}`;
   const store = new FakeStore();
   models(store, seed);
+  // Three seeds in ten begin with a model known to reason: its turns are sent no ceiling.
+  if (seed % 10 < 3) await new FakeHost(store).storage.set({ key: `hm/${DEFAULT_MODEL}`, value: { reasons: 1 } });
   const raw = server(store);
   const ops: Op[] = [];
   const retries: Op[] = [];
@@ -2076,7 +2081,9 @@ export async function check(result: Result): Promise<Checked> {
   await sendsLand(result, fail);
   if (errors.length) throw new Error(`seed ${result.seed}:\n  ${errors.slice(0, 20).join("\n  ")}`);
   const model = result.store.model;
+  const dear = model.runs.filter((run) => run.maxTokens === null && run.script.fail?.code === "APP_QUOTA_EXCEEDED");
   return {
+    capped: dear.filter((run) => model.runs.some((next) => next.reply_id === run.reply_id && next.maxTokens !== null)).length,
     repeated, echoed, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
     passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length,
   };

@@ -19,7 +19,7 @@ let first: number | null = null;
 let played = 0;
 /** Seeds left unplayed because the twenty minutes ran out. */
 let cut = 0;
-const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, echoesShown: 0 };
+const seen = { owed: 0, inside: 0, runs: 0, takeovers: 0, passes: 0, repeated: 0, echoed: 0, echoesShown: 0, capped: 0 };
 
 // Written straight out: the runner keeps quiet what a test that passes prints on the console.
 afterAll(() => {
@@ -30,6 +30,7 @@ afterAll(() => {
     + `${seen.passes} passes of the memory paid\n`);
   process.stdout.write(`storm: ${seen.repeated} versions kept of a reply stopped for repeating itself, `
     + `${seen.echoed} of more of a reply that first said it again, ${seen.echoesShown} shown to another window as they said it\n`);
+  process.stdout.write(`storm: ${seen.capped} replies refused for their price in the stream and asked once more under a ceiling\n`);
 });
 
 it("the same seed plays the same storm", async () => {
@@ -59,6 +60,7 @@ it.for(seeds)("the storm of seed %i keeps every invariant", { timeout: 120_000 }
     seen.takeovers += checked.takeovers;
     seen.passes += checked.passes;
     seen.repeated += checked.repeated;
+    seen.capped += checked.capped;
     seen.echoed += checked.echoed;
     seen.echoesShown += checked.echoesShown;
   } finally {
@@ -74,7 +76,7 @@ it("every seed asked for was played", () => {
 
 // A rule that no seed could break would be held by nothing. Asked of a hundred seeds or more: a
 // seed or two played alone rarely land a pass inside a cut.
-it.skipIf(SEEDS < 100)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, and shows one to another window", () => {
+it.skipIf(SEEDS < 100)("some seed lands a pass of the memory inside a cut, takes a reply over, pays a pass, stops a reply for its repeat, joins more of a reply that said it again, shows one to another window, and asks one refused for its price once more", () => {
   if (played < SEEDS) return;
   expect(seen.inside).toBeGreaterThan(0);
   expect(seen.takeovers).toBeGreaterThan(0);
@@ -82,4 +84,5 @@ it.skipIf(SEEDS < 100)("some seed lands a pass of the memory inside a cut, takes
   expect(seen.repeated).toBeGreaterThan(0);
   expect(seen.echoed).toBeGreaterThan(0);
   expect(seen.echoesShown).toBeGreaterThan(0);
+  expect(seen.capped).toBeGreaterThan(0);
 });
