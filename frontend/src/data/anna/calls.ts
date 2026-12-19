@@ -99,16 +99,17 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   /** Its end, as it was written, once it goes to be. */
   let written: Promise<Line> | null = null;
 
-  const running = async (within: number): Promise<Line> => ({
+  /** The line as its call begins, at the price of the model it is asked of, or of the one that served it. */
+  const running = async (by: string, within: number): Promise<Line> => ({
     ...who, id, attempt, started_at: at, server_at: null, ended_at: null, day, outcome: "running",
-    model_id: model, model_asked: model, model_served: null, ...pricesOf(await listed(model, within)),
+    model_id: by, model_asked: model, model_served: null, ...pricesOf(await listed(by, within)),
     tokens_in: await tokens_in, tokens_out: 0, tokens_reasoning: null, tokens_source: "estimated",
     cost: null, cost_source: "none", currency: ENERGY, cut: false, usage_raw: null,
   });
 
   // The call itself goes out first: a day's key may weigh more than it does. Its end waits until its beginning
   // is on its way.
-  const begun = taken ? null : pause(0).then(() => running(ASKING_MS.begins)).then((line) => kv.later(() => begin(line)));
+  const begun = taken ? null : pause(0).then(() => running(model, ASKING_MS.begins)).then((line) => kv.later(() => begin(line)));
 
   async function whole(how: How): Promise<{ line: Line; heard: boolean; sent: boolean }> {
     const ended_at = nowHere().at;
@@ -119,14 +120,12 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
     const figures = figuresOf(said);
     const outcome = how.discarded ? "discarded"
       : outcomeOf(errorOf(said), figures, { stopped: !lost && how.stopped === true, wrote: how.wrote ?? pyStrip(text) !== "" });
-    const line = await running(ASKING_MS.ended);
+    const line = await running(served ?? model, ASKING_MS.ended);
     const tokens = tokensOf(figures, { outcome, prompt_estimate: line.tokens_in });
-    const prices = served === null || served === model ? line : pricesOf(await listed(served, ASKING_MS.ended));
-    const [cost, , cost_source] = costOf(figures, tokens, pricingOf(prices), { outcome, local: false });
+    const [cost, , cost_source] = costOf(figures, tokens, pricingOf(line), { outcome, local: false });
     return {
       line: {
-        ...line, ended_at, outcome, model_id: served ?? model, model_served: served,
-        model_name: prices.model_name, price_in: prices.price_in, price_out: prices.price_out, price_source: prices.price_source,
+        ...line, ended_at, outcome, model_served: served,
         tokens_in: tokens.tokens_in, tokens_out: tokens.tokens_out, tokens_reasoning: tokens.reasoning, tokens_source: tokens.source,
         cost, cost_source, cut: figures.cut || how.cut === true, usage_raw: last?.usage?.said ?? null,
       },
@@ -175,7 +174,7 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   };
 }
 
-const asError = (error: unknown): DataError => (error instanceof DataError ? error : new DataError("The call failed.", { cause: error }));
+const asError = (error: unknown): DataError => (error instanceof DataError ? error : new DataError("The call failed."));
 
 /** A call that leaves this page now: its line is put down beside it. `tokens_in`: what its prompt is counted to
  *  be (`asCounted`). A turn's has the id of its run, and is dated as its root dates it: a page that slept since

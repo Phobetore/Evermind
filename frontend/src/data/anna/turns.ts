@@ -516,7 +516,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const body = T.repeat !== null ? T.repeat.kept : addedBy(T.rec, T.prefix, words);
   const said = T.repeat !== null || pyStrip(trimReply(words, T.rec.names.char, T.rec.names.user)) !== "";
   const error = result.kind === "error" ? result.error : null;
-  T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null, error: error ?? undefined });
+  T.call?.ended({ stopped: result.kind === "stopped", wrote: body !== "", cut: T.repeat !== null });
   const stop = result.kind === "done" ? result.stop : null;
   const continues = T.rec.mode === "continue";
   // Words the host's filter withheld the rest of: kept, cut short, and why told, as a failure in

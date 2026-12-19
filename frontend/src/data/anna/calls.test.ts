@@ -19,6 +19,7 @@ const ASKED = "qwen3.8-flash";
 const COUNTED = { prompt: 2_091, completion: 83 };
 const PAID = (2_091 * 129 + 83 * 405) / 1e6;
 const energy = (read: number, wrote: number) => (read * 129 + wrote * 405) / 1e6;
+const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i} `);
 /** A model that says the same again and again. */
 const LOOPS: Script = { pieces: Array.from({ length: 80 }, () => "Elle nous a appelés. Elle nous a aidés. ") };
 
@@ -216,6 +217,63 @@ describe("a reply", () => {
     expect(line.cost).toBe(energy(line.tokens_in, line.tokens_out));
   });
 
+  test("stopped is the model's the host had said it served", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500, model: SERVED });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    await settled(a.data.turns.stop(id));
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", model_id: SERVED, model_served: SERVED, price_in: 200 }]);
+  });
+
+  test("that the host had named, and knows no more, failed: it may have been written", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500, firstAfter: 200 * SECOND });
+    await send(a, id);
+    a.before = (call) => {
+      if (call === "runStatus") a.host.failNext("runStatus", "not_found");
+    };
+    await until(ended(store, id));
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "failed", tokens_source: "estimated", cost_source: "computed" }]);
+  });
+
+  test("that never reached the host is a refusal, even where its beginning could not be kept", async () => {
+    const { store, a, id } = await scene();
+    let kept = false;
+    a.before = (call, key) => {
+      if (call === "run") return new Promise(() => {});
+      if (!kept && call === "set" && key.startsWith("spend/")) a.host.failNext("set", "invalid_path");
+      return undefined;
+    };
+    await send(a, id);
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    expect(await linesOf(store)).toEqual([]);
+    kept = true;
+    await until(ended(store, id));
+    await quiet();
+    expect(await onceEach(store, { lost: 1 })).toMatchObject([{ outcome: "refused", tokens_in: 0, cost: 0 }]);
+  });
+
+  test("asked again folded is counted for that prompt, not for the first", async () => {
+    const { store, a, id } = await scene();
+    await reply(store, a, id, { pieces: [] }, { pieces: ["Bread."] });
+    await quiet();
+    const [first, second] = await onceEach(store);
+    expect([first.tokens_source, second.tokens_source]).toEqual(["estimated", "estimated"]);
+    expect(second.tokens_in).not.toBe(first.tokens_in);
+  });
+
+  test("of a scenario is a scenario's", async () => {
+    const { store, a } = await scene();
+    const inn = await a.data.characters.create({ name: "The inn", kind: "scenario", description: "An inn.", greeting: "You come in." } as never);
+    const { id } = await a.data.conversations.create({ character_id: inn.id, persona_id: null, model_id: null });
+    await reply(store, a, id, { pieces: ["Bread."] });
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ card_id: inn.id, card_name: "The inn", card_kind: "scenario" }]);
+  });
+
   test("held on its way until the host had said it knew nothing of it is read all the same, once, and is one line", async () => {
     const { store, a, id } = await scene();
     a.before = async (call) => {
@@ -232,7 +290,7 @@ describe("a reply", () => {
 
   test("stopped is so, with what had come", async () => {
     const { store, a, id } = await scene();
-    store.model.queue("run", { pieces: Array.from({ length: 60 }, (_, i) => `w${i} `), every: 500, usage: COUNTED });
+    store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED });
     await send(a, id);
     await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
     await settled(a.data.turns.stop(id));
@@ -306,6 +364,26 @@ describe("a reply", () => {
     expect(await onceEach(store)).toMatchObject([{ outcome: "whole", model_name: "Qwen 3.8 Flash", price_in: 129, price_source: "read", cost: PAID }]);
   });
 
+  test("is priced while it runs when the list takes a moment to come", async () => {
+    const { store, a, id } = await scene();
+    a.before = (call) => (call === "catalog" ? new Promise((resolve) => setTimeout(resolve, SECOND)) : undefined);
+    store.model.queue("run", { pieces: ["Fresh bread."], firstAfter: 10 * SECOND });
+    await send(a, id);
+    await vi.advanceTimersByTimeAsync(3 * SECOND);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "running", price_in: 129 }]);
+  });
+
+  test.each([[ASKED, 129], [SERVED, 200]])("over before the list has come is priced once it has, by %s, and dated when it ended", async (model, price_in) => {
+    const { store, a, id } = await scene();
+    a.before = (call) => (call === "catalog" ? new Promise((resolve) => setTimeout(resolve, 6 * SECOND)) : undefined);
+    const from = Date.now();
+    await reply(store, a, id, { pieces: ["Fresh bread."], usage: COUNTED, model });
+    await quiet();
+    const [line] = await onceEach(store);
+    expect(line).toMatchObject({ outcome: "whole", model_id: model, price_in, price_source: "read" });
+    expect(Date.parse(line.ended_at!) - from).toBeLessThan(2 * SECOND);
+  });
+
   test("over as soon as it left is ended once its line is down, where it is, and looked for nowhere", async () => {
     const { store, a, id } = await scene();
     await reply(store, a, id, { pieces: ["Fresh bread."], usage: COUNTED });
@@ -346,12 +424,15 @@ describe("a reply", () => {
     expect(await onceEach(store)).toMatchObject([{ outcome: "empty", tokens_out: 83, cost: PAID }]);
   });
 
-  test("whose conversation another window deleted ends its line all the same: nobody else will", async () => {
+  test.each<[string, (store: FakeStore, id: string) => Promise<unknown>]>([
+    ["whose conversation another window deleted", (store, id) => new FakeHost(store).storage.delete({ key: `t/${id}` })],
+    ["that its root no longer names", (store, id) => new FakeHost(store).storage.set({ key: `t/${id}`, value: { turn: null, last: null }, metadata: { run: null } })],
+  ])("%s ends its line all the same: nobody else will", async (_, gone) => {
     const { store, a, id } = await scene();
-    store.model.queue("run", { pieces: Array.from({ length: 60 }, (_, i) => `w${i} `), every: 500 });
+    store.model.queue("run", { pieces: words(60), every: 500 });
     await send(a, id);
     await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
-    await new FakeHost(store).storage.delete({ key: `t/${id}` });
+    await gone(store, id);
     await vi.advanceTimersByTimeAsync(30 * SECOND);
     expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", conversation_id: id, tokens_source: "estimated" }]);
   });
@@ -368,6 +449,14 @@ describe("the pen", () => {
       purpose: "pen", attempt: 0, outcome: "whole", conversation_id: id, conversation_title: "Hello.", card_id: card, card_name: "Ana", card_kind: "character",
       message_id: null, variant: null, job_id: null, cost: 0.31, cost_source: "reported", tokens_in: 2_091,
     });
+  });
+
+  test("keeps how much of what it wrote was reasoning", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("stream", { pieces: ["I wave."], usage: { ...COUNTED, reasoning: 40 } });
+    await settled(a.data.turns.impersonate(id));
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ tokens_out: 83, tokens_reasoning: 40 }]);
   });
 
   test("whose words are none of the message is empty, and one that fails on its way is failed", async () => {
@@ -421,6 +510,14 @@ describe("the memory", () => {
     await settled(a.data.memories.extract(id));
     await quiet();
     expect(await onceEach(store)).toMatchObject([{ purpose: "memory", attempt: 0, outcome: "whole", conversation_id: id, card_id: card, message_id: null, cost: 0.31, cost_source: "reported" }]);
+  });
+
+  test("a pass answered by another model is priced as that one", async () => {
+    const { store, a, id } = await talked();
+    store.model.queue("complete", { ...facts("Ana bakes bread."), model: SERVED });
+    await settled(a.data.memories.extract(id));
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ model_id: SERVED, model_asked: ASKED, model_name: "Fake Default", price_in: 200 }]);
   });
 
   test("asked again with more room, the first answer was thrown away; refused in a wide room and asked in its own, the first took nothing", async () => {
@@ -547,6 +644,16 @@ describe("a card written by the assistant", () => {
     ]);
   });
 
+  test("taken away by another page was stopped", async () => {
+    const { store, a } = await scene();
+    store.model.queue("stream", { pieces: JSON.stringify(CARD).split(" "), every: 2 * SECOND });
+    const job = await begin(a);
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    await new FakeHost(store).storage.delete({ key: `t/assist/${job}` });
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", job_id: job }]);
+  });
+
   test("refused for its price and asked again is two lines; stopped, or failed, it is so", async () => {
     const { store } = await scene();
     await new FakeHost(store).storage.set({ key: `hm/${ASKED}`, value: { reasons: 1 } });
@@ -566,7 +673,6 @@ describe("a card written by the assistant", () => {
 });
 
 describe("a turn whose window closed", () => {
-  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i} `);
   /** Asks how the turn stands until it is over, as a page showing the conversation does. */
   const seen = (w: Win, id: string) => until(async () => (await w.data.turns.state(id)).running === false, 5 * MINUTE);
 
@@ -638,6 +744,69 @@ describe("a turn whose window closed", () => {
     await seen(b, id);
     await quiet();
     expect(await onceEach(store)).toMatchObject([{ outcome: "failed", tokens_source: "estimated", cost_source: "computed" }]);
+  });
+
+  test("whose call its root names, and the host knows no more, failed: it may have been written", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500, firstAfter: 200 * SECOND });
+    await send(a, id);
+    await until(() => rootOf(store, id).turn?.stream_id != null);
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    b.before = (call) => {
+      if (call === "runStatus") b.host.failNext("runStatus", "not_found");
+    };
+    await seen(b, id);
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "failed", tokens_source: "estimated" }]);
+  });
+
+  test("stopped by the window that takes it over once its root names its call, is so, and the host is asked nothing of it", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(60), every: 500, firstAfter: 200 * SECOND });
+    await send(a, id);
+    await until(() => rootOf(store, id).turn?.stream_id != null);
+    a.host.halt();
+    const b = await windowOn(store, { window: a.host.id });
+    await settled(b.data.turns.stop(id));
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "stopped", tokens_out: 0 }]);
+    expect(b.calls.some(({ call }) => call === "runStatus")).toBe(false);
+  });
+
+  test("by a page whose clock is ahead of the one that takes it over has its line ended at once", async () => {
+    const { store, a, id } = await scene({ skew: HOUR });
+    store.model.queue("run", { pieces: words(60), every: 500, usage: COUNTED });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await seen(b, id);
+    // It may close soon after the reply: nobody else can have put the line down since.
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "whole", cost: PAID }]);
+  });
+
+  test("though its page is back leaves the line to the window that has the turn", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(240), every: 500, usage: COUNTED });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 20);
+    a.host.sleep();
+    await vi.advanceTimersByTimeAsync(65 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await b.data.turns.state(id);
+    expect(rootOf(store, id).turn!.page).toBe(b.root.PAGE);
+    a.host.wake();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(rootOf(store, id).turn).not.toBeNull();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "running" }]);
+    await until(ended(store, id));
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "whole", cost: PAID }]);
   });
 
   test("a second ask taken over is ended as the second", async () => {
@@ -721,6 +890,20 @@ describe("a turn whose window closed", () => {
     await seen(b, id);
     await quiet();
     expect(await onceEach(store)).toMatchObject([{ outcome: "whole", cut }]);
+  });
+
+  test("after another version was written, counts that version's words, and after more of a reply, what its root says came", async () => {
+    const long = words(40).join("");
+    const version = await wroteThenClosed("regenerate", { pieces: [long] });
+    await seen(version.b, version.id);
+    await quiet();
+    expect((await onceEach(version.store)).at(-1)).toMatchObject({ tokens_out: estimateTokens(long.trimEnd()), tokens_source: "estimated" });
+    const more = await wroteThenClosed("continue", { pieces: words(8), every: SECOND });
+    const { partial } = rootOf(more.store, more.id).turn!;
+    expect(partial).not.toBe("");
+    await seen(more.b, more.id);
+    await quiet();
+    expect((await onceEach(more.store)).at(-1)).toMatchObject({ tokens_out: estimateTokens(partial), tokens_source: "estimated" });
   });
 
   test("after a reply cut by a failure was written, ends its line as failed, what it says estimated", async () => {
@@ -909,6 +1092,23 @@ describe("a turn whose window closed", () => {
     await b.kv.idle();
   });
 
+  test.each([["says it never had it, is for nothing", "not_found", "refused"], ["cannot tell of it, is stopped", "rate_limited", "stopped"]])("stopped by the window that takes it over, its line down and nothing more known of its call, when the host %s", async (_, code, outcome) => {
+    const { store, a, id } = await scene();
+    a.before = (call) => (call === "run" ? new Promise(() => {}) : undefined);
+    void send(a, id);
+    await until(async () => (await linesOf(store)).length === 1);
+    a.host.halt();
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    b.before = (call) => {
+      if (call === "runStatus") b.host.failNext("runStatus", code);
+    };
+    await settled(b.data.turns.stop(id));
+    await quiet();
+    expect((await linesOf(store)).map((line) => [line.outcome, line.cost === 0])).toEqual([[outcome, outcome === "refused"]]);
+  });
+
   test("a call that was lost on its way ends the line put down for it, for nothing", async () => {
     const { store, a, id } = await scene();
     a.before = (call) => (call === "run" ? new Promise(() => {}) : undefined);
@@ -982,6 +1182,27 @@ describe("a turn whose window closed", () => {
     expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(["stopped"]);
   });
 
+  test("a page back with the Energy the host said it took puts it in the place of what another estimated", async () => {
+    const { store, a, id } = await scene();
+    a.host.failNext("session", "permission_denied");
+    // Counted by nobody: the Energy is all that is said of it.
+    store.model.queue("stream", { pieces: words(8), every: 500, credits: 0.31 });
+    await send(a, id);
+    await until(() => (rootOf(store, id).turn?.partial ?? "").length > 3);
+    let back = () => {};
+    const cut = new Promise<void>((resolve) => (back = resolve));
+    a.before = () => cut;
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await seen(b, id);
+    await quiet();
+    expect(await onceEach(store)).toMatchObject([{ outcome: "failed", tokens_source: "estimated", cost_source: "computed" }]);
+    back();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(await onceEach(store)).toMatchObject([{ outcome: "whole", cost: 0.31, cost_source: "reported" }]);
+  });
+
   test("a page that stopped its reply as it lost the storage does not take back what another read of it since", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(40), every: 500, usage: COUNTED });
@@ -1002,6 +1223,51 @@ describe("a turn whose window closed", () => {
     back();
     await vi.advanceTimersByTimeAsync(MINUTE);
     expect(await onceEach(store)).toEqual(whole);
+  });
+});
+
+describe("a call nobody counted", () => {
+  const RATIO = { token_ratio: 2, token_ratio_n: 3 };
+
+  /** What a gesture's prompt is counted to be by a page that opens on these models as they were learned. */
+  async function countedWith(learned: Record<string, object>, gesture: (w: Win, id: string, store: FakeStore) => Promise<unknown>) {
+    const { store, a, id } = await scene();
+    // The model the story's replies name is another than the one asked.
+    await reply(store, a, id, { pieces: ["Bread."], usage: COUNTED, model: SERVED });
+    await quiet();
+    for (const [name, row] of Object.entries(learned)) await new FakeHost(store).storage.set({ key: `hm/${name}`, value: row });
+    const b = await windowOn(store);
+    await gesture(b, id, store);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    const line = (await onceEach(store)).at(-1)!;
+    expect(line).toMatchObject({ outcome: "whole", tokens_source: "estimated" });
+    return line.tokens_in;
+  }
+
+  test.each<[string, string, (w: Win, id: string, store: FakeStore) => Promise<unknown>]>([
+    ["a pen", SERVED, (w, id, store) => {
+      store.model.queue("stream", { pieces: ["I wave."] });
+      return settled(w.data.turns.impersonate(id));
+    }],
+    ["a pass", SERVED, (w, id, store) => {
+      store.model.queue("complete", { pieces: [JSON.stringify({ facts: [{ content: "Ana bakes." }], summary: "So far." })] });
+      return settled(w.data.memories.extract(id));
+    }],
+    ["a card", ASKED, (w, _, store) => {
+      store.model.queue("stream", { pieces: ['{"name": "Mira"}'] });
+      return settled(w.data.characters.assist.start({ prompt: "A thief.", kind: "character", existing: {}, model_id: null, client_id: "c1" } as never));
+    }],
+  ])("is estimated as its model was seen to count: %s", async (_, model, gesture) => {
+    const plain = await countedWith({ [model]: {} }, gesture);
+    expect(await countedWith({ [model]: RATIO }, gesture)).toBe(2 * plain);
+    // A ratio no reply has measured says nothing.
+    expect(await countedWith({ [model]: { token_ratio: 2 } }, gesture)).toBe(plain);
+  });
+
+  test("is counted to the whole token a server would, half way to the even one", async () => {
+    await scene();
+    const { asCounted } = await import("./calls");
+    expect([5, 7, 8].map((tokens) => asCounted(tokens, { token_ratio: 0.5, token_ratio_n: 1 }))).toEqual([2, 4, 4]);
   });
 });
 
@@ -1041,7 +1307,6 @@ describe("what a call never waits for", () => {
     });
     return out;
   }
-  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i} `);
   const ofSpending = (call: Call, key: string) => key.startsWith("spend/") || key === "meta/spending" || call === "catalog";
 
   /** A link where each call takes a third of a second, so that one waited for shows. */
