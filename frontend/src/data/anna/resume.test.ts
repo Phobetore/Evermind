@@ -782,6 +782,23 @@ describe("a root of a turn written by hand, or broken", () => {
     expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Hello?", "Fresh bread."]);
   });
 
+  test("an end broken beside a turn under way takes nothing from that turn: no other page has it, and one reply is written", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: words(40), every: 500 }, { pieces: ["Asked twice."] });
+    await send(a, id, "Talk.");
+    await until(async () => ((await rootOf(store, id)).turn?.partial ?? "").length > 20);
+    const b = await windowOn(store);
+    const root = await rootOf(store, id);
+    await server(store).set({ key: `t/${id}`, value: { ...root, last: { kind: 42 } }, metadata: { run: root.turn!.run_id } });
+    expect(await b.data.turns.state(id)).toMatchObject({ running: true, message_id: root.turn!.reply_id });
+    const other = { ...root.turn!, reply_id: "o".repeat(32), run_id: "o".repeat(32), page: b.root.PAGE };
+    expect(await b.root.claim(id, other as never)).toMatchObject({ claimed: false, running: { run_id: root.turn!.run_id } });
+    await expect(send(b, id, "And me?")).rejects.toMatchObject({ kind: "turn_running" });
+    await until(() => ended(store, id));
+    expect((await messagesOf(b, id)).map((m) => m.content)).toEqual(["Welcome.", "Talk.", words(40).join("").trimEnd()]);
+    expect(store.model.runs).toHaveLength(1);
+  });
+
   test("a root that breaks under the page that writes a reply ends its turn there, and the story is as it was", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: words(40), every: 500 });
