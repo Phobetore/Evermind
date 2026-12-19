@@ -14,10 +14,10 @@
  *  I4: a key is only ever created by the page that drew it.
  *  I5: a name forgotten and a card claimed stay so where they were, unless the creation of their key, given
  *      up, lands over them: the storage has no condition to refuse it by.
- *  I6: no call that ended stays in the memory of its page alone, though a call of hers hangs, unless it is
- *      the one that writes this very end, which may land.
- *  I7: a call a clear took does not come back by a page that had seen its line kept, nor by one that takes
- *      it over knowing of the clear. */
+ *  I6: no end stays in the memory of its page alone, though a call of hers hangs, unless it is the one that
+ *      writes this very end, which may land, or she takes the call over, and its beginning is kept.
+ *  I7: a call a clear took does not come back by a page that had ended it, nor by one that takes it over
+ *      knowing of the clear. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
 import { linesIn, totalFromMeta } from "../metaRules";
@@ -57,18 +57,27 @@ type Called = {
    *  any; and when each said that it began. */
   ends: Actor[];
   overAt: number;
-  said: string[];
+  said: Began[];
 };
 
-/** A listing an operation of a page was given, or since when calls are counted, as it read it. */
-type Look = { prefix: string; seq: number; at: number; since?: string };
-/** One operation of a page, for what it looks at. `clears`: what vanishes by a write of it was cleared. */
-type Doing = { looks: Look[]; clears: boolean };
+/** When a page says that a call began, and on which day. */
+type Began = Pick<Line, "started_at" | "day">;
+/** What is noted of the clears: when the last of everything was, and the last of the days before one. */
+type Cleared = { all?: string; part?: { at: string; before: string } };
+const covers = ({ all, part }: Cleared, { started_at, day }: Began) =>
+  (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
+
+/** A listing an operation of a page was given, or what it read of the clears. */
+type Look = { prefix: string; seq: number; at: number; noted?: Cleared };
+/** One operation of a page, for what it looks at and the calls it ends. `clears`: what vanishes by a write of
+ *  it was cleared. */
+type Doing = { looks: Look[]; ends: Set<string>; clears: boolean };
 /** A call as it left its page, with what its operation had looked at by then: one that hangs lands long
  *  after its page has looked again. */
 type Sent = { call: string; key: string; args: Record<string, unknown>; doing: Doing | undefined; looks: Look[]; fault?: Fault };
-/** A line that ended under a key: by which page, when it landed, and what she had looked at as she sent it. */
-type Landing = { key: string; page: Actor; seq: number; at: number; looks: Look[] };
+/** A line that ended under a key: by which page, when it landed, and what she had looked at as she sent it.
+ *  `alone`: for this call only. */
+type Landing = { key: string; page: Actor; seq: number; at: number; looks: Look[]; alone: () => boolean };
 
 /** What a storm came to: what it broke, and how much of what it is for it played. `late`: writes that landed
  *  after they were given up; `hung`: those that did once their page had waited twenty minutes. */
@@ -120,20 +129,20 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
    *  creation of its key wrote over, with that key. */
   const cleared = new Set<string>();
   const gone = new Set<string>();
-  /** The calls each page was told have a line, and those whose end it sent with no answer. */
+  /** The calls each page was told it ended, and those whose end it sent with no answer. */
   const answered = new Set<string>();
   const unanswered = new Set<string>();
-  /** Every time calls were said to be counted from. */
-  const noted: string[] = [];
+  /** What was noted of the clears, each time it was. */
+  const noted: Cleared[] = [];
   const sent = new Map<Actor, Sent[]>();
   /** The operation whose call is landing. */
   let current: Sent | undefined;
 
   function landed(page: Actor, call: string, key: string, by: Sent | undefined): void {
     seq++;
-    const since = key === "meta/spending" ? (store.peek(key) as { since: string } | undefined)?.since : undefined;
-    if (call === "list" || (call === "get" && key === "meta/spending")) by?.doing?.looks.push({ prefix: key, seq, at: Date.now(), since });
-    if (call === "set" && since !== undefined) noted.push(since);
+    const clears = key === "meta/spending" ? (store.peek(key) as Cleared | undefined) ?? {} : undefined;
+    if (call === "list" || (call === "get" && clears)) by?.doing?.looks.push({ prefix: key, seq, at: Date.now(), noted: clears });
+    if (call === "set" && clears) noted.push(clears);
     if (!key.startsWith("spend/") || (call !== "set" && call !== "delete")) return;
     const before = mirror.get(key);
     const root = store.peek(key) as DayRoot | undefined;
@@ -157,14 +166,14 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       if (!firstLanded.has(id)) firstLanded.set(id, Date.now());
       const who = `${page.name} ${id}`;
       if (line.outcome !== "running" && (!before?.lines[id] || before.lines[id].outcome === "running")) {
-        ended.set(id, [...(ended.get(id) ?? []), { key, page, seq, at: Date.now(), looks: by?.looks ?? [] }]);
+        ended.set(id, [...(ended.get(id) ?? []), { key, page, seq, at: Date.now(), looks: by?.looks ?? [], alone: () => by?.doing?.ends.size === 1 }]);
         if (cleared.delete(id) && !before?.lines[id] && !unanswered.has(who)) {
           const told = by?.looks.filter(({ prefix }) => prefix === "meta/spending").at(-1);
           const hers = called.find((call) => call.id === id)?.by === page;
-          if (answered.has(who) || (!hers && (!told || (told.since ?? "") > line.started_at))) wrong(`I7 ${id.slice(0, 4)}, cleared, comes back under ${key} by ${page.name}`);
+          if (answered.has(who) || (!hers && (!told || covers(told.noted!, line)))) wrong(`I7 ${id.slice(0, 4)}, cleared, comes back under ${key} by ${page.name}`);
         }
       }
-      if (by && !by.fault && before?.lines[id]?.outcome !== line.outcome) answered.add(who);
+      if (by && !by.fault && line.outcome !== "running" && before?.lines[id]?.outcome !== line.outcome) answered.add(who);
     }
     const [item] = (store.apply("list", { prefix: key }) as { items: { metadata: DayMeta }[] }).items;
     if (!same(item.metadata, JSON.parse(JSON.stringify(sumsOf(root))))) wrong(`I3 the sums of ${key} are not those of its lines`);
@@ -185,6 +194,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       (storage as unknown as Record<string, unknown>)[call] = (a: { key?: string; prefix?: string; if_match?: string; value?: unknown }) => {
         const key = a.key ?? a.prefix ?? "";
         const by = doing.getStore();
+        if (by && call === "set" && key.startsWith("spend/")) for (const id of endsIn(key, a)) by.ends.add(id);
         sent.get(page)!.push({ call, key, args: a, doing: by, looks: [...(by?.looks ?? [])] });
         if (call === "set" && key.startsWith("spend/") && a.if_match === undefined) {
           if (!creators.has(key)) creators.set(key, page.name);
@@ -200,7 +210,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   /** Runs one operation of a page, and knows it is under way until it is over, with what it left behind
    *  it to do. */
   function run(page: Actor, work: () => Promise<unknown>, clears = false): void {
-    const going = doing.run({ looks: [], clears }, async () => {
+    const going = doing.run({ looks: [], ends: new Set(), clears }, async () => {
       await work();
       await page.kv.idle();
     });
@@ -240,23 +250,23 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const outcome = pick(["whole", "whole", "whole", "stopped", "failed", "refused"] as const);
     // Another page builds the line again from what it knows of the call, and of the things of today.
     const line = page === call.by ? call.line : { ...call.line, ...herTime(page, call.begun + between(-2, 2) * SECOND), conversation_title: "Rebuilt", card_name: "Rebuilt", attempt: 0 };
-    call.said.push(line.started_at);
+    call.said.push(line);
     if (page !== call.by) call.overAt = Date.now();
     const last = over(line, outcome === "refused" ? { outcome, cost: 0, cost_source: "none" } : { outcome, cost: between(1, 900) * 0.0295 });
     const elsewhere = page !== call.by;
     run(page, () => page.spend.end(last, { over: elsewhere }));
     const [at, faults] = [Date.now(), page.faults];
     later(KEPT_BY, "kept by then", () => {
-      if (page.dead || page.held > at || page.faults - faults > 2 || firstLanded.has(call.id) || hung?.ends.has(call.id) || call.said.some(clearedSince)) return;
-      wrong(`I6 ${call.id.slice(0, 4)}, which ${page.name} ended, is in her memory alone`);
+      if (page.dead || page.held > at || page.faults - faults > 2 || cleared.has(call.id) || (elsewhere ? firstLanded : ended).has(call.id) || hung?.ends.has(call.id) || call.said.some(clearedSince)) return;
+      wrong(`I6 ${call.id.slice(0, 4)}, which ${page.name} asked to end, is so in her memory alone`);
     });
     if (chance(0.1)) later(between(0, 3 * SECOND), "thrown away", () => {
       if (!page.dead) run(page, () => page.spend.end({ ...last, outcome: "discarded" }, { over: elsewhere }));
     });
   }
 
-  /** Whether a clear came since: a page that takes over a call it finds nowhere then leaves it so. */
-  const clearedSince = (started_at: string) => noted.some((since) => since > started_at);
+  /** Whether a clear since covers it: a page that takes over a call it finds nowhere then leaves it so. */
+  const clearedSince = (began: Began) => noted.some((clears) => covers(clears, began));
 
   function takeOver(call: Called, gone: Actor): void {
     const page = pick(everyone.filter((each) => each !== gone && !each.dead && each.asleepSince === null));
@@ -373,9 +383,10 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     : hangs !== null && call === "set" && key.startsWith("spend/") && mirror.has(key) === (hangs === "change"));
   let hung: { page: Actor; call: string; key: string; until: number; ends: Set<string> } | null = null;
   const isHung = (page: Actor, call: string, key: string) => hung?.page === page && hung.call === call && hung.key === key;
-  /** The calls a write says ended. */
-  const endsIn = ({ value }: Record<string, unknown>) =>
-    new Set(Object.entries((value as Partial<DayRoot> | undefined)?.lines ?? {}).flatMap(([id, { outcome }]) => (outcome === "running" ? [] : [id])));
+  /** The calls a write ends, or ends otherwise. */
+  const endsIn = (key: string, { value }: { value?: unknown }) =>
+    new Set(Object.entries((value as Partial<DayRoot> | undefined)?.lines ?? {})
+      .flatMap(([id, { outcome }]) => (outcome === "running" || mirror.get(key)?.lines[id]?.outcome === outcome ? [] : [id])));
   let calm = false;
 
   type Waiting = { index: number; call: string; key: string; page: Actor };
@@ -390,7 +401,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     left.fault = fault;
     if (fault) {
       page.faults++;
-      for (const id of endsIn(left.args)) unanswered.add(`${page.name} ${id}`);
+      for (const id of endsIn(key, left.args)) unanswered.add(`${page.name} ${id}`);
     }
     current = left;
     // Its effect and what watches it run at once, within this.
@@ -406,8 +417,9 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       }
       trace(`what ${page.name} had given up lands`);
       told.late++;
+      const over = mirror.has(key);
       landed(page, call, key, left);
-      if (left.args.if_match === undefined) for (const id of Object.keys(mirror.get(key)!.lines)) gone.add(`${key} ${id}`);
+      if (over && left.args.if_match === undefined) for (const id of Object.keys(mirror.get(key)!.lines)) gone.add(`${key} ${id}`);
     });
   }
 
@@ -421,7 +433,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       hangs = null;
       trace(`${page.name}'s ${call} of ${key} hangs`);
       const { args } = sent.get(page)!.find((each) => each.call === call && each.key === key)!;
-      hung = { page, call, key, until: Date.now() + between(21, 30) * MINUTE, ends: endsIn(args) };
+      hung = { page, call, key, until: Date.now() + between(21, 30) * MINUTE, ends: endsIn(key, args) };
       for (const id of hung.ends) unanswered.add(`${page.name} ${id}`);
       return;
     }
@@ -508,7 +520,8 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     told.doubles++;
     const [one, two] = whole.map(({ key }) => (ended.get(call.id) ?? []).filter((each) => each.key === key).at(-1)!);
     const blind = (a: Landing, b: Landing) => {
-      const look = a.looks.filter(({ prefix }) => b.key.startsWith(prefix)).at(-1);
+      // An operation that ended other calls too looked for each of them.
+      const look = a.looks.filter(({ prefix, seq }) => b.key.startsWith(prefix) && (a.alone() || seq < b.seq)).at(-1);
       return look !== undefined && look.seq < b.seq ? a.at - look.at : Infinity;
     };
     const gaps = [blind(one, two), blind(two, one)];

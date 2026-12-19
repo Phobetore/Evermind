@@ -150,8 +150,8 @@ type Own = { key: string; w: string; left: boolean };
 const own = new Map<string, Own>();
 /** Where the line of each call this page wrote is. */
 const landed = new Map<string, string>();
-/** The calls whose line this page was told is kept. */
-const told = new Set<string>();
+/** The calls whose end this page was told is kept. */
+const ended = new Set<string>();
 /** The beginnings of this page still on their way. */
 const begins = new Map<string, Promise<void>>();
 /** The ends not written yet. `over`: this page takes the call over. */
@@ -159,6 +159,8 @@ const owed = new Map<string, { line: Line; over: boolean }>();
 /** The key each of them was put under by a write nobody answered. It may still land there: written under
  *  another meanwhile, its beginning's or one of this page's, the call would be counted twice. */
 const tried = new Map<string, Own>();
+/** The calls whose end went to the place of their beginning with no answer: it may still land there. */
+const sent = new Set<string>();
 
 function ownOf(day: string): Own {
   const known = own.get(day);
@@ -198,27 +200,8 @@ const asToday = (line: Line): Line =>
 const atMost = (work: Promise<unknown> | undefined, ms: number): Promise<unknown> => (work ? kv.asked(() => work, { within: ms }).catch(() => {}) : Promise.resolve());
 
 /** How long a write waits for its turn under a key: one before it that nobody answers would hold it for
- *  twenty minutes, and its line would be in the memory of this page alone. */
+ *  twenty minutes, and what it says would be in the memory of this page alone. */
 const TURN_MS = 30_000;
-
-/** Changes a key of this page, unless its turn there does not come in time. Once it has come the write is
- *  waited for whatever it takes: it may land. Says whether it came. */
-async function inTurn(key: string, change: (root: DayRoot | null) => DayRoot | undefined): Promise<boolean> {
-  let came = false;
-  let over = false;
-  let givenUp = false;
-  const writing = kv.update<DayRoot>(key, (root) => {
-    if (givenUp) return undefined;
-    came = true;
-    return change(root);
-  }, { create: true, meta: sumsOf });
-  const ends = () => void (over = true);
-  writing.then(ends, ends);
-  await atMost(writing, TURN_MS);
-  givenUp = !came && !over;
-  if (!givenUp) await writing;
-  return !givenUp;
-}
 
 /** Writes a line under this page's key of its day, and says which. An end that finds it there ends it in
  *  its place; one that does not adds it, and names it taken. A beginning that comes after its end changes
@@ -229,7 +212,7 @@ async function put(line: Line, as: "begun" | "ended"): Promise<string> {
     const mine = again ?? ownOf(line.day);
     let [refused, full] = [false, false];
     try {
-      const came = await inTurn(mine.key, (root) => {
+      await kv.update<DayRoot>(mine.key, (root) => {
         const { lines, taken }: Pick<DayRoot, "lines" | "taken"> = root ?? { lines: {}, taken: [] };
         const kept = lines[line.id];
         refused = !kept && !again && mine.left;
@@ -241,77 +224,110 @@ async function put(line: Line, as: "begun" | "ended"): Promise<string> {
         // Settled now for the next line: found out by it, it would cost a reading of the whole key.
         full = !hasRoom(next);
         return next;
-      });
-      if (!came) refused = true;
+      }, { create: true, meta: sumsOf, turn: TURN_MS });
     } catch (error) {
-      // A creation has no condition to be refused by. One nobody answered may still land, over whatever
-      // the key holds by then: no other line is put there.
-      mine.left = true;
-      if (as === "ended") tried.set(line.id, mine);
-      throw error;
+      refused = error instanceof kv.NotSent;
+      if (!refused) {
+        // A creation has no condition to be refused by. One nobody answered may still land, over whatever
+        // the key holds by then: no other line is put there.
+        mine.left = true;
+        if (as === "ended") tried.set(line.id, mine);
+        throw error;
+      }
     }
     if (refused || full) mine.left = true;
     if (!refused) return mine.key;
   }
 }
 
-/** Ends a line under a key, its own or another page's; false when the line is not there. */
-async function endUnder(key: string, line: Line): Promise<boolean> {
+/** Ends a line in its place under a key, its own or another page's. `absent`: it is not there; `busy`: an
+ *  earlier write of this page still holds the key, and nothing was sent. `patient`: it waits for its turn
+ *  whatever that takes. */
+async function endUnder(key: string, line: Line, patient: boolean): Promise<"ended" | "absent" | "busy"> {
   let there = false;
-  await orNone(kv.update<DayRoot>(key, (root) => {
-    const kept = root?.lines[line.id];
-    there = kept !== undefined;
-    return root && kept ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
-  }, { meta: sumsOf }), null);
-  return there;
+  try {
+    await orNone(kv.update<DayRoot>(key, (root) => {
+      const kept = root?.lines[line.id];
+      there = kept !== undefined;
+      return root && kept ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
+    }, { meta: sumsOf, turn: patient ? undefined : TURN_MS }), null);
+  } catch (error) {
+    if (!(error instanceof kv.NotSent)) {
+      sent.add(line.id);
+      throw error;
+    }
+    for (const mine of own.values()) if (mine.key === key) mine.left = true;
+    return "busy";
+  }
+  return there ? "ended" : "absent";
 }
 
 /** The key that holds a call's line, looked for from the day before it began to tomorrow: another device
  *  may be on another day. The keys' sums name the calls still running, and those ended where they were
  *  not found; a line ended in its place is only seen among the lines, so the keys where its conversation
  *  has calls that ended are read. While its end may still land where this page put it, only a key where
- *  it ended will do: ended in the place of its beginning, it would be ended twice. */
-async function keyOf(line: Line): Promise<string | null> {
+ *  it ended will do: ended in the place of its beginning, it would be ended twice. `running`: it has not
+ *  ended there. */
+async function keyOf(line: Line): Promise<{ key: string; running: boolean } | null> {
   const today = nowHere().day;
   const [first, last] = [daysAfter(line.day, -1), daysAfter(line.day > today ? line.day : today, 1)];
   const days: string[] = [];
   for (let day = first; day <= last; day = daysAfter(day, 1)) days.push(day);
   // A few days are lighter to list one by one than the whole of their month.
   const listed = days.length <= 10 ? (await Promise.all(days.map((day) => listedUnder(`spend/${day}/`)))).flat() : await listPeriod(first, last);
-  const over = tried.has(line.id);
-  const named = listed.find(({ meta }) => meta.taken.includes(line.id)) ?? (over ? undefined : listed.find(({ meta }) => meta.running.some(([id]) => id === line.id)));
-  if (named) return named.key;
+  const taken = listed.find(({ meta }) => meta.taken.includes(line.id));
+  if (taken) return { key: taken.key, running: false };
+  const running = tried.has(line.id) ? undefined : listed.find(({ meta }) => meta.running.some(([id]) => id === line.id));
+  if (running) return { key: running.key, running: true };
   const may = listed.filter(({ meta }) => meta.g.some(([, , , , conversation]) => (meta.ids[conversation] ?? null) === line.conversation_id));
   const roots = await readDays(may);
-  const root = roots.find(({ lines }) => line.id in lines && !(over && lines[line.id].outcome === "running"));
-  return root ? keys.spendDay(root.day, root.w) : null;
+  const root = roots.find(({ lines }) => line.id in lines && lines[line.id].outcome !== "running");
+  return root ? { key: keys.spendDay(root.day, root.w), running: false } : null;
 }
+
+/** What meta/spending says: since when calls are counted; when every one was last cleared; and the latest day
+ *  before which they all were, and when that was. */
+type Noted = { since: string; all?: string; part?: { at: string; before: string } };
 
 /** Whether a line found nowhere is one that a clear took, which its end must not bring back: this page had
- *  been told that it was `kept` before it looked; or it takes over a call that began before the last clear. */
-async function wasCleared({ id, started_at }: Line, kept: boolean, over: boolean): Promise<boolean> {
-  if (tried.has(id)) return false;
-  if (kept || !over) return kept;
-  const noted = await kv.read<{ since: string }>(keys.spending);
-  return noted !== null && started_at < noted.value.since;
+ *  ended it already; or it takes over a call that a clear since its beginning covers. */
+async function wasCleared({ id, started_at, day }: Line, over: boolean): Promise<boolean> {
+  if (ended.has(id) || !over) return ended.has(id);
+  const noted = await orNone(kv.read<Noted>(keys.spending), null);
+  const { all, part } = noted?.value ?? {};
+  return (all !== undefined && started_at < all) || (part !== undefined && day < part.before && started_at < part.at);
 }
 
-/** Writes the end owed for a call where its line is, or under this page's own key when it is nowhere and
- *  was not cleared. */
+/** Ends a line in its place, and says under which key; null when it is nowhere, or when an earlier write of
+ *  this page has held that key for too long. It waits whatever that takes where the line may be ended there
+ *  otherwise, or it would be ended twice: another page did, as the line says; an end this page sent is not
+ *  answered yet; or the call is another page's, which ends it in its place without a look. */
+async function inPlace(line: Line, over: boolean): Promise<string | null> {
+  const first = tried.has(line.id) ? undefined : landed.get(line.id);
+  const tries = new Map<string, "absent" | "busy">();
+  for (let at = first === undefined ? await keyOf(line) : { key: first, running: true }; at; at = await keyOf(line)) {
+    const before = tries.get(at.key);
+    // Absent again, the sums of its key say what its lines do not.
+    if (before === "absent" || (before === "busy" && at.running)) return null;
+    const found = await endUnder(at.key, line, over || sent.has(line.id) || before === "busy");
+    if (found === "ended") return at.key;
+    tries.set(at.key, found);
+  }
+  return null;
+}
+
+/** Writes the end owed for a call in the place of its beginning, or under a key of this page when that one is
+ *  held, the beginning being then a copy that counts nowhere, or when it is nowhere and was not cleared. */
 async function settled(id: string): Promise<void> {
   const end = owed.get(id);
   if (!end) return;
   const { line, over } = end;
-  const kept = told.has(id);
-  let key = tried.has(id) ? null : landed.get(id) ?? null;
-  if (key === null || !(await endUnder(key, line))) {
-    key = await keyOf(line);
-    if (key === null || !(await endUnder(key, line))) key = (await wasCleared(line, kept, over)) ? null : await put(line, "ended");
-    if (key === null) landed.delete(id);
-    else landed.set(id, key);
-  }
-  told.add(id);
+  const key = await inPlace(line, over);
+  if (key === null && (await wasCleared(line, over))) landed.delete(id);
+  else landed.set(id, key ?? (await put(line, "ended")));
+  ended.add(id);
   tried.delete(id);
+  sent.delete(id);
   // Another end may have been asked for meanwhile: that one is still to be written.
   if (owed.get(id) === end) owed.delete(id);
 }
@@ -343,7 +359,7 @@ function noteSince(at: string): void {
   noted = true;
   kv.later(async () => {
     try {
-      await kv.update<{ since: string }>(keys.spending, (current) => (current ? undefined : { since: at }), { create: true });
+      await kv.update<Noted>(keys.spending, (current) => (current ? undefined : { since: at }), { create: true });
     } catch {
       noted = false;
     }
@@ -366,7 +382,6 @@ export function begin(line: Line): Promise<void> {
     try {
       const server_at = line.server_at ?? (await kv.asked(() => serverTime(), { within: TIME_MS }).then(serverStamp, () => null));
       const key = await put({ ...line, server_at }, "begun");
-      told.add(line.id);
       // A device asleep can stop one clock, and one that is set moves the other.
       if (Math.max(Math.abs(now() - Date.parse(line.started_at)), mono() - from) <= LANDED_SOON_MS) landed.set(line.id, key);
       noteSince(line.started_at);
@@ -425,7 +440,7 @@ async function rewrite(days: readonly DayKey[], change: Change): Promise<number>
       const { changed, lines } = change(Object.values(root?.lines ?? {}));
       count = changed;
       return root && changed ? { ...root, lines: Object.fromEntries(lines.map((line) => [line.id, fitted(line)])) } : undefined;
-    }, { meta: sumsOf, passing: true }), null);
+    }, { meta: sumsOf, passing: true, turn: TURN_MS }), null);
     return count;
   }));
   return counts.reduce((all, count) => all + count, 0);
@@ -463,7 +478,7 @@ async function clearKey(day: Found, ended: ReadonlySet<string>, { server, device
     const left = running.filter(([, started_at, server_at]) => isLeft({ started_at, server_at }, server, device));
     const calls = left.length < running.length ? await orNone(clearLines(key, ended, { server, device }), null) : null;
     if (calls !== null) return calls;
-    if (await kv.remove(key, { ifMatch: etag })) return meta?.g.reduce((all, group) => all + group[6], left.length) ?? 0;
+    if (await kv.remove(key, { ifMatch: etag, turn: TURN_MS })) return meta?.g.reduce((all, group) => all + group[6], left.length) ?? 0;
   }
   return 0;
 }
@@ -478,7 +493,7 @@ async function clearLines(key: string, ended: ReadonlySet<string>, { server, dev
     calls = gone.calls;
     // Only calls under way stay, which are read as they are kept.
     return { ...root, lines: Object.fromEntries(kept.map((line) => [line.id, line])) };
-  }, { meta: sumsOf, passing: true });
+  }, { meta: sumsOf, passing: true, turn: TURN_MS });
   return calls;
 }
 
@@ -486,7 +501,11 @@ async function clearLines(key: string, ended: ReadonlySet<string>, { server, dev
  *  on. Says how many went. */
 export async function clear(before: string | null): Promise<number> {
   // Said first: a page that takes over a call cleared meanwhile knows it by this.
-  await kv.update<{ since: string }>(keys.spending, () => ({ since: nowHere().at }), { create: true });
+  const since = nowHere().at;
+  await kv.update<Noted>(keys.spending, (noted) => {
+    const part = before !== null && before >= (noted?.part?.before ?? "") ? { at: since, before } : noted?.part;
+    return { ...noted, since, ...(before === null ? { all: since } : {}), ...(part ? { part } : {}) };
+  }, { create: true });
   const [at, days] = await Promise.all([clocks(), foundUnder("spend/")]);
   const ended = endedOf(days.flatMap(({ meta }) => meta ?? []));
   const going = days.filter(({ key }) => before === null || key.split("/")[1] < before);
