@@ -119,6 +119,14 @@ minutes says where it waits, among the dots, and goes on: the stack of each
 thread (`faulthandler_timeout`), then its name and what each of its asynchronous
 tasks awaits (`backend/tests/hangs.py`).
 
+An export being read must not weigh on the memory, however long it is
+(`tests/test_import_reading.py`). The suite reads one of 20,000 lines; before a
+change to the reading is merged, read 300,000, which takes half a minute:
+
+```bash
+cd backend && IMPORT_LINES=300000 .venv/Scripts/python -m pytest tests/test_import_reading.py -k long_export
+```
+
 `npm run test:e2e` builds the interface into `frontend/dist-e2e`, never
 `frontend/dist`, so a run cannot replace the interface of an Evermind you are
 using. Playwright then starts a mock model and two `python -m app` servers from

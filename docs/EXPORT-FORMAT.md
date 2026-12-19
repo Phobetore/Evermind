@@ -18,11 +18,13 @@ An export is one file named `evermind-2026-12-05.evermind`, or several parts nam
 `evermind-2026-12-05-1of3.evermind`. A part is closed before its lines pass 64 MiB, so that
 a phone can write it; a line too long to share one has a part to itself, which is then longer, by a
 few hundred bytes at the least: a reader bounds the lines, not the parts. All the parts are the
-export: a reader takes them together, in any order, and refuses an export that lacks one.
+export: a reader takes them together, in any order, and refuses an export that lacks one. The same
+file given twice is read once.
 
-Each part is text in UTF-8, one JSON value per line. It is compressed with gzip when the
-browser can do it, and plain otherwise: a reader knows a compressed part by its first two
-bytes, `1f 8b`. A line is never cut between two parts.
+Each part is text in UTF-8, with no byte order mark, one JSON value per line. It is compressed
+with gzip when the browser can do it, in one stream with nothing after it, and plain otherwise: a
+reader knows a compressed part by its first two bytes, `1f 8b`. A line is never cut between two
+parts.
 
 **A line ends at `\n` and at nothing else.** A text may hold U+2028, U+2029 or U+0085 as they
 are, which JSON does not escape and which some languages take for the end of a line, as
@@ -93,10 +95,10 @@ order is the one they are listed and sent to the model in. The same goes inside 
 entries of a lorebook and the ways of `custom` are in their own order.
 
 **Every field is always written**, at its default too, but in the two places that say
-otherwise: a line that lacks one is damaged, as is one whose value is out of the bounds told
-here, which are those a self-hosted Evermind gives the same field. The default is what a field
-holds when nobody ever set it; a dash means that there is always a value. "Goes to" names the
-table and the column an import writes the value to.
+otherwise: a line that lacks one is damaged, as is one that has the same key twice in an object,
+or a value out of the bounds told here, which are those a self-hosted Evermind gives the same
+field. The default is what a field holds when nobody ever set it; a dash means that there is
+always a value. "Goes to" names the table and the column an import writes the value to.
 
 The types are these:
 

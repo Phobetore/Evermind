@@ -63,6 +63,16 @@ MODEL_TOO_LONG = "model_too_long"
 # What Spending was asked for and the page could not have sent: a day, a zone or an offset
 # unread, a start after its end, or a total of no single AI, character or conversation.
 BAD_PERIOD = "bad_period"
+# The files of an export that an import refuses (services/importer.py says what `params` holds).
+# A file that is no export, one of a later version, parts of two exports, and not all those of one.
+IMPORT_NOT_EVERMIND = "import_not_evermind"
+IMPORT_NEWER = "import_newer"
+IMPORT_MIXED = "import_mixed"
+IMPORT_PARTS_MISSING = "import_parts_missing"
+# A part that stops before its end, as a download cut short does.
+IMPORT_PART_CUT = "import_part_cut"
+# A part that holds what no exporter writes.
+IMPORT_DAMAGED = "import_damaged"
 RELOAD = "Evermind has been updated: reload this page."
 
 _LENGTH_BOUNDS = {"string_too_long": (TEXT_TOO_LONG, "max_length"),
