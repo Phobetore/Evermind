@@ -921,11 +921,13 @@ export function ChatSidePanel({
         {note && <p className="mt-1.5 break-words text-xs text-moss">{note}</p>}
       </div>
 
-      {/* The title gives way first (no min-w-0: that tells the row when to wrap); a button
-          that still does not fit drops to its own line. */}
+      {/* The title counts at its whole width when the row decides to wrap (grow, not flex-1,
+          whose basis of 0 counts only its longest word): when title and buttons do not fit one
+          line, the buttons drop under it rather than squeeze it to a word a line. Alone and still
+          too long, at a very large text size, it wraps. */}
       <div>
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <span className="ui-label flex-1">{t("chat.panel.facts.title")} {memories.length > 0 && `(${memories.length})`}</span>
+          <span className="ui-label grow">{t("chat.panel.facts.title")} {memories.length > 0 && `(${memories.length})`}</span>
           <div className="flex max-w-full flex-wrap gap-1">
             <button
               className="btn btn-ghost !px-2 !py-1 text-xs"
@@ -1031,9 +1033,11 @@ export function ChatSidePanel({
                 data-fact
                 data-just-added={justAdded === memory.id ? "" : undefined}
                 // On a touch screen the row is as tall as the thumb, so that its two small
-                // controls, centred, have the room their reachable areas need.
+                // controls, centred, have the room their reachable areas need. A grid, so that
+                // what a corrected fact said before can take a line of the box's whole width
+                // under them while it comes before ✕ for the keyboard.
                 className={clsx(
-                  "group/fact flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors duration-500 pointer-coarse:min-h-11 pointer-coarse:items-center",
+                  "group/fact grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1.5 rounded-lg border px-2.5 py-1.5 transition-colors duration-500 pointer-coarse:min-h-11 pointer-coarse:items-center",
                   // Its words take the row's height there themselves.
                   editing?.id !== memory.id && "pointer-coarse:py-0",
                   justAdded === memory.id ? "border-ember-600 bg-ember-glow" : "border-ink-700 bg-ink-900/60",
@@ -1049,7 +1053,7 @@ export function ChatSidePanel({
                 >
                   <Pin className={clsx("h-3.5 w-3.5", memory.is_pinned && "fill-current")} />
                 </button>
-                <div className="min-w-0 flex-1 text-[0.82rem] leading-snug text-parchment-dim">
+                <div className="min-w-0 text-[0.82rem] leading-snug text-parchment-dim">
                   {/* Keyed apart: the box's Save button is never kept as the fact's words, which
                       would hold the focus only by chance; it is given back on purpose. */}
                   {editing?.id === memory.id ? (
@@ -1140,22 +1144,28 @@ export function ChatSidePanel({
                       </div>
                     </div>
                   )}
-                  {corrected && before === memory.id && editing?.id !== memory.id && (
-                    <div id={beforeId} data-fact-before className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-mist">
-                      <span className="min-w-0 break-words">{t("chat.panel.facts.before", { text: memory.previous_content! })}</span>
-                      <button
-                        type="button"
-                        className="btn btn-ghost touch-target max-w-full whitespace-normal !px-2 !py-0.5 text-xs"
-                        onClick={() => void rewriteFact(memory, memory.previous_content!)}
-                      >
-                        {t("chat.panel.facts.putBack")}
-                      </button>
-                    </div>
-                  )}
                   {madeTheirs === memory.id && editing?.id !== memory.id && (
                     <p id={madeTheirsId} className="mt-1 break-words text-xs text-moss">{t("chat.panel.facts.yoursNow")}</p>
                   )}
                 </div>
+                {/* Under the row, across the whole box: in the words' column, between the pin and
+                    ✕, a long word of its button has no room on a small phone with large text. */}
+                {corrected && before === memory.id && editing?.id !== memory.id && (
+                  <div
+                    id={beforeId}
+                    data-fact-before
+                    className="col-span-full row-start-2 mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-mist pointer-coarse:mb-1.5"
+                  >
+                    <span className="min-w-0 break-words">{t("chat.panel.facts.before", { text: memory.previous_content! })}</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost touch-target max-w-full whitespace-normal !px-2 !py-0.5 text-xs"
+                      onClick={() => void rewriteFact(memory, memory.previous_content!)}
+                    >
+                      {t("chat.panel.facts.putBack")}
+                    </button>
+                  </div>
+                )}
                 <button
                   onClick={() => removeFact(memory)}
                   // Shown with the row on hover; where there is no hover, always.

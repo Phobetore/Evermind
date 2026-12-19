@@ -21,6 +21,10 @@ const QUIET = 800;
 /** The root stays under this, well below what one value may hold, so that other windows can still
  *  add to it. */
 const MOST = 200_000;
+/** After a write refused because the storage is full, the waits before each new try: the person may
+ *  delete something to make room and reload without typing again, and nothing else would write what
+ *  waits. The last wait repeats for as long as the storage stays full and the page is shown. */
+const AGAIN = [10_000, 30_000, 60_000];
 
 /** The root as it should be once `wanted` is in it, small enough to keep. What gives way, in this
  *  order: the drafts, oldest first, down to the last one if it takes that; then, only when the root
@@ -88,6 +92,8 @@ function makeDevice(): DeviceStore {
   let urgent = false;
   let writing: Promise<void> | null = null;
   let listening = false;
+  /** Writes refused for a full storage since the last change: the next wait is read from `AGAIN`. */
+  let refusals = 0;
 
   /** Reads the root as the opening left it, and asks for nothing more. Started by whoever needs it
    *  first, not when the file loads: a window has no host before its page gives it one. */
@@ -133,6 +139,7 @@ function makeDevice(): DeviceStore {
       try {
         await open();
         const done = await update<Entries>(keys.device, (now) => fitted(now ?? {}, wanted, seen));
+        refusals = 0;
         // A root deleted elsewhere is not brought back: what it held stays in memory.
         if (done.after) {
           for (const name of names) {
@@ -144,9 +151,12 @@ function makeDevice(): DeviceStore {
           }
         }
       } catch (error) {
-        // Nothing is lost: the names wait for the next change, and memory has the values.
+        // Nothing is lost: the names wait for the next change, or for the next try when the storage
+        // was full, and memory has the values.
         failed = true;
         for (const name of names) marked.add(name);
+        // Any other failure keeps waiting for the next change.
+        refusals = error instanceof DataError && error.kind === "storage_full" ? refusals + 1 : 0;
         // No answer is not a refusal: what this write sent may be in the root all the same. Each
         // value is kept beside what was there before, since nobody knows which of the two the root
         // holds, and this window can then take either out. An opening that failed sent nothing.
@@ -163,8 +173,21 @@ function makeDevice(): DeviceStore {
       writing = null;
       // A failed write waits for the next change, and a change made during it is that change.
       if (failed ? changes !== mark : marked.size) schedule();
+      else if (failed) again();
     });
   };
+
+  const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+
+  /** A write refused for a full storage is tried again on its own while the page is shown: a hidden
+   *  page has written what waits already, and may never come back. */
+  function again() {
+    if (refusals === 0 || marked.size === 0 || writing || timer !== undefined || hidden()) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      begin();
+    }, AGAIN[Math.min(refusals, AGAIN.length) - 1]);
+  }
 
   function schedule() {
     clearTimeout(timer);
@@ -185,7 +208,11 @@ function makeDevice(): DeviceStore {
     listening = true;
     const page = document;
     page.addEventListener("visibilitychange", () => {
-      if (page.visibilityState !== "hidden" || marked.size === 0) return;
+      if (page.visibilityState !== "hidden") {
+        again();
+        return;
+      }
+      if (marked.size === 0) return;
       urgent = true;
       schedule();
     });
@@ -194,6 +221,7 @@ function makeDevice(): DeviceStore {
   function change(name: string, value: string | null) {
     if (!loaded) touched.add(name);
     changes++;
+    refusals = 0;
     if (value === null) {
       memory.delete(name);
       stamps.delete(name);
