@@ -428,13 +428,13 @@ def slowed(monkeypatch, *, id_write: asyncio.Event | None = None) -> asyncio.Eve
     event set once an end write has begun."""
     real, began = calls._write, asyncio.Event()
 
-    async def write(sql: str, params, **kwargs) -> None:
+    async def write(sql: str, params, **kwargs) -> int:
         if "ended_at" in sql:
             began.set()
             await asyncio.sleep(0.3)
         elif id_write is not None and sql.startswith("UPDATE calls SET generation_id"):
             await id_write.wait()
-        await real(sql, params, **kwargs)
+        return await real(sql, params, **kwargs)
 
     monkeypatch.setattr(calls, "_write", write)
     return began
@@ -475,10 +475,11 @@ async def test_an_end_never_waits_more_than_five_seconds_for_the_database(databa
                                                                           caplog):
     assert calls.END_WAITS_S == 5
     monkeypatch.setattr(calls, "END_WAITS_S", 0.3)
+    monkeypatch.setattr(calls, "END_AGAIN_AFTER_S", (0.05,), raising=False)
     provider = serve(lambda request: httpx.Response(200, stream=Held()))
     reading = await read_until_two_pieces(provider, [])
-    # Another holds the database's write: the end gives up, says so, and the row stays running
-    # for the next start to end.
+    # Another holds the database's write: the end gives up waiting, says so, and is kept to be
+    # written later.
     holder = sqlite3.connect(db_path())
     try:
         holder.execute("BEGIN IMMEDIATE")
@@ -490,7 +491,197 @@ async def test_an_end_never_waits_more_than_five_seconds_for_the_database(databa
     finally:
         holder.rollback()
         holder.close()
+    assert len(getattr(calls, "_ends_kept", ())) == 1
+
+
+PRICED = model(price_in=1.0, price_out=2.0)
+
+
+def hold() -> sqlite3.Connection:
+    """Another connection holding the database's write until it is let go."""
+    holder = sqlite3.connect(db_path())
+    holder.execute("BEGIN IMMEDIATE")
+    return holder
+
+
+def let_go(holder: sqlite3.Connection) -> None:
+    holder.rollback()
+    holder.close()
+
+
+def kept_briefly(monkeypatch, *again: float) -> None:
+    """An end waits 0.3 s for the database, then is tried again after ``again``."""
+    monkeypatch.setattr(calls, "END_WAITS_S", 0.3)
+    monkeypatch.setattr(calls, "END_AGAIN_AFTER_S", again, raising=False)
+
+
+async def stopped_while_held(ai=(PRICED, SERVICE)) -> sqlite3.Connection:
+    """A reading cancelled while another holds the write: its end could not be written. Returns
+    the holder, still holding."""
+    provider = serve(lambda request: httpx.Response(200, stream=Held()))
+    came: list = []
+
+    async def read():
+        async with calls.recording(provider, ai, WHO, prompt_estimate=400):
+            async for event in provider.stream_chat(PAYLOAD):
+                came.append(event)
+
+    reading = asyncio.create_task(read())
+    while len(came) < 2:
+        await within(2, asyncio.sleep(0.01))
+    holder = hold()
+    reading.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await within(calls.END_WAITS_S + 2, reading)
     assert [r["outcome"] for r in rows()] == ["running"]
+    return holder
+
+
+async def test_an_end_the_database_could_not_take_is_written_once_it_can(database, monkeypatch):
+    ended: list[dict] = []
+    monkeypatch.setattr(calls, "_after_end", ended.append)
+    kept_briefly(monkeypatch, 0.2, 0.2, 0.2)
+    holder = await stopped_while_held()
+    await asyncio.sleep(0.6)  # past a try or two: the database is still held
+    let_go(holder)
+    await within(5, calls.drain())
+    [row] = rows()
+    # No start came between: the row has what the call left, not a stop priced at its prompt.
+    tokens_out = calls.estimated_out(len("*She waits"))
+    assert (row["outcome"], row["tokens_in"], row["tokens_out"]) == ("stopped", 400, tokens_out)
+    assert (row["generation_id"], row["upstream"], row["tokens_source"]) == (
+        "gen-1", "Lumen", "estimated")
+    assert (row["cost"], row["cost_source"]) == (
+        pytest.approx((400 * 1.0 + tokens_out * 2.0) / 1e6), "computed")
+    assert row["ended_at"] is not None
+    assert [(r["id"], r["outcome"]) for r in ended] == [(row["id"], "stopped")]
+
+
+USAGE = {"prompt_tokens": 1200, "completion_tokens": 340, "cost": 0.0021}
+
+
+class Whole(httpx.AsyncByteStream):
+    """Nothing until ``go`` is set, then a whole reply with the server's usage."""
+
+    def __init__(self, go: asyncio.Event):
+        self.go = go
+
+    async def __aiter__(self):
+        await self.go.wait()
+        yield sse([json.dumps(chunk("Hello.")),
+                   json.dumps({"id": "gen-1", "choices": [], "usage": USAGE}), "[DONE]"])
+
+
+async def test_a_whole_reply_whose_end_waited_ends_whole_with_its_server_s_usage(database,
+                                                                                 monkeypatch):
+    kept_briefly(monkeypatch, 0.2, 0.2, 0.2)
+    go = asyncio.Event()
+    provider = serve(lambda request: httpx.Response(200, stream=Whole(go)))
+
+    async def call():
+        async with calls.recording(provider, (PRICED, SERVICE), WHO, prompt_estimate=900):
+            return await complete_answer(provider, PAYLOAD)
+
+    calling = asyncio.create_task(call())
+    while not rows():
+        await within(2, asyncio.sleep(0.01))
+    holder = hold()
+    try:
+        go.set()
+        # The reply is handed back once its end gave up waiting: never later.
+        answer = await within(2, calling)
+        assert answer.text == "Hello."
+        assert [r["outcome"] for r in rows()] == ["running"]
+    finally:
+        let_go(holder)
+    await within(5, calls.drain())
+    [row] = rows()
+    assert (row["outcome"], row["tokens_in"], row["tokens_out"], row["tokens_source"]) == (
+        "whole", 1200, 340, "server")
+    assert (row["cost"], row["cost_source"]) == (0.0021, "reported")
+    assert json.loads(row["usage_raw"]) == USAGE
+
+
+@pytest.mark.parametrize("again", [(60,), (0,)], ids=["waiting", "trying"])
+async def test_the_server_s_stop_waits_for_an_end_kept_no_more_than_its_bound(database,
+                                                                             monkeypatch,
+                                                                             caplog, again):
+    # Waiting for its next try, or in the middle of one that may wait as long as any write.
+    kept_briefly(monkeypatch, *again)
+    monkeypatch.setattr(calls, "END_WAITS_S", 0.5)
+    holder = await stopped_while_held()
+    try:
+        await asyncio.sleep(0.1)
+        began = asyncio.get_running_loop().time()
+        with caplog.at_level(logging.WARNING, logger="app.services.calls"):
+            await within(10, calls.stop())
+        assert asyncio.get_running_loop().time() - began < calls.END_WAITS_S + 1
+        assert not calls._tasks
+        assert "the end of a call to a model was given up" in caplog.text
+    finally:
+        let_go(holder)
+    # Given up, as a process killed leaves it: the next start ends it.
+    assert [r["outcome"] for r in rows()] == ["running"]
+
+
+async def test_the_server_s_stop_gives_an_end_kept_one_last_try(database, monkeypatch):
+    kept_briefly(monkeypatch, 60)
+    monkeypatch.setattr(calls, "END_WAITS_S", 2)
+    holder = await stopped_while_held()
+    stopping = asyncio.create_task(calls.stop())
+    await asyncio.sleep(0.2)
+    let_go(holder)
+    await within(3, stopping)
+    assert not calls._tasks
+    [row] = rows()
+    assert (row["outcome"], row["tokens_in"]) == ("stopped", 400)
+    assert row["ended_at"] is not None
+
+
+async def test_a_discard_that_lands_before_the_end_is_written_is_kept(database, monkeypatch):
+    kept_briefly(monkeypatch, 1.5)
+    holder = await stopped_while_held()
+    [row] = rows()
+    discarding = asyncio.create_task(calls.discard(row["id"]))
+    await asyncio.sleep(0.1)
+    let_go(holder)
+    await within(1, discarding)
+    assert [(r["outcome"], r["ended_at"]) for r in rows()] == [("discarded", None)]
+    await within(5, calls.drain())
+    [row] = rows()
+    assert (row["outcome"], row["tokens_in"]) == ("discarded", 400)
+    assert row["ended_at"] is not None
+
+
+async def test_an_end_written_again_never_undoes_what_came_after_it(database, monkeypatch):
+    # The first write lands, but its commit is said to have failed; OpenRouter's record then
+    # completes the row before the next try.
+    kept_briefly(monkeypatch, 0.5)
+    real, said = calls._write, asyncio.Event()
+
+    async def write(sql: str, params, **kwargs):
+        changed = await real(sql, params, **kwargs)
+        if "ended_at" in sql and not said.is_set():
+            said.set()
+            raise sqlite3.OperationalError("database is locked")
+        return changed
+
+    monkeypatch.setattr(calls, "_write", write)
+    provider = serve(lambda request: httpx.Response(200, stream=Held()))
+    reading = await read_until_two_pieces(provider, [])
+    reading.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await within(2, reading)
+    conn = sqlite3.connect(db_path())
+    try:
+        conn.execute("UPDATE calls SET cost = 0.5, cost_source = 'reported', tokens_out = 77")
+        conn.commit()
+    finally:
+        conn.close()
+    await within(5, calls.drain())
+    [row] = rows()
+    assert (row["outcome"], row["cost"], row["cost_source"], row["tokens_out"]) == (
+        "stopped", 0.5, "reported", 77)
 
 
 async def test_an_unreachable_server_is_refused_with_no_status(database, monkeypatch):
