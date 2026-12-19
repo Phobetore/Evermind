@@ -362,13 +362,18 @@ you, preferably on a machine or in a user account kept for it. That tool is in n
 file of this repository and never runs in CI.
 
 ```bash
-cd frontend && npm run build:anna
-cd integrations/anna && node --test          # the package's own tests
-cd integrations/anna && npm run check        # checks frontend/dist-anna, lays it out in out/
-cd integrations/anna && node pack.mjs --slug <your-slug> --name <name> --category <category>
-cd integrations/anna/out && anna-app validate --manifest manifest.json --bundle bundle --strict > validate.txt && node ../warnings.mjs validate.txt
-cd integrations/anna/out && anna-app login && anna-app apps push
+# from the repository's root; each line comes back there
+(cd frontend && npm run build:anna)
+(cd integrations/anna && node --test)        # the package's own tests
+(cd integrations/anna && npm run check)      # checks frontend/dist-anna, lays it out in out/
+(cd integrations/anna && node pack.mjs --slug <your-slug> --name <name> --category <category>)
+(cd integrations/anna/out && anna-app validate --manifest manifest.json --bundle bundle --strict > validate.txt && node ../warnings.mjs validate.txt)
+(cd integrations/anna/out && anna-app login && anna-app apps push)
 ```
+
+`pack.mjs` writes to `integrations/anna/out/` unless given `--out`; it refuses an
+`--out` that is its own folder or one above it, or that holds the bundle it reads
+or lies inside it, before it clears anything.
 
 `pack.mjs` refuses, with a sentence for each reason, a bundle the platform would
 refuse or that is not this edition's: an inline script or an `on…` attribute, a
