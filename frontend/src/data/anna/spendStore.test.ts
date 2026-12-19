@@ -9,6 +9,8 @@ import { DAY_ROOM, fitted, LINE_MAX, NAME_MAX, USAGE_RAW_MAX, type DayRoot, type
 import { sumsOf } from "./spendStore";
 
 const HOUR = 3_600_000;
+/** For the tests that fill a key or draw whole months: seconds of work beside the rest of the suite. */
+const LONG = { timeout: 60_000 };
 const START = Date.UTC(2026, 11, 5, 10);
 
 /** The clock the platform and the pages read; the pauses between attempts stay real. */
@@ -57,7 +59,7 @@ describe("a line", () => {
 });
 
 describe("where a line goes", () => {
-  test("a day of 150 calls fits in one key, under 256 KB, and costs two writes a call with nothing read or listed", async () => {
+  test("a day of 150 calls fits in one key, under 256 KB, and costs two writes a call with nothing read or listed", LONG, async () => {
     fakeClock();
     const store = new FakeStore();
     const page = await openPage(store);
@@ -90,7 +92,7 @@ describe("where a line goes", () => {
     expect(await counted(store)).toBe(2);
   });
 
-  test("a page whose key is too full for one more line goes on in a key of its own drawn anew, and an end is never refused for its size", async () => {
+  test("a page whose key is too full for one more line goes on in a key of its own drawn anew, and an end is never refused for its size", LONG, async () => {
     fakeClock();
     const store = new FakeStore();
     const page = await openPage(store);
@@ -698,7 +700,7 @@ describe("the sums of the keys", () => {
     return [{ path, by: Infinity }];
   }
 
-  test("sums read from the keys' metadata are the sums made from their lines", () => {
+  test("sums read from the keys' metadata are the sums made from their lines", LONG, () => {
     let amounts = 0;
     const differ: { path: string; by: number }[] = [];
     for (let seed = 1; seed <= 200; seed++) {
