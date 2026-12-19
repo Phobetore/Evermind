@@ -33,8 +33,9 @@ export type Spends = Spend[] | ((catalog: Catalog, input?: string) => Spend[] | 
  *  whether it was let past the ceiling. It makes these calls and no others. */
 export type Judged = { catalog: Catalog; spends: Spend[]; input?: string; past: boolean };
 
-/** A step that calls a model. `ifServed`: for `quotaShape`, what it costs if the host serves it.
- *  `input`: what may be typed beside its button. */
+/** A step that calls a model. `ifServed`: for `quotaShape`, what it costs if the host serves it;
+ *  that step goes unpriced when it is not let past, and its `run` must then send nothing. `input`:
+ *  what may be typed beside its button. */
 export type ModelStep = {
   name: string;
   spends: Spends;
