@@ -42,6 +42,11 @@ export const keys = {
   /** What the page learned of a model the host served, by the name the host gave it: a model, not
    *  an AI, as this edition has none. */
   hostModel: (name: string) => `hm/${name}`,
+  /** What one page's calls to models cost on one day: `w` is drawn by that page, the only one that ever
+   *  creates the key. */
+  spendDay: (day: string, w: string) => `spend/${day}/${w}`,
+  /** Since when this edition counts what calls cost. */
+  spending: "meta/spending",
 };
 
 /** What is written once, under a name of its own, and never changed: a slice, an image, a page of
@@ -62,6 +67,7 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
   [(key) => key === keys.schema, (v) => typeof v.version === "number"],
   [(key) => key === keys.clock, (v) => isString(v.n)],
   [(key) => key === keys.swept, (v) => (v.last === undefined || isString(v.last)) && (v.started === undefined || isString(v.started))],
+  [(key) => key === keys.spending, (v) => isString(v.since)],
   [(key) => key === keys.settings, (v) => isObject(v.values) && (v.default_persona === null || isString(v.default_persona))],
   [(key) => key === keys.device, (v) => Object.values(v).every((d) => isObject(d) && isString(d.v) && typeof d.t === "number")],
   [(key) => /^char\/[^/]+$/.test(key), (v) => v.deleting === true || (isString(v.id) && isString(v.name))],
@@ -78,6 +84,7 @@ const ROOTS: [match: (key: string) => boolean, shape: (value: Record<string, unk
     typeof v.done === "boolean"],
   [(key) => /^v\/[^/]+\/[^/]+$/.test(key), (v) => isString(v.m) && isObject(v.v) &&
     Object.values(v.v).every((kept) => isObject(kept) && isString(kept.t))],
+  [(key) => /^spend\/[^/]+\/[^/]+$/.test(key), (v) => isString(v.day) && isString(v.w) && isObject(v.lines) && isList(v.taken)],
   [(key) => key.startsWith("hm/"), (v) => v.token_ratio === undefined || v.token_ratio === null || typeof v.token_ratio === "number"],
 ];
 

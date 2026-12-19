@@ -1,0 +1,727 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { SpendingDetail } from "@/types";
+import { FakeHost, FakeStore } from "./fake/store";
+import { begun, instant, kept, openPage, over, type Page } from "./fake/spendPage";
+import { prng } from "./fake/storm";
+import { detailFromMeta, linesIn, modelsServed, sinceFromMeta, summaryFromMeta, totalFromMeta, type Clocks } from "./metaRules";
+import { detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
+import { DAY_ROOM, fitted, LINE_MAX, NAME_MAX, USAGE_RAW_MAX, type DayRoot, type Line } from "./spendLines";
+import { sumsOf } from "./spendStore";
+
+const HOUR = 3_600_000;
+const START = Date.UTC(2026, 11, 5, 10);
+
+/** The clock the platform and the pages read; the pauses between attempts stay real. */
+const fakeClock = (at = START) => vi.useFakeTimers({ toFake: ["Date"], now: at });
+
+/** The pauses between attempts, not waited for. */
+function hurried() {
+  const real = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms = 0) => real(run, ms >= 200 && ms <= 3_000 ? 0 : ms)) as typeof setTimeout);
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const lineIn = (keys: { root: DayRoot }[], id: string) => keys.flatMap(({ root }) => (root.lines[id] ? [root.lines[id]] : []));
+const metasOf = async (store: FakeStore) => (await kept(store)).map(({ meta }) => meta);
+const NOBODY = { characters: new Map(), conversations: new Map() };
+/** How many calls a reader counts, hours later. */
+async function counted(store: FakeStore, clocks: Clocks = { server: Date.now() + 5 * HOUR, device: Date.now() + 5 * HOUR }) {
+  return totalFromMeta(await metasOf(store), { days: "all", today: "2026-12-31" }, clocks).calls;
+}
+const callsTo = (page: Page, call: string) => page.calls.filter((c) => c.call === call && /^(spend\/|meta\/spending)/.test(c.key)).length;
+
+describe("a line", () => {
+  test("a line made of the longest names and the largest usage still fits in LINE_MAX", () => {
+    // Six bytes of JSON a character.
+    const long = "\u0001".repeat(5_000);
+    const some = { conversation_title: long, card_name: long, model_name: long, model_id: long, model_asked: long, model_served: long };
+    const line = fitted(over(begun("a".repeat(32)), { ...some, usage_raw: { said: "x".repeat(USAGE_RAW_MAX - 20) } }));
+    expect(new TextEncoder().encode(JSON.stringify(line)).length).toBeLessThanOrEqual(LINE_MAX);
+    expect(line).toMatchObject({ usage_raw: null, cost: 0.25 });
+    // The names that tell models apart are cut like the others, and no further.
+    expect([line.model_id.length, line.model_asked.length, line.model_served!.length]).toEqual([NAME_MAX, NAME_MAX, NAME_MAX]);
+    expect(line.conversation_title!.length).toBeGreaterThan(0);
+  });
+
+  test("its names are cut at whole characters, and what fits is left as it is", () => {
+    const line = fitted(begun("a", { conversation_title: "\u{1F600}".repeat(200), card_name: null, usage_raw: { prompt_tokens: 12 } }));
+    expect(line.conversation_title).toBe("\u{1F600}".repeat(NAME_MAX));
+    expect(line).toMatchObject({ card_name: null, model_name: "Aurore", usage_raw: { prompt_tokens: 12 } });
+    expect(fitted(line)).toEqual(line);
+    expect(fitted(begun("a", { usage_raw: { said: "x".repeat(USAGE_RAW_MAX) } })).usage_raw).toBeNull();
+  });
+});
+
+describe("where a line goes", () => {
+  test("a day of 150 calls fits in one key, under 256 KB, and costs two writes a call with nothing read or listed", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.clock.serverTime();
+    for (let n = 0; n < 150; n++) {
+      const line = begun(page.kv.id32(), { conversation_title: "A title of some forty characters or so, yes", usage_raw: { input: 2_091, output: 83, reasoning: 0 } }, START + n * 60_000);
+      vi.setSystemTime(START + n * 60_000);
+      await page.spend.begin(line);
+      await page.spend.end(over(line));
+      await page.kv.idle();
+      // The first call of the page makes its key, and notes since when calls are counted.
+      if (n === 0) page.calls.length = 0;
+    }
+    const keys = await kept(store);
+    expect(keys.map(({ root }) => Object.keys(root.lines).length)).toEqual([150]);
+    expect(page.kv.sizeOf(keys[0].root)).toBeLessThan(262_144);
+    expect([callsTo(page, "set"), callsTo(page, "get"), callsTo(page, "list")]).toEqual([149 * 2, 0, 0]);
+  });
+
+  test("a page creates only its own key: two windows that write the same day write two keys, and both lines count", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const lines = [begun("a1"), begun("b1")];
+    await Promise.all([a.spend.begin(lines[0]), b.spend.begin(lines[1])]);
+    await Promise.all([a.spend.end(over(lines[0])), b.spend.end(over(lines[1]))]);
+    const keys = await kept(store);
+    expect(keys).toHaveLength(2);
+    expect(keys.map(({ root }) => root.day)).toEqual(["2026-12-05", "2026-12-05"]);
+    expect(await counted(store)).toBe(2);
+  });
+
+  test("a page whose key is too full for one more line goes on in a key of its own drawn anew, and an end is never refused for its size", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const long = "\u0001".repeat(NAME_MAX);
+    const ids = Array.from({ length: 100 }, () => page.kv.id32());
+    const lines = ids.map((id) => begun(id));
+    // All of them running at once, then each ended four times as large as it began.
+    for (const line of lines) await page.spend.begin(line);
+    expect((await kept(store)).length).toBeGreaterThan(1);
+    for (const line of lines) await page.spend.end(over(line, { model_id: long, model_name: long, model_served: long, usage_raw: { said: "x".repeat(490) } }));
+    const keys = await kept(store);
+    for (const { root } of keys) expect(page.kv.sizeOf(root)).toBeLessThanOrEqual(page.kv.MAX_ROOT - DAY_ROOM);
+    expect(ids.map((id) => lineIn(keys, id).map(({ outcome }) => outcome))).toEqual(ids.map(() => ["whole"]));
+    expect(keys.flatMap(({ root }) => root.taken)).toEqual([]);
+  });
+
+  test("a key that has not DAY_ROOM left once it holds one more line takes none", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    await page.spend.begin(begun("a1"));
+    const [{ key, root }] = await kept(store);
+    // As many calls as leave it room for one that began, but not for what must stay free after it.
+    const full = { ...root, lines: { ...root.lines } };
+    for (let n = 0; page.kv.sizeOf(full) < page.kv.MAX_ROOT - DAY_ROOM - 2_500; n++) full.lines[`b${n}`] = over(begun(`b${n}`));
+    await new FakeHost(store).storage.set({ key, value: full });
+    for (const id of ["c1", "c2"]) await page.spend.begin(begun(id));
+    const keys = await kept(store);
+    expect(keys.filter((each) => each.key !== key).map((each) => Object.keys(each.root.lines))).toEqual([["c1", "c2"]]);
+  });
+
+  test("a call is of the day its device was on as it began, wherever its end is", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("late", { day: "2026-12-04", started_at: "2026-12-04T22:59:58.000+00:00" });
+    await page.spend.begin(line);
+    await page.spend.end(over(line));
+    expect((await kept(store)).map(({ key, root }) => [key.slice(0, 17), root.day, Object.keys(root.lines)])).toEqual([["spend/2026-12-04/", "2026-12-04", ["late"]]]);
+  });
+
+  test("the host's time at its beginning is kept with it, or none when it cannot be told", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    store.ahead = 2 * HOUR;
+    const page = await openPage(store);
+    await page.spend.begin(begun("told"));
+    const at = page.clock.serverMs(lineIn(await kept(store), "told")[0].server_at)!;
+    expect(Math.abs(at - (START + 2 * HOUR))).toBeLessThan(1_000);
+
+    const blind = await openPage(store);
+    blind.before = (call, key) => {
+      if (call === "list" && key === "meta/clock") blind.host.failNext("list", "invalid_path");
+    };
+    await blind.spend.begin(begun("untold"));
+    expect(lineIn(await kept(store), "untold")[0].server_at).toBeNull();
+  });
+
+  test("since when calls are counted is noted once, and left as it is", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const first = await openPage(store);
+    const line = begun("a");
+    await first.spend.begin(line);
+    await first.kv.idle();
+    vi.setSystemTime(START + HOUR);
+    const next = await openPage(store);
+    await next.spend.begin(begun("b"));
+    await next.kv.idle();
+    expect(store.peek("meta/spending")).toMatchObject({ since: line.started_at });
+  });
+});
+
+describe("the end of a call", () => {
+  test("a line begun here and ended by another page is one line", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    await a.spend.begin(line);
+    const { server_at } = lineIn(await kept(store), "a1")[0];
+    const last = over(line, {
+      message_id: "reply-1", variant: 2, model_id: "model-2", model_name: "Brume", model_served: "maker/model-2", tokens_in: 2_091, tokens_reasoning: 12,
+      price_in: 129, price_out: 405, cost: 0.31, cost_source: "reported", cut: true, usage_raw: { input: 2_091 },
+    });
+    await b.spend.end(last);
+    const keys = await kept(store);
+    expect(keys.map(({ root }) => [Object.keys(root.lines), root.taken])).toEqual([[["a1"], []]]);
+    expect(lineIn(keys, "a1")).toEqual([{ ...last, server_at }]);
+  });
+
+  test("an end written twice is one line, the second in the place of the first", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await page.spend.end(over(line));
+    await page.spend.end(over(line, { outcome: "discarded" }));
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["discarded"]);
+    expect(await counted(store)).toBe(1);
+  });
+
+  test("a page that ended a call it had to look for does not look again to end it once more", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.end(over(line));
+    await page.kv.idle();
+    page.calls.length = 0;
+    await page.spend.end(over(line, { outcome: "discarded" }));
+    expect([callsTo(page, "set"), callsTo(page, "get"), callsTo(page, "list")]).toEqual([1, 0, 0]);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["discarded"]);
+  });
+
+  test("an end asked for again while the first still looks for its line is the one that stands", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    let looks = 0;
+    page.before = (call, key) => (call === "list" && key.startsWith("spend/") && ++looks <= 3 ? new Promise((resolve) => setTimeout(resolve, 60)) : undefined);
+    const first = page.spend.end(over(line));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Promise.all([first, page.spend.end(over(line, { outcome: "discarded" }))]);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["discarded"]);
+  });
+
+  test("a line ended in its place is ended there again by a page that takes the call over once more", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    await a.spend.begin(line);
+    await a.spend.end(over(line));
+    // Nothing in the sums of the key names it any more: its page closed before it ended its turn.
+    await b.spend.end(over(line, { cost: 0.5 }));
+    const keys = await kept(store);
+    expect(keys).toHaveLength(1);
+    expect(lineIn(keys, "a1").map(({ cost }) => cost)).toEqual([0.5]);
+  });
+
+  test("an end taken over and the beginning page's own write to the same key at the same time keep both", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const [one, two] = [begun("a1"), begun("a2")];
+    await a.spend.begin(one);
+    await Promise.all([b.spend.end(over(one)), a.spend.begin(two)]);
+    const keys = await kept(store);
+    expect(keys).toHaveLength(1);
+    expect([lineIn(keys, "a1")[0].outcome, lineIn(keys, "a2")[0].outcome]).toEqual(["whole", "running"]);
+  });
+
+  test("a beginning that lands after its end changes nothing", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.end(over(line));
+    await page.spend.begin(line);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
+  test("an end that did not find its line writes it here and names it taken, and the running copy that lands later counts nowhere", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    vi.setSystemTime(START + 90_000);
+    await b.spend.end(over(line));
+    await a.spend.begin(line);
+    const keys = await kept(store);
+    expect(keys.map(({ root }) => [root.lines.a1.outcome, root.taken]).sort()).toEqual([["running", []], ["whole", ["a1"]]]);
+    expect(await counted(store)).toBe(1);
+    expect(linesIn(keys.map(({ root }) => root), { server: Date.now() + 5 * HOUR, device: 0 }).map(({ outcome }) => outcome)).toEqual(["whole"]);
+    // And its own page, back, ends it where it was ended.
+    await a.spend.end(over(line, { cost: 0.5 }));
+    expect((await kept(store)).flatMap(({ root }) => (root.lines.a1.outcome === "running" ? [] : [root.lines.a1.cost]))).toEqual([0.5]);
+  });
+
+  test.each([
+    ["its device awake", () => {}],
+    ["its device asleep, its monotonic clock stopped", (page: Page) => void (page.host.monoLost += 90_000)],
+    ["its device's clock set back", (page: Page) => void (page.host.skew -= 90_000)],
+  ])("a beginning that was long to land, %s, is looked for like any other: another page may have ended its call meanwhile", async (_, meanwhile) => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    let wake!: () => void;
+    const woken = new Promise<void>((resolve) => (wake = resolve));
+    a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? woken : undefined);
+    const beginning = a.spend.begin(line);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    vi.setSystemTime(START + 90_000);
+    meanwhile(a);
+    await b.spend.end(over(line));
+    wake();
+    await beginning;
+    await a.spend.end(over(line, { outcome: "stopped" }));
+    const keys = await kept(store);
+    expect(keys).toHaveLength(2);
+    expect(await counted(store)).toBe(1);
+    expect(lineIn(keys, "a1").map(({ outcome }) => outcome).sort()).toEqual(["running", "stopped"]);
+  });
+
+  test.each([["2026-12-04", "a day behind"], ["2026-12-06", "a day ahead"]])("a line of %s is found from a device that is on another day, %s", async (day) => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    await a.spend.begin(begun("a1", { day }));
+    await b.spend.end(over(begun("a1")));
+    expect((await kept(store)).map(({ root }) => [root.day, root.lines.a1.outcome, root.lines.a1.day])).toEqual([[day, "whole", day]]);
+  });
+
+  test("a line of weeks ago is found by a page that takes its call over today", async () => {
+    fakeClock(START - 40 * 24 * HOUR);
+    const store = new FakeStore();
+    const a = await openPage(store);
+    const line = begun("a1");
+    await a.spend.begin(line);
+    vi.setSystemTime(START);
+    const b = await openPage(store);
+    await b.spend.end(over(line));
+    expect((await kept(store)).map(({ root }) => root.lines.a1.outcome)).toEqual(["whole"]);
+    // Three months of keys, and not a listing a day.
+    expect(b.calls.filter(({ call }) => call === "list").map(({ key }) => key)).toEqual(["spend/2026-10-", "spend/2026-11-", "spend/2026-12-"]);
+  });
+
+  test("an end leaves the names, the card and the beginning as they are kept, forgotten or claimed meanwhile", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const told = begun("a1");
+    const draft = begun("a2", { purpose: "card", conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id: "job-1" });
+    for (const line of [told, draft]) await a.spend.begin(line);
+    const { server_at } = lineIn(await kept(store), "a1")[0];
+    expect(await b.spend.forget("conversation", "convo-1", NOBODY)).toBe(1);
+    expect(await b.spend.claim(["job-1"], "card-9", "Mira", "scenario")).toBe(1);
+    for (const line of [told, draft]) await a.spend.end(over(line, { started_at: "2020-01-01T00:00:00.000+00:00" }));
+    const keys = await kept(store);
+    expect(lineIn(keys, "a1")[0]).toMatchObject({ outcome: "whole", conversation_title: null, card_name: "Serana", server_at, started_at: told.started_at });
+    expect(lineIn(keys, "a2")[0]).toMatchObject({ outcome: "whole", card_id: "card-9", card_name: "Mira", card_kind: "scenario" });
+  });
+});
+
+describe("answers lost and a storage that fails", () => {
+  test("a write whose answer was lost is one line", async () => {
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    page.before = (call, key) => {
+      if (call === "set" && key.startsWith("spend/") && page.calls.filter((c) => c.call === "set" && c.key === key).length % 2) {
+        page.host.failNext("set", "transport", { applied: true });
+      }
+    };
+    await page.spend.begin(line);
+    await page.spend.end(over(line));
+    const keys = await kept(store);
+    expect(keys.map(({ root }) => [root.lines.a1.outcome, root.taken])).toEqual([["whole", []]]);
+  });
+
+  test("an end that could not be written goes with the page's next write, and nothing here ever rejects", async () => {
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const [one, two] = [begun("a1"), begun("a2")];
+    await page.spend.begin(one);
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    await expect(page.spend.end(over(one))).resolves.toBeUndefined();
+    await expect(page.spend.begin(begun("a3"))).resolves.toBeUndefined();
+    expect(lineIn(await kept(store), "a1")[0].outcome).toBe("running");
+    down = false;
+    await page.spend.begin(two);
+    await page.kv.idle();
+    expect(lineIn(await kept(store), "a1")[0]).toMatchObject({ outcome: "whole", cost: 0.25 });
+  });
+
+  test("an end refused by a storage that comes back is written without waiting for another write", async () => {
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    let failures = 0;
+    page.before = (call, key) => {
+      // As many as one try of a write takes before it gives up, and a few of the next.
+      if (call === "set" && key.startsWith("spend/") && ++failures <= 8) page.host.failNext("set", "transport");
+    };
+    await page.spend.end(over(line));
+    expect(lineIn(await kept(store), "a1")[0].outcome).toBe("whole");
+  });
+
+  test("a key whose creation nobody answered takes no more lines: it may still land, over whatever is there", async () => {
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const [one, two] = [begun("a1"), begun("a2")];
+    page.before = (call, key) => {
+      if (call === "set" && key.startsWith("spend/")) page.host.failNext("set", "transport");
+    };
+    await page.spend.begin(one);
+    const first = page.calls.find(({ call, key }) => call === "set" && key.startsWith("spend/"))!.key;
+    page.before = null;
+    await page.spend.begin(two);
+    await page.spend.end(over(one));
+    const keys = await kept(store);
+    expect(keys.map(({ root }) => Object.keys(root.lines).sort())).toEqual([["a1", "a2"]]);
+    expect(keys[0].key).not.toBe(first);
+  });
+});
+
+test("an end nobody answered is tried again under the same key, where it may still land", async () => {
+  hurried();
+  const store = new FakeStore();
+  const page = await openPage(store);
+  const line = begun("a1");
+  // Its first write hangs, and lands once its page has given it up and tried again.
+  const { storage } = page.host;
+  const set = storage.set;
+  let hung: Parameters<typeof set>[0] | null = null;
+  let failing = true;
+  storage.set = (a) => {
+    if (!a.key.startsWith("spend/") || !failing) return set(a);
+    hung ??= a;
+    return Promise.reject(new Error("No answer."));
+  };
+  await page.spend.end(over(line));
+  failing = false;
+  await page.spend.begin(begun("a2"));
+  await page.kv.idle();
+  await new FakeHost(store).storage.set(hung!);
+  const keys = await kept(store);
+  expect(lineIn(keys, "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  expect(lineIn(keys, "a2")).toHaveLength(1);
+});
+
+describe("what a clear, a forget and a claim write", () => {
+  /** Two days of one page: the first over; of the second, one call over and one still under way. */
+  async function twoDays() {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const lines = {
+      old: begun("old", { day: "2026-12-04" }), done: begun("done"), under: begun("under"),
+    };
+    for (const line of Object.values(lines)) await page.spend.begin(line);
+    await page.spend.end(over(lines.old));
+    await page.spend.end(over(lines.done));
+    await page.kv.idle();
+    return { store, page, lines };
+  }
+
+  test("a clear takes the calls that are over, leaves one under way as it is kept, and counts from now on", async () => {
+    const { store, lines } = await twoDays();
+    const before = lineIn(await kept(store), "under")[0];
+    vi.setSystemTime(START + 60_000);
+    const other = await openPage(store);
+    expect(await other.spend.clear(null)).toBe(2);
+    const keys = await kept(store);
+    expect(keys.map(({ root }) => root.lines)).toEqual([{ under: before }]);
+    expect(store.peek("meta/spending")).toMatchObject({ since: instant(START + 60_000) });
+    await other.spend.end(over(lines.under));
+    expect(await counted(store)).toBe(1);
+  });
+
+  test("a clear of the days before one leaves that day whole", async () => {
+    const { store, page } = await twoDays();
+    expect(await page.spend.clear("2026-12-05")).toBe(1);
+    expect((await kept(store)).map(({ root }) => Object.keys(root.lines).sort())).toEqual([["done", "under"]]);
+  });
+
+  test("a clear takes a call left running too long, and counts it", async () => {
+    const { store } = await twoDays();
+    vi.setSystemTime(START + 2 * HOUR);
+    const other = await openPage(store);
+    expect(await other.spend.clear(null)).toBe(3);
+    expect(await kept(store)).toEqual([]);
+  });
+
+  test("an end that comes while a key is being cleared is not lost with it", async () => {
+    const { store, page } = await twoDays();
+    const ahead = begun("ahead", { day: "2026-12-04" });
+    const other = await openPage(store);
+    other.before = async (call) => {
+      if (call !== "delete") return;
+      other.before = null;
+      // Between the listing and the deletion.
+      await page.spend.begin(ahead);
+    };
+    expect(await other.spend.clear("2026-12-05")).toBe(1);
+    expect((await kept(store)).map(({ root }) => Object.keys(root.lines).sort())).toEqual([["ahead"], ["done", "under"]]);
+  });
+
+  test("a clear takes with a call the copy of it left running elsewhere, and does not count it", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const [line, under] = [begun("a1"), begun("a2")];
+    await b.spend.end(over(line));
+    for (const each of [line, under]) await a.spend.begin(each);
+    expect(await b.spend.clear(null)).toBe(1);
+    expect((await kept(store)).map(({ root }) => Object.keys(root.lines))).toEqual([["a2"]]);
+    expect(await counted(store)).toBe(1);
+  });
+
+  test("forgetting a card forgets her conversations' titles too, on the calls of another page, and says how many it changed", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    for (const line of [begun("hers"), begun("theirs", { conversation_id: "convo-2", card_id: "card-2", card_name: "Brelyna" })]) await a.spend.begin(line);
+    // Under a key that names her conversation, and not her.
+    await b.spend.begin(begun("asked", { card_id: "card-2", card_name: "Brelyna" }));
+    const things = { conversations: new Map([["convo-1", { title: "At the inn", character_id: "card-1" }]]) };
+    expect(await b.spend.forget("card", "card-1", things)).toBe(2);
+    const keys = await kept(store);
+    expect(["hers", "theirs", "asked"].map((id) => [lineIn(keys, id)[0].card_name, lineIn(keys, id)[0].conversation_title]))
+      .toEqual([[null, null], ["Brelyna", "At the inn"], [null, null]]);
+    expect(keys.map(({ meta }) => meta)).toEqual(keys.map(({ root }) => sumsOf(root)));
+  });
+
+  test("a name forgotten as its call begins does not come with its line", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const beginning = page.spend.begin(begun("a1"));
+    await page.spend.forget("conversation", "convo-1", NOBODY);
+    await beginning;
+    expect(lineIn(await kept(store), "a1")[0].conversation_title).toBeNull();
+  });
+
+  test("a claimed card's name is cut like any other", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const draft = begun("a1", { purpose: "card", conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id: "job-1" });
+    await page.spend.begin(draft);
+    await page.spend.end(over(draft));
+    expect((await metasOf(store))[0].jobs).toHaveLength(1);
+    await page.spend.claim(["job-1"], "card-9", "M".repeat(1_000), "character");
+    const [{ root, meta }] = await kept(store);
+    expect(root.lines.a1.card_name).toBe("M".repeat(NAME_MAX));
+    expect(meta.jobs).toEqual([]);
+  });
+});
+
+describe("what is read", () => {
+  test("a period is read by a listing a month, and no value", async () => {
+    fakeClock(Date.UTC(2027, 0, 2, 10));
+    const store = new FakeStore();
+    const page = await openPage(store);
+    for (const day of ["2026-11-30", "2026-12-04", "2027-01-02"]) {
+      const line = begun(`of ${day}`, { day, started_at: `${day}T10:00:00.000+00:00` });
+      await page.spend.begin(line);
+      await page.spend.end(over(line));
+    }
+    const reader = await openPage(store);
+    const listed = await reader.spend.listPeriod("2026-12-04", "2027-01-02");
+    expect(listed.map(({ meta }) => meta.day)).toEqual(["2026-12-04", "2027-01-02"]);
+    expect(reader.calls.filter(({ key }) => key.startsWith("spend/")).map(({ call, key }) => [call, key]))
+      .toEqual([["list", "spend/2026-12-"], ["list", "spend/2027-01-"]]);
+    expect((await reader.spend.listPeriod(null, "2027-01-02")).map(({ meta }) => meta.day)).toEqual(["2026-11-30", "2026-12-04", "2027-01-02"]);
+    expect((await reader.spend.readDays(listed)).map(({ day, lines }) => [day, Object.keys(lines)])).toEqual([["2026-12-04", ["of 2026-12-04"]], ["2027-01-02", ["of 2027-01-02"]]]);
+  });
+
+  test("what a key's lines add up to is written as a listing of a year can carry it", () => {
+    const at = (n: number) => `2026-12-05T1${n}:00:00.000+00:00`;
+    const draft = { purpose: "card", conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: "scenario", job_id: "job-1" } as const;
+    const lines = [
+      // A conversation that has the id of its card: the names of each are its own.
+      over(begun("1", { started_at: at(1), conversation_id: "same", card_id: "same" }), { cost: 0.1 }),
+      over(begun("2", { started_at: at(2), conversation_id: "same", card_id: "same", attempt: 1, conversation_title: "At the sea", card_name: "Serana, older" }), { cost: 0.2, tokens_source: "estimated" }),
+      over(begun("3", { started_at: at(3), ...draft }), { cost: 0.31, cost_source: "reported" }),
+      begun("4", { started_at: at(0), ...draft, server_at: "2026-12-05T10:00:00.000000", card_kind: null }),
+      over(begun("5", { started_at: at(4), conversation_id: null, card_id: null, purpose: "consolidation" }), { cost: null, cost_source: "none" }),
+    ];
+    expect(sumsOf({ day: "2026-12-05", w: "0", lines: Object.fromEntries(lines.map((line) => [line.id, line])), taken: ["2"] })).toEqual({
+      v: 1, day: "2026-12-05", first: at(1), last: at(4), oldest: at(0),
+      ids: ["model-1", "job-1", "same", "same"],
+      names: [[0, "Aurore", null], [2, "Serana, older", "character"], [3, "At the sea", "Serana, older"]],
+      g: [
+        [0, 0, 0, 2, 3, 0, 2, 1, 2_000, 200, 0.1 + 0.2, 0, 0.2, at(2), [-2.7755575615628914e-17, 0, 0]],
+        [0, 5, 0, -1, -1, 3, 1, 0, 1_000, 100, 0.31, 0.31, 0, at(3)],
+        [2, 4, 0, -1, -1, 0, 1, 0, 1_000, 100, 0, 0, 0, at(4)],
+      ],
+      running: [["4", at(0), "2026-12-05T10:00:00.000000", 1_000, 250, 5, 0, -1, -1, 1, 0]],
+      taken: ["2"], jobs: [1],
+    });
+  });
+
+  test("a key listed without its sums is added up from its lines", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await page.spend.end(over(line));
+    const [{ key, root, meta }] = await kept(store);
+    await new FakeHost(store).storage.set({ key, value: root });
+    expect((await page.spend.listPeriod("2026-12-05", "2026-12-05"))[0].meta).toEqual(meta);
+  });
+
+  test("a running line is old by the server's time, whatever the device's clock says", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    store.ahead = -3 * HOUR;
+    // Its device is two hours ahead, and the reader's a day behind.
+    const page = await openPage(store, { skew: 2 * HOUR });
+    await page.spend.begin(begun("a1", {}, START + 2 * HOUR));
+    const reader = await openPage(store, { skew: -24 * HOUR });
+    const total = async () => totalFromMeta((await reader.spend.listPeriod(null, "")).map(({ meta }) => meta), { days: "all", today: "2026-12-05" }, await reader.spend.clocks());
+    vi.setSystemTime(START + HOUR - 5_000);
+    expect((await total()).calls).toBe(0);
+    vi.setSystemTime(START + HOUR + 5_000);
+    expect(await total()).toMatchObject({ calls: 1, total: 0.25 });
+  });
+
+  test("the name of a model is the one its latest call copied, or its own id, and none is deleted", () => {
+    const at = (n: number) => ({ started_at: `2026-12-05T1${n}:00:00.000+00:00` });
+    const lines = [begun("1", { model_name: "First", ...at(1) }), begun("2", { model_name: "Second", ...at(2) }), begun("3", { model_id: "maker/plain", model_name: null, ...at(0) })];
+    const metas = [lines.slice(0, 1), lines.slice(1)].map((some, w) => sumsOf({ day: "2026-12-05", w: String(w), lines: Object.fromEntries(some.map((line) => [line.id, over(line)])), taken: [] }));
+    for (const some of [metas, [...metas].reverse()]) {
+      expect(Object.fromEntries(modelsServed(some))).toMatchObject({ "model-1": { name: "Second" }, "maker/plain": { name: "maker/plain" } });
+      const { models } = summaryFromMeta(some, NOBODY, periodOf("2026-12-05", "2026-12-05", { at: "", day: "2026-01-01" }), null, { server: null, device: 0 });
+      expect(models.map(([, name, service, , , , , , , , , deleted]) => [name, service, deleted])).toEqual([["Second", "Anna", false], ["maker/plain", "Anna", false]]);
+    }
+  });
+});
+
+describe("the sums of the keys", () => {
+  const DAYS = ["2026-10-30", "2026-11-01", "2026-11-28", "2026-12-03", "2026-12-04", "2026-12-05"];
+  const NOW = Date.parse("2026-12-05T20:00:00.000Z");
+  const PRICES = [[0.0295, 0.4375], [129, 405], [0.5, 1.5], [12.5, 62.35], [0, 0]];
+
+  /** Some pages' keys over three months, from a seed: every way a call can end, at prices with decimals. */
+  function drawn(seed: number): DayRoot[] {
+    const rng = prng(seed);
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
+    const roots: DayRoot[] = [];
+    let made = 0;
+    const calls: Line[] = [];
+    for (const day of DAYS) {
+      for (let w = 0; w < 1 + Math.floor(rng() * 3); w++) {
+        const root: DayRoot = { day, w: String(w), lines: {}, taken: [] };
+        for (let n = Math.floor(rng() * 40); n > 0; n--) {
+          const [price_in, price_out] = pick(PRICES);
+          const [conversation, model] = [Math.floor(rng() * 5), Math.floor(rng() * 3)];
+          const id = `call-${String(++made).padStart(5, "0")}`;
+          const at = Date.parse(`${day}T08:00:00.000Z`) + Math.floor(rng() * 11.5 * HOUR);
+          const purpose = pick(["reply", "reply", "reply", "regenerate", "continue", "pen", "memory", "consolidation", "card"] as const);
+          const draft = purpose === "card" && rng() < 0.6;
+          const started: Line = begun(id, {
+            day, started_at: instant(at), server_at: rng() < 0.7 ? new Date(at).toISOString().slice(0, 23) + "000" : null, purpose,
+            attempt: rng() < 0.1 ? 1 : 0, conversation_id: `convo-${conversation}`, conversation_title: `Story ${conversation}`,
+            card_id: `card-${conversation % 3}`, card_name: `Card ${conversation % 3}`, card_kind: conversation % 3 ? "character" : "scenario",
+            model_id: `model-${model}`, model_name: `Model ${model}`, tokens_in: 1 + Math.floor(rng() * 6_000), price_in, price_out,
+            ...(draft ? { conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: pick([null, "character"] as const), job_id: `job-${Math.floor(rng() * 4)}` } : {}),
+            ...(rng() < 0.1 ? { price_in: null, price_out: null, price_source: null } : {}),
+          });
+          const tokens_out = Math.floor(rng() * 900);
+          const outcome = pick(["whole", "whole", "whole", "stopped", "failed", "refused", "empty", "discarded", "running"] as const);
+          const said = rng() < 0.2;
+          const computed = started.price_in === null ? null : (started.tokens_in * started.price_in + tokens_out * started.price_out!) / 1e6;
+          const line: Line = outcome === "running" ? started
+            : outcome === "refused" ? over(started, { outcome, tokens_in: 0, tokens_out: 0, cost: 0, cost_source: "none" })
+              : over(started, {
+                outcome, tokens_out, tokens_source: pick(["server", "server", "estimated", "mixed"] as const),
+                cost: said ? Math.floor(rng() * 1e5) / 1e5 : computed, cost_source: said ? "reported" : computed === null ? "none" : "computed",
+              });
+          root.lines[id] = line;
+          calls.push(line);
+        }
+        roots.push(root);
+      }
+    }
+    // Some ended where their beginning was not found, which landed after.
+    for (const line of calls.filter(({ outcome }) => outcome !== "running" && rng() < 0.05)) {
+      const there = roots.find((root) => line.id in root.lines)!;
+      there.taken.push(line.id);
+      const other = roots.find((root) => root.day === there.day && root !== there);
+      if (other) other.lines[line.id] = { ...line, outcome: "running", ended_at: null, tokens_out: 0, cost: null, cost_source: "none" };
+    }
+    return roots;
+  }
+
+  const SINCE = { at: "2026-01-01T00:00:00.000+00:00", day: "2026-01-01" };
+  const ALIVE = {
+    characters: new Map([["card-0", { name: "Of today", kind: "character" as const }]]),
+    conversations: new Map([["convo-1", { title: "Renamed", character_id: "card-0" }]]),
+  };
+
+  /** What differs between two answers: any count or word at all, and how far apart the amounts are. */
+  function apart(a: unknown, b: unknown, path = ""): { path: string; by: number }[] {
+    if (Object.is(a, b)) return [];
+    if (typeof a === "number" && typeof b === "number" && (!Number.isInteger(a) || !Number.isInteger(b))) return [{ path, by: Math.abs(a - b) }];
+    if (a && b && typeof a === "object" && typeof b === "object") {
+      return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) => apart((a as never)[key], (b as never)[key], `${path}.${key}`));
+    }
+    return [{ path, by: Infinity }];
+  }
+
+  test("sums read from the keys' metadata are the sums made from their lines", () => {
+    let amounts = 0;
+    const differ: { path: string; by: number }[] = [];
+    for (let seed = 1; seed <= 200; seed++) {
+      const roots = drawn(seed);
+      // As the storage gives them back: through JSON, its keys in another order.
+      const metas = roots.map((root) => JSON.parse(JSON.stringify(sumsOf({ ...root, lines: Object.fromEntries(Object.entries(root.lines).reverse()) }))));
+      const clocks = seed % 5 ? { server: NOW, device: NOW } : { server: null, device: NOW };
+      const lines = linesIn(roots, clocks);
+      const things: Things = { ...ALIVE, models: modelsServed(metas) };
+      const one = <T>(list: readonly T[], each = 1): T => list[Math.floor(seed / each) % list.length];
+      const period = periodOf(one(["2026-12-05", "2026-11-06", "2026-10-30"]), "2026-12-05", SINCE);
+      const model = one([null, "model-1"], 3);
+      const made = summaryOf(lines, things, period, model, 3);
+      amounts += JSON.stringify(made).match(/\d\.\d/g)?.length ?? 0;
+      differ.push(...apart(summaryFromMeta(metas, ALIVE, period, model, clocks, 3), made));
+      const [cut, key] = one([["card", "card-1"], ["card", ""], ["use", "reply"], ["use", "memory"]] as const, 3);
+      const opened: SpendingDetail | null = detailOf(lines, things, cut, key, period, 2);
+      differ.push(...apart(detailFromMeta(metas, ALIVE, cut, key, period, clocks, 2), opened));
+      const asked = { ...one([{}, { model: "model-1" }, { card: "card-1" }, { conversation: "convo-1" }]), days: one([30, "all"] as const, 4), today: "2026-12-05" };
+      differ.push(...apart(totalFromMeta(metas, asked, clocks), totalOf(lines, asked)));
+      expect(sinceFromMeta(metas, null, instant(NOW), "Europe/Paris")).toEqual(sinceOf(roots.flatMap((root) => Object.values(root.lines)), null, instant(NOW), "Europe/Paris"));
+    }
+    expect(amounts).toBeGreaterThan(2_000);
+    expect(differ).toEqual([]);
+  });
+});
