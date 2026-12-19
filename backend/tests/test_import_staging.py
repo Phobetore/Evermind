@@ -1046,6 +1046,15 @@ def test_what_writing_it_takes_is_counted_and_what_is_lacking_is_said(disk, monk
     assert staging.prepare(*files).owed == prepared.owed
 
 
+def test_a_journal_gone_since_it_was_seen_weighs_nothing(monkeypatch):
+    """SQLite takes it away as the last connection closes, at any moment."""
+    with contextlib.closing(sqlite3.connect(db_path())) as db:
+        db.execute("SELECT 1 FROM personas").fetchone()
+    assert not db_path().with_name(f"{db_path().name}-wal").exists()
+    monkeypatch.setattr(Path, "exists", lambda path: True)
+    assert staging._size_of_home() == db_path().stat().st_size
+
+
 def test_an_import_that_brings_nothing_asks_for_no_room_to_write_it(disk):
     brought()
     files = received(whole(LINES))
@@ -1230,6 +1239,43 @@ def test_a_folder_of_anything_is_undone():
         make(folder)
         assert staging.undo(folder) and not folder.exists()
     assert staging.undo(data_dir() / "imports" / "never")
+
+
+def test_a_list_left_before_it_was_whole_is_undone_wherever_it_was_cut(monkeypatch):
+    files = received(whole(LINES))
+    with monkeypatch.context() as patched:
+        patched.setattr(staging._Staging, "_bound", lambda self: self.db.execute("COMMIT").missing)
+        patched.setattr(staging, "undo", lambda folder: False)
+        with pytest.raises(AttributeError):
+            staging.prepare(*files)
+    whole_one = (files[1] / staging.STAGED).read_bytes()
+    for size in [*range(0, 120, 9), *range(120, len(whole_one), 3500), len(whole_one)]:
+        _, folder = received(b"a part")
+        (folder / staging.STAGED).write_bytes(whole_one[:size])
+        assert staging.undo(folder) and not folder.exists(), size
+
+@pytest.mark.parametrize("code", [sqlite3.SQLITE_BUSY, sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_IOERR_READ])
+def test_a_list_that_cannot_be_read_for_now_is_no_empty_list(monkeypatch, code):
+    """Taken for one, the folder would go, and nothing would name its pictures any more."""
+    prepared = staged()
+    pictures, connect = pictures_here(), sqlite3.connect
+
+    def unreadable(*given):
+        error = sqlite3.OperationalError("not now")
+        error.sqlite_errorcode = code
+        raise error
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sqlite3, "connect", unreadable)
+        assert not staging.undo(prepared.folder)
+    assert (prepared.folder / staging.STAGED).exists() and pictures_here() == pictures
+    with contextlib.closing(connect(prepared.folder / staging.STAGED, isolation_level=None)) as another:
+        another.execute("BEGIN EXCLUSIVE")
+        with monkeypatch.context() as patched:
+            patched.setattr(sqlite3, "connect", lambda path: connect(path, timeout=0))
+            assert not staging.undo(prepared.folder)
+    assert pictures_here() == pictures
+    assert staging.undo(prepared.folder) and left_by_nothing(set())
 
 
 def test_only_names_the_server_gives_are_ever_removed():

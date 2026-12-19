@@ -169,7 +169,7 @@ def undo(folder: Path) -> bool:
     try:
         for name in _files(folder):
             media.discard(name)
-    except OSError as error:
+    except (OSError, sqlite3.Error) as error:
         logger.warning("the pictures of an import that ended could not all be removed: %s",
                        type(error).__name__)
         return False
@@ -191,12 +191,19 @@ def clear(folder: Path) -> bool:
 
 def _files(folder: Path) -> list[str]:
     """The pictures ``staged.db`` lists: none when it is not there, or was left before it was whole, as
-    it is whole before the first of them is put in its place."""
+    it is whole before the first of them is put in its place. One that cannot be read for now, held by
+    another program, may list some, and raises what SQLite says of it."""
+    if not _size_of(folder / STAGED):
+        return []
     try:
         with contextlib.closing(sqlite3.connect(folder / STAGED)) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'files'").fetchone():
+                return []
             return [name for name, in db.execute("SELECT name FROM files")]
-    except sqlite3.DatabaseError:
-        return []
+    except sqlite3.DatabaseError as error:
+        if error.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT):
+            return []
+        raise
 
 
 @contextlib.contextmanager
@@ -748,7 +755,15 @@ def _built_in_print(way: dict) -> str:
     return ex.print_of([{"id": way["id"], **_fields(way)}])
 
 
+def _size_of(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except FileNotFoundError:
+        return 0
+
+
 def _size_of_home() -> int:
-    """The most the copy made before an import is written can weigh: the database and its journal."""
+    """The most the copy made before an import is written can weigh: the database and its journal, which
+    goes away whenever the last connection to it is closed."""
     path = db_path()
-    return sum(part.stat().st_size for part in (path, path.with_name(f"{path.name}-wal")) if part.exists())
+    return _size_of(path) + _size_of(path.with_name(f"{path.name}-wal"))
