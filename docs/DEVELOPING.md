@@ -308,6 +308,12 @@ Its lines are typed in `frontend/src/data/exportFormat.ts` and checked on the se
 of the database. A field or a column added on either side fails one of them until the page says
 whether it travels, and any change to the lines is a new version of the format.
 
+The files are made in the page (`frontend/src/data/anna/exportFile.ts`), in parts of 64 MiB before
+compression, and compressed 64 KiB at a time as the lines are read, since a browser compresses in
+the page's own thread. The sample is what they hold for a storage the edition itself filled
+(`fake/exportSeed.ts` beside it), compared byte for byte. From `frontend/`,
+`EVERMIND_WRITE_EXPORTS=1 npx vitest run src/data/anna/exportFixture.test.ts` writes it again.
+
 The messages are searched without an index, as on a server, by the same rule
 (`frontend/src/engine/messageSearch.ts`, held to the server's by
 `backend/tests/cases/message_search.json`): each story in the order of the list, eight

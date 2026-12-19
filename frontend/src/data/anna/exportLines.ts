@@ -138,7 +138,7 @@ async function fileOf(kept: StoredCard): Promise<NonNullable<ExportCharacter["ca
 export async function cardLine(id: string, card: CharacterWithLore, file: StoredCard | null, avatar: string | null): Promise<ExportCharacter> {
   const { kind: card_kind, ...fields } = cardFields(card);
   return {
-    ...fields, kind: "character", id, card_kind, is_favorite: card.is_favorite, avatar, card: file && (await fileOf(file)),
+    kind: "character", id, card_kind, ...fields, is_favorite: card.is_favorite, avatar, card: file && (await fileOf(file)),
     created_at: moment(card.created_at), updated_at: moment(card.updated_at), incomplete: card.incomplete === true,
   };
 }

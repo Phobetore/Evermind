@@ -163,9 +163,9 @@ export class ExportFiles {
     return this.part;
   }
 
-  private async end(said: Pick<ExportEnd, "last" | "counts">): Promise<void> {
+  private async end({ last, ...counted }: Pick<ExportEnd, "last" | "counts">): Promise<void> {
     const part = await this.open();
-    await part.write(bytesOf({ kind: "end", part: this.done.length + 1, records: part.records, ...said }));
+    await part.write(bytesOf({ kind: "end", part: this.done.length + 1, last, records: part.records, ...counted }));
     this.done.push(await part.close());
     this.part = null;
   }
