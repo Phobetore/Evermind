@@ -83,6 +83,9 @@ function deferred(): Deferred {
   return { promise, settle };
 }
 
+/** The most runs one turn sends: the first, then each way of asking again (`Again`) once. */
+export const ASKS_PER_TURN_MAX = 3;
+
 /** What a turn may still be asked again with, each once: the greeting folded into its system prompt,
  *  and the ceiling a reply refused for its price is sent. `folded` and `capped`: what the ask under
  *  way is already. Its prompt is built only when it is made. */

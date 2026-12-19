@@ -80,6 +80,15 @@ describe("what a turn refused for its price is asked again with", () => {
     expect(model.hostReply(1024, thinking(5000)).bounded).toBe(model.HOST_WINDOW / 2);
     expect(model.hostReply(1024, { ...thinking(3000), reasons: null }).bounded).toBe(1024);
   });
+
+  test("a reply is never sent a ceiling past REPLY_CEILING_MAX, whatever its room or its thinking", async () => {
+    const { model } = await windowOn(new FakeStore());
+    const thinking = (avg: number) => ({ reasons: 1, reply_tokens_avg: { thinking: { avg, n: 3 } } });
+    const given = [model.hostReply(100_000), model.hostReply(100_000, thinking(50_000)), model.hostReply(null, thinking(50_000))];
+    expect(given.map(({ sent, bounded }) => [sent, bounded])).toEqual([
+      [model.REPLY_CEILING_MAX, model.REPLY_CEILING_MAX], [null, model.REPLY_CEILING_MAX], [null, model.REPLY_CEILING_MAX],
+    ]);
+  });
 });
 
 describe("the prompt of the server, from what this edition keeps", () => {

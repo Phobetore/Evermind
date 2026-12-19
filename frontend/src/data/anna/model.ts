@@ -22,6 +22,10 @@ export const DEFAULT_MODEL = "qwen3.8-flash";
  *  assumes of a model that says nothing of its own, the prudent one. */
 export const HOST_WINDOW = 16_384;
 
+/** The most tokens a reply of the host's model is sent as its ceiling, asked again or not: half the
+ *  window, as any ceiling is held to. One sent none writes what its model writes at most. */
+export const REPLY_CEILING_MAX = HOST_WINDOW / 2;
+
 /** What the engine leaves of a model's window beside a prompt. */
 export const CONTEXT_MARGIN = 128;
 
