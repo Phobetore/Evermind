@@ -166,6 +166,67 @@ test("markup written to slip past a reader is read as the browser reads it, or r
   refused(body('<iframe srcdoc="<script>alert(1)</script>"></iframe>'), /srcdoc/);
 });
 
+test("an attribute's value is read with its character references decoded, as the browser reads it", () => {
+  const head = (markup) => ({ "index.html": INDEX.replace("<title>", `${markup}<title>`) });
+  const body = (markup) => ({ "index.html": INDEX.replace("</body>", `${markup}</body>`) });
+  refused(head('<meta http-equiv="&#114;efresh" content="0;url=https://elsewhere.example.com/">'), /refresh/);
+  refused(head('<meta http-equiv="&#x52;efresh" content="0;url=https://elsewhere.example.com/">'), /refresh/);
+  refused(head('<meta http-equiv="&#114efresh" content="0;url=https://elsewhere.example.com/">'), /refresh/);
+  refused(head('<meta name="&#118;iewport" content="width=device-width">'), /viewport/);
+  refused(body('<img src="&#x68;ttps://host.example.com/x.png">'), /absolute.*https:\/\/host/);
+  refused(body('<img src="&#47;&#47;host.example.com/x.png">'), /absolute.*\/\/host/);
+  refused(body('<img src="https&colon;//host.example.com/x.png">'), /absolute.*https:\/\/host/);
+  refused(body('<img srcset="./favicon.svg 1x, &sol;x.png 2x">'), /absolute.*\/x\.png/);
+  refused(body('<div style="background:u&#114;l(/x.png)"></div>'), /absolute.*\/x\.png/);
+  // A reference this reader does not know, in a value it compares, is refused rather than guessed.
+  refused(body('<img src="./favicon.svg&unknownname;">'), /character reference.*&unknownname;/);
+  // Where nothing is compared, or where the browser leaves it as written, a reference is fine.
+  const run = pack(bundle(body('<img alt="&copy; &unknownname;" src="./favicon.svg?a=1&amp;b=2&c=3">')));
+  assert.equal(run.code, 0, run.all);
+});
+
+test("a style element inside svg or math, where it is markup, is refused", () => {
+  const body = (markup) => ({ "index.html": INDEX.replace("</body>", `${markup}</body>`) });
+  refused(body("<svg><style><script>alert(1)</script></style></svg>"), /<style>.*<svg>/);
+  refused(body("<math><style><img src=x onerror=alert(1)></style></math>"), /<style>.*<math>/);
+  refused(body('<SVG viewBox="0 0 1 1"><g><STYLE>.a{}</STYLE></g></SVG>'), /<style>.*<svg>/);
+});
+
+test("a stylesheet's escapes do not hide an address", () => {
+  refused({ "assets/index-a.css": `${CSS}.d{background:u\\72l(//host.example.com/x.png)}` }, /absolute.*\/\/host/);
+  refused({ "assets/index-a.css": `${CSS}.d{background:u\\000072 l(/x.png)}` }, /absolute.*\/x\.png/);
+  refused({ "boot.css": '@\\69mport "//host.example.com/x.css";' }, /boot\.css.*absolute.*\/\/host/);
+  refused({ "assets/index-a.css": `${CSS}.d{background:url(\\2f\\2fhost.example.com/x.png)}` }, /absolute.*\/\/host/);
+  refused({ "index.html": INDEX.replace("</body>", "<style>.a{background:\\75rl(/y.png)}</style></body>") }, /absolute.*\/y\.png/);
+  refused({ "index.html": INDEX.replace("</body>", '<div style="background:u\\rl(/z.png)"></div></body>') }, /absolute.*\/z\.png/);
+  // Escaped selectors, as a utility sheet writes them, name no address.
+  const run = pack(bundle({ "assets/index-a.css": `${CSS}.md\\:flex{display:flex}.w-\\[3px\\]{width:3px}.a\\/b{color:red}` }));
+  assert.equal(run.code, 0, run.all);
+});
+
+test("a page or a sheet that is not UTF-8 text is refused", () => {
+  const page = INDEX.replace("</body>", "<script>alert(1)</script></body>");
+  refused({ "index.html": Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(page, "utf16le")]) }, /index\.html.*UTF-8/);
+  const big = Buffer.from(page, "utf16le").swap16();
+  refused({ "index.html": Buffer.concat([Buffer.from([0xfe, 0xff]), big]) }, /index\.html.*UTF-8/);
+  refused({ "index.html": Buffer.from(page, "utf16le") }, /index\.html.*UTF-8/);
+  // Its mark alone says so, even over text that holds no NUL byte.
+  refused({ "assets/index-a.css": Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("\u4e2d\u6587", "utf16le")]) }, /index-a\.css.*UTF-8/);
+  refused({ "boot.css": Buffer.from("html{background:#000}\0") }, /boot\.css.*UTF-8/);
+  // A UTF-8 mark at the start is UTF-8 still.
+  const run = pack(bundle({ "index.html": `\uFEFF${INDEX}` }));
+  assert.equal(run.code, 0, run.all);
+});
+
+test("the addresses a ping or an imagesrcset names are read", () => {
+  const body = (markup) => ({ "index.html": INDEX.replace("</body>", `${markup}</body>`) });
+  refused(body('<a href="./favicon.svg" ping="./favicon.svg https://host.example.com/p">x</a>'), /absolute.*https:\/\/host/);
+  refused(
+    { "index.html": INDEX.replace("<title>", '<link rel=preload as=image imagesrcset="./favicon.svg 1x, /x.png 2x"><title>') },
+    /absolute.*\/x\.png/,
+  );
+});
+
 test("every candidate of a srcset is an address", () => {
   refused({ "index.html": INDEX.replace("</body>", '<img srcset="./favicon.svg 1x, /x.png 2x"></body>') }, /absolute.*\/x\.png/);
 });
