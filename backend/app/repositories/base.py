@@ -22,5 +22,12 @@ def loads(value, default):
         return default
 
 
+def loads_object(value) -> dict:
+    """A column that holds an object, read as one whatever it holds: a row edited by hand or
+    restored from another tool may hold any JSON, and its readers call ``.get`` on it."""
+    found = loads(value, {})
+    return found if isinstance(found, dict) else {}
+
+
 def dumps(value) -> str:
     return json.dumps(value, ensure_ascii=False)
