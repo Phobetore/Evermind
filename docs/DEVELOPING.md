@@ -114,7 +114,10 @@ cd frontend && npm run test:e2e                 # a real browser, both sizes
 
 CI runs all of them. The backend suite covers the whole API through mocked
 providers, so it never needs a model or a network, and no test reads your `.env`
-or the password in your environment.
+or the password in your environment. A test of it that has run for two
+minutes says where it waits, among the dots, and goes on: the stack of each
+thread (`faulthandler_timeout`), then its name and what each of its asynchronous
+tasks awaits (`backend/tests/hangs.py`).
 
 `npm run test:e2e` builds the interface into `frontend/dist-e2e`, never
 `frontend/dist`, so a run cannot replace the interface of an Evermind you are
