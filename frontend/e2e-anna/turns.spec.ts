@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  answer, closeWindow, conversationWith, hostRuns, keep, makeConversation, open, openTab, scriptModel, speaks, stored, turnRoot,
+  answer, changeStore, closeWindow, conversationWith, entry, hostRuns, keep, makeConversation, open, openTab, scriptModel, speaks, stored, turnRoot,
 } from "./fixtures";
 
 /** A reply written by the stand-in of the host's models, as a person sees it: word after word, on
@@ -337,6 +337,24 @@ test("out of credits says why, in the person's language", async ({ page }) => {
   await expect(page.getByText("Vous n'avez plus assez d'Energy pour cette réponse.", { exact: false })).toBeVisible();
   await expect(page.getByText("Mes IA", { exact: false })).toHaveCount(0);
   await expect(page.locator('a[href*="/settings/ai"]')).toHaveCount(0);
+});
+
+test("a reply too dear, asked once more under a ceiling, that only thinks says more Energy is needed, and leaves the story as it was", async ({ page }) => {
+  const convo = await makeConversation(page);
+  await open(page, "/");
+  // The model is known to reason: its replies are asked with no ceiling, which costs the most.
+  await changeStore(page, (entries) => entries.set("hm/qwen3.8-flash", entry({ reasons: 1 })));
+  const dear = { pieces: [], fail: { code: "quota_exceeded", after: -1 } };
+  await scriptModel(page, "run", [dear, { pieces: [], stop: "maxTokens", reasons: true }]);
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Are you there?");
+
+  await expect(page.getByText("You do not have enough Energy left for this reply.", { exact: false })).toBeVisible();
+  await expect(page.getByText("spent its whole answer thinking", { exact: false })).toHaveCount(0);
+  await expect(messages(page)).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByText("You do not have enough Energy left for this reply.", { exact: false })).toBeVisible();
+  await expect(messages(page)).toHaveCount(2);
 });
 
 test("nothing leads to My AIs under a reply cut short", async ({ page }) => {
