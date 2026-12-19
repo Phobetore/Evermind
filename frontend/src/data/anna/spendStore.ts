@@ -158,8 +158,13 @@ const landed = new Map<string, string>();
 const ended = new Set<string>();
 /** The beginnings of this page still on their way. */
 const begins = new Map<string, Promise<void>>();
-/** The ends not written yet. `over`: this page takes the call over. */
-const owed = new Map<string, { line: Line; over: boolean }>();
+/** How a call is ended. `over`: another page made it, and this one takes it over. `first`: only if nobody
+ *  has ended it, as an estimate never takes the place of what the host said. `begun`: only where its
+ *  beginning is kept, for a call the host never had. */
+export type Ending = { over?: boolean; first?: boolean; begun?: boolean };
+
+/** The ends not written yet. */
+const owed = new Map<string, { line: Line; how: Ending }>();
 /** The key each of them was put under by a write nobody answered. It may still land there: written under
  *  another meanwhile, its beginning's or one of this page's, the call would be counted twice. */
 const tried = new Map<string, Own>();
@@ -247,13 +252,13 @@ async function put(line: Line, as: "begun" | "ended"): Promise<string> {
 /** Ends a line in its place under a key, its own or another page's. `absent`: it is not there; `busy`: an
  *  earlier write of this page still holds the key, and nothing was sent. `patient`: it waits for its turn
  *  whatever that takes. */
-async function endUnder(key: string, line: Line, patient: boolean): Promise<"ended" | "absent" | "busy"> {
+async function endUnder(key: string, line: Line, how: Ending, patient: boolean): Promise<"ended" | "absent" | "busy"> {
   let there = false;
   try {
     await orNone(kv.update<DayRoot>(key, (root) => {
       const kept = root?.lines[line.id];
       there = kept !== undefined;
-      return root && kept ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
+      return root && kept && !(how.first && kept.outcome !== "running") ? { ...root, lines: { ...root.lines, [line.id]: endOf(kept, line) } } : undefined;
     }, { meta: sumsOf, turn: patient ? undefined : TURN_MS }), null);
   } catch (error) {
     if (!(error instanceof kv.NotSent)) {
@@ -295,7 +300,7 @@ type Noted = { since: string; all?: string; part?: { at: string; before: string 
 
 /** Whether a line found nowhere is one that a clear took, which its end must not bring back: this page had
  *  ended it already; or it takes over a call that a clear since its beginning covers. */
-async function wasCleared({ id, started_at, day }: Line, over: boolean): Promise<boolean> {
+async function wasCleared({ id, started_at, day }: Line, { over }: Ending): Promise<boolean> {
   if (ended.has(id) || !over) return ended.has(id);
   const noted = await orNone(kv.read<Noted>(keys.spending), null);
   const { all, part } = noted?.value ?? {};
@@ -306,14 +311,14 @@ async function wasCleared({ id, started_at, day }: Line, over: boolean): Promise
  *  this page has held that key for too long. It waits whatever that takes where the line may be ended there
  *  otherwise, or it would be ended twice: another page did, as the line says; an end this page sent is not
  *  answered yet; or the call is another page's, which ends it in its place without a look. */
-async function inPlace(line: Line, over: boolean): Promise<string | null> {
+async function inPlace(line: Line, how: Ending): Promise<string | null> {
   const first = tried.has(line.id) ? undefined : landed.get(line.id);
   const tries = new Map<string, "absent" | "busy">();
   for (let at = first === undefined ? await keyOf(line) : { key: first, running: true }; at; at = await keyOf(line)) {
     const before = tries.get(at.key);
     // Absent again, the sums of its key say what its lines do not.
     if (before === "absent" || (before === "busy" && at.running)) return null;
-    const found = await endUnder(at.key, line, over || sent.has(line.id) || before === "busy");
+    const found = await endUnder(at.key, line, how, how.over || sent.has(line.id) || before === "busy");
     if (found === "ended") return at.key;
     tries.set(at.key, found);
   }
@@ -321,15 +326,18 @@ async function inPlace(line: Line, over: boolean): Promise<string | null> {
 }
 
 /** Writes the end owed for a call in the place of its beginning, or under a key of this page when that one is
- *  held, the beginning being then a copy that counts nowhere, or when it is nowhere and was not cleared. */
+ *  held, the beginning being then a copy that counts nowhere, or when it is nowhere, was not cleared and is
+ *  wanted all the same. */
 async function settled(id: string): Promise<void> {
   const end = owed.get(id);
   if (!end) return;
-  const { line, over } = end;
-  const key = await inPlace(line, over);
-  if (key === null && (await wasCleared(line, over))) landed.delete(id);
+  const { line, how } = end;
+  const key = await inPlace(line, how);
+  const left = key === null && (how.begun || (await wasCleared(line, how)));
+  if (left) landed.delete(id);
   else landed.set(id, key ?? (await put(line, "ended")));
-  ended.add(id);
+  // One left for want of its beginning may still be ended, once that has landed.
+  if (!left || !how.begun) ended.add(id);
   tried.delete(id);
   sent.delete(id);
   // Another end may have been asked for meanwhile: that one is still to be written.
@@ -405,11 +413,12 @@ const END_TRIES = 3;
 /** How long an end waits for its beginning to land: past it, it looks for the line like any other page. */
 const BEGIN_MS = 60_000;
 
-/** Ends a call's line, wherever it is; a second end replaces the first. `over`: another page made the call,
- *  and this one takes it over. Never rejects: one that cannot be written stays in this page, and goes with
- *  its next write. */
-export async function end(line: Line, { over = false } = {}): Promise<void> {
-  owed.set(line.id, { line, over });
+/** Ends a call's line, wherever it is; a second end replaces the first, unless told otherwise. Never rejects:
+ *  one that cannot be written stays in this page, and goes with its next write. */
+export async function end(line: Line, how: Ending = {}): Promise<void> {
+  // This page ended it already, or is about to.
+  if (how.first && (ended.has(line.id) || owed.has(line.id))) return;
+  owed.set(line.id, { line, how });
   await atMost(begins.get(line.id), BEGIN_MS);
   for (let attempt = 1; attempt <= END_TRIES; attempt++) {
     try {

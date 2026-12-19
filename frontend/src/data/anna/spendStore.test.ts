@@ -410,6 +410,77 @@ describe("the end of a call", () => {
   });
 });
 
+describe("an end only where it is wanted", () => {
+  const exact = { tokens_in: 2_091, tokens_out: 83, cost: 0.31, cost_source: "reported" } as const;
+  const guess = { tokens_in: 1_900, tokens_out: 60, tokens_source: "estimated", cost: 0.27, outcome: "stopped" } as const;
+
+  test.each([["ended in its place", true], ["ended where it was not found", false]])("asked for if nobody has ended the call, it leaves the one another page wrote: %s", async (_, inPlace) => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    if (inPlace) await a.spend.begin(line);
+    await a.spend.end(over(line, exact));
+    const before = await kept(store);
+    await b.spend.end(over(line, guess), { over: true, first: true });
+    expect(await kept(store)).toEqual(before);
+    expect(lineIn(before, "a1").map(({ cost }) => cost)).toEqual([0.31]);
+  });
+
+  test("and it ends one that nobody has, whose beginning is kept or found nowhere", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    await a.spend.begin(begun("a1"));
+    for (const id of ["a1", "a2"]) await b.spend.end(over(begun(id), guess), { over: true, first: true });
+    const keys = await kept(store);
+    expect(["a1", "a2"].map((id) => lineIn(keys, id).map(({ outcome }) => outcome))).toEqual([["stopped"], ["stopped"]]);
+  });
+
+  test("nor does it take the place of one its own page wrote, or still has to write", async () => {
+    fakeClock();
+    hurried();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    page.before = (call, key) => {
+      if (call === "set" && key.startsWith("spend/")) page.host.failNext("set", "invalid_path");
+    };
+    await page.spend.end(over(line, exact));
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["running"]);
+    page.before = null;
+    await page.spend.end(over(line, guess), { first: true });
+    await page.spend.begin(begun("a2"));
+    await page.kv.idle();
+    expect(lineIn(await kept(store), "a1").map(({ cost }) => cost)).toEqual([0.31]);
+    await page.spend.end(over(line, guess), { first: true });
+    expect(lineIn(await kept(store), "a1").map(({ cost }) => cost)).toEqual([0.31]);
+  });
+
+  test("asked for only where the call began, it adds no line for one found nowhere", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    await a.spend.begin(begun("a1"));
+    for (const id of ["a1", "a2"]) await b.spend.end(over(begun(id), { outcome: "refused", cost: 0, cost_source: "none" }), { over: true, begun: true });
+    const keys = await kept(store);
+    expect(keys.map(({ root }) => Object.keys(root.lines))).toEqual([["a1"]]);
+    expect(lineIn(keys, "a1").map(({ outcome }) => outcome)).toEqual(["refused"]);
+  });
+
+  test("and left so for want of its beginning, the call can still be ended once that has landed", async () => {
+    fakeClock();
+    const store = new FakeStore();
+    const [a, b] = [await openPage(store), await openPage(store)];
+    const line = begun("a1");
+    await b.spend.end(over(line, { outcome: "refused", cost: 0, cost_source: "none" }), { over: true, begun: true });
+    await a.spend.begin(line);
+    await b.spend.end(over(line, guess), { over: true, first: true });
+    expect((await kept(store)).map(({ root }) => [root.lines.a1.outcome, root.taken])).toEqual([["stopped", []]]);
+  });
+});
+
 describe("answers lost and a storage that fails", () => {
   test("a write whose answer was lost is one line", async () => {
     hurried();

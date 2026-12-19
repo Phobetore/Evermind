@@ -17,7 +17,9 @@
  *  I6: no end stays in the memory of its page alone, though a call of hers hangs, unless it is the one that
  *      writes this very end, which may land, or she takes the call over, and its beginning is kept.
  *  I7: a call a clear took does not come back by a page that had ended it, nor by one that takes it over
- *      knowing of the clear. */
+ *      knowing of the clear.
+ *  I8: an end asked for only if nobody has ended the call takes the place of no other.
+ *  I9: an end asked for only where the call began adds no line. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
 import { linesIn, totalFromMeta } from "../metaRules";
@@ -58,7 +60,13 @@ type Called = {
   ends: Actor[];
   overAt: number;
   said: Began[];
+  /** The pages that asked to end it only where it began: found nowhere, it is left so. */
+  ifBegun: Actor[];
 };
+
+/** What an end of the storm says of itself on the line it writes: which page asked for it, and how. */
+type Mark = { by: string; first: boolean; begun: boolean };
+const markOf = (line: Line | undefined) => line?.usage_raw as Mark | null | undefined;
 
 /** When a page says that a call began, and on which day. */
 type Began = Pick<Line, "started_at" | "day">;
@@ -167,6 +175,12 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     for (const [id, line] of Object.entries(root.lines)) {
       if (!firstLanded.has(id)) firstLanded.set(id, Date.now());
       const who = `${page.name} ${id}`;
+      const [was, mark] = [before?.lines[id], markOf(line)];
+      // A creation given up that lands late has no condition to be refused by.
+      if (was && was.outcome !== "running" && mark?.first && !same(markOf(was), mark) && by?.args.if_match !== undefined) {
+        wrong(`I8 an estimate of ${page.name} takes the place of the end of ${id.slice(0, 4)} under ${key}`);
+      }
+      if (!was && mark?.begun) wrong(`I9 ${page.name} adds ${id.slice(0, 4)} under ${key}, which it found nowhere`);
       if (line.outcome !== "running" && (!before?.lines[id] || before.lines[id].outcome === "running")) {
         ended.set(id, [...(ended.get(id) ?? []), { key, page, seq, at: Date.now(), looks: by?.looks ?? [], alone: () => by?.doing?.ends.size === 1 }]);
         if (cleared.delete(id) && !before?.lines[id] && !unanswered.has(who)) {
@@ -232,6 +246,9 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const events: Event[] = [];
   const later = (ms: number, what: string, work: () => void | Promise<void>) => events.push({ at: Date.now() + ms, what, run: work });
 
+  /** How each end is asked for is drawn apart, so that the storms are otherwise the same. */
+  const asks = prng(seed ^ 0x2545f491);
+
   const called: Called[] = [];
   const forgotten: { id: string; key: string }[] = [];
   const claimed: { id: string; key: string; card: string }[] = [];
@@ -254,16 +271,19 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const line = page === call.by ? call.line : { ...call.line, ...herTime(page, call.begun + between(-2, 2) * SECOND), conversation_title: "Rebuilt", card_name: "Rebuilt", attempt: 0 };
     call.said.push(line);
     if (page !== call.by) call.overAt = Date.now();
-    const last = over(line, outcome === "refused" ? { outcome, cost: 0, cost_source: "none" } : { outcome, cost: between(1, 900) * 0.0295 });
     const elsewhere = page !== call.by;
-    run(page, () => page.spend.end(last, { over: elsewhere }));
+    const [first, ifBegun] = [asks() < 0.4, elsewhere && asks() < 0.2];
+    const usage_raw = { by: page.name, first, begun: ifBegun } satisfies Mark;
+    const last = over(line, { usage_raw, outcome, ...(outcome === "refused" ? { cost: 0, cost_source: "none" } : { cost: between(1, 900) * 0.0295 }) });
+    if (ifBegun) call.ifBegun.push(page);
+    run(page, () => page.spend.end(last, { over: elsewhere, first, begun: ifBegun }));
     const [at, faults] = [Date.now(), page.faults];
     later(KEPT_BY, "kept by then", () => {
-      if (page.dead || page.held > at || page.faults - faults > 2 || cleared.has(call.id) || (elsewhere ? firstLanded : ended).has(call.id) || hung?.ends.has(call.id) || call.said.some(clearedSince)) return;
+      if (page.dead || ifBegun || page.held > at || page.faults - faults > 2 || cleared.has(call.id) || (elsewhere ? firstLanded : ended).has(call.id) || hung?.ends.has(call.id) || call.said.some(clearedSince)) return;
       wrong(`I6 ${call.id.slice(0, 4)}, which ${page.name} asked to end, is so in her memory alone`);
     });
     if (chance(0.1)) later(between(0, 3 * SECOND), "thrown away", () => {
-      if (!page.dead) run(page, () => page.spend.end({ ...last, outcome: "discarded" }, { over: elsewhere }));
+      if (!page.dead) run(page, () => page.spend.end({ ...last, outcome: "discarded", usage_raw: { ...usage_raw, first: false } }, { over: elsewhere, begun: ifBegun }));
     });
   }
 
@@ -323,7 +343,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
       ...herTime(page), purpose, attempt: chance(0.1) ? 1 : 0, conversation_id: `convo-${n}`, conversation_title: `Story ${n}`, card_id: `card-${n % 2}`,
       card_name: `Card ${n % 2}`, tokens_in: between(1, 6_000), price_in: 0.0295, price_out: 0.4375, ...draft,
     });
-    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: purpose === "reply", ends: [], overAt: Infinity, said: [] };
+    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: purpose === "reply", ends: [], overAt: Infinity, said: [], ifBegun: [] };
     called.push(call);
     trace(`${page.name} begins ${call.id.slice(0, 4)}, ${purpose}`);
     // Down at once, or once the price of its model was read: its end may come first.
@@ -495,7 +515,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   calm = true;
   for (const page of slots) {
     const line = begun(hex(), { ...herTime(page), conversation_id: "convo-last" });
-    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: false, ends: [page], overAt: Infinity, said: [] };
+    const call: Called = { id: line.id, line, by: page, begun: Date.now(), turn: false, ends: [page], overAt: Infinity, said: [], ifBegun: [] };
     called.push(call);
     run(page, () => page.spend.begin(line).then(() => page.spend.end(over(line))));
   }
@@ -513,17 +533,18 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const leftSo = (call: Called) => !(alive(call.by) && call.ends.includes(call.by)) && call.said.some(clearedSince)
     && call.overAt < (firstLanded.get(call.id) ?? Infinity);
   const at = (id: string) => keys.filter(({ root }) => root.lines[id]);
+  const wanted = ({ ends, ifBegun }: Called) => ends.some((page) => alive(page) && !ifBegun.includes(page));
   for (const call of called) {
     const here = at(call.id).map(({ key, root }) => ({ key, line: root.lines[call.id] }));
     const short = call.id.slice(0, 4);
     if (!here.length) {
       if (cleared.has(call.id)) continue;
       if (leftSo(call)) continue;
-      if (firstLanded.has(call.id) || call.ends.some(alive) || alive(call.by)) wrong(`I1 ${short} is nowhere`);
+      if (firstLanded.has(call.id) || wanted(call) || alive(call.by)) wrong(`I1 ${short} is nowhere`);
       continue;
     }
     const whole = here.filter(({ line }) => line.outcome !== "running");
-    if (!whole.length && call.ends.some(alive) && !cleared.has(call.id) && !leftSo(call)) wrong(`I1 the end of ${short} is nowhere`);
+    if (!whole.length && wanted(call) && !cleared.has(call.id) && !leftSo(call)) wrong(`I1 the end of ${short} is nowhere`);
     if (whole.length < 2) continue;
     // Counted twice: let through only if two pages did it, each having looked where the other's line is
     // before it was there, and one of them just before she wrote.
