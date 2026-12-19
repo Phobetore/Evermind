@@ -188,7 +188,7 @@ const failed = (kind: string, cause?: unknown) =>
 
 /** The host's code on an error or a frame, in lower case and without its `APP_`, or null when it
  *  has none: its `code`, its `errorCode`, or a name the platform gave it. */
-function codeOf(error: unknown): string | null {
+export function codeOf(error: unknown): string | null {
   if (error === null || typeof error !== "object") return null;
   const e = error as { code?: unknown; errorCode?: unknown; name?: unknown };
   const named = [e.code, e.errorCode].find((field) => typeof field === "string" && field) as string | undefined;

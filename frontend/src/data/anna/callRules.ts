@@ -1,10 +1,13 @@
 /** What a call to a model leaves: how it ended, what it read and wrote, its price and what it cost.
  *  The rules of the server's services/calls.py, which the cases of
- *  backend/tests/cases/calls_rules.json hold to the same answers. */
+ *  backend/tests/cases/calls_rules.json hold to the same answers; then what this host says of a
+ *  call, put in the figures those rules read. */
 import { isRecord } from "@/engine/llmJson";
+import { codePoints } from "@/engine/text";
 import { tokensOfChars } from "@/engine/tokens";
+import type { DataError } from "../errors";
 import { countsOf } from "./learning";
-import { amount, count, STOPPED_FOR_LENGTH } from "./model";
+import { amount, codeOf, count, STOPPED_FOR_LENGTH, type ModelEvent } from "./model";
 
 export type Outcome = "running" | "whole" | "stopped" | "failed" | "refused" | "empty" | "discarded";
 
@@ -134,4 +137,57 @@ export function costOf(
   }
   if (local || pricing.source === null) return [null, null, "none"];
   return [moneyOf(tokens, pricing), null, "computed"];
+}
+
+/** How a call ended, as model.ts tells it. */
+export type CallEnd = Extract<ModelEvent, { type: "done" | "failed" }>;
+
+/** A call to the host's models, as whoever read it has it once it is over. */
+export type Heard = {
+  /** Every word that came. */
+  text: string;
+  /** Its last event, or null when it was stopped before one. A plain call answered whole ends `done`;
+   *  one that threw ends as `thrown` says. */
+  end: CallEnd | null;
+  /** The host named its model or its stream: it has the call, if no word of it came. */
+  named?: boolean;
+};
+
+/** The end of a plain call that threw. Its answer comes whole or not at all: a code is a refusal.
+ *  With none the answer was lost, and the host may have written it, and taken its Energy. */
+export const thrown = (error: DataError): CallEnd =>
+  ({ type: "failed", error, ...(codeOf(error.cause) === null ? {} : { atStart: true as const }) });
+
+/** The kinds an end with no words is told as: the model was done, and nothing failed. */
+const WORDLESS = ["model_only_thought", "model_withheld"];
+
+/** What ended the call, for `outcomeOf`: a refusal before a word has a status, for which the kind of
+ *  the refusal stands, as the host gives no number. A code that came once the host had begun has none:
+ *  what was written until then was paid for. */
+export function errorOf({ end }: Heard): CallError {
+  if (end?.type !== "failed" || WORDLESS.includes(end.error.kind ?? "")) return null;
+  return { status: end.atStart ? end.error.kind ?? "model_error" : null };
+}
+
+/** The host knows nothing of the run and had said nothing of it: it never left the page. Of any other
+ *  call with no answer, nobody knows whether the host had it. */
+const neverSent = ({ text, end, named }: Heard): boolean =>
+  text === "" && !named && end?.type === "failed" && codeOf(end.error.cause) === "not_found";
+
+/** A call of the host in a server's figures. It counts a call once, at its end: what it says is final.
+ *  Of what a model thinks, it only ever gives the count, so that a call it did not count is estimated
+ *  without it. */
+export function figuresOf(said: Heard): CallFigures {
+  const usage = said.end?.usage;
+  return {
+    usage: usage ? {
+      prompt_tokens: usage.input, completion_tokens: usage.output,
+      completion_tokens_details: { reasoning_tokens: usage.reasoning }, cost: usage.credits,
+    } : {},
+    usage_final: usage !== undefined,
+    chars_out: codePoints(said.text),
+    thought_chars: 0,
+    sent: !neverSent(said),
+    cut: cutOf(said.end?.stop),
+  };
 }
