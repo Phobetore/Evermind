@@ -297,6 +297,14 @@ windows of one browser take turns by a lock of the browser (`navigator.locks`). 
 lock is refused, or does not come within ten seconds, is written all the same: then, and from two
 devices at the same moment, one number may be given twice.
 
+What a person has there leaves in one file, or a few, for a self-hosted Evermind to import.
+[EXPORT-FORMAT.md](EXPORT-FORMAT.md) describes it line by line, with what stays behind and why.
+Its lines are typed in `frontend/src/data/exportFormat.ts` and checked on the server by
+`backend/app/models/export_format.py`; the tests of both read one sample that holds every field
+(`backend/tests/exports/`), and hold the page to it, to what the edition keeps and to the columns
+of the database. A field or a column added on either side fails one of them until the page says
+whether it travels, and any change to the lines is a new version of the format.
+
 The messages are searched without an index, as on a server, by the same rule
 (`frontend/src/engine/messageSearch.ts`, held to the server's by
 `backend/tests/cases/message_search.json`): each story in the order of the list, eight
