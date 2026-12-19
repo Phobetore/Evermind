@@ -2,9 +2,20 @@
 // the rules are the platform's (platform.json), and a refused bundle must say why.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -284,14 +295,83 @@ test("a run refused for its arguments still clears what the last run wrote", () 
   assert.deepEqual(readdirSync(b.out), []);
 });
 
-test("an --out that is this folder, or a folder above it, is refused, and nothing is cleared", () => {
+/** The package's own files copied in a temporary folder, for the runs that aim --out at the package
+ *  itself: should the guard ever fail, the copy is what gets cleared, never the repository. */
+function packageCopy() {
+  const root = mkdtempSync(join(tmpdir(), "anna-pack-own-"));
+  roots.push(root);
+  const own = join(root, "integrations", "anna");
+  mkdirSync(own, { recursive: true });
+  for (const name of ["pack.mjs", "checks.mjs", "platform.json", "manifest.json"]) copyFileSync(join(HERE, "..", name), join(own, name));
+  return { root, own };
+}
+
+function packWith(script, dir, out) {
+  const run = spawnSync(process.execPath, [script, "--bundle", dir, "--out", out], { encoding: "utf8" });
+  return { code: run.status, err: run.stderr, all: run.stdout + run.stderr };
+}
+
+test("an --out that is the package's folder, or a folder above it, is refused, and nothing is cleared", () => {
   const b = bundle();
-  const own = join(HERE, "..");
-  for (const out of [own, join(own, ".."), join(own, "..", "..")]) {
-    const run = spawnSync(process.execPath, [PACK, "--bundle", b.dir, "--out", out], { encoding: "utf8" });
-    assert.equal(run.status, 1, run.stdout + run.stderr);
-    assert.match(run.stderr, /--out/);
+  const { root, own } = packageCopy();
+  const script = join(own, "pack.mjs");
+  for (const out of [own, join(own, ".."), root]) {
+    const run = packWith(script, b.dir, out);
+    assert.equal(run.code, 1, run.all);
+    assert.match(run.err, /--out/);
+    assert.ok(existsSync(join(own, "manifest.json")), `--out ${out} cleared the manifest`);
   }
-  assert.ok(existsSync(join(own, "manifest.json")));
-  assert.ok(existsSync(join(own, "package.json")));
+});
+
+test("an --out that reaches the package's folder by another way of writing it is refused", () => {
+  const b = bundle();
+  const { root, own } = packageCopy();
+  const script = join(own, "pack.mjs");
+  // A junction needs no privilege on Windows; elsewhere the type is ignored and a link is made.
+  const link = join(root, "link");
+  symlinkSync(own, link, "junction");
+  const outs = [link, join(link, "."), `${link}${sep}`].map((out) => [out, /--out .* holds this folder/]);
+  if (process.platform === "win32") {
+    // The long form of the same path, and the same disk reached as a share: a share is never
+    // known to be another folder, so it is refused as such.
+    outs.push([`\\\\?\\${own}`, /--out .* holds this folder/]);
+    const share = `\\\\localhost\\${own[0]}$${own.slice(2)}`;
+    if (/^[a-z]:\\/i.test(own) && existsSync(share)) outs.push([share, /--out .* is not on the same disk/]);
+  }
+  try {
+    for (const [out, why] of outs) {
+      const run = packWith(script, b.dir, out);
+      assert.equal(run.code, 1, `--out ${out}:\n${run.all}`);
+      assert.match(run.err, why);
+      assert.ok(existsSync(join(own, "manifest.json")), `--out ${out} cleared the manifest`);
+    }
+  } finally {
+    // The link alone, before any folder around it is removed.
+    unlinkSync(link);
+  }
+});
+
+test("an --out that is the bundle, holds it or lies in it is refused before anything is cleared", () => {
+  const b = bundle({ "manifest.json": "{}", "app.json": "{}" });
+  const root = dirname(b.dir);
+  const before = listed(b.dir).sort();
+  const link = join(root, "link");
+  symlinkSync(root, link, "junction");
+  try {
+    for (const [dir, out] of [
+      [b.dir, root],
+      [b.dir, b.dir],
+      [b.dir, join(b.dir, "out")],
+      [b.dir, join(b.dir, "assets", "not-yet", "out")],
+      [b.dir, link],
+      [join(link, "bundle"), join(link, "bundle", "out")],
+    ]) {
+      const run = packWith(PACK, dir, out);
+      assert.equal(run.code, 1, `--bundle ${dir} --out ${out}:\n${run.all}`);
+      assert.match(run.err, /--bundle/);
+      assert.deepEqual(listed(b.dir).sort(), before, `--bundle ${dir} --out ${out} touched the bundle`);
+    }
+  } finally {
+    unlinkSync(link);
+  }
 });

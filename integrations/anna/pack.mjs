@@ -4,8 +4,8 @@
 //
 //   node pack.mjs [--bundle ../../frontend/dist-anna] [--probe] [--out out]
 //                 [--slug <your-slug> --name <name> --category <category>]
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { checkBundle } from "./checks.mjs";
@@ -40,10 +40,41 @@ try {
 
 const bundle = resolve(options.bundle);
 const out = resolve(options.out);
+
+/** Where `path` really is on disk: links, junctions and other spellings of the same folder (a long
+ *  `\\?\` prefix, a drive letter's case) resolved. A folder not made yet is placed under its
+ *  nearest existing parent, resolved likewise. */
+function real(path) {
+  const rest = [];
+  let at = path;
+  while (!existsSync(at)) {
+    const up = dirname(at);
+    if (up === at) return path;
+    rest.unshift(basename(at));
+    at = up;
+  }
+  return join(realpathSync.native(at), ...rest);
+}
+
+/** Whether `inner` is `outer` or lies in it. */
+function holds(outer, inner) {
+  const way = relative(outer, inner);
+  return way === "" || (way !== ".." && !way.startsWith(`..${sep}`));
+}
+
+const realOut = real(out);
+const realHere = real(HERE);
+const realBundle = real(bundle);
+// Two paths with no relative way between them (another disk, or this disk reached as a share)
+// cannot be told apart from the same folder, so nothing is cleared there.
+for (const path of [realHere, realBundle])
+  if (isAbsolute(relative(realOut, path)))
+    fail(`--out ${out} is not on the same disk, written the same way, as ${path}: give a folder beside them, such as the default, out/.`);
 // Clearing this folder, or one above it, would remove the manifest and the scripts themselves.
-const within = relative(out, HERE);
-if (within === "" || (!within.startsWith("..") && !isAbsolute(within)))
-  fail(`--out ${out} holds this folder: give a folder of its own, such as the default, out/.`);
+if (holds(realOut, realHere)) fail(`--out ${out} holds this folder: give a folder of its own, such as the default, out/.`);
+// Clearing what is about to be read would destroy the bundle before it is checked.
+if (holds(realOut, realBundle) || holds(realBundle, realOut))
+  fail(`--out ${out} and --bundle ${bundle} overlap: give --out a folder apart from the bundle, such as the default, out/.`);
 
 // Cleared before anything may be refused, so that a refused run never leaves the last good bundle,
 // or the last app.json, to be pushed by mistake.
