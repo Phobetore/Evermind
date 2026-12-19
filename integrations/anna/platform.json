@@ -37,5 +37,11 @@
       ".html", ".css", ".js", ".mjs", ".json", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif",
       ".woff", ".woff2", ".ttf", ".otf", ".wasm", ".txt", ".mp3", ".wav", ".ogg", ".mp4", ".webm"
     ]
+  },
+  "cli": {
+    "source": "measured",
+    "as_of": "2026-10-31",
+    "note": "The version of the platform's own tool that known-warnings.json was written against. It is never a dependency here: whoever pushes the package runs it themselves, before each push.",
+    "version": "0.1.63"
   }
 }
