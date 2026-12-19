@@ -167,6 +167,33 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect(store.model.runs[0].cancelledAt).not.toBeNull();
   });
 
+  test.each<[string, string[], string, string]>([
+    ["is theirs: no window ever shows its start", ["Fresh bread.", "\nYo", "u: ", "I take it."], "Fresh bread.", "Fresh bread."],
+    ["is not: shown once that is known", ["Fresh bread.", "\nYo", "uth ", "laughed."], "Fresh bread.", "Fresh bread.\nYouth laughed."],
+  ])("a line that begins as the person's does, its name cut between two pieces, %s", async (_, pieces, before, whole) => {
+    const { store, a, id } = await scene({}, "You");
+    store.model.queue("run", { pieces, every: 6 * SECOND });
+    await send(a, id, "Hello?");
+    const b = await windowOn(store);
+    // What the window that writes it shows, what another one does, and what the root carries.
+    const shown = new Set<string>();
+    for (const w of [a, b]) {
+      let text = "";
+      void w.data.turns.follow(id, (e) => {
+        text = "text" in e ? e.text : "delta" in e ? text + e.delta : text;
+        shown.add(text);
+      });
+    }
+    await until(async () => {
+      const { turn } = await turnOf(store, id);
+      if (turn) shown.add(String(turn.partial));
+      return turn === null;
+    });
+    expect(shown).toContain(before);
+    expect([...shown].filter((text) => /\n(Y|Yo|You)?$/.test(text))).toEqual([]);
+    expect((await messagesOf(a, id)).at(-1)!.content).toBe(whole);
+  });
+
   test("a model that says nothing to a story opening on its greeting is asked once more, the greeting folded into its prompt", async () => {
     const { store, a, id } = await scene();
     store.model.queue("run", { pieces: [] });
