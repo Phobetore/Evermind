@@ -1,14 +1,16 @@
 import type {
-  AnnaAgent, AnnaHost, AnnaLlm, AnnaStorage, Frame, LlmAnswer, LlmFrame, LlmRequest, Meta, RunRequest, RunStream,
+  AnnaAgent, AnnaHost, AnnaLlm, AnnaStorage, Catalog, Frame, LlmAnswer, LlmFrame, LlmRequest, Meta, RunRequest, RunStream,
 } from "../host";
 import { FakeModel, lostLink, type ModelDump } from "./model";
 
 /** The four things a window asks of the storage. */
 export type StorageCall = "get" | "set" | "delete" | "list";
 /** What a window asks of the host's models. */
-export type ModelCallName = "session" | "run" | "cancel" | "runStatus" | "frames" | "history" | "remove" | "complete" | "stream";
+export type ModelCallName = "session" | "run" | "cancel" | "runStatus" | "frames" | "history" | "remove" | "complete" | "stream" | "catalog";
 export type Call = StorageCall | ModelCallName;
-const CALLS: Call[] = ["get", "set", "delete", "list", "session", "run", "cancel", "runStatus", "frames", "history", "remove", "complete", "stream"];
+const CALLS: Call[] = ["get", "set", "delete", "list", "session", "run", "cancel", "runStatus", "frames", "history", "remove", "complete", "stream", "catalog"];
+/** The calls that change nothing, whatever becomes of them. */
+const READS: Call[] = ["get", "list", "catalog"];
 /** A storage code, or "transport" for an error without one. `applied`: the call had its effect
  *  and only the answer was lost. */
 export type Fault = { code: string; applied?: boolean };
@@ -218,7 +220,7 @@ export class FakeStore {
       return this.applied(call, args, window);
     } finally {
       // A refused call may have changed things too: a script taken off its line, a session named.
-      if (call !== "get" && call !== "list") this.push();
+      if (!READS.includes(call)) this.push();
     }
   }
 
@@ -226,7 +228,7 @@ export class FakeStore {
    *  writes. At once where nothing is shared. */
   alone(call: Call, args: Record<string, unknown>, window: string): unknown {
     const work = () => this.apply(call, args, window);
-    return this.shared?.alone && call !== "get" && call !== "list" ? this.shared.alone(work) : work();
+    return this.shared?.alone && !READS.includes(call) ? this.shared.alone(work) : work();
   }
 
   private applied(call: Call, args: Record<string, unknown>, window: string): unknown {
@@ -374,6 +376,7 @@ export class FakeHost implements AnnaHost {
     this.llm = {
       complete: (a, mark) => this.complete(a, mark),
       stream: (a, signal, mark) => this.stream(a, signal, mark),
+      catalog: () => this.call("catalog", {}, "") as Promise<Catalog>,
     };
   }
 

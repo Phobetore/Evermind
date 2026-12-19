@@ -152,7 +152,7 @@ describe("a turn read live", () => {
     const got = await readAll(events);
     expect(textOf(got)).toBe("Once upon a time.");
     expect(got[0]).toEqual({ type: "meta", model: "qwen-served", streamId: store.model.runs[0].stream_id });
-    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 120, output: 9, reasoning: null }, model: "qwen-served" });
+    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 120, output: 9, reasoning: null, credits: null }, model: "qwen-served" });
     expect(count("runStatus")).toBe(0);
   });
 
@@ -528,7 +528,7 @@ describe("a turn read back", () => {
     store.model.framesKeptMs = 0;
     const got = await readAll(back(session, streamId, "Kept "));
     expect(textOf(got)).toBe("whole.");
-    expect(last(got)).toEqual({ type: "done", stop: null, usage: { input: null, output: null, reasoning: null }, model: null });
+    expect(last(got)).toEqual({ type: "done", stop: null, usage: { input: null, output: null, reasoning: null, credits: null }, model: null });
     expect(count("history")).toBe(1);
   });
 
@@ -776,7 +776,7 @@ describe("a plain call to a model", () => {
     store.model.queue("complete", { pieces: ["ok \ude00 ", "fine"], stop: "maxTokens", usage: { prompt: 5, completion: 7, reasoning: 3 }, model: "m" });
     const answer = complete({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: "f/c1" });
     await vi.advanceTimersByTimeAsync(MINUTE);
-    expect(await answer).toEqual({ text: "ok � fine", stop: "length", usage: { input: 5, output: 7, reasoning: 3 }, model: "m" });
+    expect(await answer).toEqual({ text: "ok � fine", stop: "length", usage: { input: 5, output: 7, reasoning: 3, credits: null }, model: "m" });
     expect(store.model.completions[0]).toMatchObject({ mark: "f/c1" });
     expect(store.model.completions[0].request).toMatchObject({ modelPreferences: { hints: [{ name: DEFAULT_MODEL }] }, thinking: THINKING_OFF });
   });
@@ -805,7 +805,7 @@ describe("a plain call to a model", () => {
     const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("\u{1F600} yes");
     for (const e of got) if (e.type === "delta") expect(wellFormed(e.text)).toBe(e.text);
-    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 1, output: 2, reasoning: null }, model: DEFAULT_MODEL });
+    expect(last(got)).toEqual({ type: "done", stop: "end_turn", usage: { input: 1, output: 2, reasoning: null, credits: null }, model: DEFAULT_MODEL });
   });
 
   test("a call asks for the model it is given", async () => {
@@ -941,6 +941,34 @@ describe("a plain call to a model", () => {
     const got = await readAll(stream({ system: "s", messages: [{ role: "user", content: "Hi." }], mark: null }, new AbortController().signal));
     expect(textOf(got)).toBe("Half a reply");
     expect(last(got)).toMatchObject({ type: "done", stop: "length" });
+  });
+
+  test("the Energy the host said comes with the answer, of a complete and of a stream, and is none when it said none", async () => {
+    const call = { system: "s", messages: [{ role: "user" as const, content: "Hi." }], mark: null };
+    const big = "x".repeat(50_000);
+    for (const [script, credits] of [
+      [{ pieces: ["Hi."], credits: 0.31 }, 0.31], [{ pieces: ["Hi."], credits: 0 }, 0], [{ pieces: ["Hi."] }, null],
+      [{ pieces: ["Hi."], credits: -1 }, null], [{ pieces: ["Hi."], credits: "0.3" as never }, null],
+      // A long one, whose end leaves its text out and says so in the same place.
+      [{ pieces: [big], credits: 12.5 }, 12.5],
+      // An end with no words carries it too: it was paid for.
+      [{ pieces: [], stop: "maxTokens", credits: 2 }, 2],
+    ] as [Script, number | null][]) {
+      store.model.queue("complete", script);
+      const whole = complete(call);
+      await vi.advanceTimersByTimeAsync(SECOND);
+      expect((await whole).usage.credits, JSON.stringify(script).slice(0, 60)).toBe(credits);
+      store.model.queue("stream", script);
+      const end = last(await readAll(stream(call, new AbortController().signal)));
+      expect((end as { usage?: { credits: unknown } }).usage?.credits, JSON.stringify(script).slice(0, 60)).toBe(credits);
+    }
+  });
+
+  test("a session's turn never says what it took, whatever its count holds", async () => {
+    store.model.queue("run", { pieces: ["Hi."], usage: { prompt: 5, completion: 1 }, credits: 3 });
+    const session = await openSession("You are Juno.", null);
+    const got = await readAll(runTurn({ session, runId: "r", system: "s", content: "Hi.", signal: new AbortController().signal, mark: null }));
+    expect(last(got)).toMatchObject({ type: "done", usage: { input: 5, output: 1, credits: null } });
   });
 
   test("a stream that ran out of room before a word only thought", async () => {

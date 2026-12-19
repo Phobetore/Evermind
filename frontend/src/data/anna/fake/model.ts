@@ -1,4 +1,4 @@
-import { SYSTEM_MAX, type Frame, type LlmFrame, type LlmRequest, type RunState, type TaskComplete } from "../host";
+import { SYSTEM_MAX, type Catalog, type Frame, type LlmAnswer, type LlmFrame, type LlmRequest, type RunState, type TaskComplete } from "../host";
 
 /** What the host's models do in a test, as the platform was measured to do it: a turn runs by the
  *  host's clock whether a window reads it or not, its frames can be read back for a while after
@@ -23,6 +23,8 @@ export type Script = {
    *  the host writes on to the end. */
   fail?: { code: string; message?: string; after: number };
   usage?: { prompt: number; completion: number; reasoning?: number };
+  /** The Energy the host says it took, for a completion or a stream: a turn's never says it. */
+  credits?: number;
   /** Pieces still written after a cancel; `cancelLag` by default. */
   afterCancel?: number;
   /** The model the host says it served; the hint asked for, or `SERVED`, by default. */
@@ -82,6 +84,19 @@ const FRAME_CALLS_A_MINUTE = 30;
 const HISTORY_MOST = 200;
 const FORBIDDEN = ["<system>", "</system>", "<safety"];
 
+/** The host's list, shaped as it was seen: one model the hint asks for, the one served to a call that
+ *  names none, one that takes nothing, and a medium, priced in a unit of its own. */
+const perMillion = (inputCU: number, outputCU: number) => ({ unit: "per_million_tokens", inputCU, outputCU });
+const CATALOG: Catalog = {
+  models: [
+    { modelName: "qwen3.8-flash", displayName: "Qwen 3.8 Flash", isPlatformDefault: true, pricing: perMillion(129, 405) },
+    { modelName: SERVED, displayName: "Fake Default", pricing: perMillion(200, 800) },
+    { modelName: "fake-free", displayName: "Fake Free", pricing: perMillion(0, 0) },
+    { modelName: "fake-image", displayName: "Fake Image", serviceTypes: ["image_gen"], pricing: { unit: "per_image", cuPerImage: 40 } },
+  ],
+  quota: { remainingCU: 1000 },
+};
+
 /** What the platform throws for a model call: an object with a code and a message. */
 export class ModelError extends Error {
   code: string;
@@ -137,6 +152,7 @@ export class FakeModel {
   sessions = new Map<string, Session>();
 
   private closedAt = new Map<string, number>();
+  private catalog = CATALOG;
   private queues: Record<ModelCall, Script[]> = { run: [], complete: [], stream: [] };
   private answers: Partial<Record<ModelCall, (ask: Ask) => Script>> = {};
   private frameCalls: number[] = [];
@@ -154,6 +170,11 @@ export class FakeModel {
    *  get their own, whatever the order they come in. */
   answer(kind: ModelCall, fn: (ask: Ask) => Script): void {
     this.answers[kind] = fn;
+  }
+
+  /** The list the host gives from now on; with no `quota`, it says nothing of what is left. */
+  setCatalog(catalog: Catalog): void {
+    this.catalog = catalog;
   }
 
   /** The next calls of this kind answer these scripts, in order; then `answer`, then `fallback`. */
@@ -296,6 +317,7 @@ export class FakeModel {
   /** What the host does with a call, at once. A completion answers once its model is done. */
   apply(call: string, args: Record<string, unknown>, window: string): unknown {
     const now = this.now();
+    if (call === "catalog") return this.catalog;
     if (call === "session") {
       const system = String(args.system_prompt ?? "");
       const lower = system.toLowerCase();
@@ -416,14 +438,14 @@ export class FakeModel {
   }
 
   /** The answer of a completion, once its model is done: its text, or its failure. */
-  completed(id: string): { content: { type: "text"; text: string }; model: string; stopReason: string; usage: object } {
+  completed(id: string): LlmAnswer {
     const started = this.started.get(id);
     if (!started) throw new ModelError("not_found");
     const s = started.script;
     if (s.fail) throw refusal(s.fail.code, s.fail.message);
     return {
       content: { type: "text", text: s.pieces.join("") }, model: started.served, stopReason: s.stop ?? "endTurn",
-      usage: usageOf(s),
+      usage: usageOf(s), ...(s.credits === undefined ? {} : { _meta: creditsOf(s) }),
     };
   }
 
@@ -448,7 +470,9 @@ export class FakeModel {
         t: end,
         frame: {
           event: "complete", model: started.served, stopReason: s.stop ?? "endTurn", usage: usageOf(s),
-          ...(omitted ? { _meta: { textOmitted: true, textLength: text.length } } : { content: { type: "text", text } }),
+          ...(omitted ? {} : { content: { type: "text", text } }),
+          ...(omitted || s.credits !== undefined
+            ? { _meta: { ...creditsOf(s), ...(omitted ? { textOmitted: true, textLength: text.length } : {}) } } : {}),
         },
       });
     }
@@ -496,6 +520,8 @@ export type ModelDump = {
   sessions: [string, Session][]; closedAt: [string, number][]; queues: Record<ModelCall, Script[]>;
   frameCalls: number[]; started: [string, Started][];
 };
+
+const creditsOf = (s: Script) => (s.credits === undefined ? {} : { quotaConsumed: s.credits });
 
 function usageOf(s: Script) {
   return {

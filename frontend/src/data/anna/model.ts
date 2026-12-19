@@ -3,8 +3,8 @@ import { STOPPED_FOR_LENGTH, whyUnwritten } from "@/engine/service";
 import { estimateTokens } from "@/engine/tokens";
 import { DataError } from "../errors";
 import {
-  connect, type AnnaHost, type Frame, type HistoryMessage, type LlmFrame, type LlmMessage, type LlmRequest, type RunState,
-  type TaskComplete, type Thinking,
+  connect, type AnnaHost, type Frame, type HistoryMessage, type LlmFrame, type LlmMessage, type LlmMeta, type LlmRequest,
+  type LlmUsage, type RunState, type TaskComplete, type Thinking,
 } from "./host";
 import { marginFor, thinkingAllowance, type ModelRow } from "./learning";
 import { WholeCharacters, wellFormed } from "./whole";
@@ -95,7 +95,9 @@ export const HISTORY_LIMIT = 10;
 
 export { STOPPED_FOR_LENGTH };
 
-export type Usage = { input: number | null; output: number | null; reasoning: number | null };
+/** What the host counted of a call. `credits`: the Energy it says it took, which no session's turn
+ *  says. */
+export type Usage = { input: number | null; output: number | null; reasoning: number | null; credits: number | null };
 
 /** What a turn or a stream gives, in order: its words, what the host says of it, then its end or
  *  its failure. Words that came before a failure stay the reply's. */
@@ -119,7 +121,7 @@ export type PlainCall = {
   system: string; messages: LlmMessage[]; model?: string; maxTokens?: number | null; mark: string | null; reasons?: boolean;
 };
 
-const NO_USAGE: Usage = { input: null, output: null, reasoning: null };
+export const NO_USAGE: Usage = { input: null, output: null, reasoning: null, credits: null };
 
 /** The host's words for how a model stopped, in the server's: what the rules after this read. A
  *  word the server has none for stays as the host wrote it. */
@@ -307,7 +309,7 @@ class Reading {
   private complete(done: TaskComplete): void {
     this.stop = stopOf(done.stop_reason, done.truncated === true);
     const usage = done.token_usage;
-    this.usage = { input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens), reasoning: null };
+    this.usage = { ...NO_USAGE, input: count(usage?.total_prompt_tokens), output: count(usage?.total_completion_tokens) };
     if (typeof done.model === "string" && done.model) this.model = done.model;
   }
 
@@ -580,8 +582,12 @@ function requestOf(a: PlainCall): LlmRequest {
   };
 }
 
-const usageOf = (usage: { inputTokens?: number; outputTokens?: number; reasoningTokens?: number } | undefined): Usage => ({
+/** An amount the host says: any number that can be one, as an Energy is rarely whole. */
+export const amount = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+
+const usageOf = ({ usage, _meta }: { usage?: LlmUsage; _meta?: LlmMeta }): Usage => ({
   input: count(usage?.inputTokens), output: count(usage?.outputTokens), reasoning: count(usage?.reasoningTokens),
+  credits: amount(_meta?.quotaConsumed),
 });
 
 /** A plain call answered whole. A failure throws its kind; a call whose answer was lost cannot be
@@ -593,7 +599,7 @@ export async function complete(a: PlainCall): Promise<{ text: string; stop: stri
     const answer = await host.llm.complete(requestOf(asked), a.mark);
     return {
       text: wellFormed(typeof answer.content?.text === "string" ? answer.content.text : ""),
-      stop: stopOf(answer.stopReason), usage: usageOf(answer.usage),
+      stop: stopOf(answer.stopReason), usage: usageOf(answer),
       model: typeof answer.model === "string" && answer.model ? answer.model : null,
     };
   } catch (error) {
@@ -654,7 +660,7 @@ export async function* stream(a: PlainCall, signal: AbortSignal): AsyncGenerator
         return;
       } else if (frame.event === "complete") {
         const stop = stopOf(frame.stopReason);
-        const usage = usageOf(frame.usage);
+        const usage = usageOf(frame);
         // As a turn ends: one of blanks wrote.
         const why = text === "" ? unwritten({ text, thought: usage.reasoning ?? 0, stop }) : null;
         const model = typeof frame.model === "string" && frame.model ? frame.model : null;

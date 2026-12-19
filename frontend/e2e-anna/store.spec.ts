@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { changeStore, entry, makeConversation, open, storedKeys } from "./fixtures";
+import { CATALOG } from "./keys";
 
 /** The store as the edition finds it when it opens: written by a later version, or holding what an
  *  interrupted write left behind. */
@@ -92,6 +93,18 @@ async function tab(page: Page): Promise<Page> {
   await open(page, "/");
   return page;
 }
+
+test("the platform's list of models is the one a test sets for every tab, its balance with it, or the stand-in's own", async ({ page, context }) => {
+  const listed = (one: Page) => one.evaluate(() => window.evermindFake!.host.llm.catalog());
+  const a = await tab(page);
+  expect(await listed(a)).toMatchObject({ models: expect.arrayContaining([expect.objectContaining({ modelName: "qwen3.8-flash" })]), quota: { remainingCU: 1000 } });
+  const set = { models: [{ modelName: "only", pricing: { unit: "per_million_tokens", inputCU: 1, outputCU: 2 } }], quota: { remainingCU: 7 } };
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [CATALOG, JSON.stringify(set)]);
+  const b = await tab(await context.newPage());
+  expect(await listed(b)).toEqual(set);
+  await a.reload();
+  expect(await listed(await tab(a))).toEqual(set);
+});
 
 test("two tabs are windows on one server: what one writes or sends, the other reads", async ({ page, context }) => {
   const a = await tab(page);
