@@ -173,9 +173,19 @@ test("the host's door reaches nothing the manifest does not grant", async () => 
   const door = readFileSync(new URL("./host.ts", import.meta.url), "utf8");
   const spaces = new Set([...door.matchAll(/\banna\s*(?:\?\.|\.|\[)\s*["'`]?(\w+)/g)].map((found) => found[1]));
   expect([...spaces].sort()).toEqual(["agent", "llm", "locale", "storage", "windowUuid"]);
-  // The SDK handed on whole, under another name or taken apart, would hide every reach above.
-  const handedOn = [...door.matchAll(/=\s*anna\b(?!\s*(?:\?\.|\.|\[))/g)].map((found) => found[0]);
-  expect(handedOn, "host.ts hands the SDK on, out of the scan's sight").toEqual([]);
+  // The SDK handed on whole, under another name, wrapped or taken apart, would hide every reach
+  // above: the bare name stands only where it is received and handed to the door, and before a
+  // member the scan above reads. A `-` or `/` next to it is a word of a string ("anna-apps").
+  const KNOWN = ["hostOf(anna: Runtime)", ".then((anna): AnnaHost =>", "hostOf(anna);"];
+  let rest = door;
+  for (const place of KNOWN) {
+    expect(rest.split(place).length - 1, `host.ts no longer holds ${place} once`).toBe(1);
+    rest = rest.replace(place, "");
+  }
+  const handedOn = [...rest.matchAll(/(?<![-/])\banna\b(?![-])(?!\s*(?:\?\.|\.|\[))/g)].map((found) =>
+    rest.slice(Math.max(0, found.index - 20), found.index + 20),
+  );
+  expect(handedOn, "host.ts uses the SDK out of the scan's sight").toEqual([]);
 });
 
 test("the manifest grants no more than the door reaches", async () => {
