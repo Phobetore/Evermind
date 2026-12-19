@@ -14,6 +14,7 @@ import { PersonasPage } from "@/pages/PersonasPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { SpendingPage } from "@/pages/SpendingPage";
 import { WayPage } from "@/pages/WayPage";
+import { probeRoutes } from "@/probe";
 import { createHashRouter, Navigate, Outlet } from "react-router";
 
 /** Routes live after the "#" of the address. The server then only ever has
@@ -46,6 +47,8 @@ export const router = createHashRouter([
           { path: "/settings/way/:id", Component: WayPage },
           { path: "/spending", Component: SpendingPage },
           { path: "/login", Component: LoginPage },
+          // None but in the probe's own build.
+          ...probeRoutes,
           { path: "*", element: <Navigate to="/" replace /> },
         ],
       },

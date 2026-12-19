@@ -20,7 +20,7 @@ export default defineConfig({
   test: {
     environment: "node",
     projects: [
-      { extends: true, test: { name: "unit", include: ["src/**/*.test.ts"], exclude: TIMED, sequence: { groupOrder: 0 } } },
+      { extends: true, test: { name: "unit", include: ["src/**/*.test.ts", "probe/**/*.test.ts"], exclude: TIMED, sequence: { groupOrder: 0 } } },
       {
         extends: true,
         test: { name: "timed", include: TIMED, fileParallelism: false, sequence: { groupOrder: 1 } },
@@ -32,6 +32,8 @@ export default defineConfig({
     // themselves. The precise entry first: "@" would otherwise claim it.
     alias: [
       { find: "@/data/edition", replacement: fileURLToPath(new URL("./src/data/http/index.ts", import.meta.url)) },
+      // No probe page here: its tests load its modules themselves.
+      { find: /^@\/probe$/, replacement: fileURLToPath(new URL("./src/probeOff.ts", import.meta.url)) },
       { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
     ],
   },

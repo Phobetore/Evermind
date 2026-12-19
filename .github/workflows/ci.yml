@@ -124,9 +124,15 @@ jobs:
         working-directory: frontend
         run: npm run build:anna
 
+      # The Anna edition with the page that measures the platform: never in a package anyone opens.
+      - name: Build the probe
+        working-directory: frontend
+        run: npm run build:anna:probe
+
       # Each build holds its own edition and nothing of the other, and the Anna page leaves the
-      # viewport and the icon to the shell around it. Tested with `if`: a `!` before a command is
-      # ignored by `set -e`.
+      # viewport and the icon to the shell around it. The probe's mark is in its build alone: found
+      # there, its absence from the two others means something. Tested with `if`: a `!` before a
+      # command is ignored by `set -e`.
       - name: Check the two editions apart
         working-directory: frontend
         run: |
@@ -138,6 +144,9 @@ jobs:
           if grep -q api/characters dist-anna/assets/*.js; then echo "dist-anna holds the HTTP source"; exit 1; fi
           if grep -q evermind-anna-edition dist/assets/*.js; then echo "dist holds the Anna edition"; exit 1; fi
           if ! grep -q api/characters dist/assets/*.js; then echo "dist is not the HTTP edition"; exit 1; fi
+          if ! grep -q evermind-platform-probe dist-anna-probe/assets/*.js; then echo "dist-anna-probe is not the probe"; exit 1; fi
+          if grep -rq evermind-platform-probe dist-anna; then echo "dist-anna holds the probe"; exit 1; fi
+          if grep -rq evermind-platform-probe dist; then echo "dist holds the probe"; exit 1; fi
 
   # Everything above this runs without a browser: types, lint, unit tests, a
   # build. Not one of them can see a button that falls off the side of a phone,

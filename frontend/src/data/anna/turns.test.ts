@@ -285,6 +285,22 @@ ${name.slice(0, 75)}`, `${name.slice(75)}: I take it.`, " More.", " And more."],
     expect(await a.data.turns.state(id)).toMatchObject({ running: false, outcome: { kind: "model_empty", mode: "send" } });
   });
 
+  test("a turn asks the model ASKS_PER_TURN_MAX times at most: once, once under a ceiling, once folded", async () => {
+    const { ASKS_PER_TURN_MAX } = await import("./turns");
+    const dear: Script = { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } };
+    const silent: Script = { pieces: [] };
+    // Each way round, and a model that would go on saying nothing.
+    for (const scripts of [[dear, silent, silent, silent], [silent, dear, silent, silent]]) {
+      const { store, a, id } = await scene();
+      await server(store).storage.set({ key: "hm/qwen3.8-flash", value: { reasons: 1 } });
+      store.model.queue("run", ...scripts);
+      await send(a, id, "Hello?");
+      await until(() => ended(store, id));
+      // A run refused at its start is no run the host keeps: counted as the page sent it.
+      expect(count(a, "run")).toBe(ASKS_PER_TURN_MAX);
+    }
+  });
+
   // What a model may write up to its ceiling that a reply never keeps, live or by a plain stream.
   const NOT_KEPT: [string, string[], "run" | "stream"][] = [
     ["their line", ["\nAlex: ", "I nod."], "run"], ["blanks", [" ", "\n"], "run"],

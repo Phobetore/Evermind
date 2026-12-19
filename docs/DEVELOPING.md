@@ -33,6 +33,7 @@ frontend/  Vite + React 19 + Tailwind v4, a single-page app routed by hash
   src/i18n/        homemade i18n: JSON dictionaries + useT() hook (en, fr, de, es)
   e2e/             Playwright tests, run against the real server
   e2e-anna/        the browser edition's, run with no server
+  probe/           a page that measures the platform, in its own build only
 integrations/anna/ the browser edition's package for the Anna platform: manifest,
            the platform's limits, and what lays out and checks the package
 library/   starter cards shipped with the repo
@@ -415,6 +416,59 @@ story.
 was found on the platform, or in its tool, that day: the frame's sandbox, which
 differs from the documented one, and the version of the tool `known-warnings.json`
 was written against.
+
+#### The probe
+
+What the platform does that its documentation does not say (which way of
+turning thinking off it takes, what unit its prompt limit counts, how long a
+session's frames are kept, how it refuses a call it could not pay, how fast its
+storage is) is measured with a probe: the whole edition plus a page at
+`#/probe`, with one button for each measure. It lives in `frontend/probe/`,
+outside `src/`, and only `npm run build:anna:probe` (into
+`frontend/dist-anna-probe`) carries it; every other build gets an empty list of
+routes from `src/probeOff.ts`. The probe marks the page
+`evermind-platform-probe`: CI checks that mark is in the probe's build and in
+neither edition's, and `pack.mjs` lays a bundle carrying it out only with
+`--probe`, and refuses `--probe` on a bundle without it. Push it only to your own
+private draft, never in a package you publish, and push the edition again when
+you are done.
+
+```bash
+(cd frontend && npm run build:anna:probe)
+(cd integrations/anna && node pack.mjs --bundle ../../frontend/dist-anna-probe --probe --slug <your-slug> --name <name> --category <category>)
+```
+
+The probe reaches the host only through `connect()` and the edition's modules,
+and its tests forbid it to name the platform's SDK. A measure that calls a
+model spends your credits, so it never sends at the first click: it shows its
+worst cost (the list's prices for what it sends and for its longest answer,
+times 1.5), and a second click sends it, the calls priced and nothing else: if
+the list of models changed between the clicks so that the calls differ or cost
+more, the second click is refused. One measure that calls a model runs at a
+time in a window; a second click meanwhile is refused as busy. Two windows that
+confirm at the same instant are each judged alone, since one window does not
+see what the other has in flight: leave room for both under the ceiling.
+
+Nothing is sent before a ceiling for the session is set (two clicks), nor past
+it, nor if the balance would fall under 200. What was spent is read from the
+balance, so what the edition spends between two measures counts too. Where the
+host does not tell the balance, the one typed at "Balance" is good for one
+measure only, and is typed again, as read in the platform's console, before the
+next. The one measure that may pass the ceiling is `quotaShape`, and only when
+its cost would pass one and a half times the balance, which the host is
+documented to refuse before any model runs; otherwise it sends nothing and says
+it was skipped. If the host serves it after all, it leaves the stream at the
+first piece written. `sendAt` sends through the edition's own turn, so it prices
+every run a turn may ask for one message (`ASKS_PER_TURN_MAX` in
+`src/data/anna/turns.ts`), each at the most the edition may ask a reply to write
+(`REPLY_CEILING_MAX` in `src/data/anna/model.ts`) or the list's most for the
+model, whichever is more; and it refuses a conversation whose reply could start
+the automatic memory pass, a call it has not priced.
+
+The page shows each measure's name and state; what it found goes to the
+console, one `[probe]` line of JSON each, and under the `probe/` keys of the
+app's storage. "Empty the store" removes every key of the app, after a second
+click.
 
 ## Main API surface
 
