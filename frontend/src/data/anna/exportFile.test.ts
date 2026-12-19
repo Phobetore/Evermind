@@ -245,9 +245,12 @@ describe("an export prepared", () => {
     /** Every compression begun, whether it was given up, and how much went in. */
     let begun: { given: number; over: boolean }[];
     let closing: (() => void) | null;
+    /** What breaks once so much went in: a write refused, or what comes out cut. */
+    let breaks: { at: number; how: "write" | "read"; by: Error } | null;
     beforeEach(() => {
       begun = [];
       closing = null;
+      breaks = null;
       vi.stubGlobal("CompressionStream", class {
         readable: ReadableStream;
         writable: WritableStream;
@@ -257,13 +260,14 @@ describe("an export prepared", () => {
           const pipe = new TransformStream<Uint8Array, Uint8Array>({
             transform(piece, out) {
               one.given += piece.length;
-              out.enqueue(piece);
+              if (breaks?.how === "read" && one.given > breaks.at) out.error(breaks.by);
+              else out.enqueue(piece);
             },
           });
           this.readable = pipe.readable;
           const writer = pipe.writable.getWriter();
           this.writable = new WritableStream<Uint8Array>({
-            write: (piece) => writer.write(piece),
+            write: (piece) => (breaks?.how === "write" && one.given > breaks.at ? Promise.reject(breaks.by) : writer.write(piece)),
             close: () => {
               closing?.();
               return writer.close();
@@ -320,13 +324,28 @@ describe("an export prepared", () => {
       await expect(w.data.backup!.prepare(() => {}, stop.signal)).rejects.toBe(why);
     });
 
-    test("a compression that breaks stops it, and says what broke", async () => {
-      const { w } = await scene();
+    test.each(["write", "read", "close"] as const)("a compression that breaks stops it, and says what broke, with nothing left for nobody to hear: %s", async (how) => {
+      const { w, card: id } = await scene();
+      await told(w, id, turns(w, 7).map((m) => ({ ...m, variants: ["p".repeat(90_000)] })));
       const broken = new Error("No room left.");
-      closing = () => {
-        throw broken;
-      };
-      await expect(w.data.backup!.prepare(() => {}, new AbortController().signal)).rejects.toBe(broken);
+      if (how === "close") {
+        closing = () => {
+          throw broken;
+        };
+      } else breaks = { at: 4 * PIECE, how, by: broken };
+      const unheard: unknown[] = [];
+      const hear = (reason: unknown) => void unheard.push(reason);
+      process.on("unhandledRejection", hear);
+      try {
+        await expect(w.data.backup!.prepare(() => {}, new AbortController().signal)).rejects.toBe(broken);
+        const given = begun[0].given;
+        expect(given).toBeGreaterThan(4 * PIECE);
+        const asked = w.calls.length;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect([begun[0].given, w.calls.length, unheard]).toEqual([given, asked, []]);
+      } finally {
+        process.off("unhandledRejection", hear);
+      }
     });
 
     test("so is it when a line fails: no file is given without the others", async () => {

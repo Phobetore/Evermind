@@ -625,7 +625,7 @@ describe("a memory", () => {
     const root = await w.s.value(`f/${convo}`);
     await w.story.edit(convo, of(noSlice, "message")[1].id, 1, (m) => ({ ...m, variants: ["Rewritten."] }));
     const owed = (await taken(await anew(w))).lines;
-    expect([of(owed, "conversation")[0].memory.position, of(owed, "fact")]).toEqual([0, []]);
+    expect([of(owed, "conversation")[0].memory.position, of(owed, "conversation")[0].incomplete, of(owed, "fact")]).toEqual([0, true, []]);
     expect(await w.s.value(`f/${convo}`)).toEqual(root);
 
     await w.s.drop(`f/${convo}`);

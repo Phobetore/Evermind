@@ -3006,6 +3006,36 @@ describe("the cache, and lists", () => {
     await Promise.all([sending, ...everything]);
   });
 
+  test("the page's own upload goes ahead of all that a reader of everything still waits for", async () => {
+    const store = new FakeStore();
+    const a = await windowOn(store);
+    await server(store).storage.set({ key: "doc/k", value: { n: 0 } });
+    await a.kv.read("doc/k");
+    const link = gate();
+    const upload = gate();
+    a.hook = async (call, key) => {
+      if (call === "set" && key.startsWith("m/")) await upload.closed;
+      else if (/^(every|fs)\//.test(key)) await link.closed;
+    };
+    const everything = ["every/", "fs/k/"].flatMap((under) => Array.from({ length: 60 }, (_, i) => a.kv.read(`${under}${i}`, { passing: new Map() })));
+    await wait(20);
+    const reading = count(a, "get", /^(every|fs)\//);
+    expect(reading).toBe(32);
+    const sending = a.kv.update<Doc>("doc/k", async (now, leaf) => {
+      await a.kv.inBatches(Array.from({ length: 40 }, (_, i) => () => leaf(`m/k/${i}`, { i })));
+      return { ...now!, n: 1 };
+    });
+    await wait(20);
+    expect(count(a, "set", /^m\//)).toBe(0);
+    // Every place that is given back is the upload's, as far as leaves may hold them.
+    link.open();
+    await wait(20);
+    expect([count(a, "set", /^m\//), count(a, "get", /^(every|fs)\//)]).toEqual([32, reading]);
+    upload.open();
+    await Promise.all([sending, ...everything]);
+    expect(await placesLeft(a)).toBe(40);
+  });
+
   test("what a reader of everything has read of one thing is kept for it alone, and its leaves are asked for once", async () => {
     const store = new FakeStore();
     const a = await windowOn(store);
