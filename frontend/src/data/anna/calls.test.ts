@@ -456,6 +456,33 @@ describe("the memory", () => {
     expect((await onceEach(store)).map(({ outcome, cost, cost_source }) => [outcome, cost, cost_source])).toEqual([["whole", PAID, "computed"], ["discarded", PAID, "computed"]]);
   });
 
+  test.each<[string, number, string[]]>([
+    ["already there", 0, ["set", "set", "set"]], ["come since", 4 * SECOND, ["get", "set", "get", "set"]], ["never come", Infinity, ["get", "set", "get", "set"]],
+  ])("a pass thrown away ends so whenever its price comes, and once when that is known before its end is written: %s", async (_, comes, writes) => {
+    const { store, a, id, talk } = await talked();
+    store.model.queue("complete", facts("Ana bakes bread."));
+    await settled(a.data.memories.extract(id));
+    await talk(1);
+    // A page just opened, which has not read the list yet, but for a pen before.
+    const b = await windowOn(store);
+    b.before = (call) => (call === "catalog" ? (comes === Infinity ? new Promise(() => {}) : new Promise((resolve) => setTimeout(resolve, comes))) : undefined);
+    if (comes === 0) await settled(b.data.turns.impersonate(id));
+    await quiet();
+    b.calls.length = 0;
+    const made = store.model.completions.length;
+    store.model.queue("complete", { ...facts("The oven is out."), firstAfter: 2 * SECOND });
+    const pass = refusal(b.data.memories.extract(id));
+    await until(() => store.model.completions.length > made);
+    const [, second] = (await a.story.read(id))!.messages;
+    await a.data.messages.update(second.id, { content: "Other words." } as never);
+    await a.data.conversations.get(id);
+    await a.data.memories.list(id);
+    expect(await pass).toMatchObject({ kind: "conversation_changed" });
+    await quiet();
+    expect((await onceEach(store)).at(-1)).toMatchObject({ purpose: "memory", outcome: "discarded", tokens_in: 2_091 });
+    expect(b.calls.filter(({ key }) => key.startsWith("spend/")).map(({ call }) => call)).toEqual(writes);
+  });
+
   test("a Condense is a line of its own use, thrown away too when a fact changed meanwhile", async () => {
     const { store, a, id, talk } = await talked();
     const many = Array.from({ length: 12 }, (_, i) => `Fact number ${i}.`);

@@ -90,7 +90,10 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   let named = taken?.named ?? false;
   let served: string | null = null;
   let last: CallEnd | null = null;
-  let over: Promise<Line> | null = null;
+  let over = false;
+  let thrownAway = false;
+  /** Its end, as it was written, once it goes to be. */
+  let written: Promise<Line> | null = null;
 
   const running = async (within: number): Promise<Line> => ({
     ...who, id, attempt, started_at: at, server_at: null, ended_at: null, day, outcome: "running",
@@ -142,8 +145,8 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
     },
     ended(how = {}) {
       if (over) return;
+      over = true;
       const ending = whole(how);
-      over = ending.then(({ line }) => line);
       kv.later(async () => {
         const { line, heard, sent } = await ending;
         // Its own page ends a line where it put it down, when that was soon after the call began: another
@@ -155,12 +158,15 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
         await begun;
         // An estimate never takes the place of an end, which may say what the host did. And a call the host
         // never had, from a page that is gone, has a line only if that page put one down.
-        await end(line, { over: taken !== null, first: !heard, begun: taken !== null && !sent });
+        const said = thrownAway ? { ...line, outcome: "discarded" as const } : line;
+        written = end(said, { over: taken !== null, first: !heard, begun: taken !== null && !sent }).then(() => said);
+        await written;
       });
     },
     discarded() {
-      const ended = over;
-      if (ended) kv.later(async () => end({ ...(await ended), outcome: "discarded" }));
+      thrownAway = true;
+      // Said again only once its end is written: before, that end says it.
+      if (written) kv.later(async () => end({ ...(await written!), outcome: "discarded" }));
     },
   };
 }
