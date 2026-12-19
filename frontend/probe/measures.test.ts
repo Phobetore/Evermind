@@ -4,6 +4,7 @@ import { sdkOf } from "@/data/anna/fake/sdk";
 import { FakeHost, FakeStore, type Call } from "@/data/anna/fake/store";
 import type { Script } from "@/data/anna/fake/model";
 import { openWindow } from "@/data/anna/fake/window";
+import type { Spend } from "./guard";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -655,8 +656,9 @@ describe("a message sent on the minute", () => {
     const id = await scene(w);
     const starts = vi.spyOn(w.data.turns, "start");
     await w.press("sendAt", id);
-    // 16,384 sent at 129 a million, the model's 8,192 written at 405, times 1.5.
-    expect(w.board.rows.find((row) => row.name === "sendAt")?.worst).toBeCloseTo(((16_384 * 129 + 8_192 * 405) / 1e6) * 1.5);
+    // 16,384 sent at 129 a million, the model's 8,192 written at 405, times 1.5, for each of the three
+    // runs a turn may send.
+    expect(w.board.rows.find((row) => row.name === "sendAt")?.worst).toBeCloseTo(3 * ((16_384 * 129 + 8_192 * 405) / 1e6) * 1.5);
     expect(w.store.model.runs).toEqual([]);
     await w.press("sendAt");
     await until(() => w.sessionsLeft() === 0);
@@ -710,6 +712,46 @@ describe("a message sent on the minute", () => {
     const far = await opened();
     expect(await sending(far, await withReplies(far, MAINTENANCE_EVERY - 3))).toEqual({ create: 1, run: 1, delete: 1 });
     expect(far.result("sendAt")).toMatchObject({ running: false });
+  });
+
+  test("sendAt prices every turn the edition may ask for its one message, each at the most it may write", async () => {
+    const reasons = (store: FakeStore) => new FakeHost(store).storage.set({ key: "hm/qwen3.8-flash", value: { reasons: 1 } });
+    const listSays = (most: number) => {
+      const catalog = listing();
+      catalog.models[0] = { ...catalog.models[0], capabilities: { ...catalog.models[0].capabilities, maxOutputTokens: most } };
+      return catalog;
+    };
+    const silent: Script = { pieces: [] };
+    const cases: [string, Catalog, (store: FakeStore) => Promise<unknown> | void, number][] = [
+      // Asked again with the greeting folded in, as the server does.
+      ["a silent reply", listing(), (store) => store.model.queue("run", silent, silent), 2],
+      ["a refusal in its stream before a word", listing(), (store) => store.model.queue("run", ...Array(2).fill({ pieces: [], fail: { code: "SOMETHING_ELSE", after: 0 } })), 2],
+      // Refused for its price, asked again under a ceiling, then silent, then folded.
+      ["a reply refused for its price, then silent", listing(), async (store) => {
+        await reasons(store);
+        store.model.queue("run", { pieces: [], fail: { code: "QUOTA_EXCEEDED", after: -1 } }, silent, silent);
+      }, 3],
+      // The edition sends its own ceiling, above what the list says the model writes.
+      ["a list that says the model writes 512 at most", listSays(512), (store) => store.model.queue("run", quick()), 1],
+    ];
+    for (const [label, catalog, setup, asked] of cases) {
+      const w = await opened(catalog);
+      const id = await scene(w);
+      await setup(w.store);
+      const { sendAtStep } = await import("./measures/sendAt");
+      const priced = (sendAtStep.spends as (c: Catalog) => Spend[])(catalog);
+      await w.run("sendAt", id);
+      await until(() => w.sessionsLeft() === 0);
+      // Every run sent, one the host refused at its start among them.
+      const runs = w.args("run");
+      expect(runs, label).toHaveLength(asked);
+      expect(runs.length, label).toBeLessThanOrEqual(priced.length);
+      // A turn sent no ceiling is held to what the list says its model writes.
+      const listed = catalog.models[0].capabilities!.maxOutputTokens as number;
+      runs.forEach((run, i) => {
+        expect((run.maxTokens as number | undefined) ?? listed, `${label}: turn ${i + 1}`).toBeLessThanOrEqual(priced[i].maxTokens ?? listed);
+      });
+    }
   });
 
   test("sendAt with no conversation typed sends nothing", async () => {

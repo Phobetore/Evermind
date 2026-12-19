@@ -4,9 +4,10 @@
 import { CLOCK_RETRY_MS, serverTime } from "@/data/anna/clock";
 import { data } from "@/data/anna/index";
 import { id32 } from "@/data/anna/kv";
-import { DEFAULT_MODEL, HOST_WINDOW } from "@/data/anna/model";
+import { amount, DEFAULT_MODEL, HOST_WINDOW, REPLY_CEILING_MAX } from "@/data/anna/model";
 import { MAINTENANCE_EVERY } from "@/data/anna/pass";
-import type { ModelStep } from "../guard";
+import { ASKS_PER_TURN_MAX } from "@/data/anna/turns";
+import { OUTPUT_UNSAID, type ModelStep } from "../guard";
 import { named, pause, refusalOf } from "./shared";
 
 const MINUTE = 60_000;
@@ -57,8 +58,14 @@ export const sendAtStep: ModelStep = {
   name: "sendAt",
   input: "Conversation id",
   // The reply is the edition's: priced on its model, as if the prompt filled the whole window it is
-  // built for, and the model wrote all the list allows it.
-  spends: (catalog) => (named(catalog, DEFAULT_MODEL) ? [{ model: DEFAULT_MODEL, input: HOST_WINDOW, session: true }] : null),
+  // built for, once for each run its turn may send, each writing the most the edition sends as a
+  // ceiling or, for a run sent none, the most the list says the model writes.
+  spends: (catalog) => {
+    const entry = named(catalog, DEFAULT_MODEL);
+    if (!entry) return null;
+    const maxTokens = Math.max(REPLY_CEILING_MAX, amount(entry.capabilities?.maxOutputTokens) ?? OUTPUT_UNSAID);
+    return Array.from({ length: ASKS_PER_TURN_MAX }, () => ({ model: DEFAULT_MODEL, input: HOST_WINDOW, maxTokens, session: true }));
+  },
   run: async (_host, { input }) => {
     const conversation = input?.trim();
     if (!conversation) throw new Error("No conversation id was typed.");
