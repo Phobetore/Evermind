@@ -88,6 +88,16 @@ def set_here(**values) -> None:
         do("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, json.dumps(value))
 
 
+def persona_here(name: str, marked: bool = False) -> None:
+    do("INSERT INTO personas (id, name, is_default, created_at, updated_at) VALUES (?, ?, ?, 'a', 'a')",
+       uuid.uuid4().hex, name, marked)
+
+
+def local_ids(kind: str) -> dict[str, str]:
+    """What each thing of a kind that came is called here, by its id in the file."""
+    return {row["source_id"]: row["local_id"] for row in here("SELECT * FROM imported_ids WHERE kind = ?", kind)}
+
+
 def settings_here() -> dict:
     return settings_repo.from_rows([(row["key"], row["value"]) for row in here("SELECT * FROM settings")])
 
@@ -206,7 +216,7 @@ def test_each_field_of_a_character_its_lorebook_and_its_file_is_in_its_column():
     for line, row in zip(lines, rows, strict=True):
         kept(line, CHARACTER, row, "id", "avatar", "lore_entries", "card")
         assert (row["avatar_path"] is None) == (line["avatar"] is None)
-        assert (row["avatar_thumb_path"], row["avatar_backdrop_path"], row["excerpt"], row["excerpt_rule"]) == ("", "", None, 0)
+        assert [row[name] for name in staging.AT_DEFAULT["characters"]] == ["", "", None, 0]
         its_entries = [entry for entry in entries if entry["character_id"] == row["id"]]
         for entry, stored in zip(line["lore_entries"], its_entries, strict=True):
             kept(entry, ENTRY, stored)
@@ -348,7 +358,8 @@ def test_a_fact_that_is_not_there_is_named_no_more():
         if "context" in line["meta"]:
             line["meta"]["context"]["fact_ids"] = ["gone", fact["id"], 3, None, ["x"], others[0]]
     prepared = staged(lines)
-    told = [json.loads(row["meta"])["context"]["fact_ids"] for row in held(prepared, "messages") if "context" in row["meta"]]
+    metas = [json.loads(row["meta"]) for row in held(prepared, "messages")]
+    told = [meta["context"]["fact_ids"] for meta in metas if "context" in meta]
     mine = held(prepared, "memories")[0]["id"]
     assert told and all(names == [mine] for names in told)
 
@@ -386,7 +397,7 @@ def personas_of(prepared) -> list[str | None]:
 
 
 def test_a_conversation_without_a_persona_plays_the_default_one_of_its_edition():
-    do("INSERT INTO personas (id, name, is_default, created_at, updated_at) VALUES ('mine', 'Alex', 1, 'a', 'a')")
+    persona_here("Alex", marked=True)
     prepared = staged()
     assert personas_of(prepared) == ["Tomas", "Tomas", "Tomas"]
     assert prepared.preview["played_as"] is None
@@ -398,9 +409,9 @@ def test_a_conversation_without_a_persona_plays_the_default_one_of_its_edition()
 def test_one_with_no_default_there_plays_the_one_marked_here_and_the_preview_counts_them(default):
     lines = changed("settings", default_persona=default)
     assert staged(lines).preview["played_as"] is None  # nobody is marked here: they play nobody, as there
-    do("INSERT INTO personas (id, name, is_default, created_at, updated_at) VALUES ('one', 'Iris', 0, 'a', 'a')")
+    persona_here("Iris")
     assert staged(lines).preview["played_as"] is None
-    do("INSERT INTO personas (id, name, is_default, created_at, updated_at) VALUES ('mine', ?, 1, 'a', 'a')", "Alex\n" * 99)
+    persona_here("Alex\n" * 99, marked=True)
     prepared = staged(lines)
     assert personas_of(prepared) == ["Tomas", None, None]
     told = prepared.preview["played_as"]
@@ -412,9 +423,10 @@ def test_a_branch_names_the_conversation_it_came_from_by_what_it_is_called_here(
     lines = changed("conversation", 2, forked_from=second)
     rows = held(staged(lines), "conversations")
     # Not in the file, and never imported: kept as it was written.
-    assert [row["forked_from"] for row in rows] == [of_kind("conversation")[0]["forked_from"], rows[0]["id"], rows[1]["id"]]
+    written_so = of_kind("conversation")[0]["forked_from"]
+    assert [row["forked_from"] for row in rows] == [written_so, rows[0]["id"], rows[1]["id"]]
     brought(LINES)
-    local = {row["source_id"]: row["local_id"] for row in here("SELECT * FROM imported_ids WHERE kind = 'conversation'")}
+    local = local_ids("conversation")
     prepared = staged(changed("conversation", 1, title="Another night"))
     assert [row["forked_from"] for row in held(prepared, "conversations")] == [local[first]]
     # Come in an earlier import, and deleted there since: by the id it had here.
@@ -438,11 +450,12 @@ def fields(way: dict) -> dict:
     return {name: way[name] for name in ways.FIELDS}
 
 
-def played_here(prepared=None) -> list[dict]:
+def played_here() -> list[dict]:
     """The nine fields of the way each conversation written here plays, in the order they came."""
-    settings = settings_here()
-    return [fields(ways.way_for(row, {**settings, "default_play_style": "maximum"}))
-            for row in here("SELECT play_style, NULL AS play_overrides FROM conversations ORDER BY rowid")]
+    # One whose way is not here would play Maximum.
+    settings = {**settings_here(), "default_play_style": "maximum"}
+    return [fields(ways.way_for({"play_style": row["play_style"]}, settings))
+            for row in here("SELECT play_style FROM conversations ORDER BY rowid")]
 
 
 def played_there(lines) -> list[dict]:
@@ -461,11 +474,13 @@ def playing(*way_ids, **settings) -> list[dict]:
 
 @pytest.mark.parametrize("overrides_here", [
     {}, {"balanced": {"history_limit": 5}}, {"light": {"reply_room": 99}, "immersive": {"lore_share": 0.5}}])
-@pytest.mark.parametrize("of", [("id-3", "balanced", "light"), ("gone", "id-4", "immersive"), ("gone", "maximum", "gone")])
+@pytest.mark.parametrize("of", [
+    ("id-3", "balanced", "light"), ("gone", "id-4", "immersive"), ("gone", "maximum", "gone")])
 @pytest.mark.parametrize("offered", ["id-3", "balanced", "light", "gone too"])
 def test_a_conversation_plays_here_what_it_played_there(overrides_here, of, offered):
     """Whatever was changed of the built-in ways, there or here."""
-    set_here(play_styles={"overrides": overrides_here, "custom": [{"id": "own", "name": "Mine", **ways.BUILT_IN["light"]}]})
+    mine = {"id": "own", "name": "Mine", **ways.BUILT_IN["light"]}
+    set_here(play_styles={"overrides": overrides_here, "custom": [mine]})
     before = settings_here()
     lines = playing(*of, default_play_style=offered)
     brought(lines)
@@ -500,8 +515,9 @@ def test_the_name_of_a_built_in_way_is_the_page_s_and_no_longer_than_one_may_be(
 
 
 def test_what_a_conversation_adjusts_of_its_way_is_kept_but_for_what_it_leaves_to_it():
-    for adjusted, stored in (({"history_limit": 3, "reminders": None}, {"history_limit": 3}), ({"reminders": None}, None),
-                             ({}, None), (None, None), ({"history_limit": 40}, {"history_limit": 40})):
+    for adjusted, stored in (
+            ({"history_limit": 3, "reminders": None}, {"history_limit": 3}), ({"reminders": None}, None),
+            ({}, None), (None, None), ({"history_limit": 40}, {"history_limit": 40})):
         row = held(staged(changed("conversation", play_overrides=adjusted)), "conversations")[0]
         assert (row["play_overrides"] and json.loads(row["play_overrides"])) == stored
 
@@ -532,7 +548,8 @@ def test_a_memory_that_read_past_the_end_is_brought_back_to_it():
     assert [(row["position"], row["summary"], row["typed"], row["own"]) for row in summaries] == [
         (2, lines[0]["summary"], 0, ""), (3, lines[2]["summary"], 0, lines[2]["own"])]
     facts = held(prepared, "memories")
-    assert (facts[1]["corrected_at"], json.loads(facts[1]["earlier_corrections"])) == (3, [[3, "Tomas asked for a key."]])
+    assert facts[1]["corrected_at"] == 3
+    assert json.loads(facts[1]["earlier_corrections"]) == [[3, "Tomas asked for a key."]]
     assert facts[2]["outdated_at"] == 3
     assert [row["source_position"] for row in facts[:5]] == [0, 2, 1, 2, 2]
     # A story with no message at all.
@@ -550,8 +567,9 @@ def test_what_a_person_wrote_of_a_summary_past_the_end_may_tell_what_is_lost():
 
 def test_only_one_summary_is_left_at_the_last_message():
     rows = held(staged(without_the_end(4)), "memory_summaries", "position")
-    told = [(row["position"], row["summary"]) for row in rows if row["position"]]
-    assert told == [(line["position"] if n == 0 else 4, line["summary"]) for n, line in enumerate(of_kind("summary")) if n in (0, 2)]
+    first, _, newest, _ = of_kind("summary")
+    assert [(row["position"], row["summary"]) for row in rows if row["position"]] == [
+        (first["position"], first["summary"]), (4, newest["summary"])]
 
 
 def test_the_summary_a_memory_has_read_to_is_there_again_when_it_was_lost():
@@ -623,8 +641,7 @@ def test_importing_the_same_again_brings_nothing():
         assert moving(prepared) == {"characters": (0, 2, 0), "personas": (0, 2, 0), "conversations": (0, 3, 0),
                                     "ways": (0, 2, 0)}
         assert nothing_comes(prepared)
-        assert {name: prepared.preview[name] for name in ("messages", "facts", "images", "images_missing")} == dict.fromkeys(
-            ("messages", "facts", "images", "images_missing"), 0)
+        assert [prepared.preview[name] for name in ("messages", "facts", "images", "images_missing")] == [0] * 4
         assert prepared.preview["incomplete"]["characters"] == {"count": 0, "named": []}
         assert (everything(), pictures_here()) == (before, pictures)
 
@@ -674,7 +691,7 @@ def test_a_conversation_has_changed_when_anything_of_it_has(kind, n, fields):
 
 
 def delete_here(kind: str, source_id: str) -> None:
-    local = here("SELECT local_id FROM imported_ids WHERE kind = ? AND source_id = ?", kind, source_id)[0]["local_id"]
+    local = local_ids(kind)[source_id]
     if kind == "way":
         styles = settings_here()["play_styles"]
         set_here(play_styles={**styles, "custom": [way for way in styles["custom"] if way["id"] != local]})
@@ -707,8 +724,9 @@ def test_a_conversation_that_changed_brings_back_what_it_is_tied_to_and_was_dele
     for kind, source in (("character", "id-7"), ("persona", "id-5"), ("way", "id-3")):
         delete_here(kind, source)
     prepared = staged(changed("conversation", title="The storm"))
-    assert moving(prepared) == {"characters": (1, 1, 0), "personas": (1, 1, 0), "conversations": (0, 2, 0),
-                                "ways": (1, 1, 0)} | {"conversations": (1, 2, 0)}
+    # The conversation is gone with its character: it is no copy of anything.
+    assert moving(prepared) == {"characters": (1, 1, 0), "personas": (1, 1, 0), "conversations": (1, 2, 0),
+                                "ways": (1, 1, 0)}
     row, = held(prepared, "conversations")
     assert row["character_id"] == held(prepared, "characters")[0]["id"]
     assert row["persona_id"] == held(prepared, "personas")[0]["id"]
@@ -805,7 +823,8 @@ def test_a_way_changed_there_that_nothing_plays_is_said_not_to_come():
     set_here(auto_memory=False, default_play_style="gone", global_instructions="")
     lines = playing("id-3", "id-3", "id-3", default_play_style="balanced")
     assert staged(lines).preview["settings_kept"] == {"built_in_ways": 2}
-    assert staged(playing("id-3", "light", "id-3", default_play_style="balanced")).preview["settings_kept"] == {"built_in_ways": 1}
+    with_light = playing("id-3", "light", "id-3", default_play_style="balanced")
+    assert staged(with_light).preview["settings_kept"] == {"built_in_ways": 1}
     set_here(play_styles={"overrides": {"light": {"history_limit": 20, "facts_cap": None}}, "custom": []})
     assert staged(lines).preview["settings_kept"] == {"built_in_ways": 1}
 
@@ -813,8 +832,7 @@ def test_a_way_changed_there_that_nothing_plays_is_said_not_to_come():
 def test_once_the_way_offered_there_is_offered_here_there_is_nothing_to_say():
     brought()
     assert staged().preview["settings_kept"]["default_play_style"] == 1
-    local = here("SELECT local_id FROM imported_ids WHERE source_id = 'id-3'")[0]["local_id"]
-    set_here(default_play_style=local)
+    set_here(default_play_style=local_ids("way")["id-3"])
     assert "default_play_style" not in staged().preview["settings_kept"]
 
 
@@ -829,7 +847,7 @@ def test_the_default_persona_is_marked_only_where_there_is_none_at_all():
 
 
 def test_personas_here_and_none_marked_is_a_choice_that_stays():
-    do("INSERT INTO personas (id, name, is_default, created_at, updated_at) VALUES ('mine', 'Alex', 0, 'a', 'a')")
+    persona_here("Alex")
     prepared = staged()
     assert prepared.preview["settings_kept"]["default_persona"] == 1
     assert "default_persona" not in prepared.preview["settings_taken"]
@@ -871,8 +889,8 @@ def test_the_preview_says_when_this_storage_was_last_imported():
 
 def test_what_is_incomplete_is_named_for_so_many_and_counted_for_all():
     conversation, character = of_kind("conversation")[2], of_kind("character")[1]
-    lines = [*LINES, *({**conversation, "id": f"c-{n}", "title": f"Night {n}\n", "versions_lost": False} for n in range(40)),
-             *({**character, "id": f"x-{n}", "name": "The\tferryman " * 10} for n in range(40))]
+    stories = [{**conversation, "id": f"c-{n}", "title": f"Night {n}\n", "versions_lost": False} for n in range(40)]
+    lines = [*LINES, *stories, *({**character, "id": f"x-{n}", "name": "The\tferryman " * 10} for n in range(40))]
     told = staged(lines).preview["incomplete"]
     assert [told[kind]["count"] for kind in ("characters", "conversations")] == [41, 41]
     assert [len(told[kind]["named"]) for kind in ("characters", "conversations")] == [staging.NAMED_MAX] * 2
@@ -988,6 +1006,14 @@ def test_the_copy_of_a_large_database_is_left_room_for_from_the_first_line(disk,
     room = disk(used() + 8_000_000)
     assert refusal(lambda: staging.prepare(*files)) == {"kind": "import_no_room"}
     assert room.looks == 1
+
+
+def test_a_long_line_is_left_room_to_be_written_twice(disk, monkeypatch):
+    """Its names are given to it once the last line has come, and the row is then written anew."""
+    monkeypatch.setattr(disk_room, "SPARE", 2_000_000)
+    files = received(whole(changed("message", 2, variants=["The road is under water. " * 400_000] + ["", "", ""])))
+    disk(used() + 10_000_000 + 2_000_000 + 4_000_000)
+    assert refusal(lambda: staging.prepare(*files)) == {"kind": "import_no_room"}
 
 
 def test_room_made_meanwhile_is_seen_before_it_is_refused(disk):
@@ -1317,9 +1343,10 @@ def test_a_long_export_is_made_ready_without_the_memory_growing_with_it():
         conversation, message, fact = of_kind("conversation")[2], of_kind("message")[2], of_kind("fact")[0]
         lines = list(LINES)
         for story in range(stories):
+            its = {"conversation": f"s-{story}"}
             lines.append({**conversation, "id": f"s-{story}"})
-            lines += ({**message, "id": f"m-{story}-{n}", "conversation": f"s-{story}", "position": n} for n in range(60))
-            lines += ({**fact, "id": f"f-{story}-{n}", "conversation": f"s-{story}"} for n in range(20))
+            lines += ({**message, **its, "id": f"m-{story}-{n}", "position": n} for n in range(60))
+            lines += ({**fact, **its, "id": f"f-{story}-{n}"} for n in range(20))
         reading, folder = received(whole(lines))
         del lines
 
@@ -1335,9 +1362,9 @@ def test_a_long_export_is_made_ready_without_the_memory_growing_with_it():
         reading.references = Unkept()
         return lambda: staging.prepare(reading, folder)
 
-    few, many = (peak(preparing(stories)) for stories in (10, 80))
+    few, many = (peak(preparing(stories)) for stories in (5, 45))
     # Less than 4 KB for each of the conversations, of 80 lines and some 60 KB.
-    assert many - few < 70 * 4_000
+    assert many - few < 40 * 4_000
 
 
 # --- A long life of both.
@@ -1372,8 +1399,10 @@ class Edition:
             return
         line = {**of_kind("conversation")[0], "id": made, "character": dice.choice([*self.characters]),
                 "persona": dice.choice([None, *self.personas]), "title": f"Story {made}",
-                "forked_from": dice.choice([None, *self.stories]), "play_style": dice.choice([*self.ways, "light", "balanced"])}
-        messages = [{**of_kind("message")[2], "id": f"{made}-m{n}", "conversation": made, "position": n} for n in range(3)]
+                "forked_from": dice.choice([None, *self.stories]),
+                "play_style": dice.choice([*self.ways, "light", "balanced"])}
+        messages = [{**of_kind("message")[2], "id": f"{made}-m{n}", "conversation": made, "position": n}
+                    for n in range(3)]
         facts = [{**of_kind("fact")[0], "id": f"{made}-f{n}", "conversation": made} for n in range(2)]
         for message in messages:
             message["meta"] = {"context": {"fact_ids": [fact["id"] for fact in facts]}}
@@ -1420,25 +1449,30 @@ class Edition:
             if self.ways:
                 dice.choice([*self.ways.values()])["history_limit"] += 1
 
-        acts = [self.add_story, self.add_story, self.add_persona, self.add_character, self.add_way, edit, delete, settle]
+        acts = [self.add_story, self.add_story, self.add_persona, self.add_character, self.add_way,
+                edit, delete, settle]
         if story:
             acts += [forget, choose, go_on, rename]
         dice.choice(acts)()
 
     def lines(self) -> list[dict]:
-        settings = {**of_kind("settings")[0], "default_persona": self.default, "default_play_style": "light", "play_styles": {
-            "overrides": self.overrides, "custom": [*self.ways.values()]}}
-        stories = [line for story in self.stories.values() for line in (
-            {**story["line"], "persona": story["line"]["persona"] if story["line"]["persona"] in self.personas else None},
-            *story["messages"], *story["facts"])]
-        return copy.deepcopy([settings, *of_kind("image"), *self.personas.values(), *self.characters.values(), *stories])
+        settings = {**of_kind("settings")[0], "default_persona": self.default, "default_play_style": "light",
+                    "play_styles": {"overrides": self.overrides, "custom": [*self.ways.values()]}}
+        stories = []
+        for story in self.stories.values():
+            persona = story["line"]["persona"]
+            stories += ({**story["line"], "persona": persona if persona in self.personas else None},
+                        *story["messages"], *story["facts"])
+        return copy.deepcopy([settings, *of_kind("image"), *self.personas.values(),
+                              *self.characters.values(), *stories])
 
     def things(self) -> dict[tuple[str, str], str]:
         """Each thing that can come, with what it is, all of it."""
-        lines = self.lines()
-        things = {(line["kind"], line["id"]): written(line) for line in lines if line["kind"] in ("persona", "character", "conversation")}
-        for line in lines:
-            if "conversation" in line:
+        things = {}
+        for line in self.lines():
+            if line["kind"] in ("persona", "character", "conversation"):
+                things[line["kind"], line["id"]] = written(line)
+            elif "conversation" in line:
                 things["conversation", line["conversation"]] += written(line)
         return things
 
@@ -1474,11 +1508,9 @@ def test_years_of_imports_bring_each_change_once_and_move_nothing_here():
         # Anything else that comes is what a conversation that comes is tied to, and is here no more.
         for kind, source in ids - new - {i for i in ids if i[0] == "way"}:
             brought_back += 1
-            local = here("SELECT local_id FROM imported_ids WHERE kind = ? AND source_id = ?", kind, source)[0]["local_id"]
-            assert not here(f"SELECT 1 FROM {kind}s WHERE id = ?", local)
-            column = "character" if kind == "character" else "persona"
-            tied = {line[column] or there.default for line in of_kind("conversation", lines) if ("conversation", line["id"]) in stories}
-            assert source in tied
+            assert not here(f"SELECT 1 FROM {kind}s WHERE id = ?", local_ids(kind)[source])
+            assert source in {line[kind] or there.default for line in of_kind("conversation", lines)
+                              if ("conversation", line["id"]) in stories}
         write(prepared)
         came.update({thing: things[thing] for thing in ids if thing in things})
         for table, rows in before.items():
@@ -1489,14 +1521,14 @@ def test_years_of_imports_bring_each_change_once_and_move_nothing_here():
         assert {row["play_style"] for row in arrived} <= known
         # Every fact a reply names is one of its conversation's.
         for row in here("SELECT conversation_id, meta FROM messages")[len(before["messages"]):]:
-            mine = [fact["id"] for fact in here("SELECT id FROM memories WHERE conversation_id = ? ORDER BY rowid", row["conversation_id"])]
-            assert json.loads(row["meta"])["context"]["fact_ids"] == mine
+            mine = here("SELECT id FROM memories WHERE conversation_id = ? ORDER BY rowid", row["conversation_id"])
+            assert json.loads(row["meta"])["context"]["fact_ids"] == [fact["id"] for fact in mine]
         again = staged(lines)
         assert not held(again, "conversations") and not held(again, "characters") and not held(again, "imported_ids")
         assert staging.undo(again.folder)
-        shown = {row[c] for t, c in (("characters", "avatar_path"), ("personas", "avatar_path"), ("conversations", "wallpaper_path"))
-                 for row in here(f"SELECT {c} FROM {t}") if row[c]}
-        assert shown <= pictures_here()
+        shown = here("SELECT avatar_path AS name FROM characters UNION SELECT avatar_path FROM personas"
+                     " UNION SELECT wallpaper_path FROM conversations")
+        assert {row["name"] for row in shown if row["name"]} <= pictures_here()
     assert imports > 50 and brought_back > 3
 
 

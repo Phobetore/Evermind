@@ -251,14 +251,18 @@ class _Staging:
 
     def prepared(self, labels: dict[str, str]) -> Prepared:
         self._open()
+        longest = 0
         with contextlib.closing(self.reading.lines()) as lines:
             for line, held in lines:
+                longest = max(longest, self.reading.size)
                 self.room.take(self.reading.size)
                 try:
                     getattr(self, f"_{line.kind}")(line, held)
                 except sqlite3.DataError:
                     raise self.reading.unkept(held) from None
         self.header = self.reading.header
+        # A row that changes is written again beside itself, before its place is free for the next.
+        self.room.take(longest)
         self._know()
         self._choose()
         self._play(labels)
