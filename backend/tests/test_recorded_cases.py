@@ -10,6 +10,7 @@ import math
 import tempfile
 import unicodedata
 from dataclasses import asdict
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -33,11 +34,13 @@ from app.prompting import (
 )
 from app.prompting.memory_changes import plan_consolidation, plan_memory_changes
 from app.providers import base
+from app.repositories import calls as calls_repo
 from app.repositories import characters as characters_repo
 from app.repositories import conversations as conversations_repo
 from app.repositories import memories as memories_repo
 from app.repositories import personas as personas_repo
 from app.routers import library as library_router
+from app.routers import spending as spending_router
 from app.services import (
     ai_call,
     backdrop,
@@ -49,6 +52,7 @@ from app.services import (
     llm_json,
     memory_service,
     message_search,
+    periods,
     turns,
 )
 from app.services.outlook import reading
@@ -479,6 +483,78 @@ def card_save(stored, request):
     return asyncio.run(run_it())
 
 
+# What the calls of a period add up to: the routes of Spending themselves, on the calls of a case.
+
+def spending_period(first, last, tz, since):
+    """The local days a period covers, those of each of its bars and those before it. The browser
+    edition adds up by days: each call keeps the one it was made on."""
+    where = periods.zone(tz, None)
+    period = periods.period(first and date.fromisoformat(first), date.fromisoformat(last), where,
+                            since)
+
+    def days(lo, hi):  # hi is left out: the last day is the one of the instant before it
+        ends = datetime.fromisoformat(lo), datetime.fromisoformat(hi) - timedelta(milliseconds=1)
+        return [end.astimezone(where).date().isoformat() for end in ends]
+
+    return {"covers": days(period.lo, period.hi), "days": period.days, "step": period.step,
+            "previous": period.previous and days(*period.previous),
+            "buckets": [[start, *days(lo, hi)] for start, lo, hi in period.buckets]}
+
+
+async def _put(db, table, row):
+    await db.execute(f"INSERT INTO {table} ({', '.join(row)})"
+                     f" VALUES ({', '.join('?' for _ in row)})", tuple(row.values()))
+
+
+async def _fill_with_calls(db, like, rows, things, settings):
+    """``rows``: what each call says otherwise than ``like``; a column neither names is as the
+    table leaves it. ``things``: what still exists, by id. ``settings``: what the update noted."""
+    for n, row in enumerate(rows):
+        await _put(db, "calls", {"id": f"call-{n}", **like, **row})
+    dates = {"created_at": "", "updated_at": ""}
+    for key, row in things.get("characters", {}).items():
+        await _put(db, "characters", {"id": key, **row, **dates})
+    for key, row in things.get("conversations", {}).items():
+        await _put(db, "conversations", {"id": key, **row, **dates})
+    for key, row in things.get("models", {}).items():
+        await _put(db, "connections", {"id": f"service of {key}", "name": row["service_name"],
+                                       "provider": "openai-compatible", "base_url": "", **dates})
+        await _put(db, "models", {"id": key, "connection_id": f"service of {key}",
+                                  "name": row["name"], **dates})
+    await db.execute("DELETE FROM settings WHERE key = 'spending_since'")
+    for key, value in settings.items():
+        await _put(db, "settings", {"key": key, "value": json.dumps(value)})
+
+
+def _spending(ask, like, rows, things, settings, now, listed=calls_repo.LISTED):
+    """What ``ask`` answers on those calls, at ``now``, its lists cut at ``listed`` lines."""
+    def today(where):
+        return datetime.fromisoformat(now).astimezone(where).date()
+
+    async def run_it():
+        async with aiosqlite.connect(":memory:") as db:
+            await _migrated(db)
+            await _fill_with_calls(db, like, rows, things, settings)
+            # The length of a list is read when a query is made, and as the default of two functions.
+            with (patch.object(calls_repo, "instant", lambda: now),
+                  patch.object(periods, "today", today),
+                  patch.object(calls_repo, "LISTED", listed),
+                  patch.object(calls_repo._split, "__defaults__", (listed,)),
+                  patch.object(calls_repo._cards, "__defaults__", (calls_repo.OF_MODEL, listed))):
+                return await ask(db)
+    return asyncio.run(run_it())
+
+
+def spending_summary(like, rows, things, settings, first, last, tz, model, now, listed):
+    return _spending(lambda db: spending_router.summary(first, last, tz, None, model, db),
+                     like, rows, things, settings, now, listed)
+
+
+def spending_total(like, rows, model, card, conversation, days, tz, now):
+    return _spending(lambda db: spending_router.total(model, card, conversation, days, tz, None, db),
+                     like, rows, {}, {}, now)
+
+
 def library_order(filenames):
     with tempfile.TemporaryDirectory() as folder:
         for name in filenames:
@@ -530,6 +606,7 @@ FUNCTIONS = {f.__name__: f for f in (
     learning.next_ratio, is_too_long, learning.too_long_figures, learning.reply_takes_the_room,
     learning.lesson, ai_call.margin_for, ai_call.thinking_allowance, ai_call.reply_averages,
     call_outcome, call_tokens, call_pricing, call_money, call_cost, call_cut,
+    spending_period, spending_summary, spending_total,
 )}
 FILES = sorted(CASES_DIR.glob("*.json"))
 

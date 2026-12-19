@@ -13,6 +13,8 @@ import { checkedFact, factCount, factOrder } from "./memories";
 import { CONTEXT_MARGIN, unwritten } from "./model";
 import * as pass from "./pass";
 import { checkedPersona, personaOrder } from "./personas";
+import * as rules from "./spendingRules";
+import { ENERGY, type Line } from "./spendLines";
 import { checkedWay, overridesField } from "./ways";
 import { WholeCharacters } from "./whole";
 
@@ -23,7 +25,7 @@ import { WholeCharacters } from "./whole";
  *  out the same ones (src/engine/cases.test.ts). */
 const PLAYED_BY_THE_PAGE = [
   "input_refusals.json", "list_orders.json", "branches.json", "card_saves.json", "memory_rules.json", "learning_rules.json",
-  "calls_rules.json",
+  "calls_rules.json", "spending.json",
 ];
 
 /** The functions of other files played here too: how a model's text is made whole and why an
@@ -95,6 +97,41 @@ const sortedIds = <T extends { id: string }>(rows: T[], order: (a: T, b: T) => n
 const figures = (some: unknown): callRules.CallFigures =>
   ({ usage: {}, usage_final: false, chars_out: 0, thought_chars: 0, sent: false, cut: false, ...(some as object) });
 
+/** The calls of a case as this edition keeps them, each of the day it was in that zone: what a row says
+ *  otherwise than `like`; a column neither names is as the server's table leaves it. */
+const linesOf = (i: Record<string, unknown>): Line[] =>
+  (i.rows as Partial<Line>[]).map((row, n) => {
+    const line = {
+      id: `call-${n}`, started_at: "", server_at: null, ended_at: null, purpose: "reply", attempt: 0, outcome: "running",
+      conversation_id: null, conversation_title: null, card_id: null, card_name: null, card_kind: null, job_id: null, message_id: null,
+      variant: null, model_id: "", model_name: null, model_asked: "", model_served: null, tokens_in: 0, tokens_out: 0,
+      tokens_reasoning: null, tokens_source: "estimated", price_in: null, price_out: null, price_source: null, cost: null, cost_source: "none",
+      currency: ENERGY, cut: false, usage_raw: null, ...(i.like as Partial<Line>), ...row,
+    } as const;
+    return { ...line, day: rules.dayOf(line.started_at, i.tz as string) } as Line;
+  });
+
+const thingsOf = (things: Record<string, Record<string, unknown>>) => {
+  const of = (kind: string) => new Map(Object.entries(things[kind] ?? {}));
+  return { characters: of("characters"), conversations: of("conversations"), models: of("models") } as rules.Things;
+};
+
+/** An amount is the server's in its own currency. */
+const inDollars = <T extends { currency: string }>(answer: T) => ({ ...answer, currency: answer.currency === ENERGY ? "USD" : answer.currency });
+
+function spendingPeriod(first: string | null, last: string, since: rules.Since) {
+  const { covers, days, previous, step, buckets } = rules.periodOf(first, last, since);
+  return { covers, days, previous, step, buckets };
+}
+
+function spendingSummary(i: Record<string, unknown>) {
+  const lines = linesOf(i);
+  const noted = (i.settings as { spending_since?: string }).spending_since ?? null;
+  const since = rules.sinceOf(lines, noted, i.now as string, i.tz as string);
+  const period = rules.periodOf(i.first as string | null, i.last as string, since);
+  return inDollars(rules.summaryOf(lines, thingsOf(i.things as Parameters<typeof thingsOf>[0]), period, i.model as string | null, i.listed as number));
+}
+
 const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
   input_refusal: (i) => refusalOf(i.model as string, i.body),
   cards_order: (i) => sortedIds((i.cards as Rows).map((c) => ({ ...c, name: "C" })), cardOrder),
@@ -161,6 +198,15 @@ const ADAPTERS: Record<string, (input: Record<string, unknown>) => unknown> = {
     { outcome: i.outcome as callRules.Outcome, local: i.local as boolean },
   ),
   call_cut: (i) => callRules.cutOf(i.stop as string | null),
+  spending_period: (i) => spendingPeriod(
+    i.first as string | null, i.last as string, { at: i.since as string, day: rules.dayOf(i.since as string, i.tz as string) },
+  ),
+  spending_summary: spendingSummary,
+  spending_total: (i) => inDollars(rules.totalOf(linesOf(i), {
+    model: (i.model ?? undefined) as string | undefined, card: (i.card ?? undefined) as string | undefined,
+    conversation: (i.conversation ?? undefined) as string | undefined, days: i.days === "30" ? 30 : "all",
+    today: rules.dayOf(i.now as string, i.tz as string),
+  })),
 };
 
 const casesOf = (name: string) =>
