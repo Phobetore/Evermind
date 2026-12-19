@@ -1215,6 +1215,7 @@
     "calls_one": "1 Aufruf",
     "freeCalls": "und {count:grouped} Aufrufe an kostenlose KIs",
     "freeCalls_one": "und 1 Aufruf an eine kostenlose KI",
+    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} Aufrufe ohne Preis",
       "withUnpriced_one": "{money} + 1 Aufruf ohne Preis",

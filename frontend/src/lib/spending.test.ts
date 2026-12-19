@@ -5,6 +5,7 @@ import {
   servicesOf, spendingShown, zoneOfDevice,
 } from "./spending";
 import { dayMonth } from "./utils";
+import { ENERGY } from "@/data/anna/spendLines";
 
 // Every day here is a day in Paris, set before anything reads a date: the clocks go back there on
 // 25 October 2026, and a call at 23:30 is the next day in UTC.
@@ -96,6 +97,14 @@ describe("the row rule", () => {
     expect(amountText(1234.5, "USD", "en", en)).toBe("$1,234.50");
     expect(amountText(0.1, "USD", "en", en)).toBe("$0.10");
     expect(amountText(0, "USD", "en", en)).toBe("$0");
+  });
+
+  test("an amount of Energy is written in Energy, never as a currency, by the same figures", () => {
+    const said = (cost: number, locale: string, t = en) => amountText(cost, ENERGY, locale, t);
+    expect([18.424, 1234.5, 0.1, 0, 0.0324].map((cost) => said(cost, "en")))
+      .toEqual(["18.42", "1,234.50", "0.10", "0", "0.032"].map((amount) => `${amount}${NBSP}Energy`));
+    expect([0.303354, 0.00004].map((cost) => said(cost, "fr", fr))).toEqual([`0,30${NBSP}Energy`, `moins de 0,0001${NBSP}Energy`]);
+    expect(moneyText({ cost: 2, unpriced: 0, currency: ENERGY }, "total", "fr", fr)).toBe(`2,00${NBSP}Energy`);
   });
 
   test("under ten cents, two significant figures: what a cheap model really cost", () => {

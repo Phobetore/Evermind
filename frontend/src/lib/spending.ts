@@ -75,6 +75,9 @@ export function keepPeriod(per: Period): void {
 /** What a line or a total holds: money, and the calls that read something with no price for it. */
 export interface Money { cost: number; unpriced: number; currency: string }
 
+/** The unit of the browser edition's amounts, which is no currency. */
+const ENERGY = "energy";
+
 const formats = new Map<string, Intl.NumberFormat>();
 
 function format(locale: string, currency: string, decimals: number): Intl.NumberFormat {
@@ -83,12 +86,18 @@ function format(locale: string, currency: string, decimals: number): Intl.Number
   if (!made) {
     // The sign alone, "$", as every price of the interface writes it (lib/money.ts).
     made = new Intl.NumberFormat(locale, {
-      style: "currency", currency, currencyDisplay: "narrowSymbol",
+      ...(currency === ENERGY ? {} : { style: "currency", currency, currencyDisplay: "narrowSymbol" }),
       minimumFractionDigits: decimals, maximumFractionDigits: decimals,
     });
     formats.set(key, made);
   }
   return made;
+}
+
+/** A number of a unit: a currency by its sign, Energy by its name. */
+function written(amount: number, currency: string, decimals: number, locale: string, t: T): string {
+  const said = format(locale, currency, decimals).format(amount);
+  return currency === ENERGY ? t("spending.energy", { amount: said }) : said;
 }
 
 /** From ten cents an amount is said to the cent. */
@@ -100,11 +109,11 @@ const LEAST_SAID = 0.0001;
  *  written (lib/money.ts): a cheap model's replies are "0.0042", not all "less than 0.01". Nothing
  *  at all has no cents to show. */
 export function amountText(cost: number, currency: string, locale: string, t: T): string {
-  if (!(cost > 0)) return format(locale, currency, 0).format(0);
-  if (cost < LEAST_SAID) return t("spending.money.under", { money: format(locale, currency, 4).format(LEAST_SAID) });
-  if (cost >= TO_THE_CENT) return format(locale, currency, 2).format(cost);
+  if (!(cost > 0)) return written(0, currency, 0, locale, t);
+  if (cost < LEAST_SAID) return t("spending.money.under", { money: written(LEAST_SAID, currency, 4, locale, t) });
+  if (cost >= TO_THE_CENT) return written(cost, currency, 2, locale, t);
   const { rounded, decimals } = twoFigures(cost);
-  return format(locale, currency, decimals).format(rounded);
+  return written(rounded, currency, decimals, locale, t);
 }
 
 /** The amount of a line or a total, with the calls it could not price; never zero for calls that

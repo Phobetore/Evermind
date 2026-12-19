@@ -1215,6 +1215,7 @@
     "calls_one": "1 appel",
     "freeCalls": "et {count:grouped} appels à des IA gratuites",
     "freeCalls_one": "et 1 appel à une IA gratuite",
+    "energy": "{amount}\u00a0Energy",
     "money": {
       "withUnpriced": "{money} + {count:grouped} appels sans prix",
       "withUnpriced_one": "{money} + 1 appel sans prix",
