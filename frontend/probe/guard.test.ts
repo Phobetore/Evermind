@@ -19,11 +19,12 @@ const listing = (remainingCU: number | undefined, more: Catalog["models"] = []):
   ...(remainingCU === undefined ? {} : { quota: { remainingCU } }),
 });
 
-/** A window of the edition on a fake host, the probe's guard loaded in it, and every call it made. */
-async function opened(remainingCU: number | undefined = 1_000) {
+/** A window of the edition on a fake host, the probe's guard loaded in it, and every call it made.
+ *  `remainingCU` null: a host that says no balance. */
+async function opened(remainingCU: number | null = 1_000) {
   vi.spyOn(console, "info").mockImplementation(() => {});
   const store = new FakeStore();
-  store.model.setCatalog(listing(remainingCU));
+  store.model.setCatalog(listing(remainingCU ?? undefined));
   const { host } = await openWindow(store);
   const calls: { call: Call; key: string }[] = [];
   host.beforeCall = (call, key) => void calls.push({ call, key });
@@ -249,6 +250,39 @@ describe("what leaves", () => {
     balance(undefined);
     expect(await guard.balanceNow()).toBe(500);
     expect((await guard.ask(step)).verdict).toMatchObject({ go: false, why: "ceiling", spent: 500 });
+  });
+
+  test("a balance typed by hand is good for one step: the next waits for a balance typed again", async () => {
+    const { guard, sent } = await opened(null);
+    guard.typeBalance(1_000);
+    await guard.setCeiling(60);
+    const step = asking("stand-in", [{ model: "m", input: 10_000, maxTokens: 1_000 }]);
+    const first = await guard.confirm(await guard.ask(step));
+    expect(first).toMatchObject({ verdict: { go: true, balance: 1_000 }, after: null });
+    expect(await guard.balances()).toEqual({ said: null, typed: null });
+    // Under the ceiling still, but what the first spent is not known: nothing goes.
+    expect((await guard.ask(step)).verdict).toMatchObject({ go: false, why: "no balance" });
+    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
+    // Read again on the platform's console: what was spent is the gap from the start.
+    guard.typeBalance(975);
+    expect((await guard.ask(step)).verdict).toMatchObject({ go: true, spent: 25, balance: 975 });
+    // A step that fails spends its typed balance all the same.
+    const failing = { ...step, run: async () => Promise.reject(new Error("The host broke off.")) };
+    await expect(guard.confirm(await guard.ask(failing))).rejects.toThrow("The host broke off.");
+    expect((await guard.ask(step)).verdict).toMatchObject({ go: false, why: "no balance" });
+    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 1 });
+    // And a step that failed lets the next one go.
+    guard.typeBalance(975);
+    await expect(guard.confirm(await guard.ask(step))).resolves.toMatchObject({ verdict: { go: true, spent: 25 } });
+    expect(sent()).toEqual({ ...NOTHING_SENT, completions: 2 });
+  });
+
+  test("a balance the host says leaves a typed one where it was", async () => {
+    const { guard } = await opened(1_000);
+    guard.typeBalance(500);
+    await guard.setCeiling(60);
+    await guard.confirm(await guard.ask(asking("stand-in", [{ model: "m", input: 10_000, maxTokens: 1_000 }])));
+    expect(await guard.balances()).toEqual({ said: 1_000, typed: 500 });
   });
 
   test("only quotaShape may pass the ceiling, and only above 1.5 times the balance", async () => {

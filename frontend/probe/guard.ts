@@ -44,7 +44,7 @@ export type ModelStep = {
   run: (host: AnnaHost, judged: Judged) => Promise<Record<string, unknown>>;
 };
 
-export type Refusal = "no model" | "unpriced" | "no balance" | "no ceiling" | "ceiling" | "floor" | "not asked" | "changed";
+export type Refusal = "no model" | "unpriced" | "no balance" | "no ceiling" | "ceiling" | "floor" | "not asked" | "changed" | "busy";
 export type Verdict =
   | { go: true; worst: number; shown: number; balance: number; spent: number; past: boolean }
   | { go: false; why: Refusal; worst: number | null; balance: number | null; spent: number | null };
@@ -69,17 +69,21 @@ export function worstOf(catalog: Catalog, spends: Spend[]): number | null {
   return total * MARGIN;
 }
 
-/** Typed on the page, read on the platform's console: stands in for a balance the host does not say. */
+/** Typed on the page, read on the platform's console: stands in for a balance the host does not say,
+ *  for one model step only. It never moves by itself, so a second step judged on it would count
+ *  nothing of what the first spent. */
 let typed: number | null = null;
 
 export function typeBalance(balance: number | null): void {
   typed = balance !== null && Number.isFinite(balance) && balance >= 0 ? balance : null;
 }
 
-/** The list of models and the balance, read now: never a list kept from before. */
-async function read(host: AnnaHost): Promise<{ catalog: Catalog; balance: number | null }> {
+/** The list of models and the balance, read now: never a list kept from before. `typed`: the
+ *  balance is the one typed, the host saying none. */
+async function read(host: AnnaHost): Promise<{ catalog: Catalog; balance: number | null; typed: boolean }> {
   const catalog = await host.llm.catalog();
-  return { catalog, balance: amount(catalog.quota?.remainingCU) ?? typed };
+  const said = amount(catalog.quota?.remainingCU);
+  return { catalog, balance: said ?? typed, typed: said === null && typed !== null };
 }
 
 export async function balanceNow(): Promise<number | null> {
@@ -110,8 +114,8 @@ export async function setCeiling(ceiling: number): Promise<Budget | null> {
   return set;
 }
 
-async function judge(host: AnnaHost, step: ModelStep, input?: string): Promise<{ verdict: Verdict; judged?: Judged }> {
-  const { catalog, balance } = await read(host);
+async function judge(host: AnnaHost, step: ModelStep, input?: string): Promise<{ verdict: Verdict; judged?: Judged; typed?: boolean }> {
+  const { catalog, balance, typed: onTyped } = await read(host);
   const spends = callsOf(step.spends, catalog, input);
   const worst = spends === null ? null : worstOf(catalog, spends);
   const refused = (why: Refusal, spent: number | null = null) => ({ verdict: { go: false as const, why, worst, balance, spent } });
@@ -127,6 +131,7 @@ async function judge(host: AnnaHost, step: ModelStep, input?: string): Promise<{
   const go = (shown: number) => ({
     verdict: { go: true as const, worst, shown, balance, spent, past },
     judged: { catalog, spends, ...(input === undefined ? {} : { input }), past },
+    typed: onTyped,
   });
   // Within 1.5 times the balance the host could take it to the model: it is not run, so nothing is
   // priced, and it says it skipped.
@@ -162,21 +167,34 @@ export async function ask(step: ModelStep, input?: string): Promise<Asked> {
   return asked;
 }
 
+/** A model step between its Confirm and the balance read after its run. What it spends shows in the
+ *  balance only once it is over: a second step judged meanwhile would count none of it. */
+let running = false;
+
 /** The second click: judged again on the balance read just before, then run, then the balance read
  *  again. Only what `ask` allowed, once, and only the calls it priced at no more than it showed: a
- *  list that changed in between could pick another model, or price the same one higher. */
+ *  list that changed in between could pick another model, or price the same one higher. One step at
+ *  a time; a balance typed by hand is spent by the step it lets run, whether it ends well or not. */
 export async function confirm(asked: Asked): Promise<{ verdict: Verdict; result?: Record<string, unknown>; after?: number | null }> {
   const priced = allowed.get(asked);
   allowed.delete(asked);
   if (!priced) {
     return { verdict: { go: false, why: "not asked", worst: null, balance: null, spent: null } };
   }
-  const host = await connect();
-  const { verdict, judged } = await judge(host, asked.step, asked.input);
-  if (!verdict.go || !judged) return { verdict };
-  if (!unchanged(priced, judged, verdict.shown)) {
-    return { verdict: { go: false, why: "changed", worst: verdict.worst, balance: verdict.balance, spent: verdict.spent } };
+  // Taken before anything is awaited: two Confirms pressed together cannot both find it free.
+  if (running) return { verdict: { go: false, why: "busy", worst: null, balance: null, spent: null } };
+  running = true;
+  try {
+    const host = await connect();
+    const { verdict, judged, typed: onTyped } = await judge(host, asked.step, asked.input);
+    if (!verdict.go || !judged) return { verdict };
+    if (!unchanged(priced, judged, verdict.shown)) {
+      return { verdict: { go: false, why: "changed", worst: verdict.worst, balance: verdict.balance, spent: verdict.spent } };
+    }
+    if (onTyped) typed = null;
+    const result = await asked.step.run(host, judged);
+    return { verdict, result, after: (await read(host)).balance };
+  } finally {
+    running = false;
   }
-  const result = await asked.step.run(host, judged);
-  return { verdict, result, after: (await read(host)).balance };
 }

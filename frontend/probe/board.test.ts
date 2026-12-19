@@ -129,6 +129,43 @@ describe("the board", () => {
     expect(typed).toEqual(["fake-free"]);
   });
 
+  test("one model step at a time: a Confirm while another step runs is refused, and the ceiling holds", async () => {
+    const { store, Board, baseSteps, records } = await opened();
+    // A host that takes what a call cost only once the call is over.
+    let left = 1_000;
+    const priced = () => store.model.setCatalog({
+      models: [{ modelName: "m", pricing: { unit: "per_million_tokens", inputCU: 1_000, outputCU: 10_000 } }],
+      quota: { remainingCU: left },
+    });
+    priced();
+    // 10,000 sent and 1,600 written: 26, times 1.5, 39 each; two would pass a ceiling of 60.
+    const measure = (name: string) => ({
+      name,
+      spends: [{ model: "m", input: 10_000, maxTokens: 1_600 }],
+      run: async (host: AnnaHost) => {
+        await host.llm.complete({ messages: [{ role: "user", content: "Hi" }], maxTokens: 1_600 }, null);
+        left -= 39;
+        priced();
+        return {};
+      },
+    });
+    const board = new Board([...baseSteps(), measure("one"), measure("two")], () => {});
+    await board.press("Set ceiling", "60");
+    await board.press("Set ceiling", "60");
+    await board.press("one");
+    await board.press("two");
+    expect([named(board, "one")?.state, named(board, "two")?.state]).toEqual(["confirm", "confirm"]);
+    await Promise.all([board.press("one"), board.press("two")]);
+    expect(store.model.completions).toHaveLength(1);
+    expect([named(board, "one")?.state, named(board, "two")?.state]).toEqual(["done", "failed"]);
+    expect(records().findLast((r) => r.step === "two")).toMatchObject({ state: "refused", why: "busy" });
+    // Once the first is over, the second is judged on what it spent, and refused.
+    await board.press("two");
+    expect(records().findLast((r) => r.step === "two")).toMatchObject({ state: "refused", why: "ceiling", spent: 39 });
+    expect(store.model.completions).toHaveLength(1);
+    expect(1_000 - left).toBeLessThanOrEqual(60);
+  });
+
   test("a refused step fails, sends nothing, and says why in the console only", async () => {
     const { store, Board, baseSteps, records } = await opened();
     const measure = {
