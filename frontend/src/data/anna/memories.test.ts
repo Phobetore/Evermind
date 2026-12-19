@@ -1842,4 +1842,45 @@ describe("what a memory owes its story, by what it read", () => {
     expect(memoryDue({ edits: [{ n: 1, p: 8 }], edit_n: 1 }, memory)).toEqual({ to: 7, seen: 1 });
     expect(memoryDue({ edits: [{ n: 1, p: 11 }], edit_n: 1 }, memory)).toBeNull();
   });
+
+  test("a change noted by hand that is none tells nothing, and does not stop the reading", () => {
+    const memory: StoredMemory = { ...empty(), position: 10 };
+    const noted = (...edits: unknown[]) => memoryDue({ edits: edits as { n: number; p: number }[], edit_n: 1 }, memory);
+    expect(noted(null, { n: 1, p: 8 })).toEqual({ to: 7, seen: 1 });
+    // None left that says where: back to the start, as for a list that lost its last.
+    expect(noted(null)).toEqual({ to: -1, seen: 1 });
+  });
+});
+
+describe("a memory read in passing", () => {
+  test("leaves in the page the texts and the slices that were there, and none of its own", async () => {
+    const c = await scene(16);
+    await c.pass(8, "To 8.");
+    await c.w.memories.changeMemory(ID, async (now) => ({
+      memory: {
+        ...now, facts: Array.from({ length: 100 }, (_, n): StoredFact => ({
+          id: newId(), content: `${n}:`.padEnd(300, "f"), source_position: 2, is_pinned: false, source: "auto", created_at: newDate(),
+          previous_content: null, corrected_at: null,
+        })),
+      },
+    }));
+    const w = await windowOn(c.store);
+    const read = async () => {
+      const { memory } = (await w.memories.readMemory(ID))!;
+      await w.memories.textsOf(ID, memory.rows);
+    };
+    const asked = () => w.calls.splice(0).filter((call) => call.call === "get").map((call) => call.key.split("/")[0]);
+    for (let again = 0; again < 2; again++) {
+      await w.memories.inPassing(ID, read);
+      expect(asked().slice(-3)).toEqual(["f", "ff", "fs"]);
+    }
+    // What a write in passing puts there goes as well.
+    await w.memories.inPassing(ID, () => w.memories.rewind(ID, 4));
+    asked();
+    await read();
+    expect(asked()).toEqual(["f", "ff"]);
+    await w.memories.inPassing(ID, read);
+    await read();
+    expect(asked()).toEqual(["f", "f"]);
+  });
 });

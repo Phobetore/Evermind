@@ -214,7 +214,7 @@ export function memoryDue(story: Edits, memory: StoredMemory): { to: number | nu
   const seen = memory.edits_seen || 0;
   const n = story.edit_n || 0;
   if (n <= seen) return null;
-  const edits = Array.isArray(story.edits) ? story.edits : [];
+  const edits = (Array.isArray(story.edits) ? story.edits : []).filter(isObject) as NonNullable<Edits["edits"]>;
   const unseen = edits.filter((e) => e.n > seen);
   // An unread change that left the list, or a list that does not end on the last change (a root
   // damaged): where it was is not known, and the memory goes back to the start.
@@ -361,11 +361,11 @@ const textCache = new Map<string, Leaf>();
  *  a line that is theirs, as the server's update to 3.10 found it. */
 const lineFrom = (leaf: Leaf, row: Row): Line => ({ text: leaf.text, own: leaf.own ?? (row.t !== 0 ? leaf.text : "") });
 
-async function textAt(id: string, row: Row): Promise<Line | undefined> {
+async function textAt(id: string, row: Row, asking?: Asking): Promise<Line | undefined> {
   const key = keys.summary(id, row.p, row.k);
   const known = textCache.get(key);
   if (known !== undefined) return lineFrom(known, row);
-  const got = await kv.read<{ text?: unknown; own?: unknown }>(key);
+  const got = await kv.read<{ text?: unknown; own?: unknown }>(key, asking);
   if (!got || typeof got.value.text !== "string") return undefined;
   const leaf: Leaf = { text: got.value.text, ...(typeof got.value.own === "string" ? { own: got.value.own } : {}) };
   textCache.set(key, leaf);
@@ -374,11 +374,11 @@ async function textAt(id: string, row: Row): Promise<Line | undefined> {
 
 /** The texts of `rows`, by batches at the measured rate, until a batch holds one that `stop`
  *  accepts (all of them without `stop`). A line whose leaf is gone has no text. */
-async function textsOf(id: string, rows: Row[], stop?: (text: string) => boolean): Promise<Map<Row, Line>> {
+export async function textsOf(id: string, rows: Row[], stop?: (text: string) => boolean, asking?: Asking): Promise<Map<Row, Line>> {
   const out = new Map<Row, Line>();
   for (let i = 0; i < rows.length; i += 40) {
     const batch = rows.slice(i, i + 40);
-    const got = await kv.inBatches(batch.map((row) => () => textAt(id, row)));
+    const got = await kv.inBatches(batch.map((row) => () => textAt(id, row, asking)));
     batch.forEach((row, j) => {
       if (got[j] !== undefined) out.set(row, got[j]);
     });
@@ -458,15 +458,29 @@ async function wholeOf(id: string, root: StoredMemory, asking?: Asking): Promise
 }
 
 /** The whole memory of a conversation, its slices read, or null when it has none. `listed`: the
- *  root by a listing when it has not changed. A slice gone leaves only what the root holds (`lost`). */
-export async function readMemory(id: string, asking?: Asking, options: { listed?: boolean } = {}): Promise<{
+ *  root by a listing when it has not changed. `passing`: the root as `kv.read` has it. A slice gone
+ *  leaves only what the root holds (`lost`). */
+export async function readMemory(id: string, asking?: Asking, options: { listed?: boolean; passing?: boolean } = {}): Promise<{
   memory: StoredMemory; root: StoredMemory; lost: boolean;
 } | null> {
-  const got = options.listed ? await kv.readListed<StoredMemory>(keys.memory(id), asking) : await kv.read<StoredMemory>(keys.memory(id), asking);
+  const got = options.listed ? await kv.readListed<StoredMemory>(keys.memory(id), asking)
+    : await kv.read<StoredMemory>(keys.memory(id), asking, { passing: options.passing });
   if (!got) return null;
   const root = normalized(got.value);
   const whole = await wholeOf(id, root, asking);
   return { memory: whole.memory, root, lost: whole.lost };
+}
+
+/** `work` on the memory of one conversation, for a reader of every one: none of the texts and the
+ *  slices it reads or writes stays in this page's memory, but those that were there. */
+export async function inPassing<T>(id: string, work: () => Promise<T>): Promise<T> {
+  const held = (cache: Map<string, unknown>) => [...cache.keys()].filter((key) => key.split("/")[1] === id);
+  const before = new Set([...held(textCache), ...held(sliceCache)]);
+  try {
+    return await work();
+  } finally {
+    for (const cache of [textCache, sliceCache]) for (const key of held(cache)) if (!before.has(key)) cache.delete(key);
+  }
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

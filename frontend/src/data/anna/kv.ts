@@ -351,16 +351,19 @@ export function asked<T>(work: (gone: () => boolean) => Promise<T>, asking?: Ask
 }
 
 /** For the opening only, which every other call waits for. */
-export async function readBeforeOpening<T>(key: string, gone?: () => boolean): Promise<{ value: T; etag: string } | null> {
-  const kept = await rawRead(key, gone);
+export async function readBeforeOpening<T>(key: string, gone?: () => boolean, passing = false): Promise<{ value: T; etag: string } | null> {
+  const kept = await rawRead(key, gone, false, passing);
   return kept ? { value: strip(kept.value) as T, etag: kept.etag } : null;
 }
 
-/** Always asks the server. The value is frozen, and its shape checked. */
-export async function read<T>(key: string, asking?: Asking): Promise<{ value: T; etag: string } | null> {
+/** Always asks the server. The value is frozen, and its shape checked. `passing`: for a reader of
+ *  every root, as `readAt` has it. */
+export async function read<T>(
+  key: string, asking?: Asking, options: { passing?: boolean } = {},
+): Promise<{ value: T; etag: string } | null> {
   return asked(async (gone) => {
     await opened();
-    return readBeforeOpening<T>(key, gone);
+    return readBeforeOpening<T>(key, gone, options.passing);
   }, asking);
 }
 
