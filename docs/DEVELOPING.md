@@ -372,8 +372,8 @@ file of this repository and never runs in CI.
 ```
 
 `pack.mjs` writes to `integrations/anna/out/` unless given `--out`; it refuses an
-`--out` that is its own folder or one above it, or that holds the bundle it reads
-or lies inside it, before it clears anything.
+`--out` that is its own folder or one above it, that holds the bundle it reads or
+lies inside it, or that is on another disk, before it clears anything.
 
 `pack.mjs` refuses, with a sentence for each reason, a bundle the platform would
 refuse or that is not this edition's: an inline script or an `on…` attribute, a
