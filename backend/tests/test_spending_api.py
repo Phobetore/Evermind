@@ -577,6 +577,26 @@ async def test_the_export_quotes_every_cell_a_sheet_would_run(client):
     assert got["service_name"] == "'\r=1+1"
 
 
+async def test_the_export_quotes_a_cell_led_by_a_control_character_in_every_form(client):
+    # A sheet may drop a control character in front of a cell, then run what follows it.
+    put_call(conversation_title="\u0000=1+1", card_name="\u0001=1+1", model_name="\u007f+1",
+             service_name="\u001f@SUM(1)", model_asked=" =1+1", model_served="Aurore",
+             upstream="")
+    forms = (({}, ","), ({"sheet": 1, **PARIS}, ","),
+             ({"sheet": 1, "decimal": "comma", **PARIS}, ";"))
+    for params, separator in forms:
+        resp = await client.get("/api/spending/export.csv", params=params)
+        text = resp.content.decode("utf-8-sig")
+        header, line = list(csv.reader(io.StringIO(text), delimiter=separator))
+        got = dict(zip(header, line, strict=True))
+        assert (got["conversation_title"], got["card_name"], got["model_name"],
+                got["service_name"]) == (
+            "'\u0000=1+1", "'\u0001=1+1", "'\u007f+1", "'\u001f@SUM(1)"), params
+        # A leading space is not a trigger; a plain name, and an empty one, are left as they are.
+        assert (got["model_asked"], got["model_served"], got["upstream"]) == (
+            " =1+1", "Aurore", ""), params
+
+
 # The file a spreadsheet opens: three calls seeded out of order, then each file written out cell
 # by cell, quotes included, as its bytes must be.
 

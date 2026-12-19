@@ -481,8 +481,9 @@ async def total(db: aiosqlite.Connection, *, model: str | None, card: str | None
 _NOT_EXPORTED = ("usage_raw", "cut")
 # A whole call that ran into its ceiling is a reply cut short, not a whole one.
 _OUTCOME_SHOWN = "CASE WHEN outcome = 'whole' AND cut = 1 THEN 'cut' ELSE outcome END"
-# A cell a spreadsheet would run as a formula.
-_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+# A cell a spreadsheet would run as a formula: one led by one of these signs, or by any control
+# character (code below 0x20, or 0x7F), which a sheet may drop before it reads the cell.
+_FORMULA = ("=", "+", "-", "@")
 # The instants a sheet is given in the device's own time.
 _INSTANTS = ("started_at", "ended_at", "reconciled_at")
 _BATCH = 500
@@ -509,7 +510,8 @@ def _number(value: float) -> str:
 
 
 def _cell(value):
-    if isinstance(value, str) and value.startswith(_FORMULA):
+    if isinstance(value, str) and value and (
+            value[0] in _FORMULA or ord(value[0]) < 0x20 or ord(value[0]) == 0x7F):
         return "'" + value
     if isinstance(value, float):
         return _number(value)
