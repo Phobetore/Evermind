@@ -77,7 +77,7 @@ test("with the check off nothing is asked until the button is, which says what c
 
     await page.getByRole("button", { name: "Check now" }).click();
     // Told as a status, which a screen reader hears without moving to it.
-    const told = page.getByRole("status");
+    const told = page.locator("section").filter({ hasText: t("settings.about.checkHint") }).getByRole("status");
     await expect(told).toHaveText(t("settings.about.upToDate"));
     await expect(told).toBeVisible();
     expect(asked, "GitHub was asked before the button was pressed").toHaveLength(1);
