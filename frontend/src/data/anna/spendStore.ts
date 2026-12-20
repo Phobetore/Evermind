@@ -402,13 +402,30 @@ const refusedAt = new Map<string, number | null>();
  *  the date the host gave its note, later than the refusal; all the calls, or those of the days before one after this
  *  call's. */
 async function clearedSinceRefused({ day }: Line, at: number | null): Promise<boolean> {
-  if (at === null) return false;
+  const noted = at === null ? null : await notedSince(at);
+  if (!noted) return false;
+  const { since, all, part } = noted;
+  return all === since || (part?.at === since && day < part.before);
+}
+
+/** What the clears noted, when the last of them was noted later than `at` by the host's clock; null when none was. */
+async function notedSince(at: number): Promise<Noted | null> {
   const noted = await orNone(kv.read<Noted>(keys.spending), null);
   const listed = noted && (await kv.listed(keys.spending));
   const when = serverMs(listed?.updated_at ?? null);
-  if (!noted || when === null || when <= at) return false;
-  const { since, all, part } = noted.value;
-  return all === since || (part?.at === since && day < part.before);
+  return noted && when !== null && when > at ? noted.value : null;
+}
+
+/** The host's time when this page first looked for the line of a call whose end it owes, and found it nowhere; null when
+ *  that time could not be told. */
+const nowhereAt = new Map<string, number | null>();
+
+/** Whether no clear can have taken a call's line: this page found it nowhere before the last clear was noted, which
+ *  took none of it then. Not known when, it is taken as not cleared: a call the host had is never let go on a guess. */
+async function notTaken(id: string): Promise<boolean> {
+  if (!nowhereAt.has(id)) return false;
+  const at = nowhereAt.get(id)!;
+  return at === null || (await notedSince(at)) !== null;
 }
 
 /** Takes a call's line away from the key that holds it, ended or not, as a clear takes one that is over. Whether it
@@ -434,9 +451,8 @@ async function settled(id: string): Promise<Line | null> {
   const end = owed.get(id);
   if (!end) return null;
   const { line, how } = end;
-  // Refused until a clear covered it: it goes with that clear, as it would have had it landed. Found nowhere, one of
-  // this page is written as any other, as a beginning still on its way would land after it, and count; one it takes
-  // over is left so, as it is when a clear covers it since it began (wasCleared).
+  // Refused until a clear covered it: it goes with that clear where it is, as it would have had it landed. Found
+  // nowhere, it is written as any other: a beginning still on its way would land after it, and count.
   const covered = refusedAt.has(id) && (await clearedSinceRefused(line, refusedAt.get(id)!));
   if (covered && (await takeAway(line))) {
     for (const some of [landed, tried, sent, refusedAt]) some.delete(id);
@@ -446,7 +462,11 @@ async function settled(id: string): Promise<Line | null> {
     return null;
   }
   let standing = await inPlace(line, how);
-  const left = standing === null && (how.begun || (covered && how.over === true) || (await wasCleared(line, how)));
+  // A call taken over that a clear since its beginning covers is left, unless this page had found its line nowhere
+  // before that clear: the clear took none of it, and the host had it.
+  const untaken = standing === null && (await notTaken(id));
+  if (standing === null && !nowhereAt.has(id)) nowhereAt.set(id, await hostTime());
+  const left = standing === null && (how.begun || (!untaken && (await wasCleared(line, how))));
   if (!left) standing ??= await put(line, "ended", how);
   if (standing) landed.set(id, standing.key);
   else landed.delete(id);
@@ -456,6 +476,7 @@ async function settled(id: string): Promise<Line | null> {
   tried.delete(id);
   sent.delete(id);
   refusedAt.delete(id);
+  nowhereAt.delete(id);
   // Another end may have been asked for meanwhile: that one is still to be written.
   if (owed.get(id) === end) owed.delete(id);
   return standing && standing.line;

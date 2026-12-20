@@ -778,30 +778,29 @@ describe("answers lost and a storage that fails", () => {
     expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
   });
 
-  test("an end owed of a call taken over that a clear made since took is not written again, though its device's clock is hours ahead", async () => {
+  test("an end owed of a call taken over, found nowhere before a clear was made, is written once it can be: that clear took none of it", async () => {
     slowClock();
     const store = new FakeStore();
     const first = await openPage(store);
     const line = begun("a1");
-    await first.spend.begin(line);
-    await first.spend.end(over(line));
-    const page = await openPage(store, { skew: 2 * HOUR });
-    // It knows the host's time, as a page that has written anything does.
+    // Its page put nothing down that ever landed: its beginning hangs, and the page goes.
+    hang(first, "set", (key) => key.startsWith("spend/"));
+    void first.spend.begin(line);
+    await settled();
+    const page = await openPage(store);
     await page.clock.serverTime();
     let down = true;
     page.before = (call) => {
-      if (down) page.host.failNext(call, "transport");
+      if (down && call === "set") page.host.failNext(call, "transport");
     };
-    // As that page tells it: begun two hours later than the clear, by its clock.
-    let ending: Promise<Line | null> | null = page.spend.end(over({ ...line, started_at: instant(Date.now() + 2 * HOUR) }), { over: true });
+    let ending: Promise<Line | null> | null = page.spend.end(over(line), { over: true });
     void ending.then(() => (ending = null));
     while (ending) await pass(1_000);
     expect(page.spend.owes()).toBe(true);
-    await first.spend.clear(null);
+    await (await openPage(store)).spend.clear(null);
     down = false;
     await pass(25_000);
-    expect(lineIn(await kept(store), "a1")).toEqual([]);
-    expect(page.spend.owes()).toBe(false);
+    expect(lineIn(await kept(store), "a1").map(({ outcome }) => outcome)).toEqual(["whole"]);
   });
 
   test("nor does one go with a clear of the days before its own, made since, though everything was cleared before it ended", async () => {
