@@ -157,9 +157,11 @@ three windows on one fake host, operations drawn from a seed, answers lost,
 windows stopped dead, and what must hold checked at the end. It plays the replies
 too: windows send (now and then a message sent again under its id), ask for new
 versions and more of a reply, stop, open a conversation and follow its reply,
-choose a version, ask the memory to remember or condense, and have a card
-written; some replies start to repeat themselves, and some that are asked to go on
-first say their end again, with another window looking on; windows close or reload in
+choose a version, ask the memory to remember or condense, press the pen, and have a
+card written; they open Spending over a period and what a conversation has cost,
+clear it, delete with and without the name, at times on a full storage, and save a
+card after its drafts; some replies start to repeat themselves, and some that are
+asked to go on first say their end again, with another window looking on; windows close or reload in
 the middle of a reply, phones sleep, two tabs share a window, each device keeps its
 own clock, set again now and then, and odd seeds give some windows slow links. Once
 everything settled, a fresh window opens each conversation, as a person coming back
@@ -173,18 +175,21 @@ stopped, that more of a reply never says that reply's end twice, that a reply fo
 the line it answers and leaves no message before it waiting, that the list counts the
 facts each conversation's panel shows, that a search finds what the stories say, that a
 card is found by the file it was read from, and that a stop is never refused for a race.
+It checks too that each call to a model leaves one line of Spending, ended once, with
+the sums that go with it. A call can be left without one, as when its page closed before
+it could write it: the storm works out why for that call, or fails, and
+`frontend/src/data/anna/fake/books.ts` says each rule and what it lets through.
 
 `npm test` plays 100 seeds, in under a minute. Before a change to the store or to
 the replies is merged, play 5,000, with slow links on odd seeds and then with fast
-links everywhere. 5,000 seeds take about twenty-five minutes here, and a run stops
-at twenty, so each 5,000 is played in two parts of 2,500: `STORM_FROM` names the
+links everywhere. 5,000 seeds take about forty minutes here, and a run stops
+at twenty, so each 5,000 is played in four parts of 1,250: `STORM_FROM` names the
 first seed of a part.
 
 ```bash
-cd frontend && STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
-cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 npx vitest run src/data/anna/storm.test.ts
-cd frontend && STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
-cd frontend && STORM_FROM=2501 STORM_SEEDS=2500 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts
+cd frontend
+for from in 1 1251 2501 3751; do STORM_FROM=$from STORM_SEEDS=1250 npx vitest run src/data/anna/storm.test.ts; done
+for from in 1 1251 2501 3751; do STORM_FROM=$from STORM_SEEDS=1250 STORM_LINKS=fast npx vitest run src/data/anna/storm.test.ts; done
 ```
 
 A run cut at twenty minutes is no pass: it fails on "every seed asked for was
@@ -193,8 +198,10 @@ with `STORM_FROM=<seed> STORM_SEEDS=1`; the same seed always plays the same
 storm. A run of 100 seeds or more ends by saying how many conversations had a
 memory pass land between the two writes of a cut, how many replies were sent,
 taken over by another page, stopped for repeating themselves, continued after
-saying their end again or shown to another window as they said it, and how many
-passes of the memory were paid, and fails if no seed did each of these.
+saying their end again or shown to another window as they said it, how many
+passes of the memory were paid, and how many calls a clear took from Spending, and
+fails if no seed did each of these. It says beside them how many calls have no line,
+or one left running, and why, and how many were ended twice at once.
 
 ## The browser edition
 

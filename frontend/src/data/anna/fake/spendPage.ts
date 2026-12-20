@@ -48,6 +48,16 @@ export const over = (line: Line, some: Partial<Line> = {}): Line => ({
   tokens_source: "server", cost: 0.25, cost_source: "computed", ...some,
 });
 
+/** What differs between two answers of Spending: any count or word at all, and how far apart the amounts are. */
+export function apart(a: unknown, b: unknown, path = ""): { path: string; by: number }[] {
+  if (Object.is(a, b)) return [];
+  if (typeof a === "number" && typeof b === "number" && (!Number.isInteger(a) || !Number.isInteger(b))) return [{ path, by: Math.abs(a - b) }];
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) => apart((a as never)[key], (b as never)[key], `${path}.${key}`));
+  }
+  return [{ path, by: Infinity }];
+}
+
 /** What the storage holds of Spending, with no page in between: each key, its lines and its sums. */
 export async function kept(store: FakeStore): Promise<{ key: string; root: DayRoot; meta: DayMeta }[]> {
   const out: { key: string; root: DayRoot; meta: DayMeta }[] = [];

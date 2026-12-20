@@ -96,6 +96,7 @@ interface Held {
   window: FakeHost;
   call: Call;
   key: string;
+  asked: object;
   run: (fault?: Fault) => void;
 }
 
@@ -121,8 +122,9 @@ export class FakeStore {
   /** The text last read from `shared` or written to it. */
   private synced: string | null = null;
 
-  get waiting(): { window: FakeHost; call: Call; key: string }[] {
-    return this.held.map(({ window, call, key }) => ({ window, call, key }));
+  /** The calls held, in the order they came. `asked`: what each was given, the very object. */
+  get waiting(): { window: FakeHost; call: Call; key: string; asked: object }[] {
+    return this.held.map(({ window, call, key, asked }) => ({ window, call, key, asked }));
   }
 
   /** Lets the call through, with a fault if one is given. The held call of a halted window
@@ -191,6 +193,11 @@ export class FakeStore {
    *  storage while calls land, without a call of its own. Never to be changed. */
   peek(key: string): unknown {
     return this.entries.get(key)?.value;
+  }
+
+  /** @internal The metadata kept under `key`, as a listing would give them. Never to be changed. */
+  peekMeta(key: string): Meta | undefined {
+    return this.entries.get(key)?.metadata;
   }
 
   /** @internal The key of the turn root whose turn has `field` set to `id`, or null. */
@@ -339,8 +346,11 @@ export class FakeHost implements AnnaHost {
    *  completion, a stream), or else the turn root naming its run, its session or its stream, or
    *  else the session or stream it names; "" for none. */
   beforeCall: ((call: Call, key: string) => void | Promise<void>) | null = null;
-  /** Called once the effect took place, before the answer is given. */
-  afterCall: ((call: Call, key: string) => void | Promise<void>) | null = null;
+  /** Called once the effect took place, before the answer is given. `asked`: what the call was given, the
+   *  very object, which tells it from one like it. */
+  afterCall: ((call: Call, key: string, asked: object) => void | Promise<void>) | null = null;
+  /** Called when the host refuses a call, which then had no effect. */
+  afterRefusal: ((call: Call, key: string, asked: object) => void) | null = null;
 
   private faults = Object.fromEntries(CALLS.map((call) => [call, [] as Fault[]])) as Record<Call, Fault[]>;
   private halted = false;
@@ -454,19 +464,19 @@ export class FakeHost implements AnnaHost {
       if (this.halted) return never();
       return result;
     };
-    if (!this.store.hold) return answered(await this.settle(call, key, sent, queued));
+    if (!this.store.hold) return answered(await this.settle(call, key, sent, args, queued));
     return new Promise((resolve, reject) => {
       this.store.queue({
-        window: this, call, key,
+        window: this, call, key, asked: args,
         run: (fault) => {
-          this.settle(call, key, sent, fault ?? queued).then(answered).then(resolve, reject);
+          this.settle(call, key, sent, args, fault ?? queued).then(answered).then(resolve, reject);
         },
       });
     });
   }
 
   /** The effect, at once, then the answer, unless the fault says it never had one. */
-  private async settle(call: Call, key: string, args: Record<string, unknown>, fault?: Fault): Promise<unknown> {
+  private async settle(call: Call, key: string, args: Record<string, unknown>, asked: object, fault?: Fault): Promise<unknown> {
     if (fault && !fault.applied) {
       if (this.halted) return never();
       throw faultError(fault);
@@ -479,7 +489,8 @@ export class FakeHost implements AnnaHost {
     } catch (e) {
       error = e;
     }
-    if (error === null) await this.afterCall?.(call, key);
+    if (error === null) await this.afterCall?.(call, key, asked);
+    else this.afterRefusal?.(call, key, asked);
     if (this.halted) return never();
     if (error !== null) throw error;
     if (fault) throw faultError(fault);

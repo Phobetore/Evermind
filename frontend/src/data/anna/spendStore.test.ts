@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { SpendingDetail } from "@/types";
 import { FakeHost, FakeStore } from "./fake/store";
-import { begun, instant, kept, openPage, over, type Page } from "./fake/spendPage";
+import { apart, begun, instant, kept, openPage, over, type Page } from "./fake/spendPage";
 import { prng } from "./fake/storm";
 import { detailFromMeta, growthFromMeta, linesIn, modelsServed, sinceFromMeta, summaryFromMeta, totalFromMeta, type Clocks } from "./metaRules";
 import { detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
@@ -1667,16 +1667,6 @@ describe("the sums of the keys", () => {
     characters: new Map([["card-0", { name: "Of today", kind: "character" as const }]]),
     conversations: new Map([["convo-1", { title: "Renamed", character_id: "card-0" }]]),
   };
-
-  /** What differs between two answers: any count or word at all, and how far apart the amounts are. */
-  function apart(a: unknown, b: unknown, path = ""): { path: string; by: number }[] {
-    if (Object.is(a, b)) return [];
-    if (typeof a === "number" && typeof b === "number" && (!Number.isInteger(a) || !Number.isInteger(b))) return [{ path, by: Math.abs(a - b) }];
-    if (a && b && typeof a === "object" && typeof b === "object") {
-      return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) => apart((a as never)[key], (b as never)[key], `${path}.${key}`));
-    }
-    return [{ path, by: Infinity }];
-  }
 
   /** A conversation opened from the sums of its days, and how many days were read for it. */
   async function opened(roots: DayRoot[], key: string, period: ReturnType<typeof periodOf>, clocks: Clocks) {

@@ -38,7 +38,9 @@ export type Script = {
 };
 
 /** What a call asked, for `answer` to pick its script from. */
-export type Ask = { window: string; run_id?: string; content?: string; system?: string; maxTokens?: number | null; request?: LlmRequest };
+export type Ask = {
+  window: string; run_id?: string; content?: string; system?: string; maxTokens?: number | null; request?: LlmRequest; mark?: string | null;
+};
 
 export type RunRecord = {
   /** The id of the window that sent it. */
@@ -434,7 +436,7 @@ export class FakeModel {
     }
     if (call === "complete" || call === "stream") {
       const request = args.request as LlmRequest;
-      const script = filled(this.scriptFor(call, { window, request }));
+      const script = filled(this.scriptFor(call, { window, request, mark: (args.mark as string | null) ?? null }));
       if (script.fail?.after === -1) throw refusal(script.fail.code, script.fail.message, script.fail.data);
       const until = now + script.firstAfter + script.every * Math.max(script.pieces.length - 1, 0);
       const record = { window, mark: (args.mark as string | null) ?? null, request, at: now, until };

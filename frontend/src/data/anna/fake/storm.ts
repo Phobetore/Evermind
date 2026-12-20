@@ -10,23 +10,31 @@
  *  reply, phones sleep, two tabs share one window, each device keeps its own clock, which is set again
  *  now and then, and the host's models answer what each request draws. Once everything has settled, a
  *  fresh window opens every conversation, as a person coming back would, and what a reply must never
- *  do is checked. */
+ *  do is checked.
+ *
+ *  And what the calls cost: windows open Spending and the total of a conversation, clear it, delete with and
+ *  without the name, save a card after its drafts and press the pen; what each call leaves there is checked
+ *  (books.ts). */
 import { createHash } from "node:crypto";
-import { AsyncLocalStorage } from "node:async_hooks";
 import { vi } from "vitest";
 import { EXCERPT_RULE, cardExcerpt } from "@/engine/excerpt";
 import { holder } from "@/engine/messageSearch";
 import { cutRepeat } from "@/engine/repeats";
 import { BUILT_IN, stylesOf } from "@/engine/ways";
-import type { TurnEvent } from "@/types";
+import type { Spending, TurnEvent } from "@/types";
 import type { DataSource } from "../../contract";
-import type { CharacterInput, LoreEntryInput, OriginalCard } from "../../types";
+import type { CharacterInput, Cut, LoreEntryInput, OriginalCard } from "../../types";
 import { CLOCK_JUMP_MS } from "../clock";
+import { sizeOf } from "../kv";
+import { cardsThere, linesIn, modelsServed, sinceFromMeta } from "../metaRules";
 import { LEASE_MS } from "../pass";
+import { daysAfter, periodOf, summaryOf, totalOf } from "../spendingRules";
 import type { StoredMessage } from "../story";
 import { ALIVE_MS } from "../turnRoot";
+import { atWork, Books, type Lacks, type Unheard, type Writer } from "./books";
 import { fakePrepare } from "./media";
 import { restartIds, type Ask, type RunRecord, type Script } from "./model";
+import { apart, kept } from "./spendPage";
 import { FakeHost, FakeStore, type Call, type Fault, type Link } from "./store";
 import { DEFAULT_MODEL } from "../model";
 import { openWindow } from "./window";
@@ -64,6 +72,8 @@ const SLEEP = 1 / 700;
 const CLOCK_SET = 1 / 700;
 /** Three seeds in ten have two tabs of one window. */
 const TWO_TABS = 0.3;
+/** Three clears and deletions in ten find the storage full, as full is why a person clears and deletes. */
+const FULL = 0.3;
 const START = Date.UTC(2026, 10, 10, 20);
 
 type Kind =
@@ -71,7 +81,8 @@ type Kind =
   | "createConv" | "append" | "edit" | "cut" | "branch" | "deleteConv" | "title"
   | "createPersona" | "markPersona" | "deletePersona" | "fact" | "summary" | "setting" | "pass" | "sweep"
   | "tiles" | "oldCard" | "way" | "backdrop"
-  | "send" | "regenerate" | "continue" | "stop" | "open" | "choose" | "remember" | "condense" | "card";
+  | "send" | "regenerate" | "continue" | "stop" | "open" | "choose" | "remember" | "condense" | "card"
+  | "spending" | "total" | "clear" | "draft" | "pen";
 
 /** How often each operation is drawn: sending most of all, as a conversation does. */
 const TABLE: [Kind, number][] = [
@@ -81,7 +92,11 @@ const TABLE: [Kind, number][] = [
   ["pass", 4], ["sweep", 3], ["tiles", 5], ["oldCard", 4], ["way", 4], ["backdrop", 5],
   ["send", 30], ["regenerate", 7], ["continue", 12], ["stop", 5], ["open", 6], ["choose", 4],
   ["remember", 3], ["condense", 2], ["card", 2],
+  ["spending", 3], ["total", 5], ["clear", 2], ["draft", 2], ["pen", 4],
 ];
+
+/** What takes things away, and is asked for on a full storage now and then. */
+const CLEARS = new Set<Kind>(["clear", "deleteConv", "deleteChar"]);
 
 const BUILT_INS = Object.keys(BUILT_IN);
 
@@ -154,6 +169,8 @@ type Modules = {
   memories: typeof import("../memories");
   turnRoot: typeof import("../turnRoot");
   clock: typeof import("../clock");
+  spendStore: typeof import("../spendStore");
+  spentHere: typeof import("../spentHere");
 };
 
 /** A device: its clock, ahead of the server's by `skew`, and its link. */
@@ -172,6 +189,12 @@ type Win = Modules & {
   /** Stopped dead once it has made this many calls, during an operation; 0 for never. */
   haltAt: number;
   halted: boolean;
+  /** What the books know it by. */
+  writer: Writer;
+  /** Its calls the storm failed, and the times it slept: a read may then be refused. */
+  troubles: number;
+  /** For it the storage is full: what has gone since is all the room there is. */
+  full: { room: number } | null;
   leafMs: number;
   fast: boolean;
   link: Promise<void>;
@@ -318,6 +341,14 @@ function watchOn(w: Win, store: FakeStore, watch: Watch): void {
   };
 }
 
+/** The books of each store: every window opened on one is in them, those that check it too. */
+const allBooks = new WeakMap<FakeStore, Books>();
+function booksOf(store: FakeStore): Books {
+  const known = allBooks.get(store) ?? new Books(store);
+  allBooks.set(store, known);
+  return known;
+}
+
 /** What a call that landed says of the invariants, read in the storage at that moment. */
 function after(w: Win, store: FakeStore, watch: Watch, call: Call, key: string): void {
   const now = store.now();
@@ -451,16 +482,25 @@ async function windowOn(
 ): Promise<Win> {
   // Put in place for each window: under node there is no canvas to make an image with.
   vi.doMock("@/data/anna/media", async (real) => ({ ...(await real<object>()), prepare: fakePrepare }));
+  const books = booksOf(store);
+  const writer = books.writer(name, device.link);
+  // This device's day, as its page says it once it is there.
+  const page: { spendStore?: Modules["spendStore"] } = {};
+  const seen = books.modules(writer, () => page.spendStore!.nowHere());
+  vi.doMock("@/data/anna/calls", async (real) => seen.calls(await real()));
+  vi.doMock("@/data/anna/spendStore", async (real) => seen.spendStore(await real()));
   const { data, host } = await openWindow(store, {
     ...(options.id ? { window: options.id } : {}), skew: device.skew, ...(device.link ? { link: device.link } : {}),
   });
-  const [kv, story, sweep, schema, memories, turnRoot, clock] = await Promise.all([
+  const [kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere] = await Promise.all([
     import("../kv"), import("../story"), import("../sweep"), import("../schema"), import("../memories"),
-    import("../turnRoot"), import("../clock"),
+    import("../turnRoot"), import("../clock"), import("../spendStore"), import("../spentHere"),
   ]);
+  page.spendStore = spendStore;
+  writer.owes = spendStore.owes;
   const w: Win = {
-    name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, page: turnRoot.PAGE, device: host.id,
-    calls: 0, haltAt: 0, halted: false, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
+    name, data, host, kv, story, sweep, schema, memories, turnRoot, clock, spendStore, spentHere, page: turnRoot.PAGE, device: host.id,
+    calls: 0, haltAt: 0, halted: false, writer, troubles: 0, full: null, leafMs: device.leafMs, fast: device.link === null, link: Promise.resolve(),
     sleeping: false, frozen: false, sleptAt: null, left: new Map(), before: null, after: null,
   };
   host.beforeCall = async (call, key) => {
@@ -486,6 +526,7 @@ async function windowOn(
     return answer;
   };
   if (options.watch) watchOn(w, store, options.watch);
+  books.watch(writer, host);
   return w;
 }
 
@@ -522,9 +563,35 @@ function models(store: FakeStore, seed: number): void {
   store.model.answer("run", (ask) => runScript(draw(`run:${ask.run_id}`), ask));
   store.model.answer("complete", (ask) => {
     const content = (ask.request?.messages ?? []).map((m) => m.content).join("\n");
-    return completeScript(draw(`complete:${content}`), content);
+    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), completeScript(draw(`complete:${content}`), content));
   });
-  store.model.answer("stream", (ask) => cardScript(draw(`stream:${JSON.stringify(ask.request?.messages ?? [])}`)));
+  store.model.answer("stream", (ask) => {
+    const content = JSON.stringify(ask.request?.messages ?? []);
+    return plain(draw(`plain:${ask.request?.maxTokens}:${content}`), (ask.mark === null ? penScript : cardScript)(draw(`stream:${content}`)));
+  });
+}
+
+/** What the host says of a plain call: what it read and wrote, the Energy it took one time in two, and now and
+ *  then a model its list does not name, or that takes nothing. One in fifteen is refused for its price at the
+ *  start, and one in twenty-five runs out of its room before it made sense; asked again in another room, it is
+ *  drawn again. */
+function plain(r: () => number, script: Script): Script {
+  const x = r();
+  const told: Script = {
+    ...script, usage: { prompt: 50 + Math.floor(r() * 4000), completion: Math.ceil(script.pieces.join("").length / 4) },
+    ...(r() < 0.5 ? { credits: Math.floor(r() * 1e6) / 1e6 } : {}), ...(x < 0.05 ? { model: "fake-free" } : x < 0.1 ? { model: "fake-elsewhere" } : {}),
+  };
+  const y = r();
+  if (y < 1 / 15) return { ...told, fail: { code: "APP_QUOTA_EXCEEDED", after: -1 } };
+  return y < 1 / 15 + 1 / 25 && !script.fail ? { ...told, pieces: [script.pieces.join("").slice(0, 9)], stop: "maxTokens" } : told;
+}
+
+/** A line for the person, a few words at a time; one in twelve says nothing, one in fifteen fails on its way. */
+function penScript(r: () => number): Script {
+  const pieces = r() < 1 / 12 ? [] : Array.from({ length: 1 + Math.floor(r() * 6) }, () => `${letters(r, 10 + Math.floor(r() * 60))} `);
+  const script: Script = { pieces, firstAfter: 200 + Math.floor(r() * 4000), every: 100 + Math.floor(r() * 900) };
+  if (r() < 1 / 15) script.fail = { code: "APP_PROVIDER_ERROR", after: Math.floor(r() * pieces.length) };
+  return script;
 }
 
 /** The end of the reply a model is asked more of, said again before more comes: its last words, one
@@ -711,6 +778,10 @@ export type Result = {
    *  shown once they had said it whole: what T11 looks for was there to be seen. */
   echoesShown: number;
   watch: Watch;
+  /** The windows still open when it ended. */
+  windows: Win[];
+  /** The writes of a clear or of a deletion that a full storage refused. */
+  full: number;
   /** The conversations whose memory read past their story when the storm ended, which that story
    *  says the memory owes. */
   owed: number;
@@ -735,6 +806,17 @@ export type Checked = {
   runs: number;
   takeovers: number;
   passes: number;
+  /** What the calls to a model left in Spending. */
+  spending: Told;
+};
+
+/** `calls`: those made; `excused`: those with no line, or with one left running, by why; `doubles`: those ended
+ *  twice at once; `held`: the totals of a conversation the windows held, and those off by what they never heard
+ *  of, by what that was; `full`: the writes of a clear or a deletion a full storage refused; `energy`: what it all
+ *  came to. */
+export type Told = {
+  calls: number; excused: Map<Lacks, number>; doubles: number; clears: number; cleared: number; full: number; held: number; unheard: Map<Unheard, number>;
+  energy: number;
 };
 
 /** Plays `steps` operations on three windows of one FakeStore, in an order the seed decides. Gives
@@ -752,7 +834,11 @@ export async function storm(
   /** What a line of the story says: its length, then a few plain words, which a model asked for more of
    *  it may say again first. */
   const saying = (size: number) => `${text(size)} ${letters(rng, 60)}`;
+  // Drawn apart, so that what they decide moves none of the draws of the rest.
+  const asks = prng(seed ^ 0x2545f491);
   const store = new FakeStore();
+  const books = booksOf(store);
+  books.trace = options.trace;
   models(store, seed);
   // Three seeds in ten begin with a model known to reason: its turns are sent no ceiling.
   const knows = seed % 10 < 3;
@@ -870,6 +956,28 @@ export async function storm(
     });
     return true;
   };
+  /** Spending as a window reads it, at any moment: nothing refuses it but a failure of the storage the storm made,
+   *  and it shows no amount below nothing. `gone`: whether what it opens is there no more. */
+  async function reading<T>(w: Win, what: string, read: () => Promise<T>, gone = () => false): Promise<T> {
+    const { troubles } = w;
+    try {
+      const got = await read();
+      books.shows(w.writer, what, got);
+      return got;
+    } catch (error) {
+      const kind = kindOf(error);
+      if (!(kind === "network" && w.troubles > troubles) && !(kind === "not_found" && gone())) books.wrong(`${w.name} is refused ${what}: ${kind}`);
+      throw error;
+    }
+  }
+  /** The days of one of the five periods the page offers, as it asks for them. */
+  function daysOf(period: "7" | "30" | "month" | "last" | "all", today: string): { from?: string; to?: string } {
+    const month = `${today.slice(0, 7)}-01`;
+    if (period === "all") return {};
+    if (period === "last") return { from: `${daysAfter(month, -1).slice(0, 7)}-01`, to: daysAfter(month, -1) };
+    return { from: period === "month" ? month : daysAfter(today, period === "7" ? -6 : -29), to: today };
+  }
+
   const pass = (rec: Op) => {
     const id = pick(raw.conversations());
     if (!id) return;
@@ -916,6 +1024,20 @@ export async function storm(
     void excerpt_rule;
     store.apply("set", { key: `char/${id}`, value: before });
   };
+
+  /** A card asked of the assistant and followed to its end, or stopped after `stopAt` looks. Its job. */
+  async function written({ data }: Win, prompt: string, client_id: string, stopAt = -1): Promise<string> {
+    const { id } = await data.characters.assist.start({ prompt, kind: "character", existing: {}, model_id: null, client_id });
+    for (let i = 0; i < 600; i++) {
+      if (i === stopAt) {
+        await data.characters.assist.stop(id);
+        break;
+      }
+      if (!(await data.characters.assist.state(id)).running) break;
+      await pause(SECOND);
+    }
+    return id;
+  }
 
   async function runOp(slot: Slot, rec: Op): Promise<void> {
     const w = slot.w;
@@ -985,7 +1107,8 @@ export async function storm(
         a.id ??= pick(raw.cards());
         if (typeof a.id !== "string") return;
         rec.char = a.id;
-        await data.characters.remove(a.id);
+        a.forgetName ??= asks() < 0.5;
+        await data.characters.remove(a.id, { forgetName: a.forgetName === true });
         // Half the time, the window dies right after the mark: what goes with the card is left to
         // whoever finishes.
         if (rng() < 0.5) slot.haltNow = true;
@@ -1102,7 +1225,8 @@ export async function storm(
         a.conv ??= pick(raw.conversations());
         if (typeof a.conv !== "string") return;
         rec.conv = a.conv;
-        await data.conversations.remove(a.conv);
+        a.forgetName ??= asks() < 0.5;
+        await data.conversations.remove(a.conv, { forgetName: a.forgetName === true });
         return;
       }
       case "title": {
@@ -1294,18 +1418,54 @@ export async function storm(
       case "card": {
         // A card written in sight: its state asked every second until it ends, or stopped.
         a.clientId ??= hex(16);
-        const { id } = await data.characters.assist.start({
-          prompt: `card ${rec.id}`, kind: "character", existing: {}, model_id: null, client_id: a.clientId as string,
-        });
-        const stopAt = rng() < 0.25 ? Math.floor(rng() * 6) : -1;
-        for (let i = 0; i < 600; i++) {
-          if (i === stopAt) {
-            await data.characters.assist.stop(id);
-            return;
-          }
-          if (!(await data.characters.assist.state(id)).running) return;
-          await pause(SECOND);
-        }
+        await written(w, `card ${rec.id}`, a.clientId as string, rng() < 0.25 ? Math.floor(rng() * 6) : -1);
+        return;
+      }
+      case "spending": {
+        const q = daysOf(pick(["7", "30", "month", "last", "all"] as const)!, w.spendStore.nowHere().day);
+        const got = await reading(w, "a period", () => data.spending!.summary(q));
+        if (rng() < 0.4) return;
+        const cut: Cut = pick(["model", "card", "conversation", "use"] as const)!;
+        const key = pick(cut === "use" ? got.uses.map(([use]) => use as string) : cut === "conversation" ? got.conversations.map(([id]) => id)
+          : cut === "card" ? got.cards.map(([id]) => id ?? "") : [...got.models, ...got.free].map(([id]) => id!));
+        if (key === undefined) return;
+        const { work, holdsNone } = books.opening(cut, key, q);
+        await reading(w, `a ${cut}`, () => atWork.run({ writer: w.writer, work }, () => data.spending!.detail({ ...q, cut, key })), holdsNone);
+        return;
+      }
+      case "total": {
+        // As its panel does; four times in ten of a conversation this window was told of before.
+        const known = raw.conversations().filter((conv) => w.writer.reads.has(conv));
+        const id = (rng() < 0.4 ? pick(known) : undefined) ?? pick(raw.conversations());
+        if (!id) return;
+        rec.conv = id;
+        const its = books.reading(w.writer, id);
+        await reading(w, "a conversation's total", () => atWork.run({ writer: w.writer, work: its.work }, () => data.spending!.total({ conversation: id, days: "all" })));
+        its.read();
+        return;
+      }
+      case "clear": {
+        // The days before one around today, or everything; what it would take told first, as its page does.
+        const { day } = w.spendStore.nowHere();
+        const before = rng() < 0.4 ? {} : { before: daysAfter(day, pick([-1, 0, 0, 1])!) };
+        await reading(w, "what a clear would take", () => data.spending!.clear({ ...before, dryRun: true }));
+        books.shows(w.writer, "what a clear took", await data.spending!.clear({ ...before, dryRun: false }));
+        return;
+      }
+      case "draft": {
+        // A card written by the assistant, twice half the time, then saved.
+        const jobs = [await written(w, `draft ${rec.id}`, hex(16))];
+        if (rng() < 0.5) jobs.push(await written(w, `draft ${rec.id} again`, hex(16)));
+        const made = await data.characters.create({ ...cardInput(`D${rec.id}`, "Hello."), lore_entries: [], assist_jobs: jobs });
+        rec.char = made.id;
+        return;
+      }
+      case "pen": {
+        const id = pick(raw.conversations());
+        if (!id) return;
+        rec.conv = id;
+        w.writer.pens++;
+        await data.turns.impersonate(id, rng() < 0.3 ? letters(rng, 30) : "");
         return;
       }
     }
@@ -1334,7 +1494,9 @@ export async function storm(
     // while a reply is written, a call waits to be let through or a link still carries one to a
     // model: a day would pass inside them.
     if (rec.kind === "sweep" && rng() < 1 / 3 && store.waiting.length === 0 && !writing() && !asking()) vi.setSystemTime(Date.now() + 25 * HOUR);
-    return inWindow.run(slot.w, () => runOp(slot, rec)).then(
+    const { w } = slot;
+    if (CLEARS.has(rec.kind) && asks() < FULL) w.full = { room: 0 };
+    return atWork.run({ writer: w.writer, work: null }, () => runOp(slot, rec)).then(
       () => {
         if (!rec.halted) rec.status = "confirmed";
       },
@@ -1349,6 +1511,7 @@ export async function storm(
         if (rec.status === "unknown" && RETRYABLE.has(rec.kind) && rng() < 0.5) retries.push(rec);
       },
     ).finally(() => {
+      w.full = null;
       if (slot.op === rec) {
         rec.settled = ++events;
         rec.end = watch.seq;
@@ -1372,6 +1535,7 @@ export async function storm(
     const dead = slot.w;
     dead.host.halt();
     dead.halted = true;
+    books.closes(dead.writer);
     watch.dead.add(dead.page);
     slot.haltNow = false;
     const rec = slot.op;
@@ -1398,6 +1562,7 @@ export async function storm(
    *  meanwhile; a third of the time its clock is set again as it wakes. */
   function sleep(w: Win): void {
     w.sleeping = true;
+    w.troubles++;
     w.frozen = rng() < 0.5;
     w.sleptAt = store.now();
     w.host.sleep();
@@ -1419,29 +1584,51 @@ export async function storm(
     }, ms);
   }
 
+  /** Lets a call through, and says to the windows whose storage is full what room it makes or takes. */
+  function letThrough(index: number, fault?: Fault): void {
+    const by = byHost.get(store.waiting[index].window);
+    if (by && fault) by.troubles++;
+    const full = slots.filter(({ w }) => w.full);
+    const before = full.length ? store.total() : 0;
+    store.release(index, fault);
+    if (!full.length) return;
+    const more = store.total() - before;
+    for (const { w } of full) if (more < 0 || w === by) w.full!.room -= more;
+  }
+  let tooMuch = 0;
+  /** Whether a full storage refuses this write, which makes its value grow past the room there is. */
+  const isTooMuch = ({ full }: Win, { call, key, asked }: (typeof store.waiting)[number]) => {
+    if (!full || call !== "set") return false;
+    const more = sizeOf((asked as { value: unknown }).value) - sizeOf(store.peek(key));
+    return more > 0 && more > full.room;
+  };
+
   async function release(index: number): Promise<void> {
     watch.seq++;
     const held = store.waiting[index];
     const w = byHost.get(held.window)!;
     const write = held.call === "set" || held.call === "delete";
     // A dead window's call still on its way lands, and nobody hears of it.
-    if (w.halted) return store.release(index);
+    if (w.halted) return letThrough(index);
+    if (isTooMuch(w, held)) {
+      tooMuch++;
+      return letThrough(index, { code: "quota_exceeded" });
+    }
     const slot = slots.find((s) => s.w === w);
     if (w.haltAt && w.calls >= w.haltAt && slot?.op) {
       w.host.halt();
       // Stopped right after the call: a write may have landed or not.
-      store.release(index, write && rng() < 0.5 ? undefined : { code: "transport" });
+      letThrough(index, write && rng() < 0.5 ? undefined : { code: "transport" });
       return halt(slot);
     }
     const r = rng();
     if (r < LOST) {
-      store.release(index, { code: "transport", applied: true } satisfies Fault);
+      letThrough(index, { code: "transport", applied: true });
       // A third of the time, the window dies a few calls after a write whose answer it lost.
       if (write && rng() < 1 / 3) w.haltAt = w.calls + 1 + Math.floor(rng() * 6);
       return;
     }
-    if (r < 2 * LOST) return store.release(index, { code: "transport" });
-    store.release(index);
+    letThrough(index, r < 2 * LOST ? { code: "transport" } : undefined);
   }
 
   /** The runs that say their reply again and that no window was made to look at yet, and how many of
@@ -1534,10 +1721,74 @@ export async function storm(
     if (c && f && f.position > Math.max(c.last_position, 0) && first.memories.memoryDue(c, first.memories.memoryRoot(f))) owed++;
   }
   return {
-    seed, store, faults, ops, inside, echoesShown: echoesShown.size, watch, owed,
+    seed, store, faults, ops, inside, echoesShown: echoesShown.size, watch, owed, windows: slots.map(({ w }) => w), full: tooMuch,
     confirmed: ops.filter((o) => o.status === "confirmed"),
     unknown: ops.filter((o) => o.status === "unknown"),
   };
+}
+
+/** What Spending says of a period, but for the names its calls copied: where the clock stands still, two calls of one
+ *  thing began at the same instant, and either is the latest. */
+const figures = (said: Spending) => ({
+  ...said, models: said.models.map(([id, , , ...its]) => [id, ...its]), free: said.free.map(([id, , , ...its]) => [id, ...its]),
+  cards: said.cards.map(([id, , , ...its]) => [id, ...its]), conversations: said.conversations.map(([id, , , ...its]) => [id, ...its]),
+});
+
+/** What the calls to a model left in Spending, once everything settled: S1 to S7 (books.ts), and the totals the
+ *  windows still hold. */
+async function checkSpending(result: Result, fail: (s: string) => void): Promise<Told> {
+  const { store } = result;
+  const books = booksOf(store);
+  const raw = server(store);
+  const { excused, doubles, calls } = books.settled();
+  const told = { calls, excused, doubles, clears: books.clears, cleared: excused.get("no line: cleared") ?? 0, full: result.full, held: 0, unheard: new Map<Unheard, number>(), energy: 0 };
+  const say = () => {
+    for (const wrong of books.violations) fail(`[spending] ${wrong}`);
+    return told;
+  };
+  // Lines that do not hold are not read: whatever reads them would say otherwise for it.
+  if (books.violations.length) return say();
+  const w = await windowOn(store, "reader", { skew: 0, link: null, leafMs: 0 });
+  await w.clock.serverTime().catch(() => {});
+
+  // S4. The same calls by what each key adds them up to, and one by one; the conversations and the cards of today.
+  const all = await kept(store);
+  const metas = all.map(({ meta }) => meta);
+  const linesNow = () => linesIn(all.map(({ root }) => root), { server: store.now(), device: Date.now() });
+  const { at, day } = w.spendStore.nowHere();
+  const noted = raw.value<{ since?: string }>("meta/spending")?.since ?? null;
+  const cards = new Set(raw.cards());
+  const conversations = new Map((await w.story.lines()).filter((line) => cards.has(line.character_id))
+    .map(({ id, title, character_id }) => [id, { title: title as string, character_id }]));
+  const things = { characters: cardsThere(metas, cards), conversations, models: modelsServed(metas) };
+  const said = await drive(w.data.spending!.summary({}));
+  const period = periodOf(null, day, sinceFromMeta(metas, noted, at, w.spendStore.zoneHere()));
+  const far = apart(figures(said), figures(summaryOf(linesNow(), things, period, null))).filter(({ by }) => by > 1e-9);
+  if (far.length) books.wrong(`S4 Spending says otherwise than its lines: ${JSON.stringify(far.slice(0, 5))}`);
+
+  // What a window holds of a conversation, once it has heard all it can of the others: by a call it makes, whose
+  // line is refused where its key was cleared, and as it looks at what another page writes when it has a call for
+  // that conversation. It is the total read fresh, which is that of its lines.
+  for (const window of result.windows) {
+    const holds = [];
+    for (const id of window.writer.reads.keys()) if (raw.has(`c/${id}`) && await drive(window.spentHere.spentOn(id))) holds.push(id);
+    if (holds.length) await oneMore(window, fail);
+    for (const id of holds) {
+      await drive(window.data.turns.state(id)).catch(() => {});
+      await drive(window.data.memories.list(id)).catch(() => {});
+      const its = await drive(window.spentHere.spentOn(id));
+      if (!its) continue;
+      told.held++;
+      const fresh = await drive(w.data.spending!.total({ conversation: id, days: "all" }));
+      if (apart(fresh, totalOf(linesNow(), { conversation: id, days: "all", today: day })).length) books.wrong(`S4 the total of ${id.slice(0, 6)} is not that of its lines`);
+      if (print(its) === print(fresh)) continue;
+      for (const why of books.unheard(window.writer, id, its, fresh)) told.unheard.set(why, (told.unheard.get(why) ?? 0) + 1);
+    }
+  }
+  if (!(await rest())) fail("[spending] the timers never came to rest");
+  await w.kv.idle();
+  told.energy = said.total;
+  return say();
 }
 
 const kindOf = (error: unknown) => String((error as { kind?: unknown } | null)?.kind ?? (error as Error)?.message ?? error);
@@ -1557,19 +1808,16 @@ function saysTwice(text: string, echo: string): boolean {
   return text.split(echo).slice(1, -1).some((between) => /^[ "]*$/.test(between));
 }
 
-/** The window whose code runs: carried through its awaits and, by `deadStill`, its timers. */
-const inWindow = new AsyncLocalStorage<Win>();
-
 /** A dead page runs nothing: a timer its code set does nothing once it is dead. Without it, a call
  *  it made, never answered, would give up after twenty minutes, and the loop that made it would go
  *  on for ever. Set once the timers are faked, and gone with them. */
 function deadStill(): void {
   const fake = globalThis.setTimeout;
   globalThis.setTimeout = ((callback: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
-    const w = inWindow.getStore();
+    const its = atWork.getStore();
     return fake(() => {
-      if (!w) callback(...args);
-      else if (!w.halted) inWindow.run(w, () => callback(...args));
+      if (!its) callback(...args);
+      else if (!its.writer.dead) atWork.run(its, () => callback(...args));
     }, ms);
   }) as typeof setTimeout;
 }
@@ -1596,6 +1844,13 @@ async function rest(most = 200_000): Promise<boolean> {
   return false;
 }
 
+/** One more call of a window, for a card, to its end. */
+async function oneMore(w: Win, fail: (s: string) => void): Promise<void> {
+  const client_id = `more-${w.name}-${w.calls}`;
+  await drive(w.data.characters.assist.start({ prompt: `One more ${client_id}.`, kind: "character", existing: {}, model_id: null, client_id })).catch(() => {});
+  if (!(await rest())) fail(`[settle] one more call of ${w.name} never came to rest`);
+}
+
 /** Once the storm is over: the clock moves past any lease and any live page, then a fresh window,
  *  on time and on a fast link, measures the server's time and opens each conversation three times,
  *  as a person coming back would: how its reply stands, which takes over the reply of a page that is
@@ -1603,6 +1858,8 @@ async function rest(most = 200_000): Promise<boolean> {
 async function settle(result: Result, fail: (s: string) => void): Promise<void> {
   const { store, watch } = result;
   const raw = server(store);
+  // What a window could not write of its calls goes with the next one it makes.
+  for (const w of result.windows) if (w.spendStore.owes()) await oneMore(w, fail);
   let after = Date.now() + LEASE_MS + ALIVE_MS;
   for (const key of raw.keys("f/")) {
     const lease = raw.value<{ running?: { since?: unknown; ms?: number } | null }>(key)?.running;
@@ -1836,8 +2093,8 @@ async function checkTurns(result: Result, fail: (s: string) => void): Promise<{ 
   const w = await windowOn(store, "checker-turns", { skew: 0, link: null, leafMs: 0 });
   const convOf = (session: string) => watch.sessions.get(session)?.slice(2) ?? null;
 
-  // S1: a stop is never refused for a beat landing at the same time.
-  for (const o of ops) if (o.kind === "stop" && o.status === "failed" && o.error === "conflict") say(`S1 op${o.id} stop refused conflict on ${o.conv?.slice(0, 6)}`);
+  // A stop is never refused for a beat landing at the same time.
+  for (const o of ops) if (o.kind === "stop" && o.status === "failed" && o.error === "conflict") say(`op${o.id} stop refused conflict on ${o.conv?.slice(0, 6)}`);
 
   // T2: no run sent twice; no reply asked twice of the model, but for the one second ask after a
   // first that wrote nothing, and the one under a ceiling after a refusal for the price, each once
@@ -2090,6 +2347,9 @@ export async function check(result: Result): Promise<Checked> {
   const errors: string[] = [...result.faults.map((f) => `[run] ${f}`)];
   const fail = (s: string) => errors.push(s);
   await settle(result, fail);
+  const spending = await checkSpending(result, fail);
+  const books = booksOf(result.store);
+  const seen = books.violations.length;
   await checkOnce(result, "first", fail);
   const { repeated, echoed } = await checkTurns(result, fail);
   vi.setSystemTime(Date.now() + 25 * HOUR);
@@ -2099,6 +2359,9 @@ export async function check(result: Result): Promise<Checked> {
   await checkOnce(result, "after", fail);
   leftovers(result.store, fail);
   await sendsLand(result, fail);
+  // And the calls made since, by these windows.
+  books.settled();
+  for (const wrong of books.violations.slice(seen)) fail(`[spending, after] ${wrong}`);
   if (errors.length) throw new Error(`seed ${result.seed}:\n  ${errors.slice(0, 20).join("\n  ")}`);
   const model = result.store.model;
   const dear = model.runs.filter((run) => run.maxTokens === null && run.script.fail?.code === "APP_QUOTA_EXCEEDED");
@@ -2106,6 +2369,6 @@ export async function check(result: Result): Promise<Checked> {
     capped: dear.filter((run) => model.runs.some((next) => next.reply_id === run.reply_id && next.maxTokens !== null)).length,
     spent: result.watch.spent,
     repeated, echoed, echoesShown: result.echoesShown, owed: result.owed, runs: model.runs.length, takeovers: result.watch.takeovers,
-    passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length,
+    passes: model.completions.filter((c) => c.mark?.startsWith("f/")).length, spending,
   };
 }
