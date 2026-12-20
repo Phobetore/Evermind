@@ -168,21 +168,38 @@ describe("the files on their way", () => {
     await pass();
     expect(page.getRestore()).toEqual({ step: "cancelled" });
     expect(storage.getItem(KEY)).toBeNull();
-    expect(asked).toEqual(["place 8", "send"]);
+    await pass(60_000);
+    expect(asked).toEqual(["place 8", "send", "place 0"]);
   });
 
-  // The server has them all by then, and would keep the import half an hour with nobody to say no.
-  test("stopped once they are all gone, their import is given up as soon as it has a name", async () => {
-    const { page, source, asked, sent } = await sending();
-    sent[0].tell(8, 8);
+  // What the page is told of their way is late: the server may have them all, and would keep their import
+  // for half an hour with nobody to say no to it.
+  test("stopped as the last of them arrived, the import they made is given up, and the next files wait for that", async () => {
+    const { page, source, asked, sent } = await sending({ place: [undefined, running(), running("i1"), undefined] });
+    sent[0].tell(4, 8);
     page.stopRestore(source);
-    expect(page.getRestore()).toEqual({ step: "cancelled" });
-    expect(sent[0].signal.aborted).toBe(false);
-    sent[0].give("i1");
+    page.sendRestore(source, files, {});
     await pass();
-    expect(asked.at(-1)).toBe("cancel i1");
+    expect(asked).toEqual(["place 8", "send", "place 0"]);
+    expect(page.getRestore()).toMatchObject({ step: "sending" });
+    await pass(1000);
+    expect(asked).toEqual(["place 8", "send", "place 0", "place 0", "cancel i1", "place 8", "send"]);
+  });
+
+  test("stopped with no more to be heard of them, they are not asked after for ever", async () => {
+    const { page, source, asked } = await sending({ place: [undefined, running()] });
+    page.stopRestore(source);
+    await pass(60_000);
+    expect(asked.length).toBeLessThan(10);
+    expect(asked).not.toContain("cancel undefined");
+  });
+
+  test("stopped while they wait for their turn, they leave the files before them alone", async () => {
+    const { page, source, asked } = await sending({ place: [running(), running("other")] });
+    page.stopRestore(source);
+    await pass(60_000);
     expect(page.getRestore()).toEqual({ step: "cancelled" });
-    expect(storage.getItem(KEY)).toBeNull();
+    expect(asked).toEqual(["place 8"]);
   });
 
   test("stopped before they leave, they do not", async () => {

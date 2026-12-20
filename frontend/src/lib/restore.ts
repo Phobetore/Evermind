@@ -46,8 +46,10 @@ const BEHIND_MS = 75_000;
 let current: Restore = { step: "start" };
 let id: string | null = null;
 let names: readonly string[] = [];
-/** The files on their way, until they are there or given up on. */
-let sending: AbortController | null = null;
+/** The files on their way, until they are there or given up on; `left`, once the first of them may be. */
+let sending: { abort: AbortController; left: boolean } | null = null;
+/** The giving up of files stopped on their way, which the next ones wait for. */
+let leaving: Promise<void> | null = null;
 /** Whom to ask while somebody looks, and the asking under way. */
 let watching: RestoreSource | null = null;
 let asking: AbortController | null = null;
@@ -92,7 +94,8 @@ export function sendRestore(source: RestoreSource, files: readonly File[], label
 }
 
 async function send(source: RestoreSource, files: readonly File[], labels: Record<string, string>): Promise<void> {
-  const mine = new AbortController();
+  const mine = { abort: new AbortController(), left: false };
+  const { signal } = mine.abort;
   sending = mine;
   names = files.map(({ name }) => name);
   // Once given up on, nothing more is heard of it.
@@ -100,21 +103,21 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
     if (sending === mine) become({ step: "sending", at, behind });
   };
   const total = files.reduce((sum, { size }) => sum + size, 0);
-  let gone = false;
   still(null);
   try {
-    await place(source, total, mine.signal, () => still(null, true));
+    await leaving;
     if (sending !== mine) return;
-    gone = true;
+    await place(source, total, signal, () => still(null, true));
+    if (sending !== mine) return;
+    mine.left = true;
     data.device.set(KEY, SENDING);
     still(null);
-    const made = await source.send(files, labels, (done, all) => still({ done, total: all }), mine.signal);
+    const made = await source.send(files, labels, (done, all) => still({ done, total: all }), signal);
     if (sending === mine) follow(made.id, { step: "checking", at: { done: 0, total }, ...QUIET });
-    else source.cancel(made.id).catch(() => {}); // no answer: it waits for half an hour, and ends by itself
   } catch (error) {
     if (sending !== mine) return;
     // With no answer, they may be there all the same.
-    if (gone && isUnanswered(error)) {
+    if (mine.left && isUnanswered(error)) {
       become({ step: "finding", waiting: false });
       look();
     } else if (kindOf(error) === "locked") notReceived();
@@ -136,6 +139,23 @@ async function place(source: RestoreSource, size: number, signal: AbortSignal, b
     behind();
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
     if (signal.aborted) throw signal.reason;
+  }
+}
+
+/** Files stopped on their way may all have been there by then, as the page hears late of how far they are.
+ *  The import they made would keep the place of the next for half an hour: it is given up too. A server
+ *  that still expects them learns in a moment that they stopped. */
+async function giveUp(source: RestoreSource): Promise<void> {
+  for (let tries = 0; tries < 4; tries++) {
+    if (tries) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    try {
+      return await source.place(0, { within: data.patience });
+    } catch (error) {
+      if (isExpecting(error)) continue;
+      // Left there by an answer that does not come, it ends by itself, or is shown in the way of the next.
+      if (kindOf(error) === "import_running") await source.cancel((error as DataError).id!, { within: data.patience }).catch(() => {});
+      return;
+    }
   }
 }
 
@@ -271,8 +291,8 @@ export async function answerRestore(source: RestoreSource, yes: boolean, { quiet
 /** Stops the files on their way, or gives up the import they made. */
 export function stopRestore(source: RestoreSource): void {
   if (current.step !== "sending") return void answerRestore(source, false);
-  // Once they are all gone the server has them, whatever is done here: it is told when it answers.
-  if (!current.at || current.at.done < current.at.total) sending?.abort();
+  sending?.abort.abort();
+  if (sending?.left) leaving = giveUp(source);
   sending = null;
   over({ step: "cancelled" });
 }
