@@ -430,6 +430,28 @@ describe("a reply", () => {
     expect(a.calls.filter(({ key }) => key.startsWith("spend/")).map(({ call }) => call)).toEqual(["get", "set", "get", "set"]);
   });
 
+  test("a second ask its root has no room for was not made, and nothing says that the host never had the first", async () => {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: [], firstAfter: SECOND, usage: COUNTED });
+    await send(a, id);
+    const first = rootOf(store, id).turn!.run_id;
+    let asks = 0;
+    a.before = async (call, key) => {
+      if (call === "session") asks++;
+      else if (asks === 1 && call === "set" && key === `t/${id}`) {
+        asks++;
+        // Alone, for the refusal to be of this write: the line of the first is written at the same time.
+        await new Promise<void>((resolve) => setTimeout(resolve, SECOND));
+        a.host.failNext("set", "quota_exceeded");
+      }
+    };
+    await until(ended(store, id));
+    await quiet();
+    expect(asks).toBe(2);
+    expect((await onceEach(store)).map(({ id: run, outcome }) => [run, outcome])).toEqual([[first, "empty"]]);
+    expect(store.peek(`t/${id}`)).not.toHaveProperty("never");
+  });
+
   test("whose words are none of the reply is empty, whatever came", async () => {
     const { store, a, id } = await scene();
     await reply(store, a, id, { pieces: ["Ana: "], usage: COUNTED });

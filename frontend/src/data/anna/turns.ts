@@ -138,6 +138,8 @@ type Leading = {
   /** Gone from the page: its end is written, or it was dropped. */
   done: boolean;
   sent: boolean;
+  /** The last run it sent, or the one its root named as it took the turn over. */
+  sentRun: string | null;
   /** Any word came from the model, even one the reply loses. */
   wrote: boolean;
   /** Characters of the reply that came, those of a text read back whole counted again as the other
@@ -192,7 +194,7 @@ type Leading = {
 /** A turn as this page begins to lead it, with what it knows of it already. */
 const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading => ({
   id, rec,
-  raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false,
+  raw: "", final: false, keep: null, stopped: false, dropped: false, finished: false, done: false, sent: false, sentRun: null,
   wrote: false, arrived: 0, looked: 0, repeat: null, thinking: false, began: null, nextRun: null,
   session: null, streamId: null, model: null, ceiling: null, reserve: 0, stats: null, historyLimit: 0, replyLength: "medium",
   story: [], learned: null, ratio: null, who: null, call: null, shown: "", prefix: "", resumed: false, reader: new AbortController(),
@@ -683,7 +685,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const last = failure && !gone && answered ? endOf(T.rec, failure, kept) : null;
   await taught;
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
-  const released = releaseUntil(T.id, T.rec.run_id, last, !T.sent).then(letGo.settle);
+  const released = releaseUntil(T.id, T.rec.run_id, last, T.sentRun !== T.rec.run_id).then(letGo.settle);
   glances.set(T.id, "due");
   T.done = true;
   T.ended.settle();
@@ -705,6 +707,7 @@ async function reading(T: Leading, system: string, content: string, again: Again
   if (T.dropped) return;
   if (T.stopped) return finish(T, { kind: "stopped" }, null, null);
   T.sent = true;
+  T.sentRun = T.rec.run_id;
   T.call = recording(T.who!, { id: T.rec.run_id, model: T.rec.model, ...T.rec.asked! });
   const events = runTurn({
     session: T.session, runId: T.rec.run_id, system, content, model: T.rec.model, maxTokens: T.ceiling,
@@ -945,7 +948,7 @@ async function takeBack(id: string, seen: TurnRecord, stopped: boolean, began: n
     return done(last, call);
   }
   const T = led(id, { ...rec }, {
-    raw: rec.partial, sent: true, wrote: rec.partial !== "", arrived: codePoints(rec.partial), thinking: thinks(rec), began,
+    raw: rec.partial, sent: true, sentRun: rec.run_id, wrote: rec.partial !== "", arrived: codePoints(rec.partial), thinking: thinks(rec), began,
     // That version gone from the story, the end finds nothing to write in.
     session: rec.session, streamId: rec.stream_id, resumed: true, prefix: before?.text ?? "", call,
   });
