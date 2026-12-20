@@ -1246,9 +1246,9 @@
       "service": "gratuite chez {service}",
       "service@anna": "gratuit chez Anna",
       "replies": "{count:grouped} réponses",
-      "replies_one": "1 réponse",
+      "replies_one": "{count:grouped} réponse",
       "pages": "≈ {count:grouped} pages lues",
-      "pages_one": "≈ 1 page lue",
+      "pages_one": "≈ {count:grouped} page lue",
       "only": "Seulement avec des IA gratuites",
       "only@anna": "Seulement avec des modèles gratuits"
     },
@@ -1325,7 +1325,7 @@
       "confirm": "Effacer"
     },
     "cleared": "Historique effacé\u00a0: {count:grouped} appels.",
-    "cleared_one": "Historique effacé\u00a0: 1 appel.",
+    "cleared_one": "Historique effacé\u00a0: {count:grouped} appel.",
     "link": {
       "settings": "{money} ces 30 derniers jours",
       "ai": "Dépensé avec elle\u00a0: {money} ces 30 derniers jours",

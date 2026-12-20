@@ -3,6 +3,7 @@ import de from "./locales/de.json";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
 import fr from "./locales/fr.json";
+import { translate } from "./translate";
 
 const flatten = (obj: object, prefix = ""): [string, unknown][] =>
   Object.entries(obj).flatMap(([key, value]) =>
@@ -90,6 +91,23 @@ describe("the section of the ais in settings", () => {
 });
 
 describe("in French", () => {
+  // French says none in the singular too: a form for one with its "1" written out would say one for none.
+  it("says none of what Spending can count none of, and writes a 1 out only where there is always one", () => {
+    // A free AI that never replied, or read less than half a page; a history cleared elsewhere meanwhile.
+    for (const key of ["spending.free.replies", "spending.free.pages", "spending.cleared"]) {
+      expect(translate("fr", key, { count: 0 }), key).toMatch(/(^|[^\d])0 /);
+      expect(translate("fr", key, { count: 1 }), key).toMatch(/(^|[^\d])1 /);
+    }
+    expect(translate("fr", "spending.free.pages", { count: 0 })).toBe("≈ 0 page lue");
+    // Said of a line or a period that has some, or only once there is one to say.
+    const always = [
+      "money.measured", "spending.calls", "spending.clear.count", "spending.freeCalls", "spending.money.withUnpriced",
+      "spending.previous", "spending.repriced", "spending.rest", "spending.retried",
+    ];
+    const written = sentences(fr).filter(([key, said]) => /^(money|spending)\..*_one(@|$)/.test(key) && !said.includes("{count"));
+    expect([...new Set(written.map(([key]) => key.replace(/_one(@\w+)?$/, "")))].sort()).toEqual(always);
+  });
+
   // "de OpenAI" is wrong and "d'OpenAI" right, so a name is never put after a word that drops its
   // vowel before one, unless the sentence has a twin for names that begin with a vowel.
   it("puts no name after a word that would lose its vowel before it", () => {
