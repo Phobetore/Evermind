@@ -6,6 +6,8 @@ import {
   GONE, NOW, UNTOLD, anew, card, count, entry, fact, facts, message, of, picture, pictureLine, printOf, rows, scene, taken, texts, told, turns,
   windowOn, writes, type Win,
 } from "./fake/exports";
+import { DataError } from "../errors";
+import { Quiet } from "./export";
 import { FakeStore } from "./fake/store";
 import type { StoredMemory } from "./memories";
 import type { StoredMessage } from "./story";
@@ -1333,6 +1335,72 @@ describe("the reading", () => {
     const { waits, steps } = await silent(w, "set set/app", 60_000, false, (tell) => w.data.backup!.prepare(tell, new AbortController().signal));
     expect(waits.map(([on]) => on)).toEqual([true, false]);
     expect(steps.slice(0, 2)).toEqual([{ done: 0, total: 0, stage: "listing", waiting: true }, { done: 0, total: 0, stage: "listing" }]);
+  });
+
+  describe("what is told of calls that go at once", () => {
+    /** A call, and how to end it. */
+    const call = () => {
+      let answer!: (value: string) => void, refuse!: (error: unknown) => void;
+      const made = new Promise<string>((ok, no) => [answer, refuse] = [ok, no]);
+      made.catch(() => {});
+      return { made, answer, refuse };
+    };
+    /** When each wait was told, and how many timers are left at the end. */
+    async function heard(play: (quiet: InstanceType<typeof Quiet>, at: (ms: number) => Promise<void>) => Promise<void>, signal?: AbortSignal) {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+      try {
+        const told: [boolean, number][] = [];
+        const began = Date.now();
+        const quiet = new Quiet((on) => told.push([on, Date.now() - began]), signal);
+        await play(quiet, (ms) => vi.advanceTimersByTimeAsync(ms - (Date.now() - began)).then(() => {}));
+        return { told, timers: vi.getTimerCount() };
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+
+    test("a refusal that is an answer begins the count again; one that says there was none does not", async () => {
+      for (const [refusal, from] of [[new DataError("Not of its shape.", { kind: "schema" }), 10_000], [new DataError("No answer.", { kind: "network" }), 0]] as const) {
+        const { told } = await heard(async (quiet, at) => {
+          const [hangs, refused] = [call(), call()];
+          void quiet.during(hangs.made);
+          quiet.during(refused.made).catch(() => {});
+          await at(10_000);
+          refused.refuse(refusal);
+          await at(40_000);
+          hangs.answer("at last");
+          await at(41_000);
+        });
+        expect(told, refusal.kind).toEqual([[true, from + 20_000], [false, 40_000]]);
+      }
+    });
+
+    test("one that begins after the others ended counts from nothing", async () => {
+      const { told } = await heard(async (quiet, at) => {
+        const lost = call();
+        quiet.during(lost.made).catch(() => {});
+        await at(15_000);
+        lost.refuse(new DataError("No answer.", { kind: "network" }));
+        await at(16_000);
+        const next = call();
+        void quiet.during(next.made);
+        await at(50_000);
+        next.answer("at last");
+        await at(51_000);
+      });
+      expect(told).toEqual([[true, 36_000], [false, 50_000]]);
+    });
+
+    test("once the export is stopped, a call that still hangs keeps no timer and tells nothing", async () => {
+      const stop = new AbortController();
+      const { told, timers } = await heard(async (quiet, at) => {
+        void quiet.during(call().made);
+        await at(5_000);
+        stop.abort();
+        await at(60_000);
+      }, stop.signal);
+      expect([told, timers]).toEqual([[], 0]);
+    });
   });
 
   test("a long story whose pages come one by one is not a silence", async () => {
