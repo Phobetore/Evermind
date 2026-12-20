@@ -102,7 +102,7 @@ export function TransferPanel({ name, title, told, bar, children, status, heard,
 /** Why the step before did not go on. */
 export function TransferAlert({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <div role="alert" className={clsx(className, "space-y-1 rounded-lg border border-blood/40 bg-blood/10 px-4 py-2.5 text-blood [overflow-wrap:anywhere]")}>
+    <div role="alert" className={clsx(className, "space-y-1 rounded-lg border border-blood/40 bg-blood/10 px-[min(1rem,16px)] py-2.5 text-blood [overflow-wrap:anywhere]")}>
       {children}
     </div>
   );

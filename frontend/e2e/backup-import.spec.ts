@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { ImportPreview, ImportState } from "../src/data/types";
 import { API } from "../playwright.config";
-import { inLocale, misfits, openPanel, rootAt, settled, stamp, t } from "./fixtures";
+import { inLocale, misfits, openPanel, rootAt, settled, stamp, t, wordPieces } from "./fixtures";
 
 /** What a person prepared in the browser edition comes into their own Evermind, from the bottom of Settings. */
 
@@ -360,6 +360,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
       ["done", { state: "done", done: { id: "i1", exported_at: "", imported_at: "", counts: { characters: 31, personas: 2, conversations: 1234, ways: 3, messages: 60_000, facts: 1234, images: 40 } } }, "settings.import.done"],
       ["given up", { state: "cancelled" }, "settings.import.cancelled"],
       ["damaged", failed("import_damaged", { what: "character", name: "Wilhelmina von der Nachtigallenschlucht" }), "errors.import.damaged"],
+      ["a part cut short", failed("import_part_cut", { part: 2 }), "settings.import.untouched"],
       ["no room", failed("import_no_room", { to_free: 1_834_000_000 }), "settings.import.untouched"],
       ["no memory", failed("import_no_memory"), "errors.import.noMemory"],
       ["newer", failed("import_newer", { version: 2, file: 1 }), "errors.import.newer"],
@@ -370,6 +371,11 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
       await page.reload();
       await expect(section(page, locale)).toContainText(t(said, undefined, locale));
       await holds(step, { folded: step === "ready" });
+      // A name breaks anywhere in the red box, and the words around it need not.
+      if (step === "a part cut short") {
+        const longest = { en: "incomplete", fr: "téléchargement", de: "wahrscheinlich", es: "seguramente" }[locale];
+        expect.soft(await wordPieces(page, section(page, locale).getByRole("alert"), longest)).toEqual([longest]);
+      }
       if (step === "ready") {
         const less = section(page, locale).getByRole("button", { name: t("ui.folded.less", undefined, locale) });
         await press(section(page, locale).getByRole("button", { name: t("ui.folded.more", undefined, locale) }), () => expect(less).toBeVisible({ timeout: 300 }));
