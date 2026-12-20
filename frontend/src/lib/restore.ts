@@ -76,15 +76,17 @@ function become(next: Restore): void {
 
 export const getRestore = (): Restore => current;
 
-/** Its end, which nothing is left to ask about. */
-function over(end: Restore): void {
+/** Its end, which nothing is left to ask about. `settled` false: a page loaded again still may. */
+function over(end: Restore, settled = true): void {
   id = null;
   lost = false;
-  data.device.remove(KEY);
+  if (settled) data.device.remove(KEY);
   become(end);
 }
 
-const fail = (error: unknown) => over({ step: "failed", error, files: sent });
+/** When the database could not say whether it was written, the list of those done will, once Evermind has
+ *  started again. */
+const fail = (error: unknown) => over({ step: "failed", error, files: sent }, kindOf(error) !== "import_unsure");
 const notReceived = () => fail(new DataError("The files did not all arrive.", { kind: "import_not_received" }));
 
 const kindOf = (error: unknown) => (error instanceof DataError ? error.kind : undefined);

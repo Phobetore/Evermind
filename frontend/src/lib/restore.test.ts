@@ -622,6 +622,25 @@ describe("an import on the server", () => {
     expect(storage.getItem(KEY)).toBeNull();
   });
 
+  // The server's next start settles it: a page loaded again then says which.
+  test("that nothing can say was written is kept by the device, and found again", async () => {
+    const unsure = at("failed", { error: { error: "Unsure.", kind: "import_unsure" } });
+    const { page, source, asked } = await under({ state: [unsure] });
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_unsure" } });
+    expect(storage.getItem(KEY)).toBe("i1");
+    const before = asked.length;
+    await pass(60_000);
+    expect(asked).toHaveLength(before);
+    const later = await found({ state: [missing()], done: [[imported]] });
+    await pass();
+    expect(later.page.getRestore()).toEqual({ step: "done", done: imported });
+    expect(storage.getItem(KEY)).toBeNull();
+    // This page still takes other files.
+    page.sendRestore(source, files, {});
+    await pass();
+    expect(page.getRestore().step).toBe("sending");
+  });
+
   test("that gives no answer is asked after again, whatever stands in front of it says, and the page says that it waits", async () => {
     const { page } = await under({ state: [checking(40), unanswered(), proxy(), checking(50)] });
     await pass(1000);
