@@ -192,9 +192,17 @@ const tried = new Map<string, Own>();
 /** The calls whose end went to the place of their beginning with no answer: it may still land there. */
 const sent = new Set<string>();
 
+/** Told when this page begins the key of a day after it wrote under another's: a clear made elsewhere of the keys it
+ *  wrote before is heard only when one of them is written again, which it no longer is. */
+let newDay = () => {};
+export function onNewDay(listener: () => void): void {
+  newDay = listener;
+}
+
 function ownOf(day: string): Own {
   const known = own.get(day);
   if (known && !known.left) return known;
+  if (!known && own.size > 0) newDay();
   const w = kv.unique();
   const drawn = { key: keys.spendDay(day, w), w, left: false };
   own.set(day, drawn);

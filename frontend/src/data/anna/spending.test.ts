@@ -1111,6 +1111,20 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await carried(a, id)).toBeNull();
   });
 
+  test("goes once this page begins the key of another day: a clear elsewhere of the key it wrote before is heard there alone", async () => {
+    const { store, a, id } = await scene();
+    await ask(a, id);
+    await reply(store, a, id);
+    expect(await carried(a, id)).toMatchObject({ calls: 1 });
+    const b = await windowOn(store);
+    expect(await settled(b.spending.clear({ dryRun: false }))).toMatchObject({ deleted: 1 });
+    vi.setSystemTime(Date.now() + 24 * 60 * MINUTE);
+    await reply(store, a, id);
+    const spent = await carried(a, id);
+    expect(spent === null || spent.calls === 1, JSON.stringify(spent)).toBe(true);
+    expect(await truth(store, id)).toMatchObject({ calls: 1 });
+  });
+
   test("is never the one of thirty days", async () => {
     const { store, a, id } = await scene();
     expect(await settled(a.spending.total({ conversation: id, days: 30 }))).toMatchObject({ calls: 0 });
