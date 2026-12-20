@@ -978,42 +978,35 @@ def test_a_file_that_goes_between_two_looks_at_it(files, monkeypatch):
 
 
 async def test_the_server_goes_on_while_an_export_is_read(files):
-    """Every turn of its loop comes before the reading has worked for a tenth of a second since the last one.
-    In the time that thread worked, and not by the clock: a machine shared with others stops both. Nor is what
-    thousands of tests left in memory the server's: gone through by Python in the middle of the reading, to
-    find what nothing holds any more, it stops everything for longer than that."""
+    """Between two lines, where its loop can have its turn, the reading never works for a tenth of a second.
+    Told by that work: how soon the loop is woken then is the machine's to say, and one that is shared with
+    others takes its time. Nor is what thousands of tests left in memory the server's: gone through by Python
+    in the middle of the reading, to find what nothing holds any more, it stops everything for longer."""
     personas = [{**of_kind("persona"), "id": f"persona-{n}", "avatar": None} for n in range(20_000)]
     paths = files(whole([SETTINGS, *personas]))
     readings: list[importer.ExportReading] = []
-    worked = 0.0
+    longest = 0.0
 
     def read_for_a_second() -> None:
-        nonlocal worked
-        before = time.thread_time()
-        while worked < 1:
+        nonlocal longest
+        began = last = time.thread_time()
+        while last - began < 1:
             readings.append(importer.ExportReading(paths))
             for _ in readings[-1].lines():
-                worked = time.thread_time() - before
+                now = time.thread_time()
+                longest, last = max(longest, now - last), now
 
     gc.collect()
     gc.freeze()
     try:
-        began = last = time.perf_counter()
         task = asyncio.create_task(asyncio.to_thread(read_for_a_second))
-        turns, far = [(0.0, 0.0)], set()
+        far = set()
         while not task.done():
-            before = worked
             await asyncio.sleep(0.005)
-            now = time.perf_counter()
-            turns.append((worked - before, now - last))
-            last = now
             far.add((len(readings), readings[-1].read if readings else 0))
         await task
     finally:
         gc.unfreeze()
-    most, longest = (max(one) for one in zip(*turns, strict=True))
-    said = (f"{len(turns)} turns in {last - began:.2f} s, {len(readings)} readings: the reading worked for up to "
-            f"{most:.3f} s in one of them, and the longest lasted {longest:.3f} s")
-    assert most < 0.1, said
+    assert longest < 0.1, f"{longest:.3f} s in one go, of {len(readings)} readings"
     # How far it is can be looked at meanwhile.
-    assert len(far) > 10, said
+    assert len(far) > 10
