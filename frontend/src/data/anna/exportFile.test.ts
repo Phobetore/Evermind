@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { isTaken, LINE_MAX, outsideOf, OUTSIDE_MAX, PLAIN_MAX, type ExportEnd, type ExportHeader, type ExportPersona, type ExportRecord } from "../exportFormat";
+import { translate } from "@/i18n/translate";
+import { describeError } from "@/lib/errors";
 import { header as firstLine } from "../exportFormat.fixture";
 import type { ExportProgress, PreparedExport } from "../types";
 import { CHUNK, ExportFiles, PART_MAX, PIECE } from "./exportFile";
@@ -272,6 +274,21 @@ describe("an export prepared", () => {
     const again = await w.data.backup!.prepare(() => {}, new AbortController().signal);
     const { store, export: drawn } = (await read(again.parts[0])).header;
     expect([store, drawn === part.header.export]).toEqual([part.header.store, false]);
+  });
+
+  test("settings no line can hold, which only a storage written by hand has, stop it at once: it would have none to leave out", async () => {
+    const { w, card: id } = await scene();
+    await told(w, id, turns(w, 1));
+    await w.data.settings.get();
+    await w.s.edit<{ values: object }>("set/app", (app) => Object.assign(app.values, {
+      play_styles: { overrides: {}, custom: Array.from({ length: 13_000 }, (_, n) => ({ id: `w${n}` })) },
+    }));
+    const fresh = await anew(w);
+    const error = await fresh.data.backup!.prepare(() => {}, new AbortController().signal).then(() => null, (error: unknown) => error);
+    const t = (key: string) => translate("en", key);
+    // Told by the one sentence for what nobody foresaw, with nothing of how it is made.
+    expect(describeError(error, t, t("settings.export.failed"))).toBe("The file could not be prepared.");
+    expect(fresh.calls.filter(({ call, key }) => call === "get" && /^(per|char|c)\//.test(key))).toEqual([]);
   });
 
   test("it is the browser edition's alone: a self-hosted one keeps its data where the person can copy it", async () => {

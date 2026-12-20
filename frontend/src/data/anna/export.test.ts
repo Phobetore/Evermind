@@ -939,6 +939,33 @@ describe("what no line can hold", () => {
     expect(of(then.lines, "image")).toEqual([pictureLine("storm")]);
     expect(then.said.images_missing).toBe(0);
   });
+
+  test("the backdrop of one left out is held for nobody, and is there for another that has it too", async () => {
+    const { w, card: id } = await scene();
+    for (let n = 0; n < 8; n++) await told(w, id, turns(w, 1));
+    // Read in the order of their keys, a few at a time: the last is asked for long after the first was left.
+    const keys = await w.s.keys("c/");
+    const [left, last] = [keys[0], keys.at(-1)!];
+    await w.data.conversations.setWallpaper(left.slice(2), picture("storm"));
+    const { wallpaper } = await w.s.value<{ wallpaper: object }>(left);
+    await w.s.edit<{ wallpaper: object }>(last, (root) => (root.wallpaper = wallpaper));
+    // Too large by the marks of the versions its last message keeps apart.
+    const apart = [1, 2, 3, 4, 5].map((n) => ({ n, name: `0000000${n}-0123456789ab` }));
+    await w.s.edit<{ tail: StoredMessage[] }>(left, ({ tail }) => Object.assign(tail.at(-1)!, {
+      variants: ["She waits.", ...apart.map(() => "")], away: Object.fromEntries(apart.map(({ n, name }) => [name, [n]])),
+    }));
+    const { tail } = await w.s.value<{ tail: StoredMessage[] }>(left);
+    for (const { n, name } of apart) {
+      await w.s.put(`v/${left.slice(2)}/${name}`, { m: tail.at(-1)!.id, v: { [n]: { t: "Again.", k: { cut: Array.from({ length: 125_000 }, () => 1) } } } });
+    }
+    const fresh = await anew(w);
+    const { lines, said } = await taken(fresh);
+    expect(said.too_large.conversations.map((c) => `c/${c.id}`)).toEqual([left]);
+    expect(of(lines, "image")).toEqual([pictureLine("storm")]);
+    expect(of(lines, "conversation").filter((c) => c.wallpaper).map((c) => [`c/${c.id}`, c.wallpaper])).toEqual([[last, pictureLine("storm").id]]);
+    expect(said.images_missing).toBe(0);
+    expect(count(fresh, "get", /^media\//)).toBe(2);
+  });
 });
 
 describe("the reading", () => {
@@ -1137,15 +1164,19 @@ describe("the reading", () => {
     expect(fresh.calls.slice(asked)).toEqual([]);
   });
 
-  /** `work`, its timers made to run at once. `at.ms`: how long it has been by them. */
+  /** `work`, its timers made to run at once. `at.ms`: how long it has been by them, which says nothing of how
+   *  fast this machine is: it stands still while the page works and waits for none. */
   async function hurried<T>(at: { ms: number }, work: () => Promise<T>): Promise<T> {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     try {
       let over = false;
       const mine = work().finally(() => (over = true));
       mine.catch(() => {});
-      for (; !over; at.ms += 250) {
-        await vi.advanceTimersByTimeAsync(250);
+      while (!over) {
+        if (vi.getTimerCount()) {
+          await vi.advanceTimersByTimeAsync(250);
+          at.ms += 250;
+        }
         // What has no timer, as the turn given to the page, goes on by itself.
         await new Promise((resolve) => setImmediate(resolve));
       }
@@ -1231,38 +1262,55 @@ describe("the reading", () => {
     expect(at.ms).toBeLessThan(60_000);
   });
 
-  /** The calls that begin so are left without any answer for `hang` ms, from the one at `nth` on; the waits
-   *  that were told, as the time each began or ended after that. */
-  async function silent(w: Win, start: string, { hang, nth = 1 }: { hang: number; nth?: number }, work = (tell: (at: ExportProgress) => void) =>
+  /** Calls left without any answer for `hang` ms, from the first that begins by `start` on, on a page that
+   *  takes thirty seconds to work out each print; the waits that were told, as the time each began or ended
+   *  after that first call. */
+  async function silent(w: Win, start: string, hang: number, work = (tell: (at: ExportProgress) => void) =>
     w.exporter.collect(() => {}, tell) as Promise<unknown>) {
     const at = { ms: 0 };
     let since = Infinity;
-    let seen = 0;
     w.hook = (call, key) => {
-      if (`${call} ${key}`.startsWith(start) && ++seen === nth) since = at.ms;
+      if (since === Infinity && `${call} ${key}`.startsWith(start)) since = at.ms;
       if (at.ms < since || at.ms - since >= hang) return;
       return new Promise((resolve) => setTimeout(resolve, hang - (at.ms - since)));
     };
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    let prints = 0;
+    const slow = vi.spyOn(crypto.subtle, "digest").mockImplementation(async (...given) => {
+      prints++;
+      await new Promise((resolve) => setTimeout(resolve, 30_000));
+      return digest(...given);
+    });
     const waits: [boolean, number][] = [];
     const steps: ExportProgress[] = [];
-    await hurried(at, () => work((step) => {
-      steps.push(step);
-      if (Boolean(step.waiting) !== (waits.at(-1)?.[0] ?? false)) waits.push([Boolean(step.waiting), at.ms - since]);
-    }));
+    try {
+      await hurried(at, () => work((step) => {
+        steps.push(step);
+        if (Boolean(step.waiting) !== (waits.at(-1)?.[0] ?? false)) waits.push([Boolean(step.waiting), at.ms - since]);
+      }));
+    } finally {
+      slow.mockRestore();
+    }
     expect(since).toBeLessThan(Infinity);
+    expect(prints).toBeGreaterThan(0);
     return { waits, steps };
   }
 
-  test.each(["list c/", "list per/", "get per/", "get media/", "get lore/", "get c/", "get m/", "get fs/"])(
+  test.each(["list c/", "list per/", "list t/", "get set/app", "get per/", "get media/", "get lore/", "get c/", "get m/", "get fs/"])(
     "a storage that says nothing at all, not even no, is told as one waited for, until something comes: %s", { timeout: 30_000 }, async (start) => {
-      // Small: the clock of the test runs on while the page works out a print.
       const { w, card: id } = await scene();
       await w.data.characters.update(id, { lore_entries: [entry(1)] });
       const persona = await w.data.personas.create({ name: "Alex", description: "", is_default: false });
       await w.data.personas.uploadAvatar(persona.id, picture("Alex"));
       await told(w, id, turns(w, 3).map((m) => ({ ...m, variants: ["p".repeat(90_000)] })), {}, { rows: rows(1), position: 1 }, texts(1));
       const dump = w.store.dump();
-      const { waits, steps } = await silent(await windowOn(FakeStore.load(dump)), start, { hang: 60_000 });
+      // Open already, as it is when a person asks for an export.
+      const open = async () => {
+        const page = await windowOn(FakeStore.load(dump));
+        await page.data.settings.get();
+        return page;
+      };
+      const { waits, steps } = await silent(await open(), start, 60_000);
       expect(waits.map(([on]) => on), JSON.stringify(waits)).toEqual([true, false]);
       const [[, begun], [, over]] = waits;
       expect(begun).toBeGreaterThan(19_000);
@@ -1273,12 +1321,13 @@ describe("the reading", () => {
       expect(steps.filter((s) => s.stage === "listing").every((s) => s.done === 0 && s.total === 0)).toBe(true);
       expect(new Set(steps.filter((s) => s.stage !== "listing").map((s) => s.total)).size).toBe(1);
       expect(steps.at(-1)).toEqual({ done: steps.at(-1)!.total, total: steps.at(-1)!.total, stage: "conversations" });
-      expect((await silent(await windowOn(FakeStore.load(dump)), start, { hang: 15_000 })).waits).toEqual([]);
+      expect((await silent(await open(), start, 15_000)).waits).toEqual([]);
     });
 
   test("one that says nothing before the first line is told too", async () => {
-    const { w } = await scene();
-    const { waits, steps } = await silent(w, "set set/app", { hang: 60_000 }, (tell) => w.data.backup!.prepare(tell, new AbortController().signal));
+    const { w, card: id } = await scene();
+    await w.data.characters.uploadAvatar(id, picture("Vane"));
+    const { waits, steps } = await silent(w, "set set/app", 60_000, (tell) => w.data.backup!.prepare(tell, new AbortController().signal));
     expect(waits.map(([on]) => on)).toEqual([true, false]);
     expect(steps.slice(0, 2)).toEqual([{ done: 0, total: 0, stage: "listing", waiting: true }, { done: 0, total: 0, stage: "listing" }]);
   });

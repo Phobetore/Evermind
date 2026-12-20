@@ -377,8 +377,9 @@ export async function readBeforeOpening<T>(key: string, gone?: () => boolean): P
 /** How something is read. `passing`: by a reader of everything, as an export is, and one at a time for
  *  each thing it reads: its calls let the others of the page go ahead, this page keeps no root of it,
  *  but for a newer value of one it has, and the leaves of that one thing are kept in the map, its own:
- *  looked at again for what was missing, only that is asked for. `heard`: told of each answer. */
-export type Reading = Asking & { passing?: Map<string, unknown>; heard?: () => void };
+ *  looked at again for what was missing, only that is asked for. `during`: goes round each of its calls,
+ *  and nothing else of the work. */
+export type Reading = Asking & { passing?: Map<string, unknown>; during?: <T>(call: Promise<T>) => Promise<T> };
 
 /** Always asks the server, but for a leaf read in passing already. The value is frozen, and its shape
  *  checked. */
@@ -389,8 +390,8 @@ export async function read<T>(key: string, asking?: Reading): Promise<{ value: T
     if (!passing) return readBeforeOpening<T>(key, gone);
     const known = passing.get(key) as { value: T; etag: string } | undefined;
     if (known) return known;
-    const kept = await rawRead(key, gone, false, true, key.startsWith("fs/") ? "light" : "passing");
-    asking?.heard?.();
+    const call = rawRead(key, gone, false, true, key.startsWith("fs/") ? "light" : "passing");
+    const kept = await (asking.during?.(call) ?? call);
     const got = kept && { value: strip(kept.value) as T, etag: kept.etag };
     if (got && isLeaf(key)) passing.set(key, got);
     return got;
@@ -436,14 +437,15 @@ export async function exists(key: string): Promise<boolean> {
 /** Every key under the prefix, all pages of the listing. A cursor the platform no longer knows (it
  *  does not outlive a deploy) is answered by an empty page: the listing would end there, short,
  *  and say nothing. It is then listed again from the start, once; ending the same way a second
- *  time, it is at its end. `gone`: nobody waits for it any longer. */
-export async function listKeys(prefix: string, gone?: () => boolean): Promise<Listed[]> {
+ *  time, it is at its end. `gone`: nobody waits for it any longer. `during`: goes round each call. */
+export async function listKeys(prefix: string, gone?: () => boolean, during?: Reading["during"]): Promise<Listed[]> {
   await opened();
   for (let again = false; ; again = true) {
     const out: Listed[] = [];
     let cursor: string | undefined;
     for (;;) {
-      const page = await replayed((s) => s.list({ prefix, cursor, limit: 500 }), gone);
+      const call = replayed((s) => s.list({ prefix, cursor, limit: 500 }), gone);
+      const page = await (during?.(call) ?? call);
       if (cursor !== undefined && page.items.length === 0 && !again) break;
       for (const item of page.items) out.push({ ...item, metadata: item.metadata ?? {} });
       if (!page.next_cursor) return out;

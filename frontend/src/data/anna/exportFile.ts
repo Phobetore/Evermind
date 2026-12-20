@@ -170,7 +170,7 @@ function dayOf(at: string): string {
 async function prepare(onProgress: (at: ExportProgress) => void, signal: AbortSignal): Promise<PreparedExport> {
   const quiet = new Quiet((waiting) => {
     if (!signal.aborted) onProgress({ done: 0, total: 0, stage: "listing", waiting: waiting || undefined });
-  });
+  }, signal);
   const files = new ExportFiles(await quiet.during(header(signal)), { signal });
   try {
     const report = await collect((record) => files.take(record), onProgress, signal);

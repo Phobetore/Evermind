@@ -57,6 +57,9 @@ what to do. Only two things can be so:
 - a conversation, for one message whose versions are too long together: one weighs 200,000 bytes at most, so
   that takes more than three hundred of them.
 
+The line of the settings is in every export, and is never left out: one too long stops the export, and there
+is no file. Only a storage written by hand has one, with thousands of ways that say nothing but their ids.
+
 ### The first line
 
 ```json

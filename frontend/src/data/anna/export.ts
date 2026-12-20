@@ -42,9 +42,8 @@ async function unlessUnreadable<T>(work: () => Promise<T>): Promise<T | null | "
  *  ahead is held until its turn comes. */
 const AT_ONCE = 4;
 
-/** Each item, in order, with what `read` gives of it, the next ones asked for ahead. `quiet` is told of
- *  the wait for each. */
-async function* ahead<I, T>(quiet: Quiet, items: readonly I[], read: (item: I) => Promise<T>): AsyncGenerator<[I, T]> {
+/** Each item, in order, with what `read` gives of it, the next ones asked for ahead. */
+async function* ahead<I, T>(items: readonly I[], read: (item: I) => Promise<T>): AsyncGenerator<[I, T]> {
   const going: Promise<T>[] = [];
   for (const [n, item] of items.entries()) {
     while (going.length < AT_ONCE && n + going.length < items.length) {
@@ -53,7 +52,7 @@ async function* ahead<I, T>(quiet: Quiet, items: readonly I[], read: (item: I) =
       next.catch(() => {});
       going.push(next);
     }
-    yield [item, await quiet.during(going.shift()!)];
+    yield [item, await going.shift()!];
   }
 }
 
@@ -65,42 +64,57 @@ const LOST_TRIES = 40;
 /** How many times one thing is read again with nothing more of it coming, though the storage answers. */
 const READ_AGAIN = 3;
 
-/** How long nothing comes of what is waited for before it is said. */
+const isLater = (error: unknown) => kindOf(error) === "network" || kindOf(error) === "rate_limited";
+
+/** How long calls are left without an answer before it is said. */
 const QUIET_S = 20;
 
-/** Tells when the storage goes quiet: its calls hang, and are neither answered nor refused. Counted in
+/** Tells when the storage goes quiet: its calls hang, and are neither answered nor refused. Counted while
+ *  one of them waits, and never while the page works on what came, which takes a slow phone long; and in
  *  seconds that were lived, as a phone that slept meanwhile has waited for nothing. */
 export class Quiet {
+  private waiting = 0;
   private seconds = 0;
   private said = false;
+  private tick: ReturnType<typeof setInterval> | undefined;
 
-  constructor(private readonly tell: (quiet: boolean) => void) {}
+  constructor(private readonly tell: (quiet: boolean) => void, private readonly signal?: AbortSignal) {}
 
-  /** Something came. */
-  heard(): void {
+  /** Goes round a call to the storage. */
+  readonly during = async <T>(call: Promise<T>): Promise<T> => {
+    if (!this.waiting++) this.tick = setInterval(() => this.second(), 1_000);
+    try {
+      const got = await call;
+      this.heard();
+      return got;
+    } catch (error) {
+      // A refusal is an answer, but for the one that says there was none: that wait goes on as it is told.
+      if (!isLater(error)) this.heard();
+      throw error;
+    } finally {
+      if (!--this.waiting) this.rest();
+    }
+  };
+
+  private second(): void {
+    if (this.signal?.aborted) return this.rest();
+    if (++this.seconds < QUIET_S || this.said) return;
+    this.said = true;
+    this.tell(true);
+  }
+
+  private rest(): void {
+    clearInterval(this.tick);
+    this.seconds = 0;
+  }
+
+  private heard(): void {
     this.seconds = 0;
     if (!this.said) return;
     this.said = false;
     this.tell(false);
   }
-
-  /** Waits for this, the one thing the export waits for. */
-  async during<T>(work: Promise<T>): Promise<T> {
-    const tick = setInterval(() => {
-      if (++this.seconds < QUIET_S || this.said) return;
-      this.said = true;
-      this.tell(true);
-    }, 1_000);
-    try {
-      return await work;
-    } finally {
-      clearInterval(tick);
-      this.heard();
-    }
-  }
 }
-
-const isLater = (error: unknown) => kindOf(error) === "network" || kindOf(error) === "rate_limited";
 
 /** Gives the page its turn. By a message, as a page in the background has its timers held back to one
  *  a second, then one a minute. */
@@ -209,18 +223,18 @@ async function reading(
     const now = waits.lost || waits.quiet || undefined;
     if (now !== at.waiting) tell({ waiting: now });
   };
-  const quiet = new Quiet((now) => waiting({ quiet: now }));
+  const { during } = new Quiet((now) => waiting({ quiet: now }), signal);
 
   // The conversations before the cards: the card of one that is listed was made before it, and is then
   // in the listing that follows.
   const listed = async (prefix: string) =>
-    (await kv.asked((gone) => kv.listKeys(prefix, gone), { signal }))
+    (await kv.asked((gone) => kv.listKeys(prefix, gone, during), { signal }))
       .map((item) => ({ id: item.key.slice(prefix.length), metadata: item.metadata })).filter(({ id }) => isId(id));
-  const conversations = await quiet.during(listed("c/"));
-  const [people, cards, writing, app] = await quiet.during(Promise.all([
-    listed("per/"), listed("char/"), kv.asked((gone) => turnRoot.running(gone), { signal }),
-    kv.read<App>(keys.settings, { signal, passing: new Map() }),
-  ]));
+  const conversations = await listed("c/");
+  const [people, cards, writing, app] = await Promise.all([
+    listed("per/"), listed("char/"), kv.asked((gone) => turnRoot.running(gone, during), { signal }),
+    kv.read<App>(keys.settings, { signal, during, passing: new Map() }),
+  ]);
   tell({ total: people.length + cards.length + conversations.length, stage: "personas" });
 
   /** The wait for the storage, one for all that is being read. */
@@ -248,7 +262,7 @@ async function reading(
   /** Reads one thing, and again once the storage answers when it stopped answering: what was read of it
    *  is kept for it alone (`kv.Reading`), and only the rest is asked for. */
   async function patient<T>(read: (asking: kv.Reading) => Promise<T>): Promise<T> {
-    const asking = { signal, passing: new Map<string, unknown>(), heard: () => quiet.heard() };
+    const asking = { signal, during, passing: new Map<string, unknown>() };
     let had = 0;
     for (let left = READ_AGAIN; ; left--) {
       try {
@@ -278,7 +292,7 @@ async function reading(
   await give(settingsLine(values, ways, people.some(({ id }) => id === offered) ? offered : null));
 
   const personas = new Set<string>();
-  for await (const [{ id }, read] of ahead(quiet, people, ({ id }) => unlessUnreadable(() => patient((from) =>
+  for await (const [{ id }, read] of ahead(people, ({ id }) => unlessUnreadable(() => patient((from) =>
     pictures.with(from, async (asking) => (await kv.read<PersonaRoot>(keys.persona(id), asking))?.value ?? null, (root) => root.avatar))))) {
     if (read === "unreadable") said.unread.personas.push(id);
     else if (read) {
@@ -291,7 +305,7 @@ async function reading(
   /** The cards of the file, with their names, and those that are too large for it. */
   const characters = new Map<string, string>();
   const tooLarge = new Map<string, string>();
-  for await (const [{ id }, read] of ahead(quiet, cards, ({ id }) => unlessUnreadable(() => patient((from) =>
+  for await (const [{ id }, read] of ahead(cards, ({ id }) => unlessUnreadable(() => patient((from) =>
     pictures.with(from, (asking) => wholeCard(id, asking, { withFile: true }), ({ avatar }) => avatar))))) {
     if (read === "unreadable") said.unread.characters.push(id);
     else if (read) {
@@ -323,7 +337,7 @@ async function reading(
   const used = { messages: new Set<string>(), facts: new Set<string>() };
   // Its title and its card, which its line in the listing names; one written without says them once read.
   const named = conversations.map(({ id, metadata }) => ({ id, title: text(metadata.title) ?? "", card: text(metadata.character_id) }));
-  for await (const [{ id, title, card }, read] of ahead(quiet, named, async ({ id, card }) =>
+  for await (const [{ id, title, card }, read] of ahead(named, async ({ id, card }) =>
     (card === null || characters.has(card) ? unlessUnreadable(() => readConversation(id)) : null))) {
     const character = card ?? (read && read !== "unreadable" ? read.got.story.character_id : "");
     const told = (title: string): ExportedConversation =>
