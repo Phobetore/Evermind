@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { API } from "../playwright.config";
 import { chat, heldJob, inLocale, makeCharacter, makeConversation, misfits, openPanel, rootAt, settled, t, withPortrait, wordPieces } from "./fixtures";
 
@@ -139,6 +139,87 @@ for (const locale of [...LOCALES, "es"] as const) {
     await page.locator("main").getByRole("button", { name: t("common.delete", undefined, locale), exact: true }).click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
     expect(await misfits(page)).toEqual([]);
+  });
+}
+
+/** Each size of phone at each text size, on a page of its own opened afresh, as a phone's system
+ *  text setting is set before the page loads. */
+async function onEachPhone(context: BrowserContext, locale: string, look: (page: Page, at: string) => Promise<void>) {
+  for (const root of ["16px", "32px"]) {
+    for (const size of [{ width: 320, height: 640 }, { width: 390, height: 844 }]) {
+      const page = await context.newPage();
+      await inLocale(page, locale);
+      await page.addInitScript(rootAt, root);
+      await page.setViewportSize(size);
+      await look(page, `at ${size.width}px, root ${root}`);
+      await page.close();
+    }
+  }
+}
+
+// A name is whatever its owner typed: forty emoji, or forty letters without a space.
+const LONG_NAMES = ["\u{1F600}".repeat(40), "Abcdefghij".repeat(4)];
+
+for (const locale of [...LOCALES, "es"] as const) {
+  test(`the personas page fits a phone at either text size with names of one long word, in ${locale}`, async ({ context, request }) => {
+    const before: { id: string; is_default: boolean }[] = await (await request.get(`${API}/api/personas`)).json();
+    const made: string[] = [];
+    // The first is the default one, so that its mark is drawn too.
+    for (const [i, name] of LONG_NAMES.entries()) {
+      const persona = await request.post(`${API}/api/personas`, { data: { name, description: "Made by a test of large text.", is_default: i === 0 } });
+      made.push((await persona.json()).id);
+    }
+    try {
+      await onEachPhone(context, locale, async (page, at) => {
+        await page.goto("/#/personas");
+        const main = page.locator("main");
+        for (const name of LONG_NAMES) await expect(main.getByRole("heading", { name, exact: true })).toBeVisible();
+        await expect(main.getByText(t("personas.defaultTag", undefined, locale), { exact: true })).toBeVisible();
+        // At the usual size a name and its description stand beside the portrait, as they always have.
+        if (at.endsWith("root 16px")) {
+          for (const name of LONG_NAMES) {
+            const card = main.getByRole("button").filter({ has: page.getByRole("heading", { name, exact: true }) });
+            const [portrait, words] = await card.evaluate((el) => [el.children[0].getBoundingClientRect(), el.children[1].getBoundingClientRect()]
+              .map((box, i) => (i ? box.left : box.right)));
+            expect.soft(words, `the name ${name.slice(0, 4)}… beside its portrait ${at}`).toBeGreaterThan(portrait);
+          }
+        }
+        await settled(page);
+        expect.soft(await misfits(page, "main", { words: true, syllables: true }), at).toEqual([]);
+      });
+    } finally {
+      // Gone, and the default as other tests left it.
+      for (const id of made) await request.delete(`${API}/api/personas/${id}`);
+      const usual = before.find((persona) => persona.is_default);
+      if (usual) await request.put(`${API}/api/personas/${usual.id}`, { data: { is_default: true } });
+    }
+  });
+}
+
+/** The start page's title: none of its words is cut, and nothing of it runs past its column. */
+async function titleWhole(page: Page, locale: string, at: string) {
+  await page.goto("/#/");
+  const title = page.locator("main h1");
+  await expect(title).toBeVisible();
+  await settled(page);
+  for (const word of t("home.hero.title", undefined, locale).split(" ")) {
+    const drawn = await wordPieces(page, title, word);
+    expect.soft(drawn, `"${word}" drawn as ${drawn.join(" / ")} ${at}`).toEqual([word]);
+  }
+  expect.soft(await misfits(page, "main header", { words: true, syllables: true }), at).toEqual([]);
+}
+
+for (const locale of [...LOCALES, "es"] as const) {
+  test(`the start page's title never cuts a word, on a small phone at either text size and on usual phones, in ${locale}`, async ({ context }) => {
+    await onEachPhone(context, locale, (page, at) => titleWhole(page, locale, at));
+    // The widths of common phones, at the usual size.
+    for (const width of [360, 375, 412]) {
+      const page = await context.newPage();
+      await inLocale(page, locale);
+      await page.setViewportSize({ width, height: 800 });
+      await titleWhole(page, locale, `at ${width}px, root 16px`);
+      await page.close();
+    }
   });
 }
 
