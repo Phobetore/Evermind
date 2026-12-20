@@ -394,8 +394,9 @@ async function settled(id: string): Promise<Line | null> {
   if (!left) standing ??= await put(line, "ended", how);
   if (standing) landed.set(id, standing.key);
   else landed.delete(id);
-  // One left for want of its beginning may still be ended, once that has landed.
-  if (!left || !how.begun) ended.add(id);
+  // One left for want of its beginning, or because a clear covers it, may still be ended: its beginning was
+  // perhaps on its way, and lands yet.
+  if (!left) ended.add(id);
   tried.delete(id);
   sent.delete(id);
   // Another end may have been asked for meanwhile: that one is still to be written.
@@ -594,6 +595,9 @@ async function makeRoom(before: string | null): Promise<number | null> {
   return null;
 }
 
+/** How long a clear that was refused waits for those of its writes still on their way. */
+const REST_MS = 5_000;
+
 /** Takes away the calls that are over, those of the days before one or all of them, and counts from now
  *  on. Says how many went. */
 export async function clear(before: string | null): Promise<number> {
@@ -623,8 +627,9 @@ export async function clear(before: string | null): Promise<number> {
       return going.at(-1)!;
     });
     gone.push(...await kv.inBatches(tasks).catch(async (error: unknown) => {
-      // Those sent with the one refused go on: whoever counts what is left counts it once they are over.
-      await Promise.allSettled(going);
+      // Those sent with the one refused go on: whoever counts what is left counts it once they are over, but
+      // for one that nobody answers.
+      await atMost(Promise.allSettled(going), REST_MS);
       throw error;
     }));
   }

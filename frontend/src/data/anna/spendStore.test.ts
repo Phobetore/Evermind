@@ -26,7 +26,7 @@ async function pass(ms: number) {
   await settled();
 }
 /** The first call of the storage that `which` names is never answered, nor lands. */
-function hang(page: Page, call: "set" | "list", which: (key: string) => boolean) {
+function hang(page: Page, call: "set" | "list" | "delete", which: (key: string) => boolean) {
   const storage = page.host.storage as unknown as Record<string, (a: { key?: string; prefix?: string }) => Promise<unknown>>;
   const through = storage[call];
   let hung = false;
@@ -1163,6 +1163,33 @@ describe("what a clear, a forget and a claim write", () => {
     expect((await kept(store)).map(({ root }) => Object.keys(root.lines))).toEqual([["first"]]);
   });
 
+  test("and is ended once its beginning lands, though it came after that clear", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const [asleep, other] = [await openPage(store), await openPage(store)];
+    let wakes = () => {};
+    const sleep = new Promise<void>((resolve) => (wakes = resolve));
+    asleep.before = (call, key) => (call === "set" && key.startsWith("spend/") ? sleep : undefined);
+    const line = begun("late");
+    const begins = asleep.spend.begin(line);
+    await pass(60_000);
+    const takenOver = async () => {
+      const ends = other.spend.end(over(line), { over: true, first: true });
+      await pass(20_000);
+      return ends;
+    };
+    const clears = other.spend.clear("2026-12-06");
+    await pass(5_000);
+    await clears;
+    expect(await takenOver()).toBeNull();
+    expect(await kept(store)).toEqual([]);
+    wakes();
+    await pass(5_000);
+    await begins;
+    expect(await takenOver()).toMatchObject({ id: "late", outcome: "whole" });
+    expect(lineIn(await kept(store), "late").map(({ outcome }) => outcome)).toEqual(["whole"]);
+  });
+
   test("a call under way that a device whose clock is wrong cleared as too old is counted once it ends", async () => {
     fakeClock();
     const store = new FakeStore();
@@ -1355,6 +1382,40 @@ describe("what a clear, a forget and a claim write", () => {
     store.quota = store.total();
     await expect(b.spend.clear("2026-12-04")).rejects.toMatchObject({ kind: "storage_full" });
     expect(await kept(store)).toEqual(withOne);
+  });
+
+  test("a clear that is refused waits for what went with it before it says so, and a few seconds at most for one nobody answers", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const days = ["2026-12-01", "2026-12-02", "2026-12-03"];
+    for (const day of days) {
+      const ends = page.spend.end(over(begun(`of-${day}`, { day })));
+      await pass(2_000);
+      await ends;
+    }
+    const key = (day: string) => (asked: string) => asked.startsWith(`spend/${day}/`);
+    const clearRefused = async (after: number) => {
+      let said: unknown = null;
+      page.spend.clear(null).catch((error: unknown) => (said = error));
+      await pass(after);
+      return said;
+    };
+    // One day is refused at once; another goes two seconds later.
+    page.before = (call, asked) => {
+      if (call !== "delete") return;
+      if (key("2026-12-01")(asked)) page.host.failNext("delete", "quota_exceeded");
+      if (key("2026-12-02")(asked)) return new Promise((resolve) => setTimeout(resolve, 2_000));
+    };
+    expect(await clearRefused(1_000)).toBeNull();
+    await pass(3_000);
+    expect((await kept(store)).map(({ root }) => root.day)).toEqual(["2026-12-01"]);
+    // Nobody answers for the other: the refusal is said all the same.
+    const again = page.spend.end(over(begun("more", { day: "2026-12-03" })));
+    await pass(2_000);
+    await again;
+    hang(page, "delete", key("2026-12-03"));
+    expect(await clearRefused(8_000)).toMatchObject({ kind: "storage_full" });
   });
 
   test("a page keeps in memory none of the keys of others it took a name from", async () => {
