@@ -292,12 +292,12 @@ test("deleted agrees with what each line is, in french", async ({ page }) => {
     return { ...s, models: s.models.map((m) => (m[0] === "ai-aurore" ? [...m.slice(0, 11), true] as typeof m : m)) };
   });
   await page.goto("/#/spending");
-  await expect(line(page, "Aurore")).toContainText("Auroresupprimée");
+  await expect(line(page, "Aurore")).toContainText("Aurore supprimée");
   await page.getByRole("button", { name: "Par personnage" }).click();
-  await expect(line(page, "Old friend")).toContainText("Old friendsupprimé");
+  await expect(line(page, "Old friend")).toContainText("Old friend supprimé");
   await expect(line(page, "Old friend")).not.toContainText("supprimée");
   await page.getByRole("button", { name: "Par conversation" }).click();
-  await expect(line(page, "Lost road")).toContainText("Lost roadsupprimée");
+  await expect(line(page, "Lost road")).toContainText("Lost road supprimée");
 });
 
 test("retried attempts agree with the calls they are of, in spanish", async ({ page }) => {
