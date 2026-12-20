@@ -4,9 +4,9 @@ and every way a file can be wrong told by one of six names, never by what it hol
 import asyncio
 import base64
 import contextlib
-import gc
 import gzip
 import hashlib
+import io
 import json
 import os
 import random
@@ -16,8 +16,9 @@ import time
 import traceback
 import tracemalloc
 import zlib
-from itertools import count
+from itertools import count, pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -977,36 +978,104 @@ def test_a_file_that_goes_between_two_looks_at_it(files, monkeypatch):
             assert (ended.value.kind, ended.value.params) == ("import_part_cut", {"part": 1})
 
 
+class Work:
+    """A clock that goes on only with the work of a reading: so much at each block it reads of a file."""
+
+    BLOCK_S = 0.003
+
+    def __init__(self, monkeypatch) -> None:
+        self.now, self.blocks, self.rests, self.at_block = 1000.0, 0, [1000.0], lambda n: None
+        monkeypatch.setattr(importer, "time", SimpleNamespace(
+            perf_counter=lambda: self.now, sleep=lambda seconds: self.rests.append(self.now)))
+        work = self
+
+        class File(io.BufferedReader):
+            def read(self, size: int = -1) -> bytes:
+                work.now += work.BLOCK_S
+                work.blocks += 1
+                work.at_block(work.blocks)
+                return super().read(size)
+
+        self.file = File
+
+    def of(self, path: Path) -> Path:
+        """This file, read by that clock."""
+        class Timed(type(path)):
+            def open(this, mode: str = "r", *args, **kwargs):
+                assert mode == "rb"
+                return self.file(io.FileIO(this))
+
+        return Timed(path)
+
+    def longest(self) -> float:
+        """The most work between two rests."""
+        return max(later - before for before, later in pairwise([*self.rests, self.now]))
+
+
+@pytest.fixture
+def long_export(files) -> Path:
+    """An export of some forty blocks."""
+    personas = [{**of_kind("persona"), "id": f"persona-{n}", "avatar": None, "description": "d" * 1_000}
+                for n in range(2_000)]
+    path, = files(whole([SETTINGS, *personas]))
+    assert path.stat().st_size > 35 * importer.BLOCK
+    return path
+
+
+def test_a_reading_rests_as_it_works_wherever_it_goes_through_a_file(files, long_export, monkeypatch):
+    """Whatever the machine: the server's loop has its turn then, and may have none between."""
+    work = Work(monkeypatch)
+    # It looks at the clock every two blocks at the least: those are past the time to rest, at the most.
+    most = importer.WORKS_S + 2 * work.BLOCK_S
+
+    # The same file chosen twice: its copy is gone through beside it.
+    importer.ExportReading([work.of(path) for path in files(*[long_export.read_bytes()] * 2)])._parts()
+    assert work.blocks > 70 and work.longest() <= most
+
+    # The last line is looked for before the first is given.
+    blocks, reading = work.blocks, importer.ExportReading([work.of(long_export)])
+    with contextlib.closing(reading.lines()) as lines:
+        next(lines)
+        assert work.blocks - blocks > 35 and work.longest() <= most
+
+        # And each line takes its time, which a block has many of.
+        for given in lines:
+            assert given
+            work.now += work.BLOCK_S
+        assert work.longest() <= most
+
+
+def test_two_copies_are_compared_no_further_once_the_import_is_given_up(files, long_export, monkeypatch):
+    work, stop = Work(monkeypatch), threading.Event()
+    work.at_block = lambda n: stop.set() if n == 20 else None
+    copies = [work.of(path) for path in files(*[long_export.read_bytes()] * 2)]
+    with pytest.raises(importer.Stopped):
+        importer.ExportReading(copies, stop)._parts()
+    assert work.blocks <= 22
+
+
 async def test_the_server_goes_on_while_an_export_is_read(files):
-    """Between two lines, where its loop can have its turn, the reading never works for a tenth of a second.
-    Told by that work: how soon the loop is woken then is the machine's to say, and one that is shared with
-    others takes its time. Nor is what thousands of tests left in memory the server's: gone through by Python
-    in the middle of the reading, to find what nothing holds any more, it stops everything for longer."""
+    """Its loop never waits for a tenth of a second, however long the reading."""
     personas = [{**of_kind("persona"), "id": f"persona-{n}", "avatar": None} for n in range(20_000)]
     paths = files(whole([SETTINGS, *personas]))
     readings: list[importer.ExportReading] = []
-    longest = 0.0
+    began = last = time.perf_counter()
 
     def read_for_a_second() -> None:
-        nonlocal longest
-        began = last = time.thread_time()
-        while last - began < 1:
+        while time.perf_counter() - began < 1:
             readings.append(importer.ExportReading(paths))
-            for _ in readings[-1].lines():
-                now = time.thread_time()
-                longest, last = max(longest, now - last), now
+            assert sum(1 for _ in readings[-1].lines()) == 20_001
 
-    gc.collect()
-    gc.freeze()
-    try:
-        task = asyncio.create_task(asyncio.to_thread(read_for_a_second))
-        far = set()
-        while not task.done():
-            await asyncio.sleep(0.005)
-            far.add((len(readings), readings[-1].read if readings else 0))
-        await task
-    finally:
-        gc.unfreeze()
-    assert longest < 0.1, f"{longest:.3f} s in one go, of {len(readings)} readings"
+    task = asyncio.create_task(asyncio.to_thread(read_for_a_second))
+    waits, far = [], set()
+    while not task.done():
+        await asyncio.sleep(0.005)
+        now = time.perf_counter()
+        waits.append(now - last)
+        last = now
+        far.add((len(readings), readings[-1].read if readings else 0))
+    await task
+    assert max(waits) < 0.1, (f"the loop waited for {max(waits):.3f} s at the most, and had {len(waits)} turns in "
+                              f"{last - began:.2f} s, beside {len(readings)} readings")
     # How far it is can be looked at meanwhile.
     assert len(far) > 10

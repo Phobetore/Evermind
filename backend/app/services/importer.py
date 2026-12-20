@@ -30,8 +30,10 @@ the event loop.
 import base64
 import hashlib
 import json
+import os
 import re
 import threading
+import time
 import zlib
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
@@ -61,6 +63,14 @@ BLOCK = 64 * 1024
 HEADER_MAX = 1024 * 1024
 # What is shown of a name in a sentence: the title of a conversation can be of any length.
 NAME_MAX = 80
+# For how many seconds a reading works before it rests, and for how many it rests. Python runs one thread at a
+# time, and a reading lets go of its turn at each block of a file, but for so short a time that it has it back
+# before another thread is awake: the server's loop could wait so until the end of the file.
+# The first bounds what the loop waits. On Linux, the second is longer than the other thread takes to wake up,
+# or it would be no rest. Windows has no sleep shorter than half a millisecond, and needs none: there, to let go
+# is enough.
+WORKS_S = 0.02
+RESTS_S = 0 if os.name == "nt" else 0.00005
 
 _GZIP = b"\x1f\x8b"
 _BOM = b"\xef\xbb\xbf"
@@ -102,6 +112,7 @@ class ExportReading:
         self.size = 0
         self.image: bytes | None = None
         self._number: int | None = None  # of the part being read
+        self._rests_at = 0.0
         # What a conversation is told by, and the name of each character, by their ids.
         self._conversations: dict[str, dict[str, str]] = {}
         self._characters: dict[str, str | None] = {}
@@ -142,7 +153,7 @@ class ExportReading:
         parts = []
         for number, files in sorted(given.items()):
             path, *copies = (self.paths[n - 1] for n in files)
-            if not all(_same_bytes(path, copy) for copy in copies):
+            if not all(self._same_bytes(path, copy) for copy in copies):
                 raise _damaged(part=number, files=", ".join(map(str, files)))
             # Chosen twice, there is nothing more in it.
             self.read += sum(copy.stat().st_size for copy in copies)
@@ -308,9 +319,22 @@ class ExportReading:
         self.read += len(data)
         return data
 
+    def _same_bytes(self, one: Path, other: Path) -> bool:
+        with one.open("rb") as a, other.open("rb") as b:
+            while (block := a.read(BLOCK)) == b.read(BLOCK):
+                self.go_on()
+                if not block:
+                    return True
+        return False
+
     def go_on(self) -> None:
+        """Asked at each line and at each block, wherever a file is gone through: whether to, and whether it
+        is time to rest."""
         if self.stop.is_set():
             raise Stopped
+        if time.perf_counter() >= self._rests_at:
+            time.sleep(RESTS_S)
+            self._rests_at = time.perf_counter() + WORKS_S
 
     def unkept(self, held: dict) -> AppError:
         """The refusal of the line given last, in which nothing is wrong but that it cannot be kept: it
@@ -436,14 +460,6 @@ def _blocks(read: Callable[[int], bytes], size: int) -> Iterator[bytes]:
         yield block
     if stream.unused_data or read(1):
         raise ValueError("there is more after the end of the compressed stream")
-
-
-def _same_bytes(one: Path, other: Path) -> bool:
-    with one.open("rb") as a, other.open("rb") as b:
-        while (block := a.read(BLOCK)) == b.read(BLOCK):
-            if not block:
-                return True
-    return False
 
 
 def shown(name) -> str | None:
