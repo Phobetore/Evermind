@@ -316,6 +316,18 @@ describe("what an import brings, before anything is added", () => {
     expect(together.filter((one) => one.split(" ").length > 3)).toEqual([]);
   });
 
+  test("is what the first button is told with: to say yes, or to close what brings nothing", () => {
+    for (const [html, name, holds] of [
+      [drawn(ready(brings({ settings_kept: { auto_memory: 1 } }))), "Import", "New: 3 characters"],
+      [drawn({ step: "nothing", preview: brings({ settings_kept: { auto_memory: 1 } }) }), "Close", "automatic memory"],
+    ]) {
+      const [, described] = new RegExp(`<button[^>]*aria-describedby="([^"]+)"[^>]*>${name}</button>`).exec(html)!;
+      const [, inside] = new RegExp(`<div id="${described}">(.*?)<button`, "s").exec(html)!;
+      expect(words(inside)).toContain(holds);
+      expect(html.match(/aria-describedby/g)).toHaveLength(1);
+    }
+  });
+
   test("says who plays the conversations that have nobody", () => {
     // A name written right to left leaves the sentence around it where it is.
     expect(drawn(ready(brings({ played_as: { persona: "דן", conversations: 3 } })))).toContain("\u2068דן\u2069");

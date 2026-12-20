@@ -8,7 +8,7 @@ import {
 } from "@/lib/restore";
 import { dayMonth, isolated } from "@/lib/utils";
 import { clsx } from "clsx";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { BUTTON, Shortfalls, TransferAlert, TransferPanel, useTransfer, type Figures, type Shortfall } from "./Transfer";
 
@@ -26,6 +26,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
   const going = state.step === "sending" || state.step === "checking";
   const { next, panel } = useTransfer(going ? "going" : state.step);
   const files = useRef<HTMLInputElement>(null);
+  const brings = useId();
   const last = useLastImport(restore, state.step === "start");
 
   useEffect(() => watchRestore(restore), [restore]);
@@ -100,8 +101,8 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
 
       {state.step === "nothing" && (
         <>
-          <Preview preview={state.preview} />
-          <button ref={next} type="button" className={clsx(BUTTON, "btn-primary mt-4")} onClick={closeRestore}>
+          <Preview id={brings} preview={state.preview} />
+          <button ref={next} type="button" aria-describedby={brings} className={clsx(BUTTON, "btn-primary mt-4")} onClick={closeRestore}>
             {t("common.close")}
           </button>
         </>
@@ -109,9 +110,10 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
 
       {state.step === "ready" && (
         <>
-          <Preview preview={state.preview} />
+          <Preview id={brings} preview={state.preview} />
           <div className="mt-4 flex flex-wrap gap-2">
-            <button ref={next} type="button" {...answerable(state, "btn-primary")} onClick={() => void answerRestore(restore, true)}>
+            {/* The focus comes here from what went: what there is to say yes to is told with it. */}
+            <button ref={next} type="button" aria-describedby={brings} {...answerable(state, "btn-primary")} onClick={() => void answerRestore(restore, true)}>
               {t("settings.import.confirm")}
             </button>
             <button type="button" {...answerable(state, "btn-ghost")} onClick={() => stopRestore(restore)}>
@@ -215,7 +217,7 @@ const counted = (counts: Partial<ImportCounts>, t: Translate) =>
   Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => t(`settings.import.count.${kind}`, { count }));
 
 /** What comes, what does not, and what the person would not expect. */
-function Preview({ preview }: { preview: ImportPreview }) {
+function Preview({ id, preview }: { id: string; preview: ImportPreview }) {
   const t = useT();
   const of = (fate: "new" | "same" | "copies") => counted(Object.fromEntries(KINDS.map((kind) => [kind, preview[kind][fate]])), t);
   const { incomplete, played_as, settings_kept, settings_taken, images_missing } = preview;
@@ -233,7 +235,7 @@ function Preview({ preview }: { preview: ImportPreview }) {
 
   const comes = "mt-2 text-parchment-dim";
   return (
-    <div>
+    <div id={id}>
       <Listed things={of("new")} sentence="settings.import.new" className={comes} />
       <Listed things={of("copies")} sentence="settings.import.copies" className={comes} />
       <Listed
