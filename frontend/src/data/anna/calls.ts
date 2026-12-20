@@ -91,9 +91,19 @@ type Taken = { session: string | null; text: string; named: boolean };
 /** The end of a call the host says it never had. */
 const NEVER_HAD: CallEnd = { type: "failed", error: new DataError("The host never had this call.", { cause: { code: "not_found" } }) };
 
-/** Whether the host had a run, as it says when it is asked; nothing, when it does not say in time. */
-const askedOf = (session: string, run: string): Promise<Had> =>
-  kv.asked((gone) => hadRun(session, run, gone), { within: ASKING_MS.ended }).catch(() => "nothing");
+/** Whether the host had a run, as it says when it is asked: `inTime`, nothing when it does not say in time; `said`,
+ *  whatever it says, whenever it does. A phone that fell asleep as it asked hears its answer as it wakes, the end of
+ *  its wait with it. */
+function askedOf(session: string, run: string): { inTime: Promise<Had>; said: Promise<Had> } {
+  let tell: (had: Had) => void = () => {};
+  const said = new Promise<Had>((resolve) => (tell = resolve));
+  const inTime = kv.asked((gone) => hadRun(session, run, gone).then((had) => (tell(had), had)), { within: ASKING_MS.ended })
+    .catch(() => "nothing" as const);
+  return { inTime, said };
+}
+
+/** What a promise gave, if it has settled already; null if not. */
+const settledAs = <T>(work: Promise<T>): Promise<T | null> => Promise.race([work, Promise.resolve(null)]);
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -131,17 +141,24 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
   // is on its way.
   const begun = taken ? null : pause(0).then(() => running(model, ASKING_MS.begins)).then((line) => kv.later(() => begin(line)));
 
+  /** What the host says of a call taken over, once it does, after its line stopped waiting for it. */
+  let late: Promise<Had> | null = null;
+
   /** Whether the host had a call taken over, which may never have left the page that is gone: a word of it, or its
    *  name, says so; the end that was read may; and the host is asked when it was not read back, as one stopped. */
   async function hadIt({ session }: Taken): Promise<Had> {
     if (named || text !== "" || last?.type === "done") return "had";
     if (last !== null) return hadBy(codeOf(last.error.cause));
-    return session === null ? "nothing" : askedOf(session, id);
+    if (session === null) return "nothing";
+    const asking = askedOf(session, id);
+    late = asking.said;
+    return asking.inTime;
   }
 
-  async function whole(how: How): Promise<{ line: Line; heard: boolean; had: Had }> {
+  /** Its line. `known`: whether the host had it, as it said too late for the first look. */
+  async function whole(how: How, known?: Had): Promise<{ line: Line; heard: boolean; had: Had }> {
     const ended_at = nowHere().at;
-    const had = taken === null ? "had" : await hadIt(taken);
+    const had = taken === null ? "had" : known ?? await hadIt(taken);
     const lost = last === null && had === "never";
     const said = { text, named, end: lost ? NEVER_HAD : last ?? (how.error === undefined ? null : thrown(asError(how.error))) };
     const figures = figuresOf(said);
@@ -179,15 +196,20 @@ function recorder(who: Who, { id, model, tokens_in, at, day, attempt }: Ask, tak
       over = true;
       const ending = whole(how);
       const kept = (async () => {
-        const { line, heard, had } = await ending;
-        const none = await isNone(had, how.turn);
+        let { line, heard, had } = await ending;
+        let none = await isNone(had, how.turn);
+        // The host may have said since that it never had it: that stands in place of nothing.
+        if (had === "nothing" && late && (await settledAs(late)) === "never") {
+          ({ line, heard, had } = await whole(how, "never"));
+          none = true;
+        }
         if (had === "never") kv.later(() => neverHad(who.conversation_id!, id));
         // Its own page ends a line where it put it down, when that was soon after the call began: another
         // looks for it only after that, be it another tab of the same window, which need not wait for a turn
         // to look dead. One on another device did, whatever their two clocks say. The whole of it each time:
         // of two tabs that took the turn one from the other, the second still looks after the first.
-        const since = taken ? now() - Date.parse(at) : Infinity;
-        if (since >= 0 && since < LANDED_SOON_MS) await pause(LANDED_SOON_MS);
+        const age = taken ? now() - Date.parse(at) : Infinity;
+        if (age >= 0 && age < LANDED_SOON_MS) await pause(LANDED_SOON_MS);
         await begun;
         // An estimate never takes the place of an end, which may say what the host did. And a call the host
         // never had has a line only if one was put down.

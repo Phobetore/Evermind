@@ -1555,6 +1555,21 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     expect(await onceEach(store)).toEqual([]);
   });
 
+  test("is none for a call that never left its window, when the host says so only as the phone that asked wakes, long after it stopped waiting", async () => {
+    const { store, id, b } = await left("before its call left");
+    let slept = 0;
+    // Asleep from its question on: that call, and all it asks meanwhile, wait for it to wake, a minute later.
+    b.before = (call) => {
+      if (call === "runStatus" && !slept) slept = Date.now();
+      return slept && Date.now() < slept + 67 * SECOND ? new Promise((resolve) => setTimeout(resolve, slept + 67 * SECOND - Date.now())) : undefined;
+    };
+    void b.data.turns.stop(id).catch(() => {});
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    await quiet();
+    expect(slept).toBeGreaterThan(0);
+    expect(await onceEach(store)).toEqual([]);
+  });
+
   test.each([
     ["deletes its conversation", 2, 0], ["deletes its conversation", 16, 0], ["deletes its conversation", 40, 0],
     ["deletes its conversation", 16, 1], ["opens its conversation, then deletes it", 16, 1],
