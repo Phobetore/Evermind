@@ -1,16 +1,19 @@
 """A large storage of the browser edition, exported in parts, imported and read here: three hundred
 stories of two hundred messages, a reply of three hundred versions, a thousand facts, four hundred
 pictures. Not of the ordinary suite: IMPORT_LARGE=1 plays it (docs/DEVELOPING.md). The export is made by
-that edition's own code (frontend/src/data/anna/exportLarge.test.ts), in a folder that goes however the
-test ends."""
+that edition's own code (frontend/src/data/anna/exportLarge.test.ts), in a folder that goes whether the
+test passes or fails. One that is killed leaves it, and the next takes it away."""
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -23,6 +26,45 @@ from .test_import_staging import here
 FRONTEND = Path(__file__).parents[2] / "frontend"
 # What there must be where temporary files go: three times what it takes there at the most.
 ROOM = 1_000_000_000
+NAMED = "evermind-large-"
+
+
+@contextlib.contextmanager
+def a_folder() -> Iterator[Path]:
+    """Where a run keeps all its files, held for as long as it lasts."""
+    with (tempfile.TemporaryDirectory(prefix=NAMED) as folder,
+          contextlib.closing(sqlite3.connect(Path(folder) / "held.db", isolation_level=None)) as held):
+        held.execute("BEGIN EXCLUSIVE")
+        yield Path(folder)
+
+
+def take_away_what_was_left() -> None:
+    """The folders of the runs that were killed, and not that of one going on beside this one: the lock of
+    a process goes with it."""
+    for held in Path(tempfile.gettempdir()).glob(f"{NAMED}*/held.db"):
+        try:
+            with contextlib.closing(sqlite3.connect(held, timeout=0, isolation_level=None)) as db:
+                db.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError:
+            continue
+        # What still writes there, as the export a killed run had asked for, keeps its file for the next time.
+        shutil.rmtree(held.parent, ignore_errors=True)
+
+
+def test_a_run_takes_away_what_a_killed_one_left_and_nothing_else(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    killed, other = tmp_path / f"{NAMED}killed", tmp_path / "evermind-tests-x"
+    for folder in (killed, other):
+        folder.mkdir()
+        sqlite3.connect(folder / "held.db").close()
+        (folder / "1.evermind").write_bytes(b"x")
+    with a_folder() as going_on:
+        (going_on / "1.evermind").write_bytes(b"x")
+        take_away_what_was_left()
+        assert {*tmp_path.iterdir()} == {going_on, other} and (going_on / "1.evermind").exists()
+    with pytest.raises(AssertionError, match="it fails"), a_folder() as going_on:
+        raise AssertionError("it fails")
+    assert [*tmp_path.iterdir()] == [other]
 
 
 def exported(folder: Path) -> tuple[list[bytes], dict]:
@@ -90,10 +132,11 @@ async def shown(client) -> dict:
 
 @pytest.mark.skipif(not os.environ.get("IMPORT_LARGE"), reason="IMPORT_LARGE=1 plays it")
 async def test_a_large_storage_comes_whole(make_client):
+    take_away_what_was_left()
     if (free := shutil.disk_usage(tempfile.gettempdir()).free) < ROOM:
         pytest.fail(f"It begins with {ROOM:,} bytes free where temporary files go: there are {free:,}.")
-    with tempfile.TemporaryDirectory(prefix="evermind-large-") as held:
-        folder, home = Path(held) / "export", Path(held) / "home"
+    with a_folder() as held:
+        folder, home = held / "export", held / "home"
         folder.mkdir()
         parts, there = exported(folder)
         shutil.rmtree(folder)
