@@ -491,6 +491,36 @@ describe("what this page has just ended", () => {
     }
   });
 
+  /** A reply whose end comes while the storage answers nothing, for `ms`: its line could not be ended then. */
+  async function cutAtItsEnd(ms: number) {
+    const { store, a, id } = await scene();
+    store.model.queue("run", { pieces: Array.from({ length: 10 }, (_, n) => `Word ${n + 1}. `), every: 300, usage: COUNTED });
+    await send(a, id);
+    // As its eighth word is written at the host.
+    await until(() => store.model.runs.length > 0 && store.now() >= store.model.runs[0].at + 200 + 7 * 300);
+    const back = Date.now() + ms;
+    a.before = (call) => {
+      if (Date.now() < back) a.host.failNext(call, "transport");
+    };
+    await until(() => Date.now() >= back && ended(store, id)());
+    expect((await linesOf(store)).map(({ outcome }) => outcome)).toEqual(["running"]);
+    const calls = a.calls.length;
+    return { a, made: () => a.calls.length - calls };
+  }
+
+  test("refused for a quarter of a minute, with no other call made, is in what is read ten seconds after the storage answers", async () => {
+    const { a } = await cutAtItsEnd(15 * SECOND);
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(await settled(a.spending.summary({}))).toMatchObject({ calls: 1, total: PAID });
+  });
+
+  test("refused, is written first for whoever reads Spending, though its turn to be tried again has not come", async () => {
+    const { a, made } = await cutAtItsEnd(15 * SECOND);
+    expect(made()).toBe(0);
+    const asks: (() => Promise<{ calls: number; total: number }>)[] = [() => a.spending.summary({}), () => a.spending.total({ days: 30 })];
+    for (const ask of asks) expect(await settled(ask())).toMatchObject({ calls: 1, total: PAID });
+  });
+
   test("is waited for ten seconds at most, when the storage holds its line", async () => {
     const { store, a, id } = await scene();
     a.before = (call, key) => (call === "set" && key.startsWith("spend/") ? new Promise(() => {}) : undefined);

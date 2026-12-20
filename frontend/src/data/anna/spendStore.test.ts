@@ -45,6 +45,7 @@ function hurried() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -646,6 +647,66 @@ describe("answers lost and a storage that fails", () => {
     };
     await page.spend.end(over(line));
     expect(lineIn(await kept(store), "a1")[0].outcome).toBe("whole");
+  });
+
+  /** A page whose storage refuses every call until `back` is called; the end of its call then given up. */
+  async function owing(more: { online?: EventTarget; page?: EventTarget } = {}) {
+    slowClock();
+    if (more.online) vi.stubGlobal("addEventListener", more.online.addEventListener.bind(more.online));
+    if (more.page) vi.stubGlobal("document", more.page);
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await settled();
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    expect(lineIn(await kept(store), "a1")[0].outcome).toBe("running");
+    expect(page.spend.owes()).toBe(true);
+    const calls = page.calls.length;
+    down = false;
+    return { store, page, made: () => page.calls.length - calls, written: async () => lineIn(await kept(store), "a1")[0].outcome };
+  }
+
+  test("an end the storage would not take is tried again on its own while it is owed, with no other write, and then no more", async () => {
+    const { page, made, written } = await owing();
+    await pass(10_000);
+    expect(made()).toBe(0);
+    await pass(15_000);
+    expect(await written()).toBe("whole");
+    expect(page.spend.owes()).toBe(false);
+    // Nothing more is owed: no timer of it is left in the page.
+    await pass(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test.each(["online", "visible"] as const)("an end the storage would not take is tried again as soon as the page is %s again", async (back) => {
+    const [online, shown] = [new EventTarget(), Object.assign(new EventTarget(), { visibilityState: "hidden" })];
+    const { written } = await owing({ online, page: shown });
+    await pass(1_000);
+    expect(await written()).toBe("running");
+    if (back === "online") online.dispatchEvent(new Event("online"));
+    else {
+      shown.visibilityState = "visible";
+      shown.dispatchEvent(new Event("visibilitychange"));
+    }
+    await pass(2_000);
+    expect(await written()).toBe("whole");
+  });
+
+  test("a page that owes no end keeps no timer for it", async () => {
+    slowClock();
+    const page = await openPage(new FakeStore());
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await page.spend.end(over(line));
+    await pass(60_000);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("a key whose creation nobody answered takes no more lines: it may still land, over whatever is there", async () => {

@@ -80,6 +80,35 @@ test("a conversation says what it has cost, reply after reply, and deleted witho
   expect(errors).toEqual([]);
 });
 
+test("a reply whose line the storage would not take as it ended is counted once the storage answers, with no other call made", async ({ page }) => {
+  const convo = await makeConversation(page);
+  const slow = { ...counted, pieces: Array.from({ length: 10 }, (_, n) => `Word ${n + 1}. `), every: 300 };
+  await scriptModel(page, "run", [counted, slow]);
+  await page.clock.install();
+  await open(page, `/chat/${convo.id}`);
+  await send(page, "Is there bread?", 3);
+  await page.locator("textarea").first().fill("And cake?");
+  await page.getByTitle("Send", { exact: true }).click();
+  await expect(page.locator(".msg-body").last()).toContainText("Word 8.");
+  // The storage answers nothing for a quarter of a minute as the reply ends: long enough for its line to be given up.
+  const cut = (on: boolean) => page.evaluate((on) => {
+    const { host } = window.evermindFake!;
+    host.beforeCall = on ? (call) => host.failNext(call, "transport") : null;
+  }, on);
+  await cut(true);
+  await page.clock.runFor(15_000);
+  await cut(false);
+  await expect(page.locator("[data-message-id]")).toHaveCount(5);
+  await expect(page.locator("[data-message-id]").last()).toContainText("Word 10.");
+
+  await open(page, "/spending?cut=use");
+  await expect(page.locator("[data-total]")).toHaveText("0.61 Energy");
+  await expect(page.locator("[data-cut-list]")).toContainText("2 calls");
+  await open(page, `/chat/${convo.id}`);
+  await openPanel(page);
+  await expect(page.locator("[data-spent-line]")).toHaveText("This conversation: 0.61 Energy since the start");
+});
+
 test("a panel left open follows a reply reloaded then stopped, and what another window adds", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "The panel stands over the box there, and is closed to write.");
   const convo = await makeConversation(page);

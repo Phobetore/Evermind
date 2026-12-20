@@ -423,10 +423,47 @@ function settle(id: string): Promise<Line | null> {
   return mine;
 }
 
-/** The ends that could not be written, tried again behind a write that was. */
-const settleOwed = () => kv.later(async () => {
-  for (const id of [...owed.keys()]) if (!settling.has(id)) await settle(id).catch(() => {});
-});
+/** The ends that could not be written, tried again: behind a write that was, those no other try holds; or, `queued`,
+ *  each once more after the try under way, for whoever reads Spending, on a timer and as the page comes back. Settles
+ *  once they were tried. */
+export function settleOwed(queued = false): Promise<void> {
+  const trying = (async () => {
+    for (const id of [...owed.keys()]) if (queued || !settling.has(id)) await settle(id).catch(() => {});
+  })();
+  kv.later(() => trying);
+  return trying;
+}
+
+/** How long an end the storage would not take waits to be tried again on its own, while the page writes nothing
+ *  else of Spending. Each try is a listing or two and the write of a key of up to 64 KB, on a link that has just
+ *  failed: not oftener than a turn's page beats at its slowest. A page left open counts its call within that once
+ *  the link is back, and one that comes back to the screen, or to the network, tries at once. */
+const OWED_RETRY_MS = 20_000;
+let retrying: ReturnType<typeof setTimeout> | null = null;
+let listening = false;
+
+/** Tries what is owed again on a timer, for as long as something is: a page that owes nothing keeps none. */
+function retryOwed(): void {
+  if (retrying !== null || owed.size === 0) return;
+  listen();
+  retrying = setTimeout(() => {
+    retrying = null;
+    void settleOwed(true).then(retryOwed);
+  }, OWED_RETRY_MS);
+}
+
+/** What is owed is tried again as soon as the page has the network back, or is shown again. */
+function listen(): void {
+  if (listening) return;
+  listening = true;
+  const back = () => {
+    if (owed.size) void settleOwed(true);
+  };
+  globalThis.addEventListener?.("online", back);
+  globalThis.document?.addEventListener("visibilitychange", () => {
+    if (globalThis.document.visibilityState === "visible") back();
+  });
+}
 
 let noted = false;
 
@@ -462,7 +499,7 @@ export function begin(line: Line): Promise<void> {
       // A device asleep can stop one clock, and one that is set moves the other.
       if (Math.max(Math.abs(now() - Date.parse(line.started_at)), mono() - from) <= LANDED_SOON_MS) landed.set(line.id, key);
       noteSince(line.started_at);
-      settleOwed();
+      void settleOwed();
     } catch {
       // Its end looks for it.
     }
@@ -490,12 +527,13 @@ export async function end(line: Line, how: Ending = {}): Promise<Line | null> {
     try {
       const standing = await settle(line.id);
       noteSince(line.started_at);
-      settleOwed();
+      void settleOwed();
       return standing;
     } catch {
       if (attempt < END_TRIES) await pause(1_000 * attempt);
     }
   }
+  retryOwed();
   return null;
 }
 

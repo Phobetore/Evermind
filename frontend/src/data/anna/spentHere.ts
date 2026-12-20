@@ -13,7 +13,7 @@ import type { SpentTotal } from "@/types";
 import * as kv from "./kv";
 import { addLine } from "./spendingRules";
 import type { Line } from "./spendLines";
-import { owes } from "./spendStore";
+import { owes, settleOwed } from "./spendStore";
 
 /** What this page is writing of its calls. */
 const writing = new Set<Promise<unknown>>();
@@ -27,10 +27,12 @@ export function onItsWay(work: Promise<unknown>): void {
   work.then(over, over);
 }
 
-/** Settled once all this page is writing of its calls is kept, what comes meanwhile with the rest, or WRITING_MS
- *  later: an end refused, or not answered, waits in the page for its next write, and no reading waits with it. */
+/** Settled once all this page is writing of its calls is kept, what comes meanwhile with the rest, and each end the
+ *  storage refused was tried once more; or WRITING_MS later: an end refused again, or not answered, waits in the page
+ *  for its next try, and no reading waits with it. */
 export async function written(): Promise<void> {
   const all = async (gone: () => boolean) => {
+    if (owes()) await settleOwed(true);
     while (writing.size && !gone()) await Promise.allSettled(writing);
   };
   await kv.asked(all, { within: WRITING_MS }).catch(() => {});
