@@ -1,4 +1,4 @@
-import type { Cut } from "@/data";
+import { data, type Cut } from "@/data";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useI18n } from "@/i18n/I18nProvider";
 import { moneyText, pagesOf, servicesOf } from "@/lib/spending";
@@ -65,8 +65,9 @@ export function CutList({ summary, cut, onOpen }: { summary: Spending; cut: Cut;
             <ul className="flex flex-col gap-1">
               {group.lines.map(([id, name, , cost, upstream, , count, , tokensIn, tokensOut, unpriced, deleted]) => {
                 const noPrice = cost + upstream === 0 && unpriced > 0;
-                // As the detail offers it: an AI that has calls of the period with no price.
-                const priceable = unpriced > 0 && id !== null && !deleted;
+                // As the detail offers it: an AI that has calls of the period with no price. A price is typed
+                // on an AI of the person's own, which an edition without them has none of.
+                const priceable = data.connections !== undefined && unpriced > 0 && id !== null && !deleted;
                 return (
                   <Line
                     key={id ?? name ?? ""}

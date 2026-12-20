@@ -38,6 +38,7 @@ export function SettingsPage() {
   const errorLine = useRef<HTMLParagraphElement>(null);
   const displayTitle = useId();
   const aisTitle = useId();
+  const spendingTitle = useId();
 
   const load = useCallback(() => {
     Promise.all([
@@ -166,6 +167,15 @@ export function SettingsPage() {
               ))}
             </ul>
           )}
+        </section>
+      )}
+
+      {/* The way to Spending where there are no AIs to say it of. Its heading waits for its line, which
+          comes once the amount is known. */}
+      {data.spending && !data.connections && (
+        <section className="mb-10 hidden has-[[data-spent-line]]:block" aria-labelledby={spendingTitle}>
+          <h2 id={spendingTitle} className="ui-label mb-1">{t("spending.title")}</h2>
+          <SpentLine query={{ days: 30 }} sentence="settings" to="#/spending?per=30" hideWhenNothing={false} />
         </section>
       )}
 

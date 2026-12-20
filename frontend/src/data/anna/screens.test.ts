@@ -10,12 +10,13 @@ import { NoAiWarning, StartChatModal } from "@/components/cards/StartChatModal";
 import { WhatTheModelReads } from "@/components/cards/WhatTheModelReads";
 import { AssistProgress } from "@/components/editor/AssistProgress";
 import { AccessProvider } from "@/components/layout/Access";
+import { CutList } from "@/components/spending/CutList";
 import { ReadingCard } from "@/components/ways/ReadingCard";
 import { WayChoices } from "@/components/ways/WayChoices";
 import { WaysList } from "@/components/ways/WaysList";
 import { data } from "@/data";
 import { BUILT_IN } from "@/engine";
-import { NOT_HERE } from "@/i18n/edition.fixture";
+import { besides, NOT_HERE, OF_ENERGY } from "@/i18n/edition.fixture";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { translatorFor } from "@/i18n/variant";
 import { installCard, readCardBytes } from "@/lib/cards";
@@ -23,7 +24,7 @@ import { withCards } from "@/lib/cards/png";
 import { waySummary } from "@/lib/ways";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { ExactValues } from "@/pages/WayPage";
-import type { Character, WayFields, WayListed } from "@/types";
+import type { Character, Spending, WayFields, WayListed } from "@/types";
 
 // The screens as this edition draws them: its own source behind `@/data`, on a host of the tests.
 // `selfHosted` puts back what the self-hosted edition has, so that each test is seen to tell the two
@@ -134,6 +135,51 @@ describe("nothing of my ais where the host provides the model", () => {
     expect(html).toContain(t("ways.names.maximum"));
     expect(html).toContain("the one that takes the most Energy");
     expect(html.replace(/<[^>]+>/g, "\n")).not.toMatch(NOT_HERE.en);
+  });
+});
+
+describe("what was spent, in Energy", () => {
+  const summary = {
+    since: "2026-12-01T09:00:00.000+00:00", currency: "energy", total: 4.5, model_total: null, previous: null, calls: 9,
+    sources: { reported: 1, computed_read: 3.5, computed_typed: 0, estimated: 0 },
+    outside_replies: { cost: 0, calls: 0, unpriced_calls: 0, free_calls: 0 },
+    uses: [["reply", 4.5, 9, 0, 3, 900, 60, 2]],
+    series: { step: "day", points: [] },
+    models: [
+      ["aurore", "Aurore", "Anna", 4.5, 0, null, 4, 4, 1_000, 100, 1, false],
+      ["boreal", "Boreal", "Anna", 0, 0, null, 2, 2, 800, 40, 2, false],
+    ],
+    free: [["brise", "Brise", "service", 3, 2_000, "Anna"]],
+    cards: [], cards_rest: null, conversations: [], conversations_rest: null, unpriced: { calls: 3, tokens_in: 900, tokens_out: 60 },
+  } as Spending;
+  const list = (cut: "model" | "use") => drawn(createElement(CutList, { summary, cut, onOpen: () => {} }));
+
+  test("a model with no price has none to type, where the self-hosted edition offers to", () => {
+    const html = list("model");
+    expect(html).toContain(t("ai.priceNone"));
+    expect(html).not.toContain(t("spending.setPrice"));
+    edition.selfHosted = true;
+    expect(list("model").split(t("spending.setPrice"))).toHaveLength(3);
+  });
+
+  test("the lines speak of models, of Energy and of Anna, and of no price but hers", () => {
+    for (const html of [list("model"), list("use")]) {
+      const said = html.replace(/<[^>]+>/g, "\n").split("\n").filter(Boolean);
+      expect(said.length).toBeGreaterThan(2);
+      expect(said.filter((line) => /(?<!\p{L})AIs?(?!\p{L})/u.test(line))).toEqual([]);
+      expect(said.filter((line) => NOT_HERE.en.test(besides(line, OF_ENERGY.map((key) => t(key)))))).toEqual([]);
+    }
+    expect(list("model")).toContain("4.50\u00a0Energy + 1 call at an unknown price");
+    expect(list("model")).toContain("free on Anna · 3 replies · ≈ 4 pages read");
+    expect(list("use")).toContain("and 2 calls to free models");
+  });
+
+  test("has a section of its own in settings, where the self-hosted edition says it of its ais", () => {
+    const settings = () => drawn(createElement(AccessProvider, null, createElement(SettingsPage)));
+    const heading = new RegExp(`<h2[^>]*>${t("spending.title")}</h2>`);
+    expect(settings()).toMatch(heading);
+    edition.selfHosted = true;
+    expect(settings()).not.toMatch(heading);
   });
 });
 
