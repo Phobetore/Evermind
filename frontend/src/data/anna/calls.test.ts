@@ -1155,7 +1155,7 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toEqual([]);
   });
 
-  test.each([["", 0, false], [", its storage slow", 4 * SECOND, false], [", the host saying nothing", 0, true]])("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes%s", async (_, ms, mute) => {
+  test.each([["", 0, false], [", its storage slow", 4 * SECOND, false], [", the host saying nothing", 0, true], [", another reply written since", 0, false]])("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes%s", async (how, ms, mute) => {
     const { store, a, id } = await scene();
     a.before = (call) => {
       if (call === "run") a.host.halt();
@@ -1177,6 +1177,9 @@ describe("a turn whose window closed", () => {
     await settled(c.data.turns.stop(id));
     await quiet();
     expect(await onceEach(store)).toEqual([]);
+    const since = how.includes("another reply") ? 1 : 0;
+    if (since) await reply(store, c, id);
+    await quiet();
     b.host.afterCall = null;
     b.before = (call) => {
       if (mute && call === "runStatus") b.host.failNext("runStatus", "transport");
@@ -1184,7 +1187,7 @@ describe("a turn whose window closed", () => {
     };
     b.host.wake();
     await vi.advanceTimersByTimeAsync(5 * MINUTE);
-    expect(await onceEach(store)).toEqual([]);
+    expect(await onceEach(store)).toHaveLength(since);
   });
 
   test("stopped by the window that takes it over while the host says nothing of whether it had the call, ends its line all the same", async () => {
@@ -1441,6 +1444,27 @@ describe("the line of a turn taken over, beside the root that lets the turn go",
     const from = Date.now();
     expect(await settled(b.data.spending!.summary({}))).toMatchObject({ calls: 1 });
     expect(Date.now() - from).toBeLessThan(SECOND);
+  });
+
+  test.each([["and no other window comes", false], ["and another takes the turn over meanwhile, which finds it let go", true]])("is written all the same when the release takes more than a minute, the host having closed the session long after its window, %s", async (_, another) => {
+    const { store, id, b } = await left("as the host had it", 20 * MINUTE);
+    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    let taken = 0;
+    b.host.afterCall = (call, key) => {
+      if (call === "set" && key === `t/${id}`) taken ||= Date.now();
+    };
+    b.before = (call, key) => (taken && call === "set" && key === `t/${id}` ? wait(Math.max(0, taken + 80 * SECOND - Date.now())) : undefined);
+    void b.data.turns.stop(id).catch(() => {});
+    if (another) {
+      await vi.advanceTimersByTimeAsync(65 * SECOND);
+      const c = await next(store);
+      // What it writes in the story takes it past the release of the first.
+      c.before = (call, key) => (call === "set" && key === `c/${id}` ? wait(20 * SECOND) : undefined);
+      void c.data.turns.stop(id).catch(() => {});
+    }
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(rootOf(store, id).turn).toBeNull();
+    expect((await onceEach(store)).map(({ outcome }) => outcome)).toEqual(["stopped"]);
   });
 
   test("is there as soon as Spending is opened after a stop, on a storage that takes two seconds a call", async () => {

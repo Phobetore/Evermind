@@ -336,10 +336,6 @@ type Known = { etag: string; ops: string[] };
  *  hundred bytes each. */
 const lastKnown = new Map<string, Known>();
 
-/** Whether the last write of a root is this page's, as it last read it: one of hers whose answer was lost, when she
- *  knows of none, landed. */
-export const isLastOurs = (key: string): boolean => lastKnown.get(key)?.ops.at(-1)?.startsWith(PAGE) === true;
-
 let foundChanged: (key: string) => void = () => {};
 
 /** Has `listener` told of each root this page had that another has written, or deleted, since. A page is told

@@ -108,6 +108,31 @@ describe("the root of a turn", () => {
     expect(await metadata(store, `t/${ID}`)).toEqual({ run: null });
   });
 
+  test("that the host never had a run is kept beside the turns that follow, of the last four of them", async () => {
+    const store = new FakeStore();
+    const { root } = await windowOn(store);
+    const run = (n: number) => String(n).repeat(32);
+    expect(await root.became(ID, run(1))).toBe("gone");
+    await root.seed(ID);
+    expect(await root.became(ID, run(1))).toBe("there");
+    const mine = record(root.PAGE, root.WINDOW());
+    await root.neverHad(ID, run(1));
+    await root.claim(ID, mine);
+    await root.beat(ID, mine.run_id, { partial: "Hel" });
+    await root.neverHad(ID, run(1));
+    await root.release(ID, mine.run_id, null);
+    expect(await root.became(ID, run(1))).toBe("none");
+    for (const n of [2, 3, 4]) await root.neverHad(ID, run(n));
+    expect(await Promise.all([1, 2, 3, 4, 5].map((n) => root.became(ID, run(n))))).toEqual(["none", "none", "none", "none", "there"]);
+    await root.neverHad(ID, run(5));
+    expect(await root.became(ID, run(1))).toBe("there");
+    // A turn nobody can read, beside it, takes none of it away.
+    expect(root.sound({ turn: {} as never, last: null, never: [run(5)] })).toEqual({ turn: null, last: null, never: [run(5)] });
+    // Nothing is made where there is no conversation.
+    await root.neverHad("2".repeat(32), run(1));
+    expect(store.peek(`t/${"2".repeat(32)}`)).toBeUndefined();
+  });
+
   test("how a turn ends is said beside it only by the page that leads it, and a claim after it forgets it", async () => {
     const store = new FakeStore();
     const first = await windowOn(store);

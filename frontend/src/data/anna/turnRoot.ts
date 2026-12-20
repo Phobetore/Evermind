@@ -53,7 +53,11 @@ export type TurnRecord = {
 };
 export type Asked = { at: string; day: string; attempt: number; tokens_in: number };
 /** `last`: how the last turn ended, with the message it left as it was when nothing of it was kept. */
-export type TurnRoot = { turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null };
+export type TurnRoot = {
+  turn: TurnRecord | null; last: (TurnFailure & { mode: TurnMode; unwritten?: string | null }) | null;
+  /** The runs of its last turns that the host said it never had (`neverHad`). */
+  never?: string[];
+};
 
 /** A turn whose root was written less than this ago, by the server's clock, is alive. A page can
  *  stay quiet this long and live: a slow model's first word, a prompt slow to go up a phone's link. */
@@ -132,8 +136,10 @@ export function sound(root: TurnRoot): TurnRoot {
     void asked;
     turn = rest;
   }
-  return turn === root.turn && last === root.last ? root : { turn, last };
+  return turn === root.turn && last === root.last ? root : { ...root, turn, last };
 }
+
+const neverIn = ({ never }: TurnRoot): string[] => (Array.isArray(never) ? never.filter(isText) : []);
 
 const notFound = () =>
   new DataError("Conversation not found.", { kind: "not_found", resource: "conversation", status: 404 });
@@ -167,7 +173,7 @@ export async function claim(id: string, record: TurnRecord): Promise<{ claimed: 
       running = turn;
       return undefined;
     }
-    return { turn: record, last: null };
+    return { ...now, turn: record, last: null };
   }, { meta });
   if (running) return { claimed: false, running };
   if (!done.changed) throw notFound();
@@ -300,26 +306,36 @@ export async function telling(id: string, runId: string, last: TurnRoot["last"])
   return ok;
 }
 
-/** What became of a turn as its page let it go: its root still named it (`ours`); it named it no more, so that another
- *  page has had it since (`another's`); or nobody can tell (`unsure`). */
-export type LetGo = "ours" | "another's" | "unsure";
-
-/** Ends the turn `runId` in the root, with how it ended, unless a try of this page whose answer was lost did. False
- *  when the root no longer names it; null when it is gone, with its conversation. */
-export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean | null> {
-  let ok: boolean | null = false;
+/** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it. */
+export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
+  let ok = false;
   try {
     await kv.update<TurnRoot>(keys.turn(id), (now) => {
-      ok = now ? now.turn === null && kv.isLastOurs(keys.turn(id)) : null;
+      ok = false;
       if (!now || !now.turn || now.turn.run_id !== runId) return undefined;
       ok = true;
-      return { turn: null, last };
+      return { ...now, turn: null, last };
     }, { meta });
   } catch (error) {
-    if (kindOf(error) === "not_found") return null;
+    if (kindOf(error) === "not_found") return false;
     throw error;
   }
   return ok;
+}
+
+/** How many runs a root keeps that the host never had: those of its last turns. */
+const NEVER_MOST = 4;
+
+/** Notes that the host told this page it never had `runId`, whose turn it took over: one that had the turn before it,
+ *  and wakes once the session is closed, could not be told any more. */
+export const neverHad = (id: string, runId: string): Promise<unknown> =>
+  kv.update<TurnRoot>(keys.turn(id), (now) => (now ? { ...now, never: [...neverIn(now).filter((run) => run !== runId), runId].slice(-NEVER_MOST) } : undefined), { meta });
+
+/** What the root of a conversation says of a run once its turn was let go: that the host never had it (`none`);
+ *  nothing (`there`); or it is `gone`, with its conversation. */
+export async function became(id: string, runId: string): Promise<"none" | "gone" | "there"> {
+  const got = await kv.readListed<TurnRoot>(keys.turn(id));
+  return !got ? "gone" : neverIn(got.value).includes(runId) ? "none" : "there";
 }
 
 /** The conversations whose root names a turn under way, by one listing. */
