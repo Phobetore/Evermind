@@ -439,16 +439,24 @@ export function settleOwed(queued = false): Promise<void> {
  *  failed: not oftener than a turn's page beats at its slowest. A page left open counts its call within that once
  *  the link is back, and one that comes back to the screen, or to the network, tries at once. */
 const OWED_RETRY_MS = 20_000;
+/** How many times in a row the timer tries, for ten minutes: a storage, or a link, that refuses for longer is not
+ *  coming back soon, and the page would go on asking for nothing. Its next write of Spending, its return to the
+ *  network or the screen, and a reading of Spending still try. */
+const OWED_TIMER_TRIES = 30;
 let retrying: ReturnType<typeof setTimeout> | null = null;
+let timerTries = 0;
 let listening = false;
 
-/** Tries what is owed again on a timer, for as long as something is: a page that owes nothing keeps none. */
-function retryOwed(): void {
-  if (retrying !== null || owed.size === 0) return;
+/** Tries what is owed again on a timer, while something is and for ten minutes at most since an end was last given
+ *  up (`fresh`): a page that owes nothing keeps none. */
+function retryOwed(fresh = false): void {
+  if (fresh) timerTries = 0;
+  if (retrying !== null || owed.size === 0 || timerTries >= OWED_TIMER_TRIES) return;
   listen();
   retrying = setTimeout(() => {
     retrying = null;
-    void settleOwed(true).then(retryOwed);
+    timerTries++;
+    void settleOwed(true).then(() => retryOwed());
   }, OWED_RETRY_MS);
 }
 
@@ -533,7 +541,7 @@ export async function end(line: Line, how: Ending = {}): Promise<Line | null> {
       if (attempt < END_TRIES) await pause(1_000 * attempt);
     }
   }
-  retryOwed();
+  retryOwed(true);
   return null;
 }
 

@@ -699,6 +699,24 @@ describe("answers lost and a storage that fails", () => {
     expect(await written()).toBe("whole");
   });
 
+  test("an end refused for ten minutes is tried on a timer no more, but still as the page comes back", async () => {
+    const online = new EventTarget();
+    const { page, written } = await owing({ online });
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    await pass(12 * 60_000);
+    expect(vi.getTimerCount()).toBe(0);
+    const calls = page.calls.length;
+    await pass(10 * 60_000);
+    expect(page.calls.length).toBe(calls);
+    down = false;
+    online.dispatchEvent(new Event("online"));
+    await pass(2_000);
+    expect(await written()).toBe("whole");
+  });
+
   test("a page that owes no end keeps no timer for it", async () => {
     slowClock();
     const page = await openPage(new FakeStore());
