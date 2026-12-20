@@ -4,6 +4,7 @@ and every way a file can be wrong told by one of six names, never by what it hol
 import asyncio
 import base64
 import contextlib
+import gc
 import gzip
 import hashlib
 import io
@@ -1059,6 +1060,9 @@ async def test_the_server_goes_on_while_an_export_is_read(files):
     personas = [{**of_kind("persona"), "id": f"persona-{n}", "avatar": None} for n in range(20_000)]
     paths = files(whole([SETTINGS, *personas]))
     readings: list[importer.ExportReading] = []
+    # Python goes through all it holds now, and not while the waits are measured: after thousands of tests that
+    # stops everything for longer than the reading may, and it does not come again for a long time.
+    gc.collect()
     began = last = time.perf_counter()
 
     def read_for_a_second() -> None:

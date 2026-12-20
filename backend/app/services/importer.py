@@ -67,10 +67,10 @@ NAME_MAX = 80
 # time, and a reading lets go of its turn at each block of a file, but for so short a time that it has it back
 # before another thread is awake: the server's loop could wait so until the end of the file.
 # The first bounds what the loop waits. On Linux, the second is longer than the other thread takes to wake up,
-# or it would be no rest. Windows has no sleep shorter than half a millisecond, and needs none: there, to let go
-# is enough.
+# or it would be no rest: on a virtual machine shared with others, that can be more than 50 microseconds. Windows
+# has no sleep shorter than half a millisecond, and needs none: there, to let go is enough.
 WORKS_S = 0.02
-RESTS_S = 0 if os.name == "nt" else 0.00005
+RESTS_S = 0 if os.name == "nt" else 0.0005
 
 _GZIP = b"\x1f\x8b"
 _BOM = b"\xef\xbb\xbf"
