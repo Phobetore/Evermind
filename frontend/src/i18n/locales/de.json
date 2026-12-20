@@ -970,6 +970,7 @@
     "import": {
       "notEvermind": "Eine der ausgewählten Dateien ist kein Evermind-Export. Wählen Sie die in Anna vorbereitete Datei aus: Ihr Name endet auf „.evermind“.",
       "notEvermindNamed": "„{name}“ ist kein Evermind-Export. Wählen Sie die in Anna vorbereitete Datei aus: Ihr Name endet auf „.evermind“.",
+      "emptyNamed": "„{name}“ ist leer: Der Download wurde wahrscheinlich vor dem Ende abgebrochen. Laden Sie die Datei in Anna noch einmal herunter und versuchen Sie es dann erneut.",
       "newer": "Dieser Export stammt aus einer neueren Evermind-Version als Ihrer. Aktualisieren Sie Evermind auf Ihrem Computer und importieren Sie ihn dann noch einmal.",
       "mixed": "Die ausgewählten Dateien gehören nicht alle zum selben Export. Wählen Sie nur die Teile eines einzigen Exports aus.",
       "mixedNamed": "„{name}“ gehört nicht zum selben Export wie die anderen Dateien. Wählen Sie nur die Teile eines einzigen Exports aus.",

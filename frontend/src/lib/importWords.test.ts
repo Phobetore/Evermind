@@ -14,7 +14,7 @@ const kinds = [...backend("errors.py").matchAll(/^IMPORT_[A-Z_]+ = "(import_[a-z
 const plain = (sentence: string) => sentence.replace(/[\u2068\u2069]/g, "").replace(/[\u00a0\u202f]/g, " ");
 /** What the page says of a failure, its names as a reader sees them. */
 const said = (kind: string, params?: Record<string, number | string>, names: string[] = [], locale: Locale = "en") =>
-  plain(importFailure(new DataError("The server's own words.", { kind, params }), translatorFor(locale, "http"), locale, names));
+  plain(importFailure(new DataError("The server's own words.", { kind, params }), translatorFor(locale, "http"), locale, names.map((name) => ({ name, size: 12 }))));
 
 describe("what is said of an import that was refused, or that failed", () => {
   test("every kind the server has for one has a sentence of its own in each language", () => {
@@ -61,8 +61,21 @@ describe("what is said of an import that was refused, or that failed", () => {
     expect(said("import_mixed", { file: 2 })).toMatch(/^The files you chose are not all parts of the same export\./);
   });
 
+  // Downloads cut at their very start leave such files on a phone, under the right name.
+  test("an empty file under the name of an export is a download that stopped, and any other empty file is no export", () => {
+    const sent = (name: string, size: number) => plain(importFailure(
+      new DataError("", { kind: "import_not_evermind", params: { file: 2 } }), translatorFor("en", "http"), "en", [{ name: "a.evermind", size: 12 }, { name, size }]));
+    expect(sent("b.evermind", 0)).toBe('"b.evermind" is empty: its download probably stopped before the end. Download it again on Anna, then try again.');
+    expect(sent("B (1).EVERMIND", 0)).toMatch(/^"B \(1\)\.EVERMIND" is empty:/);
+    expect(sent("b.evermind.zip", 0)).toMatch(/is not an Evermind export/);
+    expect(sent("b.evermind", 12)).toMatch(/is not an Evermind export/);
+    const named = importFailure(new DataError("", { kind: "import_not_evermind", params: { file: 1 } }), translatorFor("en", "http"), "en", [{ name: "קובץ.evermind", size: 0 }]);
+    expect(named).toContain("\u2068קובץ.evermind\u2069");
+    for (const locale of LOCALES) expect(importFailure(new DataError("", { kind: "import_not_evermind", params: { file: 1 } }), translatorFor(locale, "http"), locale, [{ name: "a.evermind", size: 0 }])).not.toMatch(/[{}]|errors\./);
+  });
+
   test("a name written right to left leaves the sentence around it where it is", () => {
-    const sentence = importFailure(new DataError("", { kind: "import_not_evermind", params: { file: 1 } }), translatorFor("en", "http"), "en", ["קובץ.zip"]);
+    const sentence = importFailure(new DataError("", { kind: "import_not_evermind", params: { file: 1 } }), translatorFor("en", "http"), "en", [{ name: "קובץ.zip", size: 12 }]);
     expect(sentence).toContain("\u2068קובץ.zip\u2069");
     const damaged = importFailure(new DataError("", { kind: "import_damaged", params: { what: "persona", name: "דן" } }), translatorFor("en", "http"), "en", []);
     expect(damaged).toContain("\u2068דן\u2069");

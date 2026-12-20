@@ -56,7 +56,7 @@ const brings = (more: Partial<ImportPreview> = {}): ImportPreview => ({
 const here = { waiting: false, answering: false, unheard: false };
 const ready = (preview: ImportPreview, how: Partial<typeof here> = {}): Restore => ({ step: "ready", preview, ...here, ...how });
 const failed = (kind: string, more: { params?: Record<string, number | string>; id?: string } = {}, names: string[] = []): Restore =>
-  ({ step: "failed", error: new DataError("The server's own words.", { kind, ...more }), names });
+  ({ step: "failed", error: new DataError("The server's own words.", { kind, ...more }), files: names.map((name) => ({ name, size: 12 })) });
 
 describe("the import of what the browser edition exported, in Settings", () => {
   test("is drawn where the edition takes one, and nowhere else", () => {

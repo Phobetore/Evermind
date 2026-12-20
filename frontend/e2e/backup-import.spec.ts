@@ -147,6 +147,7 @@ test("a file that cannot be taken is refused in words that say what to do", asyn
     [[two], t("errors.import.partsMissing", { count: "1", missing: "1" })],
     [[one, { ...two, buffer: two.buffer.subarray(0, 3000) }], t("errors.import.partCut", { part: "2" })],
     [[one, parts()[1]], t("errors.import.mixedNamed", { name: `\u2068${two.name}\u2069` })],
+    [[one, { ...two, buffer: Buffer.alloc(0) }], t("errors.import.emptyNamed", { name: `\u2068${two.name}\u2069` })],
     [[{ ...one, name: "holiday.zip", buffer: Buffer.from("PK") }], t("errors.import.notEvermindNamed", { name: "\u2068holiday.zip\u2069" })],
   ] as const) {
     await choose(page, [...files]);

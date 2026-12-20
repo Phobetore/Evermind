@@ -33,8 +33,11 @@ export type Restore =
   | { step: "cancelled" }
   /** It did not go to its end, and nothing is known of why: nothing was added. */
   | { step: "gone" }
-  /** `names`: those of the files sent, when this page sent them, in their order. */
-  | { step: "failed"; error: unknown; names: readonly string[] };
+  /** `files`: those sent, when this page sent them, in their order. */
+  | { step: "failed"; error: unknown; files: readonly SentFile[] };
+
+/** What the page still knows of a file it sent, for what is said of it. */
+export type SentFile = Pick<File, "name" | "size">;
 
 const KEY = "evermind:import";
 /** What is kept in place of its id while its files are on their way, before how many bytes they are:
@@ -49,7 +52,7 @@ const BEHIND_MS = 75_000;
 // Replaced, never changed in place: React compares it by identity.
 let current: Restore = { step: "start" };
 let id: string | null = null;
-let names: readonly string[] = [];
+let sent: readonly SentFile[] = [];
 /** How many bytes the files are that this page sent, or the one before it on this device: the server says
  *  as many of an import, and nothing else tells theirs from that of another device. Null when not known. */
 let size: number | null = null;
@@ -81,7 +84,7 @@ function over(end: Restore): void {
   become(end);
 }
 
-const fail = (error: unknown) => over({ step: "failed", error, names });
+const fail = (error: unknown) => over({ step: "failed", error, files: sent });
 const notReceived = () => fail(new DataError("The files did not all arrive.", { kind: "import_not_received" }));
 
 const kindOf = (error: unknown) => (error instanceof DataError ? error.kind : undefined);
@@ -114,7 +117,7 @@ async function send(source: RestoreSource, files: readonly File[], labels: Recor
   const mine = { abort: new AbortController(), left: false };
   const { signal } = mine.abort;
   sending = mine;
-  names = files.map(({ name }) => name);
+  sent = files.map(({ name, size }) => ({ name, size }));
   // Once given up on, nothing more is heard of it.
   const still = (at: HowFar | null, behind = false) => {
     if (sending === mine) become({ step: "sending", at, behind });
@@ -196,7 +199,7 @@ export function watchRestore(source: RestoreSource): () => void {
     const bytes = kept.slice(SENDING.length + 1);
     id = unnamed ? null : kept;
     size = unnamed && /^\d+$/.test(bytes) ? Number(bytes) : null;
-    names = [];
+    sent = [];
     become({ step: "finding", waiting: false });
   }
   look();
@@ -244,7 +247,7 @@ const inSight = (signal?: AbortSignal) => new Promise<void>((resolve) => {
 
 /** What became of files whose sending got no answer, or that a page loaded again was sending. */
 async function askWhatBecame(source: RestoreSource, signal: AbortSignal): Promise<void> {
-  const bySender = names.length > 0;
+  const bySender = sent.length > 0;
   const found: Asked<{ id?: string } | null> = await keepAsking(patiently(async (asking) => {
     try {
       await source.place(0, asking);
@@ -349,7 +352,7 @@ export function closeRestore(): void {
 /** Shows the import that is in the way of the files chosen. */
 export function showOther(): void {
   if (current.step !== "failed" || !(current.error instanceof DataError) || !current.error.id) return;
-  names = [];
+  sent = [];
   follow(current.error.id);
 }
 

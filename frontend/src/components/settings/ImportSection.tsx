@@ -4,7 +4,8 @@ import { useI18n, type Translate } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
 import { importFailure } from "@/lib/importWords";
 import {
-  answerRestore, closeRestore, sendRestore, showOther, stopRestore, useRestore, watchRestore, type Restore, type RestoreSource,
+  answerRestore, closeRestore, sendRestore, showOther, stopRestore, useRestore, watchRestore,
+  type Restore, type RestoreSource, type SentFile,
 } from "@/lib/restore";
 import { dayMonth, isolated } from "@/lib/utils";
 import { clsx } from "clsx";
@@ -139,7 +140,7 @@ export function ImportSection({ restore, onDone }: { restore: RestoreSource; onD
 
       {(state.step === "cancelled" || state.step === "gone") && choose}
 
-      {state.step === "failed" && <Failed error={state.error} names={state.names} choose={choose} next={next} />}
+      {state.step === "failed" && <Failed error={state.error} files={state.files} choose={choose} next={next} />}
     </TransferPanel>
   );
 }
@@ -169,8 +170,8 @@ function useLastImport(restore: RestoreSource, asked: boolean): string {
   return last;
 }
 
-function Failed({ error, names, choose, next }: {
-  error: unknown; names: readonly string[]; choose: React.ReactNode; next: (node: HTMLElement | null) => void;
+function Failed({ error, files, choose, next }: {
+  error: unknown; files: readonly SentFile[]; choose: React.ReactNode; next: (node: HTMLElement | null) => void;
 }) {
   const { t, locale } = useI18n();
   const kind = error instanceof DataError ? error.kind : undefined;
@@ -178,7 +179,7 @@ function Failed({ error, names, choose, next }: {
   return (
     <>
       <TransferAlert>
-        <p>{importFailure(error, t, locale, names)}</p>
+        <p>{importFailure(error, t, locale, files)}</p>
         {/* Nothing can say it of one that could not be looked for, and there is another import in the way. */}
         {kind !== "import_unsure" && kind !== "import_running" && <p>{t("settings.import.untouched")}</p>}
       </TransferAlert>

@@ -970,6 +970,7 @@
     "import": {
       "notEvermind": "L'un des fichiers choisis n'est pas un export d'Evermind. Choisissez le fichier préparé sur Anna\u00a0: son nom finit par «\u00a0.evermind\u00a0».",
       "notEvermindNamed": "«\u00a0{name}\u00a0» n'est pas un export d'Evermind. Choisissez le fichier préparé sur Anna\u00a0: son nom finit par «\u00a0.evermind\u00a0».",
+      "emptyNamed": "«\u00a0{name}\u00a0» est vide\u00a0: son téléchargement s'est sans doute arrêté avant la fin. Téléchargez-le de nouveau sur Anna, puis recommencez.",
       "newer": "Cet export vient d'une version d'Evermind plus récente que la vôtre. Mettez à jour l'Evermind de votre ordinateur, puis importez-le de nouveau.",
       "mixed": "Les fichiers choisis ne font pas tous partie du même export. Choisissez seulement les parties d'un même export.",
       "mixedNamed": "«\u00a0{name}\u00a0» ne fait pas partie du même export que les autres fichiers. Choisissez seulement les parties d'un même export.",

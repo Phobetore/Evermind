@@ -92,6 +92,8 @@ afterEach(() => {
 /** Time goes by; what was due in it happens. */
 const pass = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const files = [new File(["12345"], "a.evermind"), new File(["123"], "b.evermind")];
+/** What a failure says of them. */
+const named = [{ name: "a.evermind", size: 5 }, { name: "b.evermind", size: 3 }];
 
 /** Settings opened on the page: returns its closing. */
 function opened(page: Page, source: RestoreSource) {
@@ -142,7 +144,7 @@ describe("the files on their way", () => {
     const refused = new DataError("No room.", { kind: "import_no_room", params: { to_free: 12 } });
     const { page, asked } = await sending({ place: [refused] });
     expect(asked).toEqual(["place 8"]);
-    expect(page.getRestore()).toEqual({ step: "failed", error: refused, names: ["a.evermind", "b.evermind"] });
+    expect(page.getRestore()).toEqual({ step: "failed", error: refused, files: named });
     expect(storage.getItem(KEY)).toBeNull();
   });
 
@@ -313,7 +315,7 @@ describe("a sending that ends with no answer", () => {
     sent[0].fail(unanswered());
     await pass();
     expect(asked).toEqual(["place 8", "send", "place 0"]);
-    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" }, names: ["a.evermind", "b.evermind"] });
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" }, files: named });
     expect(storage.getItem(KEY)).toBeNull();
   });
 
@@ -615,7 +617,7 @@ describe("an import on the server", () => {
   test("that fails says why, with the names of the files it was made of", async () => {
     const { page } = await under({ state: [at("failed", { error: { error: "Damaged.", kind: "import_damaged", params: { file: 2, name: "Vane" } } })] });
     expect(page.getRestore()).toMatchObject({
-      step: "failed", error: { message: "Damaged.", kind: "import_damaged", params: { file: 2, name: "Vane" } }, names: ["a.evermind", "b.evermind"],
+      step: "failed", error: { message: "Damaged.", kind: "import_damaged", params: { file: 2, name: "Vane" } }, files: named,
     });
     expect(storage.getItem(KEY)).toBeNull();
   });
@@ -691,7 +693,7 @@ describe("an import found again", () => {
     const { page, asked } = await found({}, storage.getItem(KEY)!);
     await pass();
     expect(asked).toEqual(["place 0"]);
-    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" }, names: [] });
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" }, files: [] });
     expect(storage.getItem(KEY)).toBeNull();
   });
 
@@ -707,7 +709,7 @@ describe("an import found again", () => {
     await sending();
     const { page } = await found({ place: [running("i2")], state: [theirs()] }, storage.getItem(KEY)!);
     await pass();
-    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" }, names: [] });
+    expect(page.getRestore()).toMatchObject({ step: "failed", error: { kind: "import_not_received" }, files: [] });
     expect(storage.getItem(KEY)).toBeNull();
   });
 
