@@ -306,15 +306,22 @@ export async function telling(id: string, runId: string, last: TurnRoot["last"])
   return ok;
 }
 
-/** Ends the turn `runId` in the root, with how it ended. False when the root no longer names it. */
-export async function release(id: string, runId: string, last: TurnRoot["last"]): Promise<boolean> {
+/** How many runs a root keeps that the host never had: those of its last turns. */
+const NEVER_MOST = 4;
+
+const never = (root: TurnRoot, runId: string): Required<Pick<TurnRoot, "never">> =>
+  ({ never: [...neverIn(root).filter((run) => run !== runId), runId].slice(-NEVER_MOST) });
+
+/** Ends the turn `runId` in the root, with how it ended; `unsent`, its page never sent it. False when the root no
+ *  longer names it. */
+export async function release(id: string, runId: string, last: TurnRoot["last"], unsent = false): Promise<boolean> {
   let ok = false;
   try {
     await kv.update<TurnRoot>(keys.turn(id), (now) => {
       ok = false;
       if (!now || !now.turn || now.turn.run_id !== runId) return undefined;
       ok = true;
-      return { ...now, turn: null, last };
+      return { ...now, turn: null, last, ...(unsent ? never(now, runId) : {}) };
     }, { meta });
   } catch (error) {
     if (kindOf(error) === "not_found") return false;
@@ -323,13 +330,10 @@ export async function release(id: string, runId: string, last: TurnRoot["last"])
   return ok;
 }
 
-/** How many runs a root keeps that the host never had: those of its last turns. */
-const NEVER_MOST = 4;
-
 /** Notes that the host told this page it never had `runId`, whose turn it took over: one that had the turn before it,
  *  and wakes once the session is closed, could not be told any more. */
 export const neverHad = (id: string, runId: string): Promise<unknown> =>
-  kv.update<TurnRoot>(keys.turn(id), (now) => (now ? { ...now, never: [...neverIn(now).filter((run) => run !== runId), runId].slice(-NEVER_MOST) } : undefined), { meta });
+  kv.update<TurnRoot>(keys.turn(id), (now) => (now ? { ...now, ...never(now, runId) } : undefined), { meta });
 
 /** What the root of a conversation says of a run once its turn was let go: that the host never had it (`none`);
  *  nothing (`there`); or it is `gone`, with its conversation. */

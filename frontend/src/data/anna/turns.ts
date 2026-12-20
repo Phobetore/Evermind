@@ -205,7 +205,7 @@ const led = (id: string, rec: TurnRecord, known: Partial<Leading> = {}): Leading
 const leading = new Map<string, Leading>();
 /** Turns whose end is written and whose root still names them: their release, made again until it
  *  lands. Until then, `state` tells their end from here. */
-const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; attempt: Promise<boolean> | null; unhold: () => void }>();
+const ending = new Map<string, { run_id: string; last: TurnRoot["last"]; unsent: boolean; attempt: Promise<boolean> | null; unhold: () => void }>();
 /** Conversations whose turn this page saw end, and what their next turn would read then, worked out
  *  by the first look at how the turn stands after it: carried with that end while the story is the
  *  one it was worked out on, as the server carries it, so that the page asks nothing more for it. */
@@ -465,7 +465,7 @@ function releaseOnce(id: string): Promise<boolean> {
   const owed = ending.get(id);
   if (!owed) return Promise.resolve(true);
   if (owed.attempt) return owed.attempt;
-  const attempt = root.release(id, owed.run_id, owed.last).then(
+  const attempt = root.release(id, owed.run_id, owed.last, owed.unsent).then(
     (ok) => {
       if (ending.get(id) === owed) {
         ending.delete(id);
@@ -482,9 +482,10 @@ function releaseOnce(id: string): Promise<boolean> {
   return attempt;
 }
 
-/** The root released, made again every END_RETRY_MS while it is refused for a passing reason. */
-async function releaseUntil(id: string, runId: string, last: TurnRoot["last"]): Promise<void> {
-  const owed = { run_id: runId, last, attempt: null, unhold: root.hold(id, { release: runId }) };
+/** The root released, made again every END_RETRY_MS while it is refused for a passing reason. `unsent`: the call of the
+ *  turn never left this page, which the host could not say any more once its session is closed. */
+async function releaseUntil(id: string, runId: string, last: TurnRoot["last"], unsent = false): Promise<void> {
+  const owed = { run_id: runId, last, unsent, attempt: null, unhold: root.hold(id, { release: runId }) };
   ending.get(id)?.unhold();
   ending.set(id, owed);
   for (;;) {
@@ -682,7 +683,7 @@ async function finish(T: Leading, result: Result, started: number | null, firstA
   const last = failure && !gone && answered ? endOf(T.rec, failure, kept) : null;
   await taught;
   // The end is written: the turn leaves the page, and its release takes its place in the same step.
-  const released = releaseUntil(T.id, T.rec.run_id, last).then(letGo.settle);
+  const released = releaseUntil(T.id, T.rec.run_id, last, !T.sent).then(letGo.settle);
   glances.set(T.id, "due");
   T.done = true;
   T.ended.settle();
@@ -1055,7 +1056,7 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     T.wake();
     T.accepted.settle();
     // The session last: whoever finds the root naming this turn still asks the host whether it had its call.
-    const released = releaseUntil(id, T.rec.run_id, null);
+    const released = releaseUntil(id, T.rec.run_id, null, session !== null);
     void session?.then((s) => {
       if (s) void released.then(() => closeSession(s));
     }, () => {});

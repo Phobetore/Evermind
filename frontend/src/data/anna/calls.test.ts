@@ -1155,6 +1155,35 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toEqual([]);
   });
 
+  test.each([["its message is refused", false], ["it is stopped", true]])("given up by its own window before it was sent, as %s, once another has taken the turn over, a call has no line", async (_, stopped) => {
+    const { store, a, id } = await scene();
+    const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    let until70 = Infinity;
+    a.before = async (call, key) => {
+      if (call === "set" && key === `c/${id}` && until70 === Infinity) {
+        // Its call is to leave once its message is in the story, which takes it more than a minute.
+        while (!rootOf(store, id).turn?.asked) await pause(100);
+        until70 = Date.now() + 70 * SECOND;
+        if (stopped) void a.data.turns.stop(id).catch(() => {});
+        await pause(70 * SECOND);
+        if (!stopped) a.host.failNext("set", "quota_exceeded");
+      } else if (call === "set" && key === `t/${id}` && Date.now() < until70 && until70 < Infinity) await pause(until70 - Date.now());
+    };
+    void send(a, id).catch(() => {});
+    await until(() => until70 < Infinity);
+    await vi.advanceTimersByTimeAsync(65 * SECOND);
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    const { page } = rootOf(store, id).turn!;
+    // The other reads the story as the first lets the turn go and closes its session.
+    b.before = (call, key) => (call === "list" && key === `f/${id}` ? pause(20 * SECOND) : undefined);
+    void b.data.turns.stop(id).catch(() => {});
+    await until(() => rootOf(store, id).turn?.page !== page);
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    expect(store.model.runs).toEqual([]);
+    expect(await onceEach(store)).toEqual([]);
+  });
+
   test.each([["", 0, false], [", its storage slow", 4 * SECOND, false], [", the host saying nothing", 0, true], [", another reply written since", 0, false]])("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes%s", async (how, ms, mute) => {
     const { store, a, id } = await scene();
     a.before = (call) => {
