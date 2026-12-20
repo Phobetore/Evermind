@@ -402,20 +402,25 @@ network call, but it looks for host calls by a pattern that minified code never
 matches, so it says nothing about what the edition asks of the host:
 `src/data/anna/manifest.test.ts` does that, by calling every method of the one
 door to the host (`hostOf` in `host.ts`) through a recording stand-in and
-holding the manifest to exactly what was reached. The tool's warnings do not
+holding what was reached to a list kept in that test. The tool's warnings do not
 fail it; `warnings.mjs` does, for any warning `known-warnings.json` does not
 name with its reason, for any error, and for an output without the tool's
 closing line. The tool's output goes to `out/validate.txt`: when the tool itself
 fails, the command stops there, and that file says why. Neither check sees the
 host's real policy or its models.
 
-The manifest asks for text only: the host's models (`complete`, `stream`, and
-`catalog`, the list of models with their prices), its key-value storage, and
-agent sessions with no tool (`tools: []`; the edition also sends
-`allowed_tools: []` with every session and turn). It shows on desktop and phone,
-in one window that opens at 1,080 × 760, where the story and its panel sit side
-by side, and shrinks to 360 × 480, below which the writing box would cover the
-story.
+The edition asks the host for text only: its models (`complete`, `stream`, and
+`catalog`, the list of models with their prices), its own key-value storage, and
+agent sessions given no tool (it sends `allowed_tools: []` with every session
+and turn). The manifest, at the platform's schema 4, declares none of it: every
+app may use these without a word, and the manifest names only what involves
+someone else or the person's own machine (a conversation, a share, a terminal,
+data shared with their other apps, an agent's tools on their device), which the
+edition never asks for. A manifest of an older schema is folded when the
+platform takes it, and the tool warns of each field it drops. The edition shows
+on desktop and phone, in one window that opens at 1,080 × 760, where the story
+and its panel sit side by side, and shrinks to 360 × 480, below which the writing
+box would cover the story.
 
 `platform.json` holds what the package is held to, each block with its `source`:
 `documented` is the platform's documentation as of `as_of`, `measured` is what
