@@ -624,6 +624,21 @@ describe("an import on the server", () => {
     expect(page.getRestore()).toMatchObject({ step: "checking", unheard: true });
     await pass(1000);
     expect(page.getRestore()).toMatchObject({ step: "ready", unheard: false });
+    await pass(10_000);
+    expect(page.getRestore(), "said of the stop alone").toMatchObject({ step: "ready", unheard: false });
+  });
+
+  test("a yes lost with its import is not said of the next one", async () => {
+    const { page, source, sent, answers } = await under({ state: [ready(), missing()], confirm: [unanswered()] });
+    void page.answerRestore(source, true);
+    await pass();
+    expect(page.getRestore()).toEqual({ step: "gone" });
+    answers.state = [checking()];
+    page.sendRestore(source, files, {});
+    await pass();
+    sent[1].give("i2");
+    await pass();
+    expect(page.getRestore()).toMatchObject({ step: "checking", unheard: false });
   });
 
   test.each([
