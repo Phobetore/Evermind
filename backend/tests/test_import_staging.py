@@ -335,6 +335,9 @@ def test_a_file_of_two_parts_is_staged_as_one_of_one():
                     row[name] = ids.setdefault(row[name], len(ids))
             for name in ("meta", "avatar_path", "wallpaper_path", "forked_from", "play_style"):
                 row.pop(name, None)
+        for entry in tables[list(staging.FILLED).index("lore_entries")]:
+            # The moment of the import, and there are two.
+            del entry["created_at"], entry["updated_at"]
         return tables
 
     both = staging.prepare(*received(*map(gzip.compress, SAMPLE[::-1])))
