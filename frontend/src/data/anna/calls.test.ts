@@ -1106,6 +1106,31 @@ describe("a turn whose window closed", () => {
     expect(await onceEach(store)).toEqual([]);
   });
 
+  test("given up before it was sent, by a window that closes before it lets its turn go, a call has no line", async () => {
+    const { store, a, id } = await scene();
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    let given = false;
+    a.before = async (call, key) => {
+      if (call === "set" && key === `c/${id}`) {
+        // The message is refused once the root has the session, and when the call was to leave.
+        while (!rootOf(store, id).turn?.asked) await pause(100);
+        a.host.failNext("set", "quota_exceeded");
+        given = true;
+      } else if (call === "set" && key === `t/${id}` && given) {
+        await pause(5 * SECOND);
+        a.host.halt();
+      }
+    };
+    expect(await refusal(send(a, id))).toMatchObject({ kind: "storage_full" });
+    await vi.advanceTimersByTimeAsync(70 * SECOND);
+    expect(rootOf(store, id).turn).toMatchObject({ asked: { attempt: 0 } });
+    const b = await windowOn(store);
+    await b.clock.serverTime();
+    await settled(b.data.turns.stop(id));
+    await quiet();
+    expect(await onceEach(store)).toEqual([]);
+  });
+
   test("taken over by a window that falls asleep, then by another, a call that never left its page has no line when the first wakes", async () => {
     const { store, a, id } = await scene();
     a.before = (call) => {

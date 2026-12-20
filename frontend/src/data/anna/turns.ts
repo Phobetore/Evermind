@@ -1058,9 +1058,10 @@ async function start(request: TurnRequest): Promise<{ user_message: Message | nu
     T.unhold();
     T.wake();
     T.accepted.settle();
-    void releaseUntil(id, T.rec.run_id, null);
+    // The session last: whoever finds the root naming this turn still asks the host whether it had its call.
+    const released = releaseUntil(id, T.rec.run_id, null);
     void session?.then((s) => {
-      if (s) void closeSession(s);
+      if (s) void released.then(() => closeSession(s));
     }, () => {});
   };
 
