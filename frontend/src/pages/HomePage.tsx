@@ -136,8 +136,9 @@ export function HomePage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
       <header className="mb-6 animate-rise sm:mb-8">
-        {/* A word of the title can be wider than a phone's column under very large text. */}
-        <h1 className="font-display text-3xl font-semibold tracking-tight max-sm:[overflow-wrap:anywhere] sm:text-4xl lg:text-[2.75rem]">
+        {/* A word of the title can be wider than a phone's column under very large text: it is cut
+            between its syllables, with its hyphen, as the page's language cuts it. */}
+        <h1 className="syllables font-display text-3xl font-semibold tracking-tight sm:text-4xl lg:text-[2.75rem]">
           {t("home.hero.title")}<span className="text-ember-400">.</span>
         </h1>
         <p className="mt-2 max-w-xl text-mist">{t("home.hero.subtitle")}</p>
