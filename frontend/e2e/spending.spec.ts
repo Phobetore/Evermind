@@ -91,7 +91,7 @@ test("real replies are counted and priced", async ({ page, request }) => {
   }
 });
 
-test("an ai without a price says its tokens and takes one", async ({ page, request }) => {
+test("an ai without a price says its tokens and takes one, the amounts in sight while they are read again", async ({ page, request }) => {
   await request.delete(`${API}/api/spending`);
   const name = `Unpriced ${Date.now()}`;
   // A gateway of no known family, on a service of its own: never free, even at home.
@@ -111,11 +111,24 @@ test("an ai without a price says its tokens and takes one", async ({ page, reque
     await expect(row).toContainText("price not given");
     await expect(row).toContainText(/tokens read · \d+ written/);
 
+    // What the page reads again once the price filled the call is held: what it showed stays until it comes.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = false;
+    await onSummary(page, async (_, route) => {
+      held = true;
+      await released;
+      await route.fallback();
+    });
     await row.getByRole("button", { name: "Set the price" }).click();
     await detail(page).getByLabel("Read").fill("3");
     await detail(page).getByLabel("Written").fill("15");
     await detail(page).getByLabel("Written").press("Tab");
     await expect(detail(page)).toContainText("Also applied to your earlier call, which had no price.");
+    await expect.poll(() => held).toBe(true);
+    await expect(total(page)).toBeVisible();
+    await expect(page.locator("main [aria-busy=true]").filter({ hasText: "Loading…" })).toHaveCount(0);
+    release();
     await page.getByRole("button", { name: "Close" }).click();
     // A few hundred tokens at 3 and 15 the million: a fraction of a cent, said with its figures.
     await expect(line(page, name)).toContainText(/\$0\.00\d+/);
