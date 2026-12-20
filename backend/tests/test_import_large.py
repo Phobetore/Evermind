@@ -1,8 +1,9 @@
 """A large storage of the browser edition, exported in parts, imported and read here: three hundred
 stories of two hundred messages, a reply of three hundred versions, a thousand facts, four hundred
-pictures. Not of the ordinary suite: IMPORT_LARGE=1 plays it (docs/DEVELOPING.md). The export is made by
-that edition's own code (frontend/src/data/anna/exportLarge.test.ts), in a folder that goes whether the
-test passes or fails. One that is killed leaves it, and the next takes it away."""
+pictures, and one card too large for a file, which stays. Not of the ordinary suite: IMPORT_LARGE=1 plays
+it (docs/DEVELOPING.md). The export is made by that edition's own code
+(frontend/src/data/anna/exportLarge.test.ts), in a folder that goes whether the test passes or fails. One
+that is killed leaves it, and the next takes it away."""
 
 import asyncio
 import contextlib

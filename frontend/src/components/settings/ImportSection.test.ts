@@ -192,7 +192,7 @@ describe("the import of what the browser edition exported, in Settings", () => {
     expect(spoken(html)).toBe("Import done.");
     expect(words(html)).toContain("Added: 1 character, 18 conversations, 1 way to play, 4,210 messages, and 1 picture.");
     expect(html).toMatch(/<a[^>]*href="\/chat"[^>]*>See your conversations<\/a>/);
-    expect(buttons(html)).toEqual(["Import more files"]);
+    expect(buttons(html)).toEqual(["Import another file"]);
   });
 
   test("done with nothing but settings, counts nothing", () => {

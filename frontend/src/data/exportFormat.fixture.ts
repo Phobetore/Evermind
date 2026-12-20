@@ -3,7 +3,7 @@
  *  share, and for those of what the browser edition writes. */
 import type { Backdrop, Kind, Length, NoteRole, PlayOverrides, Reminders } from "@/types";
 import { BUILT_IN } from "@/engine/ways";
-import { codePoints, isWritable, pyStrip } from "@/engine/text";
+import { codePoints, isWritable } from "@/engine/text";
 import {
   EXPORT_FORMAT, EXPORT_VERSION, isTaken,
   type ExportCharacter, type ExportConversation, type ExportFact, type ExportHeader, type ExportImage,
@@ -70,7 +70,8 @@ const wayFields: Record<keyof ExportWayFields, Check> = {
   max_facts: orNull(fromOne), lore_cap: orNull(whole), lore_share: orNull(share), passage_cap: orNull(whole),
   passage_share: orNull(share),
 };
-const wayName = both(named(1, 60), (value) => pyStrip(value as string) === value);
+/** Counted as the server's model does: without the spaces at its ends, which it drops. */
+const wayName = both(text, (value) => named(1, 60)((value as string).replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "")));
 const oneId = (ways: unknown) => {
   const ids = [...Object.keys(BUILT_IN), ...(ways as ExportWay[]).map((way) => way.id)];
   return new Set(ids).size === ids.length;
@@ -121,7 +122,8 @@ export const RECORDS: Record<ExportRecord["kind"], Check> = {
     forked_from: orNull(id), wallpaper: orNull(image), wallpaper_opacity: share, backdrop: word<Backdrop>({ auto: true, none: true, image: true }),
     backdrop_strength: orNull(share), play_style: id,
     play_overrides: orNull(partOf<PlayOverrides>({
-      history_limit: whole, reply_length: length, reminders: word<Reminders>({ essential: true, normal: true, rich: true, all: true }),
+      history_limit: orNull(whole), reply_length: orNull(length),
+      reminders: orNull(word<Reminders>({ essential: true, normal: true, rich: true, all: true })),
     })),
     host_model: orNull(text),
     memory: shape<ExportConversation["memory"]>({ position: whole, summary: text, summary_own: text }),

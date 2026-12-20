@@ -12,6 +12,7 @@ import { FakeStore } from "./fake/store";
 
 const FOLDER = process.env.EXPORT_LARGE;
 const CARDS = 90, PERSONAS = 10, STORIES = 300, TURNS = 200, VERSIONS = 300, FACTS = 1_000;
+const LEFT = "The one that stays";
 
 const random = prng(7);
 const below = (n: number) => Math.floor(random() * n);
@@ -54,6 +55,10 @@ async function seeded(w: Win): Promise<void> {
       { facts, rows: rows(...passes), position: passes[3], summary: prose(1_500) }, texts(...passes));
     await w.data.conversations.setWallpaper(id, image());
   }
+  // One too large for a file, with a conversation: nothing of it may come, nor keep the rest from coming.
+  const lore_entries = Array.from({ length: 60_000 }, (_, n) => entry(n));
+  const large = await w.data.characters.create({ ...card({ name: LEFT }), lore_entries });
+  await told(w, large.id, [message(w, 0)], { title: LEFT });
   await w.kv.idle();
 }
 
@@ -70,12 +75,14 @@ async function prints(w: Win) {
     out.pictures.push(pictureOf(`,${(await w.s.value<{ data: string }>(`media/${avatar.media}`)).data}`));
   }
   for (const { id, name } of await characters.tiles()) {
+    if (name === LEFT) continue;
     const { description, scenario, greeting, alternate_greetings, lore_entries, avatar_url } = await characters.get(id);
     const file = await characters.card(id);
     out.cards[name] = print([description, scenario, greeting, alternate_greetings, lore_entries.map((e) => [e.keys, e.content]), file!.text]);
     out.pictures.push(pictureOf(avatar_url));
   }
   for (const { id, title } of await conversations.list()) {
+    if (title === LEFT) continue;
     const { summary, wallpaper_url, character } = await conversations.get(id);
     const { messages } = (await w.story.readWhole(id))!;
     const { memory } = (await w.memories.readMemory(id))!;
@@ -94,7 +101,9 @@ test.skipIf(!FOLDER)("a large storage is exported in parts, with the print of al
   const w = await windowOn(new FakeStore());
   await seeded(w);
   const reader = await anew(w);
-  const { parts, counts } = await reader.data.backup!.prepare(() => {}, new AbortController().signal);
+  const { parts, counts, too_large } = await reader.data.backup!.prepare(() => {}, new AbortController().signal);
+  expect([too_large.characters, too_large.with_character, too_large.conversations].map((left) => left.map((one) => ("title" in one ? one.title : one.name))))
+    .toEqual([[LEFT], [LEFT], []]);
   expect(counts).toEqual({
     settings: 1, persona: PERSONAS, character: CARDS, conversation: STORIES, message: STORIES * TURNS, fact: (STORIES - 1) * 25 + FACTS,
     summary: STORIES * 4, image: PERSONAS + CARDS + STORIES,

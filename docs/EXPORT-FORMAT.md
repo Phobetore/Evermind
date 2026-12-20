@@ -16,8 +16,8 @@ to the fields, their defaults and the columns they go to.
 
 An export is one file named `evermind-2026-12-05.evermind`, or several parts named
 `evermind-2026-12-05-1of3.evermind`. A part is closed before its lines pass 64 MiB, so that
-a phone can write it; a line too long to share one has a part to itself, which is then longer, by a
-few hundred bytes at the least: a reader bounds the lines, not the parts. All the parts are the
+a phone can write it; a line too long to share one has a part to itself, which may then be longer by a
+few hundred bytes: a reader bounds the lines, not the parts. All the parts are the
 export: a reader takes them together, in any order, and refuses an export that lacks one. The same
 file given twice is read once.
 
@@ -30,18 +30,14 @@ parts.
 are, which JSON does not escape and which some languages take for the end of a line, as
 Python's `splitlines()` does: a reader that cuts there breaks the line.
 
-**A line holds at most 1,000,000,000 bytes**, its `\n` not counted. A reader measures a line
-before keeping it, stops at that length, and says that the file is damaged. The figure is the
-smaller of two:
-
-- the longest line the browser edition can write, 1,691,290,944 bytes, which is a message. Its
-  platform holds 262,144 bytes in one value. A message weighs 200,000 bytes at most where its
-  story keeps it, and can name up to 6,451 other values holding the versions it has no room for;
-- the longest value SQLite stores, 1,000,000,000 bytes: all the versions of a message are one
-  value there, so a longer line could not be kept.
+**A line holds at most 67,108,864 bytes**, 64 MiB, its `\n` not counted. It is what the browser edition
+puts in a part, and a line is never cut: it writes none longer. A reader measures a line before keeping
+it, stops at that length, and says that the file is damaged. Read and checked, a line takes up to some
+fifteen times its weight in memory: the bound keeps that to a gigabyte.
 
 Most lines are far from it. **But for a message, a fact and a character, a line holds at most
-1,048,576 bytes**, the room of four values: it is read from three at the most, a conversation from its
+1,048,576 bytes**, the room of four values of that edition's storage, whose platform holds 262,144 bytes
+in one: it is read from three at the most, a conversation from its
 own and its memory's, whose summary is in it twice when it was all written by the person. Those three
 are long by their texts, and it is what is outside them that is bounded, as a list or a number takes a
 reader many times what it weighs: 1,048,576 bytes for a message or a fact, and 4,194,304 for a
@@ -49,11 +45,17 @@ character, which are some 26,000 entries of a lorebook. A reader stops at these 
 and before it makes anything of it. So a line begins with its `kind`, as the browser edition writes it:
 one that does not is held to the shorter bound.
 
-A card has no figure of its own: the browser edition cuts it into as many values as it takes.
-What bounds it is what goes in. Where it is imported, a card's file is read up to 15 MiB, and
-the text a PNG holds up to 60 MiB once inflated. As it is kept, its root holds 250,000 bytes of
-fields, one entry of its lorebook 200,000 and one greeting as much as a message; nothing bounds
-how many entries, greetings and notes by language there are, but the room of the storage.
+**What would need a longer line is not in the files, nothing of it, and the rest is.** The browser edition
+knows it before the first line of that thing, names it to the person once the files are ready, and says
+what to do. Only two things can be so:
+
+- a character, which that edition cuts into as many values as it takes. Where it is imported, a card's
+  file is read up to 15 MiB, and the text a PNG holds up to 60 MiB once inflated. As it is kept, its root
+  holds 250,000 bytes of fields, one entry of its lorebook 200,000 and one greeting as much as a message;
+  nothing bounds how many entries, greetings and notes by language there are, but the room of the storage.
+  Its conversations are left out with it, as their lines would name what the files do not hold;
+- a conversation, for one message whose versions are too long together: one weighs 200,000 bytes at most, so
+  that takes more than three hundred of them.
 
 ### The first line
 
@@ -411,6 +413,8 @@ Kept by the browser edition, and not in the file:
 - **the setting `update_check`**, which does nothing in the browser edition;
 - **what is worked out again**: a portrait's small copy (`thumb`), the excerpt of a card
   (`excerpt`, `excerpt_rule`), the prints of its file (`hash`, `size`, `print`);
+- **what would need a line longer than a reader takes**, whole, as told [above](#one-file-or-several-parts):
+  a character with its conversations, or a conversation;
 - **how the storage is laid out**: pages, slices, leaves and their names (`pages`, `tail`,
   `recent`, `last_position`, `away`, `k`, `sliced`, `set`, `count`), its own marks (`meta/…`),
   and the ids of lorebook entries. What those pieces hold is in the file, put back together.

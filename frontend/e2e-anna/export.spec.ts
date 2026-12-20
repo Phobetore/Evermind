@@ -83,7 +83,7 @@ test("everything here leaves in one file the person downloads, and it stays unti
 
   // Not downloaded yet: what would lose it asks first.
   await press(page, "drop", () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
-  await expect(page.getByRole("alertdialog")).toContainText(t("settings.export.lost", { count: "1" }));
+  await expect(page.getByRole("alertdialog")).toContainText(t("settings.export.lostFile"));
   await expect(page.getByRole("alertdialog").getByRole("button").last()).toHaveText(t("settings.export.drop"));
   await answer(page, false);
   await press(page, "again", () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
@@ -120,8 +120,66 @@ test("everything here leaves in one file the person downloads, and it stays unti
   await expect(page.getByText("A keeper.")).toBeVisible();
   await go(page, "/settings");
   await expect(marked).toBeVisible();
-  await press(page, "drop", () => expect(button(page, "prepare")).toBeVisible({ timeout: 200 }));
+  // A browser may have refused the download, and says nothing of it: the person is told to look.
+  for (const [key, yes] of [["again", false], ["drop", true]] as const) {
+    await press(page, key, () => expect(page.getByRole("alertdialog")).toBeVisible({ timeout: 200 }));
+    await expect(page.getByRole("alertdialog")).toContainText(t("settings.export.look", { count: 1 }));
+    await expect(page.getByRole("alertdialog").getByRole("button").last()).toHaveText(t(`settings.export.${key}`));
+    await answer(page, yes);
+  }
+  await expect(button(page, "prepare")).toBeVisible();
   expect(downloads).toHaveLength(1);
+});
+
+/** Makes a card too large for a file, by more entries than its line holds, each kept as short as one is. */
+async function tooLarge(page: Page, id: string): Promise<void> {
+  const { lore } = (await stored<{ lore: { set: string } }>(page, `char/${id}`))!;
+  await changeStore(page, (entries) => {
+    const key = `lore/${id}/${lore.set}/00`;
+    entries.set(key, { ...entries.get(key)!, value: { entries: Array.from({ length: 70_000 }, () => ({})) } });
+  });
+}
+
+/** And a conversation, by the marks of the versions its last message keeps apart. */
+async function tooMarked(page: Page, id: string): Promise<void> {
+  const { tail } = (await stored<{ tail: { id: string; variants: string[] }[] }>(page, `c/${id}`))!;
+  const last = tail.at(-1)!;
+  const name = (n: number) => `${String(n).padStart(8, "0")}-0123456789ab`;
+  const apart = [1, 2, 3, 4, 5];
+  await changeStore(page, (entries) => {
+    const root = entries.get(`c/${id}`)!;
+    const marked = { ...last, variants: [last.variants[0], ...apart.map(() => "")], away: Object.fromEntries(apart.map((n) => [name(n), [n]])) };
+    entries.set(`c/${id}`, { ...root, value: { ...root.value as object, tail: [...tail.slice(0, -1), marked] } });
+    for (const n of apart) {
+      entries.set(`v/${id}/${name(n)}`, entry({ m: last.id, v: { [n]: { t: "Again.", k: { cut: Array.from({ length: 125_000 }, () => 1) } } } }));
+    }
+  });
+}
+
+test("what is too large for a file is named and left whole out of it, and all the rest is in it", async ({ page }) => {
+  const small = await conversationWith(page, ["Who keeps the lamp?", "She does."], { name: "Wilhelmina" });
+  const lore_entries = [{ keys: ["tide"], content: "It comes in at four." }];
+  const large = await conversationWith(page, ["Where to?", "North."], { name: "Juno", lore_entries });
+  const long = await conversationWith(page, ["Again?", "Again."], { name: "Ilse" });
+  await tooLarge(page, large.character_id);
+  await tooMarked(page, long.id);
+  await open(page, "/settings");
+  await button(page, "prepare").click();
+  await expect(spoken(page)).toHaveText(/^Your file is ready \(.*\)\. Not everything is in it: see below\.$/);
+  const named = section(page).locator("[data-shortfall] > div");
+  await expect(named).toHaveText([
+    `${t("settings.export.tooLargeCharacters", { count: 1 })}Juno`, `${t("settings.export.withTheirCharacter", { count: 1 })}Untitled ·\u00a0Juno`,
+    `${t("settings.export.tooLargeConversations", { count: 1 })}Untitled ·\u00a0Ilse`,
+  ]);
+  const asked = page.waitForEvent("download");
+  await press(page, "download", () => expect(section(page).locator("svg.lucide-check")).toBeVisible({ timeout: 200 }));
+  const { records } = await read(await asked);
+  expect(flaws(records)).toEqual([]);
+  const told = JSON.stringify(records);
+  expect([small, long].every(({ character_id }) => told.includes(character_id))).toBe(true);
+  expect([large.character_id, large.id, long.id].filter((id) => told.includes(id))).toEqual([]);
+  const said = records.filter((one) => one.kind === "message");
+  expect(said.map(({ conversation, variants }) => [conversation, variants])).toEqual(small.messages.map(({ variants }) => [small.id, variants]));
 });
 
 test("stopped while it reads, it is back at the start, and asks for nothing more", async ({ page }) => {
@@ -282,8 +340,11 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
 
     // One of each thing an export cannot have whole, and more conversations than it shows unfolded.
     const made = [];
-    for (const name of ["Wilhelmina", "Juno", "Ilse", "Mirela", "Vane", "Nemo"]) made.push(await conversationWith(page, ["Who?", "Her."], { name }));
-    const [written, lost, gone, ...cut] = made;
+    const lore_entries = [{ keys: ["tide"], content: "It comes in at four." }];
+    for (const name of ["Wilhelmina", "Juno", "Ilse", "Alma", "Tom", "Mirela", "Vane", "Nemo"]) {
+      made.push(await conversationWith(page, ["Who?", "Her."], { name, lore_entries }));
+    }
+    const [written, lost, gone, large, long, ...cut] = made;
     const many = [...cut.map(({ id }) => id), ...await conversations(page, 12)];
     const portrait = await withPortrait(page, written.character_id);
     expect(portrait.avatar_url).toBeTruthy();
@@ -298,6 +359,9 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
       entries.set(`t/${written.id}`, { ...entry({ turn: null, last: null }), metadata: { run: "run_1" } });
     });
 
+    await tooLarge(page, large.character_id);
+    await tooMarked(page, long.id);
+
     await speaks(page, locale);
     await open(page, "/settings");
     await expect(button(page, "prepare", locale)).toBeVisible();
@@ -310,7 +374,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await expect(button(page, "download", locale)).toBeVisible();
     const shortfall = section(page, locale).locator("[data-shortfall]");
     for (const [key, count] of [
-      ["unreadConversations", 2], ["unreadCharacters", 1], ["unreadPersonas", 1], ["incompleteConversations", 15], ["unfinished", 1], ["unreadPictures", 1],
+      ["tooLargeCharacters", 1], ["withTheirCharacter", 1], ["tooLargeConversations", 1], ["unreadConversations", 2], ["unreadCharacters", 1], ["unreadPersonas", 1], ["incompleteConversations", 15], ["unfinished", 1], ["unreadPictures", 1],
     ] as const) await expect.soft(shortfall.getByText(say(key, { count: String(count) }), { exact: true })).toBeVisible();
     await holds("its file ready", { folded: true });
     const more = shortfall.getByRole("button", { name: t("ui.folded.more", undefined, locale) });
@@ -318,5 +382,14 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     await holds("every name shown");
     await press(page, "download", () => expect(section(page, locale).locator("svg.lucide-check")).toBeVisible({ timeout: 200 }), locale);
     await holds("its file downloaded");
+    const box = page.getByRole("alertdialog");
+    await press(page, "drop", () => expect(box).toBeVisible({ timeout: 200 }), locale);
+    await expect(box).toContainText(say("look", { count: 1 }));
+    for (const [width, root] of [[390, ""], [320, ""], [320, "32px"]] as const) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(rootAt, root);
+      await settled(page, true);
+      expect.soft(await misfits(page, "[role=alertdialog]"), `the box, at ${width}px ${root}`).toEqual([]);
+    }
   });
 }

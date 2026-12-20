@@ -75,6 +75,12 @@ export class Pictures {
     }
   }
 
+  /** A picture of what is left out of the file: nothing of it is held for it. One something else names is
+   *  read again for that. */
+  leave({ name, line }: Picture): void {
+    if (name && line) this.known.delete(name);
+  }
+
   /** The id of a picture in the file, its line given first when it was not. */
   async give({ name, id, line }: Picture, give: (line: ExportImage) => Promise<void>): Promise<string | null> {
     if (name && !id) this.absent.add(name);

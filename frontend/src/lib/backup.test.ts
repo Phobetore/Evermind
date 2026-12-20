@@ -22,7 +22,7 @@ const none = { settings: 1, image: 0, persona: 0, character: 0, conversation: 0,
 /** An export in `count` parts, with nothing to say of it. */
 const prepared = (count = 1): PreparedExport => ({
   counts: none, incomplete: { characters: [], conversations: [] }, unread: { personas: [], characters: [], conversations: [] },
-  images_missing: 0, writing: [],
+  too_large: { characters: [], conversations: [], with_character: [] }, images_missing: 0, writing: [],
   parts: Array.from({ length: count }, (_, n) => ({ blob: new Blob([`part ${n + 1}`]), filename: `${n + 1}.evermind`, bytes: 6 })),
 });
 
@@ -188,17 +188,19 @@ describe("the files of a page", () => {
     expect(downloaded).toHaveLength(3);
   });
 
-  test("would be lost, one of them, until each was asked for", async () => {
-    const { getBackup, downloadPart, wouldLose } = await ready(2);
-    const lost = () => {
+  test("are counted until each was asked for, however often one was", async () => {
+    const { getBackup, downloadPart, neverAsked } = await ready(3);
+    const left = () => {
       const now = getBackup();
-      return now.step === "ready" && wouldLose(now);
+      return now.step === "ready" && neverAsked(now);
     };
-    expect(lost()).toBe(true);
-    downloadPart(1);
-    expect(lost()).toBe(true);
-    downloadPart(0);
-    expect(lost()).toBe(false);
+    const counted = [left()];
+    for (const part of [1, 1, 0, 2]) {
+      vi.advanceTimersByTime(600);
+      downloadPart(part);
+      counted.push(left());
+    }
+    expect(counted).toEqual([3, 2, 2, 1, 0]);
   });
 
   test("what they hold is never in what the page draws from, which a screen keeps after they are let go", async () => {

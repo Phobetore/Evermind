@@ -10,7 +10,7 @@ import type { ExportedConversation, ExportProgress, ExportReport } from "../type
 import { isId, wholeCard } from "./characters";
 import { serverNow } from "./clock";
 import {
-  cardLine, conversationLine, factLines, messageLines, moment, nameOf, personaLine, settingsLine, summaryLines, waysOf, writable,
+  cardLine, conversationLine, factLines, fits, messageLines, moment, nameOf, personaLine, settingsLine, summaryLines, waysOf, writable,
 } from "./exportLines";
 import { Pictures, unreadable, type Picture } from "./exportPictures";
 import * as kv from "./kv";
@@ -42,8 +42,9 @@ async function unlessUnreadable<T>(work: () => Promise<T>): Promise<T | null | "
  *  ahead is held until its turn comes. */
 const AT_ONCE = 4;
 
-/** Each item, in order, with what `read` gives of it, the next ones asked for ahead. */
-async function* ahead<I, T>(items: readonly I[], read: (item: I) => Promise<T>): AsyncGenerator<[I, T]> {
+/** Each item, in order, with what `read` gives of it, the next ones asked for ahead. `quiet` is told of
+ *  the wait for each. */
+async function* ahead<I, T>(quiet: Quiet, items: readonly I[], read: (item: I) => Promise<T>): AsyncGenerator<[I, T]> {
   const going: Promise<T>[] = [];
   for (const [n, item] of items.entries()) {
     while (going.length < AT_ONCE && n + going.length < items.length) {
@@ -52,7 +53,7 @@ async function* ahead<I, T>(items: readonly I[], read: (item: I) => Promise<T>):
       next.catch(() => {});
       going.push(next);
     }
-    yield [item, await going.shift()!];
+    yield [item, await quiet.during(going.shift()!)];
   }
 }
 
@@ -63,6 +64,41 @@ const LOST_PAUSE_MS = 5_000;
 const LOST_TRIES = 40;
 /** How many times one thing is read again with nothing more of it coming, though the storage answers. */
 const READ_AGAIN = 3;
+
+/** How long nothing comes of what is waited for before it is said. */
+const QUIET_S = 20;
+
+/** Tells when the storage goes quiet: its calls hang, and are neither answered nor refused. Counted in
+ *  seconds that were lived, as a phone that slept meanwhile has waited for nothing. */
+export class Quiet {
+  private seconds = 0;
+  private said = false;
+
+  constructor(private readonly tell: (quiet: boolean) => void) {}
+
+  /** Something came. */
+  heard(): void {
+    this.seconds = 0;
+    if (!this.said) return;
+    this.said = false;
+    this.tell(false);
+  }
+
+  /** Waits for this, the one thing the export waits for. */
+  async during<T>(work: Promise<T>): Promise<T> {
+    const tick = setInterval(() => {
+      if (++this.seconds < QUIET_S || this.said) return;
+      this.said = true;
+      this.tell(true);
+    }, 1_000);
+    try {
+      return await work;
+    } finally {
+      clearInterval(tick);
+      this.heard();
+    }
+  }
+}
 
 const isLater = (error: unknown) => kindOf(error) === "network" || kindOf(error) === "rate_limited";
 
@@ -152,7 +188,7 @@ async function reading(
   const said: ExportReport = {
     counts: { settings: 0, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 },
     incomplete: { characters: [], conversations: [] }, unread: { personas: [], characters: [], conversations: [] },
-    images_missing: 0, writing: [],
+    too_large: { characters: [], conversations: [], with_character: [] }, images_missing: 0, writing: [],
   };
   async function give(line: ExportRecord): Promise<void> {
     signal.throwIfAborted();
@@ -160,28 +196,37 @@ async function reading(
     await take(line.kind === "image" ? line : writable(line));
   }
 
-  // The conversations before the cards: the card of one that is listed was made before it, and is then
-  // in the listing that follows.
-  const listed = async (prefix: string) =>
-    (await kv.asked((gone) => kv.listKeys(prefix, gone), { signal }))
-      .map((item) => ({ id: item.key.slice(prefix.length), metadata: item.metadata })).filter(({ id }) => isId(id));
-  const conversations = await listed("c/");
-  const [people, cards, writing, app] = await Promise.all([
-    listed("per/"), listed("char/"), kv.asked((gone) => turnRoot.running(gone), { signal }),
-    kv.read<App>(keys.settings, { signal, passing: new Map() }),
-  ]);
-  const at: ExportProgress = { done: 0, total: people.length + cards.length + conversations.length, stage: "personas" };
+  const at: ExportProgress = { done: 0, total: 0, stage: "listing" };
   const tell = (more: Partial<ExportProgress>) => {
     Object.assign(at, more);
     if (!signal.aborted) onProgress({ ...at });
   };
   const step = (stage: ExportProgress["stage"]) => tell({ stage, done: at.done + 1 });
-  tell({});
+  /** Whether it waits for a storage that refuses, and for one that says nothing: told as one wait. */
+  const waits = { lost: false, quiet: false };
+  const waiting = (more: Partial<typeof waits>) => {
+    Object.assign(waits, more);
+    const now = waits.lost || waits.quiet || undefined;
+    if (now !== at.waiting) tell({ waiting: now });
+  };
+  const quiet = new Quiet((now) => waiting({ quiet: now }));
+
+  // The conversations before the cards: the card of one that is listed was made before it, and is then
+  // in the listing that follows.
+  const listed = async (prefix: string) =>
+    (await kv.asked((gone) => kv.listKeys(prefix, gone), { signal }))
+      .map((item) => ({ id: item.key.slice(prefix.length), metadata: item.metadata })).filter(({ id }) => isId(id));
+  const conversations = await quiet.during(listed("c/"));
+  const [people, cards, writing, app] = await quiet.during(Promise.all([
+    listed("per/"), listed("char/"), kv.asked((gone) => turnRoot.running(gone), { signal }),
+    kv.read<App>(keys.settings, { signal, passing: new Map() }),
+  ]));
+  tell({ total: people.length + cards.length + conversations.length, stage: "personas" });
 
   /** The wait for the storage, one for all that is being read. */
   let back: Promise<void> | null = null;
   async function waited(): Promise<void> {
-    tell({ waiting: true });
+    waiting({ lost: true });
     try {
       for (let tries = 1; ; tries++) {
         await kv.asked(() => new Promise<void>((resolve) => setTimeout(resolve, LOST_PAUSE_MS)), { signal });
@@ -197,13 +242,13 @@ async function reading(
       }
     } finally {
       back = null;
-      tell({ waiting: undefined });
+      waiting({ lost: false });
     }
   }
   /** Reads one thing, and again once the storage answers when it stopped answering: what was read of it
    *  is kept for it alone (`kv.Reading`), and only the rest is asked for. */
   async function patient<T>(read: (asking: kv.Reading) => Promise<T>): Promise<T> {
-    const asking = { signal, passing: new Map<string, unknown>() };
+    const asking = { signal, passing: new Map<string, unknown>(), heard: () => quiet.heard() };
     let had = 0;
     for (let left = READ_AGAIN; ; left--) {
       try {
@@ -233,7 +278,7 @@ async function reading(
   await give(settingsLine(values, ways, people.some(({ id }) => id === offered) ? offered : null));
 
   const personas = new Set<string>();
-  for await (const [{ id }, read] of ahead(people, ({ id }) => unlessUnreadable(() => patient((from) =>
+  for await (const [{ id }, read] of ahead(quiet, people, ({ id }) => unlessUnreadable(() => patient((from) =>
     pictures.with(from, async (asking) => (await kv.read<PersonaRoot>(keys.persona(id), asking))?.value ?? null, (root) => root.avatar))))) {
     if (read === "unreadable") said.unread.personas.push(id);
     else if (read) {
@@ -243,17 +288,26 @@ async function reading(
     step("personas");
   }
 
-  /** The cards of the file, with their names. */
+  /** The cards of the file, with their names, and those that are too large for it. */
   const characters = new Map<string, string>();
-  for await (const [{ id }, read] of ahead(cards, ({ id }) => unlessUnreadable(() => patient((from) =>
+  const tooLarge = new Map<string, string>();
+  for await (const [{ id }, read] of ahead(quiet, cards, ({ id }) => unlessUnreadable(() => patient((from) =>
     pictures.with(from, (asking) => wholeCard(id, asking, { withFile: true }), ({ avatar }) => avatar))))) {
     if (read === "unreadable") said.unread.characters.push(id);
     else if (read) {
       const { card, file } = read.got;
-      const line = await cardLine(id, card, file, await pictured(read.picture));
-      if (line.incomplete) said.incomplete.characters.push({ id, name: line.name });
-      characters.set(id, line.name);
-      await give(line);
+      const line = await cardLine(id, card, file, read.picture.id);
+      // Known before its picture is given, which would be in the file for nothing.
+      if (!fits(line)) {
+        said.too_large.characters.push({ id, name: line.name });
+        tooLarge.set(id, line.name);
+        pictures.leave(read.picture);
+      } else {
+        if (line.incomplete) said.incomplete.characters.push({ id, name: line.name });
+        characters.set(id, line.name);
+        await pictured(read.picture);
+        await give(line);
+      }
     }
     step("characters");
   }
@@ -269,24 +323,35 @@ async function reading(
   const used = { messages: new Set<string>(), facts: new Set<string>() };
   // Its title and its card, which its line in the listing names; one written without says them once read.
   const named = conversations.map(({ id, metadata }) => ({ id, title: text(metadata.title) ?? "", card: text(metadata.character_id) }));
-  for await (const [{ id, title, card }, read] of ahead(named, async ({ id, card }) =>
+  for await (const [{ id, title, card }, read] of ahead(quiet, named, async ({ id, card }) =>
     (card === null || characters.has(card) ? unlessUnreadable(() => readConversation(id)) : null))) {
     const character = card ?? (read && read !== "unreadable" ? read.got.story.character_id : "");
-    const told = (title: string): ExportedConversation => ({ id, title, character: characters.get(character) ?? "" });
-    // Its card is there, and cannot be read: a line of it would name what the file does not hold.
+    const told = (title: string): ExportedConversation =>
+      ({ id, title, character: characters.get(character) ?? tooLarge.get(character) ?? "" });
+    // Its card is there, and is not in the file: a line of it would name what the file does not hold.
     if (read === "unreadable" || said.unread.characters.includes(character)) said.unread.conversations.push(told(title));
+    else if (tooLarge.has(character)) said.too_large.with_character.push(told(title || (text(read?.got.story.title) ?? "")));
     else if (read && characters.has(character)) {
       const { story: root, messages, memory: { memory, texts, lost }, versionsLost } = read.got;
       const incomplete = read.got.incomplete || lost;
       const persona = root.persona_id !== null && personas.has(root.persona_id) ? root.persona_id : null;
-      const wallpaper = await pictured(read.picture);
-      const line = conversationLine(id, root, memory, ways, { character, persona, wallpaper }, { incomplete, versions_lost: versionsLost });
-      if (incomplete) said.incomplete.conversations.push(told(line.title));
-      if (writing.has(id)) said.writing.push(told(line.title));
-      await give(line);
-      for (const line of messageLines(id, messages, used.messages)) await give(line);
-      for (const line of factLines(id, memory.facts, used.facts)) await give(line);
-      for (const line of summaryLines(id, memory.rows, texts)) await give(line);
+      const line = conversationLine(
+        id, root, memory, ways, { character, persona, wallpaper: read.picture.id }, { incomplete, versions_lost: versionsLost },
+      );
+      const under = [
+        ...messageLines(id, messages, used.messages), ...factLines(id, memory.facts, used.facts), ...summaryLines(id, memory.rows, texts),
+      ];
+      // Known of all its lines before the first is given: a conversation is never there in part.
+      if (!fits(line) || !under.every(fits)) {
+        said.too_large.conversations.push(told(line.title));
+        pictures.leave(read.picture);
+      } else {
+        if (incomplete) said.incomplete.conversations.push(told(line.title));
+        if (writing.has(id)) said.writing.push(told(line.title));
+        await pictured(read.picture);
+        await give(line);
+        for (const one of under) await give(one);
+      }
     }
     step("conversations");
     await breath();

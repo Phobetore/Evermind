@@ -4,9 +4,10 @@
 import { BUILT_IN, everyWay, FIELDS, wayOf, type PlayStyles } from "@/engine/ways";
 import { isWritable, pyStrip } from "@/engine/text";
 import type { CharacterWithLore, PlayOverrides, Way } from "@/types";
-import type {
-  ExportCharacter, ExportConversation, ExportFact, ExportLoreEntry, ExportMessage, ExportPersona, ExportReading, ExportSettings,
-  ExportSummary, ExportWay, ExportWayFields,
+import {
+  atMost, isTaken, PLAIN_MAX,
+  type ExportCharacter, type ExportConversation, type ExportFact, type ExportLoreEntry, type ExportMessage, type ExportPersona,
+  type ExportReading, type ExportRecord, type ExportSettings, type ExportSummary, type ExportWay, type ExportWayFields,
 } from "../exportFormat";
 import type { CardCharacter, LoreEntryInput, StoredCard } from "../types";
 import { entryOf, shownCard, type CardRoot } from "./characters";
@@ -47,6 +48,20 @@ export function writable<T>(value: T): T {
   if (Array.isArray(value)) return value.map(writable) as T;
   if (!isObject(value)) return value;
   return Object.fromEntries(Object.entries(value).map(([name, inner]) => [writable(name), writable(inner)])) as T;
+}
+
+/** Whether a reader takes the line of this. Written out to know it only when its texts are long enough for
+ *  it to matter: few are. */
+export function fits(record: ExportRecord): boolean {
+  if (atMost(record) <= PLAIN_MAX) return true;
+  try {
+    const json = JSON.stringify(writable(record));
+    return isTaken(record.kind, json, new TextEncoder().encode(json).length);
+  } catch (error) {
+    // A browser holds no text past some 500 million characters.
+    if (error instanceof RangeError) return false;
+    throw error;
+  }
 }
 
 /** The id as it is kept, or another for one that is empty or that `used` holds already: no two lines

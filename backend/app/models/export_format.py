@@ -51,21 +51,13 @@ EXPORT_FORMAT = "evermind-export"
 # Goes up by one with any change to what is written, an added field included.
 EXPORT_VERSION = 1
 
-# What one value of the browser edition's storage may hold, as its platform counts it, and what a
-# message may weigh where its story keeps it: MAX_VALUE in kv.ts, MESSAGE_MAX in story.ts.
+# What one value of the browser edition's storage may hold, as its platform counts it: MAX_VALUE in kv.ts.
 VALUE_MAX = 262_144
-MESSAGE_MAX = 200_000
-# The versions a message has no room for are kept in other values, and it names each of these, with
-# an empty text in the place of the version: at the least this many bytes.
-_VALUE_NAMED = len('"00000000-000000000000":[0],') + len('"",')
-# The longest line that edition can write, in bytes: a message, with every value it can name full.
-# No line holds more than the values it is read from.
-MESSAGE_WRITTEN_MAX = MESSAGE_MAX + MESSAGE_MAX // _VALUE_NAMED * VALUE_MAX
-# The longest value SQLite stores, as it is built: all the versions of a message are one here.
-STORED_MAX = 1_000_000_000
-# So no longer line can be both written there and kept here. A reader measures a line before it
-# keeps it in memory. A card is cut there into as many values as it takes, and has no other bound.
-LINE_MAX = min(MESSAGE_WRITTEN_MAX, STORED_MAX)
+# What that edition puts in a part, PART_MAX in exportFile.ts, and so in a line: what would need a longer
+# one is left out of its files, and the person told. Most things cannot: a message would need some three
+# hundred versions as long as one can be. A reader measures a line before it keeps it in memory, where it
+# takes up to some fifteen times its weight once it is read.
+LINE_MAX = 64 * 1024 * 1024
 # All but three kinds of line are read there from three values at the most, and hold no more than them
 # beside the names of their fields: a conversation, from its root and its memory, whose summary is there
 # twice when it was all written by the person. So no such line is longer than this.

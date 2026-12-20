@@ -686,6 +686,21 @@ def test_a_line_with_no_end_is_measured_before_it_is_kept(files, monkeypatch):
     assert refusal(files(b"".join([PARTS[0][0].encode(), b"\n", b"a" * 5 * most]))) == DAMAGED
 
 
+def test_a_long_line_is_let_go_of_once_it_is_read(files):
+    """What is made of it then takes many times its weight: nobody needs its bytes any more."""
+    size = 4_000_000
+    line = {**MORE["message"][0], "variants": ["a" * size]}
+    paths = files(with_one_more("message", written(line).encode()))
+    tracemalloc.start()
+    try:
+        with contextlib.closing(importer.ExportReading(paths).lines()) as lines:
+            held = [tracemalloc.get_traced_memory()[0] for one, _ in lines
+                    if one.kind == "message" and len(one.variants[0]) == size]
+    finally:
+        tracemalloc.stop()
+    assert len(held) == 1 and held[0] < 1.5 * size
+
+
 def test_the_longest_line_the_format_allows_is_taken_and_a_longer_one_is_not(files, monkeypatch):
     data = whole(LINES)
     longest = max(map(len, data.split(b"\n")))

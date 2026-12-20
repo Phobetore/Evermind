@@ -242,7 +242,8 @@ export type Cut = "model" | "card" | "conversation" | "use";
 export interface ExportProgress {
   done: number;
   total: number;
-  stage: "personas" | "characters" | "conversations";
+  /** "listing": nothing is counted yet. */
+  stage: "listing" | "personas" | "characters" | "conversations";
   waiting?: boolean;
 }
 
@@ -259,6 +260,9 @@ export interface ExportReport {
   /** Not in the files: what keeps them cannot be read, or what keeps their card. A persona and a card
    *  are told by their ids alone, as their names are part of what cannot be read. */
   unread: { personas: string[]; characters: string[]; conversations: ExportedConversation[] };
+  /** Not in the files either, nothing of them: a line of theirs would be longer than any reader takes.
+   *  `with_character`: the conversations of those characters. */
+  too_large: { characters: { id: string; name: string }[]; conversations: ExportedConversation[]; with_character: ExportedConversation[] };
   /** Portraits and backdrops that were not in the storage: what had one has none in the files. */
   images_missing: number;
   /** In the files, but for the reply that was being written as the reading began. */

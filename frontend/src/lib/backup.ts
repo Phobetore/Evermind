@@ -72,8 +72,8 @@ async function read(source: BackupSource): Promise<void> {
   }
 }
 
-/** Whether letting the files go loses one that was never downloaded. */
-export const wouldLose = ({ files, asked }: Extract<Backup, { step: "ready" }>) => asked.length < files.parts.length;
+/** How many of the files were never asked for. */
+export const neverAsked = ({ files, asked }: Extract<Backup, { step: "ready" }>) => files.parts.length - asked.length;
 
 export function stopBackup(): void {
   if (current.step !== "reading") return;

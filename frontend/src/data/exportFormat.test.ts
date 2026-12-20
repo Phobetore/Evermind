@@ -10,7 +10,7 @@ import type { keys } from "./anna/schema";
 import type { App } from "./anna/settings";
 import type { Marks, Story, StoredMessage, VersionLeaf } from "./anna/story";
 import {
-  EXPORT_FORMAT, EXPORT_VERSION, line,
+  atMost, EXPORT_FORMAT, EXPORT_VERSION, line,
   type ExportCharacter, type ExportEnd, type ExportHeader, type ExportLoreEntry, type ExportMessage, type ExportPersona,
   type ExportReading, type ExportRecord, type ExportWayFields,
 } from "./exportFormat";
@@ -69,6 +69,34 @@ describe("the sample export", () => {
       "message at": changed(at("message", 1), { position: place }),
     };
     for (const [told, altered] of Object.entries(wrong)) expect(flaws(altered).join("\n"), told).toContain(told);
+  });
+
+  // Those the types do not tell, each tried by the server's models too (test_export_format.py).
+  test("both sides take the same values", () => {
+    const tried = JSON.parse(read("backend/tests/exports/v1-taken.json")) as
+      { of: "settings" | "conversation"; with?: object; way?: object; taken: boolean }[];
+    const lines = PARTS.flatMap((part) => part.slice(1, -1)).map((json) => JSON.parse(json) as ExportRecord);
+    for (const { of, with: fields, way, taken } of tried) {
+      const line = { ...lines.find((l) => l.kind === of)!, ...fields };
+      if (line.kind === "settings") {
+        const [first, ...others] = line.play_styles.custom;
+        line.play_styles = { ...line.play_styles, custom: [{ ...first, ...way }, ...others] };
+      }
+      expect(RECORDS[of](line), JSON.stringify({ of, fields, way })).toBe(taken);
+    }
+    expect(new Set(tried.map(({ taken }) => taken))).toEqual(new Set([true, false]));
+  });
+
+  test("no line has more bytes than it is told it may, told without writing it", () => {
+    const lines = [
+      ...PARTS.flat().map((json) => JSON.parse(json) as unknown), -1.2345678901234567e-300, [[], {}, null, true, false, "", -0.5],
+      { "\u0001\u{1f30a}\"": "\u0000\\\"\ud83d€é" },
+    ];
+    for (const held of lines) {
+      const json = JSON.stringify(held);
+      expect(atMost(held), json.slice(0, 200)).toBeGreaterThanOrEqual(new TextEncoder().encode(json).length);
+    }
+    expect(atMost("\u0000".repeat(9))).toBe(JSON.stringify("\u0000".repeat(9)).length);
   });
 
   test("a line is written as the sample holds it, one value and its end", () => {

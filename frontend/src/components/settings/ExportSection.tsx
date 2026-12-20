@@ -4,7 +4,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import type { Translate } from "@/i18n/I18nProvider";
 import { useT } from "@/i18n/useT";
 import {
-  downloadPart, dropBackup, prepareBackup, stopBackup, useBackup, wouldLose, type Backup, type BackupSource,
+  downloadPart, dropBackup, neverAsked, prepareBackup, stopBackup, useBackup, type Backup, type BackupSource,
 } from "@/lib/backup";
 import { describeError } from "@/lib/errors";
 import { clockTime, fileSize } from "@/lib/utils";
@@ -21,19 +21,23 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
   const state = useBackup();
   const { next, keepFocus, panel } = useTransfer(state.step);
 
-  /** Asks first while a part was never asked for: the wait for it may have been long. */
+  /** Asks first: the wait for them may have been long. A download that was asked for may have brought
+   *  nothing, which this page is never told: the person is the one to look. */
   async function without(ready: Extract<Backup, { step: "ready" }>, action: string, act: () => void) {
-    if (wouldLose(ready)) {
-      if (!await confirm(t("settings.export.lost", { count: ready.files.parts.length }), { action, danger: true })) return;
-      keepFocus();
-    }
+    const parts = ready.files.parts.length;
+    const never = neverAsked(ready);
+    const told = never === 0 ? t("settings.export.look", { count: parts })
+      : parts === 1 ? t("settings.export.lostFile") : t("settings.export.lost", { count: never });
+    if (!await confirm(told, { action, danger: true })) return;
+    keepFocus();
     act();
   }
 
   const at = state.step === "reading" ? state.at : null;
-  const written = at !== null && at.done >= at.total;
-  // Only while it reads: once all is read, what is left has no figure.
-  const figures = at && !written
+  const counted = at !== null && at.stage !== "listing";
+  const written = counted && at.done >= at.total;
+  // Only while it reads: before, nothing is counted, and once all is read, what is left has no figure.
+  const figures = counted && !written
     ? { done: at.done, total: at.total, text: t("settings.export.progress", { done: at.done, total: at.total }) } : null;
   const files = state.step === "ready" ? state.files : null;
   const parts = files?.parts ?? [];
@@ -131,10 +135,13 @@ export function ExportSection({ backup }: { backup: BackupSource }) {
 }
 
 /** What the files do not hold whole, when there is anything to say: first what is not in them. */
-function shortfalls({ unread, incomplete, writing, images_missing }: ExportReport, t: Translate): Shortfall[] {
+function shortfalls({ unread, too_large, incomplete, writing, images_missing }: ExportReport, t: Translate): Shortfall[] {
   const named = (conversations: ExportReport["writing"]): Named[] =>
     conversations.map(({ title, character }) => ({ name: title, character }));
   const told: [key: string, count: number, names?: Named[]][] = [
+    ["tooLargeCharacters", too_large.characters.length, too_large.characters],
+    ["withTheirCharacter", too_large.with_character.length, named(too_large.with_character)],
+    ["tooLargeConversations", too_large.conversations.length, named(too_large.conversations)],
     ["unreadConversations", unread.conversations.length, named(unread.conversations)],
     // Told by how many alone: their names are part of what could not be read.
     ["unreadCharacters", unread.characters.length],

@@ -6,8 +6,8 @@ import base64
 import copy
 import hashlib
 import json
+import math
 import re
-import sqlite3
 from pathlib import Path
 from typing import get_args
 
@@ -242,6 +242,18 @@ def test_an_adjusted_way_may_leave_a_field_out():
 def test_a_kind_this_version_does_not_know_is_refused():
     assert refused({**of_kind("persona")[0], "kind": "place"})
     assert refused({k: v for k, v in of_kind("persona")[0].items() if k != "kind"})
+
+
+def test_both_sides_take_the_same_values():
+    """Those where the models read more than a type says, each tried there too (exportFormat.test.ts)."""
+    tried = json.loads((SAMPLE[0].parent / "v1-taken.json").read_text(encoding="utf-8"))
+    for case in tried:
+        line = copy.deepcopy(of_kind(case["of"])[0])
+        line.update(case.get("with", {}))
+        if "way" in case:
+            line["play_styles"]["custom"][0].update(case["way"])
+        assert refused(line) is not case["taken"], case
+    assert {case["taken"] for case in tried} == {True, False}
 
 
 HALF = "She smiles \ud83d"
@@ -591,35 +603,22 @@ def test_a_print_is_the_one_the_page_describes():
 
 def constant(path: str, name: str) -> int:
     source = (SOURCES / path).read_text(encoding="utf-8")
-    return int(re.search(rf"\b{name} = ([\d_]+)[,;]", source)[1])
+    return math.prod(map(int, re.search(rf"\b{name} = (\d[\d_ *]*)[,;]", source)[1].split("*")))
 
 
 def told(sentence: str) -> bool:
     return sentence in re.sub(r"\s+", " ", PAGE)
 
 
-def test_the_largest_line_is_the_smaller_of_what_the_edition_writes_and_sqlite_stores():
-    kv = (SOURCES / "data/anna/kv.ts").read_text(encoding="utf-8")
-    story = (SOURCES / "data/anna/story.ts").read_text(encoding="utf-8")
+def test_the_longest_line_is_what_that_edition_puts_in_a_part():
     assert ex.VALUE_MAX == constant("data/anna/kv.ts", "MAX_VALUE")
-    assert ex.MESSAGE_MAX == constant("data/anna/story.ts", "MESSAGE_MAX")
-    # A version kept apart is named by its leaf, `{position on 8 digits}-{12 hex digits}`, and a
-    # leaf holds what one value does.
-    assert 'const versionName = (position: number) => `${String(position).padStart(8, "0")}-${kv.unique()}`;' in story
-    assert "export const unique = (): string => hex(12);" in kv
-    assert "const PACK_MAX = kv.MAX_VALUE;" in story
-    named = json.dumps({"00000012-0123456789ab": [1]}, separators=(",", ":"))[1:-1] + ","
-    emptied = '"",'
-    leaves = ex.MESSAGE_MAX // len(named + emptied)
-    assert ex.MESSAGE_WRITTEN_MAX == ex.MESSAGE_MAX + leaves * ex.VALUE_MAX
-    assert told(f"up to {leaves:,} other values") and told(f"{ex.MESSAGE_WRITTEN_MAX:,} bytes")
-    conn = sqlite3.connect(":memory:")
-    try:
-        assert ex.STORED_MAX == conn.getlimit(sqlite3.SQLITE_LIMIT_LENGTH)
-    finally:
-        conn.close()
-    assert ex.LINE_MAX == min(ex.MESSAGE_WRITTEN_MAX, ex.STORED_MAX)
-    assert told(f"**A line holds at most {ex.LINE_MAX:,} bytes**")
+    assert ex.LINE_MAX == constant("data/anna/exportFile.ts", "PART_MAX") == constant("data/exportFormat.ts", "LINE_MAX")
+    assert told(f"**A line holds at most {ex.LINE_MAX:,} bytes**, {ex.LINE_MAX // 1024 ** 2} MiB")
+    security = re.sub(r"\s+", " ", (ROOT / "SECURITY.md").read_text(encoding="utf-8"))
+    assert f"the others, whose texts can be long, {ex.LINE_MAX // 1024 ** 2} MB, of which 1 MB outside" in security
+    # What a message would need not to fit in one.
+    version = constant("data/anna/story.ts", "MESSAGE_MAX")
+    assert ex.LINE_MAX // version > 300 and told(f"one weighs {version:,} bytes at most, so that takes more than three hundred")
 
 
 def sized(line: dict) -> tuple[int, int]:
@@ -644,7 +643,7 @@ def test_no_line_that_edition_can_write_is_past_the_bounds():
     many = 0
     while True:
         root = {"variants": [""] * (many + 1000), "away": {"00000012-0123456789ab": [*range(many + 1000)]}}
-        if sized(root)[0] > ex.MESSAGE_MAX:
+        if sized(root)[0] > constant("data/anna/story.ts", "MESSAGE_MAX"):
             break
         many += 1000
     assert many > 20_000
@@ -659,12 +658,11 @@ def test_no_line_that_edition_can_write_is_past_the_bounds():
     entry = {**of_kind("character")[0]["lore_entries"][1], "origin": 26_000, "insertion_order": 26_000}
     of_one = 2 * (sized([entry, entry])[1] - sized([entry])[1])
     assert ex.OUTSIDE_MAX["character"] // of_one > 26_000 and told("some 26,000 entries")
-    # And that edition writes none that is past them: it stops, and says what is too long.
+    # And that edition writes none that is past them: it leaves out what would need one, and says so.
     written = (SOURCES / "data/exportFormat.ts").read_text(encoding="utf-8")
     assert constant("data/exportFormat.ts", "PLAIN_MAX") == ex.PLAIN_MAX
     assert "OUTSIDE_MAX = { message: PLAIN_MAX, fact: PLAIN_MAX, character: 4 * PLAIN_MAX };" in written
     assert ex.OUTSIDE_MAX == {"message": ex.PLAIN_MAX, "fact": ex.PLAIN_MAX, "character": 4 * ex.PLAIN_MAX}
-    assert constant("data/exportFormat.ts", "LINE_MAX") == ex.LINE_MAX
     assert told(f"{ex.PLAIN_MAX:,} bytes") and told(f"{ex.OUTSIDE_MAX['character']:,}")
 
 

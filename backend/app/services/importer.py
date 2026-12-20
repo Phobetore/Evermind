@@ -211,6 +211,7 @@ class ExportReading:
                     records += 1
                     self.counts[line.kind] += 1
                     self.size = len(raw)
+                    del raw  # nor here: what is made of a long one takes many times its weight
                     yield line, held
             except EOFError:
                 if end:  # its last line is there, and what follows it is no line
@@ -297,9 +298,8 @@ class ExportReading:
                     long = long or _Long(b"".join(kept[:-1]))
                     long.take(piece, size)
                 if n < last:
-                    line = b"".join(kept)
-                    kept, size, long = [], 0, None
-                    yield line
+                    kept, size, long = [b"".join(kept)], 0, None
+                    yield kept.pop()  # not held here while something is made of it
         if size:
             raise EOFError
 

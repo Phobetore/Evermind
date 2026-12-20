@@ -50,7 +50,7 @@ function whole(parts = 1, said: Partial<PreparedExport> = {}): PreparedExport {
   return {
     counts: { settings: 1, image: 0, persona: 0, character: 0, conversation: 0, message: 0, fact: 0, summary: 0 },
     incomplete: { characters: [], conversations: [] }, unread: { personas: [], characters: [], conversations: [] },
-    images_missing: 0, writing: [], parts: Array.from({ length: parts }, (_, n) => size(n + 1)), ...said,
+    too_large: { characters: [], conversations: [], with_character: [] }, images_missing: 0, writing: [], parts: Array.from({ length: parts }, (_, n) => size(n + 1)), ...said,
   };
 }
 
@@ -62,9 +62,9 @@ async function ready(files: PreparedExport): Promise<string> {
 }
 
 /** An export under way, told `at`. */
-function reading(at?: Omit<ExportProgress, "stage">): string {
+function reading(at?: Omit<ExportProgress, "stage"> & Partial<ExportProgress>): string {
   prepareBackup({ prepare: (tell) => {
-    if (at) tell({ ...at, stage: "conversations" });
+    if (at) tell({ stage: "conversations", ...at });
     return new Promise(() => {});
   } });
   return drawn();
@@ -139,6 +139,18 @@ describe("the export of everything, in Settings", () => {
     expect(words(html)).not.toMatch(/\d/);
     expect(attribute(html, "aria-valuenow")).toBeUndefined();
     expect(attribute(html, "aria-valuetext")).toBeUndefined();
+  });
+
+  test("a wait told before anything is counted has no figure either, and is not the writing once it is over", () => {
+    const waiting = reading({ done: 0, total: 0, stage: "listing", waiting: true });
+    expect(spoken(waiting)).toBe("Anna isn't answering: the reading will resume by itself.");
+    expect(words(waiting)).not.toMatch(/\d/);
+    expect(attribute(waiting, "aria-valuenow")).toBeUndefined();
+    stopBackup();
+    const html = reading({ done: 0, total: 0, stage: "listing" });
+    expect(spoken(html)).toBe("Reading…");
+    expect(words(html)).not.toMatch(/\d/);
+    expect(html).toContain("width:0%");
   });
 
   test.each([[12, 12], [0, 0]])("with %i read of %i, the file is being written", (done, total) => {
@@ -255,12 +267,14 @@ describe("what an export says of what is not whole", () => {
   test("what is not there at all comes before what is there in part", async () => {
     const drawing = await ready(whole(1, {
       unread: { personas: ["p1"], characters: ["k1"], conversations: [conversation(1)] },
+      too_large: { characters: [{ id: "k5", name: "Juno" }], with_character: [{ ...conversation(5), character: "Juno" }], conversations: [conversation(6)] },
       incomplete: { characters: [{ id: "k3", name: "" }, { id: "k4", name: "Ilse" }], conversations: [conversation(2)] }, images_missing: 1,
     }));
     const html = words(drawing);
     // A character whose name was not read is counted, and not named.
-    expect(names(drawing)).toEqual(["Evening 1 · Vane", "Evening 2 · Vane", "Ilse"]);
-    const order = ["1 conversation is not", "1 character could not be read:", "1 persona", "1 conversation could not be read in full", "2 characters could not be read in full", "1 picture"];
+    expect(names(drawing)).toEqual(["Juno", "Evening 5 · Juno", "Evening 6 · Vane", "Evening 1 · Vane", "Evening 2 · Vane", "Ilse"]);
+    const order = ["1 character is too large", "because its character is too large", "one of its messages has too many versions",
+      "1 conversation is not in the export: it could not be read", "1 character could not be read:", "1 persona", "1 conversation could not be read in full", "2 characters could not be read in full", "1 picture"];
     expect(order.map((one) => html.indexOf(one))).toEqual(order.map((one) => html.indexOf(one)).sort((a, b) => a - b));
     expect(html.indexOf(order[0])).toBeGreaterThan(0);
   });
@@ -268,9 +282,16 @@ describe("what an export says of what is not whole", () => {
   test("a sentence for each kind, one or several", async () => {
     const several = words(await ready(whole(1, {
       unread: { personas: ["p1", "p2"], characters: ["k1", "k2"], conversations: [conversation(1), conversation(2)] },
+      too_large: {
+        characters: [{ id: "k5", name: "Juno" }, { id: "k6", name: "Tom" }], with_character: [conversation(5), conversation(6)],
+        conversations: [conversation(7), conversation(8)],
+      },
       incomplete: { characters: [{ id: "k3", name: "Ilse" }, { id: "k4", name: "" }], conversations: [] },
       writing: [conversation(3), conversation(4)], images_missing: 5,
     })));
+    expect(several).toContain("2 characters are too large for the export: they are not in it. Remove entries from their lorebooks or shorten their texts, then prepare the export again.");
+    expect(several).toContain("2 conversations are not in the export, because their character is too large.");
+    expect(several).toContain("2 conversations are not in the export: one of their messages has too many versions. To take each of them up to there, branch the story from the message before, then prepare the export again.");
     expect(several).toContain("2 conversations are not in the export: they could not be read, or their character could not.");
     expect(several).toContain("2 characters could not be read: they are not in the export. 2 personas");
     expect(several).toContain("2 personas could not be read: they are not in the export.");
@@ -280,9 +301,13 @@ describe("what an export says of what is not whole", () => {
     dropBackup();
     const one = words(await ready(whole(1, {
       unread: { personas: ["p1"], characters: ["k1"], conversations: [conversation(1)] },
+      too_large: { characters: [{ id: "k5", name: "Juno" }], with_character: [conversation(5)], conversations: [conversation(7)] },
       incomplete: { characters: [{ id: "k3", name: "Ilse" }], conversations: [conversation(2)] },
       writing: [conversation(3)], images_missing: 1,
     })));
+    expect(one).toContain("1 character is too large for the export: it is not in it. Remove entries from its lorebook or shorten its texts, then prepare the export again.");
+    expect(one).toContain("1 conversation is not in the export, because its character is too large.");
+    expect(one).toContain("1 conversation is not in the export: one of its messages has too many versions. To take it up to there, branch the story from the message before, then prepare the export again.");
     expect(one).toContain("1 conversation is not in the export: it could not be read, or its character could not.");
     expect(one).toContain("1 character could not be read: it is not in the export. 1 persona");
     expect(one).toContain("1 persona could not be read: it is not in the export.");

@@ -8,8 +8,9 @@ import type { Backdrop, Kind, Length, NoteRole, PlayOverrides } from "@/types";
 export const EXPORT_FORMAT = "evermind-export";
 /** Goes up by one with any change to what is written, an added field included. */
 export const EXPORT_VERSION = 1;
-/** The most bytes a reader takes in one line, its end not counted. */
-export const LINE_MAX = 1_000_000_000;
+/** The most bytes a reader takes in one line, its end not counted: what a whole part holds. The browser
+ *  edition keeps nothing a person would write that comes near, and leaves out of its files what is past it. */
+export const LINE_MAX = 64 * 1024 * 1024;
 /** And in one of most kinds, which hold what three values of the storage do at the most. */
 export const PLAIN_MAX = 1_048_576;
 /** The others are long by their texts: how many bytes they have outside them. */
@@ -254,6 +255,18 @@ export function outsideOf(json: string): number {
 /** Whether a reader takes a line of that kind, of so many bytes. */
 export const isTaken = (kind: ExportRecord["kind"], json: string, bytes: number): boolean =>
   bytes <= PLAIN_MAX || (bytes <= LINE_MAX && kind in OUTSIDE_MAX && outsideOf(json) <= OUTSIDE_MAX[kind as keyof typeof OUTSIDE_MAX]);
+
+/** No fewer bytes than the JSON of a value has, told by the lengths of its texts, without writing it: each
+ *  character of one may be told by its number. */
+export function atMost(value: unknown): number {
+  if (typeof value === "string") return 6 * value.length + 2;
+  // No number is written in more characters, nor are `true`, `false` and `null`.
+  if (typeof value !== "object" || value === null) return 25;
+  let most = 2;
+  if (Array.isArray(value)) for (const inner of value) most += atMost(inner) + 1;
+  else for (const name in value) most += 6 * name.length + 4 + atMost((value as Record<string, unknown>)[name]);
+  return most;
+}
 
 /** A line of the file: one value, and its end. */
 export const line = (value: ExportHeader | ExportRecord | ExportEnd): string => `${JSON.stringify(value)}\n`;

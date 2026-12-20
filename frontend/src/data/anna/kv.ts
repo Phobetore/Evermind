@@ -377,8 +377,8 @@ export async function readBeforeOpening<T>(key: string, gone?: () => boolean): P
 /** How something is read. `passing`: by a reader of everything, as an export is, and one at a time for
  *  each thing it reads: its calls let the others of the page go ahead, this page keeps no root of it,
  *  but for a newer value of one it has, and the leaves of that one thing are kept in the map, its own:
- *  looked at again for what was missing, only that is asked for. */
-export type Reading = Asking & { passing?: Map<string, unknown> };
+ *  looked at again for what was missing, only that is asked for. `heard`: told of each answer. */
+export type Reading = Asking & { passing?: Map<string, unknown>; heard?: () => void };
 
 /** Always asks the server, but for a leaf read in passing already. The value is frozen, and its shape
  *  checked. */
@@ -390,6 +390,7 @@ export async function read<T>(key: string, asking?: Reading): Promise<{ value: T
     const known = passing.get(key) as { value: T; etag: string } | undefined;
     if (known) return known;
     const kept = await rawRead(key, gone, false, true, key.startsWith("fs/") ? "light" : "passing");
+    asking?.heard?.();
     const got = kept && { value: strip(kept.value) as T, etag: kept.etag };
     if (got && isLeaf(key)) passing.set(key, got);
     return got;

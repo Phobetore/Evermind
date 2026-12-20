@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { LINE_MAX, outsideOf, OUTSIDE_MAX, PLAIN_MAX, type ExportEnd, type ExportHeader, type ExportPersona, type ExportRecord } from "../exportFormat";
+import { isTaken, LINE_MAX, outsideOf, OUTSIDE_MAX, PLAIN_MAX, type ExportEnd, type ExportHeader, type ExportPersona, type ExportRecord } from "../exportFormat";
 import { header as firstLine } from "../exportFormat.fixture";
 import type { ExportProgress, PreparedExport } from "../types";
 import { CHUNK, ExportFiles, PART_MAX, PIECE } from "./exportFile";
+import { fits } from "./exportLines";
 import { GONE, anew, card, fact, facts, message, picture, read, scene, taken, told, turns, windowOn } from "./fake/exports";
 import { FakeStore } from "./fake/store";
 
@@ -95,6 +96,7 @@ describe("the parts", () => {
   test("a part and a line are bounded as the page says", () => {
     expect(page).toContain(`A part is closed before its lines pass ${PART_MAX / 1024 / 1024} MiB`);
     const said = page.replace(/\s+/g, " ");
+    expect(LINE_MAX).toBe(PART_MAX);
     expect(said).toContain(`**A line holds at most ${LINE_MAX.toLocaleString("en-US")} bytes**`);
     expect(said).toContain(`a line holds at most ${PLAIN_MAX.toLocaleString("en-US")} bytes**`);
     expect(Object.keys(OUTSIDE_MAX).sort()).toEqual(["character", "fact", "message"]);
@@ -108,17 +110,42 @@ describe("the parts", () => {
     }
   });
 
-  test("a line no reader takes stops the export: long by anything but its texts, or of a kind that has no long text", async () => {
-    const take = (record: object) => new ExportFiles(FIRST).take(record as ExportRecord);
+  test("a line no reader takes is known for one, and never written: long by anything but its texts, or of a kind that has no long text", async () => {
+    const taking = async (held: object, taken: boolean) => {
+      const record = held as ExportRecord;
+      expect(fits(record)).toBe(taken);
+      const wrote = new ExportFiles(FIRST).take(record);
+      await (taken ? wrote : expect(wrote).rejects.toThrow(`A line of the kind ${record.kind} is too long for a file.`));
+    };
     const fact = { kind: "fact", content: "", earlier_corrections: [] as number[] };
     const room = PLAIN_MAX - outsideOf(JSON.stringify(fact));
-    await take({ ...fact, earlier_corrections: Array.from({ length: (room + 1) / 2 }, () => 1), content: "long ".repeat(10) });
-    await expect(take({ ...fact, earlier_corrections: Array.from({ length: (room + 3) / 2 }, () => 1) })).rejects.toMatchObject({ kind: "value_too_large" });
-    await take({ ...fact, content: '"[1,2]"'.repeat(PLAIN_MAX / 4) });
+    await taking({ ...fact, earlier_corrections: Array.from({ length: (room + 1) / 2 }, () => 1), content: "long ".repeat(10) }, true);
+    await taking({ ...fact, earlier_corrections: Array.from({ length: (room + 3) / 2 }, () => 1) }, false);
+    await taking({ ...fact, content: '"[1,2]"'.repeat(PLAIN_MAX / 4) }, true);
     const persona = lineOf(1, PLAIN_MAX - JSON.stringify(lineOf(1, 0)).length);
     expect(JSON.stringify(persona)).toHaveLength(PLAIN_MAX);
-    await take(persona);
-    await expect(take({ ...persona, name: `${persona.name}a` })).rejects.toMatchObject({ kind: "value_too_large", resource: "persona" });
+    await taking(persona, true);
+    await taking({ ...persona, name: `${persona.name}a` }, false);
+    for (const kind of ["character", "message", "fact"] as const) {
+      expect([isTaken(kind, "{}", LINE_MAX), isTaken(kind, "{}", LINE_MAX + 1)], kind).toEqual([true, false]);
+    }
+  });
+
+  test("a line is measured as it is written, half a character as the sign put in its place, and one no browser can hold is too long", () => {
+    const halves = lineOf(1);
+    halves.description = "\ud800".repeat(PLAIN_MAX / 4);
+    expect(JSON.stringify(halves).length).toBeGreaterThan(PLAIN_MAX);
+    expect(fits(halves)).toBe(true);
+    const long = longOf("a".repeat(PLAIN_MAX));
+    expect(fits(long)).toBe(true);
+    const write = vi.spyOn(JSON, "stringify").mockImplementation(() => {
+      throw new RangeError("Invalid string length");
+    });
+    expect(fits(long)).toBe(false);
+    // Most are told by the lengths of their texts alone.
+    write.mockClear();
+    expect(fits(lineOf(1, 100_000))).toBe(true);
+    expect(write).not.toHaveBeenCalled();
   });
 
   test("a browser that cannot compress writes the same lines plain", async () => {
@@ -179,22 +206,6 @@ describe("what they are made of", () => {
     expect(new Set(compressed.map((c) => c.turn)).size).toBe(compressed.length);
   });
 
-  test.each([
-    ["message", "message"], ["character", "card"], ["conversation", "conversation"], ["fact", undefined],
-  ])("a line too long to be written stops the export by a name a person can be told: %s", async (kind, resource) => {
-    const record = { ...lineOf(1), kind } as unknown as ExportRecord;
-    const refused = { name: "DataError", kind: "value_too_large", resource };
-    const size = JSON.stringify(record).length;
-    await new ExportFiles(FIRST, { lineMax: size }).take(record);
-    await expect(new ExportFiles(FIRST, { lineMax: size - 1 }).take(record)).rejects.toMatchObject(refused);
-    // What a browser says of a text longer than it can hold.
-    const write = JSON.stringify;
-    vi.spyOn(JSON, "stringify").mockImplementation((value: unknown) => {
-      if (value === record) throw new RangeError("Invalid string length");
-      return write(value);
-    });
-    await expect(new ExportFiles(FIRST).take(record)).rejects.toMatchObject(refused);
-  });
 });
 
 describe("the day in their names", () => {
@@ -252,6 +263,7 @@ describe("an export prepared", () => {
       counts: { settings: 1, image: 1, persona: 1, character: 2, conversation: 3, message: 7, fact: 1, summary: 0 },
       incomplete: { characters: [{ id: lost.id, name: "Ana" }], conversations: [{ id: broken, title: "A night", character: "Vane" }] },
       unread: { personas: [], characters: [], conversations: [{ id: unread, title: "The tide", character: "Ana" }] },
+      too_large: { characters: [], conversations: [], with_character: [] },
       images_missing: 0,
       writing: [{ id: writing, title: "", character: "Vane" }],
     } satisfies Omit<PreparedExport, "parts">);
@@ -380,11 +392,12 @@ describe("an export prepared", () => {
       await told(w, id, turns(w, 3).map((m) => ({ ...m, variants: ["p".repeat(90_000)] })));
       await told(w, GONE, turns(w, 0));
       const write = JSON.stringify;
+      const broken = new Error("It cannot be written.");
       vi.spyOn(JSON, "stringify").mockImplementation((value: unknown) => {
-        if ((value as { kind?: string; position?: number } | null)?.kind === "message" && (value as { position: number }).position === 2) throw new RangeError("Invalid string length");
+        if ((value as { kind?: string; position?: number } | null)?.kind === "message" && (value as { position: number }).position === 2) throw broken;
         return write(value);
       });
-      await expect(w.data.backup!.prepare(() => {}, new AbortController().signal)).rejects.toMatchObject({ kind: "value_too_large", resource: "message" });
+      await expect(w.data.backup!.prepare(() => {}, new AbortController().signal)).rejects.toBe(broken);
       expect(begun.map((one) => one.over)).toEqual([true]);
     });
   });

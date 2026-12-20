@@ -2,13 +2,12 @@
  *  many as they need, compressed as they come. Nothing of the lines stays in the page but what is
  *  compressed, and that in Blobs, which a browser can keep outside of it. */
 import type { DataSource } from "../contract";
-import { DataError } from "../errors";
-import { isTaken, line, LINE_MAX, type ExportEnd, type ExportHeader, type ExportRecord } from "../exportFormat";
+import { isTaken, line, type ExportEnd, type ExportHeader, type ExportRecord } from "../exportFormat";
 import type { ExportProgress, PreparedExport } from "../types";
-import { breath, collect, header } from "./export";
+import { breath, collect, header, Quiet } from "./export";
 
 /** The most a part holds before it is compressed. Provisional: what a phone takes is still to be
- *  measured. */
+ *  measured. No longer line is written (`LINE_MAX`). */
 export const PART_MAX = 64 * 1024 * 1024;
 /** The most one piece of a part holds, as it is kept. */
 export const CHUNK = 1024 * 1024;
@@ -26,22 +25,13 @@ const END_MAX = bytesOf({
   counts: { settings: MOST, image: MOST, persona: MOST, character: MOST, conversation: MOST, message: MOST, fact: MOST, summary: MOST },
 }).length;
 
-/** What to shorten, by the names the interface has sentences for. */
-const TOO_LONG: Partial<Record<ExportRecord["kind"], string>> = { character: "card", message: "message", conversation: "conversation", persona: "persona" };
-
-/** The line, in UTF-8. A browser holds no text past some 500 million characters, nor a reader a line past
- *  its bounds, or past `most` bytes: the export then stops, as a file without that line would say nothing
- *  of it. */
-function written(record: ExportRecord, most: number): Uint8Array {
-  try {
-    const json = JSON.stringify(record);
-    const bytes = encoder.encode(`${json}\n`);
-    const size = bytes.length - 1;
-    if (size <= most && isTaken(record.kind, json, size)) return bytes;
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error;
-  }
-  throw new DataError("A line is too long to be exported.", { kind: "value_too_large", resource: TOO_LONG[record.kind] });
+/** The line, in UTF-8. What has one that no reader takes was left out before (`fits`): another would make a
+ *  file that is refused whole, and there is none then. */
+function written(record: ExportRecord): Uint8Array {
+  const json = JSON.stringify(record);
+  const bytes = encoder.encode(`${json}\n`);
+  if (!isTaken(record.kind, json, bytes.length - 1)) throw new Error(`A line of the kind ${record.kind} is too long for a file.`);
+  return bytes;
 }
 
 /** Pieces as they come out of the compression, kept in Blobs. */
@@ -126,18 +116,16 @@ export class ExportFiles {
   private readonly done: Blob[] = [];
   private part: Part | null = null;
   private readonly partMax: number;
-  private readonly lineMax: number;
   private readonly signal: AbortSignal | undefined;
 
-  constructor(private readonly first: Omit<ExportHeader, "part">, options: { signal?: AbortSignal; partMax?: number; lineMax?: number } = {}) {
+  constructor(private readonly first: Omit<ExportHeader, "part">, options: { signal?: AbortSignal; partMax?: number } = {}) {
     this.partMax = options.partMax ?? PART_MAX;
-    this.lineMax = options.lineMax ?? LINE_MAX;
     this.signal = options.signal;
   }
 
   /** The next line. One larger than a part has a part to itself: none is ever cut. */
   async take(record: ExportRecord): Promise<void> {
-    const bytes = written(record, this.lineMax);
+    const bytes = written(record);
     if (this.part && this.part.bytes + bytes.length + END_MAX > this.partMax) await this.end({ last: false });
     const part = await this.open();
     part.records++;
@@ -180,7 +168,10 @@ function dayOf(at: string): string {
 }
 
 async function prepare(onProgress: (at: ExportProgress) => void, signal: AbortSignal): Promise<PreparedExport> {
-  const files = new ExportFiles(await header(signal), { signal });
+  const quiet = new Quiet((waiting) => {
+    if (!signal.aborted) onProgress({ done: 0, total: 0, stage: "listing", waiting: waiting || undefined });
+  });
+  const files = new ExportFiles(await quiet.during(header(signal)), { signal });
   try {
     const report = await collect((record) => files.take(record), onProgress, signal);
     return { ...report, parts: await files.close(report.counts) };

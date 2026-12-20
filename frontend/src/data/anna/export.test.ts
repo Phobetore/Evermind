@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { ExportRecord } from "../exportFormat";
 import { header as firstLine } from "../exportFormat.fixture";
-import type { CharacterInput, LoreEntryInput, OriginalCard } from "../types";
+import type { CharacterInput, ExportProgress, LoreEntryInput, OriginalCard } from "../types";
 import {
   GONE, NOW, UNTOLD, anew, card, count, entry, fact, facts, message, of, picture, pictureLine, printOf, rows, scene, taken, texts, told, turns,
   windowOn, writes, type Win,
@@ -56,17 +56,25 @@ describe("the settings", () => {
       default_play_style: "gone",
       play_styles: {
         overrides: { light: { history_limit: -3, reply_room: 700 }, gone: { reply_room: 9 } },
-        custom: [{ id: "w1", history_limit: 7 }, { id: "w1", name: "Twice" }, { id: "light", name: "Not mine" }, { name: "No id" }, 3],
+        custom: [
+          { id: "w1", history_limit: 7 }, { id: "w1", name: "Twice" }, { id: "light", name: "Not mine" }, { name: "No id" }, 3,
+          { id: "w2", name: `  🌊${"n".repeat(69)}\u00a0 ` },
+        ],
       },
     }));
     const { default_play_style, play_styles } = of((await taken(w)).lines, "settings")[0];
     expect(default_play_style).toBe("balanced");
     expect(play_styles.overrides).toEqual({ light: { reply_room: 700 } });
     // Named by its id where it has no name, as the interface names it.
-    expect(play_styles.custom).toEqual([{
-      id: "w1", name: "w1", history_limit: 7, reply_length: "medium", reply_room: 1024, facts_cap: 2000, max_facts: 60,
-      lore_cap: 800, lore_share: null, passage_cap: 1500, passage_share: null,
-    }]);
+    const fields = {
+      reply_length: "medium", reply_room: 1024, facts_cap: 2000, max_facts: 60, lore_cap: 800, lore_share: null, passage_cap: 1500,
+      passage_share: null,
+    };
+    expect(play_styles.custom).toEqual([
+      { id: "w1", name: "w1", history_limit: 7, ...fields },
+      // Without the spaces at its ends, and no longer than a name can be there.
+      { id: "w2", name: `🌊${"n".repeat(59)}`, history_limit: 24, ...fields },
+    ]);
   });
 });
 
@@ -844,6 +852,74 @@ describe("what a storage written by hand holds", () => {
   });
 });
 
+describe("what no line can hold", () => {
+  // Each is twice in the line, as it is and as its file gave it.
+  const LORE = 30_000;
+
+  test("a card too large for a file is in none, nor its picture, nor its conversations: they are named, and the rest comes out", { timeout: 120_000 }, async () => {
+    const w = await windowOn(new FakeStore());
+    const small = await w.data.characters.create(card({ name: "Ana" }));
+    const lore_entries = Array.from({ length: LORE }, (_, n) => entry(n));
+    const fields = { ...card({ name: "Vane" }), lore_entries };
+    const large = await w.data.characters.create({ ...fields, card: { text: "{}", format: "json", other_text: null, read: fields } });
+    await w.data.characters.uploadAvatar(large.id, picture("Vane"));
+    await w.data.characters.uploadAvatar(small.id, picture("Ana"));
+    const kept = await told(w, small.id, turns(w, 1), { title: "The quay" });
+    const left = await told(w, large.id, turns(w, 1), { title: "The docks" });
+    // One whose line of the listing says neither its title nor its card.
+    const unnamed = await told(w, large.id, turns(w, 1), { title: "A night" });
+    w.store.apply("set", { key: `c/${unnamed}`, value: await w.s.value(`c/${unnamed}`) });
+    const fresh = await anew(w);
+    const { lines, steps, said } = await taken(fresh);
+    expect(of(lines, "character").map((c) => c.id)).toEqual([small.id]);
+    expect(of(lines, "conversation").map((c) => c.id)).toEqual([kept]);
+    expect(of(lines, "image")).toEqual([pictureLine("Ana")]);
+    expect(new Set(of(lines, "message").map((m) => m.conversation))).toEqual(new Set([kept]));
+    expect({ ...said.too_large, with_character: [...said.too_large.with_character].sort((a, b) => a.title.localeCompare(b.title)) }).toEqual({
+      characters: [{ id: large.id, name: "Vane" }], conversations: [],
+      with_character: [{ id: unnamed, title: "A night", character: "Vane" }, { id: left, title: "The docks", character: "Vane" }],
+    });
+    expect([said.incomplete, said.unread, said.images_missing]).toEqual([
+      { characters: [], conversations: [] }, { personas: [], characters: [], conversations: [] }, 0,
+    ]);
+    expect(steps.at(-1)).toMatchObject({ done: 5, total: 5 });
+    // Nothing is asked of a conversation known to stay.
+    expect(count(fresh, "get", new RegExp(`/${left}`))).toBe(0);
+
+    // With fewer entries it fits, as the person is told to do.
+    const { card: file, ...now } = { ...(await w.data.characters.get(large.id)), card: undefined };
+    expect(file).toBeUndefined();
+    await w.data.characters.update(large.id, { ...now, lore_entries: lore_entries.slice(0, LORE - 8_000) });
+    const then = await taken(await anew(w));
+    expect(then.said.too_large).toEqual({ characters: [], conversations: [], with_character: [] });
+    expect(of(then.lines, "character")).toHaveLength(2);
+    expect(of(then.lines, "conversation")).toHaveLength(3);
+  });
+
+  test("a conversation with one message too long is not there in part: it is named, and a branch from before it comes out", { timeout: 120_000 }, async () => {
+    const { w, card: id } = await scene();
+    const [first, second, third] = turns(w, 2);
+    // As long as a version can be, so many times that no part holds them.
+    const long = { ...third, variants: ["She waits.", ...Array.from({ length: 340 }, (_, n) => `${n}:`.padEnd(199_000, "p"))] };
+    const source = await told(w, id, [first, second, long], { title: "The storm" }, { facts: [fact(w, "One.")] });
+    await w.data.conversations.setWallpaper(source, picture("storm"));
+    const fresh = await anew(w);
+    const { lines, said } = await taken(fresh);
+    expect(said.too_large).toEqual({ characters: [], with_character: [], conversations: [{ id: source, title: "The storm", character: "Vane" }] });
+    expect(lines.map((line) => line.kind)).toEqual(["settings", "character"]);
+    // Some of the branches are read before what they come from, and some after: one picture for them all.
+    await w.data.conversations.get(source);
+    const branches = [];
+    for (let n = 0; n < 4; n++) branches.push((await w.data.messages.branch(second.id)).id);
+    const then = await taken(await anew(w));
+    expect(then.said.too_large.conversations.map((c) => c.id)).toEqual([source]);
+    expect(of(then.lines, "conversation").map((c) => c.id).sort()).toEqual(branches.sort());
+    expect(of(then.lines, "message")).toHaveLength(8);
+    expect(of(then.lines, "image")).toEqual([pictureLine("storm")]);
+    expect(then.said.images_missing).toBe(0);
+  });
+});
+
 describe("the reading", () => {
   test("each thing is read once, and nothing is written", async () => {
     const { w, card: id } = await scene({ greeting: "Welcome." });
@@ -1042,7 +1118,7 @@ describe("the reading", () => {
 
   /** `work`, its timers made to run at once. `at.ms`: how long it has been by them. */
   async function hurried<T>(at: { ms: number }, work: () => Promise<T>): Promise<T> {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
     try {
       let over = false;
       const mine = work().finally(() => (over = true));
@@ -1132,6 +1208,76 @@ describe("the reading", () => {
     };
     await expect(hurried(at, () => taken(w))).rejects.toMatchObject({ kind: "network" });
     expect(at.ms).toBeLessThan(60_000);
+  });
+
+  /** The calls that begin so are left without any answer for `hang` ms, from the one at `nth` on; the waits
+   *  that were told, as the time each began or ended after that. */
+  async function silent(w: Win, start: string, { hang, nth = 1 }: { hang: number; nth?: number }, work = (tell: (at: ExportProgress) => void) =>
+    w.exporter.collect(() => {}, tell) as Promise<unknown>) {
+    const at = { ms: 0 };
+    let since = Infinity;
+    let seen = 0;
+    w.hook = (call, key) => {
+      if (`${call} ${key}`.startsWith(start) && ++seen === nth) since = at.ms;
+      if (at.ms < since || at.ms - since >= hang) return;
+      return new Promise((resolve) => setTimeout(resolve, hang - (at.ms - since)));
+    };
+    const waits: [boolean, number][] = [];
+    const steps: ExportProgress[] = [];
+    await hurried(at, () => work((step) => {
+      steps.push(step);
+      if (Boolean(step.waiting) !== (waits.at(-1)?.[0] ?? false)) waits.push([Boolean(step.waiting), at.ms - since]);
+    }));
+    expect(since).toBeLessThan(Infinity);
+    return { waits, steps };
+  }
+
+  test.each(["list c/", "list per/", "get per/", "get media/", "get lore/", "get c/", "get m/", "get fs/"])(
+    "a storage that says nothing at all, not even no, is told as one waited for, until something comes: %s", { timeout: 30_000 }, async (start) => {
+      // Small: the clock of the test runs on while the page works out a print.
+      const { w, card: id } = await scene();
+      await w.data.characters.update(id, { lore_entries: [entry(1)] });
+      const persona = await w.data.personas.create({ name: "Alex", description: "", is_default: false });
+      await w.data.personas.uploadAvatar(persona.id, picture("Alex"));
+      await told(w, id, turns(w, 3).map((m) => ({ ...m, variants: ["p".repeat(90_000)] })), {}, { rows: rows(1), position: 1 }, texts(1));
+      const dump = w.store.dump();
+      const { waits, steps } = await silent(await windowOn(FakeStore.load(dump)), start, { hang: 60_000 });
+      expect(waits.map(([on]) => on), JSON.stringify(waits)).toEqual([true, false]);
+      const [[, begun], [, over]] = waits;
+      expect(begun).toBeGreaterThan(19_000);
+      expect(begun).toBeLessThan(23_000);
+      expect(over).toBeGreaterThan(59_000);
+      expect(over).toBeLessThan(62_000);
+      // Nothing is counted before all there is was listed, and then nothing of it changes.
+      expect(steps.filter((s) => s.stage === "listing").every((s) => s.done === 0 && s.total === 0)).toBe(true);
+      expect(new Set(steps.filter((s) => s.stage !== "listing").map((s) => s.total)).size).toBe(1);
+      expect(steps.at(-1)).toEqual({ done: steps.at(-1)!.total, total: steps.at(-1)!.total, stage: "conversations" });
+      expect((await silent(await windowOn(FakeStore.load(dump)), start, { hang: 15_000 })).waits).toEqual([]);
+    });
+
+  test("one that says nothing before the first line is told too", async () => {
+    const { w } = await scene();
+    const { waits, steps } = await silent(w, "set set/app", { hang: 60_000 }, (tell) => w.data.backup!.prepare(tell, new AbortController().signal));
+    expect(waits.map(([on]) => on)).toEqual([true, false]);
+    expect(steps.slice(0, 2)).toEqual([{ done: 0, total: 0, stage: "listing", waiting: true }, { done: 0, total: 0, stage: "listing" }]);
+  });
+
+  test("a long story whose pages come one by one is not a silence", async () => {
+    const { w, card: id } = await scene();
+    await told(w, id, turns(w, 11).map((m, n) => ({ ...m, variants: [`${n}:`.padEnd(180_000, "p")] })));
+    const fresh = await anew(w);
+    // One answer every fifteen seconds, whatever is asked: minutes for this one conversation.
+    let last = 0;
+    const at = { ms: 0 };
+    fresh.hook = (call, key) => {
+      if (call !== "get" || !key.startsWith("m/")) return;
+      last = Math.max(last, at.ms) + 15_000;
+      return new Promise((resolve) => setTimeout(resolve, last - at.ms));
+    };
+    const steps: ExportProgress[] = [];
+    await hurried(at, () => fresh.exporter.collect(() => {}, (step) => void steps.push(step)));
+    expect(at.ms).toBeGreaterThan(90_000);
+    expect(steps.some((step) => step.waiting)).toBe(false);
   });
 
   test("a stop is heard at once while it waits, and nothing more is asked for", async () => {
