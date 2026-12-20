@@ -24,7 +24,7 @@ function built(anna: boolean, id: string, code: string): string {
   let out = code;
   for (const plugin of editionPlugins(anna) as Plugin[]) {
     const transform = typeof plugin.transform === "function" ? plugin.transform : plugin.transform?.handler;
-    const done = transform?.call({} as never, out, id) as { code: string } | string | null | undefined;
+    const done = transform?.call({} as never, out, id, {} as never) as { code: string } | string | null | undefined;
     if (done) out = typeof done === "string" ? done : done.code;
   }
   return out;
