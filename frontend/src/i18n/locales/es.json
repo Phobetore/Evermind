@@ -1322,7 +1322,8 @@
       "countSameDay": "{count:grouped} llamadas, todas del {first}. No se puede deshacer. Sus conversaciones y sus IA no cambian.",
       "countSameDay@anna": "{count:grouped} llamadas, todas del {first}. No se puede deshacer. Sus conversaciones y sus personajes no cambian.",
       "none": "No hay nada que borrar antes de esta fecha.",
-      "confirm": "Borrar"
+      "confirm": "Borrar",
+      "partly": "El historial no se ha borrado por completo."
     },
     "cleared": "Historial borrado: {count:grouped} llamadas.",
     "cleared_one": "Historial borrado: 1 llamada.",

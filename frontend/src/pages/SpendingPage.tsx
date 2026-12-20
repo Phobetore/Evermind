@@ -13,6 +13,7 @@ import { describeError } from "@/lib/errors";
 import {
   daysOf, decimalOfDevice, keepPeriod, keptByThePage, keptPeriod, localDate, moneyText, PERIODS, rangeOf, spendingShown, type Period,
 } from "@/lib/spending";
+import { onTaken } from "@/lib/taking";
 import { dayMonth, downloadBlob, isolated } from "@/lib/utils";
 import type { Spending } from "@/types";
 import { clsx } from "clsx";
@@ -109,10 +110,10 @@ function SpendingView() {
   const [hint, setHint] = useState<Opened | null>(null);
   const [clearing, setClearing] = useState(false);
   const [toast, setToast] = useState<{ text: string; at: number } | null>(null);
-  // The file being made, and what refused the last one: said only where the page makes it itself, from
-  // each call of the period.
+  // The file being made, where the page makes it itself from each call of the period; and what refused the
+  // last one, or a clear whose window was left.
   const [filing, setFiling] = useState(false);
-  const [unfiled, setUnfiled] = useState<{ error: unknown } | null>(null);
+  const [refused, setRefused] = useState<{ error: unknown } | null>(null);
   // Each read of everything again: a line opened reads itself again with it.
   const [reads, setReads] = useState(0);
   // The day the page was opened, or read again: the periods end on it.
@@ -180,9 +181,7 @@ function SpendingView() {
   }
 
   /** Each question asked from here leaves the failure before it to its answer. */
-  function askAgain() {
-    setFailure((before) => before && { ...before, again: true });
-  }
+  const askAgain = useCallback(() => setFailure((before) => before && { ...before, again: true }), []);
 
   function retry() {
     askAgain();
@@ -190,11 +189,17 @@ function SpendingView() {
   }
 
   /** Everything read again, today included: after a clear or a price that filled earlier calls. */
-  function readAgain() {
+  const readAgain = useCallback(() => {
     askAgain();
     setReads((n) => n + 1);
     setToday(new Date());
-  }
+  }, [askAgain]);
+
+  // What this page takes away of it, a clear or a name with its conversation, changes what is shown.
+  useEffect(() => onTaken(({ kind }) => kind === "history", ({ refused }) => {
+    if (refused) setRefused(refused);
+    readAgain();
+  }), [readAgain]);
 
   /** The address without some of its words, in place: the entry stays what it was. */
   function dropFromAddress(...names: string[]) {
@@ -270,7 +275,7 @@ function SpendingView() {
     const here = keptByThePage();
     if (here) {
       setFiling(true);
-      setUnfiled(null);
+      setRefused(null);
     }
     try {
       const { blob, filename } = await spending.exportCsv({ from, to }, { decimal: decimalOfDevice() });
@@ -278,7 +283,7 @@ function SpendingView() {
       say(t("spending.exported", { name: filename }));
     } catch (error) {
       // After a wait, a word in passing would go unread.
-      if (here) setUnfiled({ error });
+      if (here) setRefused({ error });
       else say(describeError(error, t));
     }
     setFiling(false);
@@ -290,7 +295,8 @@ function SpendingView() {
     // The page scrolls inside <main>.
     document.querySelector("main")?.scrollTo(0, 0);
     window.scrollTo(0, 0);
-    readAgain();
+    // Where the page itself cleared it, it was told, and reads already.
+    if (!keptByThePage()) readAgain();
   }
 
   const summary = answer?.summary ?? null;
@@ -462,7 +468,7 @@ function SpendingView() {
         <button type="button" className="btn btn-ghost max-w-full whitespace-normal" onClick={() => setClearing(true)}>{t("spending.clear.open")}</button>
       </div>
 
-      {unfiled && <p role="alert" className="-mt-3 text-sm text-blood [overflow-wrap:anywhere]">{describeError(unfiled.error, t)}</p>}
+      {refused && <p role="alert" className="-mt-3 text-sm text-blood [overflow-wrap:anywhere]">{describeError(refused.error, t)}</p>}
 
       {/* The page's word in passing, at its foot: there before it has anything to say, as a screen
           reader only hears a change. */}

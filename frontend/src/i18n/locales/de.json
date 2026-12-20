@@ -1322,7 +1322,8 @@
       "countSameDay": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre KIs bleiben, wie sie sind.",
       "countSameDay@anna": "{count:grouped} Aufrufe, alle vom {first}. Das lässt sich nicht rückgängig machen. Ihre Unterhaltungen und Ihre Charaktere bleiben, wie sie sind.",
       "none": "Vor diesem Datum gibt es nichts zu löschen.",
-      "confirm": "Löschen"
+      "confirm": "Löschen",
+      "partly": "Der Verlauf wurde nicht vollständig gelöscht."
     },
     "cleared": "Verlauf gelöscht: {count:grouped} Aufrufe.",
     "cleared_one": "Verlauf gelöscht: 1 Aufruf.",

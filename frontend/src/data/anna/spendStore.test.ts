@@ -1014,6 +1014,31 @@ describe("what a clear, a forget and a claim write", () => {
     expect(await counted(store)).toBe(1);
   });
 
+  test("a clear that is refused says so once nothing of it is on its way any more", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const { storage } = new FakeHost(store);
+    for (const day of ["2026-12-01", "2026-12-02", "2026-12-03"]) {
+      const root: DayRoot = { day, w: "seeded", lines: { [day]: over(begun(day, { day })) }, taken: [] };
+      await storage.set({ key: `spend/${day}/seeded`, value: root, metadata: sumsOf(root) });
+    }
+    const days: number[] = [];
+    page.before = async (call, key) => {
+      if (call !== "delete" || !key.startsWith("spend/")) return;
+      // The first is refused at once, the others take a while.
+      if (days.push(Date.now()) === 1) page.host.failNext("delete", "quota_exceeded");
+      else await new Promise((resolve) => setTimeout(resolve, 5_000));
+    };
+    let left: number | null = null;
+    const going = page.spend.clear(null).catch(async () => (left = (await kept(store)).length));
+    await pass(2_000);
+    expect(left).toBeNull();
+    await pass(5_000);
+    await going;
+    expect(left).toBe(1);
+  });
+
   test("a clear of the days before one leaves that day whole", async () => {
     const { store, page } = await twoDays();
     expect(await page.spend.clear("2026-12-05")).toBe(1);

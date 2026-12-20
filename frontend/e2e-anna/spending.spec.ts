@@ -25,6 +25,19 @@ async function storage(page: Page, does: "waits" | "isFull" | "isGone" | "answer
   }, does);
 }
 const released = (page: Page) => page.evaluate(() => (window as unknown as { released: () => void }).released());
+/** The storage takes `taken` keys of Spending away, then refuses: no more of them, and with `nothingMore` not
+ *  even a listing. */
+async function refusesAfter(page: Page, taken: number, nothingMore = false): Promise<void> {
+  await page.evaluate(({ taken, nothingMore }) => {
+    const { host } = window.evermindFake!;
+    let gone = 0;
+    host.beforeCall = (call, key) => {
+      if (!key.startsWith("spend/")) return;
+      if (call === "delete" && gone++ >= taken) host.failNext("delete", "quota_exceeded");
+      if (call === "list" && nothingMore && gone > 0) host.failNext("list", "transport");
+    };
+  }, { taken, nothingMore });
+}
 /** What the page has asked of the storage since it was last told what to do. */
 const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
 /** A press where the element is, whether or not it hears one. */
@@ -408,6 +421,89 @@ test("a conversation whose messages take less than they did says so, and gives n
   await open(page, `/spending?cut=conversation&key=${other.id}`);
   await page.reload();
   await expect(detail).toContainText("Each message sends the reread story again: the longer it grows, the more Energy a message takes.");
+});
+
+test("a clear is held until it is over, then says what went", async ({ page }) => {
+  await conversationSpent(page, 3);
+  await open(page, "/spending");
+  await expect(page.locator("[data-total]")).toContainText("Energy");
+  const sheet = page.getByRole("dialog");
+  const [clear, cancel, cross] = [sheet.getByRole("button", { name: "Clear", exact: true }), sheet.getByRole("button", { name: "Cancel" }), sheet.getByRole("button", { name: "Close" })];
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  await sheet.getByRole("radio", { name: "Everything" }).click();
+  await expect(sheet).toContainText("12 calls, from");
+  const wide = (await clear.boundingBox())!.width;
+  await storage(page, "waits");
+  await clear.click();
+  await expect(clear).toHaveAttribute("aria-busy", "true");
+  await expect(clear.locator("svg")).toBeVisible();
+  await expect(clear).toBeFocused();
+  expect((await clear.boundingBox())!.width).toBe(wide);
+  for (const button of [cancel, cross]) {
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await press(button);
+  }
+  await press(clear);
+  await press(sheet.getByRole("radio", { name: "Before" }));
+  for (let n = 0; n < 3; n++) await page.keyboard.press("Escape");
+  await page.mouse.click(4, 4);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("radio", { name: "Everything" })).toBeChecked();
+  await released(page);
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("History cleared: 12 calls.");
+  await expect(page.locator("[data-total]")).toContainText(/^0\sEnergy$/);
+});
+
+test("a clear refused part-way says so, counts what is left, and has the page read it again", async ({ page }) => {
+  await conversationSpent(page, 5);
+  await open(page, "/spending");
+  const total = page.locator("[data-total]");
+  const sheet = page.getByRole("dialog");
+  const clear = sheet.getByRole("button", { name: "Clear", exact: true });
+  await expect(total).toContainText("Energy");
+  const before = await total.innerText();
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  await sheet.getByRole("radio", { name: "Everything" }).click();
+  await expect(sheet).toContainText("20 calls, from");
+
+  // Refused before anything went: the storage's own sentence, alone.
+  await refusesAfter(page, 0);
+  await clear.click();
+  await expect(sheet.getByRole("alert")).toHaveText(/^Your storage is full\./);
+  await expect(clear).toBeFocused();
+  await expect(sheet).toContainText("20 calls, from");
+
+  await refusesAfter(page, 2);
+  await clear.click();
+  await expect(sheet.getByRole("alert")).toHaveText(/^The history was not cleared entirely\. Your storage is full\./);
+  await expect(sheet).toContainText("12 calls, from");
+  await expect(clear).toBeEnabled();
+  // Another choice starts anew.
+  await sheet.getByRole("radio", { name: "Before" }).click();
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(total).toContainText("Energy");
+  expect(await total.innerText()).not.toBe(before);
+  const left = await total.innerText();
+  await page.reload();
+  await expect(total).toHaveText(left);
+
+  // What is left could not be counted: its count can be asked for again.
+  await page.getByRole("button", { name: "Clear the history…" }).click();
+  await sheet.getByRole("radio", { name: "Everything" }).click();
+  await expect(sheet).toContainText("12 calls, from");
+  await refusesAfter(page, 1, true);
+  await clear.click();
+  const reload = sheet.getByRole("alert").getByRole("button", { name: "Reload" });
+  await expect(reload).toBeVisible();
+  await storage(page, "answers");
+  await reload.click();
+  await expect(sheet).toContainText("8 calls, from");
+  await expect(sheet.getByRole("alert")).toHaveText("The history was not cleared entirely.");
+  await clear.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(total).toContainText(/^0\sEnergy$/);
 });
 
 test("a deletion goes on when its window is left: the list on screen hears of its end, and its draft goes too", async ({ page }) => {

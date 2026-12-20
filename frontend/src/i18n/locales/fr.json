@@ -1322,7 +1322,8 @@
       "countSameDay": "{count:grouped} appels, tous du {first}. Ce n'est pas réversible. Vos conversations et vos IA ne bougent pas.",
       "countSameDay@anna": "{count:grouped} appels, tous du {first}. Ce n'est pas réversible. Vos conversations et vos personnages ne bougent pas.",
       "none": "Rien à effacer avant cette date.",
-      "confirm": "Effacer"
+      "confirm": "Effacer",
+      "partly": "L'historique n'a pas été entièrement effacé."
     },
     "cleared": "Historique effacé\u00a0: {count:grouped} appels.",
     "cleared_one": "Historique effacé\u00a0: {count:grouped} appel.",

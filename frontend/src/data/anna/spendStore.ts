@@ -612,12 +612,21 @@ export async function clear(before: string | null): Promise<number> {
   });
   const [at, days] = await Promise.all([clocks(), foundUnder("spend/")]);
   const ended = endedOf(days.flatMap(({ meta }) => meta ?? []));
-  const going = days.filter(goesWith(before));
+  const taken = days.filter(goesWith(before));
   // First the keys that hold a copy of a call ended elsewhere: were one refused once the other is gone,
   // nothing would say any more that it is a copy.
   const copies = ({ meta }: Found) => meta?.running.some(([id]) => ended.has(id)) ?? false;
-  for (const some of [going.filter(copies), going.filter((day) => !copies(day))]) {
-    gone.push(...await kv.inBatches(some.map((day) => () => clearKey(day, ended, at))));
+  for (const some of [taken.filter(copies), taken.filter((day) => !copies(day))]) {
+    const going: Promise<number>[] = [];
+    const tasks = some.map((day) => () => {
+      going.push(clearKey(day, ended, at));
+      return going.at(-1)!;
+    });
+    gone.push(...await kv.inBatches(tasks).catch(async (error: unknown) => {
+      // Those sent with the one refused go on: whoever counts what is left counts it once they are over.
+      await Promise.allSettled(going);
+      throw error;
+    }));
   }
   return gone.reduce((all, calls) => all + calls, 0);
 }

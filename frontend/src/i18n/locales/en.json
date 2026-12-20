@@ -1322,7 +1322,8 @@
       "countSameDay": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your AIs stay as they are.",
       "countSameDay@anna": "{count:grouped} calls, all on {first}. This cannot be undone. Your conversations and your characters stay as they are.",
       "none": "Nothing to clear before this date.",
-      "confirm": "Clear"
+      "confirm": "Clear",
+      "partly": "The history was not cleared entirely."
     },
     "cleared": "History cleared: {count:grouped} calls.",
     "cleared_one": "History cleared: 1 call.",
