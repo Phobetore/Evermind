@@ -13,7 +13,7 @@ import type { SpentTotal } from "@/types";
 import * as kv from "./kv";
 import { addLine } from "./spendingRules";
 import type { Line } from "./spendLines";
-import { onNewDay, owes, settleOwed } from "./spendStore";
+import { onHeldWrong, owes, settleOwed } from "./spendStore";
 
 /** What this page is writing of its calls. */
 const writing = new Set<Promise<unknown>>();
@@ -64,8 +64,8 @@ kv.onWrittenElsewhere((key) => {
   if (conversation !== undefined) letGo(conversation);
   else if (key.startsWith("spend/")) letGo();
 });
-// Nor does it hear of one once it writes under the key of another day.
-onNewDay(() => letGo());
+// Nor does it hear of one once it writes under the key of another day, and a line it takes away itself was counted.
+onHeldWrong(() => letGo());
 
 /** A call of this page leaves. */
 export function callBegins(id: string): void {

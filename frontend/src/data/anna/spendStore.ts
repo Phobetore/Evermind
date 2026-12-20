@@ -7,7 +7,7 @@ import type { Kind } from "@/types";
 import { DataError } from "../errors";
 import { Sum } from "./amounts";
 import { moneyOf, pricingOf } from "./callRules";
-import { serverStamp, serverTime } from "./clock";
+import { serverMs, serverStamp, serverTime } from "./clock";
 import { mono, now } from "./host";
 import * as kv from "./kv";
 import { endedOf, type Clocks } from "./metaRules";
@@ -192,17 +192,18 @@ const tried = new Map<string, Own>();
 /** The calls whose end went to the place of their beginning with no answer: it may still land there. */
 const sent = new Set<string>();
 
-/** Told when this page begins the key of a day after it wrote under another's: a clear made elsewhere of the keys it
- *  wrote before is heard only when one of them is written again, which it no longer is. */
-let newDay = () => {};
-export function onNewDay(listener: () => void): void {
-  newDay = listener;
+/** Told when what this page holds of the totals of Spending may no longer be so: it begins the key of a day after it
+ *  wrote under another's, where a clear made elsewhere of the keys it wrote before is heard only when one of them is
+ *  written again, which it no longer is; or it took away the line of one of its calls, which went with a clear. */
+let heldWrong = () => {};
+export function onHeldWrong(listener: () => void): void {
+  heldWrong = listener;
 }
 
 function ownOf(day: string): Own {
   const known = own.get(day);
   if (known && !known.left) return known;
-  if (!known && own.size > 0) newDay();
+  if (!known && own.size > 0) heldWrong();
   const w = kv.unique();
   const drawn = { key: keys.spendDay(day, w), w, left: false };
   own.set(day, drawn);
@@ -334,7 +335,7 @@ async function endUnder(key: string, line: Line, how: Ending, patient: boolean):
  *  has calls that ended are read. While its end may still land where this page put it, only a key where
  *  it ended will do: ended in the place of its beginning, it would be ended twice. `running`: it has not
  *  ended there. */
-async function keyOf(line: Line): Promise<{ key: string; running: boolean } | null> {
+async function keyOf(line: Line, anyCopy = false): Promise<{ key: string; running: boolean } | null> {
   const today = nowHere().day;
   const [first, last] = [daysAfter(line.day, -1), daysAfter(line.day > today ? line.day : today, 1)];
   const days: string[] = [];
@@ -343,7 +344,7 @@ async function keyOf(line: Line): Promise<{ key: string; running: boolean } | nu
   const listed = days.length <= 10 ? (await Promise.all(days.map((day) => listedUnder(`spend/${day}/`)))).flat() : await listPeriod(first, last);
   const taken = listed.find(({ meta }) => meta.taken.includes(line.id));
   if (taken) return { key: taken.key, running: false };
-  const running = tried.has(line.id) ? undefined : listed.find(({ meta }) => meta.running.some(([id]) => id === line.id));
+  const running = tried.has(line.id) && !anyCopy ? undefined : listed.find(({ meta }) => meta.running.some(([id]) => id === line.id));
   if (running) return { key: running.key, running: true };
   const may = listed.filter(({ meta }) => meta.g.some((group) => (meta.ids[group[IN_GROUP.conversation]] ?? null) === line.conversation_id));
   const roots = await readDays(may);
@@ -392,6 +393,36 @@ async function inPlace(line: Line, how: Ending): Promise<Standing | null> {
   return null;
 }
 
+/** The calls whose end the storage refused, and the host's time as it first did, or null when it could not be told: a
+ *  clear may have been made since. */
+const refusedAt = new Map<string, number | null>();
+
+/** Whether a clear made since a call's end was refused covers it: had that end landed then, the clear would have taken
+ *  it. By the host's clock alone, two devices' clocks being as far apart as anyone set them: the last clear noted, by
+ *  the date the host gave its note, later than the refusal; all the calls, or those of the days before one after this
+ *  call's. */
+async function clearedSinceRefused({ day }: Line, at: number | null): Promise<boolean> {
+  if (at === null) return false;
+  const noted = await orNone(kv.read<Noted>(keys.spending), null);
+  const listed = noted && (await kv.listed(keys.spending));
+  const when = serverMs(listed?.updated_at ?? null);
+  if (!noted || when === null || when <= at) return false;
+  const { since, all, part } = noted.value;
+  return all === since || (part?.at === since && day < part.before);
+}
+
+/** Takes a call's line away from the key that holds it, ended or not, as a clear takes one that is over. */
+async function takeAway(line: Line): Promise<void> {
+  const at = await keyOf(line, true);
+  if (!at) return;
+  await orNone(kv.update<DayRoot>(at.key, (root) => {
+    if (!root?.lines[line.id]) return undefined;
+    const lines = { ...root.lines };
+    delete lines[line.id];
+    return { ...root, lines };
+  }, { meta: sumsOf, turn: TURN_MS }), null);
+}
+
 /** Writes the end owed for a call in the place of its beginning, or under a key of this page when that one is
  *  held, the beginning being then a copy that counts nowhere, or when it is nowhere, was not cleared and is
  *  wanted all the same. Gives the line it leaves, or null when it leaves none. */
@@ -399,6 +430,15 @@ async function settled(id: string): Promise<Line | null> {
   const end = owed.get(id);
   if (!end) return null;
   const { line, how } = end;
+  // Refused until a clear covered it: it goes with that clear, as it would have had it landed.
+  if (refusedAt.has(id) && (await clearedSinceRefused(line, refusedAt.get(id)!))) {
+    await takeAway(line);
+    for (const some of [landed, tried, sent, refusedAt]) some.delete(id);
+    ended.add(id);
+    heldWrong();
+    if (owed.get(id) === end) owed.delete(id);
+    return null;
+  }
   let standing = await inPlace(line, how);
   const left = standing === null && (how.begun || (await wasCleared(line, how)));
   if (!left) standing ??= await put(line, "ended", how);
@@ -409,6 +449,7 @@ async function settled(id: string): Promise<Line | null> {
   if (!left) ended.add(id);
   tried.delete(id);
   sent.delete(id);
+  refusedAt.delete(id);
   // Another end may have been asked for meanwhile: that one is still to be written.
   if (owed.get(id) === end) owed.delete(id);
   return standing && standing.line;
@@ -443,20 +484,22 @@ export function settleOwed(queued = false): Promise<void> {
 }
 
 /** How long an end the storage would not take waits to be tried again on its own, while the page writes nothing
- *  else of Spending. Each try is a listing or two and the write of a key of up to 64 KB, on a link that has just
- *  failed: not oftener than a turn's page beats at its slowest. A page left open counts its call within that once
- *  the link is back, and one that comes back to the screen, or to the network, tries at once. */
+ *  else of Spending: not oftener than a turn's page beats at its slowest. A page left open counts its call within
+ *  that once the link is back, and one that comes back to the screen, or to the network, tries at once. Each of
+ *  these tries asks the storage one small listing first, once, and the end only if it is answered (`tryOwed`): an
+ *  end is a listing or two and the write of a key of up to 64 KB, each asked again by the storage's own rules when
+ *  it is lost, which on a link that is still cut would be a dozen calls for nothing. */
 const OWED_RETRY_MS = 20_000;
-/** How many times in a row the timer tries, for ten minutes: a storage, or a link, that refuses for longer is not
- *  coming back soon, and the page would go on asking for nothing. Its next write of Spending, its return to the
- *  network or the screen, and a reading of Spending still try. */
+/** How many times in a row the timer tries, twenty seconds apart, each try taking what it takes: a storage, or a
+ *  link, that refuses for longer is not coming back soon, and the page would go on asking for nothing. Its next
+ *  write of Spending, its return to the network or the screen, and a reading of Spending still try. */
 const OWED_TIMER_TRIES = 30;
 let retrying: ReturnType<typeof setTimeout> | null = null;
 let timerTries = 0;
 let listening = false;
 
-/** Tries what is owed again on a timer, while something is and for ten minutes at most since an end was last given
- *  up (`fresh`): a page that owes nothing keeps none. */
+/** Tries what is owed again on a timer, while something is and thirty times at most since an end was last given up
+ *  (`fresh`): a page that owes nothing keeps none. */
 function retryOwed(fresh = false): void {
   if (fresh) timerTries = 0;
   if (retrying !== null || owed.size === 0 || timerTries >= OWED_TIMER_TRIES) return;
@@ -464,8 +507,13 @@ function retryOwed(fresh = false): void {
   retrying = setTimeout(() => {
     retrying = null;
     timerTries++;
-    void settleOwed(true).then(() => retryOwed());
+    void tryOwed().then(() => retryOwed());
   }, OWED_RETRY_MS);
+}
+
+/** What is owed, tried again on its own: once the storage answers one call. */
+async function tryOwed(): Promise<void> {
+  if (await kv.answers()) await settleOwed(true);
 }
 
 /** What is owed is tried again as soon as the page has the network back, or is shown again. */
@@ -473,7 +521,7 @@ function listen(): void {
   if (listening) return;
   listening = true;
   const back = () => {
-    if (owed.size) void settleOwed(true);
+    if (owed.size) void tryOwed();
   };
   globalThis.addEventListener?.("online", back);
   globalThis.document?.addEventListener("visibilitychange", () => {
@@ -546,6 +594,7 @@ export async function end(line: Line, how: Ending = {}): Promise<Line | null> {
       void settleOwed();
       return standing;
     } catch {
+      if (!refusedAt.has(line.id)) refusedAt.set(line.id, await hostTime());
       if (attempt < END_TRIES) await pause(1_000 * attempt);
     }
   }

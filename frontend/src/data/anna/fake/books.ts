@@ -461,6 +461,11 @@ export class Books {
       if (root?.lines[id]) continue;
       const clear = its?.clear;
       if (!clear) {
+        if (this.goesWithAClear(writer, id)) {
+          const made = this.calls.get(id);
+          if (made) made.cleared = { by: writer, ended: true, order: this.order };
+          continue;
+        }
         this.wrong(`S1 ${short(id)} goes from ${key} by a write of ${writer.name} that clears nothing`);
         continue;
       }
@@ -494,6 +499,13 @@ export class Books {
       }
     }
     if (print(sumsOf(root)) !== print(this.store.peekMeta(key) ?? null)) this.wrong(`S3 the metadata of ${key}, as ${writer.name} writes it, are not what its lines add up to`);
+  }
+
+  /** Whether a page takes away the line of a call as it may: she asked to end it, and a clear noted after that covers
+   *  its day, as it would have taken it had the end landed before it. */
+  private goesWithAClear(writer: Writer, id: string): boolean {
+    return this.ending(id).ends.some(({ by, line, order: asked }) => by === writer
+      && this.noted.some(({ clears: { all, part }, order }) => order > asked && (all !== undefined || (part !== undefined && line.day < part.before))));
   }
 
   /** Whether a page puts down the line of a run that was never sent as it must: it took the turn over, whose page
@@ -624,6 +636,8 @@ export class Books {
     // Its own page puts it down again as it ends, unless it had.
     const { cleared } = call;
     if (cleared && (cleared.ended || !call.ends.some(({ how, order }) => !how.over && order > cleared.order))) return "cleared";
+    // Its end, refused, went with a clear noted after it.
+    if (call.ends.some(({ by }) => this.goesWithAClear(by, call.id))) return "cleared";
     return call.landed === null || cleared ? this.whyUnwritten(call, true) : null;
   }
 

@@ -172,6 +172,10 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
         if (outcome === "running" && server_at !== null && !everTaken.has(id)) wrong(`I1 ${id.slice(0, 4)}, under way, went from ${key} by a clear of ${page.name}`);
         cleared.add(id);
         gone.add(`${key} ${id}`);
+      } else if (goesWithAClear(page, id)) {
+        // Its end, owed, goes with a clear noted since that covers it, as it would have had it landed before it.
+        cleared.add(id);
+        gone.add(`${key} ${id}`);
       } else wrong(`I1 ${id.slice(0, 4)} went from ${key} by a write of ${page.name}`);
     }
     if (!root) return;
@@ -258,6 +262,12 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
   const asks = prng(seed ^ 0x2545f491);
 
   const called: Called[] = [];
+  /** The ends each page asked for, by page and call, and how many clears were noted by then. */
+  const endsAsked = new Map<string, { line: Line; at: number }[]>();
+  /** Whether a page may take away the line of a call, or leave it nowhere: she asked to end it, and a clear noted after
+   *  that covers its day, as it would have taken it had the end landed before it. */
+  const goesWithAClear = (page: Actor, id: string) => endsAsked.get(`${page.name} ${id}`)
+    ?.some(({ line, at }) => noted.slice(at).some(({ all, part }) => all !== undefined || (part !== undefined && line.day < part.before))) ?? false;
   const forgotten: { id: string; key: string }[] = [];
   const claimed: { id: string; key: string; card: string }[] = [];
   const hex = () => Array.from({ length: 32 }, () => Math.floor(ids() * 16).toString(16)).join("");
@@ -286,6 +296,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const cost = outcome === "refused" ? { cost: 0, cost_source: "none" as const } : priced ? { cost: between(1, 900) * 0.0295 } : {};
     const last = over(line, { usage_raw, outcome, ...(priced ? {} : UNPRICED), ...cost });
     if (ifBegun) call.ifBegun.push(page);
+    endsAsked.set(`${page.name} ${call.id}`, [...(endsAsked.get(`${page.name} ${call.id}`) ?? []), { line: last, at: noted.length }]);
     run(page, () => page.spend.end(last, { over: elsewhere, first, begun: ifBegun }));
     const [at, faults] = [Date.now(), page.faults];
     later(KEPT_BY, "kept by then", () => {
@@ -554,7 +565,7 @@ export async function spendStorm(seed: number, trace: (said: string) => void = (
     const here = at(call.id).map(({ key, root }) => ({ key, line: root.lines[call.id] }));
     const short = call.id.slice(0, 4);
     if (!here.length) {
-      if (cleared.has(call.id)) continue;
+      if (cleared.has(call.id) || call.ends.some((page) => goesWithAClear(page, call.id))) continue;
       if (leftSo(call)) continue;
       if (firstLanded.has(call.id) || wanted(call) || alive(call.by)) wrong(`I1 ${short} is nowhere`);
       continue;

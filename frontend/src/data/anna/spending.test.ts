@@ -1111,6 +1111,27 @@ describe("what a conversation has cost, at the end of a turn", () => {
     expect(await carried(a, id)).toBeNull();
   });
 
+  test("goes once this page takes away the line of its call whose end a clear made elsewhere covered", async () => {
+    const { store, a, id } = await scene();
+    await ask(a, id);
+    store.model.queue("run", words(10, { every: 300 }));
+    await send(a, id);
+    // The storage answers nothing as the reply ends, for long enough that its line is given up.
+    await until(() => store.model.runs.length > 0 && store.now() >= store.model.runs[0].at + 200 + 7 * 300);
+    const back = Date.now() + 15 * SECOND;
+    a.before = (call) => {
+      if (Date.now() < back) a.host.failNext(call, "transport");
+    };
+    await until(() => Date.now() >= back && ended(store, id)());
+    expect(await carried(a, id)).toMatchObject({ calls: 1 });
+    expect(await settled((await windowOn(store)).spending.clear({ dryRun: false }))).toMatchObject({ deleted: 0 });
+    await vi.advanceTimersByTimeAsync(30 * SECOND);
+    expect(await linesOf(store)).toEqual([]);
+    await reply(store, a, id);
+    const spent = await carried(a, id);
+    expect(spent === null || spent.calls === 1, JSON.stringify(spent)).toBe(true);
+  });
+
   test("goes once this page begins the key of another day: a clear elsewhere of the key it wrote before is heard there alone", async () => {
     const { store, a, id } = await scene();
     await ask(a, id);

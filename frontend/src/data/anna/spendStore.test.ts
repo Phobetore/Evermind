@@ -699,7 +699,7 @@ describe("answers lost and a storage that fails", () => {
     expect(await written()).toBe("whole");
   });
 
-  test("an end refused for ten minutes is tried on a timer no more, but still as the page comes back", async () => {
+  test("an end refused thirty times on the timer, twenty seconds apart, is tried on it no more, but still as the page comes back", async () => {
     const online = new EventTarget();
     const { page, written } = await owing({ online });
     let down = true;
@@ -715,6 +715,78 @@ describe("answers lost and a storage that fails", () => {
     online.dispatchEvent(new Event("online"));
     await pass(2_000);
     expect(await written()).toBe("whole");
+  });
+
+  test("an end owed goes with a clear made elsewhere after its call ended, as it would have had it landed", async () => {
+    const { store, page, written } = await owing();
+    await pass(10_000);
+    const other = await openPage(store);
+    // Its call ended nine seconds after it began, at the start.
+    expect(Date.now()).toBeGreaterThan(START + 9_000);
+    await other.spend.clear(null);
+    expect(await written()).toBe("running");
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1")).toEqual([]);
+    expect(page.spend.owes()).toBe(false);
+    await pass(2 * HOUR);
+    expect(await counted(store)).toBe(0);
+  });
+
+  test("but an end owed of a call still under way as that clear was made stays, and counts", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await settled();
+    await (await openPage(store)).spend.clear(null);
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    vi.setSystemTime(Date.parse(over(line).ended_at!));
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    expect(page.spend.owes()).toBe(true);
+    down = false;
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1")[0].outcome).toBe("whole");
+    expect(await counted(store)).toBe(1);
+  });
+
+  test("nor does one go with a clear of the days before its own, made since, though everything was cleared before it ended", async () => {
+    slowClock();
+    const store = new FakeStore();
+    const page = await openPage(store);
+    const line = begun("a1");
+    await page.spend.begin(line);
+    await settled();
+    const other = await openPage(store);
+    await other.spend.clear(null);
+    let down = true;
+    page.before = (call) => {
+      if (down) page.host.failNext(call, "transport");
+    };
+    vi.setSystemTime(Date.parse(over(line).ended_at!));
+    let ending: Promise<Line | null> | null = page.spend.end(over(line));
+    void ending.then(() => (ending = null));
+    while (ending) await pass(1_000);
+    await other.spend.clear(line.day);
+    down = false;
+    await pass(25_000);
+    expect(lineIn(await kept(store), "a1")[0].outcome).toBe("whole");
+  });
+
+  test.each(["timer", "online"] as const)("a try of the %s on a link still cut is one call of the storage, which nothing answers", async (by) => {
+    const online = new EventTarget();
+    const { page } = await owing({ online });
+    page.before = (call) => page.host.failNext(call, "transport");
+    await pass(5_000);
+    const calls = page.calls.length;
+    if (by === "online") online.dispatchEvent(new Event("online"));
+    await pass(by === "online" ? 2_000 : 16_000);
+    expect(page.calls.length - calls).toBe(1);
   });
 
   test("a page that owes no end keeps no timer for it", async () => {

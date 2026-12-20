@@ -451,6 +451,18 @@ async function rawListed(key: string, gone?: () => boolean): Promise<Listed | nu
   return item ? { ...item, metadata: item.metadata ?? {} } : null;
 }
 
+/** Whether the storage answers one small listing, asked once and never again whatever comes of it: for what would ask
+ *  it a great deal more only once it does. */
+export async function answers(): Promise<boolean> {
+  try {
+    await opened();
+    await sent((s) => s.list({ prefix: "meta/", limit: 1 }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The line of the listing for this exact key. */
 export async function listed(key: string, asking?: Asking): Promise<Listed | null> {
   return asked(async (gone) => {
