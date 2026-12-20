@@ -72,7 +72,7 @@ LINE_MAX = min(MESSAGE_WRITTEN_MAX, STORED_MAX)
 PLAIN_MAX = 4 * VALUE_MAX
 # The three others are long by their texts. What is outside them, the lists, the numbers and the commas,
 # takes a reader many times what it weighs, a list of two bytes some sixty: it is bounded apart. A message
-# names as many versions as fit in MESSAGE_MAX, and marks each: less than this, if every one was cut. So
+# names as many versions as fit in MESSAGE_MAX, and marks each: less than this, with every mark there is. So
 # for the corrections of a fact. A card has 156 bytes of it for each entry of its lorebook, which is there
 # as it is and as its file gave it: this is 26,800 entries, where that edition has no bound.
 OUTSIDE_MAX = {"message": PLAIN_MAX, "fact": PLAIN_MAX, "character": 4 * PLAIN_MAX}

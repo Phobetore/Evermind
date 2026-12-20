@@ -640,7 +640,7 @@ def test_no_line_that_edition_can_write_is_past_the_bounds():
             {**of_kind("summary")[0], "summary": whole, "own": whole}):
         assert line["kind"] not in ex.OUTSIDE_MAX and sized(line)[0] < ex.PLAIN_MAX
 
-    # A message whose every version is kept apart, as many as its root can name, each cut at its ceiling.
+    # A message whose every version is kept apart, as many as its root can name, with all the marks there are.
     many = 0
     while True:
         root = {"variants": [""] * (many + 1000), "away": {"00000012-0123456789ab": [*range(many + 1000)]}}
@@ -650,9 +650,10 @@ def test_no_line_that_edition_can_write_is_past_the_bounds():
     assert many > 20_000
     each = [str(n) for n in range(many)]
     cut = {"length": "medium", "mode": "unsent", "model_id": "a model", "thought": False}
+    stopped = {"model_id": "a model", "sent": "words"}
     message = {**of_kind("message")[2], "variants": ["a"] * many, "meta": {
         **of_kind("message")[2]["meta"], "interrupted": [*range(many)], "ceiling": dict.fromkeys(each, 100_000),
-        "cut": dict.fromkeys(each, cut)}}
+        "cut": dict.fromkeys(each, cut), "repeated": dict.fromkeys(each, stopped)}}
     assert sized(message)[1] < ex.OUTSIDE_MAX["message"]
     # A card: what the page says of its lorebook, twice in it.
     entry = {**of_kind("character")[0]["lore_entries"][1], "origin": 26_000, "insertion_order": 26_000}
