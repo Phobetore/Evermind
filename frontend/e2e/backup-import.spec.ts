@@ -329,6 +329,12 @@ const rich: ImportPreview = {
   settings_taken: { global_instructions: 1, default_persona: 1 }, bytes: 1,
 };
 
+const same = { new: 0, same: 1234, copies: 0 };
+const cameBefore: ImportPreview = {
+  ...rich, characters: same, personas: same, conversations: same, ways: same, messages: 0, facts: 0, images: 0, images_missing: 0,
+  incomplete: { characters: { count: 0, named: [] }, conversations: { count: 0, named: [] } }, played_as: null, settings_taken: {},
+};
+
 for (const locale of ["en", "fr", "de", "es"] as const) {
   test(`each of its steps fits a small phone, with the largest text too, and has its words, in ${locale}`, async ({ page }, info) => {
     test.skip(info.project.name !== "phone", "a phone's widths");
@@ -356,6 +362,7 @@ for (const locale of ["en", "fr", "de", "es"] as const) {
     for (const [step, how, said] of [
       ["checking", { state: "checking" }, "settings.import.checking"],
       ["ready", { state: "ready", preview: rich }, "settings.import.ready"],
+      ["nothing to add", { state: "ready", preview: cameBefore }, "settings.import.nothing"],
       ["writing", { state: "writing" }, "settings.import.writing"],
       ["done", { state: "done", done: { id: "i1", exported_at: "", imported_at: "", counts: { characters: 31, personas: 2, conversations: 1234, ways: 3, messages: 60_000, facts: 1234, images: 40 } } }, "settings.import.done"],
       ["given up", { state: "cancelled" }, "settings.import.cancelled"],
