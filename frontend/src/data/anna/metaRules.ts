@@ -1,13 +1,14 @@
 /** Spending read from what the keys of its days add up to (DayMeta), which a listing gives with no value
  *  read. The sums are those of spendingRules.ts, made of the same tallies: a period read from the keys
  *  is the one all their lines would make. */
-import type { Spending, SpendingDetailOfCard, SpendingDetailOfModel, SpendingDetailOfUse, SpentTotal } from "@/types";
+import type { Spending, SpendingDetail, SpentTotal } from "@/types";
+import type { Cut } from "../types";
 import type { Exact } from "./amounts";
 import {
-  detailOfTallies, isLeft, isReply, sinceOf, staleOf, summaryOfTallies, tallyOf, totalOfTallies,
-  type Period, type Since, type Tally, type Things, type TotalAsked,
+  detailOfTallies, growthOfDays, isLeft, sinceOf, staleOf, summaryOfTallies, tallyOf, totalOfTallies,
+  type Growth, type Period, type Since, type Tally, type Things, type TotalAsked,
 } from "./spendingRules";
-import { DRAFTS, ENERGY, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall } from "./spendLines";
+import { DRAFTS, ENERGY, IN_GROUP, IN_RUNNING, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall } from "./spendLines";
 
 /** The host's time and this device's, in milliseconds, told once for one reading of Spending. The host's
  *  is null when it could not be: no line it dated is then called old. */
@@ -32,10 +33,10 @@ function namesIn({ ids, names }: DayMeta): (model: number, card: number, convers
 }
 
 function tallyOfGroup(day: string, named: ReturnType<typeof namesIn>, group: GroupOfCalls): Tally {
-  const [state, use, model, card, conversation, draft, calls, retried, tokens_in, tokens_out, tokens_reasoning, cost, reported, estimated, last, rests = [0, 0, 0]] = group;
+  const [state, use, model, card, conversation, draft, measured, calls, retried, tokens_in, tokens_out, tokens_reasoning, cost, reported, estimated, last, rests = [0, 0, 0]] = group;
   const exact = (sum: number, n: 0 | 1 | 2): Exact => [sum, rests[n]];
   return {
-    day, use: USES[use], state: STATES[state], ...named(model, card, conversation, draft), draft: draft > 0,
+    day, use: USES[use], state: STATES[state], ...named(model, card, conversation, draft), draft: draft > 0, measured: measured > 0,
     calls, retried, tokens_in, tokens_out, tokens_reasoning, cost: exact(cost, 0), reported: exact(reported, 1), estimated: exact(estimated, 2), last,
   };
 }
@@ -80,8 +81,11 @@ function latestNamed(metas: readonly DayMeta[], idOf: (named: Named) => string |
   const latest = new Map<string, { at: string; names: Named }>();
   for (const meta of metas) {
     const named = namesIn(meta);
+    const called = (call: readonly unknown[], at: { model: number; card: number; conversation: number }) =>
+      named(call[at.model] as number, call[at.card] as number, call[at.conversation] as number, 0);
     for (const [at, names] of [
-      ...meta.g.map((g) => [g[14], named(g[2], g[3], g[4], 0)] as const), ...meta.running.map((r) => [r[1], named(r[6], r[7], r[8], 0)] as const),
+      ...meta.g.map((group) => [group[IN_GROUP.last], called(group, IN_GROUP)] as const),
+      ...meta.running.map((call) => [call[IN_RUNNING.started_at], called(call, IN_RUNNING)] as const),
     ]) {
       const id = idOf(names);
       const known = id === null ? undefined : latest.get(id);
@@ -110,20 +114,15 @@ export function sinceFromMeta(metas: readonly DayMeta[], noted: string | null, n
   return { ...since, day: metas.reduce((least, { day, oldest }) => (oldest !== null && day < least ? day : least), since.day) };
 }
 
-/** Whether these keys have a call of a model, or of a conversation. */
-export const isNamed = ({ ids, g, running }: DayMeta, what: "model" | "conversation", id: string): boolean =>
-  g.some((group) => ids[group[what === "model" ? 2 : 4]] === id) || running.some((call) => ids[call[what === "model" ? 6 : 8]] === id);
-
-/** The most whole replies of a model whose cost is known that a key can hold: those cut short and those that
- *  failed are added up with them. */
-export const repliesIn = ({ ids, g }: DayMeta, model: string): number => g.reduce((all, group) =>
-  (ids[group[2]] === model && isReply({ use: USES[group[1]] }) && ["paid", "free"].includes(STATES[group[0]]) ? all + group[6] : all), 0);
+/** How many whole replies of a model whose cost is known a key holds. */
+export const repliesIn = ({ ids, g }: DayMeta, model: string): number =>
+  g.reduce((all, group) => (group[IN_GROUP.measured] && ids[group[IN_GROUP.model]] === model ? all + group[IN_GROUP.calls] : all), 0);
 
 /** The calls of a conversation these keys have under way, and those left so for too long, which a total counts as
  *  stopped. */
 export function underWay(metas: readonly DayMeta[], conversation: string, clocks: Clocks): { running: string[]; left: string[] } {
   const ended = endedOf(metas);
-  const its = metas.flatMap(({ ids, running }) => running.filter((call) => ids[call[8]] === conversation && !ended.has(call[0])));
+  const its = metas.flatMap(({ ids, running }) => running.filter((call) => ids[call[IN_RUNNING.conversation]] === conversation && !ended.has(call[0])));
   const [running, left] = [false, true].map((old) =>
     its.filter(([, started_at, server_at]) => isLeft({ started_at, server_at }, clocks.server, clocks.device) === old).map(([id]) => id));
   return { running, left };
@@ -136,7 +135,7 @@ export function goingFromMeta(metas: readonly DayMeta[], before: string | null, 
   const left = going.flatMap(({ running }) => running)
     .filter(([id, started_at, server_at]) => !ended.has(id) && isLeft({ started_at, server_at }, clocks.server, clocks.device));
   const began = [...going.flatMap(({ first, last }) => [first, last]), ...left.map(([, started_at]) => started_at)].filter((at) => at !== null).sort();
-  return { calls: going.reduce((all, { g }) => g.reduce((some, group) => some + group[6], all), left.length), first: began[0] ?? null, last: began.at(-1) ?? null };
+  return { calls: going.reduce((all, { g }) => g.reduce((some, group) => some + group[IN_GROUP.calls], all), left.length), first: began[0] ?? null, last: began.at(-1) ?? null };
 }
 
 /** What exists today besides the models, which the keys themselves say. */
@@ -150,10 +149,14 @@ export const summaryFromMeta = (
 export const totalFromMeta = (metas: readonly DayMeta[], asked: TotalAsked, clocks: Clocks): SpentTotal =>
   totalOfTallies(talliesIn(metas, clocks), asked);
 
-/** A model, a character or a use opened. A conversation is opened from its lines (detailOf). `replies`: for
- *  a model, lines that hold its last hundred whole replies. */
+/** How what a reply costs has grown in a conversation (growthOfDays). */
+export const growthFromMeta = (
+  metas: readonly DayMeta[], conversation: string, period: Period, clocks: Clocks, read: (day: string) => Promise<readonly Line[]>,
+): Promise<Growth> => growthOfDays(talliesIn(metas, clocks), conversation, period, read);
+
+/** A line opened. `besides`: what no sum says. */
 export const detailFromMeta = (
-  metas: readonly DayMeta[], alive: Alive, cut: "model" | "card" | "use", key: string, period: Period, clocks: Clocks,
-  listed?: number, replies?: readonly Line[],
-): SpendingDetailOfModel | SpendingDetailOfCard | SpendingDetailOfUse | null =>
-  detailOfTallies(talliesIn(metas, clocks), { ...alive, models: modelsServed(metas) }, cut, key, period, listed, replies);
+  metas: readonly DayMeta[], alive: Alive, cut: Cut, key: string, period: Period, clocks: Clocks,
+  listed?: number, besides?: Parameters<typeof detailOfTallies>[6],
+): SpendingDetail | null =>
+  detailOfTallies(talliesIn(metas, clocks), { ...alive, models: modelsServed(metas) }, cut, key, period, listed, besides);

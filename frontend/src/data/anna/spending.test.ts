@@ -223,16 +223,25 @@ describe("a line opened", () => {
     }
   });
 
-  test("reads a conversation's calls in the days that name it alone, and nothing at all of a card's or a use's", async () => {
+  test("reads a conversation's calls on the days where its first and its last tenth end alone, and nothing at all of a card's or a use's", async () => {
     const { store, a, id } = await scene();
-    const own = { conversation_id: id };
-    await seeded(store, [call("2026-12-01"), call("2026-12-02", own), call("2026-12-03"), call("2026-12-04", own), call("2026-12-05", { started_at: "2026-12-05T08:00:00.000+00:00" })]);
+    const days = Array.from({ length: 12 }, (_, n) => `2026-11-${String(n + 10)}`);
+    // Ten replies a day, then fifty calls of another, which fill a key of their own.
+    const lines = days.flatMap((day, n) => [
+      ...Array.from({ length: 10 }, (_, i) => call(day, { conversation_id: id, cost: 1 + n, started_at: `${day}T12:${10 + i}:00.000+00:00` })),
+      ...Array.from({ length: 90 }, () => call(day, { purpose: "pen" })),
+    ]);
+    await seeded(store, lines);
     a.calls.length = 0;
-    await settled(a.spending.detail({ from: "2026-12-03", to: TODAY, cut: "conversation", key: id }));
-    expect(under(a, "spend/")).toEqual(["list spend/2026-12-", "list spend/", "get spend/2026-12-04/seed0"]);
+    const found = await settled(a.spending.detail({ from: "2026-11-01", to: "2026-11-30", cut: "conversation", key: id }));
+    expect(found).toMatchObject({ calls: 120, cost: 780, growth: { first: 1.166667, last: 11.833333 } });
+    expect(under(a, "spend/")).toEqual(["list spend/2026-11-", "list spend/", "get spend/2026-11-11/seed0", "get spend/2026-11-20/seed0"]);
     a.calls.length = 0;
-    await settled(a.spending.detail({ from: "2026-12-03", to: TODAY, cut: "use", key: "reply" }));
-    await settled(a.spending.detail({ from: "2026-12-03", to: TODAY, cut: "card", key: "card-1" }));
+    expect(await settled(a.spending.detail({ from: "2026-11-12", to: "2026-11-12", cut: "conversation", key: id }))).toMatchObject({ calls: 10, growth: { first: 3, last: 3 } });
+    expect(under(a, "spend/").filter((each) => each.startsWith("get"))).toEqual(["get spend/2026-11-12/seed0"]);
+    a.calls.length = 0;
+    await settled(a.spending.detail({ from: "2026-11-01", to: TODAY, cut: "use", key: "reply" }));
+    await settled(a.spending.detail({ from: "2026-11-01", to: TODAY, cut: "card", key: "card-1" }));
     expect(under(a, "spend/").filter((each) => each.startsWith("get"))).toEqual([]);
   });
 
@@ -266,7 +275,7 @@ describe("a line opened", () => {
     expect(under(a, "spend/").filter((each) => each.startsWith("list"))).toEqual(
       ["list spend/2026-12-", "list spend/", "list spend/2026-11-", "list spend/2026-10-"]);
     expect(under(a, "spend/2").filter((each) => each.startsWith("get")).sort()).toEqual(
-      ["get spend/2026-10-11/seed0", "get spend/2026-10-12/seed0", "get spend/2026-12-01/seed0", "get spend/2026-12-03/seed0"]);
+      ["get spend/2026-10-11/seed0", "get spend/2026-10-12/seed0", "get spend/2026-12-03/seed0"]);
     // Opened over days long gone, they are the same.
     expect(await settled(a.spending.detail({ from: "2026-08-01", to: "2026-08-31", cut: "model", key: "model-1" }))).toMatchObject({ calls: 60, per100: { n: 100, cost: 190 } });
     // Under twenty, nothing is measured, and no month before the first call is looked in.

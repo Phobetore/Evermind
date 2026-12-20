@@ -96,20 +96,27 @@ export const DRAFTS = ["no draft", null, "character", "scenario"] as const satis
 type Place = number;
 
 /** Calls alike in all that a sum tells apart: how they count, their use, their model, their card, their
- *  conversation and whether they wrote a card not saved yet, then what they add up to. The amounts: what
+ *  conversation, whether they wrote a card not saved yet and whether they are whole replies whose cost is
+ *  known, which a hundred replies are measured on; then what they add up to. The amounts: what
  *  they cost, and of it what the host said and what rests on counts that are estimated; after them, when
  *  any of the three has one, the rest its number leaves out (amounts.ts). */
 export type GroupOfCalls = [
-  state: number, use: number, model: Place, card: Place, conversation: Place, draft: number,
+  state: number, use: number, model: Place, card: Place, conversation: Place, draft: number, measured: number,
   calls: number, retried: number, tokens_in: number, tokens_out: number, tokens_reasoning: number,
   cost: number, reported: number, estimated: number, last: string, rests?: [cost: number, reported: number, estimated: number],
 ];
+
+/** Where in a group is what is read of it alone. */
+export const IN_GROUP = { model: 2, card: 3, conversation: 4, measured: 6, calls: 7, last: 15 } as const;
 
 /** A call still running: what reading it as stopped takes, once it is old. */
 export type RunningCall = [
   id: string, started_at: string, server_at: string | null, tokens_in: number, price_in: number | null,
   use: number, model: Place, card: Place, conversation: Place, draft: number, retried: number,
 ];
+
+/** The same, in a call still running. */
+export const IN_RUNNING = { started_at: 1, model: 6, card: 7, conversation: 8 } as const;
 
 /** What the lines of a key add up to, written with them as the key's metadata, which a listing gives
  *  back without a value being read: a period is read by a listing a month. */

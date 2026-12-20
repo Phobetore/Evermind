@@ -14,7 +14,7 @@ import { endedOf, type Clocks } from "./metaRules";
 import { keys } from "./schema";
 import { claimOf, clearOf, dayOf, daysAfter, forgetOf, isLeft, staleOf, tallyOf, type Things } from "./spendingRules";
 import {
-  DAY_MOST, DRAFTS, fitted, LINE_MAX, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall,
+  DAY_MOST, DRAFTS, fitted, IN_GROUP, LINE_MAX, STATES, USES, type DayMeta, type DayRoot, type GroupOfCalls, type Line, type RunningCall,
 } from "./spendLines";
 
 /** An instant as a line writes it, and a server its rows. */
@@ -81,7 +81,7 @@ export function sumsOf({ day, lines, taken }: DayRoot): DayMeta {
     }
     meta.first ??= line.started_at;
     meta.last = line.started_at;
-    const of = [STATES.indexOf(tally.state), use, ...things, draft];
+    const of = [STATES.indexOf(tally.state), use, ...things, draft, tally.measured ? 1 : 0];
     const group = groups.get(of.join()) ?? { of, calls: [0, 0, 0, 0, 0], cost: new Sum(), reported: new Sum(), estimated: new Sum(), last: "" };
     groups.set(of.join(), group);
     group.calls = [tally.calls, tally.retried, tally.tokens_in, tally.tokens_out, tally.tokens_reasoning].map((more, n) => group.calls[n] + more);
@@ -316,7 +316,7 @@ async function keyOf(line: Line): Promise<{ key: string; running: boolean } | nu
   if (taken) return { key: taken.key, running: false };
   const running = tried.has(line.id) ? undefined : listed.find(({ meta }) => meta.running.some(([id]) => id === line.id));
   if (running) return { key: running.key, running: true };
-  const may = listed.filter(({ meta }) => meta.g.some(([, , , , conversation]) => (meta.ids[conversation] ?? null) === line.conversation_id));
+  const may = listed.filter(({ meta }) => meta.g.some((group) => (meta.ids[group[IN_GROUP.conversation]] ?? null) === line.conversation_id));
   const roots = await readDays(may);
   const root = roots.find(({ lines }) => line.id in lines && lines[line.id].outcome !== "running");
   return root ? { key: keys.spendDay(root.day, root.w), running: false } : null;
@@ -531,7 +531,7 @@ async function clearKey(day: Found, ended: ReadonlySet<string>, { server, device
     const left = running.filter(([, started_at, server_at]) => isLeft({ started_at, server_at }, server, device));
     const calls = left.length < running.length ? await orNone(clearLines(key, ended, { server, device }), null) : null;
     if (calls !== null) return calls;
-    if (await kv.remove(key, { ifMatch: etag, turn: TURN_MS })) return meta?.g.reduce((all, group) => all + group[6], left.length) ?? 0;
+    if (await kv.remove(key, { ifMatch: etag, turn: TURN_MS })) return meta?.g.reduce((all, group) => all + group[IN_GROUP.calls], left.length) ?? 0;
   }
   return 0;
 }

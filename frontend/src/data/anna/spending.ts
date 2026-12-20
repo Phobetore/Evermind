@@ -1,6 +1,7 @@
 /** Spending, as the interface asks for it, in Energy: sums read from what the keys of its days add up to
  *  (metaRules.ts), which a listing a month gives. Calls are read one by one only for what their sums cannot
- *  say: what a hundred replies cost, how a conversation's have grown, and the file. What this page has just
+ *  say: the last hundred replies of a model, the days where the first and the last tenth of a conversation's
+ *  end, and the file. What this page has just
  *  ended is waited for a while before anything is read, or the calls made last would be missing from it. */
 import type { SpendingDetail } from "@/types";
 import type { DataSource } from "../contract";
@@ -9,9 +10,9 @@ import type { Cut } from "../types";
 import { isId, textField } from "./characters";
 import { lengthWithin } from "./input";
 import * as kv from "./kv";
-import { cardsThere, detailFromMeta, goingFromMeta, isNamed, linesIn, modelsServed, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta, underWay } from "./metaRules";
+import { cardsThere, detailFromMeta, goingFromMeta, growthFromMeta, linesIn, repliesIn, sinceFromMeta, summaryFromMeta, totalFromMeta, underWay } from "./metaRules";
 import { keys } from "./schema";
-import { csvOf, dayOf, daysAfter, daysBefore, detailOf, isMeasured, MEASURED_OVER, periodOf, type Things } from "./spendingRules";
+import { csvOf, dayOf, daysAfter, daysBefore, isMeasured, MEASURED_OVER, periodOf, type Things } from "./spendingRules";
 import type { Line } from "./spendLines";
 import * as store from "./spendStore";
 import { holding, letGo, written } from "./spentHere";
@@ -109,13 +110,13 @@ async function detailAsked(cut: Cut, key: string, first: string | null, last: st
   ]);
   const alive = { characters: cardsThere(metas, cards), conversations };
   const period = periodOf(first, last, since);
-  if (cut === "conversation") {
-    const [from, to] = period.covers;
-    const its = days.filter(({ meta }) => meta.day >= from && meta.day <= to && isNamed(meta, cut, key));
-    return detailOf(linesIn(await store.readDays(its), clocks), { ...alive, models: modelsServed(metas) }, cut, key, period);
-  }
-  const replies = cut === "model" && metas.some((meta) => isNamed(meta, cut, key)) ? await lastReplies(key, days, start, oldest) : [];
-  return detailFromMeta(metas, alive, cut, key, period, clocks, undefined, replies);
+  const opened = (besides = {}) => detailFromMeta(metas, alive, cut, key, period, clocks, undefined, besides);
+  const found = opened();
+  if (!found) return null;
+  if (cut === "model") return opened({ replies: await lastReplies(key, days, start, oldest) });
+  if (cut !== "conversation") return found;
+  const on = async (day: string) => linesIn(await store.readDays(days.filter(({ meta }) => meta.day === day && meta.ids.includes(key))), clocks);
+  return { ...found, growth: await growthFromMeta(metas, key, period, clocks, on) } as SpendingDetail;
 }
 
 export const spending: Source = {

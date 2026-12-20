@@ -3,7 +3,7 @@ import type { SpendingDetail } from "@/types";
 import { FakeHost, FakeStore } from "./fake/store";
 import { begun, instant, kept, openPage, over, type Page } from "./fake/spendPage";
 import { prng } from "./fake/storm";
-import { detailFromMeta, linesIn, modelsServed, sinceFromMeta, summaryFromMeta, totalFromMeta, type Clocks } from "./metaRules";
+import { detailFromMeta, growthFromMeta, linesIn, modelsServed, sinceFromMeta, summaryFromMeta, totalFromMeta, type Clocks } from "./metaRules";
 import { detailOf, periodOf, sinceOf, summaryOf, totalOf, type Things } from "./spendingRules";
 import { DAY_MOST, fitted, LINE_MAX, NAME_MAX, USAGE_RAW_MAX, type DayRoot, type Line } from "./spendLines";
 import { sumsOf } from "./spendStore";
@@ -1359,15 +1359,18 @@ describe("what is read", () => {
       over(begun("3", { started_at: at(3), ...draft }), { cost: 0.31, cost_source: "reported" }),
       begun("4", { started_at: at(0), ...draft, server_at: "2026-12-05T10:00:00.000000", card_kind: null }),
       over(begun("5", { started_at: at(4), conversation_id: null, card_id: null, purpose: "consolidation" }), { cost: null, cost_source: "none" }),
+      over(begun("6", { started_at: at(5), conversation_id: "same", card_id: "same", conversation_title: "At the sea", card_name: "Serana, older" }), { outcome: "stopped" }),
     ];
     expect(sumsOf({ day: "2026-12-05", w: "0", lines: Object.fromEntries(lines.map((line) => [line.id, line])), taken: ["2"] })).toEqual({
-      v: 1, day: "2026-12-05", first: at(1), last: at(4), oldest: at(0),
+      v: 1, day: "2026-12-05", first: at(1), last: at(5), oldest: at(0),
       ids: ["model-1", "job-1", "same", "same"],
       names: [[0, "Aurore", null], [2, "Serana, older", "character"], [3, "At the sea", "Serana, older"]],
       g: [
-        [0, 0, 0, 2, 3, 0, 2, 1, 2_000, 200, 40, 0.1 + 0.2, 0, 0.2, at(2), [-2.7755575615628914e-17, 0, 0]],
-        [0, 5, 0, -1, -1, 3, 1, 0, 1_000, 100, 0, 0.31, 0.31, 0, at(3)],
-        [2, 4, 0, -1, -1, 0, 1, 0, 1_000, 100, 0, 0, 0, 0, at(4)],
+        [0, 0, 0, 2, 3, 0, 1, 2, 1, 2_000, 200, 40, 0.1 + 0.2, 0, 0.2, at(2), [-2.7755575615628914e-17, 0, 0]],
+        [0, 5, 0, -1, -1, 3, 0, 1, 0, 1_000, 100, 0, 0.31, 0.31, 0, at(3)],
+        [2, 4, 0, -1, -1, 0, 0, 1, 0, 1_000, 100, 0, 0, 0, 0, at(4)],
+        // A reply cut off is a group of its own: a hundred replies are measured on whole ones.
+        [0, 0, 0, 2, 3, 0, 0, 1, 0, 1_000, 100, 0, 0.25, 0, 0, at(5)],
       ],
       running: [["4", at(0), "2026-12-05T10:00:00.000000", 1_000, 250, 5, 0, -1, -1, 1, 0]],
       taken: ["2"], jobs: [1],
@@ -1492,6 +1495,66 @@ describe("the sums of the keys", () => {
     return [{ path, by: Infinity }];
   }
 
+  /** A conversation opened from the sums of its days, and how many days were read for it. */
+  async function opened(roots: DayRoot[], key: string, period: ReturnType<typeof periodOf>, clocks: Clocks) {
+    const metas = roots.map((root) => JSON.parse(JSON.stringify(sumsOf(root))));
+    const days: string[] = [];
+    const growth = await growthFromMeta(metas, key, period, clocks, async (day) => {
+      days.push(day);
+      return linesIn(roots.filter((root) => root.day === day).reverse(), clocks);
+    });
+    return { found: detailFromMeta(metas, ALIVE, "conversation", key, period, clocks, undefined, { growth }), days };
+  }
+  const from = (roots: DayRoot[], key: string, period: ReturnType<typeof periodOf>, clocks: Clocks) =>
+    detailOf(linesIn(roots, clocks), { ...ALIVE, models: modelsServed(roots.map(sumsOf)) }, "conversation", key, period);
+
+  test("a conversation opened from the sums of its days is the one its lines make, two of those days read at most", LONG, async () => {
+    const differ: { path: string; by: number }[] = [];
+    let [grown, most] = [0, 0];
+    for (let seed = 1; seed <= 200; seed++) {
+      const roots = drawn(seed);
+      const clocks = seed % 5 ? { server: NOW, device: NOW } : { server: null, device: NOW };
+      const period = periodOf([null, "2026-11-06", "2026-10-30"][seed % 3], "2026-12-05", SINCE);
+      for (const key of ["convo-0", "convo-1", "nobody"]) {
+        const { found, days } = await opened(roots, key, period, clocks);
+        const made = from(roots, key, period, clocks);
+        differ.push(...apart(found, made));
+        if (made && "growth" in made && made.growth) grown++;
+        most = Math.max(most, days.length);
+      }
+    }
+    expect(differ).toEqual([]);
+    expect(grown).toBeGreaterThan(50);
+    expect(most).toBe(2);
+  });
+
+  test.each<[replies: number[], read: number[]]>([
+    // Under ten replies nothing has grown; a tenth that ends where a day does is in its sums.
+    [[9], []], [[10], [0]], [[4, 5], []], [[1, 8, 1], []], [[5, 6], [0, 1]], [[11], [0]], [[2, 9], [1]],
+    [[10, 81, 10], [1]], [[11, 80, 10], []], [[40, 61], [0, 1]], [[3, 3, 3, 3, 80, 4, 5], [3, 4]], [[6, 0, 6, 0, 77, 12], [2, 5]],
+  ])("with %j replies on its days, the days read are %j, and only whole ones that were paid for count", async (replies, read) => {
+    const days = replies.map((_, n) => `2026-11-${String(n + 1).padStart(2, "0")}`);
+    let made = 0;
+    const roots = days.flatMap((day, n) => {
+      const at = (i: number) => `${day}T${String(8 + Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}:00.000+00:00`;
+      const call = (i: number, some: Partial<Line> = {}) => over(begun(`c-${++made}`, { day, started_at: at(i) }), { cost: 0.1 + made / 1_000, ...some });
+      const its = [
+        ...Array.from({ length: replies[n] }, (_, i) => call(i, { cut: i % 7 === 0, purpose: (["reply", "regenerate", "continue"] as const)[i % 3] })),
+        // None of these is one of them.
+        call(0, { outcome: "failed", cost: 9 }), call(1, { outcome: "stopped", cost: 9 }), call(2, { cost: 0 }), call(3, { cost: null, cost_source: "none" }),
+        call(4, { purpose: "pen", cost: 9 }), call(5, { conversation_id: "convo-2", cost: 9 }),
+        begun(`r-${n}`, { day, started_at: at(6) }), begun(`l-${n}`, { day, started_at: at(7), price_in: 9_000_000 }),
+      ];
+      return [0, 1, 2].map((w) => ({ day, w: String(w), taken: [], lines: Object.fromEntries(its.filter((_, i) => i % 3 === w).map((line) => [line.id, line])) }));
+    });
+    const period = periodOf(null, "2026-12-05", SINCE);
+    const clocks = { server: null, device: NOW };
+    const { found, days: asked } = await opened(roots, "convo-1", period, clocks);
+    expect(found).toEqual(from(roots, "convo-1", period, clocks));
+    expect((found as { growth: unknown }).growth === null).toBe(replies.reduce((all, n) => all + n) < 10);
+    expect(asked).toEqual(read.map((n) => days[n]));
+  });
+
   test("sums read from the keys' metadata are the sums made from their lines", LONG, () => {
     let [amounts, measured, reasoned] = [0, 0, 0];
     const differ: { path: string; by: number }[] = [];
@@ -1512,7 +1575,7 @@ describe("the sums of the keys", () => {
       const opened: SpendingDetail | null = detailOf(lines, things, cut, key, period, 2);
       // Its last replies are all a model is opened from besides.
       const replies = cut === "model" ? lines.filter(({ model_id }) => model_id === key) : [];
-      differ.push(...apart(detailFromMeta(metas, ALIVE, cut, key, period, clocks, 2, replies), opened));
+      differ.push(...apart(detailFromMeta(metas, ALIVE, cut, key, period, clocks, 2, { replies }), opened));
       if (opened && "per100" in opened) [measured, reasoned] = [measured + (opened.per100 ? 1 : 0), reasoned + opened.tokens.reasoning];
       const asked = { ...one([{}, { model: "model-1" }, { card: "card-1" }, { conversation: "convo-1" }]), days: one([30, "all"] as const, 4), today: "2026-12-05" };
       differ.push(...apart(totalFromMeta(metas, asked, clocks), totalOf(lines, asked)));

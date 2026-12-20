@@ -166,6 +166,8 @@ export type Tally = {
   model_id: string; card_id: string | null; conversation_id: string | null;
   /** The writing of a card not saved yet. */
   draft: boolean;
+  /** Whole replies whose cost is known. */
+  measured: boolean;
   calls: number; retried: number; tokens_in: number; tokens_out: number; tokens_reasoning: number;
   /** What they cost, and of it what the host said and what was worked out from counts that are
    *  themselves estimated. */
@@ -178,7 +180,7 @@ export type Tally = {
 
 const spentOn = (line: Line): number => line.cost ?? 0;
 const REPLIES: readonly SpendingUse[] = ["reply", "regenerate", "continue"];
-export const isReply = ({ use }: { use: SpendingUse }) => REPLIES.includes(use);
+const isReply = ({ use }: { use: SpendingUse }) => REPLIES.includes(use);
 /** A memory pass and a condensation are both memory. */
 const usedFor = (line: Line): SpendingUse => (line.purpose === "consolidation" ? "memory" : line.purpose);
 
@@ -194,7 +196,7 @@ export function tallyOf(line: Line): Tally {
     day: line.day,
     use: usedFor(line), state: stateOf(line),
     model_id: line.model_id, card_id: line.card_id, conversation_id: line.conversation_id,
-    draft: line.card_id === null && line.purpose === "card" && line.job_id !== null,
+    draft: line.card_id === null && line.purpose === "card" && line.job_id !== null, measured: isMeasured(line),
     calls: 1, retried: line.attempt >= 1 ? 1 : 0, tokens_in: line.tokens_in, tokens_out: line.tokens_out,
     tokens_reasoning: line.tokens_reasoning ?? 0,
     cost, reported: line.cost_source === "reported" ? cost : NOTHING,
@@ -483,25 +485,70 @@ function detailOfCard(own: Tally[], things: Things, key: string, listed: number)
   };
 }
 
-/** What a reply cost in the first tenth of a story and in the last, from 10 of them. A tenth that does
+export type Growth = SpendingDetailOfConversation["growth"];
+
+/** A reply of a story that its growth is told by: whole, and paid for. */
+const isPaidReply = (call: Pick<Tally, "measured" | "state">) => call.measured && call.state === "paid";
+/** How many replies are in the first tenth of a story, and in the last, from 10 of them. A tenth that does
  *  not come out even takes one more at the start and none at the end, as SQLite cuts them. */
-function growthOf(own: readonly Line[]): SpendingDetailOfConversation["growth"] {
-  const replies = own.filter((line) => isMeasured(line) && stateOf(line) !== "free").sort(byStart);
-  if (replies.length < 10) return null;
+const tenthsOf = (replies: number): [first: number, last: number] | null =>
+  replies < 10 ? null : [Math.ceil(replies / 10), Math.floor(replies / 10)];
+
+/** What a reply cost in the first tenth of a story and in the last. */
+function growthOf(own: readonly Line[]): Growth {
+  const replies = own.filter((line) => isPaidReply(tallyOf(line))).sort(byStart);
+  const tenths = tenthsOf(replies.length);
+  if (!tenths) return null;
   const mean = (some: Line[]) => rounded(costOfAll(some) / some.length);
-  return { first: mean(replies.slice(0, Math.ceil(replies.length / 10))), last: mean(replies.slice(-Math.floor(replies.length / 10))) };
+  return { first: mean(replies.slice(0, tenths[0])), last: mean(replies.slice(-tenths[1])) };
 }
 
-function detailOfConversation(own: Line[], things: Things, key: string): SpendingDetailOfConversation {
-  const tallies = own.map(tallyOf);
-  const sum = sumOf(tallies);
+/** The same from the sums of the days of a conversation: a day wholly in a tenth counts by them, and only the
+ *  one where a tenth ends is read, so two at most. `read`: the lines of a day. The replies of a day come
+ *  before those of the next. */
+export async function growthOfDays(
+  over: readonly Tally[], conversation: string, period: Period, read: (day: string) => Promise<readonly Line[]>,
+): Promise<Growth> {
+  const isOfIt = (call: Tally) => call.conversation_id === conversation && isPaidReply(call);
+  const days = new Map<string, { day: string; calls: number; costs: number[] }>();
+  for (const tally of over.filter((call) => within(period.covers)(call) && isOfIt(call))) {
+    const its = days.get(tally.day) ?? { day: tally.day, calls: 0, costs: [] };
+    days.set(tally.day, { ...its, calls: its.calls + tally.calls, costs: [...its.costs, ...tally.cost] });
+  }
+  const inOrder = [...days.values()].sort((a, b) => inTime(a.day, b.day));
+  const tenths = tenthsOf(inOrder.reduce((all, { calls }) => all + calls, 0));
+  if (!tenths) return null;
+  const opened = new Map<string, number[]>();
+  const costsOf = async (day: string): Promise<number[]> => {
+    const costs = opened.get(day) ?? (await read(day)).filter((line) => isOfIt(tallyOf(line))).sort(byStart).map(spentOn);
+    opened.set(day, costs);
+    return costs;
+  };
+  const mean = async (most: number, from: typeof inOrder, some: (costs: number[], left: number) => number[]) => {
+    const costs: number[] = [];
+    let left = most;
+    for (const day of from) {
+      if (left === 0) break;
+      costs.push(...(day.calls <= left ? day.costs : some(await costsOf(day.day), left)));
+      left -= Math.min(left, day.calls);
+    }
+    return rounded(sumUp(costs) / most);
+  };
+  return {
+    first: await mean(tenths[0], inOrder, (costs, left) => costs.slice(0, left)),
+    last: await mean(tenths[1], [...inOrder].reverse(), (costs, left) => costs.slice(-left)),
+  };
+}
+
+function detailOfConversation(own: Tally[], things: Things, key: string, growth: Growth): SpendingDetailOfConversation {
+  const sum = sumOf(own);
   const conversation = things.conversations.get(key);
   return {
     title: conversation?.title ?? sum.latest!.conversation_title,
     card_name: (conversation && things.characters.get(conversation.character_id)?.name) ?? sum.latest!.conversation_card,
     deleted: conversation === undefined,
     cost: rounded(sum.cost), calls: sum.calls, unpriced_calls: sum.unpriced,
-    models: modelsIn(tallies, things), uses: usesInDetail(tallies), growth: growthOf(own),
+    models: modelsIn(own, things), uses: usesInDetail(own), growth,
   };
 }
 
@@ -510,29 +557,34 @@ function detailOfUse(own: Tally[], things: Things): SpendingDetailOfUse {
   return { use, cost, calls, retried, unpriced_calls, unpriced_tokens_in, unpriced_tokens_out, models: modelsIn(own, things) };
 }
 
-/** A model, a character or a use opened, which the calls of the period do not have to be read one by one
- *  for; null when it has none there. `key` is the id of what it is a line of; for a card, "" is the line of
- *  the drafts of cards not saved yet. `replies`: for a model, lines that hold its last hundred whole replies,
- *  whenever they were written. */
+/** One line of the page opened, which the calls of the period do not have to be read one by one for; null
+ *  when it has none there. `key` is the id of what it is a line of; for a card, "" is the line of the drafts of
+ *  cards not saved yet. And what no sum says: `replies`, for a model, lines that hold its last hundred whole
+ *  replies, whenever they were written; `growth`, for a conversation. */
 export function detailOfTallies(
-  over: readonly Tally[], things: Things, cut: "model" | "card" | "use", key: string, period: Period, listed = LISTED_IN_DETAIL,
-  replies: readonly Line[] = [],
-): SpendingDetailOfModel | SpendingDetailOfCard | SpendingDetailOfUse | null {
-  const isOf = (tally: Tally) => (cut === "model" ? tally.model_id === key : cut === "use" ? tally.use === key
-    : key === "" ? tally.draft : tally.card_id === key);
-  const own = over.filter((tally) => within(period.covers)(tally) && isOf(tally));
+  over: readonly Tally[], things: Things, cut: Cut, key: string, period: Period, listed = LISTED_IN_DETAIL,
+  { replies = [], growth = null }: { replies?: readonly Line[]; growth?: Growth } = {},
+): SpendingDetail | null {
+  const isOf: Record<Cut, (tally: Tally) => boolean> = {
+    model: (tally) => tally.model_id === key, use: (tally) => tally.use === key, conversation: (tally) => tally.conversation_id === key,
+    card: (tally) => (key === "" ? tally.draft : tally.card_id === key),
+  };
+  const own = over.filter((tally) => within(period.covers)(tally) && isOf[cut](tally));
   if (own.length === 0) return null;
-  if (cut === "model") return detailOfModel(replies, own, things, key, listed);
-  return cut === "use" ? detailOfUse(own, things) : detailOfCard(own, things, key, listed);
+  switch (cut) {
+    case "model": return detailOfModel(replies, own, things, key, listed);
+    case "card": return detailOfCard(own, things, key, listed);
+    case "conversation": return detailOfConversation(own, things, key, growth);
+    case "use": return detailOfUse(own, things);
+  }
 }
 
-/** One line of the page opened; null when it has no call in the period. */
+/** The same, from every line. */
 export function detailOf(
   lines: readonly Line[], things: Things, cut: Cut, key: string, period: Period, listed = LISTED_IN_DETAIL,
 ): SpendingDetail | null {
-  if (cut !== "conversation") return detailOfTallies(talliesOf(lines), things, cut, key, period, listed, lines);
-  const own = lines.filter((line) => isOver(line) && within(period.covers)(line) && line.conversation_id === key);
-  return own.length === 0 ? null : detailOfConversation(own, things, key);
+  const its = cut === "conversation" ? lines.filter((line) => within(period.covers)(line) && line.conversation_id === key) : [];
+  return detailOfTallies(talliesOf(lines), things, cut, key, period, listed, { replies: lines, growth: growthOf(its) });
 }
 
 /** The columns of the file: those of the server's, in its order, so that a program that reads one
