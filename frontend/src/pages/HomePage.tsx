@@ -136,8 +136,10 @@ export function HomePage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10 lg:px-10">
       <header className="mb-6 animate-rise sm:mb-8">
-        {/* A word of the title can be wider than a phone's column under very large text. */}
-        <h1 className="font-display text-3xl font-semibold tracking-tight max-sm:[overflow-wrap:anywhere] sm:text-4xl lg:text-[2.75rem]">
+        {/* Under very large text on a phone the title stops growing where its longest word
+            ("Geschichte.") still fits the column, so that no word of it is ever cut; breaking
+            anywhere is only the last resort, on a screen narrower than any phone. */}
+        <h1 className="font-display text-3xl font-semibold tracking-tight max-sm:text-[length:min(1.875rem,15vw)] max-sm:[overflow-wrap:anywhere] sm:text-4xl lg:text-[2.75rem]">
           {t("home.hero.title")}<span className="text-ember-400">.</span>
         </h1>
         <p className="mt-2 max-w-xl text-mist">{t("home.hero.subtitle")}</p>
